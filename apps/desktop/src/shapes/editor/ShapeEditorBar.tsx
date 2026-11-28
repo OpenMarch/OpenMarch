@@ -2522,6 +2522,8 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         held: false,
     });
     /** Springs, or jumps, the editor to where it goes in `view` */
+    /** Until when it jumps rather than springs (picking by hand starting or ending) */
+    const snapUntil = useRef(0);
     const follow = (view: FieldView) => {
         const gliding = isGliding(glide.current);
         if (held || room.width === 0) {
@@ -2533,7 +2535,12 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         // A pan or zoom, the first placing and reduced motion jump; the shape's changes spring,
         // and so do the editor's own glide, to its end, and the end of a hold, which a view glide
         // after a click on the editor outlasts (review)
+        // Picking by hand starting or ending swaps its rows for the pick bar and back: it shows up
+        // where it goes at once rather than swinging over from where the other bar was (owner).
+        // Its new size and the spots it keeps off arrive over the next frames: those jump too
+        const snapping = performance.now() < snapUntil.current;
         const jump =
+            snapping ||
             !shown.current.placed ||
             (shown.current.view !== view &&
                 !gliding &&
@@ -2571,7 +2578,31 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
     };
     // Picking by hand or not: the marchers where they start are kept clear only while picking
     const picking = usePickStore((s) => s.session !== null);
+    const wasPicking = useRef(picking);
     useLayoutEffect(() => {
+        if (wasPicking.current !== picking) {
+            wasPicking.current = picking;
+            snapUntil.current = performance.now() + PICK_SNAP_MS;
+            // A press on Pick by hand or Done held it still: that control is gone, so it goes now
+            if (release.current) clearTimeout(release.current);
+            pressed.current = null;
+            setPressing(false);
+            // Placed at its new size, measured now rather than a frame later, so it doesn't
+            // show for a frame where the other bar's size put it
+            const el = ref.current;
+            if (
+                el &&
+                (el.offsetWidth !== room.width ||
+                    el.offsetHeight !== room.height)
+            ) {
+                setRoom((r) => ({
+                    ...r,
+                    width: el.offsetWidth,
+                    height: el.offsetHeight,
+                }));
+                return;
+            }
+        }
         measureObstacles();
         follow(useFieldViewStore.getState());
         // `follow` reads only these
@@ -2711,6 +2742,8 @@ const ONE_ROW_EXTRA_PX = 2 * 6 + 2 + 2 * 6 + 1;
 /** Picking by hand, the editor keeps this far off each marcher where it starts, its name and pick
  * number included */
 const PICK_START_CLEAR_PX = 16;
+/** How long after picking by hand starts or ends the editor jumps to where it goes, in ms */
+const PICK_SNAP_MS = 300;
 
 /** The editor stays this far inside the field side to side (`editorPlacement`) */
 const FIELD_MARGIN_PX = 4;
