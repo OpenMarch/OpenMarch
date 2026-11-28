@@ -759,11 +759,14 @@ const StartMarks = memo(function StartMarks({
     const r = DOT_RADIUS * scale;
     // Picking by hand (09-who-goes-where.md): the ghosts are what's picked while they're in front,
     // and step back behind the spots otherwise
-    const ghostOpacity = drawing.pick
-        ? drawing.pick.front === "marchers"
-            ? PICK_FRONT_GHOST_OPACITY
-            : PICK_BEHIND_OPACITY
-        : GHOST_OPACITY;
+    // Previewing the move, they're the marchers walking: solid
+    const ghostOpacity = drawing.movePreview
+        ? 1
+        : drawing.pick
+          ? drawing.pick.front === "marchers"
+              ? PICK_FRONT_GHOST_OPACITY
+              : PICK_BEHIND_OPACITY
+          : GHOST_OPACITY;
     return (
         <>
             {drawing.rings?.map((point, i) => (

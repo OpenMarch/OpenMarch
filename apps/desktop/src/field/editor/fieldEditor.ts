@@ -433,6 +433,11 @@ export type FieldModeDrawing = {
     /** The marcher at each of `rings`, whose ghost is drawn in its own color */
     ringIds?: readonly number[];
     /**
+     * The move is being previewed (09-who-goes-where.md): `rings` are the marchers part way to
+     * their spots, drawn solid rather than as faint ghosts
+     */
+    movePreview?: boolean;
+    /**
      * The real marchers drawn somewhere else than the show has them, full size (pathways step 4c,
      * DL-16): the Follow tool's line at its end spots (`spots`, which then aren't drawn as spots),
      * or, with `walk`, looping the walk (▶ Preview, DL-17: `walk(p)` is where each is at progress

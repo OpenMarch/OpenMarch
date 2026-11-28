@@ -2374,6 +2374,12 @@
                 "tip": "Click two marchers to trade their spots.",
                 "first": "Click a marcher",
                 "second": "Click the marcher to trade with"
+            },
+            "preview": {
+                "label": "Preview",
+                "tip": "Watch the marchers walk from where they start to their spots",
+                "pause": "Pause",
+                "scrub": "How far along the move"
             }
         },
         "placed": {

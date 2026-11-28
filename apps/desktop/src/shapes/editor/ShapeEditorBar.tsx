@@ -149,6 +149,7 @@ import { GroupChips } from "./GroupChips";
 import { GROUP_MENU_ATTRIBUTE, GroupMenu } from "./GroupMenu";
 import { useFocusCarry } from "./focusCarry";
 import { OrderMenu } from "./OrderMenu";
+import { MovePreviewControl } from "./MovePreviewControl";
 import { PickBar, PickControls } from "./PickControls";
 import { OutlineGap } from "./OutlineGap";
 import { PivotMenu } from "./PivotGrid";
@@ -1598,6 +1599,8 @@ const FillPill = memo(function FillPill({
             {!hidden && <OrderMenu target={target} />}
             {/* Who goes where by hand and Swap, on an open shape (09-who-goes-where.md) */}
             {canPlace && <PickControls />}
+            {/* The move played or scrubbed before placing (09-who-goes-where.md) */}
+            {canPlace && <MovePreviewControl />}
             <ModeMenu target={target} envFor={env} />
             {/* What the mode has, after a divider (owner); nothing, and no divider, when it
                 has none */}

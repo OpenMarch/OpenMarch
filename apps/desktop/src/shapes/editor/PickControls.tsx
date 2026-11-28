@@ -21,6 +21,7 @@ import { clearPins } from "../tool/toolMachine";
 import type { ShapeEditTarget } from "./editTargets";
 import { Divider, EDITOR_BAR, EditorButton } from "./EditorBarParts";
 import { keepFocus } from "./keepFocus";
+import { MovePreviewControl } from "./MovePreviewControl";
 import { OrderMenu } from "./OrderMenu";
 
 const BUTTON =
@@ -136,6 +137,7 @@ export function PickBar({
             {target.order && (
                 <>
                     <OrderMenu target={target} />
+                    <MovePreviewControl />
                     <Divider />
                 </>
             )}

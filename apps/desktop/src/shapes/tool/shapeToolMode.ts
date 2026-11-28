@@ -47,6 +47,8 @@ import {
     type ToolState,
 } from "./toolMachine";
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
+import { useMovePreviewStore } from "./movePreview";
+import { withMovePreview } from "./movePreviewDrawing";
 import { ShapeGlide } from "./spotGlide";
 import { handleMenuSections, openHandleMenu } from "../field/handleMenu";
 import { groupDrawing } from "../field/groupDrawing";
@@ -727,10 +729,11 @@ export const shapeToolMode: FieldMode = {
         if (useSpotHover.getState().hover)
             useSpotHover.setState({ hover: null });
     },
-    drawing: () => withPick(glidingSnapshot(shownNow())),
+    drawing: () => withMovePreview(withPick(glidingSnapshot(shownNow()))),
     subscribe: (listener) => {
         const offTool = useShapeToolStore.subscribe(listener);
         const offPick = usePickStore.subscribe(listener);
+        const offPreview = useMovePreviewStore.subscribe(listener);
         const offHover = useSpotHover.subscribe(listener);
         const offPointer = useShapePointerStore.subscribe(listener);
         const offSettings = useUiSettingsStore.subscribe(listener);
@@ -738,6 +741,7 @@ export const shapeToolMode: FieldMode = {
         return () => {
             offTool();
             offPick();
+            offPreview();
             offHover();
             offPointer();
             offSettings();

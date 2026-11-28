@@ -270,6 +270,26 @@ test("change: a drag through the marchers, then one through the spots, pairs the
         (a, b) => a.x - b.x,
     );
 
+    // Preview plays the move once: the marchers walk, solid, then the shape shows as before
+    const ghost = page.getByTestId("fieldShapeStartGhost").first();
+    await expect(ghost).not.toHaveAttribute("opacity", "1");
+    await page.getByTestId("shape-move-preview-play").click();
+    await expect(ghost).toHaveAttribute("opacity", "1");
+    await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+        { timeout: 5000 },
+    );
+    await expect(ghost).not.toHaveAttribute("opacity", "1", { timeout: 5000 });
+    // A click on the slider holds it part way, and hands the keys back to the shape
+    const slider = page.getByTestId("shape-move-preview-scrub");
+    const box = (await slider.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(ghost).toHaveAttribute("opacity", "1");
+    expect(
+        await slider.evaluate((el) => el.contains(document.activeElement)),
+    ).toBe(false);
+
     // T1, T2 and T3 in one drag, then the three leftmost spots in another
     await page.keyboard.press("w");
     await drag(
