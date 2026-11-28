@@ -568,7 +568,8 @@ function ShapeEditorBar({
             // spot clear of the tab, the bar covers the tab rather than the tab covering Place
             className="shape-editor-surface text-sub text-text touch:z-[31] pointer-events-none absolute z-10 flex flex-col items-center gap-4 whitespace-nowrap *:pointer-events-auto"
             style={place.style}
-            data-over={overShape}
+            // Picking by hand, its bar is the only guide to what to click: never faded
+            data-over={overShape || picking}
             {...place.hold}
             data-testid={testId}
             data-shape-editor

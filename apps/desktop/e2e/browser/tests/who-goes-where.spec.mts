@@ -147,6 +147,14 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
     ).toContainText("Least travel");
+    // It says what to click, and doesn't fade with the pointer away from the shape
+    await expect(page.getByTestId("shape-pick-status")).toHaveText(
+        "Click a marcher, then the spot it goes to",
+    );
+    await expect(page.getByTestId("shape-tool-readout")).toHaveAttribute(
+        "data-over",
+        "true",
+    );
     await expect(page.getByTestId("shape-pick-marchers")).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -166,13 +174,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await clickAt(page, home(2));
     await clickAt(page, home(3));
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "3 marchers wait for spots",
+        "3 marchers wait: click their spots in the same order",
     );
     await clickAt(page, spots[5]!);
     await clickAt(page, spots[4]!);
     await clickAt(page, spots[3]!);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Pick a marcher or a spot",
+        "Click a spot, then the marcher who goes there",
     );
     // A pick from the spots brought them forward; Tab switches back
     await expect(page.getByTestId("shape-pick-spots")).toHaveAttribute(
@@ -187,11 +195,11 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     // Backspace takes back a pick still waiting for a partner
     await clickAt(page, home(4));
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "1 marcher waits for a spot",
+        "Now click the spot it goes to",
     );
     await page.keyboard.press("Backspace");
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Pick a marcher or a spot",
+        "Click a marcher, then the spot it goes to",
     );
 
     // Shift+W: T2 and T3 trade spots

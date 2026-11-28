@@ -190,35 +190,32 @@ export function PickBar({
                         )}
                     </span>
                     <Shortcut action="shapePickSwitchSide" />
-                    <span
-                        className="text-text/60"
-                        aria-live="polite"
-                        data-testid="shape-pick-status"
-                    >
+                    <span aria-live="polite" data-testid="shape-pick-status">
                         {waitingMarchers > 0
                             ? tolgee.t(
-                                  "shapes.edit.pick.waitingMarchers",
-                                  "{count, plural, one {# marcher waits for a spot} other {# marchers wait for spots}}",
+                                  "shapes.edit.pick.nextSpot",
+                                  "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
                                   { count: waitingMarchers },
                               )
                             : waitingSpots > 0
                               ? tolgee.t(
-                                    "shapes.edit.pick.waitingSpots",
-                                    "{count, plural, one {# spot waits for a marcher} other {# spots wait for marchers}}",
+                                    "shapes.edit.pick.nextMarcher",
+                                    "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
                                     { count: waitingSpots },
                                 )
-                              : tolgee.t(
-                                    "shapes.edit.pick.ready",
-                                    "Pick a marcher or a spot",
-                                )}
+                              : session.front === "marchers"
+                                ? tolgee.t(
+                                      "shapes.edit.pick.startMarcher",
+                                      "Click a marcher, then the spot it goes to",
+                                  )
+                                : tolgee.t(
+                                      "shapes.edit.pick.startSpot",
+                                      "Click a spot, then the marcher who goes there",
+                                  )}
                     </span>
                 </>
             ) : (
-                <span
-                    className="text-text/60"
-                    aria-live="polite"
-                    data-testid="shape-pick-status"
-                >
+                <span aria-live="polite" data-testid="shape-pick-status">
                     {session.first === null
                         ? tolgee.t("shapes.edit.swap.first", "Click a marcher")
                         : tolgee.t(

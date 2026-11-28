@@ -2363,9 +2363,10 @@
                 "destination": "Destination",
                 "sourceTip": "Clicks pick marchers where they start the move",
                 "destinationTip": "Clicks pick spots in the new shape",
-                "waitingMarchers": "{count, plural, one {# marcher waits for a spot} other {# marchers wait for spots}}",
-                "waitingSpots": "{count, plural, one {# spot waits for a marcher} other {# spots wait for marchers}}",
-                "ready": "Pick a marcher or a spot",
+                "nextSpot": "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
+                "nextMarcher": "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
+                "startMarcher": "Click a marcher, then the spot it goes to",
+                "startSpot": "Click a spot, then the marcher who goes there",
                 "done": "Done"
             },
             "swap": {
