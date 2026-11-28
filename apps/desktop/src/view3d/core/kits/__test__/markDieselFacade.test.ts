@@ -413,7 +413,7 @@ describe("buildDieselSite", () => {
         expect((all[0].material as MeshStandardMaterial).map).toBeNull();
     });
 
-    it("plants trees outside the building and clear of the avenues", () => {
+    it("plants trees outside the building and clear of the doors", () => {
         const spots = dieselTreeSpots(BUILDING.halfX, BUILDING.halfZ);
         expect(spots.length).toBeGreaterThan(40);
         for (const [x, z] of spots) {

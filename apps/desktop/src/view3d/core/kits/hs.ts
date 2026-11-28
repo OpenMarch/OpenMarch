@@ -40,15 +40,6 @@ export const HS_SITE: SiteLayout = {
         },
         {
             points: [
-                [-100, 0],
-                [-125, 0],
-                [-135, 30],
-                [-135, 86],
-            ],
-            width: 3,
-        },
-        {
-            points: [
                 [-30, -110],
                 [-30, -148],
             ],
@@ -172,6 +163,7 @@ export const buildHs: KitBuilder = (input) =>
             },
             crowdDensity: 0.72,
             defaultLighting: "day",
+            landRoads: [{ along: "x", at: 138, width: 8 }],
             dress: (ctx) =>
                 schoolDress({ kind: "aluminum", site: HS_SITE }, ctx),
         },

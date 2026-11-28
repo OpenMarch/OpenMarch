@@ -17,6 +17,7 @@ import {
     paintCanvasTexture,
     setGroundLayer,
 } from "../../environment";
+import type { LandRoad } from "../../types";
 import type { Frame } from "../stands";
 import type { Extents, Gate } from "./exterior";
 
@@ -48,6 +49,8 @@ interface Layout {
     cz: number;
     plaza: Rect;
     road: Rect;
+    /** The road out: from the loop's west side to the square's edge. */
+    access: Rect;
     lots: Rect[];
     gates: Gate[];
 }
@@ -75,19 +78,27 @@ function layoutFor(f: Frame, e: Extents, openX: number, gates: Gate[]): Layout {
             z1: Math.max(zNear, z2),
         };
     };
-    const lots = [lot(road.z1 + 6, 1), lot(road.z0 - 6, -1)];
+    // The lots open straight onto the loop's outer edge.
+    const lots = [lot(road.z1 + ROAD_W / 2, 1), lot(road.z0 - ROAD_W / 2, -1)];
     const reach = Math.max(
         road.x1 - f.cx,
         f.cx - road.x0,
         lots[0].z1 - f.cz,
         f.cz - lots[1].z0,
     );
+    const size = 2 * (reach + 60);
     return {
-        size: 2 * (reach + 60),
+        size,
         cx: f.cx,
         cz: f.cz,
         plaza,
         road,
+        access: {
+            x0: f.cx - size / 2,
+            x1: road.x0,
+            z0: f.cz - ROAD_W / 2,
+            z1: f.cz + ROAD_W / 2,
+        },
         lots,
         gates,
     };
@@ -155,6 +166,7 @@ function paintSite(
         },
         "#5c6b47",
     );
+    rect(l.access, "#3a3a3b");
 
     // Parking: two lots of stalls with a few cars.
     const rnd = createRng(seed + 1);
@@ -273,6 +285,7 @@ function paintNight(g: CanvasRenderingContext2D, W: number, l: Layout): void {
     edge(r.x1, r.z0, r.x1, r.z1);
     edge(r.x1, r.z1, r.x0, r.z1);
     edge(r.x0, r.z1, r.x0, r.z0);
+    edge(l.access.x1, l.cz, l.access.x0 + 44, l.cz);
     for (const lot of l.lots) {
         for (let x = lot.x0 + 20; x < lot.x1; x += 40) {
             for (let z = lot.z0 + 14; z < lot.z1; z += 28) pool(x, z, 16, 0.32);
@@ -297,6 +310,7 @@ function keepsClear(x: number, z: number, l: Layout): boolean {
             0,
         );
     if (inRoad) return false;
+    if (!off(l.access, 4)) return false;
     if (!l.lots.every((lot) => off(lot, 5))) return false;
     for (const w of l.gates) {
         const clearWalk = w.nx
@@ -381,6 +395,8 @@ function buildTrees(l: Layout, seed: number) {
 
 export interface CollegeSite {
     objects: Object3D[];
+    /** The road out, for the land to carry on past the painted square. */
+    landRoads: LandRoad[];
     setNight(k: number): void;
     dispose(): void;
 }
@@ -428,6 +444,14 @@ export function buildCollegeSite(
 
     return {
         objects,
+        landRoads: [
+            {
+                along: "x",
+                at: layout.access.z0 + ROAD_W / 2 - f.cz,
+                to: layout.access.x1 - f.cx,
+                width: ROAD_W,
+            },
+        ],
         setNight(k) {
             mat.emissiveIntensity = k;
             if (trees) trees.mat.emissiveIntensity = 0.16 * k;

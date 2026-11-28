@@ -1161,6 +1161,8 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 }
             }
 
+            // Foul lines run out to a softball fence, not across the site.
+            const FOUL_LINE = 60;
             for (const d of s.diamonds) {
                 g.save();
                 g.translate(X(d.x), Y(d.z));
@@ -1172,8 +1174,9 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 g.closePath();
                 g.fill();
                 g.fillStyle = s.grass;
+                // The infield grass: a square with its diagonal toward second.
                 g.save();
-                g.rotate(Math.PI / 4);
+                g.rotate(-Math.PI / 4);
                 g.fillRect(2 * k, 2 * k, 23.5 * k, 23.5 * k);
                 g.restore();
                 g.fillStyle = "#b08a5e";
@@ -1186,13 +1189,13 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 g.beginPath();
                 g.moveTo(0, 0);
                 g.lineTo(
-                    Math.cos(-Math.PI / 4) * 95 * k,
-                    Math.sin(-Math.PI / 4) * 95 * k,
+                    Math.cos(-Math.PI / 4) * FOUL_LINE * k,
+                    Math.sin(-Math.PI / 4) * FOUL_LINE * k,
                 );
                 g.moveTo(0, 0);
                 g.lineTo(
-                    Math.cos(Math.PI / 4) * 95 * k,
-                    Math.sin(Math.PI / 4) * 95 * k,
+                    Math.cos(Math.PI / 4) * FOUL_LINE * k,
+                    Math.sin(Math.PI / 4) * FOUL_LINE * k,
                 );
                 g.stroke();
                 g.restore();

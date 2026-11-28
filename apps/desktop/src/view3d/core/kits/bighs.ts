@@ -12,10 +12,10 @@ import { buildStandsKit } from "./stands";
 export const BIGHS_SITE: SiteLayout = {
     size: 760,
     grass: "#587a3c",
+    // Both lots open onto a road: the front road and the east road.
     lots: [
-        { dx: -20, dz: 170, w: 280, d: 74 },
-        { dx: 235, dz: 40, w: 60, d: 130 },
-        { dx: -40, dz: -152, w: 180, d: 56 },
+        { dx: -20, dz: 186, w: 280, d: 74 },
+        { dx: 251, dz: 40, w: 60, d: 130 },
     ],
     grassLots: [],
     pads: [
@@ -28,15 +28,14 @@ export const BIGHS_SITE: SiteLayout = {
         {
             points: [
                 [-116, 55],
-                [-116, 110],
-                [-50, 124],
+                [-116, 149],
             ],
             width: 5,
         },
         {
             points: [
                 [0, 107],
-                [0, 124],
+                [0, 149],
             ],
             width: 6,
         },
@@ -46,13 +45,6 @@ export const BIGHS_SITE: SiteLayout = {
                 [140, -110],
             ],
             width: 3,
-        },
-        {
-            points: [
-                [-40, -124],
-                [-40, -180],
-            ],
-            width: 4,
         },
     ],
     roads: [
@@ -66,7 +58,7 @@ export const BIGHS_SITE: SiteLayout = {
         {
             points: [
                 [285, 228],
-                [285, -340],
+                [285, -400],
             ],
             width: 8,
         },
@@ -189,6 +181,11 @@ export const buildBighs: KitBuilder = (input) =>
             },
             crowdDensity: 0.75,
             defaultLighting: "night",
+            landRoads: [
+                { along: "x", at: 228, width: 10 },
+                { along: "x", at: -290, width: 8 },
+                { along: "z", at: 285, to: 228, width: 8 },
+            ],
             dress: (ctx) =>
                 schoolDress({ kind: "concrete", site: BIGHS_SITE }, ctx),
         },

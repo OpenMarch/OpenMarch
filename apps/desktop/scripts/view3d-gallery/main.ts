@@ -262,6 +262,7 @@ function setLighting(preset: LightingPreset): void {
     if (!kit || !current) return;
     // Optional so the gallery also runs on older core code, for comparisons.
     current.env.setSurroundings?.(kit.surroundings !== false);
+    current.env.setLandRoads?.(kit.landRoads ?? []);
     current.env.setLighting(preset, kit.focus, kit.lightingVenue);
     renderer.toneMappingExposure = current.env.exposure;
     kit.setLighting(preset);

@@ -24,6 +24,7 @@ import type {
     FieldFootprint,
     KitBuildInput,
     KitResult,
+    LandRoad,
     LightingPreset,
     SeatRow,
     VenueKitId,
@@ -244,6 +245,8 @@ export interface StandsKitConfig {
     defaultLighting: LightingPreset;
     /** The kit's own stands, track and surroundings. */
     dress: (ctx: DressContext) => KitDress;
+    /** Site roads the land carries on past the painted ground. */
+    landRoads?: LandRoad[];
 }
 
 const FRONT_ROW_OFFSET = -ft(36);
@@ -401,6 +404,7 @@ export function buildStandsKit(
         seatRows,
         pickTargets: stands.map((s) => s.pickTarget),
         crowdDensity: cfg.crowdDensity,
+        landRoads: cfg.landRoads,
         lightingPresets: [...OUTDOOR_PRESETS],
         defaultLighting: cfg.defaultLighting,
         setLighting,
