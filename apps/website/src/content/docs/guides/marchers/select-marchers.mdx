@@ -11,6 +11,9 @@ covers:
   - apps/desktop/src/selection/selectBy.ts
   - apps/desktop/src/field/three/SelectByMenuItems.tsx
   - action:selectSameSection
+  - action:selectSection
+  - action:selectFamily
+  - action:selectTag
   - i18n:field.menu.select
   - i18n:field.menu.holding
   - action:selectAllMarchers
@@ -110,7 +113,9 @@ The field's right-click menu has the same groups under <Ui k="field.menu.select"
 
 The group replaces the selection. <Kbd keys="Shift" gesture="click" /> a group to add it instead, for example the trumpets and the mellophones together. That works in the right-click menu too.
 
-<Ui k="toolbar.select.selectBy.family" /> groups sections into Woodwind, Brass, Battery, Guard, Other and Pit. <Ui k="toolbar.select.selectBy.tag" /> lists the tags you've made; see [Change how marchers look](/guides/marchers/appearance/#make-a-tag). With many groups, a search box appears.
+<Ui k="toolbar.select.selectBy.family" /> groups sections into Woodwind, Brass, Battery, Guard, Other and Pit. <Ui k="toolbar.select.selectBy.tag" /> lists the tags you've made; see [Change how marchers look](/guides/marchers/appearance/#make-a-tag). Each list shows only the groups someone is in, so a family with nobody in it, or a tag on nobody, isn't listed. With many groups, a search box appears.
+
+In the command palette, <Ui k="actions.select.section" />, <Ui k="actions.select.family" /> and <Ui k="actions.select.tag" /> each open the same list: type a group's name, such as "trumpet", to find it.
 
 ## Select by what they hold
 

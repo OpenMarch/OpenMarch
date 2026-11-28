@@ -261,9 +261,12 @@ const SELECT_NOTHING = selectHoldingActionOf("none");
 const ADDS_TO_SELECTION = (id: ActionId) =>
     id === "selectSameSection" || id.startsWith("selectHolding");
 
-/** The Select submenu's actions: Same section, and Holding's */
+/** The Select submenu's actions: Same section, Section, Family and Tag's lists, and Holding's */
 const SELECT_ACTIONS: readonly ActionId[] = [
     "selectSameSection",
+    "selectSection",
+    "selectFamily",
+    "selectTag",
     ...FAMILY_MENUS.flatMap((m) => m.select),
     SELECT_NOTHING,
 ];

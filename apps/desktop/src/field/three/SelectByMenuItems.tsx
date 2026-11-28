@@ -1,8 +1,13 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useTranslate } from "@tolgee/react";
-import { tagDisplayName } from "@/components/tags/tagDisplayName";
-import { MENU_ITEM_CLASS } from "@/components/ui/popupClasses";
+import {
+    MENU_ITEM_CLASS,
+    MENU_LABEL_CLASS,
+} from "@/components/ui/popupClasses";
 import { useSelectBy } from "@/selection/useSelectBy";
+import { selectByGroups } from "@/selection/selectByGroups";
+import type { ActionId } from "@/shortcuts/definitions";
+import { isActionEnabled, runAction } from "@/shortcuts/registry";
 import { isShiftHeld } from "@/stores/TouchModifierStore";
 
 /**
@@ -28,10 +33,23 @@ export const pickAdds = (): boolean => {
     return add;
 };
 
+/** Each list's action, and the note shown when it has nothing to pick */
+const LISTS = {
+    section: {
+        action: "selectSection",
+        none: "toolbar.select.noSectionsToSelect",
+    },
+    family: {
+        action: "selectFamily",
+        none: "toolbar.select.noFamiliesToSelect",
+    },
+    tag: { action: "selectTag", none: "toolbar.select.noTagsToSelect" },
+} as const satisfies Record<string, { action: ActionId; none: string }>;
+
 /**
  * One list of the field menu's Select submenu: the Select tab's "Select by" groups (sections,
- * families or tags), each picked as the tab picks it (`useSelectBy`). Mounted only while its
- * submenu is open.
+ * families or tags) that someone is in, each running its action (`selectSection`…) with that
+ * group, as the tab and the command palette do. Mounted only while its submenu is open.
  */
 export default function SelectByMenuItems({
     by,
@@ -40,48 +58,34 @@ export default function SelectByMenuItems({
 }) {
     const { t } = useTranslate();
     const select = useSelectBy();
-    const testId = (id: string | number) => `field-menu-select-${by}-${id}`;
-    const note = (key: string) => (
-        <div
-            data-testid={`field-menu-select-${by}-none`}
-            className="text-sub text-text-subtitle px-8 py-4 italic"
-        >
-            {t(key)}
-        </div>
-    );
-    const item = (id: string | number, label: string, run: () => void) => (
+    const { action, none } = LISTS[by];
+    const groups =
+        selectByGroups(select, t).find((list) => list.action === action)
+            ?.groups ?? [];
+
+    if (groups.length === 0)
+        return (
+            <DropdownMenu.Label
+                data-testid={`field-menu-select-${by}-none`}
+                className={MENU_LABEL_CLASS}
+            >
+                {t(none)}
+            </DropdownMenu.Label>
+        );
+    const enabled = isActionEnabled(action);
+    return groups.map((group) => (
         <DropdownMenu.Item
-            key={id}
-            data-testid={testId(id)}
+            key={group.id}
+            data-testid={`field-menu-select-${by}-${group.id}`}
+            disabled={!enabled}
             {...addPickProps}
-            onSelect={run}
+            // Shift, or Add on the touch pill, adds the group to the selection
+            onSelect={() =>
+                runAction(action, { ...group.args, add: pickAdds() })
+            }
             className={MENU_ITEM_CLASS}
         >
-            {label}
+            {group.label}
         </DropdownMenu.Item>
-    );
-
-    if (by === "section")
-        return select.sections.length === 0
-            ? note("toolbar.select.noSectionsToSelect")
-            : select.sections.map((section) =>
-                  item(section.name, t(section.tName), () =>
-                      select.selectSection(section.name, pickAdds()),
-                  ),
-              );
-    if (by === "family")
-        return select.families.map((family) =>
-            item(family.name, t(family.tName), () =>
-                select.selectFamily(family.name, pickAdds()),
-            ),
-        );
-    return select.tags.length === 0
-        ? note("toolbar.select.noTagsToSelect")
-        : select.tags.map((tag) =>
-              item(
-                  tag.id,
-                  tagDisplayName({ tag_id: tag.id, name: tag.name }, t),
-                  () => select.selectTag(tag.id, pickAdds()),
-              ),
-          );
+    ));
 }

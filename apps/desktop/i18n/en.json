@@ -182,7 +182,13 @@
             "toggleLassoKeywords": "lasso box marquee freehand select tool",
             "sameSection": "Select same section",
             "sameSectionKeywords": "select section same instrument group players whole all trumpets",
-            "sameSectionNone": "Select a performer first"
+            "sameSectionNone": "Select a performer first",
+            "section": "Select section",
+            "sectionKeywords": "select section instrument group players whole all",
+            "family": "Select family",
+            "familyKeywords": "select family brass woodwinds battery drums guard pit group",
+            "tag": "Select tag",
+            "tagKeywords": "select tag label group custom"
         },
         "shape": {
             "noMarchersSelected": "No marchers selected",
@@ -3616,6 +3622,7 @@
             "noResultsFound": "No results found",
             "noSectionsToSelect": "No sections to select found",
             "noTagsToSelect": "No tags to select found",
+            "noFamiliesToSelect": "No families to select found",
             "recent": "Recent",
             "searchPlaceholder": "Search...",
             "selectBy": {
