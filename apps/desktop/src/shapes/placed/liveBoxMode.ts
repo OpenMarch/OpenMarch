@@ -49,6 +49,7 @@ import {
 import { outlineGapAt } from "../distribute/outlineGap";
 import { closeHandleMenu, openHandleMenu } from "../field/handleMenu";
 import {
+    isBoxKind,
     markNear,
     scissorsAt,
     splitCheck,
@@ -620,6 +621,9 @@ export class LiveBoxMode implements FieldMode {
                     ? this.split(splitAt(this.live.params))
                     : this.pickMenu(key, value),
             (params) => {
+                // A box's handles have no menu of their own: a right-click there is the field
+                // menu's, which offers Split here for the box (`useSplitHere`)
+                if (isBoxKind(this.live.box)) return [];
                 const check = splitAt(params);
                 return check ? [splitSection(check)] : [];
             },
