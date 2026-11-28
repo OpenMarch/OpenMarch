@@ -1,11 +1,12 @@
+import { cloneElement, type ReactElement } from "react";
 import clsx from "clsx";
+import { SegmentedTextSwitch } from "@openmarch/ui";
 import {
     ArrowsLeftRightIcon,
     HandPointingIcon,
     XIcon,
 } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
-import Shortcut from "@/components/ui/Shortcut";
 import { Tip } from "@/components/ui/Tip";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
@@ -18,7 +19,8 @@ import {
 import { updateTool, useShapeToolStore } from "../tool/shapeToolStore";
 import { clearPins } from "../tool/toolMachine";
 import type { ShapeEditTarget } from "./editTargets";
-import { Divider } from "./EditorBarParts";
+import { Divider, EDITOR_BAR, EditorButton } from "./EditorBarParts";
+import { keepFocus } from "./keepFocus";
 import { OrderMenu } from "./OrderMenu";
 
 const BUTTON =
@@ -126,32 +128,10 @@ export function PickBar({
 }) {
     const session = usePickStore((s) => s.session);
     if (!session) return null;
-    const side = (value: PickSide, label: string, tip: string) => (
-        <Tip key={value} label={label} hint={tip} action="shapePickSwitchSide">
-            <button
-                type="button"
-                aria-pressed={session.front === value}
-                onClick={() => switchPickSide(value)}
-                className={clsx(
-                    "border-stroke min-h-24 border px-6 py-2",
-                    value === "marchers"
-                        ? "rounded-l-4"
-                        : "rounded-r-4 border-l-0",
-                    session.front === value ? ON : "hover:bg-text/10",
-                )}
-                data-testid={`shape-pick-${value}`}
-            >
-                {label}
-            </button>
-        </Tip>
-    );
     const waitingMarchers = session.marchers.length;
     const waitingSpots = session.spots.length;
     return (
-        <div
-            className="rounded-6 border-stroke bg-bg-1 bg-modal shadow-modal flex items-center gap-6 border px-6 py-2"
-            data-testid="shape-pick-bar"
-        >
+        <div className={clsx(EDITOR_BAR, "gap-6")} data-testid="shape-pick-bar">
             {/* What everyone not picked by hand follows, and how many are */}
             {target.order && (
                 <>
@@ -161,35 +141,7 @@ export function PickBar({
             )}
             {session.kind === "pick" ? (
                 <>
-                    <span
-                        role="group"
-                        aria-label={tolgee.t(
-                            "shapes.edit.pick.from",
-                            "Pick from",
-                        )}
-                        className="flex items-center"
-                    >
-                        {side(
-                            "marchers",
-                            tolgee.t("shapes.edit.pick.source", "Source"),
-                            tolgee.t(
-                                "shapes.edit.pick.sourceTip",
-                                "Clicks pick marchers where they start the move",
-                            ),
-                        )}
-                        {side(
-                            "spots",
-                            tolgee.t(
-                                "shapes.edit.pick.destination",
-                                "Destination",
-                            ),
-                            tolgee.t(
-                                "shapes.edit.pick.destinationTip",
-                                "Clicks pick spots in the new shape",
-                            ),
-                        )}
-                    </span>
-                    <Shortcut action="shapePickSwitchSide" />
+                    <PickSideSwitch front={session.front} />
                     <span aria-live="polite" data-testid="shape-pick-status">
                         {waitingMarchers > 0
                             ? tolgee.t(
@@ -224,15 +176,64 @@ export function PickBar({
                           )}
                 </span>
             )}
-            <button
-                type="button"
+            <EditorButton
                 onClick={stopPicking}
-                className={clsx(BUTTON, "text-accent")}
-                data-testid="shape-pick-done"
+                testId="shape-pick-done"
+                tip={{
+                    label: tolgee.t("shapes.edit.pick.done", "Done"),
+                    action: "applyShape",
+                    oneLine: true,
+                }}
             >
                 {tolgee.t("shapes.edit.pick.done", "Done")}
-                <Shortcut action="applyShape" />
-            </button>
+            </EditorButton>
         </div>
+    );
+}
+
+/**
+ * Which shape clicks pick from, as the open paste's mode switch: Source (the marchers where they
+ * start) or Destination (the new shape's spots), its key (Tab) in each segment's tooltip. A press
+ * doesn't take the focus, so Enter still ends picking.
+ */
+function PickSideSwitch({ front }: { front: PickSide }) {
+    const option = (value: PickSide, label: string, hint: string) => ({
+        value,
+        label,
+        testId: `shape-pick-${value}`,
+        wrap: (item: ReactElement) => (
+            <Tip label={label} action="shapePickSwitchSide" hint={hint}>
+                {cloneElement(item, {
+                    onPointerDown: keepFocus,
+                } as Partial<unknown>)}
+            </Tip>
+        ),
+    });
+    return (
+        <SegmentedTextSwitch
+            ariaLabel={tolgee.t("shapes.edit.pick.from", "Pick from")}
+            testId="shape-pick-side"
+            selected={front}
+            setSelected={(value) => switchPickSide(value as PickSide)}
+            className="shrink-0"
+            options={[
+                option(
+                    "marchers",
+                    tolgee.t("shapes.edit.pick.source", "Source"),
+                    tolgee.t(
+                        "shapes.edit.pick.sourceTip",
+                        "Clicks pick marchers where they start the move",
+                    ),
+                ),
+                option(
+                    "spots",
+                    tolgee.t("shapes.edit.pick.destination", "Destination"),
+                    tolgee.t(
+                        "shapes.edit.pick.destinationTip",
+                        "Clicks pick spots in the new shape",
+                    ),
+                ),
+            ]}
+        />
     );
 }

@@ -156,7 +156,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "true",
     );
     await expect(page.getByTestId("shape-pick-marchers")).toHaveAttribute(
-        "aria-pressed",
+        "aria-checked",
         "true",
     );
     // Names show where the marchers start; the spots are bare
@@ -184,12 +184,12 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     );
     // A pick from the spots brought them forward; Tab switches back
     await expect(page.getByTestId("shape-pick-spots")).toHaveAttribute(
-        "aria-pressed",
+        "aria-checked",
         "true",
     );
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("shape-pick-marchers")).toHaveAttribute(
-        "aria-pressed",
+        "aria-checked",
         "true",
     );
     // Backspace takes back a pick still waiting for a partner
