@@ -108,7 +108,14 @@ beforeEach(() => {
                     .map((m) => [m.marcherId, { x: m.x, y: m.y }] as const),
             ),
     });
-    useSplitPreviewStore.setState({ gap: null, scissors: null, hot: false });
+    useSplitPreviewStore.setState({
+        gap: null,
+        scissors: null,
+        cut: null,
+        hot: false,
+        sides: null,
+        mark: null,
+    });
     vi.mocked(splitShape).mockClear();
 });
 
@@ -131,7 +138,10 @@ describe("scissors on a tablet", () => {
             expect(tap(mode, pointer(scissors!, kind))).toBe(true);
             expect(splitShape).toHaveBeenCalledTimes(1);
             // Between the second and third marchers: two in the first piece
-            expect(vi.mocked(splitShape).mock.calls[0]![1]).toBe(2);
+            expect(vi.mocked(splitShape).mock.calls[0]![1]).toEqual({
+                kind: "line",
+                k: 2,
+            });
             expect(shown()).toBeNull();
         },
     );
@@ -184,11 +194,53 @@ describe("scissors on a tablet", () => {
 });
 
 describe("scissors with a mouse", () => {
-    it("light up under the pointer, and a click anywhere on the button as drawn splits", () => {
+    const mark = () => useSplitPreviewStore.getState().mark;
+    /** `dy` px off the line at the gap, up the screen (a mouse's reach is 10 px at this zoom) */
+    const off = (dy: number, dx = 0) =>
+        pointer({ x: GAP.x + dx, y: GAP.y - dy }, "mouse");
+
+    it("show at a mark off the line's edge, small far off and growing, not over the line itself", () => {
         const mode = new LiveBoxMode(line, new QueryClient());
         mode.cursorAt(pointer(GAP, "mouse"));
+        expect(shown()).toBeNull();
+        expect(mark()).toBeNull();
+        // The mark stands two reaches off the line; past three and a half from it, nothing
+        mode.cursorAt(off(60));
+        expect(mark()).toBeNull();
+        mode.cursorAt(off(50));
+        const far = mark()!.near;
+        expect(mark()!.at.y).toBeCloseTo(GAP.y - 20);
+        mode.cursorAt(off(40));
+        expect(mark()!.near).toBeGreaterThan(far);
+        expect(shown()).toBeNull();
+        // On it: the scissors, with how many marchers each piece gets beside them
+        mode.cursorAt(off(22));
+        expect(mark()).toBeNull();
+        expect(shown()).toEqual({ x: GAP.x, y: GAP.y - 20 });
+        expect(
+            useSplitPreviewStore.getState().sides?.map((s) => s.count),
+        ).toEqual([2, 3]);
+        // Along the edge, the next gap's take them at once; and below the line too
+        mode.cursorAt(off(20, 10 * STEP));
+        expect(shown()!.x).toBeCloseTo(GAP.x + 10 * STEP);
+        mode.cursorAt(off(-20));
+        expect(shown()).toEqual({ x: GAP.x, y: GAP.y + 20 });
+    });
+
+    it("a press puts the mark away", () => {
+        const mode = new LiveBoxMode(line, new QueryClient());
+        mode.cursorAt(off(45));
+        expect(mark()).not.toBeNull();
+        mode.press(pointer(GAP, "mouse"), PRESS);
+        expect(mark()).toBeNull();
+        expect(shown()).toBeNull();
+    });
+
+    it("light up under the pointer, and a click anywhere on the button as drawn splits", () => {
+        const mode = new LiveBoxMode(line, new QueryClient());
+        mode.cursorAt(off(20));
         const at = shown()!;
-        expect(useSplitPreviewStore.getState().hot).toBe(false);
+        expect(useSplitPreviewStore.getState().hot).toBe(true);
         // On the ring, past a mouse's 10 px reach but on the 11 px button and its ring
         const rim = pointer({ x: at.x + 12, y: at.y }, "mouse");
         expect(mode.cursorAt(rim)).toBe("pointer");
@@ -205,8 +257,8 @@ describe("Split here from a long press", () => {
 
     it("judges on a marcher with a finger's reach", () => {
         const touch = splitCheckAt(line, nearThird, "touch");
-        expect(touch).toMatchObject({ ok: true, k: 3 });
+        expect(touch).toMatchObject({ ok: true, cut: { k: 3 } });
         const mouse = splitCheckAt(line, nearThird, "mouse");
-        expect(mouse).toMatchObject({ ok: true, k: 2 });
+        expect(mouse).toMatchObject({ ok: true, cut: { k: 2 } });
     });
 });

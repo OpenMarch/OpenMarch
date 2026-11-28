@@ -918,9 +918,10 @@ const shots = [
         id: "shapes-split-line",
         kind: "clip",
         covers: ["apps/desktop/src/shapes/placed/splitShape.ts"],
-        // A placed straight line, selected: the pointer over a gap between two marchers shows
-        // the scissors, and a click on them splits the line in two, nobody moving; a click on
-        // the first marcher then selects the first piece alone (#1336)
+        // A placed straight line, selected: the pointer coming toward the line beside a gap
+        // between two marchers shows small scissors that grow, then the button, and a click on
+        // them splits the line in two, nobody moving; a click on the first marcher then selects
+        // the first piece alone (#1336, edge marks #1337)
         async setup({ page }) {
             const { area } = await startInArea(page, 380, 60);
             const y = area.y + area.height / 2;
@@ -952,31 +953,117 @@ const shots = [
             };
             this.rest = { x: a.x - 40, y: a.y - 60 };
             this.first = along[0];
+            // Coming from above the gap, to its mark two reaches (20 px) off the line
+            this.toward = { x: this.gap.x, y: this.gap.y - 80 };
+            this.mark = { x: this.gap.x, y: this.gap.y - 20 };
             return { box: await cropArea(page, area, 40) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
             await overlay.enable();
-            const { gap, rest } = this;
+            const { toward, mark, rest } = this;
             await page.mouse.move(rest.x, rest.y);
             await film.hold(0.4);
-            await film.moveTo(page, rest, gap, 0.9);
+            await film.moveTo(page, rest, toward, 0.6);
+            await film.moveTo(page, toward, mark, 1.2);
             await page.waitForTimeout(300);
             await film.hold(0.6);
             const scissors = await page
                 .getByTestId("fieldSplitScissors")
                 .boundingBox();
-            if (!scissors) throw new Error("no scissors over the gap");
+            if (!scissors) throw new Error("no scissors at the mark");
             const at = {
                 x: scissors.x + scissors.width / 2,
                 y: scissors.y + scissors.height / 2,
             };
-            await film.moveTo(page, gap, at, 0.5);
+            await film.moveTo(page, mark, at, 0.3);
             await film.hold(0.4);
             await page.mouse.click(at.x, at.y);
             await page.waitForTimeout(800);
             await film.hold(0.6);
             // Away and back: a click on the first marcher selects the first piece alone
+            await film.moveTo(page, at, rest, 0.5);
+            await page.mouse.click(rest.x, rest.y);
+            await page.waitForTimeout(400);
+            await film.hold(0.4);
+            const first = this.first;
+            await film.moveTo(page, rest, first, 0.6);
+            await page.mouse.click(first.x, first.y);
+            await page.waitForTimeout(600);
+            await film.hold(0.6);
+            await film.moveTo(page, first, rest, 0.4);
+            await film.hold(1.2);
+        },
+    },
+    {
+        id: "shapes-split-box",
+        kind: "clip",
+        covers: ["apps/desktop/src/shapes/placed/boxSplit.ts"],
+        // A placed box, selected: the pointer coming toward the box's back edge over the gap
+        // between its first two files shows small scissors that grow, then the button past the
+        // edge, the cut marked across the whole box, and a click on them splits it into two
+        // boxes, nobody moving; a click on a marcher of the first then selects that box alone
+        // (#1337)
+        async setup({ page }) {
+            const { area } = await startInArea(page, ...BOX, 200);
+            await openBoxIn(page, area);
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(1500);
+            const rest = { x: area.x - 60, y: area.y + area.height / 2 };
+            await page.mouse.move(rest.x, rest.y);
+            await page.waitForTimeout(600);
+            await tidy(page);
+            const inBox = (await marchers(page)).filter(
+                (m) =>
+                    m.x >= area.x - 10 &&
+                    m.x <= area.x + area.width + 10 &&
+                    m.y >= area.y - 10 &&
+                    m.y <= area.y + area.height + 10,
+            );
+            const ranks = [...new Set(inBox.map((m) => Math.round(m.y)))].sort(
+                (p, q) => p - q,
+            );
+            if (ranks.length < 3)
+                throw new Error(`the box has ${ranks.length} ranks`);
+            const rank = inBox
+                .filter((m) => Math.abs(m.y - ranks[0]) <= 1)
+                .sort((m, n) => m.x - n.x);
+            if (rank.length < 3)
+                throw new Error(`the back rank has ${rank.length} marchers`);
+            // Over the first two of the back rank: a cut between two files, its mark two
+            // reaches (20 px) above them
+            const x = (rank[0].x + rank[1].x) / 2;
+            const y = (rank[0].y + rank[1].y) / 2;
+            this.toward = { x, y: y - 80 };
+            this.mark = { x, y: y - 20 };
+            this.rest = rest;
+            this.first = rank[0];
+            return { box: await cropArea(page, area, 40) };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const { toward, mark, rest } = this;
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.4);
+            await film.moveTo(page, rest, toward, 0.6);
+            await film.moveTo(page, toward, mark, 1.2);
+            await page.waitForTimeout(300);
+            await film.hold(0.6);
+            const scissors = await page
+                .getByTestId("fieldSplitScissors")
+                .boundingBox();
+            if (!scissors) throw new Error("no scissors at the mark");
+            const at = {
+                x: scissors.x + scissors.width / 2,
+                y: scissors.y + scissors.height / 2,
+            };
+            await film.moveTo(page, mark, at, 0.3);
+            await film.hold(0.4);
+            await page.mouse.click(at.x, at.y);
+            await page.waitForTimeout(800);
+            await film.hold(0.6);
+            // Away and back: a click on a marcher of the first box selects it alone
             await film.moveTo(page, at, rest, 0.5);
             await page.mouse.click(rest.x, rest.y);
             await page.waitForTimeout(400);
