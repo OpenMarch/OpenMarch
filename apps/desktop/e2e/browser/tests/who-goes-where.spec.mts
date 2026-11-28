@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { drawnMarchers, expectCanvasMatchesShow, readField } from "../app.mjs";
+import {
+    drawnMarchers,
+    expectCanvasMatchesShow,
+    readField,
+    selectPage,
+    waitForIdle,
+} from "../app.mjs";
 import { fieldGrid, savedPositions } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 import type { FieldTestShapeOverlay } from "../../../src/field/fieldTestApi";
@@ -332,4 +338,109 @@ test("change: a drag through the marchers, then one through the spots, pairs the
     expect(on(1, spots[0]!)).toBe(true);
     expect(on(2, spots[1]!)).toBe(true);
     expect(on(3, spots[2]!)).toBe(true);
+});
+
+test("change: on a placed shape, Pick by hand trades spots as one undo step, and Preview walks the move; at Home they're greyed", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    const placeLine = async (pageId: number) => {
+        await page.keyboard.press("ControlOrMeta+a");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await page.keyboard.press("l");
+        const y = cf.y - 10 * S;
+        await drag(
+            page,
+            await toScreen(page, { x: cf.x - 12 * S, y }),
+            await toScreen(page, { x: cf.x - 2 * S, y }),
+        );
+        const spots = (await shapeOverlay(page)).spots;
+        await page.keyboard.press("Enter");
+        await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+        await expect
+            .poll(async () =>
+                (await savedPositions(show, pageId)).every((p) =>
+                    spots.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < CLOSE),
+                ),
+            )
+            .toBe(true);
+        await waitForIdle(page);
+        await page.keyboard.press("Escape");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual([]);
+    };
+    const selectShape = async () => {
+        const [t1] = (await drawnMarchers(page)).filter((m) => m.id === 1);
+        await page.mouse.click(t1!.screen.x, t1!.screen.y);
+        await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+    };
+
+    // At Home nobody walks into the shape: greyed, saying why
+    await placeLine(0);
+    await selectShape();
+    const pickButton = page.getByTestId("shape-pick-by-hand");
+    await expect(pickButton).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
+        "aria-disabled",
+        "true",
+    );
+    await page.keyboard.press("Escape");
+
+    // On Page 2 the marchers walk in from where Page 1 left them
+    await selectPage(show, "Page 2");
+    await placeLine(2);
+    await selectShape();
+    await expect(pickButton).not.toHaveAttribute("aria-disabled", "true");
+    const before = await savedPositions(show, 2);
+    const at = (ps: typeof before, id: number) => ps.find((p) => p.id === id)!;
+
+    // Preview walks them, solid
+    await page.getByTestId("shape-move-preview-play").click();
+    await expect(
+        page.getByTestId("fieldShapeStartGhost").first(),
+    ).toHaveAttribute("opacity", "1");
+    await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+        { timeout: 5000 },
+    );
+
+    // T1 then T2 where they start, then T2's spot then T1's: they trade
+    await page.keyboard.press("w");
+    await expect(page.getByTestId("shape-pick-bar")).toBeVisible();
+    await clickAt(page, home(1));
+    await clickAt(page, home(2));
+    await clickAt(page, at(before, 2));
+    await clickAt(page, at(before, 1));
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "1",
+        "2",
+        "2",
+    ]);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-pick-bar")).toBeHidden();
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+        Math.hypot(a.x - b.x, a.y - b.y) < CLOSE;
+    await expect
+        .poll(async () => {
+            const now = await savedPositions(show, 2);
+            return (
+                near(at(now, 1), at(before, 2)) &&
+                near(at(now, 2), at(before, 1)) &&
+                [3, 4, 5, 6].every((id) => near(at(now, id), at(before, id)))
+            );
+        })
+        .toBe(true);
+    await waitForIdle(page);
+
+    // One undo step puts them back
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => savedPositions(show, 2)).toEqual(before);
 });

@@ -6,7 +6,7 @@ import {
     hoverPick,
     isPicking,
     movePick,
-    pickDrawing,
+    pickOverlay,
     pressPick,
     releasePick,
     usePickStore,
@@ -526,27 +526,8 @@ function withPick<D extends FieldModeDrawing | null>(drawing: D): D {
         lastPick.session === session
     )
         return lastPick.value as D;
-    const named = pickDrawing(tool);
     // Too many to name: no names where they start either, as none on the spots
-    const pick =
-        named && !drawing.labels?.length ? { ...named, names: [] } : named;
-    const value = pick
-        ? {
-              ...drawing,
-              pick,
-              handles: [],
-              addHandles: [],
-              selectedHandles: [],
-              barHandles: [],
-              knob: undefined,
-              centerDot: undefined,
-              // Picking, the spots are bare: who the option put there doesn't matter yet. Swapping
-              // keeps the names, since a spot is clicked for the marcher on it
-              ...(session.kind === "pick" ? { labels: [] } : {}),
-              pivotMark: undefined,
-              pivotPreview: undefined,
-          }
-        : drawing;
+    const value = pickOverlay(drawing, !!drawing.labels?.length);
     lastPick = { drawing, tool, session, value };
     return value as D;
 }

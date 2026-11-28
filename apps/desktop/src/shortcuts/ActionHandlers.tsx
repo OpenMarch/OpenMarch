@@ -20,7 +20,7 @@ import {
     useShapeHidden,
     useShapeToolStore,
 } from "@/shapes/tool/shapeToolStore";
-import { PlacedBoxKeys } from "@/shapes/placed/PlacedBoxKeys";
+import { PlacedBoxKeys, PlacedPickKeys } from "@/shapes/placed/PlacedBoxKeys";
 import { useBoxSelectionStore } from "@/shapes/placed/boxSelectionStore";
 import { useUnsetActionHandlers } from "./handlers/useUnsetActionHandlers";
 import { useHoldActionHandlers } from "./handlers/useHoldActionHandlers";
@@ -97,6 +97,8 @@ export function EditorActionHandlers() {
     return (
         <>
             {boxSelected && <PlacedBoxKeys />}
+            {/* Picking who goes where by hand on it (09-who-goes-where.md), on top */}
+            {boxSelected && picking && <PlacedPickKeys />}
             {/* Undo right after Escape brings the shape back, over a placed box's keys too */}
             {shapeDiscarded && <DiscardedShapeKeys />}
         </>

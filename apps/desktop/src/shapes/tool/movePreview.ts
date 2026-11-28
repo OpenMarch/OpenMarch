@@ -3,8 +3,8 @@ import { usePickStore } from "./pickByHand";
 import { useShapeToolStore } from "./shapeToolStore";
 
 /**
- * Previewing the move to the open shape (09-who-goes-where.md, owner): the marchers walk from where
- * they start to their spots before the shape is placed, so who goes where can be seen in motion.
+ * Previewing the move to the open shape, or to a selected placed one (09-who-goes-where.md, owner):
+ * the marchers walk from where they start to their spots, so who goes where can be seen in motion.
  * `t` is how far along the move, 0 to 1, or null with no preview showing. Play runs it through
  * once, quickly; the editor's slider scrubs it. Outside React, like the shape tool's store.
  */
@@ -82,6 +82,8 @@ export function stopMovePreview(): void {
 useShapeToolStore.subscribe((state, prev) => {
     const now = state.tool;
     const was = prev.tool;
+    // No open shape before or after: a placed shape's preview isn't this one's
+    if (!now && !was) return;
     if (
         !now ||
         now.params === null ||

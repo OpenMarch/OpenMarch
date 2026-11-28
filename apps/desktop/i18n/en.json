@@ -2409,7 +2409,10 @@
                 "many": "{count, plural, one {# left the {shape, select, block {box} circle {circle} other {shape}}} other {# left the {shape, select, block {box} circle {circle} other {shape}}}}",
                 "one": "{name} left the {shape, select, block {box} circle {circle} other {shape}}"
             },
-            "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}"
+            "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
+            "pick": {
+                "noMove": "Nobody walks into this shape here. Go to a page that moves into it."
+            }
         },
         "command": {
             "fill": "Fill: {modes}",

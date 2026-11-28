@@ -14,6 +14,13 @@ import { commitBox } from "./commitBox";
 import { leaveBox, selectOnField } from "./boxSelection";
 import { clearLiveBoxSelection } from "./liveBoxMode";
 import { ungroupShape } from "./ungroupShape";
+import { placedPickRefusal } from "./placedPick";
+import {
+    stopPicking,
+    switchPickSide,
+    togglePicking,
+    undoPick,
+} from "../tool/pickByHand";
 
 const DIRECTIONS = {
     up: { x: 0, y: -1 },
@@ -91,6 +98,21 @@ export function PlacedBoxKeys(): null {
         },
         { enabled: inside || selected },
     );
+    // Who goes where by hand and Swap two on the shape selected whole (09-who-goes-where.md):
+    // greyed, saying why, where nobody walks into it
+    const pickRefusal = () => {
+        const box = useBoxSelectionStore.getState().selected;
+        return box ? (placedPickRefusal(box) ?? undefined) : undefined;
+    };
+    const canPick = () => selected && !inside && pickRefusal() === undefined;
+    useActionHandler("shapePickByHand", () => togglePicking("pick"), {
+        enabled: canPick,
+        disabledReason: pickRefusal,
+    });
+    useActionHandler("shapeSwapTwo", () => togglePicking("swap"), {
+        enabled: canPick,
+        disabledReason: pickRefusal,
+    });
     useActionHandler(
         "shapeUngroup",
         () => {
@@ -99,5 +121,22 @@ export function PlacedBoxKeys(): null {
         },
         { enabled: selected, ignoreRepeat: true },
     );
+    return null;
+}
+
+/**
+ * The keys while picking who goes where by hand, or Swap, on the selected placed shape
+ * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Tab brings the other shape
+ * forward, Backspace or Delete takes back the last pick waiting for a partner (or, with none, the
+ * last pair, through the show's undo), and W and Shift+W turn picking and Swap off or switch.
+ * Undo and redo stay the show's: each pair and swap was saved as one step.
+ */
+export function PlacedPickKeys(): null {
+    useActionHandler("cancelAlignmentUpdates", stopPicking);
+    useActionHandler("applyShape", stopPicking);
+    useActionHandler("shapePickSwitchSide", () => switchPickSide());
+    useActionHandler("shapeRemoveLastPoint", undoPick);
+    useActionHandler("shapePickByHand", () => togglePicking("pick"));
+    useActionHandler("shapeSwapTwo", () => togglePicking("swap"));
     return null;
 }

@@ -71,6 +71,75 @@ export const usePickStore = create<{ session: PickSession | null }>(() => ({
 
 const set = (session: PickSession | null) => usePickStore.setState({ session });
 
+/**
+ * What a session is about: the open shape, or a selected placed one (09-who-goes-where.md). Its
+ * marchers and spots by index, who stands where, and how pairs, swaps and undo reach the shape.
+ */
+export interface PickSubject {
+    readonly about: "open" | "placed";
+    /** Where the marchers start (their ghosts) and the shape's spots, on the field */
+    points(): { marchers: XY[]; spots: XY[] } | null;
+    /** Each marcher's spot (slot), by index */
+    assignment(): readonly number[];
+    /** Each marcher's id, by index */
+    ids(): readonly number[];
+    /** Marcher and spot pairs laid on the shape, in order */
+    pair(pairs: readonly (readonly [number, number])[]): void;
+    /** Two marchers trade spots */
+    swap(a: number, b: number): void;
+    /** The last pair or swap taken back */
+    undo(): void;
+}
+
+/** The open shape in the shape tool */
+const openSubject: PickSubject = {
+    about: "open",
+    points() {
+        const tool = useShapeToolStore.getState().tool;
+        return tool ? pointsOf(tool) : null;
+    },
+    assignment: () => useShapeToolStore.getState().tool?.assignment ?? [],
+    ids: () =>
+        useShapeToolStore.getState().tool?.marchers.map((m) => m.id) ?? [],
+    pair(pairs) {
+        const field = currentShapeField();
+        if (field)
+            updateTool((t) =>
+                pinPairs(
+                    t,
+                    pairs as [number, number][],
+                    shapeContextFor(field),
+                ),
+            );
+    },
+    swap(a, b) {
+        const field = currentShapeField();
+        if (field)
+            updateTool((t) => swapMarchers(t, a, b, shapeContextFor(field)));
+    },
+    undo: () => updateTool(undo),
+};
+
+/** The session's subject while one is on */
+let subject: PickSubject | null = null;
+
+/** The selected placed shape's subject, when one is selected and can be picked on */
+let placedSubject: (() => PickSubject | null) | null = null;
+
+/**
+ * The selected placed shape's subject maker (`liveBoxMode`), or null with none selected. A session
+ * on a placed shape that's no longer the one selected ends.
+ */
+export function setPlacedPickSubject(
+    make: (() => PickSubject | null) | null,
+): void {
+    placedSubject = make;
+}
+
+/** The subject of the session on, if any */
+export const pickSubject = (): PickSubject | null =>
+    usePickStore.getState().session ? subject : null;
+
 const fresh = (kind: PickSession["kind"]): PickSession => ({
     kind,
     front: "marchers",
@@ -84,10 +153,13 @@ const fresh = (kind: PickSession["kind"]): PickSession => ({
     drag: null,
 });
 
-// The session is about the open shape: it ends when the shape closes, or is drawn again from
-// nothing
+// A session about the open shape ends when the shape closes, or is drawn again from nothing
 useShapeToolStore.subscribe((state) => {
-    if (!state.tool || state.tool.params === null) stopPicking();
+    if (
+        subject?.about === "open" &&
+        (!state.tool || state.tool.params === null)
+    )
+        stopPicking();
 });
 
 /** Whether picking (or Swap) is on */
@@ -95,8 +167,9 @@ export const isPicking = (): boolean =>
     usePickStore.getState().session !== null;
 
 /**
- * Picking by hand (`kind` pick) or Swap turned on, or off when it's already the one on. Only on a
- * drawn shape with nothing under way.
+ * Picking by hand (`kind` pick) or Swap turned on, or off when it's already the one on. On the open
+ * shape once drawn, with nothing under way, else on the selected placed shape when it has a move
+ * to pick for. Switching between the two keeps what the session is about.
  */
 export function togglePicking(kind: PickSession["kind"]): void {
     const now = usePickStore.getState().session;
@@ -104,14 +177,24 @@ export function togglePicking(kind: PickSession["kind"]): void {
         stopPicking();
         return;
     }
-    const tool = useShapeToolStore.getState().tool;
-    if (!tool || tool.params === null || tool.gesture) return;
+    if (!now || !subject) {
+        const tool = useShapeToolStore.getState().tool;
+        if (tool) {
+            if (tool.params === null || tool.gesture) return;
+            subject = openSubject;
+        } else {
+            const placed = placedSubject?.() ?? null;
+            if (!placed) return;
+            subject = placed;
+        }
+    }
     set(fresh(kind));
 }
 
 /** Done: picks still waiting for a partner are dropped; the pairs made stay */
 export function stopPicking(): void {
     if (usePickStore.getState().session) set(null);
+    subject = null;
 }
 
 /** The bar's toggle and Tab: the other shape in front */
@@ -151,7 +234,7 @@ export function undoPick(): void {
             pairs: s.pairs.slice(0, -1),
             placed: s.placed.slice(0, -1),
         });
-    updateTool(undo);
+    subject?.undo();
 }
 
 /** Where the marchers start (their ghosts) and the shape's spots, on the field */
@@ -209,10 +292,10 @@ function segment(p: XY, a: XY, b: XY): { d: number; t: number } {
  */
 function pickAt(
     s: PickSession,
-    tool: ToolState,
+    on: PickSubject,
     at: XY,
 ): { side: PickSide; index: number } | null {
-    const points = pointsOf(tool);
+    const points = on.points();
     if (!points) return null;
     const r = reach();
     if (s.kind === "swap") {
@@ -220,7 +303,7 @@ function pickAt(
             index,
             d: Math.hypot(p.x - at.x, p.y - at.y),
         }));
-        const onSpots = (tool.assignment ?? []).map((slot, index) => {
+        const onSpots = on.assignment().map((slot, index) => {
             const p = points.spots[slot]!;
             return { index, d: Math.hypot(p.x - at.x, p.y - at.y) };
         });
@@ -264,9 +347,7 @@ function take(
     if (pairs.length > 0) {
         // The pairs made leave the log: Backspace then takes back the pair through undo
         log = rebuildLog(marchers.length, spots.length);
-        const field = currentShapeField();
-        if (field)
-            updateTool((t) => pinPairs(t, pairs, shapeContextFor(field)));
+        subject?.pair(pairs);
     }
     return {
         ...s,
@@ -288,9 +369,9 @@ const rebuildLog = (marchers: number, spots: number): PickSide[] => [
 /** A press on the field while a session is on */
 export function pressPick(at: XY): void {
     const s = usePickStore.getState().session;
-    const tool = useShapeToolStore.getState().tool;
-    if (!s || !tool) return;
-    const hit = pickAt(s, tool, at);
+    const on = subject;
+    if (!s || !on) return;
+    const hit = pickAt(s, on, at);
     if (s.kind === "swap") {
         if (!hit) return;
         if (s.first === null) {
@@ -298,11 +379,7 @@ export function pressPick(at: XY): void {
             return;
         }
         if (s.first === hit.index) return;
-        const field = currentShapeField();
-        if (field)
-            updateTool((t) =>
-                swapMarchers(t, s.first!, hit.index, shapeContextFor(field)),
-            );
+        on.swap(s.first, hit.index);
         set({
             ...s,
             first: null,
@@ -327,9 +404,8 @@ export function pressPick(at: XY): void {
 /** The pointer moved with the button down: a drag picks everything it passes on its shape */
 export function movePick(at: XY): void {
     const s = usePickStore.getState().session;
-    const tool = useShapeToolStore.getState().tool;
-    if (!s?.drag || s.kind !== "pick" || !tool) return;
-    const points = pointsOf(tool);
+    if (!s?.drag || s.kind !== "pick" || !subject) return;
+    const points = subject.points();
     if (!points) return;
     const { last } = s.drag;
     if (Math.hypot(at.x - last.x, at.y - last.y) < 1e-6) return;
@@ -380,26 +456,23 @@ export function releasePick(): void {
 /** The pointer moved with no button down: what a press would pick */
 export function hoverPick(at: XY | null): void {
     const s = usePickStore.getState().session;
-    const tool = useShapeToolStore.getState().tool;
-    if (!s || !tool) return;
-    const hover = at ? pickAt(s, tool, at) : null;
+    if (!s || !subject) return;
+    const hover = at ? pickAt(s, subject, at) : null;
     if (hover?.side !== s.hover?.side || hover?.index !== s.hover?.index)
         set({ ...s, hover });
 }
 
-/** What the session adds to the open shape's drawing */
-export function pickDrawing(
-    tool: ToolState,
-): FieldModeDrawing["pick"] | undefined {
+/** What the session adds to the drawing of the shape it's about */
+export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
     const s = usePickStore.getState().session;
     const field = currentShapeField();
-    if (!s || !field) return undefined;
-    const points = pointsOf(tool);
+    if (!s || !field || !subject) return undefined;
+    const points = subject.points();
     if (!points) return undefined;
     const names = drillNumbers(field);
-    const nameOf = (index: number) =>
-        names.get(tool.marchers[index]?.id ?? -1) ?? "";
-    const assignment = tool.assignment ?? [];
+    const ids = subject.ids();
+    const nameOf = (index: number) => names.get(ids[index] ?? -1) ?? "";
+    const assignment = subject.assignment();
     const made = madePairs(s.pairs, assignment);
     const marks = [
         // Each pair made, its number at the marcher and at its spot
@@ -468,4 +541,32 @@ function madePairs(
         if (assignment[m] === slot) kept.push([m, slot]);
     }
     return kept.reverse();
+}
+
+/**
+ * `drawing` with the session's picks over it, while one is on: its handles and pivot step aside,
+ * as presses pick. `named`: few enough marchers to name each where it starts. Picking, the spots
+ * are bare (who the option put there doesn't matter yet); Swap keeps their names, since a spot is
+ * clicked for the marcher on it.
+ */
+export function pickOverlay<D extends FieldModeDrawing>(
+    drawing: D,
+    named: boolean,
+): D {
+    const session = usePickStore.getState().session;
+    const found = pickDrawing();
+    if (!session || !found) return drawing;
+    return {
+        ...drawing,
+        pick: named ? found : { ...found, names: [] },
+        handles: [],
+        addHandles: [],
+        selectedHandles: [],
+        barHandles: [],
+        knob: undefined,
+        centerDot: undefined,
+        ...(session.kind === "pick" ? { labels: [] } : {}),
+        pivotMark: undefined,
+        pivotPreview: undefined,
+    };
 }

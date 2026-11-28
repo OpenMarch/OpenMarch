@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { Slider } from "@openmarch/ui";
 import tolgee from "@/global/singletons/Tolgee";
@@ -11,11 +12,18 @@ import {
 import { keepFocus } from "./keepFocus";
 
 /**
- * Preview on the open shape (09-who-goes-where.md, owner): play the move quickly, the marchers
- * walking from where they start to their spots, or drag the slider through it, before placing.
+ * Preview on the open shape or a selected placed one (09-who-goes-where.md, owner): play the move
+ * quickly, the marchers walking from where they start to their spots, or drag the slider through
+ * it, before placing or after.
  * A press doesn't keep the focus, so Enter still places and Escape still discards.
  */
-export function MovePreviewControl() {
+export function MovePreviewControl({
+    refusal = null,
+}: {
+    /** Why there's no move to preview here (a placed shape nobody walks into), greyed if any */
+    refusal?: string | null;
+}) {
+    const refused = refusal !== null;
     const t = useMovePreviewStore((s) => s.t);
     const playing = useMovePreviewStore((s) => s.playing);
     const label = tolgee.t("shapes.edit.preview.label", "Preview");
@@ -28,10 +36,11 @@ export function MovePreviewControl() {
             className="flex shrink-0 items-center gap-6"
             data-testid="shape-move-preview"
         >
-            <Tip label={label} hint={tip}>
+            <Tip label={label} hint={refusal ?? tip}>
                 <button
                     type="button"
                     aria-pressed={playing}
+                    aria-disabled={refused || undefined}
                     aria-label={
                         playing
                             ? tolgee.t("shapes.edit.preview.pause", "Pause")
@@ -39,9 +48,16 @@ export function MovePreviewControl() {
                     }
                     onPointerDown={keepFocus}
                     onClick={() =>
-                        playing ? pauseMovePreview() : playMovePreview()
+                        refused
+                            ? undefined
+                            : playing
+                              ? pauseMovePreview()
+                              : playMovePreview()
                     }
-                    className="rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2"
+                    className={clsx(
+                        "rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2",
+                        refused && "opacity-40",
+                    )}
                     data-testid="shape-move-preview-play"
                 >
                     {playing ? (
@@ -57,7 +73,8 @@ export function MovePreviewControl() {
                     "shapes.edit.preview.scrub",
                     "How far along the move",
                 )}
-                className="w-[88px]"
+                className={clsx("w-[88px]", refused && "opacity-40")}
+                disabled={refused}
                 min={0}
                 max={1}
                 step={0.001}

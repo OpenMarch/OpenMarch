@@ -29,30 +29,40 @@ const BUTTON =
 const ON = "bg-fg-2 text-accent";
 
 /**
- * Who goes where by hand on the open shape (09-who-goes-where.md), in the floating editor: Pick by
- * hand and Swap two, and Clear hand picks while there are any. While picking, `PickBar` says which
- * shape picks come from. None on a placed shape.
+ * Who goes where by hand (09-who-goes-where.md), in the floating editor: Pick by hand and Swap
+ * two, and on the open shape Clear hand picks while there are any. While picking, `PickBar` says
+ * which shape picks come from. On a placed shape where nobody walks into it, greyed with the
+ * reason (`refusal`) in their tooltips.
  */
-export function PickControls() {
+export function PickControls({ refusal = null }: { refusal?: string | null }) {
     const session = usePickStore((s) => s.session);
     const pins = useShapeToolStore((s) => s.tool?.pins?.length ?? 0);
     const picking = session?.kind === "pick";
     const swapping = session?.kind === "swap";
+    const refused = refusal !== null;
     return (
         <span className="flex items-center gap-4" data-testid="shape-pick">
             <Tip
                 label={tolgee.t("shapes.edit.pick.button", "Pick by hand")}
                 action="shapePickByHand"
-                hint={tolgee.t(
-                    "shapes.edit.pick.tip",
-                    "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
-                )}
+                hint={
+                    refusal ??
+                    tolgee.t(
+                        "shapes.edit.pick.tip",
+                        "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
+                    )
+                }
             >
                 <button
                     type="button"
                     aria-pressed={picking}
-                    onClick={() => togglePicking("pick")}
-                    className={clsx(BUTTON, picking && ON)}
+                    aria-disabled={refused || undefined}
+                    onClick={() => !refused && togglePicking("pick")}
+                    className={clsx(
+                        BUTTON,
+                        picking && ON,
+                        refused && "opacity-40",
+                    )}
                     data-testid="shape-pick-by-hand"
                 >
                     <HandPointingIcon size={14} />
@@ -64,16 +74,24 @@ export function PickControls() {
             <Tip
                 label={tolgee.t("shapes.edit.swap.button", "Swap two")}
                 action="shapeSwapTwo"
-                hint={tolgee.t(
-                    "shapes.edit.swap.tip",
-                    "Click two marchers to trade their spots.",
-                )}
+                hint={
+                    refusal ??
+                    tolgee.t(
+                        "shapes.edit.swap.tip",
+                        "Click two marchers to trade their spots.",
+                    )
+                }
             >
                 <button
                     type="button"
                     aria-pressed={swapping}
-                    onClick={() => togglePicking("swap")}
-                    className={clsx(BUTTON, swapping && ON)}
+                    aria-disabled={refused || undefined}
+                    onClick={() => !refused && togglePicking("swap")}
+                    className={clsx(
+                        BUTTON,
+                        swapping && ON,
+                        refused && "opacity-40",
+                    )}
                     data-testid="shape-swap-two"
                 >
                     <ArrowsLeftRightIcon size={14} />

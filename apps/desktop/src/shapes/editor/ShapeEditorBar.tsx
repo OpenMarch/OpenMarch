@@ -34,7 +34,8 @@ import { usePlacedBoxPreviewStore } from "../placed/boxSelectionStore";
 import { keepInView } from "./keepInView";
 import { glideTo, isGliding } from "@/field/three/fieldNavigation";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
-import { usePickStore } from "../tool/pickByHand";
+import { pickSubject, usePickStore } from "../tool/pickByHand";
+import { usePlacedPickRefusal } from "../placed/placedPick";
 import {
     engageRowsGap,
     engageStep,
@@ -559,8 +560,11 @@ function ShapeEditorBar({
     const twoRows = useTwoRows(whatRow, doRow, place.rowRoom, place.held);
     // Picking who goes where by hand, only its own bar shows (owner, 09-who-goes-where.md): the
     // shape isn't being changed, and a small bar finds room between the spots being picked
+    const sessionOn = usePickStore((s) => s.session !== null);
     const picking =
-        usePickStore((s) => s.session !== null) && target.place !== undefined;
+        sessionOn &&
+        pickSubject()?.about ===
+            (target.place !== undefined ? "open" : "placed");
 
     return (
         <animated.div
@@ -791,7 +795,7 @@ function ShapeEditorBar({
             )}
             {/* Picking who goes where by hand, in place of the rows above: the option, which
                 shape, what waits, Done (09-who-goes-where.md) */}
-            {target.place !== undefined && <PickBar target={live} />}
+            {picking && <PickBar target={live} />}
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
         </animated.div>
@@ -1582,6 +1586,8 @@ const FillPill = memo(function FillPill({
     hidden: boolean;
 }) {
     const env = () => envFor();
+    // A placed shape nobody walks into here has nothing to pick or preview
+    const refusal = usePlacedPickRefusal(canPlace);
     return (
         <div
             className={clsx(
@@ -1597,10 +1603,10 @@ const FillPill = memo(function FillPill({
             {/* Who goes where on a Line (#528) */}
             {/* While picking, it's in the pick bar instead */}
             {!hidden && <OrderMenu target={target} />}
-            {/* Who goes where by hand and Swap, on an open shape (09-who-goes-where.md) */}
-            {canPlace && <PickControls />}
-            {/* The move played or scrubbed before placing (09-who-goes-where.md) */}
-            {canPlace && <MovePreviewControl />}
+            {/* Who goes where by hand and Swap, and the move played or scrubbed, on an open shape
+                or a placed one (09-who-goes-where.md) */}
+            <PickControls refusal={refusal} />
+            <MovePreviewControl refusal={refusal} />
             <ModeMenu target={target} envFor={env} />
             {/* What the mode has, after a divider (owner); nothing, and no divider, when it
                 has none */}

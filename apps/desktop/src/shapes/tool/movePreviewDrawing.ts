@@ -4,6 +4,7 @@ import { drillNumbers, SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
 import { useMovePreviewStore } from "./movePreview";
 import { useShapeToolStore } from "./shapeToolStore";
 import { targetsOf, type ToolState } from "./toolMachine";
+import type { XY } from "../types";
 
 /**
  * The open shape's drawing while its move is previewed (`movePreview`): each marcher, in its own
@@ -18,10 +19,31 @@ export function withMovePreview<D extends FieldModeDrawing | null>(
     const field = currentShapeField();
     if (!drawing || t === null || !tool || tool.params === null || !field)
         return drawing;
+    return previewDrawing(drawing, t, () => targetsFor(tool, field));
+}
+
+/** A marcher's walk in the move: where it starts and where it ends */
+export interface PreviewMove {
+    readonly id: number;
+    readonly from: XY;
+    readonly to: XY;
+}
+
+/**
+ * `drawing` part way (`t`, 0 to 1) through the move `moves` gives: each marcher at `ringIds`,
+ * drawn solid in its own look where `rings` would hold its still ghost. The open shape's and a
+ * placed shape's (09-who-goes-where.md) alike.
+ */
+export function previewDrawing<D extends FieldModeDrawing>(
+    drawing: D,
+    t: number,
+    moves: () => readonly PreviewMove[],
+): D {
+    const field = currentShapeField();
+    if (!field) return drawing;
     // The same object for the same drawing and moment: the field reads it as a snapshot
     if (last?.drawing === drawing && last.t === t) return last.value as D;
-    const targets = targetsFor(tool, field);
-    const byId = new Map(targets.map((m) => [m.id, m]));
+    const byId = new Map(moves().map((m) => [m.id, m]));
     const ids = drawing.ringIds ?? [];
     const rings = ids.map((id, i) => {
         const m = byId.get(id);
