@@ -362,8 +362,8 @@
     "marchers-equipment-icons-setting": {
         "chapter": "marchers",
         "kind": "still",
-        "width": 480,
-        "height": 712
+        "width": 920,
+        "height": 1424
     },
     "marchers-equipment-lane": {
         "chapter": "marchers",
@@ -375,13 +375,26 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1404
+        "height": 1468
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
         "kind": "still",
         "width": 1472,
         "height": 592
+    },
+    "marchers-facing-field": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-facing-keys": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 612,
+        "seconds": 7.1
     },
     "marchers-facing-lane": {
         "chapter": "marchers",
@@ -400,6 +413,12 @@
         "kind": "still",
         "width": 1600,
         "height": 396
+    },
+    "marchers-facing-setting": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 920,
+        "height": 652
     },
     "marchers-facing-stretch": {
         "chapter": "marchers",
@@ -454,6 +473,12 @@
         "width": 1120,
         "height": 720,
         "seconds": 5
+    },
+    "marchers-select-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1100,
+        "height": 1328
     },
     "marchers-select-tab": {
         "chapter": "marchers",
@@ -738,6 +763,13 @@
         "width": 1280,
         "height": 800,
         "seconds": 5.8
+    },
+    "shapes-split-line": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 8.3
     },
     "shapes-tab": {
         "chapter": "shapes",

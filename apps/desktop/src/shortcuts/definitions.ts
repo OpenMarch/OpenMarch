@@ -732,7 +732,17 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         args: { shown: "everyone" },
     },
-    // Where those icons go: the popup's Where choice. Unbound
+    // Show on field's Equipment icons switch (fork #1332), back to who it last showed. Unbound
+    toggleEquipmentIcons: {
+        labelKey: "actions.cues.toggleEquipmentIcons",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        toggleOnKey: "actions.cues.showEquipmentIcons",
+        toggleOffKey: "actions.cues.hideEquipmentIcons",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Where those icons go: Settings › Field's Icon place. Unbound
     equipmentIconsBeside: {
         labelKey: "actions.cues.equipmentIconsBeside",
         keywordsKey: "actions.cues.equipmentIconsKeywords",
@@ -966,6 +976,36 @@ const STATIC_ACTIONS = {
         category: "ui",
         scope: "canvas",
         defaultBindings: ["M"],
+    },
+    // Show on field's Drill numbers and Shape outlines switches (fork #1332), back to the
+    // choice last shown. Unbound
+    toggleMarcherLabels: {
+        labelKey: "actions.ui.toggleMarcherLabels",
+        keywordsKey: "actions.ui.toggleMarcherLabelsKeywords",
+        toggleOnKey: "actions.ui.showMarcherLabels",
+        toggleOffKey: "actions.ui.hideMarcherLabels",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    toggleShapeOutlines: {
+        labelKey: "actions.ui.toggleShapeOutlines",
+        keywordsKey: "actions.ui.toggleShapeOutlinesKeywords",
+        toggleOnKey: "actions.ui.showShapeOutlines",
+        toggleOffKey: "actions.ui.hideShapeOutlines",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Facing carets on the field (fork #1316): Show on field's Facing. Unbound
+    toggleFacingArrows: {
+        labelKey: "actions.ui.toggleFacingArrows",
+        keywordsKey: "actions.ui.toggleFacingArrowsKeywords",
+        toggleOnKey: "actions.ui.showFacingArrows",
+        toggleOffKey: "actions.ui.hideFacingArrows",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
     },
     // The show's 3D venue under the 2D grid (#1207), back in the look last picked. Unbound: a
     // view picked now and then, from the display bar's Venue button or the palette
@@ -1409,6 +1449,16 @@ const STATIC_ACTIONS = {
         ignoreRepeat: true,
     },
 
+    // Split here (#1336): the placed Line, Curve or Arc selected whole cut in two where the field's
+    // menu was opened on it, between two marchers. It needs that point, so it isn't in the palette
+    shapeSplitHere: {
+        labelKey: "actions.shape.splitHere",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+
     // Pathways step 1 (ADR 0016): the Path pen draws a cornered path for one selected marcher's
     // move at the playhead. P as in design tools' pen. While it draws, Enter (applyShape) finishes,
     // Backspace (shapeRemoveLastPoint) takes the last corner back and Escape
@@ -1731,6 +1781,15 @@ const STATIC_ACTIONS = {
         category: "select",
         scope: "global",
         defaultBindings: ["$mod+A", "Control+A"],
+    },
+    // Everyone in the selected performers' sections, from one of them (the field menu's Select
+    // submenu). Unbound
+    selectSameSection: {
+        labelKey: "actions.select.sameSection",
+        keywordsKey: "actions.select.sameSectionKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
     },
     // The field's Select tool (`fieldSelectTool.ts`): a mouse drag from empty field draws a box or
     // a lasso. V, the selection tool's key in Figma and Illustrator (L is Shape › Line)
