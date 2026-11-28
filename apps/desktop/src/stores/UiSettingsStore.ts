@@ -140,6 +140,11 @@ export interface UiSettings {
      */
     followTheLeader?: boolean;
     /**
+     * How a path or a trail is drawn: with the Pen (click for a corner, drag for a smooth point)
+     * or the Pencil (drag to draw it freehand). The drawing bar's Pen | Pencil; Pen by default.
+     */
+    pathDrawWith?: "pen" | "pencil";
+    /**
      * The show's 3D venue under the 2D grid (fork #1207): off (the plain field), or a look. Off by
      * default; `fieldVenueLast` is the look turning it back on picks
      */
@@ -251,6 +256,7 @@ export const defaultSettings: UiSettings = {
     facingArrows: false,
     shapeWalks: false,
     followTheLeader: false,
+    pathDrawWith: "pen",
     fieldVenue: "off",
     fieldVenueLast: "faint",
     fieldVenueAround: "edge",

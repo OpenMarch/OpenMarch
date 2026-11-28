@@ -1617,6 +1617,24 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         ignoreRepeat: true,
     },
+    // The drawing bar's Pen | Pencil: how a path or a trail is drawn, remembered. No keys by
+    // default; the bar and the palette reach them
+    pathDrawPen: {
+        labelKey: "actions.path.drawPen",
+        keywordsKey: "actions.path.drawKeywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    pathDrawPencil: {
+        labelKey: "actions.path.drawPencil",
+        keywordsKey: "actions.path.drawKeywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
     reverseTrail: {
         labelKey: "actions.path.reverse",
         keywordsKey: "actions.path.followKeywords",

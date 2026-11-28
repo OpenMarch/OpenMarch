@@ -404,7 +404,10 @@
             "clearOrder": "Clear order",
             "orderKeywords": "order sequence leader tail first last line follow reverse numbers",
             "recenter": "Re-center group path",
-            "recenterLoose": "Re-center path"
+            "recenterLoose": "Re-center path",
+            "drawPen": "Draw with the pen",
+            "drawPencil": "Draw with the pencil",
+            "drawKeywords": "pen pencil freehand draw sketch hand path trail follow curve"
         }
     },
     "analyticsOptIn": {
@@ -5553,7 +5556,10 @@
             "drawPath": "Draw path",
             "rejoinCount": "Rejoin {count}",
             "more": "More path commands",
-            "looseLabel": "{count} paths"
+            "looseLabel": "{count} paths",
+            "drawWith": "How to draw",
+            "penTip": "Pen: click for a corner, drag for a smooth point",
+            "pencilTip": "Pencil: drag to draw the way freehand. It becomes smooth points you can still edit"
         },
         "menu": {
             "pointType": "Corner type",
@@ -5592,7 +5598,10 @@
             "groupDrawing": "Group path for {count} marchers: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
             "trailDrawing": "Trail for {count} marchers, {marcher} leading: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
             "rippleDrawing": "Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click to finish · <esc></esc> to cancel",
-            "followGrab": "Follow: drag a trail out of either end of the line · <esc></esc> to leave"
+            "followGrab": "Follow: drag a trail out of either end of the line · <esc></esc> to leave",
+            "drawingPencil": "{marcher}'s path: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel",
+            "groupDrawingPencil": "Group path for {count} marchers: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel",
+            "trailDrawingPencil": "Trail for {count} marchers, {marcher} leading: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
         },
         "toolbar": {
             "path": "Path",
