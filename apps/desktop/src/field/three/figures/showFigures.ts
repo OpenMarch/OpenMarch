@@ -7,7 +7,7 @@
  * other pieces, or Position cues hold them another way, has a figure for each, picked and faded
  * by count (`useFigureKeys`, fork #1368).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinearFilter, LinearMipmapLinearFilter, Texture } from "three";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
@@ -24,7 +24,7 @@ import {
 } from "./figureLooks";
 import type { EditorCues } from "@/cues/useShowCues";
 import { countClockAtFieldBeat } from "@/cues/useEquipmentIcons";
-import { figureChannelOfKey, figureCueKeyOf } from "./figureCues";
+import { performerOutlines } from "@/view3d/window/performers/performerChannel";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
 import type { FigureBakeReply } from "./figureBakeProtocol";
@@ -315,6 +315,24 @@ export function useFigureKeys(
     }, [keys, timeline, cues, beats]);
 }
 
+/** Each performer's figures over the show as one string: equal while nothing drawn changes */
+const figuresKeyOf = (f: ShowFigureLooks) =>
+    JSON.stringify([[...f.byPerformer], [...f.timeline]]);
+
+/** `figures`, or the last one while it draws the same (so effects and the layer stay put) */
+function useStableFigures(
+    figures: ShowFigureLooks | null,
+): ShowFigureLooks | null {
+    const last = useRef<{ key: string; figures: ShowFigureLooks } | null>(null);
+    return useMemo(() => {
+        if (!figures) return null;
+        const key = figuresKeyOf(figures);
+        if (last.current?.key === key) return last.current.figures;
+        last.current = { key, figures };
+        return figures;
+    }, [figures]);
+}
+
 /**
  * The show's figures for `performers` once every one of them has one, or null until then (the
  * field keeps the shipped figures). Reads, bakes and writes only while `wanted`.
@@ -351,44 +369,42 @@ export function useShowFigures(
     }, [performers, sectionAppearances]);
     // each count's length, for snaps keyed in fixed time
     const beats = useTimingObjects()?.beats;
-    const cueKey = useMemo(() => {
-        if (!cues || !beats) return null;
+    const ready = hasVenue && !!sectionAppearances && !!cues && !!beats;
+    const computed = useMemo(() => {
+        if (!ready) return null;
         const duration = new Map(beats.map((b) => [b.id, b.duration]));
-        return figureCueKeyOf(performers ?? [], {
-            compiled: cues.compiled,
-            flags: cues.flags,
-            secondsPerCount: (k) =>
-                duration.get(
-                    cues.beatIds[Math.min(k, cues.beatIds.length - 1)],
-                ) || 0.5,
-        });
-    }, [performers, cues, beats]);
-    const ready = hasVenue && !!sectionAppearances && cueKey !== null;
-    const figures = useMemo(
-        () =>
-            ready
-                ? showFigureLooks(
-                      (
-                          JSON.parse(performersKey) as [
-                              number,
-                              string,
-                              number | null,
-                          ][]
-                      ).map(([id, section, fill]) => ({ id, section, fill })),
-                      { uniforms, guardUniforms, brassFinish, tuba },
-                      figureChannelOfKey(cueKey!),
-                  )
-                : null,
-        [
-            performersKey,
-            cueKey,
-            ready,
-            uniforms,
-            guardUniforms,
-            brassFinish,
-            tuba,
-        ],
-    );
+        const secondsPerCount = (k: number) =>
+            duration.get(cues.beatIds[Math.min(k, cues.beatIds.length - 1)]) ||
+            0.5;
+        const flags = new Map(
+            cues.flags.map((f, tile) => [
+                f.value,
+                { shape: f.shape, artwork: tile },
+            ]),
+        );
+        return showFigureLooks(
+            (
+                JSON.parse(performersKey) as [number, string, number | null][]
+            ).map(([id, section, fill]) => ({ id, section, fill })),
+            { uniforms, guardUniforms, brassFinish, tuba },
+            (id, base) =>
+                performerOutlines(cues.compiled, id, base, {
+                    secondsPerCount,
+                    flagOf: (value) => flags.get(value),
+                }),
+        );
+    }, [
+        performersKey,
+        ready,
+        cues,
+        beats,
+        uniforms,
+        guardUniforms,
+        brassFinish,
+        tuba,
+    ]);
+    // the same figures object while nothing a figure shows changed (a cue edit elsewhere)
+    const figures = useStableFigures(computed);
     const { data: stored } = useQuery({
         queryKey: FIGURES_KEY,
         queryFn: readStored,

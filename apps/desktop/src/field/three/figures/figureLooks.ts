@@ -2,9 +2,10 @@
  * The looks a show's performer figures need (ADR 0019): each performer's uniform as the 3D View
  * dresses them (the show's uniform preset, their section's color on drum shells and flag silks,
  * what they carry), on the figures' one body (`figureDress.ts`), and each look's fingerprint.
- * A performer whose cues put other pieces in their hands (or none), or have them hold a piece
- * another way (horns up, down, at their side), gets a look for each piece and hold they use, the
- * same uniform carrying it, and when each starts (fork #1368, `figureCues.ts`).
+ * A performer whose cues change their outline from above (`performerOutlines`, shared with the
+ * 3D View: today the piece in hand and how it's held) gets a look for each outline they use, the
+ * same uniform dressed in it, and when each starts (fork #1368). This file doesn't know which
+ * cues those are: a new one that changes the outline reaches figures through `Outline`.
  * Everything that draws a figure goes into the fingerprint: the uniform's colors, what the
  * performer carries and its options (a bass drum's size, the tuba or sousaphone), the brass
  * finish, the hold, the bake's body, the picture's scale and the figures' version. Nothing else
@@ -27,7 +28,10 @@ import {
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import { DEFAULT_HOLD } from "@/view3d/window/performers/windowHorn";
 import type { Carry } from "@/view3d/core/instruments/catalog";
-import type { HoldState } from "@/view3d/core/instruments/holds";
+import type {
+    Outline,
+    OutlineTimeline,
+} from "@/view3d/window/performers/performerChannel";
 
 /**
  * Raise when the models, the bake's light or how a figure is cut out change what a figure looks
@@ -56,29 +60,11 @@ export interface FigurePerformer {
     fill?: number | null;
 }
 
-/**
- * Every piece a performer holds over the show and how they hold it, given `base`, the piece their
- * look carries (`figureCues.ts`): the pieces (the first is `base`), and the hold events in order,
- * each on one of the pieces, running until the next. Null when they hold `base` on the default
- * hold all show.
- */
-export type FigureChannelOf = (
+/** Each performer's outlines over the show, given the piece their look carries (`performerOutlines`) */
+export type FigureOutlinesOf = (
     id: number,
     base: Carry | null,
-) => {
-    readonly carries: readonly (Carry | null)[];
-    readonly events: readonly {
-        /** Count clock where it starts */
-        from: number;
-        /** A transition's end (its click); `from` for a hold */
-        to: number;
-        state: HoldState;
-        /** A transition's start hold; null for a hold */
-        fromState: HoldState | null;
-        /** Which of `carries` it plays on */
-        held: number;
-    }[];
-} | null;
+) => OutlineTimeline | null;
 
 /**
  * From count-clock `from`, the performer's figure is `fingerprint`; a transition fades to it
@@ -108,6 +94,13 @@ export interface ShowFigureLooks {
     readonly timeline: ReadonlyMap<number, readonly FigureEvent[]>;
     /** Each fingerprint's look, as the bake dresses it. */
     readonly looks: ReadonlyMap<string, UniformLook>;
+}
+
+/** A show flag's design isn't on figures yet (#1385): it stays out of the look. */
+function plain(carry: Carry | null): Carry | null {
+    if (!carry || carry.artwork === undefined) return carry;
+    const { artwork: _, ...rest } = carry;
+    return rest;
 }
 
 /** JSON with every object's keys in order, so equal looks always write alike. */
@@ -141,7 +134,7 @@ export function figureFingerprint(look: UniformLook): string {
 export function showFigureLooks(
     performers: readonly FigurePerformer[],
     settings: FigureSettings | null | undefined,
-    channelOf?: FigureChannelOf,
+    outlinesOf?: FigureOutlinesOf,
 ): ShowFigureLooks {
     const sections = performers.map((p) => p.section ?? "");
     const options = bassOptions(
@@ -169,37 +162,34 @@ export function showFigureLooks(
         return fingerprint;
     };
     performers.forEach((p, i) => {
-        const dress = (hold: HoldState, carry?: Carry | null) =>
+        const dress = (outline?: Outline) =>
             sectionUniform(
                 sections[i],
-                // empty hands hold nothing, however the cues would have them hold it
-                carry === null ? DEFAULT_HOLD : hold,
+                outline?.hold ?? DEFAULT_HOLD,
                 options[i],
                 p.fill ?? undefined,
                 undefined,
                 preset,
                 guardPreset,
-                carry !== undefined ? { ...winds, carry } : winds,
+                outline ? { ...winds, carry: plain(outline.carry) } : winds,
             );
-        const look = dress(DEFAULT_HOLD);
+        const look = dress();
         const own = keep(look);
         byPerformer.set(p.id, own);
-        const channel = channelOf?.(p.id, look.options.carry ?? null);
-        if (!channel) return;
-        const figure = (held: number, hold: HoldState) =>
-            held === 0 && hold === DEFAULT_HOLD
-                ? own
-                : keep(dress(hold, channel.carries[held]));
+        const changes = outlinesOf?.(p.id, look.options.carry ?? null);
+        if (!changes) return;
+        // the first outline is the look's own
+        const figures = changes.outlines.map((o, k) =>
+            k === 0 ? own : keep(dress(o)),
+        );
         timeline.set(
             p.id,
-            channel.events.map((e) => ({
+            changes.events.map((e) => ({
                 from: e.from,
                 to: e.to,
-                fingerprint: figure(e.held, e.state),
+                fingerprint: figures[e.outline],
                 fromFingerprint:
-                    e.fromState !== null && e.to > e.from
-                        ? figure(e.held, e.fromState)
-                        : null,
+                    e.fromOutline === null ? null : figures[e.fromOutline],
             })),
         );
     });

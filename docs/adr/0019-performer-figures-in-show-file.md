@@ -49,9 +49,11 @@ and flag silks, and those colors are part of its key.
 4. **Cues bake only what changes the outline; the rest draws live.** A figure is the view from
    straight above, so of what cues change, only the piece in hand (Equipment) and how it's held
    (Position: horns up, down, at the side) change its outline. Those two are part of the look
-   (rule 1), worked out by the 3D View's own rules (`slotEquipment`, `heldHornEvents`), so a show
-   needs one picture per piece and hold it uses, shared by everyone, never one per combination of
-   cues. A transition fades from one picture to the next over its counts, as the 3D View moves
+   (rule 1), so a show needs one picture per piece and hold it uses, shared by everyone, never
+   one per combination of cues. What the cues do to a performer's look is worked out in one
+   place for both views (`view3d/window/performers/performerChannel.ts`): the 3D View animates
+   it, and the figures bake each outline it returns without knowing which cue made it. A cue
+   type that changes how a performer looks is added there once, and both views follow. A transition fades from one picture to the next over its counts, as the 3D View moves
    it; a change of piece cuts on its count. Everything else a cue can change draws over the
    picture when the field draws it: facing turns the picture, lights or color tint it, icons and
    numbers are layers of their own. A new cue type takes one side or the other, and only the

@@ -45,7 +45,6 @@ import { useFrame } from "@react-three/fiber";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { recheckUniformPack } from "@/hooks/queries/useUniformPack";
 import {
-    heldAt,
     type CueHoldStyle,
     type CueSection,
     type FieldProperties,
@@ -148,13 +147,12 @@ import { useSettledFlatsWear } from "@/view3d/window/uniformPack/useSettledFlats
 import { hornRowsOf } from "./marchers/hornRows";
 import { bakeDressed, useFigureBakeStore } from "../figureBake/figureBakeStore";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
-import { DEFAULT_HOLD, windowHornEvents } from "./windowHorn";
+import { DEFAULT_HOLD } from "./windowHorn";
+import { performerEquipment, performerHornEvents } from "./performerChannel";
 import type { Carry } from "@/view3d/core/instruments/catalog";
-import {
-    heldHornEvents,
-    slotEquipment,
-    type FlagOf,
-    type SlotEquipment,
+import type {
+    FlagOf,
+    SlotEquipment,
 } from "@/view3d/core/marchers/equipmentSpans";
 import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
@@ -457,9 +455,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         if (!marcherLooks || !cues) return null;
         return JSON.stringify(
             slots.ids.map((id, i) =>
-                slotEquipment(
-                    cues.compiled.segments(id, "equipment"),
-                    (c) => heldAt(cues.compiled, id, c),
+                performerEquipment(
+                    cues.compiled,
+                    id,
                     marcherLooks[i]?.uniform.options.carry ?? null,
                     flagOf,
                 ),
@@ -570,15 +568,14 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             const carry = look.uniform.options.carry;
             const held = equipment?.[i] ?? null;
             if (!carry && !held) return null;
-            const events = windowHornEvents(
-                cues.compiled.segments(slots.ids[i], "position"),
-                { secondsPerCount },
-            );
             return {
                 family: carry?.family ?? null,
-                events: held
-                    ? heldHornEvents(events, held, DEFAULT_HOLD)
-                    : events,
+                events: performerHornEvents(
+                    cues.compiled,
+                    slots.ids[i],
+                    held,
+                    secondsPerCount,
+                ),
             };
         });
     }, [marcherLooks, cues, clock, slots.ids, equipment]);

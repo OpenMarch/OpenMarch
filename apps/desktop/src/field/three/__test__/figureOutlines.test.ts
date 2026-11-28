@@ -6,7 +6,7 @@ import type { ShowAsset } from "@/db-functions/showAssets";
 import { flagCueValues, showFlags, type ShowFlag } from "@/showAssets/flags";
 import { sectionUniform } from "@/view3d/core/marchers/looks";
 import { carryForModel } from "@/view3d/core/instruments/catalog";
-import { figureChannelOfKey, figureCueKeyOf } from "../figures/figureCues";
+import { performerOutlines } from "@/view3d/window/performers/performerChannel";
 import {
     figureAt,
     showFigureLooks,
@@ -46,19 +46,19 @@ const cue = (
 const builtin = (item: string) => `builtin:equipment.${item}`;
 
 /** The figure looks for `cues`, as the field works them out. */
-const cuesOf = (
-    show: ReturnType<typeof compileShowCues>,
-    flags: readonly { value: string; shape: ShowFlag["shape"] }[] = [],
-) => ({
-    compiled: show.compiled,
-    flags,
-    secondsPerCount: () => 0.5,
-});
+/** The figure looks for `cues`, as the field works them out from the shared outlines. */
 const looksFor = (cues: CueInput[], flags: readonly ShowFlag[] = []) => {
     const show = compileShowCues(MARCHERS, BEATS, cues, flagCueValues(flags));
+    const flagOf = new Map(
+        flags.map((f, tile) => [f.value, { shape: f.shape, artwork: tile }]),
+    );
     const performers: FigurePerformer[] = MARCHERS;
-    const key = figureCueKeyOf(performers, cuesOf(show, flags));
-    return showFigureLooks(performers, null, figureChannelOfKey(key!));
+    return showFigureLooks(performers, null, (id, base) =>
+        performerOutlines(show.compiled, id, base, {
+            secondsPerCount: () => 0.5,
+            flagOf: (value) => flagOf.get(value),
+        }),
+    );
 };
 /** The figure a performer draws at count `t`, settled (no fade under way) */
 const settled = (events: readonly FigureEvent[], t: number) => {
@@ -67,7 +67,7 @@ const settled = (events: readonly FigureEvent[], t: number) => {
     return pick.to;
 };
 
-describe("figures follow the equipment in hand (#1368)", () => {
+describe("figures follow what the cues do to the outline from above (#1368)", () => {
     it("without Equipment cues, everyone keeps their own figure all show", () => {
         const { timeline, looks } = looksFor([]);
         expect(timeline.size).toBe(0);
@@ -131,19 +131,12 @@ describe("figures follow the equipment in hand (#1368)", () => {
         expect(carry).not.toHaveProperty("artwork");
     });
 
-    it("the key leaves out everyone no Equipment cue reaches", () => {
-        const show = compileShowCues(MARCHERS, BEATS, [
-            cue(8, builtin("rifle"), [1]),
+    it("a cue that changes nobody's outline from above adds no figures (facing turns the picture)", () => {
+        const figures = looksFor([
+            cue(8, "builtin:facing.back", [1, 2], { type: "facing" }),
         ]);
-        const key = figureCueKeyOf(MARCHERS, cuesOf(show))!;
-        expect(
-            (JSON.parse(key) as { rows: [number][] }).rows.map((r) => r[0]),
-        ).toEqual([1]);
-    });
-
-    it("the key is empty without Equipment cues", () => {
-        const show = compileShowCues(MARCHERS, BEATS, []);
-        expect(figureCueKeyOf(MARCHERS, cuesOf(show))).toBe("");
+        expect(figures.timeline.size).toBe(0);
+        expect(figures.looks.size).toBe(3);
     });
 
     it("horns down on a cue: the same trumpet held down from its count", () => {
