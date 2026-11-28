@@ -168,6 +168,7 @@ import {
 } from "../distribute/modes";
 import { outlineGapOf } from "../distribute/outlineGap";
 import type { XY } from "../types";
+import { useSplitPreviewStore } from "../placed/splitPreview";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionShortcutKeys } from "@/shortcuts/labels";
@@ -190,6 +191,12 @@ const NOTE_SETTLED_MS = 150;
 
 /** Room the floating editor leaves around a mirrored paste's pink point, in CSS px */
 const MIRROR_POINT_CLEAR_PX = 18;
+/**
+ * How far it keeps from a split mark the pointer is near off the shape's edge, and its scissors
+ * (#1337): the button and the counts either side of it. It steps aside from one under it (owner),
+ * and comes back when the pointer leaves.
+ */
+const SPLIT_MARK_CLEAR_PX = 36;
 
 /**
  * The floating editor (08-shape-system-ux.md, "The floating editor"), the main place for editing
@@ -2246,6 +2253,13 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
     const toolGesture = useShapeToolStore((s) => !!s.tool?.gesture);
     const placedDrag = useShapePointerStore((s) => s.dragging);
     const fieldDrag = toolGesture || placedDrag;
+    // A split mark the pointer is near, or its scissors (#1337): kept clear of
+    const splitMarkX = useSplitPreviewStore(
+        (s) => (s.scissors ?? s.mark?.at)?.x ?? null,
+    );
+    const splitMarkY = useSplitPreviewStore(
+        (s) => (s.scissors ?? s.mark?.at)?.y ?? null,
+    );
     const ref = useRef<HTMLDivElement>(null);
     // #927, touch layout: the controls and covers over the field it keeps clear of, in the field
     // element's px. None on the desktop
@@ -2340,6 +2354,20 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                   },
               ]
             : [];
+        const mark =
+            splitMarkX !== null && splitMarkY !== null
+                ? fieldToElement(view, splitMarkX, splitMarkY)
+                : null;
+        const clearOfMark = mark
+            ? [
+                  {
+                      left: mark.x - SPLIT_MARK_CLEAR_PX,
+                      top: mark.y - SPLIT_MARK_CLEAR_PX,
+                      width: 2 * SPLIT_MARK_CLEAR_PX,
+                      height: 2 * SPLIT_MARK_CLEAR_PX,
+                  },
+              ]
+            : [];
         return clearPlacement(
             {
                 outline: outline.map((p) => fieldToElement(view, p.x, p.y)),
@@ -2359,7 +2387,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                 fieldWidth: room.fieldWidth,
                 fieldHeight: room.fieldHeight,
             },
-            [...obstacles.current.all, ...clearOfPoint],
+            [...obstacles.current.all, ...clearOfPoint, ...clearOfMark],
             obstacles.current.covers,
             // #936, touch layout: never off the field or under the toolbar panel, so Place and
             // Discard can always be tapped
@@ -2553,7 +2581,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         follow(useFieldViewStore.getState());
         // `follow` reads only these
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [api, held, room, outline, measureObstacles]);
+    }, [api, held, room, outline, measureObstacles, splitMarkX, splitMarkY]);
     // A control or cover appearing, going or moving (the toolbar panel opening): placed again
     useLayoutEffect(
         () =>

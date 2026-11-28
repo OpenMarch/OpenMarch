@@ -106,7 +106,9 @@ const MARK_OFF = 20;
  * in a middle rank, clear of the box's handles on its edges, on screen; and
  * where the mark for the cut between the first two files stands off the back.
  */
-async function placeBox(show: Show): Promise<Point & { back: Point }> {
+async function placeBox(
+    show: Show,
+): Promise<Point & { back: Point; front: Point }> {
     const { page } = show;
     const grid = await fieldGrid(show);
     const S = grid.pixelsPerStep;
@@ -140,9 +142,11 @@ async function placeBox(show: Show): Promise<Point & { back: Point }> {
         return { x: (left!.x + right!.x) / 2, y: (left!.y + right!.y) / 2 };
     };
     const back = pair(ranks[0]!);
+    const front = pair(ranks[ranks.length - 1]!);
     return {
         ...pair(ranks[Math.floor(ranks.length / 2)]!),
         back: { x: back.x, y: back.y - MARK_OFF },
+        front: { x: front.x, y: front.y + MARK_OFF },
     };
 }
 
@@ -255,6 +259,45 @@ test.describe("with a mouse", () => {
 
         await page.keyboard.press("ControlOrMeta+z");
         await expect.poll(async () => (await recipes(show)).length).toBe(1);
+    });
+
+    test("change: the floating editor steps aside from a mark off the box's front edge, under it, and comes back", async ({
+        show,
+    }) => {
+        const { page } = show;
+        const box = await placeBox(show);
+        const before = byId(await savedPositions(show, 0));
+        const editor = page.locator("[data-shape-editor]").first();
+        const covers = async (p: Point) => {
+            const r = (await editor.boundingBox())!;
+            return (
+                p.x >= r.x &&
+                p.x <= r.x + r.width &&
+                p.y >= r.y &&
+                p.y <= r.y + r.height
+            );
+        };
+        await expect(editor).toBeVisible();
+        const top = async () => Math.round((await editor.boundingBox())!.y);
+        await page.mouse.move(5, 5);
+        await waitForIdle(page);
+        const home = await top();
+        // Just past the front rank, clear of the editor: the mark's scissors
+        await page.mouse.move(box.front.x, box.front.y - MARK_OFF + 6, {
+            steps: 6,
+        });
+        const at = await scissorsAt(page);
+        await expect.poll(() => covers(at)).toBe(false);
+        // Away, it comes back; and steps aside again
+        await page.mouse.move(5, 5, { steps: 6 });
+        await expect.poll(top).toBe(home);
+        await page.mouse.move(box.front.x, box.front.y - MARK_OFF + 6, {
+            steps: 6,
+        });
+        await expect.poll(() => covers(at)).toBe(false);
+        await page.mouse.move(at.x, at.y, { steps: 4 });
+        await page.mouse.click(at.x, at.y);
+        await expectSplit(show, before, "block");
     });
 });
 
