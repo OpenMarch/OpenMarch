@@ -39,7 +39,10 @@ import { EyeSlashIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import type { TimelineBandGeometry } from "@/components/timeline/TimelineBand";
+import {
+    LANE_LABEL_STICKY_CLASS,
+    type TimelineBandGeometry,
+} from "@/components/timeline/TimelineBand";
 import { formatList } from "@/utilities/formatList";
 import {
     KEEP_MENU_EVENTS,
@@ -764,7 +767,10 @@ export function FacingLaneView({
         >
             <div
                 data-testid="facing-lane-header"
-                className="text-micro text-text-subtitle sticky left-0 z-10 flex w-fit items-center gap-4 px-4"
+                className={clsx(
+                    "text-micro text-text-subtitle z-10 flex w-fit items-center gap-4 px-4",
+                    LANE_LABEL_STICKY_CLASS,
+                )}
                 style={{ height: HEADER }}
                 onContextMenu={nameMenu.onContextMenu}
             >
@@ -777,7 +783,7 @@ export function FacingLaneView({
                     data-testid="facing-lane-hide"
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => runAction("toggleFacingLane")}
                 >
                     <EyeSlashIcon size={12} />
@@ -785,7 +791,10 @@ export function FacingLaneView({
             </div>
             {keys.length === 0 ? (
                 <div
-                    className="text-micro text-text-subtitle sticky left-0 flex w-fit items-center px-24"
+                    className={clsx(
+                        "text-micro text-text-subtitle flex w-fit items-center px-24",
+                        LANE_LABEL_STICKY_CLASS,
+                    )}
                     style={{ height: EMPTY }}
                 >
                     {t("cues.lane.facingEmpty")}
@@ -1124,6 +1133,8 @@ function RowName({
     return (
         <button
             type="button"
+            // Drawn the row's height on a tablet too, so it doesn't spill over the rows
+            // beside it; an invisible margin makes a finger's target 44 px tall
             data-testid={
                 rest ? "facing-lane-rest-name" : "facing-lane-row-name"
             }
@@ -1136,7 +1147,10 @@ function RowName({
                       : t("cues.lane.selectRow")
             }
             // A rest row's name keeps the full text color: dimmed, it fell under 4.5:1 (#1384)
-            className="bg-bg-1/80 text-micro text-text hover:text-accent touch:min-h-44 sticky left-0 z-[5] flex h-full max-w-200 items-center gap-4 truncate rounded-full px-6 backdrop-blur-sm"
+            className={clsx(
+                "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-200 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
+                LANE_LABEL_STICKY_CLASS,
+            )}
             onClick={() => activeFieldEditor()?.select(row.marcherIds)}
         >
             <span className="truncate">{name}</span>

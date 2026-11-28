@@ -893,10 +893,10 @@ describe("the keyframe row with a finger (#1318 Tablet line)", () => {
             { selectedIds: [1] },
         );
         expect(view.getByTestId("facing-lane-row-name").className).toContain(
-            "touch:min-h-44",
+            "touch:before:-inset-y-12",
         );
         expect(view.getByTestId("facing-lane-rest-name").className).toContain(
-            "touch:min-h-44",
+            "touch:before:-inset-y-12",
         );
         const restHold = view
             .getByTestId("facing-lane-rest-row")
