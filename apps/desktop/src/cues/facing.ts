@@ -258,13 +258,17 @@ export function facingLane({
                 pieces,
             };
         });
-    // A cue is its result on its count: where its hold starts, or where its turn ends (a hold
-    // the next turn starts on at once draws nothing)
+    // A cue is its result on its count: where its hold starts, or where its turn ends. Read from
+    // the compiled segments, zero-length ones included: an instant cue whose hold the next turn
+    // starts on at once draws nothing in its row, but still has its keyframe (#1384)
     const countOf = new Map<number, number>();
-    for (const row of rows)
-        for (const p of row.pieces)
-            if (p.cueId !== null && !countOf.has(p.cueId))
-                countOf.set(p.cueId, p.kind === "turn" ? p.to : p.from);
+    for (const id of inLane)
+        for (const seg of compiled.segments(id, "facing"))
+            if (seg.cueId !== null && !countOf.has(seg.cueId))
+                countOf.set(
+                    seg.cueId,
+                    seg.kind === "transition" ? seg.to : seg.from,
+                );
     const keys = new Map<number, { cueIds: number[]; ids: Set<number> }>();
     for (const c of facing) {
         const count = countOf.get(c.id);

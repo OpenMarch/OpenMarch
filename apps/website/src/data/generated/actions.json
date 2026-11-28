@@ -2134,6 +2134,21 @@
         "category": "select",
         "bindings": []
     },
+    "selectSection": {
+        "label": "Select section",
+        "category": "select",
+        "bindings": []
+    },
+    "selectFamily": {
+        "label": "Select family",
+        "category": "select",
+        "bindings": []
+    },
+    "selectTag": {
+        "label": "Select tag",
+        "category": "select",
+        "bindings": []
+    },
     "toggleLassoSelect": {
         "label": "Switch between box and lasso select",
         "category": "select",

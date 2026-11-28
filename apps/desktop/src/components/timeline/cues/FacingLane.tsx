@@ -36,7 +36,7 @@ import {
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { EyeSlashIcon } from "@phosphor-icons/react";
-import { useTranslate } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import {
@@ -62,6 +62,9 @@ import {
     MENU_LABEL_CLASS,
     MENU_SEPARATOR_CLASS,
 } from "@/components/ui/popupClasses";
+import Shortcut from "@/components/ui/Shortcut";
+import { Tip } from "@/components/ui/Tip";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 import { cueNeighbours, turnCounts, turnStartDrag } from "@/cues/cueEdges";
 import {
     equipmentSetIsEmpty,
@@ -219,8 +222,25 @@ export function useFacingLaneParts(): {
     );
 }
 
-/** A drag in progress: the cues it moves or turns, and what the drop would write */
-type LaneDrag = { cueIds: readonly number[]; edit: CueEdit | null };
+/**
+ * What a drag's tag says and where (#1384): the count it lands on, and for a turn's start the
+ * turn's length, at `x` px along the lane, above the row whose top is `top`. `side` is where the tag
+ * sits from `x`: past it for a move, before it for a turn's start (the turn is after it).
+ */
+type DragReadout = {
+    x: number;
+    top: number;
+    side: "after" | "before";
+    text: string;
+};
+/** A drag in progress: the cues it moves or turns, what the drop would write, and its tag */
+type LaneDrag = {
+    cueIds: readonly number[];
+    edit: CueEdit | null;
+    readout: DragReadout | null;
+};
+/** What a drag at a pointer position would write, and what its tag says */
+type DragPlan = { edit: CueEdit | null; readout: DragReadout | null };
 /**
  * What a press on a cue drags: the cue (its result or diamond), where its turn starts (its turn),
  * or a new turn out of an instant cue (the diamond's tab)
@@ -390,9 +410,12 @@ export function FacingLaneView({
                   ),
               });
 
+    // Set when a press opens a menu (a finger's long press): its release is no click (#1384)
+    const menuOpened = useRef(false);
     const openMenu = (cueId: number, clientX: number, clientY: number) => {
         const rect = rootRef.current?.getBoundingClientRect();
         if (!rect) return;
+        menuOpened.current = true;
         pick(cueId);
         setMenu({ x: clientX - rect.left, y: clientY - rect.top, cueId });
     };
@@ -403,6 +426,7 @@ export function FacingLaneView({
         }
         const rect = rootRef.current?.getBoundingClientRect();
         if (!rect) return;
+        menuOpened.current = true;
         setKeyMenu({
             x: clientX - rect.left,
             y: clientY - rect.top,
@@ -430,6 +454,23 @@ export function FacingLaneView({
         useTurnPopoverStore.getState().open(cueId);
     };
 
+    /** Where spec beat `spec` is, in a drag's tag: "Page 2 count 8", as the turn popover says it */
+    const whereText = (spec: number) => {
+        const where = beatWhere(spec, pageBoxes);
+        if (where) return translateTimelineText(where);
+        const count = show?.countOfBeat.get(beats[spec]?.id ?? -1);
+        return count === undefined || spec === 0
+            ? t("cues.lane.readoutShowStart")
+            : t("cues.lane.readoutCount", { count });
+    };
+    /** A move's tag: the count the cue lands on, just past it, above the row at `top` */
+    const moveReadout = (spec: number, top: number): DragReadout => ({
+        x: axis.toView(spec) * ppb,
+        top,
+        side: "after",
+        text: whereText(spec),
+    });
+
     /** Where a drag from view beat `view` by `offset` beats lands, with the timeline's edge snapping, as an offset */
     const snapper = () => {
         const playhead = axis.toView(
@@ -454,12 +495,13 @@ export function FacingLaneView({
     const follow = (
         e: ReactPointerEvent<HTMLElement>,
         cueIds: readonly number[],
-        plan: ((ev: PointerEvent) => CueEdit | null) | null,
+        plan: ((ev: PointerEvent) => DragPlan) | null,
         onClick: () => void,
         /** Before the drop's write goes (a split tells the lane what it did) */
         onWrite?: () => void,
     ) => {
         e.currentTarget.setPointerCapture(e.pointerId);
+        menuOpened.current = false;
         const startX = e.clientX;
         const slop = fingerDragSlop(e.pointerType, DRAG_SLOP_PX);
         let dragging = false;
@@ -468,14 +510,16 @@ export function FacingLaneView({
             if (ev.pointerId !== e.pointerId || !plan) return;
             if (!dragging && Math.abs(ev.clientX - startX) < slop) return;
             dragging = true;
-            planned = plan(ev);
-            setDrag({ cueIds, edit: planned });
+            const next = plan(ev);
+            planned = next.edit;
+            setDrag({ cueIds, edit: planned, readout: next.readout });
         };
         const done = (commit: boolean) => {
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
-            if (commit && !dragging) onClick();
+            // A long press that opened a menu isn't a click: its release selects nothing
+            if (commit && !dragging && !menuOpened.current) onClick();
             const write = dragging && commit ? planned : null;
             if (!write) {
                 setDrag(null);
@@ -505,6 +549,8 @@ export function FacingLaneView({
         e: ReactPointerEvent<HTMLElement>,
         cueId: number,
         mode: LaneDragMode,
+        /** The top of the cue's row in the lane, px: the drag's tag goes above it */
+        top: number,
     ) => {
         if (isPlaying || !show || e.button !== 0) return;
         const cue = show.cues.find((c) => c.id === cueId);
@@ -538,7 +584,7 @@ export function FacingLaneView({
                   })
                 : cueChangeEdit(show, cueId, c, words);
         };
-        const plan = (ev: PointerEvent): CueEdit | null => {
+        const plan = (ev: PointerEvent): DragPlan => {
             const offset = (ev.clientX - startX) / ppb;
             if (mode === "move") {
                 const delta = clamp(
@@ -546,9 +592,13 @@ export function FacingLaneView({
                     1 - at,
                     beats.length - 1 - at,
                 );
-                return delta === 0
-                    ? null
-                    : change({ beatId: beats[at + delta]!.id });
+                return {
+                    edit:
+                        delta === 0
+                            ? null
+                            : change({ beatId: beats[at + delta]!.id }),
+                    readout: moveReadout(at + delta, top),
+                };
             }
             // The result's start begins the turn from the cue's count; the turn's, from its start
             const origin = mode === "resultStart" ? at : turnStart;
@@ -558,9 +608,28 @@ export function FacingLaneView({
                 floor,
                 delta: landAt(ev, axis.toView(origin), offset),
             });
-            return turned.transition === cue.transition
-                ? null
-                : change({ transition: turned.transition });
+            const counts = turnCounts(turned.transition);
+            return {
+                edit:
+                    turned.transition === cue.transition
+                        ? null
+                        : change({ transition: turned.transition }),
+                // Where the turn starts and how long it is; dragged back to the cue, instant
+                readout: {
+                    x: axis.toView(turned.start) * ppb,
+                    top,
+                    side: "before",
+                    text:
+                        counts === 0
+                            ? t("cues.lane.readoutInstant", {
+                                  where: whereText(at),
+                              })
+                            : t("cues.lane.readoutTurn", {
+                                  where: whereText(turned.start),
+                                  count: counts,
+                              }),
+                },
+            };
         };
         const ctrl = e.ctrlKey || e.metaKey;
         const onWrite = part
@@ -611,20 +680,24 @@ export function FacingLaneView({
         const add = isShiftHeld(e);
         const landAt = snapper();
         const startX = e.clientX;
-        const plan = (ev: PointerEvent): CueEdit | null => {
+        const plan = (ev: PointerEvent): DragPlan => {
             const delta = clamp(
                 landAt(ev, axis.toView(at), (ev.clientX - startX) / ppb),
                 1 - at,
                 beats.length - 1 - at,
             );
-            if (delta === 0) return null;
+            const readout = moveReadout(at + delta, HEADER);
+            if (delta === 0) return { edit: null, readout };
             const moved = planCuesMove({
                 cues: show.cues,
                 cueIds: key.cueIds,
                 beatId: beats[at + delta]!.id,
                 relabelFor: relabelIn(show, words),
             });
-            return equipmentSetIsEmpty(moved) ? null : moved;
+            return {
+                edit: equipmentSetIsEmpty(moved) ? null : moved,
+                readout,
+            };
         };
         follow(e, key.cueIds, isPlaying ? null : plan, () =>
             activateKey(key, add),
@@ -733,11 +806,15 @@ export function FacingLaneView({
                         className="relative"
                         style={{ height: ROW }}
                     >
-                        {keys.map((key) => (
+                        {keys.map((key, index, all) => (
                             <KeyMark
                                 key={key.count}
                                 keyframe={key}
                                 left={xOf(key.count)}
+                                reach={keyHitReach(
+                                    all.map((k) => xOf(k.count)),
+                                    index,
+                                )}
                                 active={
                                     selected.size === 0 ||
                                     key.marcherIds.some((id) =>
@@ -755,11 +832,22 @@ export function FacingLaneView({
                                     )
                                 }
                                 label={keyLabel(key)}
-                                hint={t(
-                                    lockedReason
-                                        ? "cues.lane.keyHintPlaying"
-                                        : "cues.lane.keyHint",
-                                )}
+                                hint={
+                                    lockedReason ? (
+                                        t("cues.lane.keyHintPlaying")
+                                    ) : (
+                                        <span className="text-text-subtitle text-sub block max-w-320">
+                                            <T
+                                                keyName="cues.lane.keyTip"
+                                                params={{
+                                                    keys: () => (
+                                                        <Shortcut binding="Shift + Click" />
+                                                    ),
+                                                }}
+                                            />
+                                        </span>
+                                    )
+                                }
                                 onPress={(e) => pressKey(e, key)}
                                 onActivate={(add) => activateKey(key, add)}
                                 onMenu={(x, y) => openKeyMenu(key, x, y)}
@@ -770,7 +858,7 @@ export function FacingLaneView({
                             />
                         ))}
                     </div>
-                    {rows.map((row) => (
+                    {rows.map((row, rowIndex) => (
                         <div
                             key={row.key}
                             data-testid="facing-lane-row"
@@ -817,7 +905,12 @@ export function FacingLaneView({
                                     onPress={(e, mode) => {
                                         if (piece.cueId === null) return;
                                         if (e.button === 0) pick(piece.cueId);
-                                        startDrag(e, piece.cueId, mode);
+                                        startDrag(
+                                            e,
+                                            piece.cueId,
+                                            mode,
+                                            HEADER + ROW + rowIndex * ROW,
+                                        );
                                     }}
                                     onMenu={(x, y) =>
                                         piece.cueId !== null &&
@@ -846,7 +939,9 @@ export function FacingLaneView({
                             className="relative"
                             style={{ height: ROW }}
                         >
-                            <div className="opacity-50">
+                            {/* Dimmed by paler fills, not by opacity: its words and diamonds keep
+                                their contrast (WCAG 1.4.3, 1.4.11; #1384) */}
+                            <>
                                 {row.pieces.map((piece) => (
                                     <FacingBar
                                         key={`${piece.from}-${piece.kind}-${piece.cueId ?? "d"}`}
@@ -874,6 +969,7 @@ export function FacingLaneView({
                                         dragging={false}
                                         picked={false}
                                         readOnly
+                                        dimmed
                                         onPress={() => {}}
                                         onMenu={(x, y) =>
                                             piece.cueId !== null &&
@@ -882,7 +978,7 @@ export function FacingLaneView({
                                         onOpen={() => {}}
                                     />
                                 ))}
-                            </div>
+                            </>
                             <RowName
                                 row={row}
                                 name={rowName(row.marcherIds, row.label)}
@@ -892,6 +988,27 @@ export function FacingLaneView({
                         </div>
                     ))}
                 </>
+            )}
+            {drag?.readout && (
+                // The drag's tag (#1384), as a move clip's edge drag has: the count it lands on,
+                // and for a turn's start, the turn's length, so nobody counts ticks
+                <span
+                    data-testid="facing-lane-drag-readout"
+                    role="status"
+                    className={clsx(
+                        // Opaque: it sits over the row above
+                        "rounded-4 bg-bg-1 border-stroke text-sub text-text pointer-events-none absolute z-[60] -translate-y-full border px-4 py-[1px] whitespace-nowrap shadow-sm",
+                        drag.readout.side === "before" && "-translate-x-full",
+                    )}
+                    style={{
+                        left:
+                            drag.readout.x +
+                            (drag.readout.side === "before" ? -4 : 4),
+                        top: drag.readout.top,
+                    }}
+                >
+                    {drag.readout.text}
+                </span>
             )}
             {menu && show && (
                 <FacingMenuView
@@ -996,7 +1113,7 @@ export function FacingLaneView({
 /**
  * A row's name: selects its performers. A row only some of whose performers are selected says
  * how many ("Trumpets 3 of 12", #1318): an edit there changes only them, and a click selects them
- * all. A split's `rest` row is dimmed.
+ * all. A split's `rest` row keeps its name in the full text color (#1384).
  */
 function RowName({
     row,
@@ -1029,10 +1146,10 @@ function RowName({
                       ? t("cues.lane.selectAllOf", { count })
                       : t("cues.lane.selectRow")
             }
+            // A rest row's name keeps the full text color: dimmed, it fell under 4.5:1 (#1384)
             className={clsx(
                 "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-200 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
                 LANE_LABEL_STICKY_CLASS,
-                rest && "text-text-subtitle",
             )}
             onClick={() => activeFieldEditor()?.select(row.marcherIds)}
         >
@@ -1082,6 +1199,7 @@ function FacingBar({
     picked,
     lockedReason,
     readOnly = false,
+    dimmed = false,
     onPress,
     onMenu,
     onOpen,
@@ -1099,6 +1217,8 @@ function FacingBar({
     lockedReason?: string;
     /** No handles: it can't be dragged or opened, only its menu (a split's rest) */
     readOnly?: boolean;
+    /** Paler fills and diamond, for a split's rest: its text keeps full contrast */
+    dimmed?: boolean;
     onPress: (e: ReactPointerEvent<HTMLElement>, mode: LaneDragMode) => void;
     onMenu: (clientX: number, clientY: number) => void;
     onOpen: () => void;
@@ -1135,7 +1255,10 @@ function FacingBar({
                           "text-text touch-none font-medium",
                           turn
                               ? "border-accent justify-center border border-dashed px-2"
-                              : "bg-accent/40 px-4",
+                              : clsx(
+                                    dimmed ? "bg-accent/20" : "bg-accent/40",
+                                    "px-4",
+                                ),
                           editable &&
                               (turn ? "cursor-ew-resize" : "cursor-grab"),
                       )
@@ -1149,8 +1272,9 @@ function FacingBar({
                 height: ROW - 4,
                 ...(turn
                     ? {
-                          backgroundColor:
-                              "color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-1))",
+                          backgroundColor: dimmed
+                              ? "color-mix(in srgb, var(--color-accent) 11%, var(--color-bg-1))"
+                              : "color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-1))",
                       }
                     : {}),
             }}
@@ -1213,7 +1337,8 @@ function FacingBar({
                     title={lockedReason ?? t("cues.lane.dragCue")}
                     aria-label={t("cues.lane.dragCue")}
                     className={clsx(
-                        "bg-text ring-bg-1 absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2",
+                        "ring-bg-1 absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2",
+                        dimmed ? "bg-text-subtitle" : "bg-text",
                         editable && "cursor-grab",
                     )}
                     style={{
@@ -1278,14 +1403,46 @@ export function turnBarLabel(
     return { label: fits(short) ? short : icon, fullLabel: full };
 }
 
+/** How far a keyframe's hit area reaches each way from its diamond with a mouse, in px: 24 px wide (WCAG 2.5.8) */
+const KEY_HIT_HALF = 12;
+/** A keyframe's hit area with a finger, in px, centred on it (tablet parity) */
+const KEY_TOUCH_HALF = TOUCH_HIT_SIZE / 2;
+
+/**
+ * How far keyframe `index`'s hit area reaches left and right of its diamond, in px, of keyframes
+ * drawn at `xs` (in order): `KEY_HIT_HALF` each way (a 24 px target, WCAG 2.5.8), but never past
+ * halfway to a neighbor, so a press always goes to the nearest diamond (#1384).
+ */
+export function keyHitReach(
+    xs: readonly number[],
+    index: number,
+): { left: number; right: number } {
+    const x = xs[index]!;
+    const before = xs[index - 1];
+    const after = xs[index + 1];
+    return {
+        left:
+            before === undefined
+                ? KEY_HIT_HALF
+                : Math.min(KEY_HIT_HALF, (x - before) / 2),
+        right:
+            after === undefined
+                ? KEY_HIT_HALF
+                : Math.min(KEY_HIT_HALF, (after - x) / 2),
+    };
+}
+
 /**
  * A keyframe on the lane's top row: a diamond on a count where anyone's facing changes, with how
  * many cues share it when it's more than one. Dim when performers are selected and none of them
  * changes here. A press selects or drags (`onPress`); right-click or long press opens its menu.
+ * Its tooltip is the app's, with Shift-click as a keycap (#1384). With a mouse it takes presses
+ * `reach` px each way; with a finger, 44 px around it.
  */
 function KeyMark({
     keyframe,
     left,
+    reach,
     active,
     picked,
     dragging,
@@ -1298,12 +1455,14 @@ function KeyMark({
 }: {
     keyframe: FacingKey;
     left: number;
+    /** How far its hit area reaches each way with a mouse (`keyHitReach`) */
+    reach: { left: number; right: number };
     active: boolean;
     picked: boolean;
     dragging: boolean;
     label: string;
     /** What a click and a drag do, under `label` in the tooltip */
-    hint: string;
+    hint: ReactNode;
     onPress: (e: ReactPointerEvent<HTMLElement>) => void;
     /** Enter or Space on the focused diamond: what a click does */
     onActivate: (add: boolean) => void;
@@ -1312,53 +1471,64 @@ function KeyMark({
 }) {
     const longPress = useLongPressMenu(onMenu);
     const shared = keyframe.cueIds.length;
+    const touch = useIsTouchMode();
+    const hit = touch ? { left: KEY_TOUCH_HALF, right: KEY_TOUCH_HALF } : reach;
     return (
-        <button
-            type="button"
-            data-testid="facing-lane-key"
-            data-count={keyframe.count}
-            data-cues={keyframe.cueIds.join(",")}
-            data-active={active ? "" : undefined}
-            data-timeline-interactive=""
-            aria-label={label}
-            title={`${label}\n${hint}`}
-            className="group/key touch:size-44 absolute top-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center"
-            style={{ left }}
-            {...longPress.handlers}
-            onDoubleClick={onOpen}
-            // A click from the keyboard (no pointer press came first)
-            onClick={(e) => {
-                if (e.detail === 0) onActivate(e.shiftKey);
-            }}
-            onPointerDown={(e) => {
-                e.stopPropagation();
-                onPress(e);
-                longPress.start(e);
-            }}
-        >
-            <span
-                className={clsx(
-                    "ring-bg-1 rotate-45 ring-2 transition-colors duration-150",
-                    active
-                        ? "bg-text group-hover/key:bg-accent"
-                        : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
-                    picked && "outline-accent outline-2 outline-offset-1",
-                    dragging && "bg-accent",
-                )}
-                style={{ width: DIAMOND_PX * 0.72, height: DIAMOND_PX * 0.72 }}
-            />
-            {shared > 1 && (
+        <Tip label={label} hint={hint}>
+            <button
+                type="button"
+                data-testid="facing-lane-key"
+                data-count={keyframe.count}
+                data-cues={keyframe.cueIds.join(",")}
+                data-active={active ? "" : undefined}
+                data-timeline-interactive=""
+                // A finger's long press opens its menu (useLongPressMenu), not the app's hint
+                data-own-long-press=""
+                aria-label={label}
+                className="group/key touch:h-44 absolute top-1/2 h-24 -translate-y-1/2 cursor-grab touch-none"
+                style={{ left: left - hit.left, width: hit.left + hit.right }}
+                {...longPress.handlers}
+                onDoubleClick={onOpen}
+                // A click from the keyboard (no pointer press came first)
+                onClick={(e) => {
+                    if (e.detail === 0) onActivate(e.shiftKey);
+                }}
+                onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onPress(e);
+                    longPress.start(e);
+                }}
+            >
                 <span
-                    data-testid="facing-lane-key-shared"
                     className={clsx(
-                        "text-micro pointer-events-none absolute top-0 left-full -translate-x-2 leading-none font-medium",
-                        active ? "text-text" : "text-text-subtitle",
+                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2 transition-colors duration-150",
+                        active
+                            ? "bg-text group-hover/key:bg-accent"
+                            : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
+                        picked && "outline-accent outline-2 outline-offset-1",
+                        dragging && "bg-accent",
                     )}
-                >
-                    {shared}
-                </span>
-            )}
-        </button>
+                    style={{
+                        left: hit.left,
+                        width: DIAMOND_PX * 0.72,
+                        height: DIAMOND_PX * 0.72,
+                    }}
+                />
+                {shared > 1 && (
+                    <span
+                        data-testid="facing-lane-key-shared"
+                        className={clsx(
+                            "text-micro pointer-events-none absolute leading-none font-medium",
+                            active ? "text-text" : "text-text-subtitle",
+                        )}
+                        // Up and to the right of the diamond, where it sat before (#1384)
+                        style={{ left: hit.left + 6, top: "calc(50% - 8px)" }}
+                    >
+                        {shared}
+                    </span>
+                )}
+            </button>
+        </Tip>
     );
 }
 

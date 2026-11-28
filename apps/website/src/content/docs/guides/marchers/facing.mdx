@@ -94,7 +94,7 @@ The lane's top row has a diamond on each count where anyone's facing changes. Wh
 
 <Media
   id="marchers-facing-keys"
-  alt="Three groups face new ways: G6 to G10 turn to side 2 over two counts and G14, G19 and G22 face the back at once, both at the end of Page 1, then G1 to G3 face side 1 four counts later. With nobody selected the Facing lane is one row of two diamonds, the first marked 2. Clicking it selects G6 to G10, G14, G19 and G22, and their two rows appear with their turns; Shift-clicking the second diamond adds G1 to G3 and their row."
+  alt="Three groups face new ways: G6 to G10 turn to side 2 over two counts and G14, G19 and G22 face the back at once, both at the end of Page 1, then G1 to G3 face side 1 four counts later. With nobody selected the Facing lane is one row of two diamonds, the first marked 2. Pointing at it shows a tooltip naming both groups, with Shift+click as a key cap. Clicking it selects G6 to G10, G14, G19 and G22, and their two rows appear with their turns; Shift-clicking the second diamond adds G1 to G3 and their row."
 />
 
 <Media
@@ -107,7 +107,7 @@ To face back on count 3, turning over the 2 counts before it:
 <Steps>
 
 1. Turn the marchers to the back on count 3, as above. They stay selected, so their row shows; its diamond has a small tab with an arrow on its left.
-2. Drag the tab two counts to the left. A turn grows in front of the diamond, from count 1 to count 3, and the diamond stays on count 3. The turn goes at an even speed per count.
+2. Drag the tab two counts to the left. While you drag, a tag beside it says where the turn starts and how many counts it takes, such as "Turn starts Page 2 count 1 · 2 counts". A turn grows in front of the diamond, from count 1 to count 3, and the diamond stays on count 3. The turn goes at an even speed per count.
 
 </Steps>
 
@@ -116,7 +116,7 @@ To face back on count 3, turning over the 2 counts before it:
   alt="G6 to G10 face side 2 at the end of Page 1, instantly. The small tab on the left of their diamond in the Facing lane is pulled two counts to the left, and a pale turn bar appears in front of the diamond, which stays where it was."
 />
 
-- To change how many counts a turn takes, drag the turn, or its left edge. The facing change stays on its count. Dragged back to the diamond, the turn is instant again.
+- To change how many counts a turn takes, drag the turn, or its left edge. The facing change stays on its count, and the tag says where the turn now starts and its length. Dragged back to the diamond, the turn is instant again, and the tag says "Instant turn".
 - It lands where you let go, and on page flags, the playhead and measures as other timeline edges do; hold <Kbd keys="Alt" gesture="drag" /> to turn that off.
 - A turn can't start before those marchers' previous facing change: it stops there.
 
@@ -138,7 +138,7 @@ Select the marchers so their row shows, then double-click their turn's bar in th
 ## Move, change or delete a facing change
 
 - Drag a diamond in the top row sideways to move every facing change on that count; each keeps its own turn. To move one group's alone, select them and drag the diamond in their row, or the solid bar after it.
-- Drag a group's diamond, or the solid bar after it, sideways to move that facing change to another count. Its turn moves with it, taking the same number of counts. To move it without dragging, put the playhead on the new count, right-click the bar and choose <Ui k="actions.cues.moveToPlayhead" />.
+- Drag a group's diamond, or the solid bar after it, sideways to move that facing change to another count. Its turn moves with it, taking the same number of counts. While you drag a diamond or a bar, a tag beside it names the count it lands on, such as "Page 2 count 4". To move it without dragging, put the playhead on the new count, right-click the bar and choose <Ui k="actions.cues.moveToPlayhead" />.
 - Click a bar to pick its facing change. As when you click a move's bar, that also selects its counts: the start flag goes to where the turn starts and the playhead to those marchers' next facing change.
 - Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain /> and <Ui k="actions.cues.delete" plain />.
 - A diamond in the top row that several groups share has a shorter menu instead: <Ui k="cues.lane.keySelectAll" plain />, then one entry per group to select only that group.
@@ -151,11 +151,16 @@ Edits follow the selection. When you select only some of the marchers who share 
 - Dragging the row's diamond or solid bar, or its turn, and <Ui k="actions.cues.moveToPlayhead" plain />, move or stretch only their facing change.
 - The turn panel edits only theirs; its title says so, such as "T1–T3 (3 of 12)".
 
-The selected marchers split off into a facing change of their own, and the others keep theirs, as one step of undo. So you can see the split, the others' row stays under yours, dimmed, until you change the selection: click its name to select them. A drag on a diamond in the top row still moves every facing change on that count.
+The selected marchers split off into a facing change of their own, and the others keep theirs, as one step of undo. So you can see the split, the others' row stays under yours, with paler bars, until you change the selection: click its name to select them. A drag on a diamond in the top row still moves every facing change on that count.
+
+<Media
+  id="marchers-facing-part"
+  alt="G6 to G10 turn to side 2 over two counts at the end of Page 1, and only G6 to G8 are selected, so their row's name reads 3 of 5. The start of their turn is dragged two counts to the left, a tag beside it reading Turn starts Page 1 count 4 · 4 counts. On release G6 to G8 get a row of their own with the longer turn, and G9 and G10 keep the two-count turn in a row with paler bars under it."
+/>
 
 To edit the whole group again, click the row's name ("Select all 12") first. With everyone in it selected, or nobody, an edit changes the whole facing change.
 
-To join them back, make their facing change match the others' again on the same count, by dragging it back or setting the same turn: the two become one. Or select them, right-click the others' dimmed row (its bars don't drag, but have the menu) and choose <Ui k="actions.cues.addSelected" plain />: the marchers you add leave their own facing change that it replaces, on the same count or a few counts off (between the group's facing changes before and after), and one left with nobody is deleted.
+To join them back, make their facing change match the others' again on the same count, by dragging it back or setting the same turn: the two become one. Or select them, right-click the others' row under yours (its bars don't drag, but have the menu) and choose <Ui k="actions.cues.addSelected" plain />: the marchers you add leave their own facing change that it replaces, on the same count or a few counts off (between the group's facing changes before and after), and one left with nobody is deleted.
 
 ## See facing on the field
 

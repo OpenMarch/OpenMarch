@@ -382,4 +382,23 @@ describe("one row of keyframes (#1315)", () => {
         });
         expect(merged.deletedCueIds).toEqual(single.deletedCueIds);
     });
+
+    it("keeps the diamond of an instant cue whose hold the next turn swallows (#1384)", () => {
+        // 1 faces the back at once on count 8, then turns to side 1 over counts 8–12: the turn
+        // starts on count 8, so nothing of the instant cue is drawn in its row
+        const instant = stored(8, "builtin:facing.back", [1], {
+            transition: 0,
+        });
+        const turn = stored(12, "builtin:facing.side1", [1], {
+            transition: 5,
+        });
+        const lane = laneOf([instant, turn]);
+        expect(lane.rows[0]!.pieces.some((p) => p.cueId === instant.id)).toBe(
+            false,
+        );
+        expect(lane.keys).toEqual([
+            { count: 8, cueIds: [instant.id], marcherIds: [1] },
+            { count: 12, cueIds: [turn.id], marcherIds: [1] },
+        ]);
+    });
 });

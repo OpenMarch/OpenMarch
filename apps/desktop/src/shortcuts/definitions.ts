@@ -1791,6 +1791,34 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // A whole group at once, the one named in `args` (`section`: a section's name, `family`: a
+    // family's name, `tag`: a tag's id); `add` adds it to the selection. The Select tab's lists and
+    // the field menu's Select › Section, Family and Tag run these. Each needs its group, so the
+    // palette lists them as branches with one entry per group (`useSelectByPaletteSource`). Unbound
+    selectSection: {
+        labelKey: "actions.select.section",
+        keywordsKey: "actions.select.sectionKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectFamily: {
+        labelKey: "actions.select.family",
+        keywordsKey: "actions.select.familyKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectTag: {
+        labelKey: "actions.select.tag",
+        keywordsKey: "actions.select.tagKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
     // The field's Select tool (`fieldSelectTool.ts`): a mouse drag from empty field draws a box or
     // a lasso. V, the selection tool's key in Figma and Illustrator (L is Shape › Line)
     toggleLassoSelect: {

@@ -408,6 +408,13 @@
         "width": 1104,
         "height": 1404
     },
+    "marchers-facing-part": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 8.3
+    },
     "marchers-facing-popover": {
         "chapter": "marchers",
         "kind": "still",
