@@ -32,6 +32,24 @@ export function countAtFieldBeat(
     return at ? countOfBeat.get(at.id) : undefined;
 }
 
+/**
+ * Where spec beat `beat` falls on the compile's count clock, where the number `c` is count c's
+ * click: the count it has reached plus how far into that beat it is. Undefined as
+ * `countAtFieldBeat`.
+ */
+export function countClockAtFieldBeat(
+    beats: readonly { id: number }[],
+    countOfBeat: ReadonlyMap<number, number>,
+    beat: number | null,
+): number | undefined {
+    const count = countAtFieldBeat(beats, countOfBeat, beat);
+    if (count === undefined || beat === null) return count;
+    const index = Math.floor(beat + 1e-6);
+    return index >= 1 && index < beats.length - 1
+        ? count + Math.max(0, beat - index)
+        : count;
+}
+
 const NONE = { key: "", icons: new Map<number, EquipmentIconKey>() } as const;
 
 /**

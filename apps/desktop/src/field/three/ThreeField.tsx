@@ -403,10 +403,10 @@ function ThreeFieldView() {
         [marcherRows],
     );
     const figureAtlas = showFigures?.atlas ?? shippedFigures;
-    // what each holds at the playhead, as Equipment cues hand it (#1368); the shipped set can't
+    // what each holds at the playhead and how, as the cues say (#1368); the shipped set can't
     const figureKeys = useFigureKeys(
         showFigures?.keys ?? shippedKeys,
-        showFigures?.spans,
+        showFigures?.timeline,
         showCues,
     );
     const items = useMemo(() => new FieldItems(marchers), [marchers]);

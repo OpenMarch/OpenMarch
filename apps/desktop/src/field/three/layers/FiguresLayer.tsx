@@ -16,20 +16,32 @@ import type { FieldDimming } from "../fieldDimming";
 import { notDefinedAmount, type FieldNotDefined } from "../fieldNotDefined";
 import { figureOf, type FigureAtlas } from "../figures/figureAtlas";
 import type { FigureKeys } from "../figures/showFigures";
+import type { FigurePick } from "../figures/figureLooks";
 
 /**
  * Every performer's figure (fork #1319) in one instanced draw: a square of the figure atlas per
  * performer, to scale, its performer's spot on their position. Nothing 3D: one texture, one draw,
  * as cheap as the dots. Under the dots, which draw on top or give way (`MarchersLayer`).
+ * Each square holds two pictures, faded by `aMix`: across a horns-up or other transition the
+ * figure fades from one hold to the next (#1368); otherwise both are the same picture.
  * Everyone faces the front until the 2D field knows facing (#1316).
  */
 const VERTEX = /* glsl */ `
 attribute vec2 aPos;
-attribute vec4 aUv;
-attribute vec2 aSize;
-attribute vec2 aAnchor;
+attribute vec4 aUvA;
+attribute vec2 aSizeA;
+attribute vec2 aAnchorA;
+attribute vec4 aUvB;
+attribute vec2 aSizeB;
+attribute vec2 aAnchorB;
+attribute float aMix;
 attribute float aOpacity;
-varying vec2 vUv;
+varying vec2 vLocal;
+varying vec4 vUvA;
+varying vec4 vRectA;
+varying vec4 vUvB;
+varying vec4 vRectB;
+varying float vMix;
 varying float vOpacity;
 void main() {
     vOpacity = aOpacity;
@@ -37,21 +49,43 @@ void main() {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
-    // position runs 0..1 across the picture, y down as on the field
-    vUv = mix(aUv.xy, aUv.zw, position.xy);
-    vec2 local = position.xy * aSize - aAnchor;
-    gl_Position = projectionMatrix * viewMatrix * vec4(aPos + local, 0.0, 1.0);
+    // the square covers both pictures, y down as on the field; each picture's top-left sits
+    // -anchor from the performer's spot
+    vec2 lo = min(-aAnchorA, -aAnchorB);
+    vec2 hi = max(aSizeA - aAnchorA, aSizeB - aAnchorB);
+    vLocal = mix(lo, hi, position.xy);
+    vUvA = aUvA;
+    vRectA = vec4(aAnchorA, aSizeA);
+    vUvB = aUvB;
+    vRectB = vec4(aAnchorB, aSizeB);
+    vMix = aMix;
+    gl_Position = projectionMatrix * viewMatrix * vec4(aPos + vLocal, 0.0, 1.0);
 }`;
 
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uAtlas;
-varying vec2 vUv;
+varying vec2 vLocal;
+varying vec4 vUvA;
+varying vec4 vRectA;
+varying vec4 vUvB;
+varying vec4 vRectB;
+varying float vMix;
 varying float vOpacity;
+// one picture at this point: transparent outside it
+vec4 picture(vec4 uv, vec4 rect) {
+    vec2 q = (vLocal + rect.xy) / rect.zw;
+    float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
+    return texture2D(uAtlas, mix(uv.xy, uv.zw, clamp(q, 0.0, 1.0))) * inside;
+}
 void main() {
-    vec4 c = texture2D(uAtlas, vUv);
-    float a = c.a * vOpacity;
-    if (a < 0.004) discard;
-    gl_FragColor = vec4(c.rgb, a);
+    vec4 a = picture(vUvA, vRectA);
+    vec4 b = picture(vUvB, vRectB);
+    // a crossfade of straight-alpha colors
+    float alpha = mix(a.a, b.a, vMix);
+    vec3 rgb = mix(a.rgb * a.a, b.rgb * b.a, vMix) / max(alpha, 1e-4);
+    float o = alpha * vOpacity;
+    if (o < 0.004) discard;
+    gl_FragColor = vec4(rgb, o);
 }`;
 
 /** A Not defined performer's figure is this faint at full strength (#478). */
@@ -64,7 +98,7 @@ type Drawn = {
     dimVersion: number;
     lookVersion: number;
     theme: FieldTheme | null;
-    keys: ReadonlyMap<number, string> | null;
+    keys: ReadonlyMap<number, FigurePick> | null;
 };
 
 /** The performers as figures, while `atlas` is loaded, at every zoom. */
@@ -160,25 +194,35 @@ export default function FiguresLayer({
                 return a;
             };
             geometry.setAttribute("aPos", dynamic(new Float32Array(n * 2), 2));
-            geometry.setAttribute("aUv", dynamic(new Float32Array(n * 4), 4));
-            geometry.setAttribute("aSize", dynamic(new Float32Array(n * 2), 2));
-            geometry.setAttribute(
-                "aAnchor",
-                dynamic(new Float32Array(n * 2), 2),
-            );
+            for (const side of ["A", "B"]) {
+                geometry.setAttribute(
+                    `aUv${side}`,
+                    dynamic(new Float32Array(n * 4), 4),
+                );
+                geometry.setAttribute(
+                    `aSize${side}`,
+                    dynamic(new Float32Array(n * 2), 2),
+                );
+                geometry.setAttribute(
+                    `aAnchor${side}`,
+                    dynamic(new Float32Array(n * 2), 2),
+                );
+            }
+            geometry.setAttribute("aMix", dynamic(new Float32Array(n), 1));
             geometry.setAttribute("aOpacity", dynamic(new Float32Array(n), 1));
             geometry.instanceCount = n;
         }
         const instanced = (name: string) =>
             geometry.getAttribute(name) as InstancedBufferAttribute;
         if (restyled) {
-            const uv = instanced("aUv");
-            const size = instanced("aSize");
-            const anchor = instanced("aAnchor");
+            const sides = (["A", "B"] as const).map((side) => ({
+                uv: instanced(`aUv${side}`),
+                size: instanced(`aSize${side}`),
+                anchor: instanced(`aAnchor${side}`),
+            }));
+            const mix = instanced("aMix");
             const opacity = instanced("aOpacity");
-            const uvs = uv.array as Float32Array;
-            const sizes = size.array as Float32Array;
-            const anchors = anchor.array as Float32Array;
+            const mixes = mix.array as Float32Array;
             const opacities = opacity.array as Float32Array;
             marchers.ids.forEach((id, i) => {
                 const shown =
@@ -189,14 +233,25 @@ export default function FiguresLayer({
                     ? dimming.opacityOf(id) *
                       (1 - (1 - NOT_DEFINED_OPACITY) * amount)
                     : 0;
-                const figure = figureOf(atlas, keys.get(id) ?? "none");
-                uvs.set(figure.uv, i * 4);
-                sizes.set(figure.size, i * 2);
-                anchors.set(figure.anchor, i * 2);
+                const pick = keys.get(id);
+                const pictures = [pick?.from, pick?.to];
+                sides.forEach((side, k) => {
+                    const figure = figureOf(atlas, pictures[k] ?? "none");
+                    (side.uv.array as Float32Array).set(figure.uv, i * 4);
+                    (side.size.array as Float32Array).set(figure.size, i * 2);
+                    (side.anchor.array as Float32Array).set(
+                        figure.anchor,
+                        i * 2,
+                    );
+                });
+                mixes[i] = pick?.mix ?? 1;
             });
-            uv.needsUpdate = true;
-            size.needsUpdate = true;
-            anchor.needsUpdate = true;
+            for (const side of sides) {
+                side.uv.needsUpdate = true;
+                side.size.needsUpdate = true;
+                side.anchor.needsUpdate = true;
+            }
+            mix.needsUpdate = true;
             opacity.needsUpdate = true;
         }
         const positions = instanced("aPos");
