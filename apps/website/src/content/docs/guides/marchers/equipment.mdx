@@ -142,7 +142,7 @@ Flags you add in the Props panel ([Add your guard's flags](/guides/3d-view/props
 - **In the [3D View](/guides/3d-view/open-the-3d-view/)**, performers hold the item from the count it changes, each drawn as its own instrument or piece of equipment, and hold it the usual way for that item.
 - **On the timeline**, the Equipment lane shows each change (below).
 
-To select everyone who holds something at the playhead, whatever their section, right-click a marcher and open <Ui k="field.menu.selectByEquipment" />. Each family's submenu selects everyone holding anything from that family, such as <Ui k="actions.cues.selectHoldingFamily.brass" />, or one item, such as Select <Ui k="cues.plural.rifle" />. <Ui k="actions.cues.selectHoldingNone" /> is at the end. They're in the command palette too. Before the count where the guard takes rifles, Select <Ui k="cues.plural.rifle" plain /> doesn't pick them.
+To select everyone who holds something at the playhead, whatever their section, right-click the field and open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" />. Each family's submenu selects everyone holding anything from that family, such as <Ui k="actions.cues.selectHoldingFamily.brass" />, or one item, such as Select <Ui k="cues.plural.rifle" />. <Ui k="actions.cues.selectHoldingNone" /> is at the end. They're in the command palette too. Before the count where the guard takes rifles, Select <Ui k="cues.plural.rifle" plain /> doesn't pick them.
 
 ## The Equipment lane
 
@@ -191,7 +191,7 @@ Each drag is one step of undo (<Kbd action="performUndo" />). None of them works
 
 </Steps>
 
-Performers you add hold the cue's item from its count. Performers you take out go back to what they held before. The lane's rows change to match, and the cue is renamed for its new performers. Taking out everyone deletes the cue.
+Performers you add hold the cue's item from its count, and leave their own cue of the same kind on that count (one left with nobody is deleted). Performers you take out go back to what they held before. The lane's rows change to match, and the cue is renamed for its new performers. Taking out everyone deletes the cue.
 
 The bar's menu also has <Ui k="cues.lane.selectPerformers" />, <Ui k="actions.cues.moveToPlayhead" />, <Ui k="actions.cues.endAtPlayhead" />, <Ui k="actions.cues.makeLasting" />, <Ui k="actions.cues.makeMomentary" /> for a number of counts, after which the performers go back to what they held, and <Ui k="actions.cues.delete" />.
 

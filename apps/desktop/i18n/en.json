@@ -179,7 +179,10 @@
             "toggleLasso": "Switch between box and lasso select",
             "useLasso": "Use lasso select",
             "useBox": "Use box select",
-            "toggleLassoKeywords": "lasso box marquee freehand select tool"
+            "toggleLassoKeywords": "lasso box marquee freehand select tool",
+            "sameSection": "Select same section",
+            "sameSectionKeywords": "select section same instrument group players whole all trumpets",
+            "sameSectionNone": "Select a performer first"
         },
         "shape": {
             "noMarchersSelected": "No marchers selected",
@@ -797,7 +800,8 @@
         },
         "menu": {
             "equipment": "Equipment",
-            "selectByEquipment": "Select by equipment",
+            "select": "Select",
+            "holding": "Holding",
             "facing": "Facing"
         },
         "view3dCamera": {
@@ -4733,7 +4737,16 @@
             "turnLabel": "{icon} {amount} · {count, plural, one {# count} other {# counts}}",
             "turnLabelShort": "{icon} {amount}",
             "dragCue": "Drag to move this facing change",
-            "dragToTurn": "Drag to turn over counts"
+            "dragToTurn": "Drag to turn over counts",
+            "keyShared": "{count, plural, one {# group changes facing here} other {# groups change facing here}}: {names}",
+            "keyHint": "Click to select who changes here, Shift-click to add them. Drag to move.",
+            "keyHintPlaying": "Click to select who changes here. Pause to move it.",
+            "keySelectAll": "Select everyone who changes here",
+            "keySelectGroup": "Select {name}",
+            "partOf": "{part} of {count}",
+            "selectAllOf": "Select all {count}",
+            "restHint": "The rest of the cue the selection was split from. Click to select them.",
+            "popoverPart": "{name} ({part} of {count})"
         },
         "item": {
             "flag": "Flag",
@@ -5250,9 +5263,10 @@
         "attach.diagnostics": "Your app's recent actions and errors are sent too, to help us find the problem.",
         "record.start": "Record the screen",
         "record.microphone": "With microphone",
-        "record.hint": "Records only the OpenMarch window, for up to 5 minutes. The report steps aside while you record: show us the problem while you talk us through it.",
+        "record.hint": "Records only OpenMarch's own windows, following the one in front, for up to 5 minutes. The report steps aside while you record: show us the problem while you talk us through it.",
         "record.recording": "Recording {time}",
         "record.stop": "Stop",
+        "record.minimized": "OpenMarch is minimized",
         "record.done": "Recording ready ({time})",
         "record.discard": "Discard",
         "record.failed.denied": "Recording didn't start. Check that OpenMarch may use the screen and microphone in your system settings.",
