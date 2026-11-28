@@ -13,8 +13,8 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Split here (#1336, #1337): a placed Line split in two between two marchers,
 // or a Box between two files or ranks, nobody moving, as one undo step. With a
-// mouse, hovering a gap of the selected shape shows scissors just off it, and a
-// click on them splits there. A finger has no hover: a tap on the gap shows
+// mouse, coming near a mark just off the selected shape's edge shows it small,
+// growing, then the scissors, and a click on them splits there. A finger has no hover: a tap on the gap shows
 // them, and a tap on them splits. A long press on the gap opens the field menu
 // with Shape: Split here, as a right-click does.
 
@@ -97,12 +97,16 @@ async function placeLine(
     return { ...gap, away };
 }
 
+/** How far off a shape's edge its split marks stand, on screen: two mouse reaches */
+const MARK_OFF = 20;
+
 /**
  * Everyone in a Box, drawn with the mouse and placed, left selected: about 18
  * steps a side. Returns the middle of a gap between two marchers side by side
- * in a middle rank, clear of the box's handles on its edges, on screen.
+ * in a middle rank, clear of the box's handles on its edges, on screen; and
+ * where the mark for the cut between the first two files stands off the back.
  */
-async function placeBox(show: Show): Promise<Point> {
+async function placeBox(show: Show): Promise<Point & { back: Point }> {
     const { page } = show;
     const grid = await fieldGrid(show);
     const S = grid.pixelsPerStep;
@@ -129,11 +133,17 @@ async function placeBox(show: Show): Promise<Point> {
     const ranks = [...new Set(drawn.map((p) => Math.round(p.y)))].sort(
         (p, q) => p - q,
     );
-    const y = ranks[Math.floor(ranks.length / 2)]!;
-    const [left, right] = drawn
-        .filter((p) => Math.abs(p.y - y) <= 1)
-        .sort((p, q) => p.x - q.x);
-    return { x: (left!.x + right!.x) / 2, y: (left!.y + right!.y) / 2 };
+    const pair = (y: number) => {
+        const [left, right] = drawn
+            .filter((p) => Math.abs(p.y - y) <= 1)
+            .sort((p, q) => p.x - q.x);
+        return { x: (left!.x + right!.x) / 2, y: (left!.y + right!.y) / 2 };
+    };
+    const back = pair(ranks[0]!);
+    return {
+        ...pair(ranks[Math.floor(ranks.length / 2)]!),
+        back: { x: back.x, y: back.y - MARK_OFF },
+    };
 }
 
 /** The middle of the scissors drawn, on screen */
@@ -169,27 +179,38 @@ test.describe("with a mouse", () => {
         await expectCanvasMatchesShow(show);
     });
 
-    test("change: hovering a gap of the selected line shows scissors; a click on them splits it there as one undo step, nobody moving", async ({
+    test("change: coming near a mark off the selected line's edge shows it small, then the scissors; a click on them splits it there as one undo step, nobody moving", async ({
         show,
     }) => {
         const { page } = show;
         const gap = await placeLine(show);
         const before = byId(await savedPositions(show, 0));
+        // Over the line itself, nothing: it's the line's
         await page.mouse.move(gap.x, gap.y, { steps: 4 });
+        await expect(page.getByTestId("fieldSplitMarkComing")).toHaveCount(0);
+        await expect(page.getByTestId("fieldSplitScissors")).toHaveCount(0);
+        // Coming near its mark, two and a half reaches past it: small
+        await page.mouse.move(gap.x, gap.y - MARK_OFF - 25, { steps: 6 });
+        await expect(page.getByTestId("fieldSplitMarkComing")).toBeVisible();
+        await expect(page.getByTestId("fieldSplitScissors")).toHaveCount(0);
+        // On it: the scissors, the cut and how many each piece gets
+        await page.mouse.move(gap.x, gap.y - MARK_OFF, { steps: 4 });
         const at = await scissorsAt(page);
         await expect(page.getByTestId("fieldSplitMark")).toBeVisible();
+        await expect(page.getByTestId("fieldSplitCount")).toHaveText([
+            "4",
+            "8",
+        ]);
 
         // Pressed and dragged off them, nothing splits
-        await page.mouse.move(at.x, at.y, { steps: 6 });
         await page.mouse.down();
         await page.mouse.move(at.x + 80, at.y + 80, { steps: 6 });
         await page.mouse.up();
         await waitForIdle(page);
         expect(await recipes(show)).toHaveLength(1);
 
-        await page.mouse.move(gap.x, gap.y, { steps: 6 });
+        await page.mouse.move(gap.x, gap.y - MARK_OFF, { steps: 6 });
         const again = await scissorsAt(page);
-        await page.mouse.move(again.x, again.y, { steps: 6 });
         await page.mouse.click(again.x, again.y);
         await expectSplit(show, before);
 
@@ -197,37 +218,38 @@ test.describe("with a mouse", () => {
         await expect.poll(async () => (await recipes(show)).length).toBe(1);
     });
 
-    test("change: on a line with marchers two steps apart, hovering the middle of a gap shows the scissors; Escape takes them away", async ({
+    test("change: on a line with marchers two steps apart, the mark off a gap shows the scissors; Escape takes them away", async ({
         show,
     }) => {
         const { page } = show;
         const gap = await placeLine(show, 2);
         const before = byId(await savedPositions(show, 0));
-        await page.mouse.move(gap.x, gap.y, { steps: 4 });
+        await page.mouse.move(gap.x, gap.y - MARK_OFF, { steps: 4 });
         const at = await scissorsAt(page);
         await page.keyboard.press("Escape");
         await expect(page.getByTestId("fieldSplitScissors")).toHaveCount(0);
 
         await page.keyboard.press("ControlOrMeta+a");
-        await page.mouse.move(gap.x + 1, gap.y, { steps: 2 });
-        await page.mouse.move(gap.x, gap.y, { steps: 2 });
+        await page.mouse.move(gap.x + 1, gap.y - MARK_OFF, { steps: 2 });
+        await page.mouse.move(gap.x, gap.y - MARK_OFF, { steps: 2 });
         const again = await scissorsAt(page);
         expect(Math.hypot(again.x - at.x, again.y - at.y)).toBeLessThan(2);
-        await page.mouse.move(again.x, again.y, { steps: 6 });
         await page.mouse.click(again.x, again.y);
         await expectSplit(show, before);
     });
 
-    test("change: hovering between two marchers of the selected box shows scissors; a click on them splits it into two boxes, nobody moving", async ({
+    test("change: the mark off the selected box's back edge shows scissors, not hovering between its marchers; a click on them splits it into two boxes, nobody moving", async ({
         show,
     }) => {
         const { page } = show;
-        const gap = await placeBox(show);
+        const box = await placeBox(show);
         const before = byId(await savedPositions(show, 0));
-        await page.mouse.move(gap.x, gap.y, { steps: 4 });
+        await page.mouse.move(box.x, box.y, { steps: 4 });
+        await expect(page.getByTestId("fieldSplitScissors")).toHaveCount(0);
+        await page.mouse.move(box.back.x, box.back.y - 40, { steps: 6 });
+        await page.mouse.move(box.back.x, box.back.y, { steps: 6 });
         const at = await scissorsAt(page);
         await expect(page.getByTestId("fieldSplitMark")).toBeVisible();
-        await page.mouse.move(at.x, at.y, { steps: 6 });
         await page.mouse.click(at.x, at.y);
         await expectSplit(show, before, "block");
 

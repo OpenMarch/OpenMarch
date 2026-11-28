@@ -12,7 +12,7 @@ import type { XY } from "../../types";
 import { LiveBoxMode } from "../liveBoxMode";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
 import { splitShape } from "../splitShape";
-import { SCISSORS_DWELL_MS, useSplitPreviewStore } from "../splitPreview";
+import { useSplitPreviewStore } from "../splitPreview";
 import { splitCheckAt } from "../useSplitHere";
 
 vi.mock("../commitBox", async (original) => ({
@@ -113,6 +113,8 @@ beforeEach(() => {
         scissors: null,
         cut: null,
         hot: false,
+        sides: null,
+        mark: null,
     });
     vi.mocked(splitShape).mockClear();
 });
@@ -192,43 +194,53 @@ describe("scissors on a tablet", () => {
 });
 
 describe("scissors with a mouse", () => {
-    beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
+    const mark = () => useSplitPreviewStore.getState().mark;
+    /** `dy` px off the line at the gap, up the screen (a mouse's reach is 10 px at this zoom) */
+    const off = (dy: number, dx = 0) =>
+        pointer({ x: GAP.x + dx, y: GAP.y - dy }, "mouse");
 
-    it("show once the pointer rests on a gap, not as it passes over", () => {
+    it("show at a mark off the line's edge, small far off and growing, not over the line itself", () => {
         const mode = new LiveBoxMode(line, new QueryClient());
-        // Across the gap and on: nothing
         mode.cursorAt(pointer(GAP, "mouse"));
-        vi.advanceTimersByTime(SCISSORS_DWELL_MS - 50);
-        mode.cursorAt(pointer({ x: GAP.x, y: GAP.y + 8 * STEP }, "mouse"));
-        vi.advanceTimersByTime(SCISSORS_DWELL_MS);
         expect(shown()).toBeNull();
-        // Resting on it, a little way along the same gap: they show
-        mode.cursorAt(pointer(GAP, "mouse"));
-        vi.advanceTimersByTime(SCISSORS_DWELL_MS - 50);
-        mode.cursorAt(pointer({ x: GAP.x + 2, y: GAP.y }, "mouse"));
+        expect(mark()).toBeNull();
+        // The mark stands two reaches off the line; past three and a half from it, nothing
+        mode.cursorAt(off(60));
+        expect(mark()).toBeNull();
+        mode.cursorAt(off(50));
+        const far = mark()!.near;
+        expect(mark()!.at.y).toBeCloseTo(GAP.y - 20);
+        mode.cursorAt(off(40));
+        expect(mark()!.near).toBeGreaterThan(far);
         expect(shown()).toBeNull();
-        vi.advanceTimersByTime(60);
-        expect(shown()).not.toBeNull();
-        // Shown, the next gap along takes them at once
-        mode.cursorAt(pointer({ x: GAP.x + 10 * STEP, y: GAP.y }, "mouse"));
+        // On it: the scissors, with how many marchers each piece gets beside them
+        mode.cursorAt(off(22));
+        expect(mark()).toBeNull();
+        expect(shown()).toEqual({ x: GAP.x, y: GAP.y - 20 });
+        expect(
+            useSplitPreviewStore.getState().sides?.map((s) => s.count),
+        ).toEqual([2, 3]);
+        // Along the edge, the next gap's take them at once; and below the line too
+        mode.cursorAt(off(20, 10 * STEP));
         expect(shown()!.x).toBeCloseTo(GAP.x + 10 * STEP);
+        mode.cursorAt(off(-20));
+        expect(shown()).toEqual({ x: GAP.x, y: GAP.y + 20 });
     });
 
-    it("a press before they show keeps them away", () => {
+    it("a press puts the mark away", () => {
         const mode = new LiveBoxMode(line, new QueryClient());
-        mode.cursorAt(pointer(GAP, "mouse"));
+        mode.cursorAt(off(45));
+        expect(mark()).not.toBeNull();
         mode.press(pointer(GAP, "mouse"), PRESS);
-        vi.advanceTimersByTime(SCISSORS_DWELL_MS * 2);
+        expect(mark()).toBeNull();
         expect(shown()).toBeNull();
     });
 
     it("light up under the pointer, and a click anywhere on the button as drawn splits", () => {
         const mode = new LiveBoxMode(line, new QueryClient());
-        mode.cursorAt(pointer(GAP, "mouse"));
-        vi.advanceTimersByTime(SCISSORS_DWELL_MS);
+        mode.cursorAt(off(20));
         const at = shown()!;
-        expect(useSplitPreviewStore.getState().hot).toBe(false);
+        expect(useSplitPreviewStore.getState().hot).toBe(true);
         // On the ring, past a mouse's 10 px reach but on the 11 px button and its ring
         const rim = pointer({ x: at.x + 12, y: at.y }, "mouse");
         expect(mode.cursorAt(rim)).toBe("pointer");

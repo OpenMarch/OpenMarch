@@ -10,8 +10,10 @@ import type { XY } from "../../types";
 import { boxCutAt, boxPieces, type BoxCut } from "../boxSplit";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
 import {
+    markNear,
     scissorsAt,
     splitCheck,
+    splitMarks,
     splitPlacement,
     type SplitAt,
 } from "../splitShape";
@@ -212,5 +214,69 @@ describe("where a box is cut", () => {
         expect(check).toMatchObject({ ok: false });
         const ok = splitCheck(box, { x: 100, y: 100 }, reach) as SplitAt;
         expect(ok.ok).toBe(true);
+    });
+});
+
+describe("marks off a box's edges, where it can be split", () => {
+    const box = placed(grid(), 12);
+    const reach = 4;
+    const env = { stepPx: 10, hitRadius: reach };
+    const marks = splitMarks(box, env);
+
+    it("one at each end of every cut: front and back between files, left and right between ranks", () => {
+        // 3 cuts between files and 2 between ranks, each with two ends
+        expect(marks).toHaveLength(10);
+        const files = marks.filter(
+            (m) => m.check.cut.kind === "box" && m.check.cut.way === "x",
+        );
+        // Two reaches past the back and front ranks; the middle one at the back past the knob,
+        // which stands 2.4 reaches above the back rank
+        const ys = files.map((m) => m.at.y).sort((a, b) => a - b);
+        const want = [80 - 2.4 * reach - 2 * reach, 72, 72, 128, 128, 128];
+        ys.forEach((y, i) => expect(y).toBeCloseTo(want[i]!));
+        const left = marks.find(
+            (m) =>
+                m.check.cut.kind === "box" &&
+                m.check.cut.way === "y" &&
+                m.out.x < 0,
+        )!;
+        expect(left.at.x).toBeCloseTo(70 - 2 * reach);
+        expect(left.sides?.map((s) => s.count)).toEqual([4, 8]);
+    });
+
+    it("no mark for a cut that would move marchers", () => {
+        const short = placed(grid(), 10);
+        // Down the middle would move the short back rank's marchers
+        expect(
+            splitMarks(short, env).some(
+                (m) =>
+                    m.check.cut.kind === "box" &&
+                    m.check.cut.way === "x" &&
+                    m.check.cut.at === 0,
+            ),
+        ).toBe(false);
+    });
+
+    it("the nearest shows, from outside the box only, and is the button up close", () => {
+        // Above the back rank, over the cut between the first two files
+        const coming = markNear(marks, { x: 80, y: 62 }, reach)!;
+        expect(coming.mark.at).toEqual({ x: 80, y: 72 });
+        expect(coming.near).toBeGreaterThan(0);
+        expect(coming.near).toBeLessThan(1);
+        expect(markNear(marks, { x: 81, y: 73 }, reach)!.near).toBe(1);
+        // Inside the box, nothing, though a mark is near
+        expect(markNear(marks, { x: 80, y: 82 }, reach)).toBeNull();
+        // Far off, nothing
+        expect(markNear(marks, { x: 80, y: 40 }, reach)).toBeNull();
+    });
+
+    it("none on a box in Outline", () => {
+        const outline = placed(
+            grid({
+                distribution: { mode: "outline", oddGap: DEFAULT_ODD_GAP },
+            }),
+            12,
+        );
+        expect(splitMarks(outline, env)).toHaveLength(0);
     });
 });

@@ -29,7 +29,14 @@ import { writePlacement, type ShapePlacement } from "../tool/shapePlacement";
 import type { ToolEnv, ToolMenuSection } from "../tool/toolKind";
 import type { XY } from "../types";
 import { boxDistribution, type BoxParams } from "../box/boxGeometry";
-import { boxCutAt, boxPieces, type BoxCut, type BoxPiece } from "./boxSplit";
+import {
+    boxCutAt,
+    boxCutEnds,
+    boxCutSides,
+    boxPieces,
+    type BoxCut,
+    type BoxPiece,
+} from "./boxSplit";
 import { carriedOnto, storedBox } from "./commitBox";
 import { isPlacedBox, UNGROUPED_KIND, type PlacedBox } from "./placedBox";
 import { placedBoxesRead } from "./placedBoxStore";
@@ -166,6 +173,143 @@ export interface Scissors {
     readonly check: SplitAt;
     /** Just off the line, square to the gap from its middle, so it covers no dot or handle */
     readonly at: XY;
+    /** How many spots each piece gets, and a point on its side of the cut, the first piece first */
+    readonly sides?: readonly [ScissorsSide, ScissorsSide];
+}
+
+/** One piece a split makes, as the scissors label it: its spots, beside it on its side */
+export interface ScissorsSide {
+    readonly count: number;
+    /** A point on this piece's side of the cut, for which side of the scissors its count goes */
+    readonly toward: XY;
+}
+
+/**
+ * A place a selected shape can be split, marked just off its edge (#1337, edge marks): a box's cut
+ * at each end, a line's gap on each side. The scissors show there as the pointer comes near.
+ */
+export interface SplitEdgeMark extends Scissors {
+    /** A unit step away from the shape there */
+    readonly out: XY;
+    /** Where the cut leaves the shape there: the pointer must be past it, outside the shape */
+    readonly base: XY;
+}
+
+/**
+ * How near a mark the pointer comes before it shows, small (#1337, edge marks), and how near before
+ * it's the scissors button a click splits on, in handle reaches (a mouse's is 10 px)
+ */
+export const MARK_SHOW_REACHES = 3.5;
+export const MARK_BUTTON_REACHES = 1.5;
+/** How far past a line the pointer must be for a mark beside it: on the line, it's the line's */
+const LINE_CLEAR_REACHES = 0.5;
+
+/**
+ * Every place `box` can be split without moving anyone, marked two reaches off its edge, a box's
+ * end mark past the rotate knob when it would cover it. Empty on a shape that can't be split.
+ */
+export function splitMarks(
+    box: PlacedBox,
+    env: Pick<ToolEnv, "stepPx" | "hitRadius" | "stemUnit">,
+): readonly SplitEdgeMark[] {
+    const reach = env.hitRadius;
+    const { knob } = frameControls(box.kind, box.params, box.spots, env);
+    const off = (p: XY, out: XY) => {
+        const at = { x: p.x + out.x * 2 * reach, y: p.y + out.y * 2 * reach };
+        if (Math.hypot(knob.x - at.x, knob.y - at.y) > 2 * reach) return at;
+        return { x: knob.x + out.x * 2 * reach, y: knob.y + out.y * 2 * reach };
+    };
+    if (isBoxKind(box))
+        return boxCutEnds(box, reach).map((end) => {
+            const pieces = boxPieces(box, end.cut)!;
+            const [a, b] = boxCutSides(box, end.cut);
+            return {
+                check: {
+                    ok: true,
+                    box,
+                    cut: end.cut,
+                    gap: end.gap,
+                    mark: end.mark,
+                },
+                at: off(end.mark.to, end.out),
+                out: end.out,
+                base: end.mark.to,
+                sides: [
+                    { count: pieces[0].spots, toward: a },
+                    { count: pieces[1].spots, toward: b },
+                ],
+            };
+        });
+    if (!isLineKind(box)) return [];
+    const p = box.params;
+    if (isClosed(p) || (p.rows !== undefined && p.rows.list.length > 1))
+        return [];
+    const n = box.spots;
+    const spots = lineSpots(p, n)
+        .slice()
+        .sort((a, b) => (a.s ?? 0) - (b.s ?? 0));
+    const marks: SplitEdgeMark[] = [];
+    for (let k = 1; k < spots.length; k++) {
+        const from = spots[k - 1]!;
+        const to = spots[k]!;
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (length === 0) continue;
+        const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+        const across = {
+            x: -(to.y - from.y) / length,
+            y: (to.x - from.x) / length,
+        };
+        const check: SplitAt = {
+            ok: true,
+            box,
+            cut: { kind: "line", k },
+            gap: { from, to },
+        };
+        for (const sign of [-1, 1]) {
+            const out = { x: across.x * sign, y: across.y * sign };
+            marks.push({
+                check,
+                at: off(mid, out),
+                out,
+                base: mid,
+                sides: [
+                    { count: k, toward: from },
+                    { count: n - k, toward: to },
+                ],
+            });
+        }
+    }
+    return marks;
+}
+
+/**
+ * The mark the pointer at `at` is near (#1337, edge marks): the nearest within
+ * {@link MARK_SHOW_REACHES} that the pointer is outside the shape for, past where its cut leaves
+ * the shape (half a reach clear of a line); and how near it is, 0 at the edge of that and 1 on
+ * the button ({@link MARK_BUTTON_REACHES}). Null when none is.
+ */
+export function markNear(
+    marks: readonly SplitEdgeMark[],
+    at: XY,
+    reach: number,
+): { readonly mark: SplitEdgeMark; readonly near: number } | null {
+    let best: { mark: SplitEdgeMark; d: number } | null = null;
+    const show = MARK_SHOW_REACHES * reach;
+    for (const mark of marks) {
+        const d = Math.hypot(at.x - mark.at.x, at.y - mark.at.y);
+        if (d > show || (best && d >= best.d)) continue;
+        const past =
+            (at.x - mark.base.x) * mark.out.x +
+            (at.y - mark.base.y) * mark.out.y;
+        const clear = mark.check.cut.kind === "line" ? LINE_CLEAR_REACHES : 0;
+        if (past <= clear * reach) continue;
+        best = { mark, d };
+    }
+    if (!best) return null;
+    const button = MARK_BUTTON_REACHES * reach;
+    const near =
+        best.d <= button ? 1 : Math.max(0, (show - best.d) / (show - button));
+    return { mark: best.mark, near };
 }
 
 /**
@@ -200,9 +344,14 @@ export function scissorsAt(
     let n = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
     if (n.y > 0 || (n.y === 0 && n.x > 0)) n = { x: -n.x, y: -n.y };
     const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    const k = check.cut.kind === "line" ? check.cut.k : 0;
     return {
         check,
         at: { x: mid.x + n.x * 2 * reach, y: mid.y + n.y * 2 * reach },
+        sides: [
+            { count: k, toward: from },
+            { count: box.spots - k, toward: to },
+        ],
     };
 }
 
@@ -220,7 +369,8 @@ function boxScissorsAt(
 ): Scissors | null {
     const reach = env.hitRadius;
     const found = boxCutAt(box, at, reach, true);
-    if (!found || !boxPieces(box, found.cut)) return null;
+    const pieces = found && boxPieces(box, found.cut);
+    if (!found || !pieces) return null;
     const { from, to } = found.mark;
     const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     const out = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
@@ -233,7 +383,15 @@ function boxScissorsAt(
     // On the knob's stem or near the knob, they'd cover it: past it instead
     if (Math.hypot(knob.x - scissors.x, knob.y - scissors.y) <= 2 * reach)
         scissors = past(knob);
-    return { check: { ok: true, box, ...found }, at: scissors };
+    const [a, b] = boxCutSides(box, found.cut);
+    return {
+        check: { ok: true, box, ...found },
+        at: scissors,
+        sides: [
+            { count: pieces[0].spots, toward: a },
+            { count: pieces[1].spots, toward: b },
+        ],
+    };
 }
 
 /** Why a placed shape that isn't a line or box can't be split, until a later step of #1335 */

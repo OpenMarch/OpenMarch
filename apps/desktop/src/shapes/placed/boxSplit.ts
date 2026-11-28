@@ -297,3 +297,89 @@ function markOf(
         ? { from: point(hi + reach), to: a }
         : { from: point(lo - reach), to: b };
 }
+
+/**
+ * One end of a cut through a box (#1337, edge marks): where the cut leaves the box there, drawn
+ * across it to that end, and which way is out of the box at that end
+ */
+export interface BoxCutEnd {
+    readonly cut: BoxCut;
+    /** The spots either side of the cut on that end's rank or file, or that end twice on a hole */
+    readonly gap: { readonly from: XY; readonly to: XY };
+    /** The cut drawn across the whole box, from a reach past its far end to this one */
+    readonly mark: { readonly from: XY; readonly to: XY };
+    /** A unit step out of the box at this end, on the field */
+    readonly out: XY;
+}
+
+/**
+ * Both ends of every cut grid box `box` can be split along without moving anyone: front and back
+ * for a cut between two files, left and right for a cut between two ranks. Empty on a box that
+ * isn't a grid.
+ */
+export function boxCutEnds(
+    box: PlacedBox<BoxParams>,
+    reach: number,
+): BoxCutEnd[] {
+    if (!isGridBox(box)) return [];
+    const { field, local } = boxSpotsOf(box);
+    const xs = distinct(local.map((d) => d.x));
+    const ys = distinct(local.map((d) => d.y));
+    const spotAt = (x: number, y: number) =>
+        local.findIndex(
+            (d) => Math.abs(d.x - x) <= SAME && Math.abs(d.y - y) <= SAME,
+        );
+    const c = Math.cos(box.params.rotation);
+    const s = Math.sin(box.params.rotation);
+    const turned = (d: XY): XY => ({
+        x: c * d.x - s * d.y,
+        y: s * d.x + c * d.y,
+    });
+    const ends: BoxCutEnd[] = [];
+    for (const way of ["x", "y"] as const) {
+        const along = way === "x" ? xs : ys;
+        const across = way === "x" ? ys : xs;
+        const lo = across[0]!;
+        const hi = across[across.length - 1]!;
+        for (const [a, b] of pairs(along)) {
+            const cut: BoxCut = { kind: "box", way, at: (a + b) / 2 };
+            if (!boxPieces(box, cut)) continue;
+            const point = (v: number) =>
+                fromBoxAxes(
+                    box.params,
+                    way === "x" ? { x: cut.at, y: v } : { x: v, y: cut.at },
+                );
+            for (const sign of [-1, 1] as const) {
+                const end = sign < 0 ? lo : hi;
+                const far = sign < 0 ? hi : lo;
+                const i = way === "x" ? spotAt(a, end) : spotAt(end, a);
+                const j = way === "x" ? spotAt(b, end) : spotAt(end, b);
+                ends.push({
+                    cut,
+                    gap:
+                        i >= 0 && j >= 0
+                            ? { from: field[i]!, to: field[j]! }
+                            : { from: point(end), to: point(end) },
+                    mark: { from: point(far - sign * reach), to: point(end) },
+                    out: turned(
+                        way === "x" ? { x: 0, y: sign } : { x: sign, y: 0 },
+                    ),
+                });
+            }
+        }
+    }
+    return ends;
+}
+
+/** A point just inside each side of cut `cut` through `box`, before the cut first */
+export function boxCutSides(
+    box: PlacedBox<BoxParams>,
+    cut: BoxCut,
+): readonly [XY, XY] {
+    const at = (v: number) =>
+        fromBoxAxes(
+            box.params,
+            cut.way === "x" ? { x: v, y: 0 } : { x: 0, y: v },
+        );
+    return [at(cut.at - 1), at(cut.at + 1)];
+}

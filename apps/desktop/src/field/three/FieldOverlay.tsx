@@ -833,7 +833,13 @@ function SplitMark() {
     const scissors = useSplitPreviewStore((s) => s.scissors);
     const cut = useSplitPreviewStore((s) => s.cut);
     const hot = useSplitPreviewStore((s) => s.hot);
+    const sides = useSplitPreviewStore((s) => s.sides);
+    const mark = useSplitPreviewStore((s) => s.mark);
     const view = useFieldViewStore();
+    if (mark) {
+        const at = fieldToElement(view, mark.at.x, mark.at.y);
+        return <SplitMarkComing at={at} near={mark.near} />;
+    }
     if (!gap) return null;
     const tip = scissors ? fieldToElement(view, scissors.x, scissors.y) : null;
     let p1: { x: number; y: number };
@@ -882,6 +888,79 @@ function SplitMark() {
                 strokeDasharray="6 4"
             />
             {tip && <SplitScissors at={tip} hot={hot} />}
+            {tip &&
+                sides?.map((side, i) => {
+                    // Beside the scissors along the cut's edge, on its piece's side
+                    const len = Math.hypot(tip.x - away.x, tip.y - away.y) || 1;
+                    const along = {
+                        x: -(tip.y - away.y) / len,
+                        y: (tip.x - away.x) / len,
+                    };
+                    const t = fieldToElement(
+                        view,
+                        side.toward.x,
+                        side.toward.y,
+                    );
+                    const sign =
+                        (t.x - away.x) * along.x + (t.y - away.y) * along.y < 0
+                            ? -1
+                            : 1;
+                    const off = SCISSORS_RADIUS_PX + 10;
+                    return (
+                        <text
+                            key={i}
+                            data-testid="fieldSplitCount"
+                            x={tip.x + along.x * sign * off}
+                            y={tip.y + along.y * sign * off}
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            fontSize={12}
+                            fontWeight={600}
+                            fill={MIRROR_COLOR}
+                            stroke="white"
+                            strokeWidth={3}
+                            paintOrder="stroke"
+                        >
+                            {side.count}
+                        </text>
+                    );
+                })}
+        </g>
+    );
+}
+
+/**
+ * A split mark the pointer is coming near (#1337, edge marks): the scissors small and faint far
+ * off, growing toward the full button as the pointer comes closer
+ */
+function SplitMarkComing({
+    at,
+    near,
+}: {
+    at: { x: number; y: number };
+    near: number;
+}) {
+    const scale = 0.45 + 0.55 * near;
+    return (
+        <g
+            transform={`translate(${at.x},${at.y}) scale(${scale})`}
+            opacity={0.55 + 0.45 * near}
+            data-testid="fieldSplitMarkComing"
+            pointerEvents="none"
+        >
+            <circle
+                r={SCISSORS_RADIUS_PX}
+                fill="white"
+                stroke={MIRROR_COLOR}
+                strokeWidth={SCISSORS_RING_PX}
+            />
+            <ScissorsIcon
+                x={-7}
+                y={-7}
+                size={14}
+                weight="bold"
+                color={MIRROR_COLOR}
+            />
         </g>
     );
 }
