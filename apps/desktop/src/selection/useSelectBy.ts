@@ -9,7 +9,7 @@ import {
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import {
-    allFamilies,
+    familiesOf,
     idsAmong,
     drillPrefixesOf,
     idsInFamily,
@@ -18,6 +18,7 @@ import {
     idsWithDrillPrefix,
     sectionsOf,
     selectionWith,
+    tagsWithMembers,
 } from "./selectBy";
 
 /**
@@ -61,9 +62,15 @@ export function useSelectBy() {
             loaded,
             /** Who can be selected by section, tag or prefix (unlocked rows, props included) */
             unlocked,
+            // Only groups someone is in, so none selects nobody
             sections: sectionsOf(unlocked),
-            families: allFamilies(),
-            tags: tagsLoaded && tagMembersLoaded ? (tagList ?? []) : [],
+            families: familiesOf(performers),
+            tags:
+                tagsLoaded && tagMembersLoaded
+                    ? tagsWithMembers(tagList ?? [], tagMembers, unlocked)
+                    : [],
+            /** Whether the tags' members are known, so a tag can be picked */
+            tagsKnown: tagMembersLoaded,
             drillPrefixes: drillPrefixesOf(unlocked),
             selectIds,
             selectSection: (name: string, add: boolean) =>

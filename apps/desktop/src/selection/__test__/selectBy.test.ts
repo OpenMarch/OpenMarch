@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     drillPrefixesOf,
+    familiesOf,
     idsAmong,
     idsInFamily,
     idsInSameSections,
@@ -8,6 +9,7 @@ import {
     idsWithDrillPrefix,
     sectionsOf,
     selectionWith,
+    tagsWithMembers,
 } from "../selectBy";
 
 /**
@@ -30,6 +32,15 @@ describe("selectBy", () => {
             "Mellophone",
             "Snare",
         ]);
+    });
+
+    it("lists only the families someone is in, in score order, so none selects nobody (#1384)", () => {
+        expect(familiesOf(band).map((f) => f.name)).toEqual([
+            "Woodwind",
+            "Brass",
+            "Battery",
+        ]);
+        expect(familiesOf([])).toEqual([]);
     });
 
     it("picks a section, a family and a drill prefix", () => {
@@ -62,5 +73,25 @@ describe("idsAmong", () => {
     it("keeps a tag's members that can be picked, leaving a locked prop out", () => {
         // 9 is a locked prop with the tag: not among the unlocked rows
         expect(idsAmong([2, 9, 4], band)).toEqual([2, 4]);
+    });
+});
+
+describe("tagsWithMembers", () => {
+    it("lists only the tags on someone who can be picked (#1384)", () => {
+        const tags = [
+            { id: 1, name: "Soloists" },
+            { id: 2, name: "Nobody" },
+            { id: 3, name: "Locked prop only" },
+            { id: 4, name: "Never assigned" },
+        ];
+        const members = new Map([
+            [1, [2, 4]],
+            [2, []],
+            // 9 is a locked prop: not among the unlocked rows
+            [3, [9]],
+        ]);
+        expect(tagsWithMembers(tags, members, band).map((t) => t.id)).toEqual([
+            1,
+        ]);
     });
 });
