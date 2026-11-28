@@ -181,11 +181,6 @@ export const buildBighs: KitBuilder = (input) =>
             },
             crowdDensity: 0.75,
             defaultLighting: "night",
-            landRoads: [
-                { along: "x", at: 228, width: 10 },
-                { along: "x", at: -290, width: 8 },
-                { along: "z", at: 285, to: 228, width: 8 },
-            ],
             dress: (ctx) =>
                 schoolDress({ kind: "concrete", site: BIGHS_SITE }, ctx),
         },

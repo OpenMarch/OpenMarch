@@ -163,7 +163,6 @@ export const buildHs: KitBuilder = (input) =>
             },
             crowdDensity: 0.72,
             defaultLighting: "day",
-            landRoads: [{ along: "x", at: 138, width: 8 }],
             dress: (ctx) =>
                 schoolDress({ kind: "aluminum", site: HS_SITE }, ctx),
         },

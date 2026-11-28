@@ -24,7 +24,7 @@ import {
     setGroundLayer,
     type SharedMaterials,
 } from "../../environment";
-import type { LightingPreset, VenueParams } from "../../types";
+import type { LandRoad, LightingPreset, VenueParams } from "../../types";
 import type { Frame } from "../stands";
 import { BoxBatch, mergeGeometries, QuadBuilder } from "./geometry";
 import {
@@ -371,7 +371,48 @@ const CAR_COLORS = [
 ];
 
 export interface SiteOutput extends Built {
+    /** The roads that leave the painted square, for the land to carry on. */
+    landRoads: LandRoad[];
     setLighting(preset: LightingPreset): void;
+}
+
+/**
+ * The roads of a layout that run out past the painted square's edge, as
+ * roads for the land to carry on: a road through the square becomes a whole
+ * line, a road from inside it a line from its inner end outward. `place`
+ * maps a layout point to meters from the field center. Only straight runs
+ * along x or z count.
+ */
+export function landRoadsOf(
+    layout: Pick<SiteLayout, "size" | "roads">,
+    place: (p: [number, number]) => [number, number] = (p) => p,
+): LandRoad[] {
+    const edge = layout.size / 2;
+    const out: LandRoad[] = [];
+    for (const road of layout.roads) {
+        road.points.slice(1).forEach((b, i) => {
+            const a = road.points[i];
+            const ax = a[1] === b[1] ? 0 : a[0] === b[0] ? 1 : -1;
+            if (ax < 0) return;
+            const leaves = (p: [number, number]) => Math.abs(p[ax]) >= edge;
+            if (!leaves(a) && !leaves(b)) return;
+            const along = ax === 0 ? "x" : "z";
+            const at = place(a)[1 - ax];
+            const { width } = road;
+            if (leaves(a) && leaves(b)) {
+                out.push({ along, at, width });
+                return;
+            }
+            const [inner, outer] = leaves(a) ? [b, a] : [a, b];
+            const end = place(inner)[ax];
+            out.push(
+                outer[ax] < inner[ax]
+                    ? { along, at, to: end, width }
+                    : { along, at, from: end, width },
+            );
+        });
+    }
+    return out;
 }
 
 /** Window and ground glow per lighting preset. */
@@ -416,10 +457,19 @@ export function buildSite(
         width: w.width,
         points: w.points.map(([x, z]) => [X(x), Z(z)] as [number, number]),
     }));
-    // Roads run edge to edge of the painted square, so they ignore the field.
+    // Roads move with the field like the lots that open onto them, except
+    // where they run out to the painted square's edge, which stays put.
+    const edge = layout.size / 2;
+    const placeRoad = ([x, z]: [number, number]): [number, number] => [
+        Math.abs(x) >= edge ? x : X(x) - cx,
+        Math.abs(z) >= edge ? z : Z(z) - cz,
+    ];
     const roads = layout.roads.map((r) => ({
         width: r.width,
-        points: r.points.map(([x, z]) => [cx + x, cz + z] as [number, number]),
+        points: r.points.map((p) => {
+            const [x, z] = placeRoad(p);
+            return [cx + x, cz + z] as [number, number];
+        }),
     }));
     const trackR = frame.halfD + TRACK_INNER_GAP;
     const straight = Math.max(frame.halfW - 9.14, 9.14);
@@ -1230,6 +1280,7 @@ export function buildSite(
 
     return {
         objects,
+        landRoads: landRoadsOf(layout, placeRoad),
         setLighting(preset) {
             const k = glowFor(preset);
             for (const g of glowMats) g.mat.emissiveIntensity = k * g.k;

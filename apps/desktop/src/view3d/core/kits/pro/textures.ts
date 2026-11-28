@@ -663,6 +663,13 @@ export function siteTextures(site: SiteLayout): TexturePair {
                 [-rx - plaza * 0.5, 0],
             ])
                 pool(g, x, z, 46, 0.5);
+            // No light on a floor painted under the building.
+            if (site.underBuilding) {
+                g.globalCompositeOperation = "source-over";
+                g.fillStyle = "#000";
+                roundedRect(g, rx - 0.5, rz - 0.5, corner);
+                g.fill();
+            }
         });
     });
     return { map, emissive };

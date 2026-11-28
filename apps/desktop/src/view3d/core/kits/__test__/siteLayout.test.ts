@@ -2,13 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { BIGHS_SITE } from "../bighs";
 import { HS_SITE } from "../hs";
-import type { SiteLayout } from "../hs/site";
+import { landRoadsOf, type SiteLayout } from "../hs/site";
 
 /**
  * The school sites' layouts, at the reference field size (where a layout
- * offset is the distance from the field center). Every paved lot opens onto a
- * road, and every road that reaches the painted square's edge is one the
- * land carries on.
+ * offset is the distance from the field center): every paved lot opens onto
+ * a road. Off that size, lots and the roads they open onto move together
+ * (`buildSite`).
  */
 const roadRects = (site: SiteLayout) =>
     site.roads.flatMap((r) =>
@@ -46,5 +46,43 @@ describe.each([
             );
             expect(touches, JSON.stringify(lot)).toBe(true);
         }
+    });
+});
+
+describe("landRoadsOf", () => {
+    it("carries on the roads that leave the painted square", () => {
+        expect(landRoadsOf(HS_SITE)).toEqual([
+            { along: "x", at: 138, width: 8 },
+        ]);
+        expect(landRoadsOf(BIGHS_SITE)).toEqual([
+            { along: "x", at: 228, width: 10 },
+            { along: "z", at: 285, to: 228, width: 8 },
+            { along: "x", at: -290, width: 8 },
+        ]);
+    });
+
+    it("starts a road from inside at its inner end, toward the edge", () => {
+        const site = {
+            size: 200,
+            roads: [
+                {
+                    width: 6,
+                    points: [
+                        [20, 30],
+                        [120, 30],
+                    ] as [number, number][],
+                },
+            ],
+        };
+        expect(landRoadsOf(site)).toEqual([
+            { along: "x", at: 30, from: 20, width: 6 },
+        ]);
+        // Moved with the field: the inner end and the road's line follow.
+        expect(
+            landRoadsOf(site, ([x, z]) => [
+                Math.abs(x) >= 100 ? x : x + 5,
+                z - 3,
+            ]),
+        ).toEqual([{ along: "x", at: 27, from: 25, width: 6 }]);
     });
 });
