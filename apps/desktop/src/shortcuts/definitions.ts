@@ -1617,20 +1617,20 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         ignoreRepeat: true,
     },
-    // The drawing bar's Pen | Pencil: how a path or a trail is drawn, remembered. No keys by
-    // default; the bar and the palette reach them
-    pathDrawPen: {
-        labelKey: "actions.path.drawPen",
-        keywordsKey: "actions.path.drawKeywords",
-        category: "path",
+    // The drawing bars' Pen | Pencil: how a path, a trail or a Line shape is drawn, remembered.
+    // No keys by default; the bars and the palette reach them
+    drawWithPen: {
+        labelKey: "actions.draw.pen",
+        keywordsKey: "actions.draw.keywords",
+        category: "shape",
         scope: "canvas",
         defaultBindings: [],
         ignoreRepeat: true,
     },
-    pathDrawPencil: {
-        labelKey: "actions.path.drawPencil",
-        keywordsKey: "actions.path.drawKeywords",
-        category: "path",
+    drawWithPencil: {
+        labelKey: "actions.draw.pencil",
+        keywordsKey: "actions.draw.keywords",
+        category: "shape",
         scope: "canvas",
         defaultBindings: [],
         ignoreRepeat: true,

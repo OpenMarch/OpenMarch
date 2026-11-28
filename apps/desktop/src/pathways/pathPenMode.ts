@@ -127,12 +127,12 @@ import {
     type PathSession,
 } from "./pathPenStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
-import { pathDrawWithNow } from "./pathDrawWith";
-import { pencilPoints } from "./pencilStroke";
+import { drawWithNow } from "@/shapes/pencil/drawWith";
+import { pencilPoints } from "@/shapes/pencil/pencilStroke";
 
 /** A press's Pencil stroke, drawn on from `from`, when drawing with the Pencil; else nothing */
 const pencilStart = (from: XY): { stroke?: XY[]; strokeFrom?: XY } =>
-    pathDrawWithNow() === "pencil" ? { stroke: [], strokeFrom: from } : {};
+    drawWithNow() === "pencil" ? { stroke: [], strokeFrom: from } : {};
 
 /** The env for the roles held, as the shape tool's (half steps, the field's lines, the Snap toggle) */
 const envOf = (roles?: Roles): ToolEnv | null => {

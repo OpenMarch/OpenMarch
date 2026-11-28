@@ -35,6 +35,7 @@ import {
     useFieldPanelActions,
 } from "@/field/editMode/useFieldEditModeActions";
 import { useFieldEditModeStore } from "@/field/editMode/fieldEditModeStore";
+import { useDrawWithActions } from "@/shapes/pencil/drawWith";
 
 /** Handlers available before a show is open (launch page). */
 export function FileActionHandlers() {
@@ -53,6 +54,7 @@ export function EditorActionHandlers() {
     useUiActionHandlers();
     useCursorActionHandlers();
     useShapeToolActions();
+    useDrawWithActions();
     useClipboardActions();
     useUnsetActionHandlers();
     useHoldActionHandlers();

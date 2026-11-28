@@ -1,12 +1,18 @@
 /**
- * The Pencil (drawing a path or a trail freehand): the pointer's samples during one press-and-drag
- * become a few smooth points, which the path keeps as if they'd been placed with the Pen, so the
- * drawing stays editable point by point afterwards. Pure: the pen mode feeds it samples.
+ * The Pencil (drawing a path, a trail or a Line shape freehand): the pointer's samples during one
+ * press-and-drag become a few smooth points, kept as if they'd been placed with the Pen, so the
+ * drawing stays editable point by point afterwards. One rule for every drawing, so the feel is the
+ * same everywhere: the path pen and the shape tool feed it samples.
  */
 import { simplifyPath } from "@/items/itemOutlines";
 import { SMOOTH } from "@/shapes/line/lineGeometry";
 import type { XY } from "@/shapes/types";
-import type { PathPoint } from "./pathEdit";
+
+/** A point a stroke places: where, and its roundness (smooth) */
+export interface PencilPoint {
+    readonly at: XY;
+    readonly tension: number;
+}
 
 /**
  * How far the drawn line may stray from the stroke, in steps: small enough to keep a wiggle a
@@ -27,7 +33,7 @@ export function pencilPoints(
     from: XY,
     samples: readonly XY[],
     step: number,
-): PathPoint[] {
+): PencilPoint[] {
     const gap = PENCIL_MIN_GAP_STEPS * step;
     const near = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y) < gap;
     const firstAway = samples.findIndex((p) => !near(p, from));

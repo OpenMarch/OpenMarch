@@ -88,6 +88,11 @@ export type Gesture =
            * press be a click rather than a drag
            */
           readonly first?: XY;
+          /**
+           * Drawn with the Pencil, by a kind that can be (`ToolKind.sketch`): the pointer's samples
+           * so far, which the drag draws freehand through instead of a straight drag
+           */
+          readonly sketch?: readonly XY[];
       }
     /**
      * Clicking point after point (#524): it lasts from click to click, the pointer up between,
@@ -313,7 +318,12 @@ export function pressTarget(
     );
 }
 
-export function press(state: ToolState, at: XY, env: ToolEnv): ToolState {
+export function press(
+    state: ToolState,
+    at: XY,
+    env: ToolEnv,
+    { pencil = false }: { readonly pencil?: boolean } = {},
+): ToolState {
     if (state.gesture?.type === "points")
         return pressPoint(state, state.gesture, at, env);
     if (state.gesture) return state;
@@ -383,6 +393,8 @@ export function press(state: ToolState, at: XY, env: ToolEnv): ToolState {
               ...(state.kind.clickPoints
                   ? { first: state.kind.clickPoints.land([], at, env) }
                   : {}),
+              // With the Pencil the drag draws freehand, for a kind that can be (a Line, a Curve)
+              ...(pencil && state.kind.sketch ? { sketch: [] } : {}),
           };
     return {
         ...state,
@@ -495,6 +507,16 @@ export function pointerMove(state: ToolState, at: XY, env: ToolEnv): ToolState {
         return mirror === state.mirror
             ? state
             : { ...state, mirror, params: mirroredOf(state.kind, n, mirror) };
+    }
+    if (g.type === "draw" && g.sketch && state.kind.sketch) {
+        const sketch = [...g.sketch, at];
+        const params = state.kind.sketch(g.from, sketch, n, env);
+        // Too short to be a shape: the one being replaced shows until the stroke is one
+        return {
+            ...state,
+            gesture: { ...g, sketch },
+            params: params ?? g.before.params,
+        };
     }
     if (g.type === "draw") {
         // What this drag drew a moment ago, not the shape it replaces

@@ -28,7 +28,6 @@ import {
 } from "./followDrag";
 import { isTrailLineAt, openFollowTool } from "./followTool";
 import { trailOffReason, useFollowTheLeader } from "./followTheLeader";
-import { setPathDrawWith } from "./pathDrawWith";
 import {
     closeShapeTool,
     useShapeToolStore,
@@ -378,9 +377,6 @@ export function usePathPenActions(): void {
         "pathways.editor.endsNeedSpots",
         "Ripple in and Keep end spots follow into end spots the line already has on this page. Place them first (a shape tool, or move the marchers), then choose Follow",
     );
-    // Pen | Pencil: how paths and trails are drawn, remembered; the bar's buttons run these
-    useActionHandler("pathDrawPen", () => setPathDrawWith("pen"));
-    useActionHandler("pathDrawPencil", () => setPathDrawWith("pencil"));
     useActionHandler("followEndsTrail", () => setFollowEnds("trail"), {
         enabled: followOpen && hasKeep,
         disabledReason: followOpen ? noSpots : undefined,

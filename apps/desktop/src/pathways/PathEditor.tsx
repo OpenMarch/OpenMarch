@@ -18,7 +18,6 @@ import {
     PathIcon,
     PencilSimpleIcon,
     PenNibIcon,
-    ScribbleIcon,
     TrashIcon,
     UsersThreeIcon,
     WarningIcon,
@@ -93,7 +92,8 @@ import {
     type PathSession,
 } from "./pathPenStore";
 import { drawingOf, ownLineDrawingOf } from "./pathPenMode";
-import { usePathDrawWith } from "./pathDrawWith";
+import { useDrawWith } from "@/shapes/pencil/drawWith";
+import { DrawWithButtons } from "@/shapes/pencil/DrawWithButtons";
 import { useOrderHoverProps } from "./marcherOrderStore";
 import {
     besideArc,
@@ -424,7 +424,7 @@ function selectWholeGroup(session: PathSession): void {
 
 /** While drawing: who it's for and the Line's ways to go on, the keys as keycaps */
 function PathPenBanner({ session }: { session: PathSession }) {
-    const pencil = usePathDrawWith() === "pencil";
+    const pencil = useDrawWith() === "pencil";
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut action="cancelAlignmentUpdates" />;
@@ -1186,48 +1186,6 @@ function PathMoreMenu({ session }: { session: PathSession }) {
                 </DropdownMenu.Content>
             </DropdownMenu.Portal>
         </DropdownMenu.Root>
-    );
-}
-
-/**
- * While drawing: Pen | Pencil, how the path or trail is drawn (remembered), as icons named in their
- * tooltips (the drawing bar's one word is Finish). The Pen places a corner per click and a smooth
- * point per press-and-drag; the Pencil draws a drag freehand
- */
-function DrawWithButtons() {
-    const drawWith = usePathDrawWith();
-    return (
-        <span
-            className="flex items-center gap-2"
-            role="group"
-            aria-label={tolgee.t("pathways.editor.drawWith", "How to draw")}
-            data-testid="path-draw-with"
-        >
-            <IconButton
-                label={tolgee.t(
-                    "pathways.editor.penTip",
-                    "Pen: click for a corner, drag for a smooth point",
-                )}
-                action="pathDrawPen"
-                pressed={drawWith === "pen"}
-                onClick={() => runAction("pathDrawPen")}
-                testId="path-draw-pen"
-            >
-                <PenNibIcon size={14} />
-            </IconButton>
-            <IconButton
-                label={tolgee.t(
-                    "pathways.editor.pencilTip",
-                    "Pencil: drag to draw the way freehand. It becomes smooth points you can still edit",
-                )}
-                action="pathDrawPencil"
-                pressed={drawWith === "pencil"}
-                onClick={() => runAction("pathDrawPencil")}
-                testId="path-draw-pencil"
-            >
-                <ScribbleIcon size={14} />
-            </IconButton>
-        </span>
     );
 }
 

@@ -404,10 +404,12 @@
             "clearOrder": "Clear order",
             "orderKeywords": "order sequence leader tail first last line follow reverse numbers",
             "recenter": "Re-center group path",
-            "recenterLoose": "Re-center path",
-            "drawPen": "Draw with the pen",
-            "drawPencil": "Draw with the pencil",
-            "drawKeywords": "pen pencil freehand draw sketch hand path trail follow curve"
+            "recenterLoose": "Re-center path"
+        },
+        "draw": {
+            "pen": "Draw with the pen",
+            "pencil": "Draw with the pencil",
+            "keywords": "pen pencil freehand draw sketch hand path trail follow line curve shape"
         }
     },
     "analyticsOptIn": {
@@ -2404,7 +2406,9 @@
             "discard": "Discard",
             "drawHintTouchFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}}",
             "drawPointsHintTouchFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or tap point after point",
-            "pointsHintTouch": "Tap to add points · Double-tap or Finish to end"
+            "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
+            "sketchHintFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} other {a shape}} freehand (end where you started to close it), or click point after point · <keys></keys> to cancel",
+            "sketchHintTouchFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} other {a shape}} freehand (end where you started to close it), or tap point after point"
         },
         "placed": {
             "label": "{name} · {count, plural, one {{interval} step} other {{interval} steps}}",
@@ -5556,10 +5560,7 @@
             "drawPath": "Draw path",
             "rejoinCount": "Rejoin {count}",
             "more": "More path commands",
-            "looseLabel": "{count} paths",
-            "drawWith": "How to draw",
-            "penTip": "Pen: click for a corner, drag for a smooth point",
-            "pencilTip": "Pencil: drag to draw the way freehand. It becomes smooth points you can still edit"
+            "looseLabel": "{count} paths"
         },
         "menu": {
             "pointType": "Corner type",
@@ -5837,5 +5838,10 @@
                 "add": "Couldn't add the flag"
             }
         }
+    },
+    "draw": {
+        "with": "How to draw",
+        "penTip": "Pen: click to place points",
+        "pencilTip": "Pencil: drag to draw freehand. It becomes smooth points you can still edit"
     }
 }

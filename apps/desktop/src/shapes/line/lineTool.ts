@@ -36,6 +36,7 @@ import type {
 import { withPivot } from "../frame/pivot";
 import { curveShape, lineShape } from "./lineShape";
 import { withRows } from "./lineRows";
+import { sketchLine } from "./lineSketch";
 import {
     cornersPictures,
     endsPictures,
@@ -1388,6 +1389,9 @@ export const lineToolBase: ToolKind<LineParams> = {
     readable: isLineParams,
     scaling: "interval",
     draw: (from, to, _n, env) => pivoted(drawLine(from, to, env)),
+    // Drawn freehand with the Pencil, by the path pen's own rule (a Curve too)
+    sketch: (from, samples, n, env) =>
+        pivoted(sketchLine(from, samples, n, env)),
     clickPoints: {
         land: landClicked,
         draw: (points, _n, env) => pivoted(drawPoints(points, env)),

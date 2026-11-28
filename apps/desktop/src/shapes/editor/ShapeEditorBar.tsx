@@ -1,4 +1,6 @@
 import { T } from "@tolgee/react";
+import { useDrawWith } from "@/shapes/pencil/drawWith";
+import { DrawWithButtons } from "@/shapes/pencil/DrawWithButtons";
 import Shortcut from "@/components/ui/Shortcut";
 import { create } from "zustand";
 import clsx from "clsx";
@@ -226,6 +228,7 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
         (s) => s.tool?.gesture?.type === "points",
     );
     const toolOpen = useShapeToolStore((s) => s.tool !== null);
+    const pencil = useDrawWith() === "pencil";
     const hidden = useShapeHidden();
     const tool = useToolEditTarget();
     const placed = usePlacedEditTarget();
@@ -250,6 +253,15 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                     <TouchDrawHint armed={armed} clicking={clicking} />
                 ) : clicking ? (
                     <RemovePointHint />
+                ) : armed!.sketch && pencil ? (
+                    <T
+                        keyName="shapes.edit.sketchHintFor"
+                        defaultValue="Drag on the field to draw {shape, select, line {a line} curve {a curve} other {a shape}} freehand (end where you started to close it), or click point after point · <keys></keys> to cancel"
+                        params={{
+                            shape: toolId(armed!),
+                            keys: () => <Shortcut binding="Escape" />,
+                        }}
+                    />
                 ) : armed!.clickPoints ? (
                     <T
                         keyName="shapes.edit.drawPointsHintFor"
@@ -266,6 +278,18 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                             keys: () => <Shortcut binding="Escape" />,
                         }}
                     />
+                )}
+                {armed?.sketch && !clicking && (
+                    // Pen | Pencil, the path pen's same choice: the hint takes no pointer, its
+                    // buttons do
+                    <span
+                        className={clsx(
+                            "pointer-events-auto inline-flex align-middle",
+                            !touch && "ml-8",
+                        )}
+                    >
+                        <DrawWithButtons />
+                    </span>
                 )}
                 {touch && <DrawButtons clicking={clicking} />}
             </div>
@@ -323,6 +347,7 @@ function TouchDrawHint({
     armed: AnyToolKind | null;
     clicking: boolean;
 }) {
+    const pencil = useDrawWith() === "pencil";
     if (clicking)
         return (
             <span>
@@ -332,7 +357,13 @@ function TouchDrawHint({
                 )}
             </span>
         );
-    return armed?.clickPoints ? (
+    return armed?.sketch && pencil ? (
+        <T
+            keyName="shapes.edit.sketchHintTouchFor"
+            defaultValue="Drag on the field to draw {shape, select, line {a line} curve {a curve} other {a shape}} freehand (end where you started to close it), or tap point after point"
+            params={{ shape: toolId(armed) }}
+        />
+    ) : armed?.clickPoints ? (
         <T
             keyName="shapes.edit.drawPointsHintTouchFor"
             params={{ shape: toolId(armed) }}

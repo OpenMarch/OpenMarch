@@ -689,6 +689,17 @@ export interface ToolKind<P> {
      */
     readonly clickPoints?: ToolClickPoints<P>;
     /**
+     * Drawn freehand with the Pencil (`shapes/pencil`): the params a stroke pressed at `from`
+     * through the pointer's `samples` draws, or undefined while it's too short. Absent: the kind
+     * draws a drag as `draw` does whatever Pen | Pencil says (the box, the circle).
+     */
+    sketch?(
+        from: XY,
+        samples: readonly XY[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
+    /**
      * The handles to draw and grab. `selected` is the key of the handle selected by a click (one
      * with {@link ToolHandle.selects}), so a kind can show more around it (#557).
      */

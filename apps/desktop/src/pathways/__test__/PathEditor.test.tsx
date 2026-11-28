@@ -114,8 +114,8 @@ describe("the path's floating editor", () => {
         ).toBe("Cancel");
         // Pen | Pencil as icons, named by their labels, the Pen lit by default
         for (const [id, name, lit] of [
-            ["path-draw-pen", "Pen", "true"],
-            ["path-draw-pencil", "Pencil", "false"],
+            ["draw-with-pen", "Pen", "true"],
+            ["draw-with-pencil", "Pencil", "false"],
         ] as const) {
             const b = screen.getByTestId(id);
             expect(b.querySelector("svg")).not.toBeNull();

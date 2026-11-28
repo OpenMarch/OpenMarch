@@ -7,8 +7,7 @@ import { pathPenMode } from "../pathPenMode";
 import { clearPath, usePathPenStore, type PathSession } from "../pathPenStore";
 import type { PathTarget } from "../pathTarget";
 import type { FollowDrag } from "../followDrag";
-import { pathDrawWithNow, setPathDrawWith } from "../pathDrawWith";
-import { pencilPoints, PENCIL_MIN_GAP_STEPS } from "../pencilStroke";
+import { drawWithNow, setDrawWith } from "@/shapes/pencil/drawWith";
 
 /**
  * The Pencil (drawing a path or a trail freehand): a press-and-drag's samples become a few smooth
@@ -147,66 +146,17 @@ beforeEach(() => {
 afterEach(() => {
     clearPath();
     setShapeField(null);
-    setPathDrawWith("pen");
-});
-
-describe("pencilPoints: a stroke becomes a few smooth points", () => {
-    const from = { x: 0, y: 0 };
-
-    it("a straight stroke is one smooth point at its end", () => {
-        const samples = Array.from({ length: 40 }, (_, i) => ({
-            x: i * 0.5 * STEP,
-            y: 0,
-        }));
-        const points = pencilPoints(from, samples, STEP);
-        expect(points).toHaveLength(1);
-        expect(points[0]!.at).toEqual(samples.at(-1));
-        expect(points[0]!.tension).toBe(1);
-    });
-
-    it("a curve keeps a handful of points, all smooth, none closer than the gap", () => {
-        const samples = halfCircle(from, 8);
-        const points = pencilPoints(from, samples, STEP);
-        expect(points.length).toBeGreaterThan(2);
-        expect(points.length).toBeLessThan(15);
-        expect(points.every((p) => p.tension === 1)).toBe(true);
-        expect(points.at(-1)!.at).toEqual(samples.at(-1));
-        [from, ...points.map((p) => p.at)].reduce((a, b) => {
-            expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
-                PENCIL_MIN_GAP_STEPS * STEP - 1e-9,
-            );
-            return b;
-        });
-    });
-
-    it("a stroke that never leaves the start adds nothing", () => {
-        const samples = [
-            { x: 0.2 * STEP, y: 0.1 * STEP },
-            { x: -0.3 * STEP, y: 0.4 * STEP },
-        ];
-        expect(pencilPoints(from, samples, STEP)).toEqual([]);
-    });
-
-    it("samples near the start are dropped, so a stroke begun on the last point carries on", () => {
-        const samples = [
-            { x: 0.1 * STEP, y: 0 },
-            { x: 0.2 * STEP, y: 0 },
-            { x: 10 * STEP, y: 0 },
-        ];
-        expect(pencilPoints(from, samples, STEP).map((p) => p.at)).toEqual([
-            { x: 10 * STEP, y: 0 },
-        ]);
-    });
+    setDrawWith("pen");
 });
 
 describe("the Pencil on the field", () => {
-    it("Pen | Pencil is remembered in the UI settings, Pen by default", () => {
-        expect(pathDrawWithNow()).toBe("pen");
-        setPathDrawWith("pencil");
-        expect(useUiSettingsStore.getState().uiSettings.pathDrawWith).toBe(
+    it("Pen | Pencil is remembered in the UI settings, Pen by default (one choice for paths and shapes)", () => {
+        expect(drawWithNow()).toBe("pen");
+        setDrawWith("pencil");
+        expect(useUiSettingsStore.getState().uiSettings.drawWith).toBe(
             "pencil",
         );
-        expect(pathDrawWithNow()).toBe("pencil");
+        expect(drawWithNow()).toBe("pencil");
     });
 
     it("with the Pen a drag still makes one smooth point (unchanged)", () => {
@@ -216,7 +166,7 @@ describe("the Pencil on the field", () => {
     });
 
     it("with the Pencil a drag draws the path freehand: several smooth points, still drawing", () => {
-        setPathDrawWith("pencil");
+        setDrawWith("pencil");
         drawPath();
         const samples = halfCircle({ x: X0, y: Y0 }, 8);
         stroke(samples);
@@ -231,7 +181,7 @@ describe("the Pencil on the field", () => {
     });
 
     it("with the Pencil a click still places a corner, and a second stroke carries on from it", () => {
-        setPathDrawWith("pencil");
+        setDrawWith("pencil");
         drawPath();
         const corner = { x: X0 + 10 * STEP, y: Y0 };
         pathPenMode.press(at(corner.x, corner.y), press);
@@ -245,7 +195,7 @@ describe("the Pencil on the field", () => {
     });
 
     it("a lost Pencil stroke takes back what it drew", () => {
-        setPathDrawWith("pencil");
+        setDrawWith("pencil");
         drawPath();
         const samples = halfCircle({ x: X0, y: Y0 }, 8);
         pathPenMode.press(at(samples[0]!.x, samples[0]!.y), press);
@@ -255,7 +205,7 @@ describe("the Pencil on the field", () => {
     });
 
     it("Follow with the Pencil: the drag out of an end draws the trail freehand, that end leading", () => {
-        setPathDrawWith("pencil");
+        setDrawWith("pencil");
         const starts = openFollow();
         const left = starts.get(1)!;
         stroke(
