@@ -15,6 +15,7 @@ import type { FieldMarchers } from "../fieldMarchers";
 import type { FieldDimming } from "../fieldDimming";
 import { notDefinedAmount, type FieldNotDefined } from "../fieldNotDefined";
 import { figureOf, type FigureAtlas } from "../figures/figureAtlas";
+import type { FigureKeys } from "../figures/showFigures";
 
 /**
  * Every performer's figure (fork #1319) in one instanced draw: a square of the figure atlas per
@@ -81,8 +82,8 @@ export default function FiguresLayer({
     look: FieldNotDefined;
     theme: FieldTheme;
     atlas: FigureAtlas;
-    /** Each performer's figure (`figureKeyOf`), by marcher id */
-    figureKeys: ReadonlyMap<number, string>;
+    /** Each performer's figure at a beat, by marcher id: what they hold then (`useFigureKeys`) */
+    figureKeys: FigureKeys;
     renderOrder: number;
 }) {
     const invalidate = useThree((s) => s.invalidate);
@@ -137,13 +138,14 @@ export default function FiguresLayer({
 
     useFrame(() => {
         const last = drawn.current;
+        const keys = figureKeys.at(marchers.drawnBeat);
         const geometry = mesh.geometry;
         const resized =
             marchers.idsVersion !== last.idsVersion ||
             !geometry.getAttribute("aPos");
         const restyled =
             resized ||
-            figureKeys !== last.keys ||
+            keys !== last.keys ||
             marchers.appearanceVersion !== last.appearanceVersion ||
             dimming.version !== last.dimVersion ||
             look.version !== last.lookVersion ||
@@ -187,7 +189,7 @@ export default function FiguresLayer({
                     ? dimming.opacityOf(id) *
                       (1 - (1 - NOT_DEFINED_OPACITY) * amount)
                     : 0;
-                const figure = figureOf(atlas, figureKeys.get(id) ?? "none");
+                const figure = figureOf(atlas, keys.get(id) ?? "none");
                 uvs.set(figure.uv, i * 4);
                 sizes.set(figure.size, i * 2);
                 anchors.set(figure.anchor, i * 2);
@@ -207,7 +209,7 @@ export default function FiguresLayer({
             dimVersion: dimming.version,
             lookVersion: look.version,
             theme,
-            keys: figureKeys,
+            keys,
         };
     });
 

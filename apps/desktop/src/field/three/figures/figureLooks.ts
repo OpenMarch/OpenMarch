@@ -2,6 +2,8 @@
  * The looks a show's performer figures need (ADR 0019): each performer's uniform as the 3D View
  * dresses them (the show's uniform preset, their section's color on drum shells and flag silks,
  * what they carry), on the figures' one body (`figureDress.ts`), and each look's fingerprint.
+ * A performer whose Equipment cues put other pieces in their hands (or none) gets a look for each,
+ * the same uniform carrying that piece, and the counts each one starts on (fork #1368).
  * Everything that draws a figure goes into the fingerprint: the uniform's colors, what the
  * performer carries and its options (a bass drum's size, the tuba or sousaphone), the brass
  * finish, the hold, the bake's body, the picture's scale and the figures' version. Nothing else
@@ -23,6 +25,7 @@ import {
 } from "@/view3d/core/marchers/uniformPresets";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import { DEFAULT_HOLD } from "@/view3d/window/performers/windowHorn";
+import type { Carry } from "@/view3d/core/instruments/catalog";
 
 /**
  * Raise when the models, the bake's light or how a figure is cut out change what a figure looks
@@ -51,9 +54,32 @@ export interface FigurePerformer {
     fill?: number | null;
 }
 
+/**
+ * Every piece a performer holds over the show and from which count (`slotEquipment`), given
+ * `base`, the piece their look carries; null when they hold `base` all show.
+ */
+export type FigureEquipmentOf = (
+    id: number,
+    base: Carry | null,
+) => {
+    readonly carries: readonly (Carry | null)[];
+    readonly spans: readonly { from: number; held: number }[];
+} | null;
+
+/** From count `from` on, the performer's figure is `fingerprint`. */
+export interface FigureSpan {
+    readonly from: number;
+    readonly fingerprint: string;
+}
+
 export interface ShowFigureLooks {
-    /** Each performer's figure, by fingerprint. */
+    /** Each performer's figure holding their section's own piece, by fingerprint. */
     readonly byPerformer: ReadonlyMap<number, string>;
+    /**
+     * For a performer who holds other pieces over the show: their figure by count, from count 0,
+     * one span per change of piece. Everyone else is `byPerformer` all show.
+     */
+    readonly spans: ReadonlyMap<number, readonly FigureSpan[]>;
     /** Each fingerprint's look, as the bake dresses it. */
     readonly looks: ReadonlyMap<string, UniformLook>;
 }
@@ -89,6 +115,7 @@ export function figureFingerprint(look: UniformLook): string {
 export function showFigureLooks(
     performers: readonly FigurePerformer[],
     settings: FigureSettings | null | undefined,
+    equipmentOf?: FigureEquipmentOf,
 ): ShowFigureLooks {
     const sections = performers.map((p) => p.section ?? "");
     const options = bassOptions(
@@ -102,19 +129,10 @@ export function showFigureLooks(
     const preset = uniformPresetOf(settings?.uniforms);
     const guardPreset = guardUniformPresetOf(settings?.guardUniforms);
     const byPerformer = new Map<number, string>();
+    const spans = new Map<number, FigureSpan[]>();
     const looks = new Map<string, UniformLook>();
     const fingerprintOf = new Map<string, string>();
-    performers.forEach((p, i) => {
-        const look = sectionUniform(
-            sections[i],
-            DEFAULT_HOLD,
-            options[i],
-            p.fill ?? undefined,
-            undefined,
-            preset,
-            guardPreset,
-            winds,
-        );
+    const keep = (look: UniformLook) => {
         const text = canonicalJson(look);
         let fingerprint = fingerprintOf.get(text);
         if (!fingerprint) {
@@ -122,7 +140,45 @@ export function showFigureLooks(
             fingerprintOf.set(text, fingerprint);
             looks.set(fingerprint, look);
         }
-        byPerformer.set(p.id, fingerprint);
+        return fingerprint;
+    };
+    performers.forEach((p, i) => {
+        const dress = (carry?: Carry | null) =>
+            sectionUniform(
+                sections[i],
+                DEFAULT_HOLD,
+                options[i],
+                p.fill ?? undefined,
+                undefined,
+                preset,
+                guardPreset,
+                carry !== undefined ? { ...winds, carry } : winds,
+            );
+        const look = dress();
+        const own = keep(look);
+        byPerformer.set(p.id, own);
+        const equipment = equipmentOf?.(p.id, look.options.carry ?? null);
+        if (!equipment) return;
+        const held = equipment.carries.map((carry, k) =>
+            k === 0 ? own : keep(dress(carry)),
+        );
+        spans.set(
+            p.id,
+            equipment.spans.map((s) => ({
+                from: s.from,
+                fingerprint: held[s.held],
+            })),
+        );
     });
-    return { byPerformer, looks };
+    return { byPerformer, spans, looks };
+}
+
+/** The performer's figure at count `count`: the last of their `spans` starting by then. */
+export function figureAtCount(
+    spans: readonly FigureSpan[],
+    count: number,
+): string {
+    let k = 0;
+    while (k + 1 < spans.length && spans[k + 1].from <= count) k++;
+    return spans[k].fingerprint;
 }

@@ -3,7 +3,8 @@
  * in a worker (`figureBake.worker.ts`; on the main thread where a worker can't draw) and written
  * back quietly (not an edit), then packed into
  * one texture for the field. Until every performer's figure is there, the field keeps the
- * figures that ship with the app (`figureAtlas.ts`).
+ * figures that ship with the app (`figureAtlas.ts`). A performer whose Equipment cues hand them
+ * other pieces has a figure for each, picked by count (`useFigureKeys`, fork #1368).
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,10 +14,16 @@ import { allSectionAppearancesQueryOptions } from "@/hooks/queries/useSectionApp
 import type { PerformerFigureRow } from "@om-electron/database/performerFigures";
 import { UNITS_PER_METER, type Figure, type FigureAtlas } from "./figureAtlas";
 import {
+    figureAtCount,
     showFigureLooks,
     type FigurePerformer,
+    type FigureSpan,
     type ShowFigureLooks,
 } from "./figureLooks";
+import type { EditorCues } from "@/cues/useShowCues";
+import { countAtFieldBeat } from "@/cues/useEquipmentIcons";
+import { equipmentKeyOf, equipmentOfKey } from "./figureEquipment";
+import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
 import type { FigureBakeReply } from "./figureBakeProtocol";
 import FigureBakeWorker from "./figureBake.worker.ts?worker";
@@ -252,8 +259,47 @@ async function packAtlas(
 
 export interface ShowFigures {
     atlas: FigureAtlas;
-    /** Each performer's figure in `atlas` */
+    /** Each performer's figure in `atlas` holding their section's own piece */
     keys: ReadonlyMap<number, string>;
+    /** Their figures by count, for performers whose Equipment cues hand them other pieces */
+    spans: ReadonlyMap<number, readonly FigureSpan[]>;
+}
+
+/** Which figure each performer draws at a beat; the same map object while the count holds. */
+export interface FigureKeys {
+    at(beat: number | null): ReadonlyMap<number, string>;
+}
+
+/**
+ * The figure each performer draws at the field's beat: their own, or for those Equipment cues
+ * hand other pieces, the one for what they hold on that count (cut on its click, as the 3D View
+ * swaps it). `at` is cheap every frame: it works the map out again only when the count changes.
+ */
+export function useFigureKeys(
+    keys: ReadonlyMap<number, string>,
+    spans: ReadonlyMap<number, readonly FigureSpan[]> | undefined,
+    cues: EditorCues | null,
+): FigureKeys {
+    const beats = useTimingObjects()?.beats;
+    return useMemo((): FigureKeys => {
+        const fixed = { at: () => keys };
+        if (!spans || spans.size === 0 || !cues || !beats) return fixed;
+        let lastCount: number | null = null;
+        let last = keys;
+        return {
+            at(beat) {
+                const count = countAtFieldBeat(beats, cues.countOfBeat, beat);
+                if (count === undefined) return keys;
+                if (count === lastCount) return last;
+                const next = new Map(keys);
+                for (const [id, s] of spans)
+                    next.set(id, figureAtCount(s, count));
+                lastCount = count;
+                last = next;
+                return last;
+            },
+        };
+    }, [keys, spans, cues, beats]);
 }
 
 /**
@@ -264,6 +310,7 @@ export interface ShowFigures {
 export function useShowFigures(
     performers: readonly FigurePerformer[] | undefined,
     wanted: boolean,
+    cues: EditorCues | null,
 ): ShowFigures | null {
     const queryClient = useQueryClient();
     const { data: venue } = useVenueSettings();
@@ -289,7 +336,11 @@ export function useShowFigures(
             ]),
         );
     }, [performers, sectionAppearances]);
-    const ready = hasVenue && !!sectionAppearances;
+    const equipmentKey = useMemo(
+        () => equipmentKeyOf(performers ?? [], cues),
+        [performers, cues],
+    );
+    const ready = hasVenue && !!sectionAppearances && equipmentKey !== null;
     const figures = useMemo(
         () =>
             ready
@@ -302,9 +353,18 @@ export function useShowFigures(
                           ][]
                       ).map(([id, section, fill]) => ({ id, section, fill })),
                       { uniforms, guardUniforms, brassFinish, tuba },
+                      equipmentOfKey(equipmentKey!),
                   )
                 : null,
-        [performersKey, ready, uniforms, guardUniforms, brassFinish, tuba],
+        [
+            performersKey,
+            equipmentKey,
+            ready,
+            uniforms,
+            guardUniforms,
+            brassFinish,
+            tuba,
+        ],
     );
     const { data: stored } = useQuery({
         queryKey: FIGURES_KEY,
@@ -376,15 +436,24 @@ export function useShowFigures(
     }, [wanted, complete, stored, neededKey, packed?.key, queryClient]);
     useEffect(() => () => packed?.atlas.texture.dispose(), [packed]);
 
-    // the last atlas serves while it has every performer's figure, so a repack doesn't flicker
-    return useMemo(
-        () =>
-            wanted &&
-            figures &&
-            packed &&
-            [...figures.looks.keys()].every((f) => packed.atlas.figures.has(f))
-                ? { atlas: packed.atlas, keys: figures.byPerformer }
-                : null,
-        [wanted, figures, packed],
-    );
+    // the last atlas serves while it has every performer's own figure, so a repack doesn't
+    // flicker; a piece an Equipment cue just handed out shows their own figure until it's baked
+    return useMemo(() => {
+        if (!wanted || !figures || !packed) return null;
+        const has = (f: string) => packed.atlas.figures.has(f);
+        if (![...figures.byPerformer.values()].every(has)) return null;
+        const spans = new Map<number, readonly FigureSpan[]>();
+        for (const [id, s] of figures.spans) {
+            const own = figures.byPerformer.get(id)!;
+            spans.set(
+                id,
+                s.map((span) =>
+                    has(span.fingerprint)
+                        ? span
+                        : { ...span, fingerprint: own },
+                ),
+            );
+        }
+        return { atlas: packed.atlas, keys: figures.byPerformer, spans };
+    }, [wanted, figures, packed]);
 }
