@@ -2001,8 +2001,9 @@ function ModeDrawing({
                     </text>
                 );
             })}
-            {/* Picking by hand (09-who-goes-where.md): each pick waiting for a partner, numbered
-                in the order picked, and the name of what a press would pick */}
+            {/* Picking by hand (09-who-goes-where.md): each pair made, numbered at both ends in
+                the order picked, then each pick waiting for a partner, and the name of what a
+                press would pick */}
             {drawing.pick?.marks.map(({ at: point, text }, i) => {
                 const p = at(point);
                 return (

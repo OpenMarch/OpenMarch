@@ -185,6 +185,15 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await clickAt(page, spots[5]!);
     await clickAt(page, spots[4]!);
     await clickAt(page, spots[3]!);
+    // Each pair keeps its number at both ends: the order picked stays readable
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "1",
+        "2",
+        "2",
+        "3",
+        "3",
+    ]);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
         "Click a spot, then the marcher who goes there",
     );
@@ -236,4 +245,71 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     expect(on(1, spots[5]!)).toBe(true);
     expect(on(2, spots[3]!)).toBe(true);
     expect(on(3, spots[4]!)).toBe(true);
+});
+
+test("change: a drag through the marchers, then one through the spots, pairs them in order, numbered at both ends", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    const y = cf.y - 10 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 12 * S, y }),
+        await toScreen(page, { x: cf.x - 2 * S, y }),
+    );
+    const spots = [...(await shapeOverlay(page)).spots].sort(
+        (a, b) => a.x - b.x,
+    );
+
+    // T1, T2 and T3 in one drag, then the three leftmost spots in another
+    await page.keyboard.press("w");
+    await drag(
+        page,
+        await toScreen(page, home(1)),
+        await toScreen(page, home(3)),
+    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "2",
+        "3",
+    ]);
+    await page.keyboard.press("Tab");
+    await drag(
+        page,
+        await toScreen(page, spots[0]!),
+        await toScreen(page, spots[2]!),
+    );
+    // Each spot paired once, with the next marcher: nothing left waiting
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "1",
+        "2",
+        "2",
+        "3",
+        "3",
+    ]);
+    await expect(page.getByTestId("shape-pick-status")).toHaveText(
+        "Click a spot, then the marcher who goes there",
+    );
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    const saved = await savedPositions(show, 0);
+    const on = (id: number, spot: Point) => {
+        const p = saved.find((s) => s.id === id)!;
+        return Math.hypot(p.x - spot.x, p.y - spot.y) < CLOSE;
+    };
+    expect(on(1, spots[0]!)).toBe(true);
+    expect(on(2, spots[1]!)).toBe(true);
+    expect(on(3, spots[2]!)).toBe(true);
 });

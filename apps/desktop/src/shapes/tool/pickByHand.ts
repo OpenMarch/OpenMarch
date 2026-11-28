@@ -45,13 +45,23 @@ export interface PickSession {
     readonly first: number | null;
     /** Marchers placed by hand in this session, whose walks are drawn heavier */
     readonly placed: readonly number[];
+    /**
+     * Picking: the pairs made in this session, marcher and spot, in the order made. Each keeps its
+     * number at both ends while picking, so the order picked stays readable (owner)
+     */
+    readonly pairs: readonly (readonly [number, number])[];
     /** What a press at the pointer would pick */
     readonly hover: { side: PickSide; index: number } | null;
-    /** A drag under way: the shape it picks from (once it touched one) and its trail */
+    /**
+     * A drag under way: the shape it picks from (once it touched one), its trail, and what it has
+     * picked, which it never picks again (a spot just paired isn't waiting any more, and the next
+     * stretch of the drag would pick it a second time, for the next marcher)
+     */
     readonly drag: {
         readonly side: PickSide | null;
         readonly last: XY;
         readonly trail: readonly XY[];
+        readonly picked: readonly number[];
     } | null;
 }
 
@@ -69,6 +79,7 @@ const fresh = (kind: PickSession["kind"]): PickSession => ({
     log: [],
     first: null,
     placed: [],
+    pairs: [],
     hover: null,
     drag: null,
 });
@@ -133,6 +144,13 @@ export function undoPick(): void {
         });
         return;
     }
+    // The last pair made goes with the shape's undo, and its numbers with it
+    if (s.kind === "pick" && s.pairs.length > 0)
+        set({
+            ...s,
+            pairs: s.pairs.slice(0, -1),
+            placed: s.placed.slice(0, -1),
+        });
     updateTool(undo);
 }
 
@@ -257,6 +275,7 @@ function take(
         log,
         front: picks.at(-1)!.side,
         placed: [...s.placed, ...pairs.map(([m]) => m)],
+        pairs: [...s.pairs, ...pairs],
     };
 }
 
@@ -295,7 +314,12 @@ export function pressPick(at: XY): void {
     const started: PickSession = {
         ...s,
         hover: null,
-        drag: { side: hit?.side ?? null, last: at, trail: [at] },
+        drag: {
+            side: hit?.side ?? null,
+            last: at,
+            trail: [at],
+            picked: hit ? [hit.index] : [],
+        },
     };
     set(hit ? take(started, [hit]) : started);
 }
@@ -313,8 +337,11 @@ export function movePick(at: XY): void {
     const sides: PickSide[] = s.drag.side
         ? [s.drag.side]
         : [s.front, s.front === "marchers" ? "spots" : "marchers"];
+    // Once it has a shape, what it picked on it stays picked: never twice in one drag
+    const picked = new Set(s.drag.picked);
     let hits = sides.flatMap((side) =>
         candidates(s, points, side)
+            .filter((c) => !(side === s.drag!.side && picked.has(c.index)))
             .map((c) => ({ c, ...segment(c.at, last, at) }))
             .filter((h) => h.d <= r),
     );
@@ -329,7 +356,12 @@ export function movePick(at: XY): void {
     hits = hits.filter((h) => h.c.side === side).sort((a, b) => a.t - b.t);
     const dragged: PickSession = {
         ...s,
-        drag: { side, last: at, trail: [...s.drag.trail, at] },
+        drag: {
+            side,
+            last: at,
+            trail: [...s.drag.trail, at],
+            picked: [...s.drag.picked, ...hits.map((h) => h.c.index)],
+        },
     };
     set(
         take(
@@ -367,14 +399,22 @@ export function pickDrawing(
     const names = drillNumbers(field);
     const nameOf = (index: number) =>
         names.get(tool.marchers[index]?.id ?? -1) ?? "";
+    const assignment = tool.assignment ?? [];
+    const made = madePairs(s.pairs, assignment);
     const marks = [
+        // Each pair made, its number at the marcher and at its spot
+        ...made.flatMap(([m, slot], i) => [
+            { at: points.marchers[m]!, text: String(i + 1) },
+            { at: points.spots[slot]!, text: String(i + 1) },
+        ]),
+        // Then the picks waiting for a partner, numbered on from them
         ...s.marchers.map((m, i) => ({
             at: points.marchers[m]!,
-            text: String(i + 1),
+            text: String(made.length + i + 1),
         })),
         ...s.spots.map((slot, i) => ({
             at: points.spots[slot]!,
-            text: String(i + 1),
+            text: String(made.length + i + 1),
         })),
         ...(s.first !== null
             ? [{ at: points.marchers[s.first]!, text: "⇄" }]
@@ -390,7 +430,6 @@ export function pickDrawing(
               text: s.kind === "swap" ? nameOf(s.hover.index) : "",
           }
         : null;
-    const assignment = tool.assignment ?? [];
     return {
         front: s.kind === "swap" ? "spots" : s.front,
         // Picking, who's who is read where they start: the spots stay bare (09-who-goes-where.md)
@@ -408,4 +447,25 @@ export function pickDrawing(
         }),
         trail: s.drag && s.drag.trail.length > 1 ? s.drag.trail : null,
     };
+}
+
+/**
+ * The pairs made this session that still hold, in the order made: a marcher or spot picked again
+ * keeps only its latest pair, and a pair the shape no longer has (undone, swapped) is dropped
+ */
+function madePairs(
+    pairs: readonly (readonly [number, number])[],
+    assignment: readonly number[],
+): (readonly [number, number])[] {
+    const marchers = new Set<number>();
+    const spots = new Set<number>();
+    const kept: (readonly [number, number])[] = [];
+    for (let i = pairs.length - 1; i >= 0; i--) {
+        const [m, slot] = pairs[i]!;
+        if (marchers.has(m) || spots.has(slot)) continue;
+        marchers.add(m);
+        spots.add(slot);
+        if (assignment[m] === slot) kept.push([m, slot]);
+    }
+    return kept.reverse();
 }
