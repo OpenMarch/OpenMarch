@@ -756,14 +756,14 @@
         "kind": "clip",
         "width": 1280,
         "height": 800,
-        "seconds": 8.4
+        "seconds": 9
     },
     "shapes-split-line": {
         "chapter": "shapes",
         "kind": "clip",
         "width": 1280,
         "height": 800,
-        "seconds": 8.3
+        "seconds": 9
     },
     "shapes-tab": {
         "chapter": "shapes",
