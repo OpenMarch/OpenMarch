@@ -268,3 +268,38 @@ test("a finger's tap just off the Lanes button's tile opens the lanes list", asy
         await stop();
     }
 });
+
+// On a tablet the lane's labels are drawn at their desktop size, so the heading stays in its own
+// row above the row names, and a finger's press just off the eye button still hides the lane
+test("on a tablet the lane heading keeps its row, and a tap just off its eye button hides the lane", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await waitForIdle(page);
+    const stop = await emulateTouchScreen(page);
+    try {
+        const header = (await page
+            .getByTestId("equipment-lane-header")
+            .boundingBox())!;
+        const rowName = (await page
+            .getByTestId("equipment-lane-row-name")
+            .first()
+            .boundingBox())!;
+        expect(header.height).toBeLessThan(44);
+        expect(rowName.height).toBeLessThan(44);
+        expect(header.y + header.height).toBeLessThanOrEqual(rowName.y + 0.5);
+
+        const hide = (await page
+            .getByTestId("equipment-lane-hide")
+            .boundingBox())!;
+        expect(hide.width).toBeLessThan(44);
+        await tap(page, {
+            x: hide.x + hide.width + 6,
+            y: hide.y + hide.height / 2,
+        });
+        await expect(page.getByTestId("equipment-lane")).toHaveCount(0);
+    } finally {
+        await stop();
+    }
+});

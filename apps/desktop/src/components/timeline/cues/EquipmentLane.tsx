@@ -532,7 +532,7 @@ export function EquipmentLaneView({
                             : "cues.lane.collapseRows",
                     )}
                     aria-expanded={!folded}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => setLaneFolded("equipment", !folded)}
                 >
                     {folded ? (
@@ -557,7 +557,7 @@ export function EquipmentLaneView({
                     data-testid="equipment-lane-hide"
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => runAction("toggleEquipmentLane")}
                 >
                     <EyeSlashIcon size={12} />
@@ -674,10 +674,12 @@ function EquipmentRow({
             <button
                 ref={rowName.ref}
                 type="button"
+                // Drawn the row's height on a tablet too, so it doesn't spill over the rows
+                // beside it; an invisible margin makes a finger's target 44 px tall
                 data-testid="equipment-lane-row-name"
                 title={t("cues.lane.selectRow")}
                 className={clsx(
-                    "bg-bg-1/80 text-micro text-text hover:text-accent touch:min-h-44 z-[5] flex h-full max-w-160 items-center gap-4 truncate rounded-full px-6 backdrop-blur-sm",
+                    "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-160 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
                     LANE_LABEL_STICKY_CLASS,
                 )}
                 onClick={() => activeFieldEditor()?.select(row.marcherIds)}

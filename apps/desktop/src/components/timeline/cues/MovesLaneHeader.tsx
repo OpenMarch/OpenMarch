@@ -31,7 +31,7 @@ export function MovesLaneHeader() {
                 data-testid="moves-lane-hide"
                 aria-label={t("cues.lane.hide")}
                 title={t("cues.lane.hide")}
-                className="hover:text-text touch:size-44 flex size-14 items-center justify-center rounded-full"
+                className="hover:text-text touch:before:absolute touch:before:-inset-15 touch:before:content-[''] relative flex size-14 items-center justify-center rounded-full"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => runAction("toggleMovesLane")}
             >
