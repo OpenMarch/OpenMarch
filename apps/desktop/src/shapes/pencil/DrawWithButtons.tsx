@@ -9,7 +9,12 @@ import { useDrawWith } from "./drawWith";
  * icons named in their tooltips: the path pen's drawing bar and the Line and Curve tools' hint
  * show the same two buttons, which run the same commands.
  */
-export function DrawWithButtons() {
+export function DrawWithButtons({
+    pencilTip,
+}: {
+    /** The Pencil's tooltip where the drawing has more to say (a shape closes round) */
+    pencilTip?: string;
+} = {}) {
     const drawWith = useDrawWith();
     return (
         <span
@@ -28,10 +33,13 @@ export function DrawWithButtons() {
                 <PenNibIcon size={14} />
             </IconButton>
             <IconButton
-                label={tolgee.t(
-                    "draw.pencilTip",
-                    "Pencil: drag to draw freehand. It becomes smooth points you can still edit",
-                )}
+                label={
+                    pencilTip ??
+                    tolgee.t(
+                        "draw.pencilTip",
+                        "Pencil: drag to draw freehand. It becomes smooth points you can still edit",
+                    )
+                }
                 action="drawWithPencil"
                 pressed={drawWith === "pencil"}
                 onClick={() => runAction("drawWithPencil")}
