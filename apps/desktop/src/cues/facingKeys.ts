@@ -47,6 +47,24 @@ export function keyIsSelected(
     );
 }
 
+/**
+ * The cues a diamond's keyboard edits move (Alt+arrows, Move to count…): with some of its groups
+ * selected whole and others not, only those groups, as the selection leads edits elsewhere in the
+ * lane (#1318); otherwise all of them, as dragging it moves them (the simulated users' finding,
+ * #1381: keyboard users selected one group and expected the diamond's keys to move only them).
+ */
+export function cuesToMove<C extends { marcherIds: readonly number[] }>(
+    cues: readonly C[],
+    selected: ReadonlySet<number>,
+): readonly C[] {
+    const whole = cues.filter(
+        (c) =>
+            c.marcherIds.length > 0 &&
+            c.marcherIds.every((id) => selected.has(id)),
+    );
+    return whole.length > 0 && whole.length < cues.length ? whole : cues;
+}
+
 /** The diamond that has any of `cueIds` on it now (where a moved keyframe went), or undefined */
 export function keyWithCues<K extends Pick<FacingKey, "cueIds">>(
     keys: readonly K[],

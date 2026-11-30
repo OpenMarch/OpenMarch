@@ -1024,6 +1024,20 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
     });
 
+    it("with only some of a diamond's groups selected, says so and opens Move for them on Enter", async () => {
+        const { container } = renderLane(shared(), { selectedIds: [1] });
+        expect(keyAt(container, 12).getAttribute("aria-label")).toMatch(
+            /· G1 selected$/,
+        );
+        await press(keyAt(container, 12), "Enter");
+        expect(select).not.toHaveBeenCalled();
+        expect(useFacingKeyStore.getState().moveOpen).toBe(true);
+        expect(
+            document.querySelector('[data-testid="facing-move-popover"]')
+                ?.textContent,
+        ).toContain("Move G1");
+    });
+
     it("leaves Space to Play: it doesn't select", async () => {
         const { container } = renderLane(shared(), { selectedIds: [] });
         await press(keyAt(container, 12), " ");

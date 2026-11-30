@@ -27,8 +27,9 @@ export function MoveToCountPopover({
     landing: (text: string) => { count: number; where: string } | null;
     /** Where it opens, in the lane's own pixels: above the diamond */
     anchor: { x: number; y: number };
-    onMove: (count: number) => void;
-    onClose: () => void;
+    /** `viaKeys`: Enter, or a button pressed from the keyboard (focus then goes back to the diamond) */
+    onMove: (count: number, viaKeys: boolean) => void;
+    onClose: (viaKeys: boolean) => void;
 }) {
     const { t } = useTranslate();
     const [text, setText] = useState("");
@@ -41,15 +42,17 @@ export function MoveToCountPopover({
     }, []);
     const lands = text.trim() === "" ? null : landing(text);
     const invalid = text.trim() !== "" && lands === null;
-    const submit = () => {
+    const submit = (viaKeys: boolean) => {
         setTried(true);
-        if (lands) onMove(lands.count);
+        if (lands) onMove(lands.count, viaKeys);
     };
+    // Escape closes it from the keyboard; a press outside, from the pointer
+    const escaped = useRef(false);
     return (
         <Popover.Root
             open
             onOpenChange={(next) => {
-                if (!next) onClose();
+                if (!next) onClose(escaped.current);
             }}
         >
             <Popover.Anchor asChild>
@@ -68,6 +71,9 @@ export function MoveToCountPopover({
                     collisionPadding={8}
                     // The lane puts focus back on the diamond itself
                     onCloseAutoFocus={(e) => e.preventDefault()}
+                    onEscapeKeyDown={() => {
+                        escaped.current = true;
+                    }}
                     className={clsx(
                         POPOVER_CLASS,
                         "z-50 flex w-280 flex-col gap-6",
@@ -99,7 +105,7 @@ export function MoveToCountPopover({
                                 e.stopPropagation();
                                 if (e.key === "Enter") {
                                     e.preventDefault();
-                                    submit();
+                                    submit(true);
                                 }
                             }}
                             className={clsx(
@@ -132,7 +138,7 @@ export function MoveToCountPopover({
                         <button
                             type="button"
                             data-testid="facing-move-cancel"
-                            onClick={onClose}
+                            onClick={(e) => onClose(e.detail === 0)}
                             className="text-sub border-stroke bg-fg-2 hover:border-accent touch:min-h-44 h-24 rounded-full border px-10"
                         >
                             {t("cues.move.cancel")}
@@ -140,7 +146,7 @@ export function MoveToCountPopover({
                         <button
                             type="button"
                             data-testid="facing-move-apply"
-                            onClick={submit}
+                            onClick={(e) => submit(e.detail === 0)}
                             className="text-sub border-accent bg-accent text-text-invert touch:min-h-44 h-24 rounded-full border px-10"
                         >
                             {t("cues.move.apply")}

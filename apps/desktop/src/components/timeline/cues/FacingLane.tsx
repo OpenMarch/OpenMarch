@@ -111,6 +111,7 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { isShiftHeld } from "@/stores/TouchModifierStore";
 import { beatOfPageCount, beatWhere } from "@/timeline/timelineRangeWords";
 import {
+    cuesToMove,
     keyIsSelected,
     keyWithCues,
     parseMoveCount,
@@ -750,7 +751,24 @@ export function FacingLaneView({
         ids: readonly number[];
         to: number;
         at: number;
+        /** Who moved, for the announcement */
+        name: string;
+        /** Put focus on it: the move came from the keyboard */
+        focus: boolean;
     } | null>(null);
+    // Whether keyboard focus was in the row: an undo or a menu that takes its diamond away gives
+    // it back to the row, not to nothing (the simulated users lost it there, #1381)
+    const rowHadFocus = useRef(false);
+    useEffect(() => {
+        const away = (e: PointerEvent) => {
+            if (!keysRowRef.current?.contains(e.target as Node))
+                rowHadFocus.current = false;
+        };
+        window.addEventListener("pointerdown", away, true);
+        return () => window.removeEventListener("pointerdown", away, true);
+    }, []);
+    // Set when a menu opens from the keyboard (Shift+F10): focus goes back to the row as it closes
+    const menuFromKeys = useRef(false);
     const [announce, setAnnounce] = useState("");
     const [keyReadout, setKeyReadout] = useState<DragReadout | null>(null);
     useEffect(() => {
@@ -768,21 +786,42 @@ export function FacingLaneView({
         )
             return;
         refocus.current = null;
-        targetKey(landed);
-        focusKeyAt(landed.count);
+        if (want.focus) {
+            targetKey(landed);
+            focusKeyAt(landed.count);
+        }
         const where = whereText(
             countToSpecBeat(landed.count, show?.beatIds ?? [], specOf),
         );
-        const said = t("cues.lane.keyMoved", { where });
-        setAnnounce(said);
+        setAnnounce(t("cues.lane.keyMovedWho", { name: want.name, where }));
         setKeyReadout({
             x: xOf(landed.count),
             top: HEADER,
             side: "after",
-            text: said,
+            text: t("cues.lane.keyMoved", { where }),
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the keyframes change
     }, [keys]);
+    // The focused diamond went (an undo moved it): focus its keyframe's diamond, or the row's stop
+    useEffect(() => {
+        if (
+            !rowHadFocus.current ||
+            moveOpen ||
+            refocus.current ||
+            (document.activeElement && document.activeElement !== document.body)
+        )
+            return;
+        const key =
+            keyWithCues(keys, useFacingKeyStore.getState().cueIds) ?? keys[0];
+        if (key) focusKeyAt(key.count);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the keyframes change
+    }, [keys]);
+    useEffect(() => {
+        if (!announce) return;
+        // Said once: an old note isn't read again with the next one
+        const timer = window.setTimeout(() => setAnnounce(""), 4000);
+        return () => window.clearTimeout(timer);
+    }, [announce]);
     useEffect(() => {
         if (!keyReadout) return;
         const timer = window.setTimeout(() => setKeyReadout(null), 1600);
@@ -790,6 +829,18 @@ export function FacingLaneView({
     }, [keyReadout]);
     /** The last count a keyframe can move to */
     const lastCount = Math.max(1, (show?.beatIds.length ?? 1) - 1);
+    /** The cues a diamond's keyboard edits move: its groups selected whole, else all (`cuesToMove`) */
+    const movingOf = (key: FacingKey) =>
+        cuesToMove(
+            key.cueIds.flatMap((id) => {
+                const cue = show?.cues.find((c) => c.id === id);
+                return cue ? [cue] : [];
+            }),
+            selected,
+        );
+    const namesOf = (
+        cues: readonly { marcherIds: number[]; label: string | null }[],
+    ) => formatList(cues.map((c) => rowName(c.marcherIds, c.label)));
     const openMove = (key: FacingKey) => {
         if (isPlaying) return;
         targetKey(key);
@@ -824,7 +875,14 @@ export function FacingLaneView({
             const to = Math.min(lastCount, Math.max(1, key.count + delta));
             targetKey(key);
             if (to === key.count) return;
-            refocus.current = { ids: key.cueIds, to, at: performance.now() };
+            const moving = movingOf(key);
+            refocus.current = {
+                ids: moving.map((c) => c.id),
+                to,
+                at: performance.now(),
+                name: namesOf(moving),
+                focus: true,
+            };
             runAction(delta < 0 ? "cueMoveEarlier" : "cueMoveLater");
             return;
         }
@@ -833,8 +891,13 @@ export function FacingLaneView({
             // edit, here Move to count. Shift+Enter adds, as Shift-click
             e.preventDefault();
             e.stopPropagation();
+            // Some of its groups selected whole is selected enough: Move moves them (#1381)
             if (e.shiftKey) activateKey(key, true);
-            else if (keyIsSelected(key, selected)) openMove(key);
+            else if (
+                keyIsSelected(key, selected) ||
+                movingOf(key).length < key.cueIds.length
+            )
+                openMove(key);
             else activateKey(key, false);
             return;
         }
@@ -848,6 +911,7 @@ export function FacingLaneView({
             e.preventDefault();
             e.stopPropagation();
             const box = e.currentTarget.getBoundingClientRect();
+            menuFromKeys.current = true;
             openKeyMenu(key, box.left + box.width / 2, box.bottom);
             return;
         }
@@ -886,6 +950,25 @@ export function FacingLaneView({
     const popoverFirst = popoverCue?.marcherIds.find((id) =>
         allRows.some((r) => r.marcherIds.includes(id)),
     );
+    /**
+     * A diamond's name, read out and its tooltip's first line: where it is, who changes there,
+     * and which of its groups are selected when only some are ("Trumpets selected")
+     */
+    const keyName = (key: FacingKey) => {
+        const moving = movingOf(key);
+        const name = t("cues.lane.keyName", {
+            where: whereText(
+                countToSpecBeat(key.count, show?.beatIds ?? [], specOf),
+            ),
+            label: keyLabel(key),
+        });
+        return moving.length < key.cueIds.length
+            ? t("cues.lane.keyPartSelected", {
+                  name,
+                  names: namesOf(moving),
+              })
+            : name;
+    };
     // The row's one Tab stop: the keyframe's diamond, else the first selected one, else the first
     const targeted = keyWithCues(keys, keyTarget);
     const currentKeyIndex = targeted
@@ -911,16 +994,21 @@ export function FacingLaneView({
                 partOf(movePickedCue, selectedIds) ?? movePickedCue.marcherIds,
                 partOf(movePickedCue, selectedIds) ? null : movePickedCue.label,
             )
-          : formatList(
-                moveKey.cueIds.map((id) => {
-                    const cue = show?.cues.find((c) => c.id === id);
-                    return cue ? rowName(cue.marcherIds, cue.label) : "";
-                }),
-            );
+          : namesOf(movingOf(moveKey));
     // Nothing to move (the keyframe or cue went): the field goes
     useEffect(() => {
         if (moveOpen && !moveKey) useFacingKeyStore.getState().closeMove();
     }, [moveOpen, moveKey]);
+    /** A menu closing: from the keyboard, focus goes back to the row's diamond */
+    const menuCloseFocus = (e: Event) => {
+        if (!menuFromKeys.current) return;
+        menuFromKeys.current = false;
+        e.preventDefault();
+        const key =
+            keyWithCues(keys, useFacingKeyStore.getState().cueIds) ??
+            keys[currentKeyIndex];
+        if (key) requestAnimationFrame(() => focusKeyAt(key.count));
+    };
     const closeMove = (refocusKey: boolean) => {
         useFacingKeyStore.getState().closeMove();
         if (refocusKey && moveKey) {
@@ -1020,18 +1108,12 @@ export function FacingLaneView({
                                 keyframe={key}
                                 current={index === currentKeyIndex}
                                 selected={keyIsSelected(key, selected)}
-                                name={t("cues.lane.keyName", {
-                                    where: whereText(
-                                        countToSpecBeat(
-                                            key.count,
-                                            show?.beatIds ?? [],
-                                            specOf,
-                                        ),
-                                    ),
-                                    label: keyLabel(key),
-                                })}
+                                name={keyName(key)}
                                 onKeyDown={(e) => keyDown(e, key, index)}
-                                onFocus={() => targetKey(key)}
+                                onFocus={() => {
+                                    rowHadFocus.current = true;
+                                    targetKey(key);
+                                }}
                                 left={xOf(key.count)}
                                 reach={keyHitReach(
                                     all.map((k) => xOf(k.count)),
@@ -1053,7 +1135,7 @@ export function FacingLaneView({
                                         drag.cueIds.includes(id),
                                     )
                                 }
-                                label={keyLabel(key)}
+                                label={keyName(key)}
                                 hint={
                                     lockedReason ? (
                                         t("cues.lane.keyHintPlaying")
@@ -1282,22 +1364,28 @@ export function FacingLaneView({
                               };
                     }}
                     anchor={{ x: xOf(moveKey.count), y: HEADER }}
-                    onMove={(count) => {
-                        closeMove(count === moveKey.count);
+                    onMove={(count, viaKeys) => {
+                        closeMove(viaKeys && count === moveKey.count);
                         if (count === moveKey.count) return;
                         refocus.current = {
                             // A picked cue split off lands under a new id: its count finds it
-                            ids: movePickedCue ? [] : moveKey.cueIds,
+                            ids: movePickedCue
+                                ? []
+                                : movingOf(moveKey).map((c) => c.id),
                             to: count,
                             at: performance.now(),
+                            name: moveName,
+                            // A mouse's Move leaves focus be: on the diamond it shows its tooltip
+                            focus: viaKeys,
                         };
                         runAction("cueMoveToCount", { count });
                     }}
-                    onClose={() => closeMove(true)}
+                    onClose={(viaKeys) => closeMove(viaKeys)}
                 />
             )}
             {menu && show && (
                 <FacingMenuView
+                    onCloseAutoFocus={menuCloseFocus}
                     menu={menu}
                     show={show}
                     heading={cueHeading(menu.cueId)}
@@ -1306,6 +1394,7 @@ export function FacingLaneView({
             )}
             {keyMenu && sharedKey && show && (
                 <KeyMenuView
+                    onCloseAutoFocus={menuCloseFocus}
                     menu={keyMenu}
                     heading={keyLabel(sharedKey)}
                     groups={sharedKey.cueIds.flatMap((id) => {
@@ -1864,6 +1953,7 @@ function KeyMark({
  * performers (the touch path to one group, where a desktop Shift-clicks rows)
  */
 function KeyMenuView({
+    onCloseAutoFocus,
     menu,
     heading,
     groups,
@@ -1877,6 +1967,8 @@ function KeyMenuView({
     onSelectAll: () => void;
     onSelectGroup: (cueId: number) => void;
     onClose: () => void;
+    /** Opened from the keyboard, focus goes back to the diamond */
+    onCloseAutoFocus: (e: Event) => void;
 }) {
     const { t } = useTranslate();
     // Opened by the press that names the keyframe: Move to count catches up a moment later
@@ -1898,6 +1990,7 @@ function KeyMenuView({
             <DropdownMenu.Portal>
                 <DropdownMenu.Content
                     data-testid="facing-key-menu"
+                    onCloseAutoFocus={onCloseAutoFocus}
                     align="start"
                     collisionPadding={8}
                     {...KEEP_MENU_EVENTS}
@@ -1974,11 +2067,14 @@ function FacingMenuView({
     show,
     heading,
     onClose,
+    onCloseAutoFocus,
 }: {
     menu: CueMenu;
     show: EditorCues;
     heading: string;
     onClose: () => void;
+    /** Opened from the keyboard, focus goes back to the diamond */
+    onCloseAutoFocus: (e: Event) => void;
 }) {
     const { t } = useTranslate();
     // Opened by the press that picks the cue: the commands catch up a moment later
@@ -2020,6 +2116,7 @@ function FacingMenuView({
             <DropdownMenu.Portal>
                 <DropdownMenu.Content
                     data-testid="facing-menu"
+                    onCloseAutoFocus={onCloseAutoFocus}
                     align="start"
                     collisionPadding={8}
                     {...KEEP_MENU_EVENTS}

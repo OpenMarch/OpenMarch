@@ -34,7 +34,7 @@ import {
 } from "@/cues/turnPopoverStore";
 import { useEffect } from "react";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { nudgedCount, useFacingKeyStore } from "@/cues/facingKeys";
+import { cuesToMove, nudgedCount, useFacingKeyStore } from "@/cues/facingKeys";
 import { setEquipmentIcons } from "@/field/fieldShow";
 
 /** The Facing cues of the lane's keyframe (`useFacingKeyStore`) still in the show */
@@ -433,7 +433,11 @@ export function useCueActionHandlers() {
         const beatId = show?.beatIds[count];
         if (!show || beatId === undefined || count < 1) return;
         // The store as it is now: the lane names its diamond just before it runs these
-        const onKey = keyCuesIn(show, useFacingKeyStore.getState().cueIds);
+        // Only the groups selected whole, when some of the diamond's are (#1381)
+        const onKey = cuesToMove(
+            keyCuesIn(show, useFacingKeyStore.getState().cueIds),
+            new Set(commands.selectedIds),
+        );
         if (onKey.length > 0)
             commands.moveCues(
                 onKey.map((c) => c.id),

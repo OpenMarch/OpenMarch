@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    cuesToMove,
     keyIsSelected,
     keyWithCues,
     nudgedCount,
@@ -90,5 +91,27 @@ describe("a nudge's count", () => {
         expect(nudgedCount(10, 1, 48)).toBe(11);
         expect(nudgedCount(1, -1, 48)).toBe(1);
         expect(nudgedCount(48, 1, 48)).toBe(48);
+    });
+});
+
+describe("what a diamond's keyboard edits move", () => {
+    const trumpets = { id: 1, marcherIds: [1, 2, 3] };
+    const mellophones = { id: 2, marcherIds: [4, 5] };
+    const ids = (cues: readonly { id: number }[]) => cues.map((c) => c.id);
+    it("moves only the groups selected whole when some are", () => {
+        expect(
+            ids(cuesToMove([trumpets, mellophones], new Set([1, 2, 3]))),
+        ).toEqual([1]);
+    });
+    it("moves everyone on it with nobody, everyone or only part of a group selected", () => {
+        expect(ids(cuesToMove([trumpets, mellophones], new Set()))).toEqual([
+            1, 2,
+        ]);
+        expect(
+            ids(cuesToMove([trumpets, mellophones], new Set([1, 2, 3, 4, 5]))),
+        ).toEqual([1, 2]);
+        expect(ids(cuesToMove([trumpets, mellophones], new Set([1])))).toEqual([
+            1, 2,
+        ]);
     });
 });

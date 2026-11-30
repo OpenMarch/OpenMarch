@@ -4768,7 +4768,9 @@
             "keysLabel": "Facing changes",
             "keyName": "{where}: {label}",
             "keyKeysTip": "Keys: <arrows></arrows> next diamond, <enter></enter> selects, <f2></f2> moves to a count, <nudge></nudge> a count earlier or later",
-            "keyMoved": "Moved to {where}"
+            "keyMoved": "Moved to {where}",
+            "keyMovedWho": "{name} moved to {where}",
+            "keyPartSelected": "{name} · {names} selected"
         },
         "item": {
             "flag": "Flag",
