@@ -27,6 +27,7 @@ import clsx from "clsx";
 import { ShortcutTooltip } from "@/components/timeline/ShortcutTooltip";
 import {
     KEEP_MENU_EVENTS,
+    SUBMENU_TRIGGER_EVENTS,
     TIMELINE_MENU_CONTENT_CLASS,
 } from "@/components/timeline/TimelineRangeMenu";
 import {
@@ -144,6 +145,7 @@ function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
                               <DropdownMenu.Sub key={familyKey}>
                                   <DropdownMenu.SubTrigger
                                       data-testid={`lanes-menu-family-${familyKey}`}
+                                      {...SUBMENU_TRIGGER_EVENTS}
                                       className={MENU_ITEM_CLASS}
                                   >
                                       <span className={CHECK_SLOT_CLASS} />
@@ -335,6 +337,7 @@ function LaneNameMenu({
                     <DropdownMenu.Sub>
                         <DropdownMenu.SubTrigger
                             data-testid="lane-name-menu-lanes"
+                            {...SUBMENU_TRIGGER_EVENTS}
                             className={MENU_ITEM_CLASS}
                         >
                             {t("cues.lane.lanes")}
