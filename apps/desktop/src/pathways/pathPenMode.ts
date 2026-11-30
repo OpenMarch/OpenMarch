@@ -1075,13 +1075,10 @@ class PathPenMode implements FieldMode {
             void finishDrawing(enterAt(s, pointer.field, env));
             return true;
         }
-        const last = drawn.at(-1)!;
-        const landed = landPoint(last.at, env);
-        setDrawnPoints([
-            ...before,
-            ...drawn.slice(0, -1),
-            { ...last, at: landed },
-        ]);
+        // The stroke ends on a corner, so a click after it draws a straight leg (owner): the
+        // stroke's own bends stay smooth, and the corner can be made round afterwards
+        const landed = landPoint(drawn.at(-1)!.at, env);
+        setDrawnPoints([...before, ...drawn.slice(0, -1), { at: landed }]);
         this.pointerNow(landed);
         return true;
     }

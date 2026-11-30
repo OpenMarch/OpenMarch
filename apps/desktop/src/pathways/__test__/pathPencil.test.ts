@@ -195,14 +195,16 @@ describe("drawing by hand on the field", () => {
         expect(session().points.every((p) => !p.tension)).toBe(true);
     });
 
-    it("a drag that curves draws the path freehand: several smooth points, still drawing", () => {
+    it("a drag that curves draws the path freehand: smooth points, still drawing, ending on a corner", () => {
         drawPath();
         const samples = halfCircle({ x: X0, y: Y0 }, 8);
         stroke(samples);
         const s = session();
         expect(s.phase).toBe("drawing");
         expect(s.points.length).toBeGreaterThan(2);
-        expect(s.points.every((p) => p.tension === 1)).toBe(true);
+        expect(s.points.slice(0, -1).every((p) => p.tension === 1)).toBe(true);
+        // Its end is a corner, so a click after it draws a straight leg (owner)
+        expect(s.points.at(-1)!.tension).toBeUndefined();
         // The stroke's end lands on the grid, as a click's corner does
         const end = s.points.at(-1)!.at;
         const want = samples.at(-1)!;
@@ -241,7 +243,8 @@ describe("drawing by hand on the field", () => {
         expect(s.follow!.grabbed).toBe(1);
         expect(s.target.trail!.leaderId).toBe(1);
         expect(s.points.length).toBeGreaterThan(2);
-        expect(s.points.every((p) => p.tension === 1)).toBe(true);
+        expect(s.points.slice(0, -1).every((p) => p.tension === 1)).toBe(true);
+        expect(s.points.at(-1)!.tension).toBeUndefined();
     });
 
     it("Follow: a straight drag out of an end places the trail's first corner", () => {
