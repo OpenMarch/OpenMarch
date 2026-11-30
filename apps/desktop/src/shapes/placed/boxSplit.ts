@@ -4,6 +4,8 @@ import {
     withFileCount,
     type BoxParams,
 } from "../box/boxGeometry";
+import { NO_STAGGER } from "../distribute/distribution";
+import { resolveLayout } from "../distribute/layouts";
 import type { ShapeContext, XY } from "../types";
 import type { PlacedBox } from "./placedBox";
 
@@ -11,8 +13,9 @@ import type { PlacedBox } from "./placedBox";
  * **Split here** on a placed Box (#1337, epic #1335): a straight cut between two files or two
  * ranks makes two boxes, each keeping the box's fill and settings, nobody moving (owner,
  * 2026-11-26). A cut is offered only where each piece, laid out as a box of its own, puts its
- * spots exactly where the marchers stand: a short rank that would land elsewhere in a piece, or a
- * stagger, refuses it. Everything here is pure.
+ * spots exactly where the marchers stand: a short rank that would land elsewhere in a piece
+ * refuses it. A Stagger box's pieces may come out Full with a ½ stagger (see `pieceSettings`).
+ * Everything here is pure.
  */
 
 /**
@@ -117,24 +120,139 @@ function piece(
     // A single spot is no box: its marcher, if it has one, goes loose
     if (indexes.length === 1)
         return { params: null, spots: 1, members: membersOn(() => 0) };
+    const middle = middleOf(own);
+    // Its settings, not what the whole box remembered across mode switches (its frame's)
+    const { modes: _modes, ...rest } = box.params;
+    for (const sized of pieceSettings(rest, own)) {
+        const fit = fitPiece(box, sized, own, middle);
+        if (fit)
+            return {
+                params: fit.params,
+                spots: indexes.length,
+                members: membersOn((at) => fit.slots[at]!).map((m) => ({
+                    ...m,
+                    x: fit.field[m.slot]!.x,
+                    y: fit.field[m.slot]!.y,
+                })),
+            };
+    }
+    return null;
+}
+
+/** The middle of points `own`, in a box's axes: halfway across them each way */
+function middleOf(own: readonly XY[]): XY {
     const xs = own.map((d) => d.x);
     const ys = own.map((d) => d.y);
-    const middle = {
+    return {
         x: (Math.min(...xs) + Math.max(...xs)) / 2,
         y: (Math.min(...ys) + Math.max(...ys)) / 2,
     };
-    // Its settings, not what the whole box remembered across mode switches (its frame's)
-    const { modes: _modes, ...rest } = box.params;
-    const sized = withFileCount(rest, distinct(xs).length);
-    const params: BoxParams = {
+}
+
+/** The most of `values` that are the same (within {@link SAME}) */
+function mostAlike(values: readonly number[]): number {
+    let most = 0;
+    for (const v of distinct(values))
+        most = Math.max(
+            most,
+            values.filter((w) => Math.abs(w - v) <= SAME).length,
+        );
+    return most;
+}
+
+/**
+ * The settings a piece standing on `own` might have, likeliest first: the box's own with as many
+ * across as the piece needs, then the ones a staggered box's pieces take. A cut between files of
+ * a Stagger box (5/4/5) leaves one piece Stagger and the other with even lines a half step apart,
+ * which is Full with a ½ stagger; a Full box with a ½ stagger cuts the same way back. Only one
+ * that lays out where every marcher stands is kept ({@link fitPiece}).
+ */
+function pieceSettings(
+    rest: BoxParams,
+    own: readonly XY[],
+): readonly BoxParams[] {
+    const xs = own.map((d) => d.x);
+    const ys = own.map((d) => d.y);
+    // As many across as its files, its longest rank, or (turned) its longest file
+    const counts = [
+        ...new Set([distinct(xs).length, mostAlike(ys), mostAlike(xs)]),
+    ];
+    const d = boxDistribution(rest);
+    const out: BoxParams[] = [];
+    for (const files of counts) {
+        const sized = withFileCount(rest, files);
+        out.push({ ...sized, distribution: boxDistribution(sized) });
+    }
+    if (d.mode !== "files") return out.map((p) => asLaidOut(p, own.length));
+    const staggered = (
+        family: "stagger" | "full",
+        stagger: readonly [number, number],
+    ) =>
+        counts.map((files): BoxParams => {
+            const sized = withFileCount(rest, files);
+            return {
+                ...sized,
+                distribution: {
+                    mode: "files",
+                    layout: { family, files, byFile: d.layout.byFile },
+                    stagger,
+                },
+            };
+        });
+    out.push(
+        ...staggered("stagger", NO_STAGGER),
+        ...staggered("full", [1, 2]),
+        ...staggered("full", [-1, 2]),
+    );
+    return out.map((p) => asLaidOut(p, own.length));
+}
+
+/**
+ * `p` saying the layout it lays `n` out as: a family that can't make the count stands in another
+ * (its nearest version, or Short back), and a piece keeps the one its marchers stand in, so its
+ * layout menu names what's on the field (a Stagger box's back rank split off leaves a Short back)
+ */
+function asLaidOut(p: BoxParams, n: number): BoxParams {
+    const d = p.distribution;
+    if (d?.mode !== "files") return p;
+    const { layout } = resolveLayout(d.layout, n);
+    const sized = withFileCount(p, layout.files);
+    return { ...sized, distribution: { ...d, layout } };
+}
+
+/**
+ * `sized` laid out for `own` (points in `box`'s axes) and moved to sit on them: its params, field
+ * spots, and the spot each of `own` stands on; null unless every one of them is on its own spot
+ */
+function fitPiece(
+    box: PlacedBox<BoxParams>,
+    sized: BoxParams,
+    own: readonly XY[],
+    middle: XY,
+): {
+    params: BoxParams;
+    field: readonly XY[];
+    slots: readonly number[];
+} | null {
+    const layOut = (params: BoxParams) =>
+        box.kind.shape
+            .generate(params, own.length, NO_CONTEXT)
+            .map((f) => toBoxAxes(box.params, f));
+    const first = layOut({
         ...sized,
         center: fromBoxAxes(box.params, middle),
-        // Stored as a box lays itself out now
-        distribution: boxDistribution(sized),
+    });
+    if (first.length !== own.length) return null;
+    // A staggered block's middle isn't its spots': move it so they're centered as the marchers are
+    const off = middleOf(first);
+    const params: BoxParams = {
+        ...sized,
+        center: fromBoxAxes(box.params, {
+            x: middle.x + (middle.x - off.x),
+            y: middle.y + (middle.y - off.y),
+        }),
     };
-    const laid = box.kind.shape
-        .generate(params, indexes.length, NO_CONTEXT)
-        .map((f) => toBoxAxes(box.params, f));
+    const laid = layOut(params);
     // Each of its spots on one of the piece's own, each of those taken once
     const taken = new Set<number>();
     const slots: number[] = [];
@@ -149,15 +267,10 @@ function piece(
         taken.add(slot);
         slots.push(slot);
     }
-    const field = box.kind.shape.generate(params, indexes.length, NO_CONTEXT);
     return {
         params,
-        spots: indexes.length,
-        members: membersOn((at) => slots[at]!).map((m) => ({
-            ...m,
-            x: field[m.slot]!.x,
-            y: field[m.slot]!.y,
-        })),
+        field: box.kind.shape.generate(params, own.length, NO_CONTEXT),
+        slots,
     };
 }
 

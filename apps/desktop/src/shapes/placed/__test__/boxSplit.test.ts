@@ -7,7 +7,7 @@ import {
     filesDistribution,
 } from "../../distribute/distribution";
 import type { XY } from "../../types";
-import { boxCutAt, boxPieces, type BoxCut } from "../boxSplit";
+import { boxCutAt, boxCutEnds, boxPieces, type BoxCut } from "../boxSplit";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
 import {
     markNear,
@@ -149,6 +149,117 @@ describe("a box split between two files or ranks", () => {
             at: 0,
         });
         expect(a).not.toHaveProperty("modes");
+    });
+});
+
+describe("a Stagger box split between files", () => {
+    // 5/4/5 around (100, 100), 20 apart: long ranks at x 60…140, the short one at 70…130
+    const stagger = (over: Partial<BoxParams> = {}) =>
+        grid({
+            files: 5,
+            distribution: {
+                mode: "files",
+                layout: { family: "stagger", files: 5, byFile: false },
+                stagger: [0, 1],
+            },
+            ...over,
+        });
+    const box = placed(stagger(), 14);
+    const xsOf = (b: PlacedBox<BoxParams>) =>
+        [
+            ...new Set(
+                boxShape.generate(b.params, b.spots, CTX).map((s) => s.x),
+            ),
+        ].sort((a, b) => a - b);
+
+    it("lays out as the 5/4/5 it is", () => {
+        expect(xsOf(box)).toEqual([60, 70, 80, 90, 100, 110, 120, 130, 140]);
+    });
+
+    it("between a long rank's marcher and the short rank's next to it: a Stagger box and a Full one with a ½ stagger", () => {
+        // Between 80 (long) and 90 (short): 2/1/2 left, 3/3/3 offset right
+        const [a, b] = expectNobodyMoved(box, {
+            kind: "box",
+            way: "x",
+            at: -15,
+        });
+        expect(a!.distribution).toMatchObject({
+            layout: { family: "stagger", files: 2 },
+        });
+        expect(b!.distribution).toMatchObject({
+            layout: { family: "full", files: 3 },
+        });
+        expect(
+            (b!.distribution as { stagger: readonly number[] }).stagger[1],
+        ).toBe(2);
+        // And the other way round past the middle
+        const [c, d] = expectNobodyMoved(box, {
+            kind: "box",
+            way: "x",
+            at: 15,
+        });
+        expect(c!.distribution).toMatchObject({ layout: { family: "full" } });
+        expect(d!.distribution).toMatchObject({
+            layout: { family: "stagger", files: 2 },
+        });
+    });
+
+    it("ends in (4/5/4) too, and a Full box with a ½ stagger cuts into a Stagger one", () => {
+        const endsIn = placed(stagger(), 13);
+        // (the outer cuts leave the middle rank's end marcher loose)
+        const boxed = boxCutEnds(endsIn, 2).filter((e) =>
+            boxPieces(endsIn, e.cut)!.every((p) => p.params),
+        );
+        expect(boxed.length).toBeGreaterThan(0);
+        for (const e of boxed) expectNobodyMoved(endsIn, e.cut);
+        const half = placed(
+            grid({
+                files: 3,
+                distribution: {
+                    mode: "files",
+                    layout: { family: "full", files: 3, byFile: false },
+                    stagger: [1, 2],
+                },
+            }),
+            9,
+        );
+        const families = boxCutEnds(half, 2)
+            .filter((e) => boxPieces(half, e.cut)!.every((p) => p.params))
+            .flatMap((e) =>
+                expectNobodyMoved(half, e.cut).map(
+                    (p) =>
+                        (p.distribution as { layout: { family: string } })
+                            .layout.family,
+                ),
+            );
+        expect(families).toContain("stagger");
+    });
+
+    it("works turned and flipped", () => {
+        const turned = placed(stagger({ rotation: 0.6, flipX: true }), 14);
+        expectNobodyMoved(turned, { kind: "box", way: "x", at: -15 });
+    });
+
+    it("marks every cut between files but the outer ones, and the one rank cut that leaves a Short back", () => {
+        const ends = boxCutEnds(box, 2);
+        // Of the 8 gaps across, all but the two outer ones (a lone file with a hole in it)
+        expect(
+            ends.filter((e) => e.cut.way === "x").map((e) => e.cut.at),
+        ).toEqual([-25, -25, -15, -15, -5, -5, 5, 5, 15, 15, 25, 25]);
+        expect(
+            ends.filter((e) => e.cut.way === "y").map((e) => e.cut.at),
+        ).toEqual([-10, -10]);
+        const [a, b] = expectNobodyMoved(box, {
+            kind: "box",
+            way: "y",
+            at: -10,
+        });
+        expect(a!.distribution).toMatchObject({
+            layout: { family: "shortBack", files: 5 },
+        });
+        expect(b!.distribution).toMatchObject({
+            layout: { family: "shortBack", files: 5 },
+        });
     });
 });
 
