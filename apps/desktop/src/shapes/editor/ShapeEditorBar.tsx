@@ -1,4 +1,5 @@
 import { T } from "@tolgee/react";
+import { usePathPenStore } from "@/pathways/pathPenStore";
 import Shortcut from "@/components/ui/Shortcut";
 import { create } from "zustand";
 import clsx from "clsx";
@@ -228,6 +229,11 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
     // A Curve draws on from its points with a drag
     const drawsOn = useShapeToolStore((s) => !!s.tool?.kind.sketch);
     const toolOpen = useShapeToolStore((s) => s.tool !== null);
+    // A path being drawn or edited (Follow too) has the field: a selected placed shape's editor
+    // would only cover where it's drawn (owner)
+    const pathOpen = usePathPenStore(
+        (s) => s.session !== null && s.session.phase !== "closed",
+    );
     const hidden = useShapeHidden();
     const tool = useToolEditTarget();
     const placed = usePlacedEditTarget();
@@ -276,7 +282,7 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 {touch && <DrawButtons clicking={clicking} />}
             </div>
         );
-    const target = toolOpen ? tool : placed;
+    const target = toolOpen ? tool : pathOpen ? null : placed;
     if (!target) return null;
     return (
         <RichTips>
