@@ -4,6 +4,7 @@ import type { FieldPointer } from "@/field/editor/fieldEditor";
 import { OrderSweepMode } from "../orderSweepMode";
 import {
     cancelOrderSweep,
+    endOrderSweep,
     openOrderSweep,
     useMarcherOrderStore,
 } from "../marcherOrderStore";
@@ -20,7 +21,11 @@ const ROW = new Map<number, XY>(
     [1, 2, 3, 4].map((id) => [id, { x: id * 12, y: 0 }]),
 );
 
-const at = (x: number, y = 0): FieldPointer => ({
+const at = (
+    x: number,
+    y = 0,
+    kind: FieldPointer["kind"] = "mouse",
+): FieldPointer => ({
     field: { x, y },
     screen: { x, y },
     button: 0,
@@ -28,13 +33,21 @@ const at = (x: number, y = 0): FieldPointer => ({
     alt: false,
     ctrl: false,
     meta: false,
-    kind: "mouse",
+    kind,
 });
+/** A finger's tap or drag, which has no hover */
+const tap = (x: number, y = 0) => at(x, y, "touch");
 const CLICK = { double: false, ownFirst: false };
 const sweep = () => useMarcherOrderStore.getState().sweep;
 
 const open = () => {
-    openOrderSweep({ ids: [1, 2, 3, 4], at: ROW, beat: 17, before: null });
+    openOrderSweep({
+        ids: [1, 2, 3, 4],
+        at: ROW,
+        beat: 17,
+        before: null,
+        beforeGuessed: false,
+    });
     const finish = vi.fn();
     return { mode: new OrderSweepMode(finish), finish };
 };
@@ -69,12 +82,12 @@ describe("OrderSweepMode", () => {
         expect(finish).not.toHaveBeenCalled();
         expect(sweep()).not.toBeNull();
         expect(sweep()!.picked).toEqual([]);
-        // ...and so does one after clicks that adds no one
-        mode.press(at(24));
-        mode.release(at(24), CLICK);
-        mode.press(at(30, 100));
-        mode.move(at(60, 100));
-        mode.release(at(60, 100), null);
+        // ...and so does one after taps that adds no one
+        mode.press(tap(24));
+        mode.release(tap(24), CLICK);
+        mode.press(tap(30, 100));
+        mode.move(tap(60, 100));
+        mode.release(tap(60, 100), null);
         expect(finish).not.toHaveBeenCalled();
         expect(sweep()!.picked).toEqual([2]);
         // A drag that adds someone keeps the order
@@ -85,17 +98,60 @@ describe("OrderSweepMode", () => {
         expect(finish).toHaveBeenCalledTimes(1);
     });
 
-    it("clicks pick one at a time and keep the order once everyone is picked", () => {
+    it("taps pick one at a time and keep the order once everyone is picked", () => {
         const { mode, finish } = open();
         for (const id of [3, 1, 4]) {
-            mode.press(at(id * 12));
-            mode.release(at(id * 12), CLICK);
+            mode.press(tap(id * 12));
+            mode.release(tap(id * 12), CLICK);
         }
         expect(sweep()!.picked).toEqual([3, 1, 4]);
+        expect(sweep()!.following).toBe(false);
         expect(finish).not.toHaveBeenCalled();
-        mode.press(at(24));
-        mode.release(at(24), CLICK);
+        mode.press(tap(24));
+        mode.release(tap(24), CLICK);
         expect(finish).toHaveBeenCalledTimes(1);
+    });
+
+    it("fork #1189: a click on the leader, let go, then moving over the rest picks them; the next click keeps the order", () => {
+        const { mode, finish } = open();
+        mode.press(at(48));
+        mode.release(at(48), CLICK);
+        expect(sweep()!.following).toBe(true);
+        expect(sweep()!.picked).toEqual([4]);
+        // No button held: the pointer's moves sweep, and the line follows it
+        mode.cursorAt(at(36));
+        expect(sweep()!.picked).toEqual([4, 3]);
+        expect(sweep()!.pointer).toEqual({ x: 36, y: 0 });
+        expect(finish).not.toHaveBeenCalled();
+        // The click that ends it picks any it passed on the way there
+        mode.press(at(12));
+        mode.release(at(12), CLICK);
+        expect(sweep()!.picked).toEqual([4, 3, 2, 1]);
+        expect(sweep()!.following).toBe(false);
+        expect(finish).toHaveBeenCalledTimes(1);
+    });
+
+    it("fork #1189: following, the pointer leaving the field picks no one across the gap", () => {
+        const { mode, finish } = open();
+        mode.press(at(12));
+        mode.release(at(12), CLICK);
+        mode.leave();
+        expect(sweep()!.pointer).toBeNull();
+        // Back at the far end, past 2 and 3: on from there
+        mode.cursorAt(at(48));
+        expect(sweep()!.picked).toEqual([1, 4]);
+        mode.press(at(48, 100));
+        mode.release(at(48, 100), CLICK);
+        expect(finish).toHaveBeenCalledTimes(1);
+    });
+
+    it("fork #1189: a click on empty field doesn't start following", () => {
+        const { mode } = open();
+        mode.press(at(30, 100));
+        mode.release(at(30, 100), CLICK);
+        expect(sweep()!.following).toBe(false);
+        mode.cursorAt(at(12));
+        expect(sweep()!.picked).toEqual([]);
     });
 
     it("a cancelled press keeps nothing more and leaves Set order on; moves after it pick no one", () => {
@@ -109,5 +165,24 @@ describe("OrderSweepMode", () => {
         expect(sweep()!.picked).toEqual([1, 2]);
         expect(finish).not.toHaveBeenCalled();
         expect(sweep()).not.toBeNull();
+    });
+
+    it("fork #1189: Done with nothing picked keeps a guessed order as it was shown, and writes nothing for a remembered one", () => {
+        const opened = (beforeGuessed: boolean) =>
+            openOrderSweep({
+                ids: [1, 2, 3, 4],
+                at: ROW,
+                beat: 17,
+                before: [4, 3, 2, 1],
+                beforeGuessed,
+            });
+        opened(true);
+        expect(endOrderSweep()).toEqual({
+            order: [4, 3, 2, 1],
+            beat: 17,
+            at: ROW,
+        });
+        opened(false);
+        expect(endOrderSweep()).toBeNull();
     });
 });

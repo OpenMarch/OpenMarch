@@ -1,9 +1,11 @@
 /**
  * Set order on the field (pathways step 4g, DL-27): while it's on, it takes every edit press. A
  * drag through the selected marchers picks each the pointer passes, in that order, and its release
- * keeps the order; a click picks the marcher under it (within the same reach), and the mode stays
- * on for the next, until every one is picked or Done. A drag that passes no one leaves it on too.
- * Nothing selects, moves or opens a menu.
+ * keeps the order. With a mouse, a click on a marcher picks them and then the sweep follows the
+ * pointer with no button held (fork #1189): moving over the others picks them, and the next click
+ * keeps the order. A finger or pen, which has no hover, picks one marcher per tap instead, and the
+ * mode stays on for the next, until every one is picked or Done. A drag that passes no one leaves
+ * it on too. Nothing selects, moves or opens a menu.
  *
  * The picks are worked out once a frame from the pointer's moves since the last frame, so a fast
  * drag still passes everyone between, and the line redraws at most once a frame.
@@ -38,6 +40,8 @@ export class OrderSweepMode implements FieldMode {
     /** The pointer's moves since then, worked out on the next frame */
     private pending: XY[] = [];
     private frame: number | null = null;
+    /** The press is the click that ends a sweep following the pointer: its release keeps it */
+    private ending = false;
 
     constructor(private readonly finish: Finish) {}
 
@@ -46,16 +50,28 @@ export class OrderSweepMode implements FieldMode {
     }
 
     press(pointer: FieldPointer): void {
-        this.pickedAtPress =
-            useMarcherOrderStore.getState().sweep?.picked.length ?? 0;
+        const sweep = useMarcherOrderStore.getState().sweep;
+        // Following the pointer: this click ends it, picking any it passed on the way here
+        if (sweep?.following) {
+            this.ending = true;
+            this.moveTo(pointer.field);
+            this.flush();
+            return;
+        }
+        this.pickedAtPress = sweep?.picked.length ?? 0;
         this.last = pointer.field;
         this.pending = [];
         this.pick(pointer.field, pointer.field);
     }
 
     move(pointer: FieldPointer): void {
+        this.moveTo(pointer.field);
+    }
+
+    /** The pointer's next place, held or following: worked out on the next frame */
+    private moveTo(to: XY): void {
         if (!this.last) return;
-        this.pending.push(pointer.field);
+        this.pending.push(to);
         if (typeof requestAnimationFrame !== "function") {
             this.flush();
             return;
@@ -70,12 +86,31 @@ export class OrderSweepMode implements FieldMode {
         pointer: FieldPointer,
         click: { double: boolean; ownFirst: boolean } | null,
     ): void {
+        if (this.ending) {
+            this.ending = false;
+            this.last = null;
+            updateOrderSweep({ pointer: null, following: false });
+            if (useMarcherOrderStore.getState().sweep) this.finish();
+            return;
+        }
         if (this.last) this.pending.push(pointer.field);
         this.flush();
-        this.last = null;
-        updateOrderSweep({ pointer: null });
         const sweep = useMarcherOrderStore.getState().sweep;
         if (!sweep) return;
+        // A mouse's click that picked someone: the sweep follows the pointer from here, no button
+        // held, till the next click (fork #1189). A finger or pen has no hover: one per tap
+        if (
+            click !== null &&
+            pointer.kind === "mouse" &&
+            sweep.picked.length > this.pickedAtPress &&
+            sweep.picked.length < sweep.ids.length
+        ) {
+            this.last = pointer.field;
+            updateOrderSweep({ pointer: pointer.field, following: true });
+            return;
+        }
+        this.last = null;
+        updateOrderSweep({ pointer: null });
         // A drag that picked someone keeps the order at its release; clicks, and a drag that
         // picked no one, go on until everyone is picked
         const dragPicked =
@@ -88,11 +123,29 @@ export class OrderSweepMode implements FieldMode {
         this.dropFrame();
         this.last = null;
         this.pending = [];
-        updateOrderSweep({ pointer: null });
+        this.ending = false;
+        updateOrderSweep({ pointer: null, following: false });
     }
 
-    cursorAt(): FieldCursor {
+    /** With no button held: following the pointer, it sweeps on from where it was */
+    cursorAt(pointer: FieldPointer): FieldCursor {
+        const sweep = useMarcherOrderStore.getState().sweep;
+        if (sweep?.following) {
+            // Back on the field after leaving it: on from here, picking no one across the gap
+            if (!this.last) {
+                this.last = pointer.field;
+                this.pick(pointer.field, pointer.field);
+            } else this.moveTo(pointer.field);
+        }
         return "crosshair";
+    }
+
+    /** The pointer left the field: the line stops at the last one picked till it comes back */
+    leave(): void {
+        if (!useMarcherOrderStore.getState().sweep?.following) return;
+        this.flush();
+        this.last = null;
+        updateOrderSweep({ pointer: null });
     }
 
     drawing(): null {

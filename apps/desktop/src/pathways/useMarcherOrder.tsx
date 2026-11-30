@@ -152,15 +152,19 @@ export function useMarcherOrderActions(): void {
                 if (opened !== generation.current) return;
                 // A shape tool or the pen open meanwhile would hide it: they close first
                 if (!makeRoomForOrderSweep()) return;
+                const known =
+                    remembered && remembered.length === ids.length
+                        ? remembered
+                        : null;
                 openOrderSweep({
                     ids,
                     at,
                     beat,
                     before:
-                        remembered && remembered.length === ids.length
-                            ? remembered
-                            : (shownOrderOf(null, ids, beat, at)?.order ??
-                              null),
+                        known ??
+                        shownOrderOf(null, ids, beat, at)?.order ??
+                        null,
+                    beforeGuessed: known === null,
                 });
             })();
         },

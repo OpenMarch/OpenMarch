@@ -5642,7 +5642,7 @@
             "path": "Path",
             "followTip": "Follow: drag a trail out of an end of the selected line, and where the line stops becomes its next spots",
             "order": "Order",
-            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click them one by one",
+            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click the leader and move over the rest",
             "reverseOrderTip": "Reverse order: the tail leads",
             "clearOrderTip": "Clear order: forget the order set here, and guess it from where the marchers stand"
         },
@@ -5691,7 +5691,9 @@
             "cancel": "Cancel Set order",
             "done": "Keep this order",
             "doneButton": "Done",
-            "banner": "Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}",
+            "banner": "Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}",
+            "bannerFollowing": "Move over the marchers in order, then click to finish · {picked} of {count}",
+            "bannerStart": "Set order: Done keeps the order shown, or drag or click from the leader to change it",
             "zoomIn": "Zoom in to read the order"
         },
         "corners": {

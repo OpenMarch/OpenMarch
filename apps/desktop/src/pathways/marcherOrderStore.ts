@@ -37,10 +37,20 @@ export interface OrderSweep {
     readonly beat: number;
     /** The order shown when it opened (remembered or guessed): the skipped keep it, after */
     readonly before: readonly number[] | null;
+    /**
+     * `before` is only guessed from where they stand (fork #1189): Done with nothing picked keeps
+     * it as the order. A remembered one is already kept, so Done then writes nothing
+     */
+    readonly beforeGuessed: boolean;
     /** Picked so far, leader first */
     readonly picked: readonly number[];
-    /** The pointer while a drag is held: the line grows behind it */
+    /** The pointer while a drag is held, or while the sweep follows it: the line grows behind it */
     readonly pointer: XY | null;
+    /**
+     * A click on a marcher let go (fork #1189): the sweep follows the pointer with no button held,
+     * till the next click keeps the order
+     */
+    readonly following: boolean;
 }
 
 /** Whose forms are read: every marcher's (`all`, for Always), or these marchers' */
@@ -237,15 +247,17 @@ export function withOwnOrder(
 }
 
 /** Opens Set order on `ids` (two or more), standing at `at` at `beat` */
-export function openOrderSweep(sweep: Omit<OrderSweep, "picked" | "pointer">) {
+export function openOrderSweep(
+    sweep: Omit<OrderSweep, "picked" | "pointer" | "following">,
+) {
     useMarcherOrderStore.setState({
-        sweep: { ...sweep, picked: [], pointer: null },
+        sweep: { ...sweep, picked: [], pointer: null, following: false },
     });
 }
 
-/** Picks and the pointer, as the sweep goes */
+/** Picks, the pointer and whether it follows the pointer, as the sweep goes */
 export function updateOrderSweep(
-    change: Partial<Pick<OrderSweep, "picked" | "pointer">>,
+    change: Partial<Pick<OrderSweep, "picked" | "pointer" | "following">>,
 ) {
     const { sweep } = useMarcherOrderStore.getState();
     if (!sweep) return;
@@ -270,7 +282,13 @@ export function endOrderSweep(): {
 } | null {
     const { sweep } = useMarcherOrderStore.getState();
     useMarcherOrderStore.setState({ sweep: null });
-    if (!sweep || sweep.picked.length === 0) return null;
+    if (!sweep) return null;
+    // Nothing picked: a guessed order shown since it opened is accepted as it is (fork #1189)
+    if (sweep.picked.length === 0) {
+        if (!sweep.beforeGuessed || sweep.before?.length !== sweep.ids.length)
+            return null;
+        return { order: [...sweep.before], beat: sweep.beat, at: sweep.at };
+    }
     return {
         order: orderAfterSweep({
             picked: sweep.picked,

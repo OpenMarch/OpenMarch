@@ -690,6 +690,29 @@ export default function MarcherOrderOverlay({
             }
         }
         if (sweep) {
+            // Nothing picked yet: the order it starts from, remembered or guessed (dashed), which
+            // Done keeps as it is (fork #1189)
+            const start = sweep.picked.length === 0 ? sweep.before : null;
+            if (start) {
+                const points = start.flatMap((id) => {
+                    const p = sweep.at.get(id);
+                    return p ? [onScreen(p)] : [];
+                });
+                return [
+                    drawLine({
+                        points,
+                        marchers: points.length,
+                        guessed: sweep.beforeGuessed,
+                        numbered: true,
+                        halfWidth: laneHalfWidth(dotRadius, reach, true),
+                        dotRadius,
+                        busy: busyOf(sweep.ids, sweep.at),
+                        dots: everyone,
+                        floorAt,
+                        labels: allLabels,
+                    }),
+                ];
+            }
             const points = sweep.picked.flatMap((id) => {
                 const p = sweep.at.get(id);
                 return p ? [onScreen(p)] : [];
@@ -863,7 +886,9 @@ export default function MarcherOrderOverlay({
     const haloIds = useMemo(
         () =>
             sweep
-                ? sweep.picked
+                ? sweep.picked.length === 0 && !sweep.beforeGuessed
+                    ? (sweep.before ?? [])
+                    : sweep.picked
                 : // A guess is only a hollow dashed outline: no halos
                   lines.filter((l) => !l.guessed).flatMap((l) => l.order),
         [sweep, lines],
@@ -1087,6 +1112,8 @@ export default function MarcherOrderOverlay({
                 <OrderSweepBar
                     picked={sweep.picked.length}
                     of={sweep.ids.length}
+                    following={sweep.following}
+                    shown={sweep.picked.length === 0 && sweep.before !== null}
                 />
             )}
         </>
@@ -1464,18 +1491,43 @@ function ZoomNote({ box }: { box: Box }) {
  * Set order's bar, over the field's top: how to go on, how many are picked, and Cancel and Done,
  * which touch reaches without Escape or Enter
  */
-function OrderSweepBar({ picked, of }: { picked: number; of: number }) {
+function OrderSweepBar({
+    picked,
+    of,
+    following,
+    shown,
+}: {
+    picked: number;
+    of: number;
+    /** Following the pointer with no button held (fork #1189) */
+    following: boolean;
+    /** Nothing picked yet, and the order it starts from is on the field */
+    shown: boolean;
+}) {
     return (
         <div
             className={`${EDITOR_BAR} text-body text-text pointer-events-auto absolute top-12 left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
             data-testid="order-sweep-bar"
         >
             <span className="px-4">
-                <T
-                    keyName="pathways.order.banner"
-                    defaultValue="Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}"
-                    params={{ picked, count: of }}
-                />
+                {following ? (
+                    <T
+                        keyName="pathways.order.bannerFollowing"
+                        defaultValue="Move over the marchers in order, then click to finish · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                ) : shown ? (
+                    <T
+                        keyName="pathways.order.bannerStart"
+                        defaultValue="Set order: Done keeps the order shown, or drag or click from the leader to change it"
+                    />
+                ) : (
+                    <T
+                        keyName="pathways.order.banner"
+                        defaultValue="Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                )}
             </span>
             <Divider />
             <IconButton
