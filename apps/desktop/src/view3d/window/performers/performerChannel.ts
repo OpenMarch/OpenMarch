@@ -1,17 +1,16 @@
 /**
- * What the cues do to one performer's look over the show (ADR 0015), worked out in one place
- * for every view: the 3D View animates it, and the 2D field's figures (ADR 0019) bake what it
- * changes of the view from above. A cue type that changes how a performer looks is added here,
- * once, and both views follow.
+ * What a performer looks like at every moment of the show, worked out once from their cues
+ * (ADR 0015) for every view: the 3D View draws it, and the 2D field's figures (ADR 0019) bake it
+ * seen from above. Views read `performerLook` and never a cue type, so a new cue that changes
+ * how a performer looks is added here, once, and both views follow (ADR 0019 rule 4):
  *
- * - `performerEquipment`: the pieces Equipment cues put in their hands, and when (D-6).
- * - `performerHornEvents`: how Position cues have them hold each piece, horns up, down or at
- *   their side, a change of piece starting on the default hold (D-3).
- * - `performerOutlines`: the two together as the figures need them: each different outline
- *   from above the show uses (a piece and its hold), and when each starts, fading across a
- *   transition. Only what changes the outline belongs here; what moves or colors the whole
- *   figure (facing, lights) draws over its picture, and what can't be seen from above (feet)
- *   isn't drawn at all (ADR 0019 rule 4).
+ * 1. Its value joins `Dress` (what they wear or carry: a new mesh when it changes) or
+ *    `LookState` (how they're posed: animated between).
+ * 2. `performerLook` works out when it changes, from the compiled cues.
+ * 3. `dressOptions` says what a dress changes of the uniform `sectionUniform` builds.
+ *
+ * Only what changes the performer's own look belongs here. Where they stand, which way they face
+ * and how they're lit move or tint the whole figure, and each view draws those live.
  *
  * Pure: no three.js or React.
  */
@@ -24,124 +23,113 @@ import {
     slotEquipment,
     type FlagOf,
     type HeldHornEvent,
-    type SlotEquipment,
 } from "@/view3d/core/marchers/equipmentSpans";
 import { DEFAULT_HOLD, windowHornEvents } from "./windowHorn";
 
+/** What a performer wears or carries: each different one is its own mesh. */
+export interface Dress {
+    /** The piece in hand; null for empty hands */
+    readonly carry: Carry | null;
+}
+
+/** A performer's whole look at one moment: their dress, posed. */
+export interface LookState extends Dress {
+    /** How the piece is held; the default hold for empty hands */
+    readonly hold: HoldState;
+}
+
 /**
- * Every piece performer `id` holds over the show and when, given `base`, the piece their look
- * carries (their section's); null when they hold `base` all show. `flagOf` names the show's
- * flags among Equipment values.
+ * From count-clock `from`, the performer looks like `looks[look]`; a transition comes from
+ * `looks[fromLook]` until `to`, its click.
  */
-export function performerEquipment(
+export interface LookEvent {
+    readonly from: number;
+    readonly to: number;
+    readonly look: number;
+    readonly fromLook: number | null;
+}
+
+/** One performer's look over the show. */
+export interface PerformerLook {
+    /** Each dress they wear once; the first is their own (their section's piece) */
+    readonly dresses: readonly Dress[];
+    /**
+     * Their pose over the show, each event on a dress (`held`, an index into `dresses`) when
+     * they wear more than one: what the 3D View animates.
+     */
+    readonly poses: readonly (HornEvent | HeldHornEvent)[];
+    /** Each whole look once; the first is their own dress on the default hold */
+    readonly looks: readonly LookState[];
+    /** When each look starts, in order from count 0, each running until the next */
+    readonly events: readonly LookEvent[];
+}
+
+export interface PerformerLookOptions {
+    /** Seconds per count `k`, for snaps keyed in fixed time */
+    readonly secondsPerCount: (k: number) => number;
+    /** The show's flags among Equipment values */
+    readonly flagOf?: FlagOf;
+}
+
+/** What `dress` changes of the uniform: options for `sectionUniform`'s `winds`. */
+export function dressOptions(dress: Dress): { carry: Carry | null } {
+    return { carry: dress.carry };
+}
+
+/**
+ * Performer `id`'s look over the show, given `base`, the piece their own uniform carries.
+ * Equipment cues change their dress (D-6), Position cues their hold (D-3); a new piece starts on
+ * the default hold, and empty hands hold nothing.
+ */
+export function performerLook(
     compiled: CompiledCues,
     id: number,
     base: Carry | null,
-    flagOf?: FlagOf,
-): SlotEquipment | null {
-    return slotEquipment(
+    { secondsPerCount, flagOf }: PerformerLookOptions,
+): PerformerLook {
+    const equipment = slotEquipment(
         compiled.segments(id, "equipment"),
         (c) => heldAt(compiled, id, c),
         base,
         flagOf,
     );
-}
-
-/**
- * Performer `id`'s Horn/Equipment channel over the show: the default hold, then their Position
- * cues, on the piece in hand when `equipment` hands them others. `secondsPerCount` times snaps.
- */
-export function performerHornEvents(
-    compiled: CompiledCues,
-    id: number,
-    equipment: SlotEquipment | null,
-    secondsPerCount: (k: number) => number,
-): HornEvent[] | HeldHornEvent[] {
-    const events = windowHornEvents(compiled.segments(id, "position"), {
+    const holds = windowHornEvents(compiled.segments(id, "position"), {
         secondsPerCount,
     });
-    return equipment ? heldHornEvents(events, equipment, DEFAULT_HOLD) : events;
-}
-
-/** What the view from straight above shows of a performer's look that cues change. */
-export interface Outline {
-    /** The piece in hand; null for empty hands */
-    readonly carry: Carry | null;
-    /** How it's held; the default hold for empty hands */
-    readonly hold: HoldState;
-}
-
-/**
- * From count-clock `from`, the performer's outline is `outlines[outline]`; a transition comes
- * from `outlines[fromOutline]` until `to`, its click.
- */
-export interface OutlineEvent {
-    readonly from: number;
-    readonly to: number;
-    readonly outline: number;
-    readonly fromOutline: number | null;
-}
-
-export interface OutlineTimeline {
-    /** Each outline once; the first is the look's own, `base` on the default hold */
-    readonly outlines: readonly Outline[];
-    /** In order from count 0, each running until the next */
-    readonly events: readonly OutlineEvent[];
-}
-
-export interface OutlineOptions {
-    /** Seconds per count `k`, for snaps keyed in fixed time */
-    readonly secondsPerCount: (k: number) => number;
-    readonly flagOf?: FlagOf;
-}
-
-/**
- * Performer `id`'s outlines over the show (see the header), given `base`, the piece their look
- * carries. Null when it never changes.
- */
-export function performerOutlines(
-    compiled: CompiledCues,
-    id: number,
-    base: Carry | null,
-    { secondsPerCount, flagOf }: OutlineOptions,
-): OutlineTimeline | null {
-    const equipment = performerEquipment(compiled, id, base, flagOf);
-    const events = performerHornEvents(
-        compiled,
-        id,
-        equipment,
-        secondsPerCount,
-    );
-    const carries = equipment?.carries ?? [base];
-    const outlines: Outline[] = [];
+    const poses: readonly (HornEvent | HeldHornEvent)[] = equipment
+        ? heldHornEvents(holds, equipment, DEFAULT_HOLD)
+        : holds;
+    const dresses: Dress[] = (equipment?.carries ?? [base]).map((carry) => ({
+        carry,
+    }));
+    const looks: LookState[] = [];
     const keys = new Map<string, number>();
-    const outlineOf = (carry: Carry | null, hold: HoldState) => {
-        const outline: Outline = {
-            carry,
-            // empty hands hold nothing, however the cues would have them hold it
-            hold: carry === null ? DEFAULT_HOLD : hold,
+    const lookOf = (dress: Dress, hold: HoldState) => {
+        const look: LookState = {
+            ...dress,
+            hold: dress.carry === null ? DEFAULT_HOLD : hold,
         };
-        const key = JSON.stringify(outline);
+        const key = JSON.stringify(look);
         let index = keys.get(key);
         if (index === undefined) {
-            index = outlines.length;
-            outlines.push(outline);
+            index = looks.length;
+            looks.push(look);
             keys.set(key, index);
         }
         return index;
     };
-    outlineOf(base, DEFAULT_HOLD);
-    const timeline = events.map((e): OutlineEvent => {
-        const carry = carries["held" in e ? e.held : 0];
+    lookOf(dresses[0], DEFAULT_HOLD);
+    const events = poses.map((e): LookEvent => {
+        const dress = dresses["held" in e ? e.held : 0];
         return {
             from: e.from,
             to: e.to,
-            outline: outlineOf(carry, e.state),
-            fromOutline:
+            look: lookOf(dress, e.state),
+            fromLook:
                 e.fromState !== null && e.to > e.from
-                    ? outlineOf(carry, e.fromState)
+                    ? lookOf(dress, e.fromState)
                     : null,
         };
     });
-    return outlines.length > 1 ? { outlines, events: timeline } : null;
+    return { dresses, poses, looks, events };
 }

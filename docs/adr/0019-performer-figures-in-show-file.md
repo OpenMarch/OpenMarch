@@ -46,18 +46,20 @@ and flag silks, and those colors are part of its key.
    - It is never in undo or redo (no history triggers), and writing it is not an edit: the
      working copy's publish watcher doesn't count the commit, so opening a show never changes
      the file in the person's folder by itself. The rows go out with the next real save.
-4. **Cues bake only what changes the outline; the rest draws live.** A figure is the view from
-   straight above, so of what cues change, only the piece in hand (Equipment) and how it's held
-   (Position: horns up, down, at the side) change its outline. Those two are part of the look
-   (rule 1), so a show needs one picture per piece and hold it uses, shared by everyone, never
-   one per combination of cues. What the cues do to a performer's look is worked out in one
-   place for both views (`view3d/window/performers/performerChannel.ts`): the 3D View animates
-   it, and the figures bake each outline it returns without knowing which cue made it. A cue
-   type that changes how a performer looks is added there once, and both views follow. A transition fades from one picture to the next over its counts, as the 3D View moves
-   it; a change of piece cuts on its count. Everything else a cue can change draws over the
-   picture when the field draws it: facing turns the picture, lights or color tint it, icons and
-   numbers are layers of their own. A new cue type takes one side or the other, and only the
-   first adds pictures (owner, 2026-11-28, fork #1368).
+4. **Both views draw one description of a performer's look; the rest draws live.** What a
+   performer looks like at every moment is worked out once from their cues, in
+   `view3d/window/performers/performerChannel.ts` (`performerLook`): what they wear or carry
+   (Equipment), and how they're posed (Position: horns up, down, at the side). The 3D View builds
+   its meshes and animates its poses from it, and the figures bake each whole look it returns,
+   neither knowing which cue made it. A new cue that changes how a performer looks is added
+   there once (its value, when it changes, and what it changes of the uniform), and both views
+   follow. Each look is part of the figure's fingerprint (rule 1), so a show needs one picture
+   per look it uses, shared by everyone, never one per combination of cues. A transition fades
+   from one picture to the next over its counts, as the 3D View moves it; a change of dress cuts
+   on its count. What moves or tints the whole performer isn't part of the look: facing turns the
+   picture, lights or color tint it, icons and numbers are layers of their own, all drawn live.
+   A new cue type takes one side or the other, and only the first adds pictures (owner,
+   2026-11-28 and 2026-11-30, fork #1368).
 5. **No file version.** Under ADR 0017 §9 a new number is for facts an older build would play
    or edit wrong. An older build ignores the table, and a stale row is harmless (rule 3), so
    the file stays at its version.

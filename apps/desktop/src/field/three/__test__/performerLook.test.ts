@@ -6,7 +6,7 @@ import type { ShowAsset } from "@/db-functions/showAssets";
 import { flagCueValues, showFlags, type ShowFlag } from "@/showAssets/flags";
 import { sectionUniform } from "@/view3d/core/marchers/looks";
 import { carryForModel } from "@/view3d/core/instruments/catalog";
-import { performerOutlines } from "@/view3d/window/performers/performerChannel";
+import { performerLook } from "@/view3d/window/performers/performerChannel";
 import {
     figureAt,
     showFigureLooks,
@@ -45,8 +45,7 @@ const cue = (
 });
 const builtin = (item: string) => `builtin:equipment.${item}`;
 
-/** The figure looks for `cues`, as the field works them out. */
-/** The figure looks for `cues`, as the field works them out from the shared outlines. */
+/** The figure looks for `cues`, as the field works them out from the shared `performerLook`. */
 const looksFor = (cues: CueInput[], flags: readonly ShowFlag[] = []) => {
     const show = compileShowCues(MARCHERS, BEATS, cues, flagCueValues(flags));
     const flagOf = new Map(
@@ -54,7 +53,7 @@ const looksFor = (cues: CueInput[], flags: readonly ShowFlag[] = []) => {
     );
     const performers: FigurePerformer[] = MARCHERS;
     return showFigureLooks(performers, null, (id, base) =>
-        performerOutlines(show.compiled, id, base, {
+        performerLook(show.compiled, id, base, {
             secondsPerCount: () => 0.5,
             flagOf: (value) => flagOf.get(value),
         }),
@@ -67,7 +66,7 @@ const settled = (events: readonly FigureEvent[], t: number) => {
     return pick.to;
 };
 
-describe("figures follow what the cues do to the outline from above (#1368)", () => {
+describe("figures follow what the cues do to how a performer looks (#1368)", () => {
     it("without Equipment cues, everyone keeps their own figure all show", () => {
         const { timeline, looks } = looksFor([]);
         expect(timeline.size).toBe(0);
@@ -131,7 +130,7 @@ describe("figures follow what the cues do to the outline from above (#1368)", ()
         expect(carry).not.toHaveProperty("artwork");
     });
 
-    it("a cue that changes nobody's outline from above adds no figures (facing turns the picture)", () => {
+    it("a cue that changes nobody's look adds no figures (facing turns the picture)", () => {
         const figures = looksFor([
             cue(8, "builtin:facing.back", [1, 2], { type: "facing" }),
         ]);
@@ -206,5 +205,35 @@ describe("figures follow what the cues do to the outline from above (#1368)", ()
         const look = figures.looks.get(settled(figures.timeline.get(1)!, 4))!;
         expect(look.options.carry ?? null).toBeNull();
         expect(look.options.hold).toBe("up");
+    });
+    it("the 3D View's meshes and poses come from the same look the figures bake", () => {
+        const show = compileShowCues(MARCHERS, BEATS, [
+            cue(8, builtin("mellophone"), [1]),
+            cue(16, "builtin:horn.down", [1], {
+                type: "position",
+                transition: 1,
+            }),
+        ]);
+        const trumpet = sectionUniform("Trumpet").options.carry;
+        const look = performerLook(show.compiled, 1, trumpet, {
+            secondsPerCount: () => 0.5,
+        });
+        // one mesh per dress: their own trumpet, then the mellophone
+        expect(look.dresses.map((d) => d.carry?.model)).toEqual([
+            trumpet?.model,
+            "mellophone",
+        ]);
+        // the poses say which dress draws, and how it's held
+        const at = (c: number) =>
+            [...look.poses].reverse().find((e) => e.from <= c)!;
+        expect(at(4)).toMatchObject({ held: 0, state: "up" });
+        expect(at(8)).toMatchObject({ held: 1 });
+        expect(at(16)).toMatchObject({ held: 1, state: "carry" });
+        // and each whole look is one figure
+        expect(look.looks).toEqual([
+            { carry: trumpet, hold: "up" },
+            { carry: look.dresses[1].carry, hold: "up" },
+            { carry: look.dresses[1].carry, hold: "carry" },
+        ]);
     });
 });

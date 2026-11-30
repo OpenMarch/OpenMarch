@@ -148,12 +148,13 @@ import { hornRowsOf } from "./marchers/hornRows";
 import { bakeDressed, useFigureBakeStore } from "../figureBake/figureBakeStore";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
 import { DEFAULT_HOLD } from "./windowHorn";
-import { performerEquipment, performerHornEvents } from "./performerChannel";
-import type { Carry } from "@/view3d/core/instruments/catalog";
-import type {
-    FlagOf,
-    SlotEquipment,
-} from "@/view3d/core/marchers/equipmentSpans";
+import {
+    dressOptions,
+    performerLook,
+    type Dress,
+    type PerformerLook,
+} from "./performerChannel";
+import type { FlagOf } from "@/view3d/core/marchers/equipmentSpans";
 import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
@@ -254,8 +255,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             }),
         );
     }, [marchers, sectionAppearances, slots.ids]);
-    // Each slot's uniform: carrying its section's piece or, given `carry`,
-    // the piece an Equipment cue puts in its hands (null for nothing).
+    // Each slot's uniform: its own or, given `dress`, in what its cues dress
+    // it in (`performerLook`).
     const uniformOf = useMemo(() => {
         if (!looksKey) return null;
         const rows = JSON.parse(looksKey) as [
@@ -267,7 +268,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             rows.map((r) => r[0]),
             rows.map((r) => r[1]),
         );
-        return (i: number, carry?: Carry | null) => {
+        return (i: number, dress?: Dress) => {
             const [, section, fill] = rows[i];
             const look = sectionUniform(
                 section,
@@ -280,7 +281,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 {
                     finish: brassFinish,
                     tuba,
-                    ...(carry !== undefined ? { carry } : {}),
+                    ...(dress ? dressOptions(dress) : {}),
                 },
                 uniformArtwork,
             );
@@ -448,52 +449,49 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         holdWhileBandMoves,
         holdStylesKey,
     ]);
-    // What Equipment cues put in each slot's hands over the show (ADR 0015
-    // D-6): null for a slot that holds its own piece all show. Keyed on its
-    // content, so a cue edit that changes nobody's pieces rebuilds nothing.
-    const equipmentKey = useMemo(() => {
+    // Each slot's look over the show (`performerLook`, shared with the 2D
+    // field's figures): what its cues dress it in, and how they pose it.
+    const performerLooks = useMemo<PerformerLook[] | null>(() => {
         if (!marcherLooks || !cues) return null;
-        return JSON.stringify(
-            slots.ids.map((id, i) =>
-                performerEquipment(
-                    cues.compiled,
-                    id,
-                    marcherLooks[i]?.uniform.options.carry ?? null,
-                    flagOf,
-                ),
+        const secondsPerCount = (k: number) =>
+            60 / (clock.bpm[Math.min(k, clock.bpm.length - 1)] || 120);
+        return slots.ids.map((id, i) =>
+            performerLook(
+                cues.compiled,
+                id,
+                marcherLooks[i]?.uniform.options.carry ?? null,
+                { secondsPerCount, flagOf },
             ),
         );
-    }, [marcherLooks, cues, slots.ids, flagOf]);
-    const equipment = useMemo(
+    }, [marcherLooks, cues, slots.ids, flagOf, clock]);
+    // The dresses alone decide the meshes: moving a cue to another count, or
+    // a cue that only poses, keeps them.
+    const dressKey = useMemo(
         () =>
-            equipmentKey
-                ? (JSON.parse(equipmentKey) as (SlotEquipment | null)[])
-                : null,
-        [equipmentKey],
-    );
-    // The pieces alone decide the meshes: moving a cue to another count
-    // keeps them.
-    const heldKey = useMemo(
-        () => JSON.stringify(equipment?.map((e) => e?.carries ?? null) ?? []),
-        [equipment],
+            JSON.stringify(
+                performerLooks?.map((l) =>
+                    l.dresses.length > 1 ? l.dresses : null,
+                ) ?? [],
+            ),
+        [performerLooks],
     );
     // The looks the meshes are built from: each slot's own, and the same
     // uniform carrying every other piece it holds.
     const slotLooks = useMemo<MarcherSlotLook[] | null>(() => {
         if (!marcherLooks || !uniformOf) return marcherLooks;
-        const held = JSON.parse(heldKey) as ((Carry | null)[] | null)[];
-        if (!held.some((h) => h)) return marcherLooks;
+        const worn = JSON.parse(dressKey) as (Dress[] | null)[];
+        if (!worn.some((d) => d)) return marcherLooks;
         return marcherLooks.map((look, i) => {
-            const carries = held[i];
-            if (!carries) return look;
+            const dresses = worn[i];
+            if (!dresses) return look;
             return {
                 ...look,
-                held: carries.map((c, k) =>
-                    k === 0 ? look.uniform : uniformOf(i, c),
+                held: dresses.map((d, k) =>
+                    k === 0 ? look.uniform : uniformOf(i, d),
                 ),
             };
         });
-    }, [marcherLooks, uniformOf, heldKey]);
+    }, [marcherLooks, uniformOf, dressKey]);
     const previousPlans = useRef<ShowPlans | null>(null);
     const showPlans = useMemo(() => {
         if (!marcherAssets || !marcherLooks || !cues) return null;
@@ -558,27 +556,16 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         });
         return [...out];
     }, [marcherLooks, showPlans]);
-    // Each carrier's Horn/Equipment channel over the show: horns up, then
-    // whatever the cues say, on the piece in hand (Equipment cues).
+    // Each carrier's Horn/Equipment channel: its poses over the show.
     const hornSlots = useMemo<(HornSlot | null)[] | null>(() => {
-        if (!marcherLooks || !cues) return null;
-        const secondsPerCount = (k: number) =>
-            60 / (clock.bpm[Math.min(k, clock.bpm.length - 1)] || 120);
+        if (!marcherLooks || !performerLooks) return null;
         return marcherLooks.map((look, i) => {
             const carry = look.uniform.options.carry;
-            const held = equipment?.[i] ?? null;
-            if (!carry && !held) return null;
-            return {
-                family: carry?.family ?? null,
-                events: performerHornEvents(
-                    cues.compiled,
-                    slots.ids[i],
-                    held,
-                    secondsPerCount,
-                ),
-            };
+            const over = performerLooks[i];
+            if (!carry && over.dresses.length === 1) return null;
+            return { family: carry?.family ?? null, events: over.poses };
         });
-    }, [marcherLooks, cues, clock, slots.ids, equipment]);
+    }, [marcherLooks, performerLooks]);
     const hornRows = useMemo(() => {
         const out = new Set<string>();
         for (const h of hornSlots ?? [])

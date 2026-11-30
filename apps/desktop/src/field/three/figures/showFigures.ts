@@ -24,7 +24,7 @@ import {
 } from "./figureLooks";
 import type { EditorCues } from "@/cues/useShowCues";
 import { countClockAtFieldBeat } from "@/cues/useEquipmentIcons";
-import { performerOutlines } from "@/view3d/window/performers/performerChannel";
+import { performerLook } from "@/view3d/window/performers/performerChannel";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
 import type { FigureBakeReply } from "./figureBakeProtocol";
@@ -388,7 +388,7 @@ export function useShowFigures(
             ).map(([id, section, fill]) => ({ id, section, fill })),
             { uniforms, guardUniforms, brassFinish, tuba },
             (id, base) =>
-                performerOutlines(cues.compiled, id, base, {
+                performerLook(cues.compiled, id, base, {
                     secondsPerCount,
                     flagOf: (value) => flags.get(value),
                 }),

@@ -2,10 +2,10 @@
  * The looks a show's performer figures need (ADR 0019): each performer's uniform as the 3D View
  * dresses them (the show's uniform preset, their section's color on drum shells and flag silks,
  * what they carry), on the figures' one body (`figureDress.ts`), and each look's fingerprint.
- * A performer whose cues change their outline from above (`performerOutlines`, shared with the
- * 3D View: today the piece in hand and how it's held) gets a look for each outline they use, the
- * same uniform dressed in it, and when each starts (fork #1368). This file doesn't know which
- * cues those are: a new one that changes the outline reaches figures through `Outline`.
+ * A performer whose cues change how they look (`performerLook`, the description the 3D View draws
+ * from too) gets a figure for each look they take, the same uniform dressed in it, and when each
+ * starts (fork #1368). This file doesn't know which cues those are: a new cue that changes how
+ * performers look reaches figures through `performerLook` with no change here.
  * Everything that draws a figure goes into the fingerprint: the uniform's colors, what the
  * performer carries and its options (a bass drum's size, the tuba or sousaphone), the brass
  * finish, the hold, the bake's body, the picture's scale and the figures' version. Nothing else
@@ -28,9 +28,10 @@ import {
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import { DEFAULT_HOLD } from "@/view3d/window/performers/windowHorn";
 import type { Carry } from "@/view3d/core/instruments/catalog";
-import type {
-    Outline,
-    OutlineTimeline,
+import {
+    dressOptions,
+    type LookState,
+    type PerformerLook,
 } from "@/view3d/window/performers/performerChannel";
 
 /**
@@ -60,11 +61,8 @@ export interface FigurePerformer {
     fill?: number | null;
 }
 
-/** Each performer's outlines over the show, given the piece their look carries (`performerOutlines`) */
-export type FigureOutlinesOf = (
-    id: number,
-    base: Carry | null,
-) => OutlineTimeline | null;
+/** Each performer's look over the show, given the piece their uniform carries (`performerLook`) */
+export type FigureLooksOf = (id: number, base: Carry | null) => PerformerLook;
 
 /**
  * From count-clock `from`, the performer's figure is `fingerprint`; a transition fades to it
@@ -97,10 +95,11 @@ export interface ShowFigureLooks {
 }
 
 /** A show flag's design isn't on figures yet (#1385): it stays out of the look. */
-function plain(carry: Carry | null): Carry | null {
-    if (!carry || carry.artwork === undefined) return carry;
+function plain(state: LookState): LookState {
+    const { carry } = state;
+    if (!carry || carry.artwork === undefined) return state;
     const { artwork: _, ...rest } = carry;
-    return rest;
+    return { ...state, carry: rest };
 }
 
 /** JSON with every object's keys in order, so equal looks always write alike. */
@@ -134,7 +133,7 @@ export function figureFingerprint(look: UniformLook): string {
 export function showFigureLooks(
     performers: readonly FigurePerformer[],
     settings: FigureSettings | null | undefined,
-    outlinesOf?: FigureOutlinesOf,
+    looksOf?: FigureLooksOf,
 ): ShowFigureLooks {
     const sections = performers.map((p) => p.section ?? "");
     const options = bassOptions(
@@ -162,34 +161,34 @@ export function showFigureLooks(
         return fingerprint;
     };
     performers.forEach((p, i) => {
-        const dress = (outline?: Outline) =>
+        const dress = (state?: LookState) =>
             sectionUniform(
                 sections[i],
-                outline?.hold ?? DEFAULT_HOLD,
+                state?.hold ?? DEFAULT_HOLD,
                 options[i],
                 p.fill ?? undefined,
                 undefined,
                 preset,
                 guardPreset,
-                outline ? { ...winds, carry: plain(outline.carry) } : winds,
+                state ? { ...winds, ...dressOptions(plain(state)) } : winds,
             );
         const look = dress();
         const own = keep(look);
         byPerformer.set(p.id, own);
-        const changes = outlinesOf?.(p.id, look.options.carry ?? null);
-        if (!changes) return;
-        // the first outline is the look's own
-        const figures = changes.outlines.map((o, k) =>
-            k === 0 ? own : keep(dress(o)),
+        const over = looksOf?.(p.id, look.options.carry ?? null);
+        if (!over || over.looks.length < 2) return;
+        // the first look is their own
+        const figures = over.looks.map((l, k) =>
+            k === 0 ? own : keep(dress(l)),
         );
         timeline.set(
             p.id,
-            changes.events.map((e) => ({
+            over.events.map((e) => ({
                 from: e.from,
                 to: e.to,
-                fingerprint: figures[e.outline],
+                fingerprint: figures[e.look],
                 fromFingerprint:
-                    e.fromOutline === null ? null : figures[e.fromOutline],
+                    e.fromLook === null ? null : figures[e.fromLook],
             })),
         );
     });
