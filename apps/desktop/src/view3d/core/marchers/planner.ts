@@ -48,8 +48,12 @@
  *   leg turn turns at runtime over the clip's `turn_window`. Off the grid
  *   (other sizes), a crossfade;
  * - crab left to crab right or back, the travel turning more than
- *   STOP_GO_TURN: a stop-and-go (docs/3d/technique.md, "The crab step"),
- *   not a fade. The old move's last count is `stop_<old>` (the weight
+ *   STOP_GO_TURN: a smooth reversal when its clips are there and the new
+ *   move runs at least three steps (`rev0_<old>__<new>` on the old move's
+ *   last count, `rev1_` to `rev3_` on the new move's first three; `rev0b_`
+ *   and on when the last count starts at loop time 1): no still count, a
+ *   step on every count. Otherwise a stop-and-go (docs/3d/technique.md,
+ *   "The crab step"), not a fade. The old move's last count is `stop_<old>` (the weight
  *   stops over one foot and the other touches down), the new move's first
  *   is `hold_<old>` (nothing moves) and its second `go_<new>`, which hands
  *   over from the hold while the free foot is in the air (`handoff`) and
@@ -112,7 +116,7 @@ export const TURN_EPS = (1 * Math.PI) / 180;
 export const SHARP_TURN = (10 * Math.PI) / 180;
 /**
  * Crab left into crab right (or back) with the travel turning more than
- * this is a stop-and-go; smaller turns fade (radians).
+ * this is a smooth reversal or a stop-and-go; smaller turns fade (radians).
  */
 export const STOP_GO_TURN = (90 * Math.PI) / 180;
 /**
@@ -702,6 +706,8 @@ export function planMarcher(input: PlanInput): MarcherPlan {
     let foot: Foot = "left"; // the current move's step-off foot
     // a stop-and-go's go, played on the step after its still count
     let pendingGo = null as { from: string; to: string } | null;
+    /** A smooth reversal's clips for the next steps (`reversal`). */
+    let pendingRev: string[] = [];
     // the first step (the stop) of each stop-and-go
     const stopGos: number[] = [];
     for (let k = 0; k < K; k++) {
@@ -770,57 +776,12 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             root: pair,
         });
         /**
-         * Crab left into crab right or back, turning sharply, after a plain
-         * loop of the old move and with the new move running at least two
-         * steps: the old move's last step becomes the stop, this one the
-         * still count, and the next the go. Null when it doesn't fit.
+         * The old move's last step (k - 1) becomes `clip`, which moves the
+         * body by its own travel instead of the drill's.
          */
-        const stopAndGo = (
-            from: State,
-            to: State,
-        ): { draft: Draft; go: { from: string; to: string } } | null => {
-            if (from.type !== "move" || to.type !== "move") return null;
-            const a = from.family;
-            const b = to.family;
-            if (!isCrabFamily(a) || !isCrabFamily(b) || a[4] === b[4])
-                return null;
-            const turn = Math.acos(
-                Math.max(
-                    -1,
-                    Math.min(
-                        1,
-                        (from.dx * to.dx + from.dz * to.dz) / (from.d * to.d),
-                    ),
-                ),
-            );
-            if (turn <= STOP_GO_TURN) return null;
-            const last = drafts[k - 1];
-            const next = states[k + 1];
-            if (
-                k === 0 ||
-                !last ||
-                last.kind !== "loop" ||
-                last.continued ||
-                last.rate !== rate ||
-                next?.type !== "move" ||
-                next.family !== b ||
-                steps.rate[k + 1] !== rate
-            )
-                return null;
-            // the old move's last step started at loop time p ^ 1
-            const two = (p ^ 1) === 1 ? "2" : "";
-            const old = nearestBase(from.pick);
-            const stop = `stop${two}_${old}`;
-            const hold = `hold${two}_${old}`;
-            const go = `go${two}_${nearestBase(to.pick)}`;
-            if (!has(stop) || !has(hold) || !has(go)) return null;
-            drafts[k - 1] = transitionAt(soloPair(manifest, stop + sfx), k - 1);
-            // the stop moves the body by its own travel, not the drill's
-            const [rx, rz] = rootAt(
-                manifest,
-                soloPair(manifest, stop + sfx),
-                1,
-            );
+        const lastStepBy = (clip: ClipPair) => {
+            drafts[k - 1] = transitionAt(clip, k - 1);
+            const [rx, rz] = rootAt(manifest, clip, 1);
             const cos = Math.cos(steps.heading[k - 1]);
             const sin = Math.sin(steps.heading[k - 1]);
             ox[k] =
@@ -833,10 +794,113 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                 rx * sin +
                 rz * cos -
                 (positions[k * 2 + 1] - positions[(k - 1) * 2 + 1]);
+        };
+        /** Crab left into crab right or back, the travel turning more than STOP_GO_TURN. */
+        const sharpCrabTurn = (
+            from: State & { type: "move" },
+            to: State & { type: "move" },
+        ): boolean => {
+            const a = from.family;
+            const b = to.family;
+            if (!isCrabFamily(a) || !isCrabFamily(b) || a[4] === b[4])
+                return false;
+            const cos = (from.dx * to.dx + from.dz * to.dz) / (from.d * to.d);
+            return Math.acos(Math.max(-1, Math.min(1, cos))) > STOP_GO_TURN;
+        };
+        /**
+         * Crab left into crab right or back, turning sharply, after a plain
+         * loop of the old move and with the new move running at least two
+         * steps: the old move's last step becomes the stop, this one the
+         * still count, and the next the go. Null when it doesn't fit.
+         */
+        const stopAndGo = (
+            from: State,
+            to: State,
+        ): { draft: Draft; go: { from: string; to: string } } | null => {
+            if (
+                from.type !== "move" ||
+                to.type !== "move" ||
+                !sharpCrabTurn(from, to)
+            )
+                return null;
+            const last = drafts[k - 1];
+            const next = states[k + 1];
+            if (
+                k === 0 ||
+                !last ||
+                last.kind !== "loop" ||
+                last.continued ||
+                last.rate !== rate ||
+                next?.type !== "move" ||
+                next.family !== to.family ||
+                steps.rate[k + 1] !== rate
+            )
+                return null;
+            // the old move's last step started at loop time p ^ 1
+            const two = (p ^ 1) === 1 ? "2" : "";
+            const old = nearestBase(from.pick);
+            const stop = `stop${two}_${old}`;
+            const hold = `hold${two}_${old}`;
+            const go = `go${two}_${nearestBase(to.pick)}`;
+            if (!has(stop) || !has(hold) || !has(go)) return null;
+            // the stop moves the body by its own travel, not the drill's
+            lastStepBy(soloPair(manifest, stop + sfx));
             stopGos.push(k - 1);
             return {
                 draft: transitionAt(soloPair(manifest, hold + sfx), k),
                 go: { from: hold + sfx, to: go + sfx },
+            };
+        };
+        /**
+         * Crab left into crab right or back, turning sharply, as a smooth
+         * reversal (om-pose `crab_reverse`): the feet keep alternating and
+         * the body eases through the turn, with no still count. The old
+         * move's last step becomes `rev0_<old>__<new>`, this one `rev1_`,
+         * and the next two `rev2_` and `rev3_`; `b` after the number when the
+         * old move's last step started at loop time 1. om-pose builds them
+         * only for straight reversals at 8- to 16-to-5, so a turning
+         * reversal or a bigger step finds no clips and falls back to the
+         * stop-and-go. Null when the clips aren't there or the moves don't
+         * fit (the new move runs fewer than three steps).
+         */
+        const reversal = (
+            from: State,
+            to: State,
+        ): { draft: Draft; next: string[] } | null => {
+            if (
+                from.type !== "move" ||
+                to.type !== "move" ||
+                !sharpCrabTurn(from, to)
+            )
+                return null;
+            const last = drafts[k - 1];
+            const fits = (j: number) => {
+                const st = states[j];
+                return (
+                    st?.type === "move" &&
+                    st.family === to.family &&
+                    steps.rate[j] === rate
+                );
+            };
+            if (
+                k === 0 ||
+                !last ||
+                last.kind !== "loop" ||
+                last.continued ||
+                last.rate !== rate ||
+                !fits(k + 1) ||
+                !fits(k + 2)
+            )
+                return null;
+            const two = (p ^ 1) === 1 ? "b" : "";
+            const pair = `${nearestBase(from.pick)}__${nearestBase(to.pick)}`;
+            const names = [0, 1, 2, 3].map((i) => `rev${i}${two}_${pair}`);
+            if (!names.every(has)) return null;
+            // the old move's last step moves the body by its own travel
+            lastStepBy(soloPair(manifest, names[0] + sfx));
+            return {
+                draft: transitionAt(soloPair(manifest, names[1] + sfx), k),
+                next: [names[2] + sfx, names[3] + sfx],
             };
         };
         const transition = (pair: TurnedPair | ClipPair): Draft => {
@@ -1013,7 +1077,11 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             return turnedAt(cut, mid, b.residual, k);
         };
 
-        if (pendingGo && s.type === "move") {
+        if (pendingRev.length > 0 && s.type === "move") {
+            draft = transitionAt(soloPair(manifest, pendingRev.shift()!), k);
+            prevYaw = s.dir.legYaw;
+            parity ^= 1;
+        } else if (pendingGo && s.type === "move") {
             const go = soloPair(manifest, pendingGo.to);
             draft = {
                 ...transitionAt(go, k),
@@ -1054,10 +1122,14 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                         prev.type === "marktime" && unturned(s)
                             ? change("marktime", baseOf(s))
                             : null;
-                    const stopGo = fromMarkTime ? null : stopAndGo(prev, s);
+                    const rev = fromMarkTime ? null : reversal(prev, s);
+                    if (rev) pendingRev = rev.next;
+                    const stopGo =
+                        fromMarkTime || rev ? null : stopAndGo(prev, s);
                     if (stopGo) pendingGo = stopGo.go;
                     draft =
                         fromMarkTime ??
+                        rev?.draft ??
                         stopGo?.draft ??
                         // "straight across" (Show settings) fades instead
                         (steps.turnStyle[k] === "corner"
