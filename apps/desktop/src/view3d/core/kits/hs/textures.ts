@@ -1161,6 +1161,8 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 }
             }
 
+            // Foul lines run out to a softball fence, not across the site.
+            const FOUL_LINE = 60;
             for (const d of s.diamonds) {
                 g.save();
                 g.translate(X(d.x), Y(d.z));
@@ -1172,13 +1174,17 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 g.closePath();
                 g.fill();
                 g.fillStyle = s.grass;
+                // The infield grass inside the 60 ft base paths, a square with
+                // its diagonal toward second, ringed by the dirt.
                 g.save();
-                g.rotate(Math.PI / 4);
-                g.fillRect(2 * k, 2 * k, 23.5 * k, 23.5 * k);
+                g.rotate(-Math.PI / 4);
+                g.fillRect(1.5 * k, 1.5 * k, 15 * k, 15 * k);
                 g.restore();
+                // The pitcher's circle, 43 ft out, and the dirt round home.
                 g.fillStyle = "#b08a5e";
                 g.beginPath();
-                g.arc(18.4 * k, 0, 3 * k, 0, Math.PI * 2);
+                g.arc(13.1 * k, 0, 2.4 * k, 0, Math.PI * 2);
+                g.moveTo(4 * k, 0);
                 g.arc(0, 0, 4 * k, 0, Math.PI * 2);
                 g.fill();
                 g.strokeStyle = "rgba(245,245,240,0.8)";
@@ -1186,13 +1192,13 @@ export function siteTexture(s: SitePaint): CanvasTexture {
                 g.beginPath();
                 g.moveTo(0, 0);
                 g.lineTo(
-                    Math.cos(-Math.PI / 4) * 95 * k,
-                    Math.sin(-Math.PI / 4) * 95 * k,
+                    Math.cos(-Math.PI / 4) * FOUL_LINE * k,
+                    Math.sin(-Math.PI / 4) * FOUL_LINE * k,
                 );
                 g.moveTo(0, 0);
                 g.lineTo(
-                    Math.cos(Math.PI / 4) * 95 * k,
-                    Math.sin(Math.PI / 4) * 95 * k,
+                    Math.cos(Math.PI / 4) * FOUL_LINE * k,
+                    Math.sin(Math.PI / 4) * FOUL_LINE * k,
                 );
                 g.stroke();
                 g.restore();

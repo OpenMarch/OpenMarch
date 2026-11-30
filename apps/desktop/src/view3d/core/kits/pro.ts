@@ -399,7 +399,7 @@ function isOverField(ctx: ProContext, [x, , z]: Vector3Tuple): boolean {
 
 /**
  * The ground: one plane under everything with the floor inside the bowl, as
- * rings that never overlap. High quality adds the plaza and lots as a site plane that
+ * rings that never overlap. High quality adds the plaza as a site plane that
  * fades into the shared land layer; low quality has no land, so the plaza is
  * a plain slab in the same draw.
  */

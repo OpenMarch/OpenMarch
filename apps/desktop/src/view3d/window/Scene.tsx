@@ -427,6 +427,7 @@ function SceneContents({
             ? settings.lighting
             : kit.defaultLighting;
         env.setSurroundings(kit.surroundings !== false);
+        env.setLandRoads(kit.landRoads ?? []);
         const values = env.setLighting(preset, kit.focus, kit.lightingVenue);
         gl.toneMappingExposure = env.exposure;
         gl.toneMapping = TONE_MAPPING[values.toneMapping ?? "aces"];

@@ -29,11 +29,11 @@ import { dieselLighting } from "./lighting";
 
 /**
  * The grounds around the Mark Diesel kit: the plain ground everything stands
- * on, a paved plaza round the building with an avenue to each side's doors,
- * parking past it, trees along the plaza's edge, and an OpenMarch monument
- * sign beside each avenue (`dieselMonumentSpots`). The plan is the pro
- * kit's site texture on one plane; it is clear under the building and fades
- * out into the shared land. Kit-root space: the origin is the field center.
+ * on, a paved plaza round the building, trees along the plaza's edge, an
+ * OpenMarch monument sign by each side's doors (`dieselMonumentSpots`). The
+ * plan is the pro kit's site texture on one plane; it is painted dark under
+ * the building, so the land never shows inside it, and fades out into the
+ * shared land. Kit-root space: the origin is the field center.
  *
  * The real building sits about 25 ft above its field (`BUILDING.streetY`).
  * The shared land is level with the field, so here the street is too.
@@ -48,8 +48,8 @@ const SITE_Y = 0.02;
 const GROUND_Y = -ft(0.3);
 const GROUND_HALF = ft(4500);
 const TREE_SPACING = 13;
-/** Half the width kept clear of trees where an avenue crosses the plaza. */
-const AVENUE_CLEAR = 15;
+/** Half the width kept clear of trees in front of each side's doors. */
+const DOOR_CLEAR = 15;
 
 /** Where the plaza's trees stand, in kit-root x and z. */
 export function dieselTreeSpots(
@@ -63,16 +63,13 @@ export function dieselTreeSpots(
         const n = Math.floor(len / TREE_SPACING);
         for (let i = -n; i <= n; i++) {
             const m = i * TREE_SPACING;
-            if (Math.abs(m) >= AVENUE_CLEAR) out.push(place(m));
+            if (Math.abs(m) >= DOOR_CLEAR) out.push(place(m));
         }
     };
     row(ex - 4, (m) => [m, ez]);
     row(ex - 4, (m) => [m, -ez]);
     row(ez - 4, (m) => [ex, m]);
     row(ez - 4, (m) => [-ex, m]);
-    // A double row down the north avenue, toward the town.
-    for (let d = 14; d <= 92; d += TREE_SPACING)
-        for (const sz of [-1, 1]) out.push([-(ex + d), sz * AVENUE_CLEAR]);
     return out;
 }
 
@@ -91,11 +88,11 @@ export const MONUMENT = {
     face: { width: 9 },
     /** From the plaza's outer edge back toward the wall. */
     inset: 6,
-    /** Beside the avenue's centerline, clear of the walk and the trees. */
+    /** Beside the doors' centerline, clear of the walk and the trees. */
     aside: 10,
 } as const;
 
-/** One monument sign beside each avenue, facing the street. */
+/** One monument sign by each side's doors, facing out. */
 export function dieselMonumentSpots(
     halfX: number,
     halfZ: number,
@@ -281,6 +278,8 @@ export function buildDieselSite(ctx: DieselCtx): DieselPart {
             rz: l.halfZ,
             corner: l.corner,
             plaza: DIESEL_PLAZA_DEPTH,
+            // Seen past the bowl's back through the roof opening.
+            underBuilding: "#2b2c30",
         });
         siteMat = own(
             setGroundLayer(
