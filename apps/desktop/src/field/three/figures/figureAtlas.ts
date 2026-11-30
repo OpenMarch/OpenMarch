@@ -1,17 +1,11 @@
 /**
- * The 2D field's performer figures (fork #1319): each instrument's performer seen from straight
- * above, baked from the 3D View's models in one body and one slate uniform
- * (`view3d/window/figureBake`), packed into one picture that ships with the app. Nothing 3D runs
- * on the field: it draws each figure as a textured square, to scale.
- *
- * `figures.webp` and `figures.json` come from the om-capture `figure-atlas` scenario; bake them
- * again when the models change.
+ * The 2D field's performer figures (fork #1319): each look's performer seen from straight above,
+ * baked by the editor from the 3D View's models and kept in the show file (ADR 0019), packed into
+ * one texture (`showFigures.ts`). Nothing 3D runs on the field: it draws each figure as a textured
+ * square, to scale. Until a show's figures are ready the field draws dots (fork #1370).
  */
-import { useEffect, useSyncExternalStore } from "react";
-import { LinearFilter, LinearMipmapLinearFilter, Texture } from "three";
-import { carryForSection } from "@/view3d/core/instruments/catalog";
-import figuresUrl from "./figures.webp";
-import layout from "./figures.json";
+import type { Texture } from "three";
+import type { PerformerFigures } from "@/stores/UiSettingsStore";
 
 /** Field units in a meter (1 unit = 2 in). */
 export const UNITS_PER_METER = 1 / 0.0508;
@@ -28,98 +22,41 @@ export interface Figure {
 
 export interface FigureAtlas {
     readonly texture: Texture;
-    /** Each carried model's figure (`Carry.model`), and `none` for a performer carrying nothing */
+    /** Each look's figure, by its fingerprint (`figureLooks.ts`) */
     readonly figures: ReadonlyMap<string, Figure>;
 }
 
-interface Layout {
-    pxPerMeter: number;
-    width: number;
-    height: number;
-    figures: Record<
-        string,
-        { x: number; y: number; w: number; h: number; cx: number; cy: number }
-    >;
-}
-
-/** The atlas's key for a section's figure: what it carries, or `none`. */
-export function figureKeyOf(section: string | null | undefined): string {
-    return (section && carryForSection(section)?.model) || "none";
-}
-
-/** The figure for `key`, or the performer carrying nothing. */
-export function figureOf(atlas: FigureAtlas, key: string): Figure {
-    return atlas.figures.get(key) ?? atlas.figures.get("none")!;
-}
-
-let loading: Promise<FigureAtlas> | null = null;
-let loaded: FigureAtlas | null = null;
-const listeners = new Set<() => void>();
-
-function readLayout(): Map<string, Figure> {
-    const { pxPerMeter, width, height, figures } = layout as Layout;
-    const unitsPerPx = UNITS_PER_METER / pxPerMeter;
-    const out = new Map<string, Figure>();
-    for (const [key, f] of Object.entries(figures))
-        out.set(key, {
-            uv: [
-                f.x / width,
-                f.y / height,
-                (f.x + f.w) / width,
-                (f.y + f.h) / height,
-            ],
-            size: [f.w * unitsPerPx, f.h * unitsPerPx],
-            anchor: [f.cx * unitsPerPx, f.cy * unitsPerPx],
-        });
-    return out;
-}
-
-/** Loads the atlas once; a failed load lets the next ask try again. */
-export function loadFigureAtlas(): Promise<FigureAtlas> {
-    loading ??= new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error("figures.webp didn't load"));
-        image.src = figuresUrl;
-    }).then(
-        (image) => {
-            const texture = new Texture(image);
-            texture.flipY = false;
-            // the field draws in its colors' own values (a linear, flat canvas), unconverted
-            texture.generateMipmaps = true;
-            texture.minFilter = LinearMipmapLinearFilter;
-            texture.magFilter = LinearFilter;
-            texture.anisotropy = 4;
-            texture.needsUpdate = true;
-            loaded = { texture, figures: readLayout() };
-            for (const listener of listeners) listener();
-            return loaded;
-        },
-        (error: unknown) => {
-            loading = null;
-            throw error;
-        },
-    );
-    return loading;
+/** How the field draws its performers for the Figures setting. */
+export interface FiguresDrawn {
+    /** The figures layer draws */
+    figures: boolean;
+    /** The dots give way to the figures: only selection rings draw (`figuresInstead`) */
+    dotsInstead: boolean;
+    /** The dots shrink to sit on the figures (`figuresUnder`) */
+    dotsUnder: boolean;
 }
 
 /**
- * The atlas once it's loaded, or null until then (or if it can't be): asks for it while
- * `wanted`. The dots give way to figures only once it's there.
+ * How the field draws its performers for `setting`, given whether the show's figures are ready
+ * (`atlasReady`). Until they are, the dots draw at full size exactly as with Figures off: no
+ * stand-in set, no blank field (fork #1370).
  */
-export function useFigureAtlas(wanted: boolean): FigureAtlas | null {
-    const atlas = useSyncExternalStore(
-        (changed) => {
-            listeners.add(changed);
-            return () => listeners.delete(changed);
-        },
-        () => loaded,
-    );
-    useEffect(() => {
-        if (!wanted || loaded) return;
-        loadFigureAtlas().catch((error: unknown) =>
-            console.warn("The field's performer figures couldn't load", error),
-        );
-    }, [wanted]);
-    return atlas;
+export function figuresDrawn(
+    setting: PerformerFigures,
+    atlasReady: boolean,
+): FiguresDrawn {
+    const figures = setting !== "off" && atlasReady;
+    return {
+        figures,
+        dotsInstead: figures && setting === "figures",
+        dotsUnder: figures && setting === "withDots",
+    };
+}
+
+/** No picture: draws nothing. */
+const NO_FIGURE: Figure = { uv: [0, 0, 0, 0], size: [0, 0], anchor: [0, 0] };
+
+/** The figure for `key`, or an empty one when the atlas hasn't it. */
+export function figureOf(atlas: FigureAtlas, key: string | undefined): Figure {
+    return (key !== undefined && atlas.figures.get(key)) || NO_FIGURE;
 }

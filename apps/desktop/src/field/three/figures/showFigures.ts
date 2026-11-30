@@ -2,8 +2,8 @@
  * The show's own performer figures (ADR 0019): read from the show file, the missing ones baked
  * in a worker (`figureBake.worker.ts`; on the main thread where a worker can't draw) and written
  * back quietly (not an edit), then packed into
- * one texture for the field. Until every performer's figure is there, the field keeps the
- * figures that ship with the app (`figureAtlas.ts`). A performer whose Equipment cues hand them
+ * one texture for the field. Until every performer's figure is there, the field draws dots
+ * (fork #1370). A performer whose Equipment cues hand them
  * other pieces, or Position cues hold them another way, has a figure for each, picked and faded
  * by count (`useFigureKeys`, fork #1368).
  */
@@ -355,7 +355,7 @@ function useStableFigures(
 
 /**
  * The show's figures for `performers` once every one of them has one, or null until then (the
- * field keeps the shipped figures). Reads, bakes and writes only while `wanted`.
+ * field draws dots). Reads, bakes and writes only while `wanted`.
  */
 // eslint-disable-next-line max-lines-per-function -- read, bake and pack, one figure set
 export function useShowFigures(
