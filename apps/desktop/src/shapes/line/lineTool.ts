@@ -1389,9 +1389,6 @@ export const lineToolBase: ToolKind<LineParams> = {
     readable: isLineParams,
     scaling: "interval",
     draw: (from, to, _n, env) => pivoted(drawLine(from, to, env)),
-    // A drag that curves is drawn freehand, by the path pen's own rule (a Curve too)
-    sketch: (from, samples, n, env) =>
-        pivoted(sketchLine(from, samples, n, env)),
     clickPoints: {
         land: landClicked,
         draw: (points, _n, env) => pivoted(drawPoints(points, env)),
@@ -1531,7 +1528,7 @@ const wave = (env: ToolEnv): LineParams => drawPoints(WAVE, env, MAX_TENSION)!;
 /**
  * The Curve (#525, spec #522): a preset of the Line, the same kind and recipe, whose points start
  * smooth. A drag draws a gentle bow (a smooth middle point a quarter of the way out, to the left
- * of the drag), clicks draw a curve through the points, and a shape turned into a Curve arches across its frame. Placed, it
+ * of the drag), a drag that curves draws freehand, clicks draw a curve through the points, and a shape turned into a Curve arches across its frame. Placed, it
  * reads back as a Line.
  */
 export const curveTool: ToolKind<LineParams> = withRows({
@@ -1540,6 +1537,10 @@ export const curveTool: ToolKind<LineParams> = withRows({
     keywords: ["curve", "arc-like", "smooth"],
     shape: curveShape,
     draw: (from, to, _n, env) => pivoted(drawCurve(from, to, env)),
+    // A drag that curves is drawn freehand, by the path pen's own rule; the Line's drags stay
+    // straight (owner)
+    sketch: (from, samples, n, env) =>
+        pivoted(sketchLine(from, samples, n, env)),
     clickPoints: {
         land: landClicked,
         draw: (points, _n, env) => pivoted(drawPoints(points, env, SMOOTH)),

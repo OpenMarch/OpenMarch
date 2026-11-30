@@ -451,8 +451,6 @@ export const arcTool: ToolKind<LineParams> = withRows({
     },
     draw: (from, to, _n, env) => pivoted(drawArc(from, to, env)),
     clickPoints: undefined,
-    // A circle's arc: a drag draws it whatever Pen | Pencil says
-    sketch: undefined,
     handles(params) {
         const frame = lineFrame(params);
         const ends = params.points.map((at: LinePoint, i) => ({

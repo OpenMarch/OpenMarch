@@ -14,10 +14,10 @@ import {
 import type { ShapeContext, XY } from "../../types";
 
 /**
- * The Line and Curve tools drawn by hand: a drag that keeps straight draws a straight line, as
- * before; once it curves its stroke becomes the line's points by the path pen's own rule
- * (`pencilPoints`), a stroke back round to its start closes it, and a click still starts clicking
- * points.
+ * The Curve tool drawn by hand: a drag that keeps straight draws its bow, as before; once it
+ * curves its stroke becomes the line's points by the path pen's own rule (`pencilPoints`), a
+ * stroke back round to its start closes it, and a click still starts clicking points. The Line's
+ * drags always draw a straight line (owner).
  */
 
 const STEP = 10;
@@ -124,20 +124,23 @@ describe("sketchLine: a stroke becomes a line", () => {
     });
 });
 
-describe("the Line and Curve tools drawn by hand", () => {
+describe("the Curve tool drawn by hand, the Line kept straight", () => {
     const from = { x: 100, y: 200 };
 
-    it("a drag that keeps straight draws a straight line, as before", () => {
-        const t = stroke(
-            openTool(lineTool, marchers(8)),
-            wobbly(from, { x: 260, y: 240 }),
-        );
-        expect((t.params as LineParams).points).toHaveLength(2);
+    it("a Curve drag that keeps straight draws its bow, as before", () => {
+        const samples = wobbly(from, { x: 260, y: 240 });
+        const t = stroke(openTool(curveTool, marchers(8)), samples);
+        let bow = openTool(curveTool, marchers(8));
+        bow = pointerMove(bow, samples[0]!, env);
+        bow = press(bow, samples[0]!, env);
+        bow = pointerMove(bow, samples.at(-1)!, env);
+        bow = release(bow, ctx, null);
+        expect(t.params).toEqual(bow.params);
         expect(t.gesture).toBeNull();
     });
 
-    it("a drag that curves draws the line freehand, one undo step, the shape open to edit", () => {
-        const t = stroke(openTool(lineTool, marchers(8)), sCurve(from));
+    it("a Curve drag that curves draws freehand, one undo step, the shape open to edit", () => {
+        const t = stroke(openTool(curveTool, marchers(8)), sCurve(from));
         const p = t.params as LineParams;
         expect(p.points.length).toBeGreaterThan(4);
         expect(t.gesture).toBeNull();
@@ -145,32 +148,33 @@ describe("the Line and Curve tools drawn by hand", () => {
         expect(lineSpots(p, 8)).toHaveLength(8);
     });
 
-    it("the Curve tool draws the same way", () => {
-        const t = stroke(openTool(curveTool, marchers(8)), sCurve(from));
-        expect((t.params as LineParams).points.length).toBeGreaterThan(4);
-    });
-
-    it("a loop drawn back to its start is a closed line", () => {
+    it("a Curve loop drawn back to its start is a closed line", () => {
         const samples = loop({ x: 200, y: 200 });
-        const t = stroke(openTool(lineTool, marchers(10)), samples);
+        const t = stroke(openTool(curveTool, marchers(10)), samples);
         expect(isClosed(t.params as LineParams)).toBe(true);
     });
 
-    it("a click still starts clicking points", () => {
-        let t = openTool(lineTool, marchers(8));
+    it("a click on the Curve still starts clicking points", () => {
+        let t = openTool(curveTool, marchers(8));
         t = press(t, from, env);
         t = release(t, ctx, { double: false });
         expect(t.gesture?.type).toBe("points");
     });
 
-    it("the Arc tool draws a curving drag as an arc, from its press to its release", () => {
-        const samples = sCurve(from);
-        const drawn = stroke(openTool(arcTool, marchers(8)), samples);
-        let straight = openTool(arcTool, marchers(8));
-        straight = pointerMove(straight, samples[0]!, env);
-        straight = press(straight, samples[0]!, env);
-        straight = pointerMove(straight, samples.at(-1)!, env);
-        straight = release(straight, ctx, null);
-        expect(drawn.params).toEqual(straight.params);
-    });
+    it.each([
+        ["Line", lineTool],
+        ["Arc", arcTool],
+    ])(
+        "the %s draws a curving drag as it does a straight one, from its press to its release",
+        (_name, tool) => {
+            const samples = sCurve(from);
+            const drawn = stroke(openTool(tool, marchers(8)), samples);
+            let straight = openTool(tool, marchers(8));
+            straight = pointerMove(straight, samples[0]!, env);
+            straight = press(straight, samples[0]!, env);
+            straight = pointerMove(straight, samples.at(-1)!, env);
+            straight = release(straight, ctx, null);
+            expect(drawn.params).toEqual(straight.params);
+        },
+    );
 });
