@@ -996,7 +996,11 @@ export function setOrder(
     ctx: ShapeContext,
 ): ToolState {
     if (state.gesture || order === state.order) return state;
-    return reassign(pushHistory({ ...state, order }, snapshot(state)), ctx);
+    // An option picked leaves By hand: who goes where is that option's again
+    return reassign(
+        pushHistory({ ...withoutPins(state), order }, snapshot(state)),
+        ctx,
+    );
 }
 
 /**
@@ -1047,15 +1051,25 @@ export function takeHandOrder(
         : next;
 }
 
-/** The state without hand picks: a fresh draw or another kind starts over */
+/**
+ * The state without hand picks: a fresh draw or another kind starts over, and By hand goes back
+ * to Least travel
+ */
 const withoutPins = (state: ToolState): ToolState =>
-    state.pins ? { ...state, pins: undefined } : state;
+    state.pins || state.order === "hand"
+        ? {
+              ...state,
+              pins: undefined,
+              order: state.order === "hand" ? "nearest" : state.order,
+          }
+        : state;
 
 /**
  * Who goes where picked by hand (09-who-goes-where.md): each marcher (by index into `marchers`)
  * on its slot, everyone else kept where they are unless a pick took their spot (those bumped share
- * the spots left by least travel). One undo step; kept when the order is picked again, as later
- * picks over it. Unchanged with nothing drawn, a gesture under way, or no pairs.
+ * the spots left by least travel). The shape goes By hand (owner, 2026-11-30: its own setting, so
+ * Recalculate can't undo it): everyone is held where they now stand, until an option is picked.
+ * One undo step. Unchanged with nothing drawn, a gesture under way, or no pairs.
  */
 export function pinPairs(
     state: ToolState,
@@ -1080,7 +1094,12 @@ export function pinPairs(
         slotsOf(state, ctx),
     );
     return pushHistory(
-        { ...state, assignment, pins: [...(state.pins ?? []), ...fresh] },
+        {
+            ...state,
+            assignment,
+            pins: assignment.map((slot, m) => [m, slot] as const),
+            order: "hand",
+        },
         snapshot(state),
     );
 }
@@ -1116,28 +1135,6 @@ export function swapMarchers(
 export function clearPins(state: ToolState, ctx: ShapeContext): ToolState {
     if (state.gesture || !state.pins?.length) return state;
     return reassign(pushHistory(withoutPins(state), snapshot(state)), ctx);
-}
-
-/**
- * One marcher's hand picks dropped (a pair taken back while picking, owner 2026-11-30): who goes
- * where gives them a spot again, the other picks kept, as one undo step. Unchanged when they have
- * none.
- */
-export function unpin(
-    state: ToolState,
-    marcher: number,
-    ctx: ShapeContext,
-): ToolState {
-    if (state.gesture || !state.pins?.some(([m]) => m === marcher))
-        return state;
-    const pins = state.pins.filter(([m]) => m !== marcher);
-    return reassign(
-        pushHistory(
-            { ...state, pins: pins.length ? pins : undefined },
-            snapshot(state),
-        ),
-        ctx,
-    );
 }
 
 /** Whether {@link recalculate} would change who goes where */

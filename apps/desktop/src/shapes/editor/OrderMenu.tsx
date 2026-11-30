@@ -12,17 +12,14 @@ import {
     XIcon,
 } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
-import { ORDER_CHOICES, type OrderChoice } from "../assign";
+import { ORDER_CHOICES, type MenuChoice, type OrderChoice } from "../assign";
 import type { OrderWhy, ShapeEditTarget } from "./editTargets";
 import { arrowFocus, useEditorMenu, useMenuFocus } from "./menuFocus";
 import { OrderAnimation } from "./OrderAnimation";
 import { Tip, TIP_DATA } from "@/components/ui/Tip";
 import Shortcut from "@/components/ui/Shortcut";
 import type { ActionId } from "@/shortcuts/definitions";
-import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { togglePicking, usePickStore } from "../tool/pickByHand";
-import { updateTool, useShapeToolStore } from "../tool/shapeToolStore";
-import { clearPins } from "../tool/toolMachine";
 
 /** A choice's name */
 export function orderLabel(choice: OrderChoice): string {
@@ -39,6 +36,8 @@ export function orderLabel(choice: OrderChoice): string {
             return tolgee.t("shapes.edit.order.zipper", "Zipper");
         case "sections":
             return tolgee.t("shapes.edit.order.sections", "Within sections");
+        case "hand":
+            return tolgee.t("shapes.edit.order.hand", "By hand");
     }
 }
 
@@ -74,6 +73,11 @@ function orderDescription(choice: OrderChoice): string {
             return tolgee.t(
                 "shapes.edit.order.sectionsHint",
                 "Each section stays together, least travel inside it",
+            );
+        case "hand":
+            return tolgee.t(
+                "shapes.edit.order.handHint",
+                "Each marcher where you put them with Pick by hand or Swap two",
             );
     }
 }
@@ -111,7 +115,7 @@ export function orderWhyText(why: OrderWhy): string {
 
 /** The menu's rows: every choice, with why it's greyed out when it is */
 export function orderOptions(why: (choice: OrderChoice) => OrderWhy | null): {
-    value: OrderChoice;
+    value: MenuChoice;
     label: string;
     hint: string;
     refusal: string | null;
@@ -247,15 +251,15 @@ function OrderRow({
  * answer the shape has, and picking another lays the marchers out again as one change. Every row
  * is its name alone, alike (owner, 2026-11-30: three had number pictures and three didn't), and
  * says what it does in its tip, walking. On an open shape a line under the answers says what the
- * current one gives: its biggest step and how many walks cross. With marchers placed by hand on
- * top, the button says how many. After the answers, Pick by hand, Swap two and Clear hand picks; a
- * kind without an order has only those.
+ * current one gives: its biggest step and how many walks cross. Picked or swapped by hand, the
+ * button says By hand, and picking an answer leaves it. After the answers, Pick by hand and Swap
+ * two; a kind without an order has only those, and Clear hand picks once By hand.
  */
 export function OrderMenu({
     target,
     refusal = null,
 }: {
-    target: Pick<ShapeEditTarget, "order">;
+    target: Pick<ShapeEditTarget, "order" | "byHand">;
     /**
      * Why Pick by hand and Swap two can't be used here (a placed shape nobody walks into), or null
      */
@@ -269,23 +273,17 @@ export function OrderMenu({
             ) ?? el.querySelector<HTMLElement>('[role^="menuitem"]'),
     );
     const session = usePickStore((s) => s.session?.kind ?? null);
-    // Marchers placed by hand on the open shape (Pick by hand, Swap two), on top of the answer
-    const byHand = useShapeToolStore(
-        (s) => new Set(s.tool?.pins?.map(([marcher]) => marcher)).size,
-    );
     const order = target.order;
     const label = tolgee.t("shapes.edit.order.label", "Who goes where");
     const options = order ? orderOptions(order.why) : [];
+    // Picked or swapped by hand, it says so (owner, 2026-11-30: its own setting, not an option's).
     // A kind with no options (a box, a circle) still has picking by hand and Swap here
-    const named = order ? orderLabel(order.current) : label;
-    const currentLabel =
-        byHand > 0
-            ? tolgee.t(
-                  "shapes.edit.order.withHandPicks",
-                  "{order} · {count} by hand",
-                  { order: named, count: byHand },
-              )
-            : named;
+    const byHand = target.byHand !== undefined || order?.current === "hand";
+    const currentLabel = byHand
+        ? orderLabel("hand")
+        : order
+          ? orderLabel(order.current)
+          : label;
     const pick = (value: OrderChoice) => {
         if (!order || order.why(value)) return;
         setOpen(false);
@@ -415,7 +413,9 @@ export function OrderMenu({
                             ArrowsLeftRightIcon,
                             "shape-swap-two",
                         )}
-                        {byHand > 0 && session === null && (
+                        {/* By hand on a kind without options: back to Least travel. With options,
+                            picking one does that */}
+                        {target.byHand && !order && session === null && (
                             <Tip
                                 label={tolgee.t(
                                     "shapes.edit.pick.clear",
@@ -423,7 +423,7 @@ export function OrderMenu({
                                 )}
                                 hint={tolgee.t(
                                     "shapes.edit.pick.clearTip",
-                                    "Everyone goes back to the spot Who goes where gives them.",
+                                    "Who goes where goes back to least travel.",
                                 )}
                                 side="right"
                             >
@@ -432,14 +432,7 @@ export function OrderMenu({
                                     role="menuitem"
                                     onClick={() => {
                                         setOpen(false);
-                                        const field = currentShapeField();
-                                        if (field)
-                                            updateTool((t) =>
-                                                clearPins(
-                                                    t,
-                                                    shapeContextFor(field),
-                                                ),
-                                            );
+                                        target.byHand?.clear();
                                     }}
                                     data-testid="shape-pick-clear"
                                     className="rounded-4 hover:text-accent flex min-h-24 items-center gap-8 px-4 py-2 text-left"

@@ -10,19 +10,20 @@ import {
 import { withPlacedOrder } from "../../placed/placedOrder";
 import type { ToolEnv } from "../../tool/toolKind";
 import {
+    canRecalculate,
     clearPins,
     openTool,
     orderRefusal,
     pinPairs,
     pointerMove,
     press,
+    recalculate,
     release,
     setOrder,
     swapMarchers,
     takeHandOrder,
     targetsOf,
     undo,
-    unpin,
     type ToolState,
 } from "../../tool/toolMachine";
 import {
@@ -238,22 +239,34 @@ describe("picking by hand and Swap", () => {
             { x: 200, y: 300 },
         );
 
-    it("puts a picked marcher on its spot, and the one bumped on the spot left", () => {
+    it("puts a picked marcher on its spot, the one bumped on the spot left, and goes By hand", () => {
         const t = open();
         expect(alongShape(t)).toEqual([1, 2, 3, 4, 5]);
         const next = pinPairs(t, [[0, 4]], ctx);
         expect(alongShape(next)).toEqual([5, 2, 3, 4, 1]);
-        expect(next.pins).toEqual([[0, 4]]);
-        expect(alongShape(undo(next))).toEqual([1, 2, 3, 4, 5]);
+        expect(next.order).toBe("hand");
+        // Everyone is held where they now stand
+        expect(next.pins).toHaveLength(5);
+        const back = undo(next);
+        expect(alongShape(back)).toEqual([1, 2, 3, 4, 5]);
+        expect(back.order).toBe("keep");
     });
 
-    it("keeps a pick that matches the answer's spot when another answer is picked", () => {
-        let t = open();
-        expect(alongShape(t)[0]).toBe(1);
-        t = pinPairs(t, [[0, 0]], ctx);
-        expect(t.pins).toEqual([[0, 0]]);
+    it("leaves By hand when an option is picked: who goes where is the option's again", () => {
+        let t = pinPairs(open(), [[0, 4]], ctx);
         t = setOrder(t, "reverse", ctx);
-        expect(alongShape(t)[0]).toBe(1);
+        expect(t.order).toBe("reverse");
+        expect(t.pins).toBeUndefined();
+        expect(alongShape(t)).toEqual([5, 4, 3, 2, 1]);
+    });
+
+    it("keeps By hand through Recalculate; Clear hand picks goes back to least travel", () => {
+        let t = pinPairs(open(), [[0, 4]], ctx);
+        expect(canRecalculate(t, ctx)).toBe(false);
+        expect(recalculate(t, ctx)).toBe(t);
+        t = clearPins(t, ctx);
+        expect(t.pins).toBeUndefined();
+        expect(t.order).toBe("nearest");
     });
 
     it("lets later picks win over earlier ones", () => {
@@ -281,30 +294,8 @@ describe("picking by hand and Swap", () => {
     it("trades two marchers' spots with Swap, as one undo step", () => {
         const t = swapMarchers(open(), 0, 2, ctx);
         expect(alongShape(t)).toEqual([3, 2, 1, 4, 5]);
+        expect(t.order).toBe("hand");
         expect(alongShape(undo(t))).toEqual([1, 2, 3, 4, 5]);
-    });
-
-    it("keeps hand picks when another option is picked, until they're cleared", () => {
-        let t = pinPairs(open(), [[0, 4]], ctx);
-        t = setOrder(t, "reverse", ctx);
-        expect(alongShape(t).at(-1)).toBe(1);
-        t = clearPins(t, ctx);
-        expect(t.pins).toBeUndefined();
-        expect(alongShape(t)).toEqual([5, 4, 3, 2, 1]);
-    });
-
-    it("takes back one marcher's pick, keeping the others, as one undo step", () => {
-        let t = pinPairs(open(), [[0, 4]], ctx);
-        t = pinPairs(t, [[1, 3]], ctx);
-        expect(alongShape(t)).toEqual([5, 4, 3, 2, 1]);
-        const back = unpin(t, 0, ctx);
-        expect(back.pins).toEqual([[1, 3]]);
-        // Marcher 1 is no longer held on the last spot; marcher 2 still is on the 4th
-        expect(alongShape(back)[3]).toBe(2);
-        expect(alongShape(back)[4]).not.toBe(1);
-        expect(alongShape(undo(back))).toEqual([5, 4, 3, 2, 1]);
-        // Nobody else's pick: unchanged
-        expect(unpin(back, 4, ctx)).toBe(back);
     });
 
     it("drops hand picks when a new shape is drawn", () => {
@@ -313,6 +304,7 @@ describe("picking by hand and Swap", () => {
         t = pointerMove(t, { x: 200, y: 500 }, env);
         t = release(t, ctx);
         expect(t.pins).toBeUndefined();
+        expect(t.order).not.toBe("hand");
     });
 });
 

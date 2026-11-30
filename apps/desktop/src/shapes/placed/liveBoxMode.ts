@@ -318,7 +318,7 @@ export class LiveBoxMode implements FieldMode {
 
     /**
      * Members' spots set by hand (Pick by hand, Swap two, 09-who-goes-where.md), saved as one
-     * undo step; the shape shows them at once
+     * undo step with the shape By hand; the shape shows them at once
      */
     saveSlots(slots: ReadonlyMap<number, number>): void {
         const box = this.live.box;
@@ -329,7 +329,8 @@ export class LiveBoxMode implements FieldMode {
             this.queryClient,
             false,
             undefined,
-            undefined,
+            // By hand from now on: Recalculate keeps these spots (owner, 2026-11-30)
+            "hand",
             slots,
         );
         const saving = useSavingBoxStore.getState().box;

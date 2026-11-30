@@ -14,7 +14,7 @@ import { OrderMenu } from "./OrderMenu";
 export function PickBar({
     target,
 }: {
-    target: Pick<ShapeEditTarget, "order">;
+    target: Pick<ShapeEditTarget, "order" | "byHand">;
 }) {
     const session = usePickStore((s) => s.session);
     if (!session) return null;

@@ -10,7 +10,6 @@ import {
     slotsOf,
     startsOf,
     swapMarchers,
-    unpin,
     undo,
     type ToolState,
 } from "./toolMachine";
@@ -32,6 +31,12 @@ import {
  */
 
 export type PickSide = "marchers" | "spots";
+
+/** What a pair moved: the marcher's spot before it, and who stood on the spot it took */
+interface Trade {
+    readonly from: number;
+    readonly bumped: number | null;
+}
 
 export interface PickSession {
     readonly kind: "pick" | "swap";
@@ -56,11 +61,17 @@ export interface PickSession {
      */
     readonly pairs: readonly (readonly [number, number])[];
     /**
+     * For each of `pairs`, what it moved: the marcher's spot before, and who stood on the spot
+     * picked (they took the marcher's old one), so taking the pair back can trade them back
+     */
+    readonly trades: readonly Trade[];
+    /**
      * Pairs taken back this session (right-click or a long press on one), last last, each with
      * where it was in `pairs` and whether the shape changed with it: undo puts it back
      */
     readonly takenBack: readonly {
         readonly pair: readonly [number, number];
+        readonly trade: Trade;
         readonly at: number;
         readonly changed: boolean;
     }[];
@@ -119,11 +130,6 @@ export interface PickSubject {
     pair(pairs: readonly (readonly [number, number])[]): void;
     /** Two marchers trade spots */
     swap(a: number, b: number): void;
-    /**
-     * A marcher's hand pick dropped, so who goes where gives them a spot again; whether the shape
-     * changed. A placed shape keeps where everyone stands: it has no spot to give back
-     */
-    dropPick(marcher: number): boolean;
     /** The last pair or swap taken back */
     undo(): void;
 }
@@ -153,12 +159,6 @@ const openSubject: PickSubject = {
         const field = currentShapeField();
         if (field)
             updateTool((t) => swapMarchers(t, a, b, shapeContextFor(field)));
-    },
-    dropPick(marcher) {
-        const field = currentShapeField();
-        const before = useShapeToolStore.getState().tool;
-        if (field) updateTool((t) => unpin(t, marcher, shapeContextFor(field)));
-        return useShapeToolStore.getState().tool !== before;
     },
     undo: () => updateTool(undo),
 };
@@ -192,6 +192,7 @@ const fresh = (kind: PickSession["kind"]): PickSession => ({
     first: null,
     placed: [],
     pairs: [],
+    trades: [],
     takenBack: [],
     steps: [],
     refused: null,
@@ -277,9 +278,12 @@ export function undoPick(): void {
         const last = s.takenBack.at(-1)!;
         const pairs = [...s.pairs];
         pairs.splice(last.at, 0, last.pair);
+        const trades = [...s.trades];
+        trades.splice(last.at, 0, last.trade);
         set({
             ...s,
             pairs,
+            trades,
             placed: [...s.placed, last.pair[0]],
             takenBack: s.takenBack.slice(0, -1),
             steps: s.steps.slice(0, -1),
@@ -293,6 +297,7 @@ export function undoPick(): void {
         set({
             ...s,
             pairs: s.pairs.slice(0, -1),
+            trades: s.trades.slice(0, -1),
             placed: s.placed.slice(0, -1),
             steps: s.steps.slice(0, -1),
             refused: null,
@@ -447,9 +452,10 @@ function onPaired(s: PickSession, on: PickSubject, at: XY): boolean {
 
 /**
  * A right-click, or a long press, while picking: the pair made this session nearest the pointer
- * is taken back, its marcher and spot free to pick again (owner, 2026-11-30). On the open shape
- * the marcher goes back to the spot who goes where gives them; a placed shape keeps where everyone
- * stands. Backspace or undo puts it back. Whether one was taken back.
+ * is taken back, its marcher and spot free to pick again (owner, 2026-11-30). The marcher goes
+ * back to the spot it had, and whoever it bumped back to the spot picked, when they're still
+ * there (By hand: there's no option's spot to give back). As one step; Backspace or undo puts it
+ * back. Whether one was taken back.
  */
 export function takeBackPairAt(at: XY): boolean {
     const s = usePickStore.getState().session;
@@ -461,13 +467,25 @@ export function takeBackPairAt(at: XY): boolean {
     if (!pair) return false;
     const [m, slot] = pair;
     const at_ = s.pairs.findLastIndex((p) => p[0] === m && p[1] === slot);
-    const changed = on.dropPick(m);
+    const trade = s.trades[at_] ?? { from: slot, bumped: null };
+    const now = on.assignment();
+    const changed = trade.from !== slot && now[m] === slot;
+    if (changed)
+        on.pair(
+            trade.bumped !== null && now[trade.bumped] === trade.from
+                ? [
+                      [m, trade.from],
+                      [trade.bumped, slot],
+                  ]
+                : [[m, trade.from]],
+        );
     const placedAt = s.placed.lastIndexOf(m);
     set({
         ...s,
         pairs: s.pairs.filter((_, i) => i !== at_),
+        trades: s.trades.filter((_, i) => i !== at_),
         placed: s.placed.filter((_, i) => i !== placedAt),
-        takenBack: [...s.takenBack, { pair, at: at_, changed }],
+        takenBack: [...s.takenBack, { pair, trade, at: at_, changed }],
         steps: [...s.steps, "takeBack"],
         refused: null,
         hover: null,
@@ -497,6 +515,12 @@ function take(
     const pairs: [number, number][] = [];
     while (marchers.length > 0 && spots.length > 0)
         pairs.push([marchers.shift()!, spots.shift()!]);
+    // What each pair moves, for taking it back
+    const before = subject?.assignment() ?? [];
+    const trades: Trade[] = pairs.map(([m, slot]) => {
+        const bumped = before.findIndex((at, i) => at === slot && i !== m);
+        return { from: before[m] ?? slot, bumped: bumped < 0 ? null : bumped };
+    });
     if (pairs.length > 0) {
         // The pairs made leave the log: Backspace then takes back the pair through undo
         log = rebuildLog(marchers.length, spots.length);
@@ -509,6 +533,7 @@ function take(
         log,
         placed: [...s.placed, ...pairs.map(([m]) => m)],
         pairs: [...s.pairs, ...pairs],
+        trades: [...s.trades, ...trades],
         steps: [...s.steps, ...pairs.map(() => "pair" as const)],
         refused: null,
     };

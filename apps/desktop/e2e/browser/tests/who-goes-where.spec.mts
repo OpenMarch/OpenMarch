@@ -254,17 +254,22 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     // Enter ends picking, and Enter again places
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("shape-pick-bar")).toBeHidden();
-    // Clear hand picks is in the Who goes where menu, with Pick by hand and Swap two
+    // Picked by hand, the shape is By hand: its own setting, not Least travel
+    // (owner), so Recalculate keeps it and says why
+    await expect(page.getByTestId("shape-order")).toHaveText("By hand");
+    await expect(page.getByTestId("shape-order")).toHaveAttribute(
+        "data-value",
+        "hand",
+    );
+    await expect(page.getByTestId("shape-editor-recalculate")).toBeDisabled();
+    // Pick by hand and Swap two are in the menu; on a line, an option leaves
+    // By hand, so there's no Clear hand picks
     await page.getByTestId("shape-order").click();
-    await expect(page.getByTestId("shape-pick-clear")).toBeVisible();
     await expect(page.getByTestId("shape-pick-by-hand")).toBeVisible();
     await expect(page.getByTestId("shape-swap-two")).toBeVisible();
+    await expect(page.getByTestId("shape-pick-clear")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
-    // The button says some marchers are placed by hand on top of the option
-    await expect(page.getByTestId("shape-order")).toContainText(
-        "Least travel · 3 by hand",
-    );
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
     const saved = await savedPositions(show, 0);
@@ -473,8 +478,30 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
         })
         .toBe(true);
     await waitForIdle(page);
+    // Saved By hand: Recalculate keeps the trade, and says why
+    await expect(page.getByTestId("shape-order")).toHaveText("By hand");
+    await expect(page.getByTestId("shape-editor-recalculate")).toBeDisabled();
 
     // One undo step puts them back
     await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => savedPositions(show, 2)).toEqual(before);
+    await waitForIdle(page);
+
+    // Picking again, a right-click on a pair takes it back: the two trade back
+    await page.keyboard.press("Escape");
+    await selectShape();
+    await page.keyboard.press("w");
+    await expect(page.getByTestId("shape-pick-bar")).toBeVisible();
+    await clickAt(page, home(1));
+    await clickAt(page, at(before, 2));
+    await expect
+        .poll(async () =>
+            near(at(await savedPositions(show, 2), 1), at(before, 2)),
+        )
+        .toBe(true);
+    await waitForIdle(page);
+    const paired = await toScreen(page, at(before, 2));
+    await page.mouse.click(paired.x, paired.y, { button: "right" });
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(0);
     await expect.poll(() => savedPositions(show, 2)).toEqual(before);
 });

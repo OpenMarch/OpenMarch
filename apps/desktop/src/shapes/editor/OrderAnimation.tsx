@@ -7,7 +7,7 @@ import {
     type FieldTheme,
 } from "@openmarch/core";
 import { fieldPropertiesKeys } from "@/hooks/queries/useFieldProperties";
-import type { OrderChoice } from "../assign";
+import type { MenuChoice } from "../assign";
 import {
     animationSequence,
     ORDER_ANIMATION_SIZE,
@@ -53,7 +53,7 @@ export function OrderAnimation({
     choice,
     testId,
 }: {
-    choice: OrderChoice;
+    choice: MenuChoice;
     testId?: string;
 }) {
     const picture = useMemo(() => orderAnimation(choice), [choice]);

@@ -2302,7 +2302,8 @@
                 "label": "Recalculate",
                 "title": "Recalculate who goes where, by least travel",
                 "titleInOrder": "Recalculate who goes where, in order along the line",
-                "alreadyInOrder": "Who goes where is already in order along the line"
+                "alreadyInOrder": "Who goes where is already in order along the line",
+                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu."
             },
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
@@ -2341,8 +2342,9 @@
                     "twoLines": "These marchers come from two lines. Use Zipper, or set one order on them first."
                 },
                 "readout": "Biggest step {biggest} · {crossings, plural, =0 {no paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
-                "withHandPicks": "{order} · {count} by hand",
-                "readoutNoSteps": "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}"
+                "readoutNoSteps": "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
+                "hand": "By hand",
+                "handHint": "Each marcher where you put them with Pick by hand or Swap two"
             },
             "drawHintFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}} · <keys></keys> to cancel",
             "drawPointsHintFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or click point after point · <keys></keys> to cancel",
@@ -2356,7 +2358,7 @@
                 "button": "Pick by hand",
                 "tip": "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick. Right-click a pair, or press and hold it, to take it back.",
                 "clear": "Clear hand picks",
-                "clearTip": "Everyone goes back to the spot Who goes where gives them.",
+                "clearTip": "Who goes where goes back to least travel.",
                 "done": "Done"
             },
             "swap": {

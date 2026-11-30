@@ -26,6 +26,7 @@ import { useDrawnOnPage } from "../placed/placedBoxText";
 import {
     beginEdit,
     cancelGesture,
+    clearPins,
     edit,
     canRecalculate,
     orderRefusal,
@@ -91,6 +92,12 @@ export interface ShapeEditTarget {
      * disabled; moving and turning keep who goes where until it's pressed.
      */
     readonly recalculate: (() => void) | null;
+    /**
+     * Who goes where is By hand (09-who-goes-where.md, owner 2026-11-30): picked or swapped, so
+     * Recalculate keeps it. `clear` goes back to Least travel (the menu's Clear hand picks, on a
+     * kind without options). Absent otherwise.
+     */
+    readonly byHand?: { readonly clear: () => void };
     /**
      * Close up (#392): a placed closed shape with holes laid out again for its members, as one
      * change. Absent for a new shape, and for a placed one with no holes or an open kind.
@@ -196,6 +203,14 @@ export function useToolEditTarget(): ShapeEditTarget | null {
             }),
             ...(tool.kind.ordered && {
                 order: toolOrder(tool),
+            }),
+            ...(tool.order === "hand" && {
+                byHand: {
+                    clear: () =>
+                        withField((ctx) =>
+                            updateTool((t) => clearPins(t, ctx)),
+                        ),
+                },
             }),
         };
     }, [tool, away, place]);
@@ -362,6 +377,21 @@ export function usePlacedEditTarget(): ShapeEditTarget | null {
                           )
                     : null,
             order: placedOrder(box, queryClient, write),
+            ...(placedOrderChoice(box) === "hand" && {
+                byHand: {
+                    clear: () =>
+                        write(() =>
+                            commitBox(
+                                box,
+                                box.params,
+                                queryClient,
+                                true,
+                                originsOf(box),
+                                "nearest",
+                            ),
+                        ),
+                },
+            }),
             ...(canCloseUp(box) && {
                 closeUp: () => closeUpPlaced(box, queryClient, write),
             }),

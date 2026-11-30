@@ -2,7 +2,7 @@ import {
     assignSlots,
     crossings,
     type AssignMarcher,
-    type OrderChoice,
+    type MenuChoice,
 } from "../assign";
 import { arcKind, type ArcParams } from "../kinds/arc";
 import { lineKind, type LineParams } from "../kinds/line";
@@ -132,7 +132,7 @@ const arcScene = { kind: arcKind, params: ARC };
 const lineScene = { kind: lineKind, params: LINE };
 
 /** Where an option's marchers start, as {@link assignSlots} reads them, and the form they make */
-function scene(choice: OrderChoice): Scene {
+function scene(choice: MenuChoice): Scene {
     switch (choice) {
         case "nearest":
         case "sections":
@@ -187,11 +187,11 @@ function scene(choice: OrderChoice): Scene {
     }
 }
 
-const modeOf = (choice: OrderChoice) =>
+const modeOf = (choice: MenuChoice) =>
     choice === "reverse" ? ("keep" as const) : choice;
 
 /** The picture for an option, worked out by the real assignment */
-export function orderAnimation(choice: OrderChoice): OrderAnimation {
+export function orderAnimation(choice: MenuChoice): OrderAnimation {
     const { kind, params, marchers, group } = scene(choice);
     const spots = kind.generate(params, COUNT, CTX);
     const spotOf = assignSlots({

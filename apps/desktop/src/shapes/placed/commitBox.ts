@@ -63,7 +63,9 @@ export const recipeOrderFields = (
     box: PlacedBox,
     order: OrderChoice,
 ): { orderMode: OrderMode; reverse?: boolean } =>
-    box.kind.ordered ? orderFields(order) : { orderMode: "nearest" };
+    box.kind.ordered || order === "hand"
+        ? orderFields(order)
+        : { orderMode: "nearest" };
 
 /**
  * Saves a selected placed shape drawn with `params` through `writePlacement`: its members move to

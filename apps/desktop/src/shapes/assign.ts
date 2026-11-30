@@ -18,7 +18,12 @@ export type OrderMode =
     /** Two lines merge, taking turns along the shape: first of one, first of the other, ... */
     | "zipper"
     /** Each section takes a run of spots along the shape together, Least travel inside it */
-    | "sections";
+    | "sections"
+    /**
+     * By hand (09-who-goes-where.md, owner 2026-11-30): everyone where the writer put them, picked
+     * or swapped; worked out again only to fill spots that aren't the same spots, by least travel
+     */
+    | "hand";
 
 /**
  * Who goes where as the floating editor offers it on a kind with an order along it (a Line, #528):
@@ -32,10 +37,15 @@ export type OrderChoice =
     | "reverse"
     | "inside"
     | "zipper"
-    | "sections";
+    | "sections"
+    /** Set by Pick by hand or Swap two: not in the menu's list, the button names it */
+    | "hand";
+
+/** The choices the menu lists: every one but By hand, which picking sets */
+export type MenuChoice = Exclude<OrderChoice, "hand">;
 
 /** Every choice, in the menu's order */
-export const ORDER_CHOICES: readonly OrderChoice[] = [
+export const ORDER_CHOICES: readonly MenuChoice[] = [
     "nearest",
     "keep",
     "reverse",
@@ -48,7 +58,9 @@ export const ORDER_CHOICES: readonly OrderChoice[] = [
 export const orderOn = (
     kind: { readonly ordered?: boolean },
     choice: OrderChoice,
-): OrderChoice => (kind.ordered ? choice : "nearest");
+): OrderChoice =>
+    // By hand is any kind's, as picking is
+    choice === "hand" ? "hand" : kind.ordered ? choice : "nearest";
 
 /** A choice as a recipe stores it */
 export const orderFields = (
@@ -73,7 +85,8 @@ export const orderChoiceOf = (
             : "keep"
         : orderMode === "inside" ||
             orderMode === "zipper" ||
-            orderMode === "sections"
+            orderMode === "sections" ||
+            orderMode === "hand"
           ? orderMode
           : "nearest";
 
@@ -143,7 +156,8 @@ export function assignSlots<P>({
         throw new Error("Each marcher needs exactly one slot");
     if (n === 0) return [];
 
-    if (mode === "nearest" && n <= NEAREST_LIMIT)
+    // By hand keeps everyone where they were put (as pins over this); fresh spots go by least travel
+    if ((mode === "nearest" || mode === "hand") && n <= NEAREST_LIMIT)
         return solve(
             marchers.map((m) => m.from ?? m.at),
             slots,

@@ -607,6 +607,7 @@ function ShapeEditorBar({
                             <MirrorRecalculate
                                 live={live}
                                 canRecalculate={target.recalculate !== null}
+                                byHand={target.byHand !== undefined}
                             />
                         )}
                     </span>
@@ -762,9 +763,11 @@ function ShapeEditorBar({
                             rotation={frame.rotation}
                             pivot={pivotOf(params)}
                             canRecalculate={target.recalculate !== null}
+                            byHand={target.byHand !== undefined}
                             inOrder={
                                 target.order !== undefined &&
-                                target.order.current !== "nearest"
+                                target.order.current !== "nearest" &&
+                                target.order.current !== "hand"
                             }
                             empty={target.empty}
                             canCloseUp={target.closeUp !== undefined}
@@ -1215,9 +1218,12 @@ const RatioLockButton = memo(function RatioLockButton({
 const MirrorRecalculate = memo(function MirrorRecalculate({
     live: target,
     canRecalculate,
+    byHand,
 }: {
     live: ShapeEditTarget;
     canRecalculate: boolean;
+    /** Who goes where is By hand: Recalculate keeps it, and says so */
+    byHand: boolean;
 }) {
     const look = useActionLook(canRecalculate);
     return (
@@ -1228,10 +1234,15 @@ const MirrorRecalculate = memo(function MirrorRecalculate({
                           "shapes.edit.recalculate.title",
                           "Recalculate who goes where, by least travel",
                       )
-                    : tolgee.t(
-                          "shapes.edit.recalculate.already",
-                          "Who goes where is already least travel",
-                      )
+                    : byHand
+                      ? tolgee.t(
+                            "shapes.edit.recalculate.byHand",
+                            "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
+                        )
+                      : tolgee.t(
+                            "shapes.edit.recalculate.already",
+                            "Who goes where is already least travel",
+                        )
             }
             disabled={!canRecalculate}
             action="shapeRecalculate"
@@ -1251,6 +1262,7 @@ const TurnControls = memo(function TurnControls({
     rotation,
     pivot,
     canRecalculate,
+    byHand,
     inOrder,
     empty,
     evenState,
@@ -1263,6 +1275,8 @@ const TurnControls = memo(function TurnControls({
     rotation: number;
     pivot: Pivot;
     canRecalculate: boolean;
+    /** Who goes where is By hand: Recalculate keeps it, and says so */
+    byHand: boolean;
     /** Who goes where follows a Line's order (Keep order or Reverse, #528), not least travel */
     inOrder: boolean;
     empty: number;
@@ -1374,20 +1388,25 @@ const TurnControls = memo(function TurnControls({
                                       "shapes.edit.recalculate.title",
                                       "Recalculate who goes where, by least travel",
                                   )
-                            : empty > 0
+                            : byHand
                               ? tolgee.t(
-                                    "shapes.edit.recalculate.closeUpFirst",
-                                    "Recalculate who goes where: close up the empty spots first",
+                                    "shapes.edit.recalculate.byHand",
+                                    "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
                                 )
-                              : inOrder
+                              : empty > 0
                                 ? tolgee.t(
-                                      "shapes.edit.recalculate.alreadyInOrder",
-                                      "Who goes where is already in order along the line",
+                                      "shapes.edit.recalculate.closeUpFirst",
+                                      "Recalculate who goes where: close up the empty spots first",
                                   )
-                                : tolgee.t(
-                                      "shapes.edit.recalculate.already",
-                                      "Who goes where is already least travel",
-                                  )
+                                : inOrder
+                                  ? tolgee.t(
+                                        "shapes.edit.recalculate.alreadyInOrder",
+                                        "Who goes where is already in order along the line",
+                                    )
+                                  : tolgee.t(
+                                        "shapes.edit.recalculate.already",
+                                        "Who goes where is already least travel",
+                                    )
                     }
                     disabled={!canRecalculate}
                     action="shapeRecalculate"
