@@ -27,6 +27,7 @@ import { useTranslate } from "@tolgee/react";
 import {
     KEEP_MENU_EVENTS,
     MenuItemWithReason,
+    SUBMENU_TRIGGER_EVENTS,
     TIMELINE_MENU_CONTENT_CLASS,
     TimelineMenuClose,
 } from "@/components/timeline/TimelineRangeMenu";
@@ -944,6 +945,7 @@ function SubMenu({
         <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger
                 data-testid={testId}
+                {...SUBMENU_TRIGGER_EVENTS}
                 className={MENU_ITEM_CLASS}
             >
                 {checkSlot && <span className={CHECK_SLOT_CLASS} />}

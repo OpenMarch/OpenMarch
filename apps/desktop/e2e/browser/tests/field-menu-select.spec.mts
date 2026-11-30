@@ -227,3 +227,64 @@ test("on a tablet, a long press on a trumpet opens the menu, and tapping Select,
     await expect(menu(page)).toBeHidden();
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T2"]);
 });
+
+/**
+ * Opens the menu on empty field at 900 px across, as in the sims that found #1361: in the
+ * 1600 px window Select › Holding › Guard equipment has no room on the right and opens to the
+ * left, over the Select submenu. Each submenu opens by `open`, a hover or a finger's tap.
+ */
+async function openGuardEquipmentOnTheLeft(
+    page: Page,
+    open: (target: Locator) => Promise<void>,
+) {
+    const t1 = (await drawnMarchers(page)).find((m) => m.drillNumber === "T1")!;
+    const { zoom } = (await readField(page)).viewport;
+    await page.mouse.click(900, t1.screen.y - 100 * zoom, { button: "right" });
+    await expect(menu(page)).toBeVisible();
+    for (const name of ["Select", "Holding", "Guard equipment"]) {
+        await open(entry(page, name));
+        await expect(submenu(page, name)).toBeVisible();
+    }
+    // It did open to the left of the Holding submenu that opened it
+    const holding = (await submenu(page, "Holding").boundingBox())!;
+    const guard = (await submenu(page, "Guard equipment").boundingBox())!;
+    expect(guard.x + guard.width).toBeLessThanOrEqual(holding.x + 1);
+}
+
+/** The middle of an entry, in viewport pixels */
+async function middleOf(target: Locator) {
+    const box = (await target.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test("a click straight onto an entry of a submenu that opened to the left runs it, with no hover on the entry first (#1361)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await goTo(page, "m2");
+    await waitForIdle(page);
+
+    await openGuardEquipmentOnTheLeft(page, (target) => target.hover());
+    // The pointer jumps from Guard equipment onto Select Rifles in one move and presses there
+    const rifles = await middleOf(entry(page, "Select Rifles"));
+    await page.mouse.click(rifles.x, rifles.y);
+    await expect(menu(page)).toBeHidden();
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["G1"]);
+});
+
+test("on a tablet, a tap on an entry of a submenu that opened to the left runs it (#1361)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await goTo(page, "m2");
+    await waitForIdle(page);
+
+    await openGuardEquipmentOnTheLeft(page, async (target) =>
+        tap(page, await middleOf(target)),
+    );
+    await tap(page, await middleOf(entry(page, "Select Rifles")));
+    await expect(menu(page)).toBeHidden();
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["G1"]);
+});
