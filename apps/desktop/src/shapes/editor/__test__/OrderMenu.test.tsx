@@ -4,10 +4,10 @@ import type { OrderChoice } from "../../assign";
 import { OrderMenu } from "../OrderMenu";
 
 /**
- * Who goes where on the floating editor (#528, #559, 09-who-goes-where.md): one menu of Least
- * travel, Keep order and Reverse order, each pictured as the new line read as numbers, then Inside
- * out, Zipper and Within sections, each described in words. A choice that doesn't fit is greyed
- * out and says why.
+ * Who goes where on the floating editor (#528, 09-who-goes-where.md): one menu of Least travel,
+ * Keep order, Reverse order, Inside out, Zipper and Within sections, each named in words alike (no
+ * number pictures since 2026-11-30, owner) and shown walking in its tip. A choice that doesn't fit
+ * is greyed out and says why.
  */
 
 afterEach(cleanup);
@@ -38,8 +38,6 @@ const renderMenu = (
     return pick;
 };
 const openMenu = () => fireEvent.click(screen.getByTestId("shape-order"));
-const sequence = (testId: string) =>
-    screen.getByTestId(testId).getAttribute("data-sequence");
 
 describe("who goes where's menu", () => {
     it("lists every answer, with no toggle beside it", () => {
@@ -54,7 +52,7 @@ describe("who goes where's menu", () => {
             "shape-order-zipper",
             "shape-order-sections",
         ]);
-        // The pictures are hidden, so each row is named by its label
+        // Each row is named by its label
         expect(
             items.map(
                 (item) => item.querySelector("[data-label]")?.textContent,
@@ -199,42 +197,5 @@ describe("who goes where's menu", () => {
         openMenu();
         fireEvent.click(screen.getByTestId("shape-order-nearest"));
         expect(fromReverse).toHaveBeenCalledExactlyOnceWith("nearest");
-    });
-});
-
-describe("who goes where's pictures", () => {
-    it("reads the new line as numbers: 2143, 1234 and 4321", () => {
-        renderMenu("keep");
-        openMenu();
-        expect(sequence("shape-order-nearest-picture")).toBe("2143");
-        expect(sequence("shape-order-keep-picture")).toBe("1234");
-        expect(sequence("shape-order-reverse-picture")).toBe("4321");
-    });
-
-    it("shows the current answer's picture on the button", () => {
-        for (const [current, seq] of [
-            ["nearest", "2143"],
-            ["keep", "1234"],
-            ["reverse", "4321"],
-        ] as const) {
-            renderMenu(current);
-            expect(sequence("shape-order-picture"), current).toBe(seq);
-            openMenu();
-            expect(screen.getByTestId("shape-order-picture").innerHTML).toBe(
-                screen.getByTestId(`shape-order-${current}-picture`).innerHTML,
-            );
-            cleanup();
-        }
-    });
-
-    it("draws in the text's color, so the highlight and greyed-out states follow", () => {
-        renderMenu("nearest");
-        const picture = screen.getByTestId("shape-order-picture");
-        expect(picture).toHaveAttribute("width", "72");
-        expect(picture).toHaveAttribute("height", "26");
-        for (const el of picture.querySelectorAll("text, polygon"))
-            expect(el.getAttribute("fill")).toBe("currentColor");
-        for (const el of picture.querySelectorAll("line"))
-            expect(el.getAttribute("stroke")).toBe("currentColor");
     });
 });

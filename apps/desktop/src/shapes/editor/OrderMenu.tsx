@@ -16,8 +16,6 @@ import { ORDER_CHOICES, type OrderChoice } from "../assign";
 import type { OrderWhy, ShapeEditTarget } from "./editTargets";
 import { arrowFocus, useEditorMenu, useMenuFocus } from "./menuFocus";
 import { OrderAnimation } from "./OrderAnimation";
-import { OrderPicture } from "./OrderPicture";
-import { isPictured, ORDER_PICTURE_SIZE } from "./orderPictures";
 import { Tip, TIP_DATA } from "@/components/ui/Tip";
 import Shortcut from "@/components/ui/Shortcut";
 import type { ActionId } from "@/shortcuts/definitions";
@@ -129,25 +127,6 @@ export function orderOptions(why: (choice: OrderChoice) => OrderWhy | null): {
     });
 }
 
-/** The picture beside a choice, or a space as wide for one without */
-function ChoicePicture({
-    choice,
-    testId,
-}: {
-    choice: OrderChoice;
-    testId: string;
-}) {
-    return isPictured(choice) ? (
-        <OrderPicture choice={choice} testId={testId} />
-    ) : (
-        <span
-            aria-hidden
-            className="shrink-0"
-            style={{ width: ORDER_PICTURE_SIZE.width }}
-        />
-    );
-}
-
 /** Whether `el` has the focus from the keys, not from a click or the menu opening */
 function keyFocus(el: HTMLElement): boolean {
     try {
@@ -213,10 +192,6 @@ function OrderRow({
                         refused && "opacity-40",
                     )}
                 >
-                    <ChoicePicture
-                        choice={option.value}
-                        testId={`${testId}-picture`}
-                    />
                     <span data-label>{option.label}</span>
                 </span>
                 <Tooltip.Provider delayDuration={0} disableHoverableContent>
@@ -269,12 +244,12 @@ function OrderRow({
  * Who goes where on a kind with an order along it (a Line, #528; 09-who-goes-where.md): Least
  * travel, Keep order, Reverse order, Inside out, Zipper or Within sections. A choice that doesn't
  * fit these marchers is greyed out and says why in its tip. Like the kind's own menus, its button names the
- * answer the shape has, and picking another lays the marchers out again as one change. The first
- * three answers' pictures read the new line as numbers (#559); every answer says what it does in its
- * tip. On an
- * open shape a line under the answers says what the current one gives: its biggest step and how
- * many walks cross. With marchers placed by hand on top, the button says how many. None for a kind
- * without an order.
+ * answer the shape has, and picking another lays the marchers out again as one change. Every row
+ * is its name alone, alike (owner, 2026-11-30: three had number pictures and three didn't), and
+ * says what it does in its tip, walking. On an open shape a line under the answers says what the
+ * current one gives: its biggest step and how many walks cross. With marchers placed by hand on
+ * top, the button says how many. After the answers, Pick by hand, Swap two and Clear hand picks; a
+ * kind without an order has only those.
  */
 export function OrderMenu({
     target,
@@ -373,12 +348,6 @@ export function OrderMenu({
                         data-value={order?.current}
                         className="rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2"
                     >
-                        {order && isPictured(order.current) && (
-                            <OrderPicture
-                                choice={order.current}
-                                testId="shape-order-picture"
-                            />
-                        )}
                         <span>{currentLabel}</span>
                         <CaretDownIcon size={10} />
                     </button>
