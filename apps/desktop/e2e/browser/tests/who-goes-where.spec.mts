@@ -159,6 +159,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
     ).toContainText("Least travel");
+    // What to click is said in the field's card at the top, not in the bar
+    await expect(
+        page.getByTestId("shape-pick-hint").getByTestId("shape-pick-status"),
+    ).toBeVisible();
+    await expect(
+        page.getByTestId("shape-pick-bar").getByTestId("shape-pick-status"),
+    ).toHaveCount(0);
     // It says what to click, and doesn't fade with the pointer away from the shape
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
         "Click a marcher and the spot it goes to, in either order",
