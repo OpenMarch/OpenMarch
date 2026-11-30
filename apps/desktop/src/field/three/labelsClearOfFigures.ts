@@ -27,7 +27,7 @@ export interface LabelFigures {
     at(beat: number | null): FigurePictures;
     /**
      * Which way each figure is turned at `beat`, x, y per marcher in `ids`' order (0, 0 for
-     * unturned), once the figures turn with facing (#1371); missing while they all face the front.
+     * unturned), as the figures turn with facing (#1371); missing while they all face the front.
      * It must be the turn `FiguresLayer` draws, so a label clears the figure as drawn.
      */
     turns?(ids: readonly number[], beat: number): Float32Array | null;
@@ -156,12 +156,22 @@ export function labelFiguresOf(
         ): ReadonlyMap<number, { readonly from: string; readonly to: string }>;
     },
     pictureOf: (key: string) => FigureFootprint | undefined,
+    /**
+     * Which way each performer faces, the source `FiguresLayer` turns the figures by (#1371);
+     * null while nobody turns
+     */
+    facing: {
+        directions(ids: readonly number[], beat: number): Float32Array;
+    } | null = null,
 ): LabelFigures {
     let last: {
         keys: ReadonlyMap<number, { from: string; to: string }> | null;
         pictures: FigurePictures;
     } = { keys: null, pictures: { of: () => [] } };
     return {
+        ...(facing && {
+            turns: (ids, beat) => facing.directions(ids, beat),
+        }),
         at(beat) {
             const now = keys.at(beat);
             if (now === last.keys) return last.pictures;

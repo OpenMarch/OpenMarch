@@ -31,6 +31,7 @@ import {
     type MarcherSlotLook,
     type StepOffFoot,
 } from "./marcherBodies";
+import type { FlagTiles } from "./flagDesigns";
 import { hornRowSpec } from "./hornRows";
 import { mirrorClip, shiftLoop, stillClip } from "./mirrorClip";
 
@@ -163,6 +164,8 @@ export function useMarcherBodies(
     hornRows: readonly string[] = [],
     /** Flats art for the looks that wear it (`useMarcherFlats`). */
     flats?: FlatsResources,
+    /** Each show flag design's tile in the flags' texture (`useFlagArtworkAtlas`). */
+    flagTiles?: FlagTiles,
 ): MarcherBodies | null {
     const namesKey = [...new Set(names)].sort().join(",");
     const rowsKey = rows ? [...new Set(rows)].sort().join("|") : null;
@@ -206,8 +209,15 @@ export function useMarcherBodies(
 
     const bodies = useMemo(() => {
         if (!assets || !bake || !looks || looks.length === 0) return null;
-        return new MarcherBodies(assets.bodies, bake, looks, quality, flats);
-    }, [assets, bake, looks, quality, flats]);
+        return new MarcherBodies(
+            assets.bodies,
+            bake,
+            looks,
+            quality,
+            flats,
+            flagTiles,
+        );
+    }, [assets, bake, looks, quality, flats, flagTiles]);
     useEffect(() => () => bodies?.dispose(), [bodies]);
     return bodies;
 }

@@ -145,7 +145,6 @@ import {
 } from "@/view3d/core/marchers/uniformArtwork";
 import { useSettledFlatsWear } from "@/view3d/window/uniformPack/useSettledFlatsWear";
 import { hornRowsOf } from "./marchers/hornRows";
-import { bakeDressed, useFigureBakeStore } from "../figureBake/figureBakeStore";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
 import { DEFAULT_HOLD } from "./windowHorn";
 import {
@@ -154,7 +153,7 @@ import {
     type Dress,
     type PerformerLook,
 } from "./performerChannel";
-import type { FlagOf } from "@/view3d/core/marchers/equipmentSpans";
+import { showFlagOf } from "@/view3d/core/marchers/equipmentSpans";
 import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
@@ -232,9 +231,6 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const brassFinish = brassFinishOf(venue?.brassFinish);
     const tuba = tubaModelOf(venue?.tuba);
     // om-pose marchers (ADR 0010 D-7); the cylinders stand in until they load.
-    // the figure bake (fork #1319) dresses everyone alike while it runs
-    const bakeBody = useFigureBakeStore((s) => s.body);
-    const bakeLook = useFigureBakeStore((s) => s.look);
     const { data: sectionAppearances } = useQuery(
         allSectionAppearancesQueryOptions(),
     );
@@ -270,7 +266,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         );
         return (i: number, dress?: Dress) => {
             const [, section, fill] = rows[i];
-            const look = sectionUniform(
+            return sectionUniform(
                 section,
                 DEFAULT_HOLD,
                 options[i],
@@ -285,10 +281,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 },
                 uniformArtwork,
             );
-            return bakeDressed(look, bakeLook);
         };
     }, [
-        bakeLook,
         looksKey,
         uniformPreset,
         guardUniformPreset,
@@ -301,14 +295,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const ids = (JSON.parse(looksKey) as [number][]).map((r) => r[0]);
         return ids.map((id, i) => ({
             // varied heights at high quality; one height (one bake class) at low
-            body:
-                bakeBody ??
-                defaultPerformerBody(id, { varyHeight: quality === "high" }),
+            body: defaultPerformerBody(id, { varyHeight: quality === "high" }),
             uniform: uniformOf(i),
             // no Silk cues yet: the silks take the uniform's carry (the
             // section's 2D fill, else the preset's color and pattern)
         }));
-    }, [looksKey, quality, uniformOf, bakeBody]);
+    }, [looksKey, quality, uniformOf]);
     const heightClasses = useMemo(
         () => [...new Set((marcherLooks ?? []).map((l) => l.body.heightClass))],
         [marcherLooks],
@@ -408,17 +400,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // The show's flags (fork #985): Equipment values the cues hand out, each the 6 ft flag painted
     // with its own design, its tile in the flags' texture
     const flags = useShowFlags();
-    useFlagArtworkAtlas(flags);
+    const flagTiles = useFlagArtworkAtlas(flags);
     const flagValues = useMemo(() => flagCueValues(flags), [flags]);
-    const flagOf = useMemo<FlagOf>(() => {
-        const byValue = new Map(
-            flags.map((flag, tile) => [
-                flag.value,
-                { shape: flag.shape, artwork: tile },
-            ]),
-        );
-        return (value: string) => byValue.get(value);
-    }, [flags]);
+    const flagOf = useMemo(() => showFlagOf(flags), [flags]);
     const cues = useMemo(() => {
         if (!marchers || !carriesKey || !cueSectionsKey || !storedCues)
             return null;
@@ -593,6 +577,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         bakeRows,
         hornRows,
         marcherFlats,
+        flagTiles,
     );
     // Meshes, bakes and plans land outside React's props: draw them.
     useEffect(() => requestDraw(1000));

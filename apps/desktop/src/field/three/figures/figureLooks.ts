@@ -7,9 +7,10 @@
  * starts (fork #1368). This file doesn't know which cues those are: a new cue that changes how
  * performers look reaches figures through `performerLook` with no change here.
  * Everything that draws a figure goes into the fingerprint: the uniform's colors, what the
- * performer carries and its options (a bass drum's size, the tuba or sousaphone), the brass
- * finish, the hold, the bake's body, the picture's scale and the figures' version. Nothing else
- * does: names and drill leave it alone.
+ * performer carries and its options (a bass drum's size, the tuba or sousaphone, the guard's swing
+ * flag or sabre), a show flag's design (its Artwork's hash, fork #1385: editing a flag bakes only
+ * the figures holding it), the brass finish, the hold, the bake's body, the picture's scale and
+ * the figures' version. Nothing else does: names and drill leave it alone.
  *
  * Pure: no three.js, React or database.
  */
@@ -94,14 +95,6 @@ export interface ShowFigureLooks {
     readonly looks: ReadonlyMap<string, UniformLook>;
 }
 
-/** A show flag's design isn't on figures yet (#1385): it stays out of the look. */
-function plain(state: LookState): LookState {
-    const { carry } = state;
-    if (!carry || carry.artwork === undefined) return state;
-    const { artwork: _, ...rest } = carry;
-    return { ...state, carry: rest };
-}
-
 /** JSON with every object's keys in order, so equal looks always write alike. */
 export function canonicalJson(value: unknown): string {
     if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -182,7 +175,7 @@ export function showFigureLooks(
                 undefined,
                 preset,
                 guardPreset,
-                state ? { ...winds, ...dressOptions(plain(state)) } : winds,
+                state ? { ...winds, ...dressOptions(state) } : winds,
             );
         const ownKey = `${inputs}\u0000own`;
         const look = dress();

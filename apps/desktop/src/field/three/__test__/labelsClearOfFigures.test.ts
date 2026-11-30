@@ -127,4 +127,25 @@ describe("the figures the labels keep off", () => {
         keys = new Map([[1, { from: "none", to: "none" }]]);
         expect(figures.at(2).of(1)).toEqual([]);
     });
+
+    it("turns them as the figures turn: the facing the figures layer reads", () => {
+        const keys = new Map([[1, { from: "trumpet", to: "trumpet" }]]);
+        const asked: [readonly number[], number][] = [];
+        const facing = {
+            directions(ids: readonly number[], beat: number) {
+                asked.push([ids, beat]);
+                return Float32Array.from([0, -1]);
+            },
+        };
+        const turned = labelFiguresOf(
+            { at: () => keys },
+            () => TRUMPET,
+            facing,
+        );
+        expect(Array.from(turned.turns!([1], 8))).toEqual([0, -1]);
+        expect(asked).toEqual([[[1], 8]]);
+        expect(
+            labelFiguresOf({ at: () => keys }, () => TRUMPET).turns,
+        ).toBeUndefined();
+    });
 });

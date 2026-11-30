@@ -19,10 +19,11 @@ export interface Carry {
     /** Per-marcher options, such as a bass drum's size. */
     options?: ModelOptions;
     /**
-     * One of the show's flags (fork #985): its design's tile in the flags' texture
-     * (`flagArtworkAtlas.ts`), which paints the silk.
+     * One of the show's flags (fork #985): its Artwork's blob hash, the design that paints the
+     * silk (on the silk shape in `options`). Each view lays the designs out in a texture of its own
+     * (`flagDesigns.ts`).
      */
-    artwork?: number;
+    artwork?: string;
 }
 
 const SECTIONS: Record<string, Carry> = {

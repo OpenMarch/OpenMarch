@@ -54,6 +54,12 @@ import { poseArms } from "./armPose";
 import { instrumentFrames } from "./instrumentGeometry";
 import { heldLooks, isNearCarrier } from "./hornSet";
 import type { MarcherQuality, MarcherSlotLook } from "./marcherBodies";
+import {
+    NO_FLAG_TILES,
+    flagDesignKey,
+    flagDesignOf,
+    type FlagTiles,
+} from "./flagDesigns";
 
 /** How rough the cloth is: matte, with no sheen (ticket 10). */
 export const SILK_ROUGHNESS = 0.8;
@@ -198,6 +204,23 @@ export function setFlagArtworks(
         grid.rows,
         grid.tile,
     );
+}
+
+/**
+ * Sets the flags' texture for a while (the figure bake's own, `bakeFigures.ts`); the function it
+ * returns puts back the one before.
+ */
+export function lendFlagArtworks(
+    texture: THREE.Texture,
+    grid: FlagArtworkGrid,
+): () => void {
+    const before = flagArtworkUniforms.uFlagArtworks.value;
+    const beforeGrid = flagArtworkUniforms.uFlagArtworkGrid.value.clone();
+    setFlagArtworks(texture, grid);
+    return () => {
+        flagArtworkUniforms.uFlagArtworks.value = before;
+        flagArtworkUniforms.uFlagArtworkGrid.value.copy(beforeGrid);
+    };
 }
 
 /**
@@ -423,6 +446,7 @@ const lin = (hex: number) => new THREE.Color(hex); // sRGB hex to linear
 function silkInstances(
     skeleton: THREE.Skeleton,
     looks: readonly MarcherSlotLook[],
+    flagTiles: FlagTiles,
 ): SilkInstance[] {
     const silks: SilkInstance[] = [];
     // silks by look: the same specs and frames for every wearer
@@ -432,7 +456,7 @@ function silkInstances(
     >();
     looks.forEach((l, slot) =>
         heldLooks(l).forEach((u, held) =>
-            addSilks(silks, byLook, skeleton, l, u, slot, held),
+            addSilks(silks, byLook, skeleton, l, u, slot, held, flagTiles),
         ),
     );
     return silks;
@@ -447,6 +471,7 @@ function addSilks(
     u: MarcherSlotLook["uniform"],
     slot: number,
     held: number,
+    flagTiles: FlagTiles,
 ): void {
     const carry = u.options.carry;
     if (!carry) return;
@@ -477,12 +502,17 @@ function addSilks(
     const { carryColor, silk } = u.options;
     const color = lin(l.silkColor ?? carryColor ?? u.colors.primary);
     // a Silk cue (`silkColor`) makes the silk plain; else a show flag's
-    // design paints it; else a fill makes it plain
+    // design paints it (plain where the view has no tile for it); else a
+    // fill makes it plain
+    const design = flagDesignOf(carry);
+    const tile = design ? flagTiles.get(flagDesignKey(design)) : undefined;
     const pattern =
         l.silkColor !== undefined
             ? -1
-            : carry.artwork !== undefined
-              ? flagArtworkPattern(carry.artwork)
+            : design
+              ? tile === undefined
+                  ? -1
+                  : flagArtworkPattern(tile)
               : silk
                 ? SILK_PATTERN_IDS.indexOf(silk)
                 : -1;
@@ -551,8 +581,10 @@ export class SilkSet {
         looks: readonly MarcherSlotLook[],
         quality: MarcherQuality,
         readonly material: THREE.Material,
+        /** Each show flag design's tile in the flags' texture (`flagDesigns.ts`) */
+        flagTiles: FlagTiles = NO_FLAG_TILES,
     ) {
-        this.silks = silkInstances(skeleton, looks);
+        this.silks = silkInstances(skeleton, looks, flagTiles);
         this.slots = [...new Set(this.silks.map((s) => s.slot))];
         this.motion = new Float32Array(this.silks.length * 4);
         this.silks.forEach((s, i) => {
