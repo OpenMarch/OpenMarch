@@ -17,7 +17,9 @@ import {
 } from "@/stores/TimelineSelectionStore";
 import { arcTool } from "../arc/arcTool";
 import {
+    gapAlong,
     isClosed,
+    linePath,
     lineSpots,
     onLine,
     type LineParams,
@@ -27,7 +29,7 @@ import { lineTool } from "../line/lineTool";
 import { frameControls } from "../frame/gestures";
 import { writePlacement, type ShapePlacement } from "../tool/shapePlacement";
 import type { ToolEnv, ToolMenuSection } from "../tool/toolKind";
-import type { XY } from "../types";
+import type { Slot, XY } from "../types";
 import { boxDistribution, type BoxParams } from "../box/boxGeometry";
 import {
     boxCutAt,
@@ -71,9 +73,55 @@ export interface SplitAt {
     readonly box: PlacedBox;
     readonly cut: SplitCut;
     /** The spots either side of the cut, for showing where it falls */
-    readonly gap: { readonly from: XY; readonly to: XY };
+    readonly gap: SplitGap;
     /** A box's cut drawn across it, its scissors' end last; a line's is drawn across the gap */
     readonly mark?: { readonly from: XY; readonly to: XY };
+}
+
+/**
+ * The spots either side of a cut; on a line, also where the cut crosses it and the way square to
+ * it there, which on a curve isn't the middle of the straight gap between the spots
+ */
+export interface SplitGap {
+    readonly from: XY;
+    readonly to: XY;
+    /** The middle of the gap along the line, on it (straight between the spots when they aren't on it) */
+    readonly mid?: XY;
+    /** A unit step square to the line at `mid` */
+    readonly across?: XY;
+}
+
+/**
+ * A line's gap from spot `from` to spot `to`, with where its cut crosses the line: midway between
+ * them along it, square to it there. Straight across from `from` to `to` when the spots aren't on
+ * the line where their `s` says.
+ */
+export function lineGap(p: LineParams, from: Slot, to: Slot): SplitGap {
+    const chord = Math.hypot(to.x - from.x, to.y - from.y);
+    const along = gapAlong(p, from, to);
+    if (along && from.s !== undefined) {
+        const path = linePath(p);
+        const s = from.s + along.length / 2;
+        const h = Math.max(along.length * 0.05, 1e-6);
+        const a = path.at(s - h);
+        const b = path.at(s + h);
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d > 0)
+            return {
+                from,
+                to,
+                mid: along.at,
+                across: { x: -(b.y - a.y) / d, y: (b.x - a.x) / d },
+            };
+    }
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    if (chord === 0) return { from, to, mid };
+    return {
+        from,
+        to,
+        mid,
+        across: { x: -(to.y - from.y) / chord, y: (to.x - from.x) / chord },
+    };
 }
 
 /** Where a split at a point falls, or why it can't be split there */
@@ -126,7 +174,7 @@ export function splitCheck(
         ok: true,
         box,
         cut: { kind: "line", k },
-        gap: { from: spots[k - 1]!, to: spots[k]! },
+        gap: lineGap(p, spots[k - 1]!, spots[k]!),
     };
 }
 
@@ -171,7 +219,7 @@ function boxSplitCheck(
 /** A split the pointer is over on the selected line: where, and the scissors a click splits on */
 export interface Scissors {
     readonly check: SplitAt;
-    /** Just off the line, square to the gap from its middle, so it covers no dot or handle */
+    /** Just off the line, square to it in the middle of the gap, so it covers no dot or handle */
     readonly at: XY;
     /** How many spots each piece gets, and a point on its side of the cut, the first piece first */
     readonly sides?: readonly [ScissorsSide, ScissorsSide];
@@ -252,18 +300,14 @@ export function splitMarks(
     for (let k = 1; k < spots.length; k++) {
         const from = spots[k - 1]!;
         const to = spots[k]!;
-        const length = Math.hypot(to.x - from.x, to.y - from.y);
-        if (length === 0) continue;
-        const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-        const across = {
-            x: -(to.y - from.y) / length,
-            y: (to.x - from.x) / length,
-        };
+        const gap = lineGap(p, from, to);
+        const { mid, across } = gap;
+        if (!mid || !across) continue;
         const check: SplitAt = {
             ok: true,
             box,
             cut: { kind: "line", k },
-            gap: { from, to },
+            gap,
         };
         for (const sign of [-1, 1]) {
             const out = { x: across.x * sign, y: across.y * sign };
@@ -316,7 +360,7 @@ export function markNear(
  * The scissors for field point `at` on placed line `box` (#1336, owner's mockup): over the line in
  * a gap between two marchers, not on a dot. On a short gap, only the middle third of it counts as
  * the gap, so a press on a marcher stays the marcher's. They sit two reaches off the line, square
- * to the gap from its middle, on the side toward the back of the field (up the screen), so they
+ * to the line in the middle of the gap, on the side toward the back of the field (up the screen), so they
  * cover no dot or handle however short the gap. Null anywhere else, and on a shape that isn't a
  * line or can't be split.
  */
@@ -341,9 +385,10 @@ export function scissorsAt(
         )
     )
         return null;
-    let n = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+    const { mid, across } = check.gap;
+    if (!mid || !across) return null;
+    let n = across;
     if (n.y > 0 || (n.y === 0 && n.x > 0)) n = { x: -n.x, y: -n.y };
-    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
     const k = check.cut.kind === "line" ? check.cut.k : 0;
     return {
         check,

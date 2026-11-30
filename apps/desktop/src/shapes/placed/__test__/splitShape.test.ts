@@ -19,11 +19,16 @@ import {
 import { arcShape } from "../../arc/arcShape";
 import { isArcParams } from "../../arc/arcGeometry";
 import { lineShape } from "../../line/lineShape";
-import { lineSpots, type LineParams } from "../../line/lineGeometry";
+import { linePath, lineSpots, type LineParams } from "../../line/lineGeometry";
 import { writePlacement } from "../../tool/shapePlacement";
 import type { XY } from "../../types";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
-import { scissorsAt, splitCheck, splitPlacement } from "../splitShape";
+import {
+    scissorsAt,
+    splitCheck,
+    splitMarks,
+    splitPlacement,
+} from "../splitShape";
 
 /**
  * Split here (#1336): where a right-click splits a placed line, what the split saves, and that
@@ -161,6 +166,48 @@ describe("scissorsAt", () => {
             expect(s?.at.y).toBeCloseTo(-18);
             expect(scissorsAt(line!, { x: 32, y: 0 }, finger)).toBeNull();
             expect(scissorsAt(line!, { x: 43, y: 0 }, finger)).toBeNull();
+        },
+    );
+});
+
+describe("scissors on a curve", () => {
+    // Three marchers on a 120° arc: each gap bends well off the straight line between its spots
+    const ARC = recipe(
+        9,
+        lineShape,
+        arc({ x: 0, y: 0 }, { x: 100, y: 0 }),
+        [1, 2, 3],
+    );
+    const [curve] = placed(ARC);
+    const path = linePath(ARC.params as LineParams);
+    const env = { stepPx: 12, hitRadius: 3 };
+    /** How far `p` is from the arc */
+    const offPath = (p: { x: number; y: number }) => {
+        const on = path.at(path.project(p));
+        return Math.hypot(on.x - p.x, on.y - p.y);
+    };
+    unitIt(
+        "marks each gap where it crosses the curve, two reaches off it",
+        () => {
+            const marks = splitMarks(curve!, env);
+            expect(marks).toHaveLength(4);
+            for (const mark of marks) {
+                expect(offPath(mark.base)).toBeLessThan(0.01);
+                expect(offPath(mark.at)).toBeCloseTo(2 * env.hitRadius, 1);
+            }
+        },
+    );
+    unitIt(
+        "shows over a gap two reaches off the curve, not inside its bend",
+        () => {
+            const spots = lineSpots(ARC.params as LineParams, 3);
+            const mid = path.at((spots[0]!.s! + spots[1]!.s!) / 2);
+            const s = scissorsAt(curve!, mid, env);
+            expect(s?.check.cut).toEqual({ kind: "line", k: 1 });
+            expect(Math.hypot(s!.at.x - mid.x, s!.at.y - mid.y)).toBeCloseTo(
+                2 * env.hitRadius,
+            );
+            expect(offPath(s!.at)).toBeCloseTo(2 * env.hitRadius, 1);
         },
     );
 });

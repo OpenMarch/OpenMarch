@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { XY } from "../types";
-import type { ScissorsSide } from "./splitShape";
+import type { ScissorsSide, SplitGap } from "./splitShape";
 
 /**
  * Where a split would cut a placed line (#1336), which the field marks across (`FieldOverlay`):
@@ -9,7 +9,7 @@ import type { ScissorsSide } from "./splitShape";
  * just off the line at the end of the mark. Null otherwise.
  */
 export const useSplitPreviewStore = create<{
-    readonly gap: { readonly from: XY; readonly to: XY } | null;
+    readonly gap: SplitGap | null;
     readonly scissors: XY | null;
     /** A box's cut (#1337), drawn across the whole box to the scissors' end; a line's is the gap's */
     readonly cut: { readonly from: XY; readonly to: XY } | null;
@@ -37,7 +37,7 @@ export const SCISSORS_RING_PX = 2;
 
 /** Shows `gap` (and `scissors`), or nothing, setting the store only when that changes */
 export function showSplit(
-    gap: { readonly from: XY; readonly to: XY } | null,
+    gap: SplitGap | null,
     scissors: XY | null = null,
     cut: { readonly from: XY; readonly to: XY } | null = null,
     sides: readonly ScissorsSide[] | null = null,

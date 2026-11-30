@@ -851,12 +851,25 @@ function SplitMark() {
     } else {
         const a = fieldToElement(view, gap.from.x, gap.from.y);
         const b = fieldToElement(view, gap.to.x, gap.to.y);
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        // Across the gap, half a gap long each way but never under a finger's width; with
+        // Where the cut crosses the line, on it: on a curve that's off the straight gap
+        const mid = gap.mid
+            ? fieldToElement(view, gap.mid.x, gap.mid.y)
+            : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const n = (() => {
+            if (!gap.mid || !gap.across)
+                return { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+            const o = fieldToElement(
+                view,
+                gap.mid.x + gap.across.x,
+                gap.mid.y + gap.across.y,
+            );
+            const d = Math.hypot(o.x - mid.x, o.y - mid.y) || 1;
+            return { x: (o.x - mid.x) / d, y: (o.y - mid.y) / d };
+        })();
+        // Square to the line, half a gap long each way but never under a finger's width; with
         // scissors, from just past the line up to them
         const half = Math.max(14, len / 2);
-        const n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
         p1 = tip ?? { x: mid.x + n.x * half, y: mid.y + n.y * half };
         away = tip
             ? (() => {
