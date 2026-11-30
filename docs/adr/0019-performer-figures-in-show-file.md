@@ -35,7 +35,8 @@ and flag silks, and those colors are part of its key.
    turn. The owner (2026-11-26) first chose the main thread, then the worker once measured: on
    a CPU slowed to a quarter, the main-thread bake froze the editor for about 1 s twice; in the
    worker the editor had no long task, and the field missed at most a frame or two while the
-   shaders compiled. The field keeps the shipped set until every performer's picture is ready.
+   shaders compiled. Until every performer's picture is ready the field draws its dots, as with
+   figures off; the shipped set the first build drew is gone (owner, 2026-11-30, fork #1370).
 3. **The show file keeps them** in a `performer_figures` table: one row per fingerprint with the
    picture (WebP) and where the performer stands in it. Migration 0030, dated before the
    shape-count branch's migration (which takes the next number when it merges), so a file takes
@@ -57,7 +58,7 @@ and flag silks, and those colors are part of its key.
    per look it uses, shared by everyone, never one per combination of cues. A transition fades
    from one picture to the next over its counts, as the 3D View moves it; a change of dress cuts
    on its count. What moves or tints the whole performer isn't part of the look: facing turns the
-   picture, lights or color tint it, icons and numbers are layers of their own, all drawn live.
+   picture around the performer's spot, as the facing carets point (fork #1371), lights or color tint it, icons and numbers are layers of their own, all drawn live.
    A new cue type takes one side or the other, and only the first adds pictures (owner,
    2026-11-28 and 2026-11-30, fork #1368).
 5. **No file version.** Under ADR 0017 §9 a new number is for facts an older build would play
@@ -73,6 +74,8 @@ and flag silks, and those colors are part of its key.
   through `import()`): about 3 MB of models and clips per bake, from the app's own files.
 - Another device opening the show draws the figures at once; one without WebGL still has them.
 - Merging into upstream carries one more table.
+- A show opened for the first time with figures on shows dots for the few seconds its first bake
+  takes.
 
 ## Verification
 
