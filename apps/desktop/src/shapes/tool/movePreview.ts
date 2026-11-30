@@ -60,6 +60,14 @@ export function pauseMovePreview(): void {
     useMovePreviewStore.setState({ playing: false });
 }
 
+/**
+ * Space while picking by hand (owner, 2026-11-30): plays the move, or pauses it while it plays
+ */
+export function toggleMovePreview(): void {
+    if (useMovePreviewStore.getState().playing) pauseMovePreview();
+    else playMovePreview();
+}
+
 /** The slider: the preview held at `t` */
 export function scrubMovePreview(t: number): void {
     cancel();

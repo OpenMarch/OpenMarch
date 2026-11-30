@@ -22,10 +22,11 @@ import {
  *
  * Picking: click or drag through marchers (their start ghosts) and spots in any back-and-forth
  * order; the 1st marcher picked takes the 1st spot picked, and each pair is laid on the shape as
- * soon as it's made (`pinPairs`, one undo step a press). One shape is in front, the one picked from
- * (`front`): the writer switches it (the bar's toggle or Tab), or a press on the other shape where
- * nothing in front is under it picks from that one and brings it forward. A drag picks from one
- * shape: the one it touches first.
+ * soon as it's made (`pinPairs`, one undo step a press). A press picks whatever is under it; where a
+ * marcher's start and a spot are both in reach, the one needed next wins (`front`): a spot once
+ * marchers wait, a marcher once spots wait, else a marcher. That one is drawn in front, the other
+ * faint (owner, 2026-11-30: the Source / Destination switch it replaced made no difference
+ * elsewhere). A drag picks from one shape: the one it touches first.
  *
  * Swap: click two marchers, at their start ghosts or their spots, to trade spots.
  */
@@ -34,7 +35,10 @@ export type PickSide = "marchers" | "spots";
 
 export interface PickSession {
     readonly kind: "pick" | "swap";
-    /** The shape picked from, drawn in front */
+    /**
+     * The shape needed next, drawn in front, and picked where both are under a press: a spot once
+     * marchers wait, a marcher once spots wait, else a marcher. Kept in step by `set`
+     */
     readonly front: PickSide;
     /** Marchers (by index into the tool's marchers) picked and waiting for a spot, in order */
     readonly marchers: readonly number[];
@@ -86,7 +90,17 @@ export const usePickStore = create<{ session: PickSession | null }>(() => ({
     session: null,
 }));
 
-const set = (session: PickSession | null) => usePickStore.setState({ session });
+/** The shape needed next: a spot once marchers wait, a marcher once spots wait, else a marcher */
+const frontFor = (s: PickSession): PickSide =>
+    s.marchers.length > 0 ? "spots" : "marchers";
+
+const set = (session: PickSession | null) =>
+    usePickStore.setState({
+        session:
+            session && session.front !== frontFor(session)
+                ? { ...session, front: frontFor(session) }
+                : session,
+    });
 
 /**
  * What a session is about: the open shape, or a selected placed one (09-who-goes-where.md). Its
@@ -233,14 +247,6 @@ export function togglePicking(kind: PickSession["kind"]): void {
 export function stopPicking(): void {
     if (usePickStore.getState().session) set(null);
     subject = null;
-}
-
-/** The bar's toggle and Tab: the other shape in front */
-export function switchPickSide(side?: PickSide): void {
-    const s = usePickStore.getState().session;
-    if (!s || s.kind !== "pick") return;
-    const front = side ?? (s.front === "marchers" ? "spots" : "marchers");
-    if (front !== s.front) set({ ...s, front, hover: null });
 }
 
 /**
@@ -500,7 +506,6 @@ function take(
         marchers,
         spots,
         log,
-        front: picks.at(-1)!.side,
         placed: [...s.placed, ...pairs.map(([m]) => m)],
         pairs: [...s.pairs, ...pairs],
         steps: [...s.steps, ...pairs.map(() => "pair" as const)],

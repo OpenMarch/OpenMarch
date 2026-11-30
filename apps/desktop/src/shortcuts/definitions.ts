@@ -1368,15 +1368,6 @@ const STATIC_ACTIONS = {
         defaultBindings: ["Shift+W"],
         ignoreRepeat: true,
     },
-    // While picking by hand: the other shape (marchers or spots) in front. Handled only then
-    // (shapes/tool/ShapeToolKeys, ShapePickKeys)
-    shapePickSwitchSide: {
-        labelKey: "actions.shape.pickSwitchSide",
-        category: "shape",
-        scope: "canvas",
-        defaultBindings: ["Tab"],
-        hiddenFromPalette: true,
-    },
     // The shape on its own (#558): hold H to hide the marchers, its spots and walks, tap to keep
     // them hidden; the editor's eye button and the palette turn the latch over. Drawing only, but
     // filed with the shape's keys, which Preview turns off: no shape is edited there

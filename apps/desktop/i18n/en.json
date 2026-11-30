@@ -215,8 +215,7 @@
             "arc": "Shape: Arc",
             "discard": "Shape: Discard",
             "pickByHand": "Shape: Pick who goes where by hand",
-            "swapTwo": "Shape: Swap two marchers' spots",
-            "pickSwitchSide": "Shape: Switch between source and destination while picking"
+            "swapTwo": "Shape: Swap two marchers' spots"
         },
         "swap": {
             "selectTwo": "Select 2 marchers to swap them",
@@ -2358,17 +2357,11 @@
                 "tip": "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
                 "clear": "Clear hand picks",
                 "clearTip": "Everyone goes back to the spot Who goes where gives them.",
-                "from": "Pick from",
-                "source": "Source",
-                "destination": "Destination",
-                "sourceTip": "Clicks pick marchers where they start the move",
-                "destinationTip": "Clicks pick spots in the new shape",
                 "paired": "Already paired: right-click it to take the pair back",
                 "pairedTouch": "Already paired: press and hold it to take the pair back",
                 "nextSpot": "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
                 "nextMarcher": "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
-                "startMarcher": "Click a marcher, then the spot it goes to",
-                "startSpot": "Click a spot, then the marcher who goes there",
+                "start": "Click a marcher and the spot it goes to, in either order",
                 "done": "Done"
             },
             "swap": {

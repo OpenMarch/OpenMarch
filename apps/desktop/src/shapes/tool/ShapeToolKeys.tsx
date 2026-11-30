@@ -21,12 +21,8 @@ import {
 } from "./toolMachine";
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
 import { cancelShapeGesture, removeLastShapePoint } from "./shapeToolMode";
-import {
-    stopPicking,
-    switchPickSide,
-    togglePicking,
-    undoPick,
-} from "./pickByHand";
+import { toggleMovePreview } from "./movePreview";
+import { stopPicking, togglePicking, undoPick } from "./pickByHand";
 
 const NUDGE_DIRECTIONS = {
     up: { x: 0, y: -1 },
@@ -129,17 +125,18 @@ export function ShapeToolKeys(): null {
 
 /**
  * The keys while picking who goes where by hand, or Swap, is on (09-who-goes-where.md), instead of
- * the open shape's: Escape and Enter are Done (the pairs made stay), Tab brings the other shape
- * forward, Backspace or Delete and undo take back the last pick (or, with none waiting, the last
- * pair), redo puts a pair back, and W and Shift+W turn picking and Swap off or switch between them.
+ * the open shape's: Escape and Enter are Done (the pairs made stay), Backspace or Delete and undo take back the last pick (or, with none waiting, the last
+ * pair), redo puts a pair back, W and Shift+W turn picking and Swap off or switch between them,
+ * and Space plays or pauses the move's preview instead of the show.
  */
 export function ShapePickKeys(): null {
     useActionHandler("cancelAlignmentUpdates", stopPicking);
     useActionHandler("applyShape", stopPicking);
-    useActionHandler("shapePickSwitchSide", () => switchPickSide());
     useActionHandler("shapeRemoveLastPoint", undoPick);
     useActionHandler("performUndo", undoPick);
     useActionHandler("performRedo", () => updateTool(redo));
+    // Space plays the move's preview, or pauses it, instead of the show
+    useActionHandler("playPause", toggleMovePreview);
     useActionHandler("shapePickByHand", () => togglePicking("pick"));
     useActionHandler("shapeSwapTwo", () => togglePicking("swap"));
     return null;

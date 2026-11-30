@@ -15,12 +15,8 @@ import { leaveBox, selectOnField } from "./boxSelection";
 import { clearLiveBoxSelection } from "./liveBoxMode";
 import { ungroupShape } from "./ungroupShape";
 import { placedPickRefusal } from "./placedPick";
-import {
-    stopPicking,
-    switchPickSide,
-    togglePicking,
-    undoPick,
-} from "../tool/pickByHand";
+import { toggleMovePreview } from "../tool/movePreview";
+import { stopPicking, togglePicking, undoPick } from "../tool/pickByHand";
 
 const DIRECTIONS = {
     up: { x: 0, y: -1 },
@@ -126,16 +122,17 @@ export function PlacedBoxKeys(): null {
 
 /**
  * The keys while picking who goes where by hand, or Swap, on the selected placed shape
- * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Tab brings the other shape
- * forward, Backspace or Delete takes back the last pick waiting for a partner (or, with none, the
- * last pair, through the show's undo), and W and Shift+W turn picking and Swap off or switch.
+ * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Backspace or Delete takes back the last pick waiting for a partner (or, with none, the
+ * last pair, through the show's undo), W and Shift+W turn picking and Swap off or switch, and
+ * Space plays or pauses the move's preview instead of the show.
  * Undo and redo stay the show's: each pair and swap was saved as one step.
  */
 export function PlacedPickKeys(): null {
     useActionHandler("cancelAlignmentUpdates", stopPicking);
     useActionHandler("applyShape", stopPicking);
-    useActionHandler("shapePickSwitchSide", () => switchPickSide());
     useActionHandler("shapeRemoveLastPoint", undoPick);
+    // Space plays the move's preview, or pauses it, instead of the show
+    useActionHandler("playPause", toggleMovePreview);
     useActionHandler("shapePickByHand", () => togglePicking("pick"));
     useActionHandler("shapeSwapTwo", () => togglePicking("swap"));
     return null;

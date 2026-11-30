@@ -161,16 +161,14 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     ).toContainText("Least travel");
     // It says what to click, and doesn't fade with the pointer away from the shape
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher, then the spot it goes to",
+        "Click a marcher and the spot it goes to, in either order",
     );
     await expect(page.getByTestId("shape-tool-readout")).toHaveAttribute(
         "data-over",
         "true",
     );
-    await expect(page.getByTestId("shape-pick-marchers")).toHaveAttribute(
-        "aria-checked",
-        "true",
-    );
+    // No Source / Destination switch: a click picks what's under it
+    await expect(page.getByTestId("shape-pick-side")).toHaveCount(0);
     // Names show where the marchers start; the spots are bare
     await expect(page.getByTestId("fieldShapePickName")).toHaveText([
         "T1",
@@ -239,17 +237,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "3",
     ]);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a spot, then the marcher who goes there",
-    );
-    // A pick from the spots brought them forward; Tab switches back
-    await expect(page.getByTestId("shape-pick-spots")).toHaveAttribute(
-        "aria-checked",
-        "true",
-    );
-    await page.keyboard.press("Tab");
-    await expect(page.getByTestId("shape-pick-marchers")).toHaveAttribute(
-        "aria-checked",
-        "true",
+        "Click a marcher and the spot it goes to, in either order",
     );
     // Backspace takes back a pick still waiting for a partner
     await clickAt(page, home(4));
@@ -258,7 +246,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     );
     await page.keyboard.press("Backspace");
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher, then the spot it goes to",
+        "Click a marcher and the spot it goes to, in either order",
     );
 
     // Shift+W: T2 and T3 trade spots
@@ -352,7 +340,6 @@ test("change: a drag through the marchers, then one through the spots, pairs the
         "2",
         "3",
     ]);
-    await page.keyboard.press("Tab");
     await drag(
         page,
         await toScreen(page, spots[0]!),
@@ -368,7 +355,7 @@ test("change: a drag through the marchers, then one through the spots, pairs the
         "3",
     ]);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a spot, then the marcher who goes there",
+        "Click a marcher and the spot it goes to, in either order",
     );
 
     await page.keyboard.press("Enter");
@@ -465,6 +452,14 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     // T1 then T2 where they start, then T2's spot then T1's: they trade
     await page.keyboard.press("w");
     await expect(page.getByTestId("shape-pick-bar")).toBeVisible();
+    // While picking, Space plays the preview instead of the show; again pauses
+    const play = page
+        .getByTestId("shape-pick-bar")
+        .getByTestId("shape-move-preview-play");
+    await page.keyboard.press("Space");
+    await expect(play).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect(play).toHaveAttribute("aria-pressed", "false");
     await clickAt(page, home(1));
     await clickAt(page, home(2));
     await clickAt(page, at(before, 2));

@@ -9,6 +9,7 @@ import {
     scrubMovePreview,
     useMovePreviewStore,
 } from "../tool/movePreview";
+import { usePickStore } from "../tool/pickByHand";
 import { keepFocus } from "./keepFocus";
 
 /**
@@ -26,6 +27,8 @@ export function MovePreviewControl({
     const refused = refusal !== null;
     const t = useMovePreviewStore((s) => s.t);
     const playing = useMovePreviewStore((s) => s.playing);
+    // While picking by hand, Space plays it (instead of the show)
+    const picking = usePickStore((s) => s.session !== null);
     const label = tolgee.t("shapes.edit.preview.label", "Preview");
     const tip = tolgee.t(
         "shapes.edit.preview.tip",
@@ -36,7 +39,11 @@ export function MovePreviewControl({
             className="flex shrink-0 items-center gap-6"
             data-testid="shape-move-preview"
         >
-            <Tip label={label} hint={refusal ?? tip}>
+            <Tip
+                label={label}
+                hint={refusal ?? tip}
+                action={picking ? "playPause" : undefined}
+            >
                 <button
                     type="button"
                     aria-pressed={playing}
