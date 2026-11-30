@@ -391,13 +391,13 @@ export function landRoadsOf(
     const out: LandRoad[] = [];
     for (const road of layout.roads) {
         road.points.slice(1).forEach((b, i) => {
-            const a = road.points[i];
-            const ax = a[1] === b[1] ? 0 : a[0] === b[0] ? 1 : -1;
-            if (ax < 0) return;
+            const a = road.points[i]!;
+            if (a[1] !== b[1] && a[0] !== b[0]) return;
+            const ax: 0 | 1 = a[1] === b[1] ? 0 : 1;
             const leaves = (p: [number, number]) => Math.abs(p[ax]) >= edge;
             if (!leaves(a) && !leaves(b)) return;
             const along = ax === 0 ? "x" : "z";
-            const at = place(a)[1 - ax];
+            const at = place(a)[ax === 0 ? 1 : 0];
             const { width } = road;
             if (leaves(a) && leaves(b)) {
                 out.push({ along, at, width });
