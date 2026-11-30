@@ -10,10 +10,12 @@ import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
+    setPairLabels,
     stopPicking,
     switchPickSide,
     togglePicking,
     usePickStore,
+    type PairLabels,
     type PickSide,
 } from "../tool/pickByHand";
 import { updateTool, useShapeToolStore } from "../tool/shapeToolStore";
@@ -162,6 +164,7 @@ export function PickBar({
             {session.kind === "pick" ? (
                 <>
                     <PickSideSwitch front={session.front} />
+                    <PairLabelSwitch />
                     <span aria-live="polite" data-testid="shape-pick-status">
                         {waitingMarchers > 0
                             ? tolgee.t(
@@ -251,6 +254,53 @@ function PickSideSwitch({ front }: { front: PickSide }) {
                     tolgee.t(
                         "shapes.edit.pick.destinationTip",
                         "Clicks pick spots in the new shape",
+                    ),
+                ),
+            ]}
+        />
+    );
+}
+
+/**
+ * What each pair made is labeled with (owner, 2026-11-30): Order, its pick number at both ends,
+ * or Drill number, who goes there at its spot. One at a time, so the field doesn't fill with text.
+ */
+function PairLabelSwitch() {
+    const labels = usePickStore((s) => s.labels);
+    const option = (value: PairLabels, label: string, hint: string) => ({
+        value,
+        label,
+        testId: `shape-pick-labels-${value}`,
+        wrap: (item: ReactElement) => (
+            <Tip label={label} hint={hint}>
+                {cloneElement(item, {
+                    onPointerDown: keepFocus,
+                } as Partial<unknown>)}
+            </Tip>
+        ),
+    });
+    return (
+        <SegmentedTextSwitch
+            ariaLabel={tolgee.t("shapes.edit.pick.labels", "Label pairs by")}
+            testId="shape-pick-labels"
+            selected={labels}
+            setSelected={(value) => setPairLabels(value as PairLabels)}
+            className="shrink-0"
+            options={[
+                option(
+                    "order",
+                    tolgee.t("shapes.edit.pick.labelOrder", "Order"),
+                    tolgee.t(
+                        "shapes.edit.pick.labelOrderTip",
+                        "Number each pair at both ends in the order you picked",
+                    ),
+                ),
+                option(
+                    "drill",
+                    tolgee.t("shapes.edit.pick.labelDrill", "Drill number"),
+                    tolgee.t(
+                        "shapes.edit.pick.labelDrillTip",
+                        "Show who goes to each spot you picked",
                     ),
                 ),
             ]}

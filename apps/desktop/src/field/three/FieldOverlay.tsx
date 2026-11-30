@@ -2004,28 +2004,6 @@ function ModeDrawing({
                     </text>
                 );
             })}
-            {/* Picking by hand: each pair made, who goes there above the spot, quieter than its
-                pick number beside it */}
-            {drawing.pick?.spotNames.map(({ at: point, text }, i) => {
-                const p = at(point);
-                return (
-                    <text
-                        key={`spotName${i}`}
-                        x={p.x}
-                        y={p.y - (SPOT_RADIUS + 2) * z}
-                        fontSize={SPOT_LABEL_PX}
-                        className="font-sans"
-                        textAnchor="middle"
-                        fill={shape}
-                        stroke="white"
-                        strokeWidth={3}
-                        paintOrder="stroke"
-                        data-testid="fieldShapePickSpotName"
-                    >
-                        {text}
-                    </text>
-                );
-            })}
             {/* Picking by hand (09-who-goes-where.md): each pair made, numbered at both ends in
                 the order picked, then each pick waiting for a partner, and the name of what a
                 press would pick */}

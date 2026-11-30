@@ -72,7 +72,6 @@ export function previewDrawing<D extends FieldModeDrawing>(
                   pick: {
                       ...drawing.pick,
                       names: [],
-                      spotNames: [],
                       marks: [],
                       hover: null,
                       picked: [],

@@ -171,7 +171,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "aria-checked",
         "true",
     );
-    // Names show where the marchers start; the spots are bare until picked
+    // Names show where the marchers start; the spots are bare
     await expect(page.getByTestId("fieldShapePickName")).toHaveText([
         "T1",
         "T2",
@@ -200,12 +200,20 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "3",
         "3",
     ]);
-    // Each spot picked also names who goes there
-    await expect(page.getByTestId("fieldShapePickSpotName")).toHaveText([
+    // Labeled by drill number instead, each spot picked says who goes there
+    // (the marchers' own show where they start); then back to the order
+    await page.getByTestId("shape-pick-labels-drill").click();
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
         "T1",
         "T2",
         "T3",
     ]);
+    await page.getByTestId("shape-pick-labels-order").click();
+    await expect(page.getByTestId("shape-pick-labels-order")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(6);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
         "Click a spot, then the marcher who goes there",
     );
