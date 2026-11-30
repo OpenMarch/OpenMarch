@@ -74,6 +74,32 @@ export function beatWhere(
     return named(at) ? countText(at) : null;
 }
 
+/**
+ * The beat that ends count `count` of the page named `page` ("3", "2A"; case doesn't matter), the
+ * inverse of `beatWhere` for a typed "page 3 count 2" (fork #1381), among beats 1 to `last`. Only
+ * a page's own counts, not those after the last flag. `null` when the page has no such count.
+ */
+export function beatOfPageCount(
+    page: string,
+    count: number,
+    boxes: readonly NamedPageBox[],
+    last: number,
+): number | null {
+    const model = countModel(boxes);
+    const name = page.trim().toLowerCase();
+    for (let beat = 1; beat <= last; beat++) {
+        const at = getPageCountAt(model, beat);
+        if (
+            named(at) &&
+            !at.after &&
+            at.pageLabel.toLowerCase() === name &&
+            at.count === count
+        )
+            return beat;
+    }
+    return null;
+}
+
 /** Where a range is (`rangeWhere`): the phrase, and the counts at its two ends. */
 interface RangeAt {
     readonly where: TimelineText;
