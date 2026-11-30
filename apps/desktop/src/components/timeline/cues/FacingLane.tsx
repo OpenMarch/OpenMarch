@@ -1857,7 +1857,7 @@ export function keyHitReach(
 }
 
 /** How far each layer of a shared keyframe's stack sits above the one in front of it, in px */
-const KEY_STACK_STEP = 3;
+const KEY_STACK_STEP = 4;
 
 /**
  * The layers a keyframe draws for `cues` cues on its count (#1382): one diamond for one cue, a
@@ -1975,7 +1975,7 @@ function KeyMark({
                         data-testid="facing-lane-key-layer"
                         aria-hidden
                         className={clsx(
-                            "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2 transition-colors duration-150",
+                            "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 transition-colors duration-150",
                             active
                                 ? "bg-text group-hover/key:bg-accent"
                                 : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
@@ -1996,7 +1996,9 @@ function KeyMark({
                     }
                     data-layers={stack.layers > 1 ? stack.layers : undefined}
                     className={clsx(
-                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2 transition-colors duration-150",
+                        // In a stack a thin gap, so the layers behind show as chevrons
+                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 transition-colors duration-150",
+                        stack.layers > 1 ? "ring-1" : "ring-2",
                         active
                             ? "bg-text group-hover/key:bg-accent"
                             : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",

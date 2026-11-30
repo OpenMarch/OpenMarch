@@ -722,8 +722,8 @@ describe("a count readout while dragging (#1384)", () => {
 describe("a shared keyframe's stack (#1382)", () => {
     it("draws one diamond per cue up to three, centred in the row", () => {
         expect(keyStack(1)).toEqual({ layers: 1, lift: 0, behind: [] });
-        expect(keyStack(2)).toEqual({ layers: 2, lift: 1.5, behind: [3] });
-        expect(keyStack(3)).toEqual({ layers: 3, lift: 3, behind: [3, 6] });
+        expect(keyStack(2)).toEqual({ layers: 2, lift: 2, behind: [4] });
+        expect(keyStack(3)).toEqual({ layers: 3, lift: 4, behind: [4, 8] });
         // More than three still draws three: the tooltip says how many
         expect(keyStack(7)).toEqual(keyStack(3));
     });
