@@ -569,8 +569,10 @@ export function finishPoints(state: ToolState, ctx: ShapeContext): ToolState {
  * Takes back the last point clicked (owner, option A on #522): a right-click, Backspace or Delete,
  * or undo while clicking points. Points aren't undo steps until the line is finished, so each
  * press takes one off; the first point stays (Escape cancels the whole drawing). The preview
- * follows the pointer from the point before. Unchanged when no points are being clicked, the
- * pointer is down, or only the first is left.
+ * follows the pointer from the point before; a stroke taken back ends at the last point left
+ * until the pointer moves, so the line shows it gone rather than still reaching where it ended
+ * (owner, after a sim). Unchanged when no points are being clicked, the pointer is down, or only
+ * the first is left.
  */
 export function removeLastPoint(state: ToolState, env: ToolEnv): ToolState {
     const g = state.gesture;
@@ -587,7 +589,7 @@ export function removeLastPoint(state: ToolState, env: ToolEnv): ToolState {
             onLast: false,
             ...(whole ? { strokes: g.strokes!.slice(0, -1) } : {}),
         },
-        state.pointer ?? points.at(-1)!,
+        whole ? points.at(-1)! : (state.pointer ?? points.at(-1)!),
         env,
     );
 }

@@ -253,6 +253,12 @@ describe("drawing on from clicked points (Curve)", () => {
         let t = stroke(clicked(), sCurve({ x: 180, y: 200 }));
         t = removeLastPoint(t, env);
         expect(pointsOf(t)).toEqual([a, b]);
+        // The line ends at the last point left until the pointer moves, not where the stroke did
+        expect(
+            (t.params as LineParams).points.map(({ x, y }) => ({ x, y })),
+        ).toEqual([a, b]);
+        t = pointerMove(t, { x: 300, y: 260 }, env);
+        expect((t.params as LineParams).points).toHaveLength(3);
         t = removeLastPoint(t, env);
         expect(pointsOf(t)).toEqual([a]);
     });
