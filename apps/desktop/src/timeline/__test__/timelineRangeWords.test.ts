@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    beatOfPageCount,
     beatWhere,
     countsText,
     moveInSentence,
@@ -87,5 +88,18 @@ describe("timeline words for refusals (wp18): pages and counts, never beats", ()
 
     it("is the same naming the pass-through toast uses", () => {
         expect(passThrough.moveName).toBe(moveName);
+    });
+});
+
+describe("a typed page and count (#1381)", () => {
+    it("finds the beat a page's count ends on, the inverse of beatWhere", () => {
+        expect(beatOfPageCount("3", 1, boxes, 30)).toBe(10);
+        expect(beatOfPageCount("2", 8, boxes, 30)).toBe(9);
+        expect(beatOfPageCount("3a", 3, boxes, 30)).toBe(20);
+    });
+    it("finds nothing past a page's counts, after the last flag, or for a page there isn't", () => {
+        expect(beatOfPageCount("3", 9, boxes, 30)).toBeNull();
+        expect(beatOfPageCount("3A", 9, boxes, 30)).toBeNull();
+        expect(beatOfPageCount("7", 1, boxes, 30)).toBeNull();
     });
 });

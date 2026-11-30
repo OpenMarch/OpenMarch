@@ -863,6 +863,32 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // A Facing keyframe (the diamond last focused, clicked or opened in the lane), else the picked
+    // Facing cue, to another count without a drag (fork #1381). Move to count… asks the count in
+    // the lane (Enter on a selected diamond, F2); a count earlier or later is the focused
+    // diamond's Alt+Left and Alt+Right, which the lane runs (the window's Alt+arrows nudge
+    // marchers). Unbound
+    cueMoveToCount: {
+        labelKey: "actions.cues.moveToCount",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveEarlier: {
+        labelKey: "actions.cues.moveEarlier",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveLater: {
+        labelKey: "actions.cues.moveLater",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     setAllMarchersToNextPage: {
         labelKey: "actions.batchEdit.moveAllToNextSpots",
         category: "batchEdit",
