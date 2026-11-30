@@ -26,9 +26,12 @@ import {
 import type { EditorCues } from "@/cues/useShowCues";
 import { countClockAtFieldBeat } from "@/cues/useEquipmentIcons";
 import { performerLook } from "@/view3d/window/performers/performerChannel";
+import { showFlagOf } from "@/view3d/core/marchers/equipmentSpans";
+import { flagDesignOf } from "@/view3d/window/performers/marchers/flagDesigns";
+import { showAssetBlobCache } from "@/hooks/queries/useShowAssets";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
-import type { FigureBakeReply } from "./figureBakeProtocol";
+import type { FigureBakeReply, FigureBakeRequest } from "./figureBakeProtocol";
 import FigureBakeWorker from "./figureBake.worker.ts?worker";
 import { fillToNumber, type UniformLook } from "@/view3d/core/marchers/looks";
 
@@ -89,6 +92,7 @@ const logReport = (text: string) => console.info(text);
 /** Bakes `looks` in a worker of its own, ended after; null when the worker couldn't. */
 function bakeInWorker(
     looks: readonly UniformLook[],
+    flagArtworks: ReadonlyMap<string, Uint8Array>,
 ): Promise<(BakedFigure | null)[] | null> {
     return new Promise((resolve) => {
         let worker: Worker;
@@ -119,21 +123,40 @@ function bakeInWorker(
             console.warn("Performer figures: the bake worker failed", event);
             done(null);
         };
-        worker.postMessage({ looks });
+        // copied, not moved: the designs' bytes stay in the assets' cache
+        worker.postMessage({ looks, flagArtworks } satisfies FigureBakeRequest);
     });
+}
+
+/** The PNG of each show flag design `looks` hold, by its Artwork's hash; unread ones left out. */
+async function readFlagArtworks(
+    looks: readonly UniformLook[],
+): Promise<Map<string, Uint8Array>> {
+    const out = new Map<string, Uint8Array>();
+    const hashes = new Set(
+        looks.flatMap((l) => flagDesignOf(l.options.carry)?.artwork ?? []),
+    );
+    await Promise.all(
+        [...hashes].map(async (hash) => {
+            const png = await showAssetBlobCache.get(hash).catch(() => null);
+            if (png) out.set(hash, png as Uint8Array);
+        }),
+    );
+    return out;
 }
 
 /** Bakes `looks` in a worker, or on the main thread when a worker can't. */
 async function bakeLooks(
     looks: readonly UniformLook[],
 ): Promise<(BakedFigure | null)[]> {
+    const flagArtworks = await readFlagArtworks(looks);
     if (workerBakes) {
-        const baked = await bakeInWorker(looks);
+        const baked = await bakeInWorker(looks, flagArtworks);
         if (baked) return baked;
         workerBakes = false;
     }
     const { bakeFigures } = await import("./bakeFigures");
-    return bakeFigures(looks);
+    return bakeFigures(looks, undefined, undefined, flagArtworks);
 }
 
 /** Looks whose bake failed this session: not tried again until the app restarts. */
@@ -373,12 +396,7 @@ export function useShowFigures(
         const secondsPerCount = (k: number) =>
             duration.get(cues.beatIds[Math.min(k, cues.beatIds.length - 1)]) ||
             0.5;
-        const flags = new Map(
-            cues.flags.map((f, tile) => [
-                f.value,
-                { shape: f.shape, artwork: tile },
-            ]),
-        );
+        const flagOf = showFlagOf(cues.flags);
         return showFigureLooks(
             (
                 JSON.parse(performersKey) as [number, string, number | null][]
@@ -387,7 +405,7 @@ export function useShowFigures(
             (id, base) =>
                 performerLook(cues.compiled, id, base, {
                     secondsPerCount,
-                    flagOf: (value) => flags.get(value),
+                    flagOf,
                 }),
         );
     }, [
@@ -473,26 +491,43 @@ export function useShowFigures(
     useEffect(() => () => packed?.atlas.texture.dispose(), [packed]);
 
     // the last atlas serves while it has every performer's own figure, so a repack doesn't
-    // flicker; a piece or hold the cues just asked for shows their own figure until it's baked
+    // flicker. A performer whose figures over the show changed keeps the ones they showed until
+    // the new ones are baked (a flag's design edited, #1385); a piece or hold the cues just asked
+    // for, with nothing shown before, shows their own figure until it's baked.
+    const shown = useRef<ReadonlyMap<number, readonly FigureEvent[]>>(
+        new Map(),
+    );
     return useMemo(() => {
         if (!wanted || !figures || !packed) return null;
         const has = (f: string) => packed.atlas.figures.has(f);
         if (![...figures.byPerformer.values()].every(has)) return null;
+        const drawn = (events: readonly FigureEvent[]) =>
+            events.every(
+                (e) =>
+                    has(e.fingerprint) &&
+                    (e.fromFingerprint === null || has(e.fromFingerprint)),
+            );
         const timeline = new Map<number, readonly FigureEvent[]>();
         for (const [id, events] of figures.timeline) {
-            const own = figures.byPerformer.get(id)!;
-            timeline.set(
-                id,
-                events.map((e) => ({
-                    ...e,
-                    fingerprint: has(e.fingerprint) ? e.fingerprint : own,
-                    fromFingerprint:
-                        e.fromFingerprint === null || has(e.fromFingerprint)
-                            ? e.fromFingerprint
-                            : own,
-                })),
-            );
+            const before = shown.current.get(id);
+            if (drawn(events)) timeline.set(id, events);
+            else if (before && drawn(before)) timeline.set(id, before);
+            else {
+                const own = figures.byPerformer.get(id)!;
+                timeline.set(
+                    id,
+                    events.map((e) => ({
+                        ...e,
+                        fingerprint: has(e.fingerprint) ? e.fingerprint : own,
+                        fromFingerprint:
+                            e.fromFingerprint === null || has(e.fromFingerprint)
+                                ? e.fromFingerprint
+                                : own,
+                    })),
+                );
+            }
         }
+        shown.current = timeline;
         return { atlas: packed.atlas, keys: figures.byPerformer, timeline };
     }, [wanted, figures, packed]);
 }

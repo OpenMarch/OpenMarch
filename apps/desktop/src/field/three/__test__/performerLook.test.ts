@@ -6,9 +6,14 @@ import type { ShowAsset } from "@/db-functions/showAssets";
 import { flagCueValues, showFlags, type ShowFlag } from "@/showAssets/flags";
 import { sectionUniform } from "@/view3d/core/marchers/looks";
 import { carryForModel } from "@/view3d/core/instruments/catalog";
-import { performerLook } from "@/view3d/window/performers/performerChannel";
+import {
+    dressOptions,
+    performerLook,
+} from "@/view3d/window/performers/performerChannel";
+import { showFlagOf } from "@/view3d/core/marchers/equipmentSpans";
 import {
     figureAt,
+    figureFingerprint,
     figuresKey,
     showFigureLooks,
     type FigureEvent,
@@ -45,18 +50,27 @@ const cue = (
     ...extra,
 });
 const builtin = (item: string) => `builtin:equipment.${item}`;
+/** A show flag (fork #985) whose Artwork's hash is `c` repeated */
+const flagAsset = (id: string, c: string, shape = "rectangle"): ShowAsset => ({
+    id,
+    versionHash: "a".repeat(64),
+    kind: "flag",
+    name: id,
+    parts: { artwork: c.repeat(64), thumbnail: c.repeat(64) },
+    sidecar: { shape, width: 1200, height: 800 },
+    credits: {},
+    createdAt: "2026-11-25 12:00:00",
+});
 
 /** The figure looks for `cues`, as the field works them out from the shared `performerLook`. */
 const looksFor = (cues: CueInput[], flags: readonly ShowFlag[] = []) => {
     const show = compileShowCues(MARCHERS, BEATS, cues, flagCueValues(flags));
-    const flagOf = new Map(
-        flags.map((f, tile) => [f.value, { shape: f.shape, artwork: tile }]),
-    );
+    const flagOf = showFlagOf(flags);
     const performers: FigurePerformer[] = MARCHERS;
     return showFigureLooks(performers, null, (id, base) =>
         performerLook(show.compiled, id, base, {
             secondsPerCount: () => 0.5,
-            flagOf: (value) => flagOf.get(value),
+            flagOf,
         }),
     );
 };
@@ -111,24 +125,105 @@ describe("figures follow what the cues do to how a performer looks (#1368)", () 
         expect(settled(two, 16)).toBe(settled(two, 8));
     });
 
-    it("a show flag is the 6 ft flag in its silk shape; its design stays out of the look (#1385)", () => {
-        const asset: ShowAsset = {
-            id: "opener",
-            versionHash: "a".repeat(64),
-            kind: "flag",
-            name: "Opener silk",
-            parts: { artwork: "c".repeat(64), thumbnail: "c".repeat(64) },
-            sidecar: { shape: "swing", width: 1200, height: 800 },
-            credits: {},
-            createdAt: "2026-11-25 12:00:00",
-        };
-        const flags = showFlags([asset]);
+    it("a show flag is the 6 ft flag in its silk shape, painted with its design (#1385)", () => {
+        const flags = showFlags([flagAsset("opener", "c", "swing")]);
         const figures = looksFor([cue(8, flags[0].value, [1])], flags);
         const carry = figures.looks.get(settled(figures.timeline.get(1)!, 8))!
             .options.carry;
         expect(carry?.model).toBe("flag6");
         expect(carry?.options).toMatchObject({ silkShape: "swing" });
-        expect(carry).not.toHaveProperty("artwork");
+        // the design by its Artwork's hash: what the bake paints, and part of the fingerprint
+        expect(carry?.artwork).toBe("c".repeat(64));
+    });
+
+    it("editing a flag's design changes only its holders' figures (#1385)", () => {
+        const opener = flagAsset("opener", "c");
+        const ballad = flagAsset("ballad", "d");
+        const cues = (flags: readonly ShowFlag[]) => [
+            cue(8, flags[0].value, [1]),
+            cue(8, flags[1].value, [3]),
+        ];
+        const before = showFlags([opener, ballad]);
+        const a = looksFor(cues(before), before);
+        // the opener painted again: its Artwork's hash changes, the cues still hand it out
+        const edited = showFlags([
+            { ...opener, parts: { ...opener.parts, artwork: "e".repeat(64) } },
+            ballad,
+        ]);
+        const b = looksFor(cues(edited), edited);
+        // the opener's holder gets a new figure from count 8, and keeps their own before it
+        expect(settled(b.timeline.get(1)!, 8)).not.toBe(
+            settled(a.timeline.get(1)!, 8),
+        );
+        expect(settled(b.timeline.get(1)!, 0)).toBe(
+            settled(a.timeline.get(1)!, 0),
+        );
+        // the ballad's holder and everyone's own figures are unchanged
+        expect(settled(b.timeline.get(3)!, 8)).toBe(
+            settled(a.timeline.get(3)!, 8),
+        );
+        expect(b.byPerformer).toEqual(a.byPerformer);
+        // so only one look is new
+        const added = [...b.looks.keys()].filter((f) => !a.looks.has(f));
+        expect(added).toEqual([settled(b.timeline.get(1)!, 8)]);
+        // and a flag added to the show changes no one's figure
+        const more = showFlags([flagAsset("closer", "f"), opener, ballad]);
+        const c = looksFor(cues(more.slice(1)), more);
+        expect(figuresKey(c)).toBe(figuresKey(a));
+    });
+
+    it("the guard's swing flag and sabre are figures of their own, as the 3D View draws them (#1367)", () => {
+        const figures = looksFor([
+            cue(4, builtin("swingFlag"), [3]),
+            cue(8, builtin("sabre"), [3]),
+            cue(12, builtin("doubleSwingFlag"), [3]),
+        ]);
+        const events = figures.timeline.get(3)!;
+        const own = figures.byPerformer.get(3)!;
+        const at = [0, 4, 8, 12].map((c) => settled(events, c));
+        expect(at[0]).toBe(own);
+        // four pieces, four figures
+        expect(new Set(at).size).toBe(4);
+        expect(
+            at.map((f) => figures.looks.get(f)!.options.carry?.model),
+        ).toEqual(["flag6", "swingFlag", "sabre", "doubleSwingFlag"]);
+        // each in the guard's uniform and hold, as the 3D View dresses the same dress
+        const show = compileShowCues(MARCHERS, BEATS, [
+            cue(4, builtin("swingFlag"), [3]),
+            cue(8, builtin("sabre"), [3]),
+            cue(12, builtin("doubleSwingFlag"), [3]),
+        ]);
+        const look = performerLook(
+            show.compiled,
+            3,
+            sectionUniform("Color Guard").options.carry,
+            { secondsPerCount: () => 0.5 },
+        );
+        expect(look.dresses.map((d) => d.carry?.model)).toEqual([
+            "flag6",
+            "swingFlag",
+            "sabre",
+            "doubleSwingFlag",
+        ]);
+        look.dresses.forEach((dress, k) =>
+            expect(figures.looks.get(at[k])!).toEqual(
+                sectionUniform(
+                    "Color Guard",
+                    "up",
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    { ...dressOptions(dress) },
+                ),
+            ),
+        );
+        // and its own fingerprint: a sabre and a swing flag never share one with the flag
+        const fingerprints = at.map((f) =>
+            figureFingerprint(figures.looks.get(f)!),
+        );
+        expect(fingerprints).toEqual(at);
     });
 
     it("a cue that changes nobody's look adds no figures (facing turns the picture)", () => {

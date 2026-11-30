@@ -3,7 +3,7 @@ import {
     FLAG_ARTWORK_TEXTURE_PX,
     FLAG_ARTWORK_TILE_PX,
     flagArtworkGrid,
-} from "../marchers/flagArtworkAtlas";
+} from "../marchers/flagArtworkTexture";
 
 describe("the show's flags' texture (fork #985)", () => {
     it("lays the flags out near square, a full-size tile each", () => {

@@ -43,6 +43,18 @@ import {
     hornPlay,
     hornRowSpec,
 } from "@/view3d/window/performers/marchers/hornRows";
+import { lendFlagArtworks } from "@/view3d/window/performers/marchers/silkSet";
+import {
+    flagArtworkTiles,
+    flagDesignKey,
+    flagDesignOf,
+    type FlagDesign,
+} from "@/view3d/window/performers/marchers/flagDesigns";
+import {
+    disposeFlagArtworks,
+    drawFlagArtworks,
+    type FlagArtworks,
+} from "@/view3d/window/performers/marchers/flagArtworkTexture";
 import { FIGURE_EDGE_M, FIGURE_PX_PER_METER } from "./figureLooks";
 
 /** Where the performer stands in a figure's picture, and its scale. */
@@ -115,15 +127,24 @@ export type BakeReport = (text: string) => void;
 // eslint-disable-next-line no-console -- where a bake's time goes
 const logReport: BakeReport = (text) => console.info(text);
 
+/** The show flag designs `looks` paint their silks with, each once (`flagDesigns.ts`). */
+export function figureFlagDesigns(looks: readonly UniformLook[]): FlagDesign[] {
+    return flagArtworkTiles(
+        looks.flatMap((l) => flagDesignOf(l.options.carry) ?? []),
+    ).designs;
+}
+
 /**
- * Bakes a figure of each look, in order: null for a look that drew nothing. Stops with an
- * `AbortError` when `signal` aborts.
+ * Bakes a figure of each look, in order: null for a look that drew nothing, or whose show flag
+ * design (`flagArtworks`, each design's PNG by its Artwork's hash) couldn't be read. Stops with
+ * an `AbortError` when `signal` aborts.
  */
 // eslint-disable-next-line max-lines-per-function -- one bake, set up and torn down together
 export async function bakeFigures(
     looks: readonly UniformLook[],
     signal?: AbortSignal,
     report: BakeReport = logReport,
+    flagArtworks: ReadonlyMap<string, Uint8Array> = new Map(),
 ): Promise<(BakedFigure | null)[]> {
     if (looks.length === 0) return [];
     const t0 = performance.now();
@@ -171,7 +192,25 @@ export async function bakeFigures(
     let marchers: MarcherBodies | null = null;
     let pmrem: PMREMGenerator | null = null;
     let studio: WebGLRenderTarget | null = null;
+    // the show flags' designs the looks hold: the silks' texture of this bake's own, as the 3D
+    // View paints them
+    const designs = figureFlagDesigns(looks);
+    let flags: FlagArtworks | null = null;
+    let giveBackFlags: (() => void) | null = null;
     try {
+        if (designs.length > 0) {
+            flags = await wait(
+                "flags",
+                drawFlagArtworks(designs, async (artwork) => {
+                    const png = flagArtworks.get(artwork);
+                    if (!png) throw new Error("not sent to the bake");
+                    return png;
+                }),
+            );
+            giveBackFlags = lendFlagArtworks(flags.texture, flags.grid);
+        }
+        const unread = new Set(flags?.unread.map(flagDesignKey));
+        const tiles = flagArtworkTiles(designs).tiles;
         // drawn straight onto its own canvas, which the 2D canvases then scale down: nothing read back
         const canvas = canvas2d(side, side);
         renderer = new WebGLRenderer({
@@ -192,6 +231,8 @@ export async function bakeFigures(
             bake,
             looks.map((uniform) => ({ body: FIGURE_BODY, uniform })),
             "high",
+            undefined,
+            tiles,
         );
         const scene = new Scene();
         pmrem = new PMREMGenerator(renderer);
@@ -286,6 +327,12 @@ export async function bakeFigures(
         renderer.setClearAlpha(0);
         const out: (BakedFigure | null)[] = [];
         for (let i = 0; i < n; i++) {
+            const design = flagDesignOf(looks[i].options.carry);
+            if (design && unread.has(flagDesignKey(design))) {
+                // a design that couldn't be read would bake a plain silk for good: none instead
+                out.push(null);
+                continue;
+            }
             const x = xz[i * 2];
             camera.position.set(x, 30, 0);
             camera.lookAt(x, 0, 0);
@@ -307,6 +354,8 @@ export async function bakeFigures(
         );
         return out;
     } finally {
+        giveBackFlags?.();
+        if (flags) disposeFlagArtworks(flags.texture);
         studio?.dispose();
         marchers?.dispose();
         bake.texture.dispose();

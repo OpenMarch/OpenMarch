@@ -59,15 +59,25 @@ export function carryForValue(
     return null;
 }
 
-/** One of the show's flags as the 3D View draws it: its silk shape and its design's tile */
+/** One of the show's flags as both views draw it: its silk shape and its design */
 export interface ShowFlagCarry {
     readonly shape: SilkShapeId;
-    /** Its design's tile in the flags' texture (`flagArtworkAtlas.ts`) */
-    readonly artwork: number;
+    /** Its Artwork's blob hash: the design, whatever else the show holds */
+    readonly artwork: string;
 }
 
 /** The show's flag an Equipment value names, or undefined for another value */
 export type FlagOf = (value: string) => ShowFlagCarry | undefined;
+
+/** The show's flags by the Equipment value that hands each out, for `performerLook`. */
+export function showFlagOf(
+    flags: readonly { value: string; shape: SilkShapeId; artwork: string }[],
+): FlagOf {
+    const byValue = new Map(
+        flags.map((f) => [f.value, { shape: f.shape, artwork: f.artwork }]),
+    );
+    return (value) => byValue.get(value);
+}
 
 /** The 6 ft flag and the tuba are the section default, which a show setting may swap. */
 const sameKind = (a: string, b: string) =>

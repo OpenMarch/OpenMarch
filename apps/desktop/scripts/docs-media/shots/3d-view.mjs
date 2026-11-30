@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { addDemoFlags, giveFlag } from "../flags.mjs";
+import { ensureSelected } from "../select.mjs";
 
 /** The nth page box on the timeline ruler, in order. */
 const pageBox = (page, n) => page.locator("[data-timeline-range-page]").nth(n);
@@ -492,6 +493,117 @@ async function figuresHoldingShot(ctx) {
     return {
         box: { ...box, height: Math.min(box.height, bottom - box.y) },
     };
+}
+
+/**
+ * The figures shot for the guard (fork #1367, #1385): at the show's start, the guard's front line
+ * handed the two demo flags from Props › Flags, then a swing flag, a sabre and double swing flags
+ * from the field menu; Figures on, zoomed on the line with nobody selected
+ */
+async function figuresGuardShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    // at the show's start, the guard's front line from left to right
+    const line = GUARD_LINE;
+    await addDemoFlags(page);
+    await giveFlag(page, [line[0]], "Opener silk");
+    await giveFlag(page, [line[1]], "Closer silk");
+    await page.locator("#sidebar-launcher-props").click();
+    await page.keyboard.press("Escape");
+    await wait(400);
+    await giveGuardItem(page, [line[2]], "SwingFlag");
+    await giveGuardItem(page, [line[3]], "Sabre");
+    await giveGuardItem(page, [line[4]], "DoubleSwingFlag");
+    await page.keyboard.press("Escape");
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    // the new figures bake once the looks hold still
+    for (
+        let i = 0;
+        i < 160 && !logs.some((l) => l.includes("Performer figures: baked 5"));
+        i++
+    )
+        await wait(250);
+    await wait(1500);
+    await tidy(page);
+    const ids = await page.evaluate(
+        (labels) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => labels.includes(m.label))
+                .map((m) => m.id),
+        line,
+    );
+    // the Equipment lane the cues add makes the field shorter: bring the line up to its middle
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    for (let i = 0; i < 30; i++) {
+        const y = await page.evaluate(
+            (ids) =>
+                Math.max(
+                    ...window.fieldTest
+                        .marchers()
+                        .filter((m) => ids.includes(m.id))
+                        .map((m) => m.screen.y),
+                ),
+            ids,
+        );
+        if (y < field.y + field.height * 0.55) break;
+        await page.mouse.move(
+            field.x + field.width / 2,
+            field.y + field.height / 2,
+        );
+        await page.mouse.wheel(0, 60);
+        await wait(150);
+    }
+    await zoomOnMarchers(page, ids, 2.2);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // room for the flags to the left of their poles, inside the field
+    const around = await boxAroundMarchers(page, ids, 130);
+    const left = Math.max(around.x, Math.ceil(field.x) + 2);
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: {
+            x: left,
+            y: around.y,
+            width: around.x + around.width - left,
+            height: Math.min(around.height, bottom - around.y),
+        },
+    };
+}
+
+/** In the demo at its start: the guard's front line, left to right (labels) */
+const GUARD_LINE = ["G9", "G6", "G7", "G8", "G10"];
+
+/** Selects the performers `labels` and hands them the Guard item `item` from the field menu. */
+async function giveGuardItem(page, labels, item) {
+    const points = await page.evaluate(
+        (want) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => want.includes(m.label))
+                .map((m) => m.screen),
+        labels,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await ensureSelected(page, labels);
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await page.waitForTimeout(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await page.waitForTimeout(400);
+    await page.getByTestId(`field-menu-equipment${item}`).click();
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
 }
 
 /**
@@ -1737,6 +1849,19 @@ const shots = [
         ],
         async setup(ctx) {
             return figuresHoldingShot(ctx);
+        },
+    },
+    {
+        id: "figures-guard",
+        kind: "still",
+        // The guard's figures (fork #1367, #1385): two show flags, each with its own design, then
+        // swing flags and sabres, as the 3D View draws them
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/marchers/flagDesigns.ts",
+        ],
+        async setup(ctx) {
+            return figuresGuardShot(ctx);
         },
     },
     {

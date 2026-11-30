@@ -4,6 +4,8 @@ import type { BakedFigure } from "./bakeFigures";
 
 export interface FigureBakeRequest {
     looks: readonly UniformLook[];
+    /** The PNG of each show flag design the looks hold, by its Artwork's hash */
+    flagArtworks: ReadonlyMap<string, Uint8Array>;
 }
 
 export type FigureBakeReply =
