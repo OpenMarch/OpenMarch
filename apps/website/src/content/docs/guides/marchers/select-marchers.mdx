@@ -11,6 +11,7 @@ covers:
   - apps/desktop/src/selection/selectBy.ts
   - apps/desktop/src/field/three/SelectByMenuItems.tsx
   - action:selectSameSection
+  - action:selectSameEquipment
   - action:selectSection
   - action:selectFamily
   - action:selectTag
@@ -93,7 +94,7 @@ Press <Kbd action="selectAllMarchers" />, or right-click empty field and choose 
 
 <Media
   id="marchers-select-menu"
-  alt="The field's right-click menu on a trumpet, with its Select submenu open: Select same section, then Section, Family and Tag, each opening a submenu, then Holding. Select all is under Select in the main menu."
+  alt="The field's right-click menu on a trumpet, with its Select submenu open: Select same section and Select same equipment, then Section, Family and Tag, each opening a submenu, then Holding. Select all is under Select in the main menu."
 />
 
 Every marcher in that marcher's section is selected. With several marchers selected, it takes in all of their sections. With nobody selected, the entry is greyed out and says why. It's in the command palette too.
@@ -119,7 +120,9 @@ In the command palette, <Ui k="actions.select.section" />, <Ui k="actions.select
 
 ## Select by what they hold
 
-To select everyone holding a rifle at the playhead, whatever their section, right-click the field, open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" /> › <Ui k="cues.family.guard" />, and choose Select <Ui k="cues.plural.rifle" />. Every item works the same way, and each family's submenu can select all of it, such as <Ui k="actions.cues.selectHoldingFamily.brass" />. See [Change what performers hold](/guides/marchers/equipment/#see-who-holds-what).
+To select everyone holding the same as one performer, right-click them (on a tablet, press and hold) and choose <Ui k="field.menu.select" /> › <Ui k="actions.select.sameEquipment" />. Right-click a guard member holding a flag, and everyone holding a flag at the playhead is selected, whatever their section. With several performers selected, it takes in everything they hold. It's in the timeline view only, and in the command palette too.
+
+To pick an item by name instead, for example to select everyone holding a rifle at the playhead, whatever their section, right-click the field, open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" /> › <Ui k="cues.family.guard" />, and choose Select <Ui k="cues.plural.rifle" />. Every item works the same way, and each family's submenu can select all of it, such as <Ui k="actions.cues.selectHoldingFamily.brass" />. See [Change what performers hold](/guides/marchers/equipment/#see-who-holds-what).
 
 ## Select one marcher in a placed shape
 

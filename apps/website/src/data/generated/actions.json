@@ -2154,6 +2154,11 @@
         "category": "select",
         "bindings": []
     },
+    "selectSameEquipment": {
+        "label": "Select same equipment",
+        "category": "select",
+        "bindings": []
+    },
     "selectSection": {
         "label": "Select section",
         "category": "select",
