@@ -1486,6 +1486,72 @@ const ShapeBody = memo(function ShapeBody({
                     );
                 })}
             </g>
+            <PickedSpotLooks
+                paired={drawing.pick?.paired}
+                theme={theme}
+                marchers={marchers}
+                looks={looks}
+                r={DOT_RADIUS * scale}
+            />
+        </>
+    );
+});
+
+/**
+ * Picking by hand (09-who-goes-where.md): each spot paired, the marcher going there on it in their
+ * own shape and color, solid, as where they stand now, so a section's look shows who went where
+ * (owner, 2026-11-30: in place of drill numbers, which took too much room)
+ */
+const PickedSpotLooks = memo(function PickedSpotLooks({
+    paired,
+    theme,
+    marchers,
+    looks,
+    r,
+}: {
+    paired: NonNullable<FieldModeDrawing["pick"]>["paired"] | undefined;
+    theme: FieldTheme;
+    marchers: FieldMarchers;
+    /** The marchers' appearance version */
+    looks: number;
+    r: number;
+}) {
+    const { ids } = marchers;
+    const byId = useMemo(() => {
+        const index = new Map(marchers.ids.map((id, i) => [id, i]));
+        return (id: number) => {
+            const row = index.get(id);
+            if (row === undefined) return null;
+            const look = resolveMarcherLook(marchers.stacks[row] ?? [], theme);
+            return {
+                color: rgbaToString(
+                    look.shape === "cross" ? look.crossColor : look.fill,
+                ),
+                shape: markerShapeOf(look.shape),
+            };
+        };
+        // marchers by their versions
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [theme, marchers, looks, ids]);
+    if (!paired?.length) return null;
+    return (
+        <>
+            {paired.map(({ at: point, id }, i) => {
+                const look = byId(id);
+                if (!look) return null;
+                return (
+                    <MarkerSvg
+                        key={i}
+                        shape={look.shape}
+                        x={point.x}
+                        y={point.y}
+                        r={r}
+                        fill={look.color}
+                        data-testid="fieldShapePickedLook"
+                        data-marcher={id}
+                    />
+                );
+            })}
         </>
     );
 });

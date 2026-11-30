@@ -10,7 +10,6 @@ import {
     pickOverlay,
     pickSubject,
     usePickStore,
-    type PairLabels,
     type PickSubject,
 } from "../tool/pickByHand";
 import { useMovePreviewStore } from "../tool/movePreview";
@@ -141,14 +140,12 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
     const picking = pickSubject()?.about === "placed";
     const t = useMovePreviewStore.getState().t;
     if (!picking && t === null) return drawing;
-    const { session, labels } = usePickStore.getState();
-    // The same object for the same drawing, shape, session and labels: the field reads it as a
-    // snapshot
+    const session = usePickStore.getState().session;
+    // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         last?.drawing === drawing &&
         last.box === box &&
-        last.session === (picking ? session : null) &&
-        last.labels === labels
+        last.session === (picking ? session : null)
     )
         return finish(last.value as D, box, t);
     const ids = box.recipe.members.map((m) => m.marcherId);
@@ -162,7 +159,7 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
     const value = picking
         ? pickOverlay(based, ids.length <= SPOT_LABEL_LIMIT)
         : based;
-    last = { drawing, box, session: picking ? session : null, labels, value };
+    last = { drawing, box, session: picking ? session : null, value };
     return finish(value as D, box, t);
 }
 
@@ -170,7 +167,6 @@ let last: {
     drawing: object;
     box: PlacedBox;
     session: unknown;
-    labels: PairLabels;
     value: FieldModeDrawing;
 } | null = null;
 

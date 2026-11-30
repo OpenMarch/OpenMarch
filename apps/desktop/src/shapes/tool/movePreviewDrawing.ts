@@ -73,6 +73,7 @@ export function previewDrawing<D extends FieldModeDrawing>(
                       ...drawing.pick,
                       names: [],
                       marks: [],
+                      paired: [],
                       hover: null,
                       picked: [],
                       trail: null,

@@ -10,7 +10,6 @@ import {
     pressPick,
     releasePick,
     usePickStore,
-    type PairLabels,
     type PickSession,
 } from "./pickByHand";
 import { lineCoordinate } from "../field/lineCoordinate";
@@ -518,20 +517,18 @@ export function removeLastShapePoint(): boolean {
  */
 function withPick<D extends FieldModeDrawing | null>(drawing: D): D {
     const tool = useShapeToolStore.getState().tool;
-    const { session, labels } = usePickStore.getState();
+    const session = usePickStore.getState().session;
     if (!drawing || !tool || !session) return drawing;
-    // The same object for the same drawing, shape, session and labels: the field reads it as a
-    // snapshot
+    // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         lastPick?.drawing === drawing &&
         lastPick.tool === tool &&
-        lastPick.session === session &&
-        lastPick.labels === labels
+        lastPick.session === session
     )
         return lastPick.value as D;
     // Too many to name: no names where they start either, as none on the spots
     const value = pickOverlay(drawing, !!drawing.labels?.length);
-    lastPick = { drawing, tool, session, labels, value };
+    lastPick = { drawing, tool, session, value };
     return value as D;
 }
 
@@ -539,7 +536,6 @@ let lastPick: {
     drawing: FieldModeDrawing;
     tool: ToolState;
     session: PickSession;
-    labels: PairLabels;
     value: FieldModeDrawing;
 } | null = null;
 

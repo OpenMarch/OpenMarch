@@ -524,6 +524,11 @@ export type FieldModeDrawing = {
         /** Picking by hand, each marcher's name where it starts, in place of the spots' names */
         readonly names: readonly { at: FieldPoint; text: string }[];
         readonly marks: readonly { at: FieldPoint; text: string }[];
+        /**
+         * Each pair made, the marcher going there drawn on its spot in their own shape and color,
+         * so a picked spot shows who (their section's look) without more text (owner, 2026-11-30)
+         */
+        readonly paired: readonly { at: FieldPoint; id: number }[];
         readonly hover: { at: FieldPoint; text: string } | null;
         readonly picked: readonly { from: FieldPoint; to: FieldPoint }[];
         readonly trail: readonly FieldPoint[] | null;

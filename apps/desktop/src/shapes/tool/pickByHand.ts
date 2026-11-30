@@ -65,23 +65,9 @@ export interface PickSession {
     } | null;
 }
 
-/**
- * What each pair made is labeled with (owner, 2026-11-30): its pick number at both ends, or the
- * drill number of who goes there at its spot. Kept from one session to the next.
- */
-export type PairLabels = "order" | "drill";
-
-export const usePickStore = create<{
-    session: PickSession | null;
-    labels: PairLabels;
-}>(() => ({
+export const usePickStore = create<{ session: PickSession | null }>(() => ({
     session: null,
-    labels: "order",
 }));
-
-export function setPairLabels(labels: PairLabels): void {
-    usePickStore.setState({ labels });
-}
 
 const set = (session: PickSession | null) => usePickStore.setState({ session });
 
@@ -488,18 +474,12 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
     const nameOf = (index: number) => names.get(ids[index] ?? -1) ?? "";
     const assignment = subject.assignment();
     const made = madePairs(s.pairs, assignment);
-    const byDrill = usePickStore.getState().labels === "drill";
     const marks = [
-        // Each pair made, its number at the marcher and at its spot; or by drill number, who goes
-        // there at the spot (the marcher's own is already where it starts)
-        ...made.flatMap(([m, slot], i) =>
-            byDrill
-                ? [{ at: points.spots[slot]!, text: nameOf(m) }]
-                : [
-                      { at: points.marchers[m]!, text: String(i + 1) },
-                      { at: points.spots[slot]!, text: String(i + 1) },
-                  ],
-        ),
+        // Each pair made, its number at the marcher and at its spot
+        ...made.flatMap(([m, slot], i) => [
+            { at: points.marchers[m]!, text: String(i + 1) },
+            { at: points.spots[slot]!, text: String(i + 1) },
+        ]),
         // Then the picks waiting for a partner, numbered on from them
         ...s.marchers.map((m, i) => ({
             at: points.marchers[m]!,
@@ -531,6 +511,15 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
                 ? points.marchers.map((at, i) => ({ at, text: nameOf(i) }))
                 : [],
         marks,
+        paired:
+            s.kind === "pick"
+                ? made.flatMap(([m, slot]) => {
+                      const id = ids[m];
+                      return id === undefined
+                          ? []
+                          : [{ at: points.spots[slot]!, id }];
+                  })
+                : [],
         hover,
         picked: [...new Set(s.placed)].flatMap((m) => {
             const slot = assignment[m];
