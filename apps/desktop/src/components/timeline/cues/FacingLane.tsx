@@ -1979,6 +1979,10 @@ function KeyMark({
                             active
                                 ? "bg-text group-hover/key:bg-accent"
                                 : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
+                            // Picked, every layer is outlined: the front one's outline alone
+                            // would cover the layers behind it
+                            picked &&
+                                "outline-accent outline-2 outline-offset-1",
                             dragging && "bg-accent",
                         )}
                         style={{

@@ -727,6 +727,27 @@ describe("a shared keyframe's stack (#1382)", () => {
         // More than three still draws three: the tooltip says how many
         expect(keyStack(7)).toEqual(keyStack(3));
     });
+
+    it("outlines every layer when one of its cues is picked, so the stack still shows", () => {
+        const cues = [
+            cue(1, 12, "side2", { marcherIds: [1] }),
+            cue(2, 12, "back", { marcherIds: [2] }),
+        ];
+        useCueSelectionStore.getState().pick(cues[0]!);
+        const { container } = renderLane(cues, { selectedIds: [] });
+        const key = container.querySelector(
+            '[data-testid="facing-lane-key"][data-count="12"]',
+        )!;
+        const layer = key.querySelector(
+            '[data-testid="facing-lane-key-layer"]',
+        )!;
+        expect(layer.className).toContain("outline-accent");
+        expect(
+            key.querySelector('[data-testid="facing-lane-key-shared"]')!
+                .className,
+        ).toContain("outline-accent");
+        useCueSelectionStore.getState().pick(null);
+    });
 });
 
 describe("the keyframe's hit area and tooltip (#1384)", () => {
