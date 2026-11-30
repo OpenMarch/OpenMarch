@@ -7,8 +7,10 @@ import {
     isPicking,
     movePick,
     pickOverlay,
+    pickLongPress,
     pressPick,
     releasePick,
+    takeBackPairAt,
     usePickStore,
     type PickSession,
 } from "./pickByHand";
@@ -615,7 +617,11 @@ export const shapeToolMode: FieldMode = {
     // clicking a line's points it takes the last one back instead, a Mac's Ctrl-click and a long
     // press too, as they open the menu (owner, option A on #522)
     openMenu(pointer) {
-        if (isPicking()) return true;
+        // Picking by hand: takes back the pair under it (09-who-goes-where.md)
+        if (isPicking()) {
+            takeBackPairAt(pointer.field);
+            return true;
+        }
         if (removeLastShapePoint()) return true;
         const tool = useShapeToolStore.getState().tool;
         const field = currentShapeField();
@@ -652,6 +658,7 @@ export const shapeToolMode: FieldMode = {
     // to the menu, as a right-click there opens it. Any other press is kept: cancelling one while
     // clicking a line's points would drop the whole line
     longPress() {
+        if (isPicking()) return pickLongPress();
         const tool = useShapeToolStore.getState().tool;
         const g = tool?.gesture;
         return (

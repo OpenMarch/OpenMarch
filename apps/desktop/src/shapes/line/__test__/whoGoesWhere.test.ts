@@ -22,6 +22,7 @@ import {
     takeHandOrder,
     targetsOf,
     undo,
+    unpin,
     type ToolState,
 } from "../../tool/toolMachine";
 import {
@@ -290,6 +291,20 @@ describe("picking by hand and Swap", () => {
         t = clearPins(t, ctx);
         expect(t.pins).toBeUndefined();
         expect(alongShape(t)).toEqual([5, 4, 3, 2, 1]);
+    });
+
+    it("takes back one marcher's pick, keeping the others, as one undo step", () => {
+        let t = pinPairs(open(), [[0, 4]], ctx);
+        t = pinPairs(t, [[1, 3]], ctx);
+        expect(alongShape(t)).toEqual([5, 4, 3, 2, 1]);
+        const back = unpin(t, 0, ctx);
+        expect(back.pins).toEqual([[1, 3]]);
+        // Marcher 1 is no longer held on the last spot; marcher 2 still is on the 4th
+        expect(alongShape(back)[3]).toBe(2);
+        expect(alongShape(back)[4]).not.toBe(1);
+        expect(alongShape(undo(back))).toEqual([5, 4, 3, 2, 1]);
+        // Nobody else's pick: unchanged
+        expect(unpin(back, 4, ctx)).toBe(back);
     });
 
     it("drops hand picks when a new shape is drawn", () => {

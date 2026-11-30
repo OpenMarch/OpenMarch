@@ -10,6 +10,7 @@ import {
     slotsOf,
     startsOf,
     swapMarchers,
+    unpin,
     undo,
     type ToolState,
 } from "./toolMachine";
@@ -50,6 +51,22 @@ export interface PickSession {
      * number at both ends while picking, so the order picked stays readable (owner)
      */
     readonly pairs: readonly (readonly [number, number])[];
+    /**
+     * Pairs taken back this session (right-click or a long press on one), last last, each with
+     * where it was in `pairs` and whether the shape changed with it: undo puts it back
+     */
+    readonly takenBack: readonly {
+        readonly pair: readonly [number, number];
+        readonly at: number;
+        readonly changed: boolean;
+    }[];
+    /** Undo's order in this session: each pair made, and each taken back */
+    readonly steps: readonly ("pair" | "takeBack")[];
+    /**
+     * A press on a marcher or spot already paired: it isn't picked again (owner, 2026-11-30: a
+     * press there is most likely by accident). The bar says why until the next pick
+     */
+    readonly refused: boolean;
     /** What a press at the pointer would pick */
     readonly hover: { side: PickSide; index: number } | null;
     /**
@@ -87,6 +104,11 @@ export interface PickSubject {
     pair(pairs: readonly (readonly [number, number])[]): void;
     /** Two marchers trade spots */
     swap(a: number, b: number): void;
+    /**
+     * A marcher's hand pick dropped, so who goes where gives them a spot again; whether the shape
+     * changed. A placed shape keeps where everyone stands: it has no spot to give back
+     */
+    dropPick(marcher: number): boolean;
     /** The last pair or swap taken back */
     undo(): void;
 }
@@ -116,6 +138,12 @@ const openSubject: PickSubject = {
         const field = currentShapeField();
         if (field)
             updateTool((t) => swapMarchers(t, a, b, shapeContextFor(field)));
+    },
+    dropPick(marcher) {
+        const field = currentShapeField();
+        const before = useShapeToolStore.getState().tool;
+        if (field) updateTool((t) => unpin(t, marcher, shapeContextFor(field)));
+        return useShapeToolStore.getState().tool !== before;
     },
     undo: () => updateTool(undo),
 };
@@ -149,6 +177,9 @@ const fresh = (kind: PickSession["kind"]): PickSession => ({
     first: null,
     placed: [],
     pairs: [],
+    takenBack: [],
+    steps: [],
+    refused: false,
     hover: null,
     drag: null,
 });
@@ -161,6 +192,13 @@ useShapeToolStore.subscribe((state) => {
     )
         stopPicking();
 });
+
+/**
+ * A long press while picking gives way to taking a pair back (as a right-click does) only when it
+ * started on one already paired: one that picked something keeps it
+ */
+export const pickLongPress = (): boolean =>
+    usePickStore.getState().session?.refused === true;
 
 /** Whether picking (or Swap) is on */
 export const isPicking = (): boolean =>
@@ -227,12 +265,30 @@ export function undoPick(): void {
         });
         return;
     }
+    // A pair taken back comes back, and the shape with it when it changed
+    if (s.kind === "pick" && s.steps.at(-1) === "takeBack") {
+        const last = s.takenBack.at(-1)!;
+        const pairs = [...s.pairs];
+        pairs.splice(last.at, 0, last.pair);
+        set({
+            ...s,
+            pairs,
+            placed: [...s.placed, last.pair[0]],
+            takenBack: s.takenBack.slice(0, -1),
+            steps: s.steps.slice(0, -1),
+            refused: false,
+        });
+        if (last.changed) subject?.undo();
+        return;
+    }
     // The last pair made goes with the shape's undo, and its numbers with it
     if (s.kind === "pick" && s.pairs.length > 0)
         set({
             ...s,
             pairs: s.pairs.slice(0, -1),
             placed: s.placed.slice(0, -1),
+            steps: s.steps.slice(0, -1),
+            refused: false,
         });
     subject?.undo();
 }
@@ -266,9 +322,44 @@ function candidates(
     side: PickSide,
 ): Candidate[] {
     const waiting = new Set(side === "marchers" ? s.marchers : s.spots);
+    const paired = pairedOn(s, side);
     return points[side].flatMap((at, index) =>
-        waiting.has(index) ? [] : [{ side, index, at }],
+        waiting.has(index) || paired.has(index) ? [] : [{ side, index, at }],
     );
+}
+
+/** The marchers, or the spots, in a pair made this session that still holds */
+function pairedOn(s: PickSession, side: PickSide): Set<number> {
+    if (s.kind !== "pick" || !subject) return new Set();
+    const made = madePairs(s.pairs, subject.assignment());
+    return new Set(made.map(([m, slot]) => (side === "marchers" ? m : slot)));
+}
+
+/**
+ * The pair made this session whose marcher or spot is nearest `at` in reach, on the shape in front
+ * first, as a press picks
+ */
+function pairAt(
+    s: PickSession,
+    points: { marchers: XY[]; spots: XY[] },
+    at: XY,
+): readonly [number, number] | null {
+    if (s.kind !== "pick" || !subject) return null;
+    const r = reach();
+    const made = madePairs(s.pairs, subject.assignment());
+    const near = (side: PickSide) =>
+        made
+            .map((pair) => {
+                const p =
+                    side === "marchers"
+                        ? points.marchers[pair[0]]!
+                        : points.spots[pair[1]]!;
+                return { pair, d: Math.hypot(p.x - at.x, p.y - at.y) };
+            })
+            .filter((h) => h.d <= r)
+            .sort((a, b) => a.d - b.d)[0]?.pair;
+    const other = s.front === "marchers" ? "spots" : "marchers";
+    return near(s.front) ?? near(other) ?? null;
 }
 
 /** Distance from `p` to the segment a–b, and how far along it (0 to 1) the nearest point is */
@@ -322,6 +413,61 @@ function pickAt(
     return hit ? { side: hit.side, index: hit.index } : null;
 }
 
+/**
+ * Whether a press at `at` lands on a marcher or spot already paired rather than on one to pick:
+ * the nearest in reach, on the shape in front first, is paired
+ */
+function onPaired(s: PickSession, on: PickSubject, at: XY): boolean {
+    if (s.kind !== "pick") return false;
+    const points = on.points();
+    if (!points) return false;
+    const r = reach();
+    const nearest = (side: PickSide) => {
+        const waiting = new Set(side === "marchers" ? s.marchers : s.spots);
+        const paired = pairedOn(s, side);
+        return points[side]
+            .map((p, index) => ({
+                index,
+                d: Math.hypot(p.x - at.x, p.y - at.y),
+            }))
+            .filter((h) => h.d <= r && !waiting.has(h.index))
+            .sort((a, b) => a.d - b.d)
+            .map((h) => paired.has(h.index))[0];
+    };
+    const other = s.front === "marchers" ? "spots" : "marchers";
+    return nearest(s.front) ?? nearest(other) ?? false;
+}
+
+/**
+ * A right-click, or a long press, while picking: the pair made this session nearest the pointer
+ * is taken back, its marcher and spot free to pick again (owner, 2026-11-30). On the open shape
+ * the marcher goes back to the spot who goes where gives them; a placed shape keeps where everyone
+ * stands. Backspace or undo puts it back. Whether one was taken back.
+ */
+export function takeBackPairAt(at: XY): boolean {
+    const s = usePickStore.getState().session;
+    const on = subject;
+    if (!s || !on || s.kind !== "pick") return false;
+    const points = on.points();
+    if (!points) return false;
+    const pair = pairAt(s, points, at);
+    if (!pair) return false;
+    const [m, slot] = pair;
+    const at_ = s.pairs.findLastIndex((p) => p[0] === m && p[1] === slot);
+    const changed = on.dropPick(m);
+    const placedAt = s.placed.lastIndexOf(m);
+    set({
+        ...s,
+        pairs: s.pairs.filter((_, i) => i !== at_),
+        placed: s.placed.filter((_, i) => i !== placedAt),
+        takenBack: [...s.takenBack, { pair, at: at_, changed }],
+        steps: [...s.steps, "takeBack"],
+        refused: false,
+        hover: null,
+    });
+    return true;
+}
+
 /** Picks taken in order: each waits for a partner, and pairs are laid on the shape as made */
 function take(
     s: PickSession,
@@ -357,6 +503,8 @@ function take(
         front: picks.at(-1)!.side,
         placed: [...s.placed, ...pairs.map(([m]) => m)],
         pairs: [...s.pairs, ...pairs],
+        steps: [...s.steps, ...pairs.map(() => "pair" as const)],
+        refused: false,
     };
 }
 
@@ -388,9 +536,15 @@ export function pressPick(at: XY): void {
         });
         return;
     }
+    // Already paired: not picked again, and the bar says how to take the pair back
+    if (onPaired(s, on, at)) {
+        set({ ...s, hover: null, refused: true });
+        return;
+    }
     const started: PickSession = {
         ...s,
         hover: null,
+        refused: false,
         drag: {
             side: hit?.side ?? null,
             last: at,
@@ -457,7 +611,9 @@ export function releasePick(): void {
 export function hoverPick(at: XY | null): void {
     const s = usePickStore.getState().session;
     if (!s || !subject) return;
-    const hover = at ? pickAt(s, subject, at) : null;
+    // A paired one isn't picked again: no hover there, not even on what's near it
+    const hover =
+        at && !onPaired(s, subject, at) ? pickAt(s, subject, at) : null;
     if (hover?.side !== s.hover?.side || hover?.index !== s.hover?.index)
         set({ ...s, hover });
 }

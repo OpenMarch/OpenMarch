@@ -1118,6 +1118,28 @@ export function clearPins(state: ToolState, ctx: ShapeContext): ToolState {
     return reassign(pushHistory(withoutPins(state), snapshot(state)), ctx);
 }
 
+/**
+ * One marcher's hand picks dropped (a pair taken back while picking, owner 2026-11-30): who goes
+ * where gives them a spot again, the other picks kept, as one undo step. Unchanged when they have
+ * none.
+ */
+export function unpin(
+    state: ToolState,
+    marcher: number,
+    ctx: ShapeContext,
+): ToolState {
+    if (state.gesture || !state.pins?.some(([m]) => m === marcher))
+        return state;
+    const pins = state.pins.filter(([m]) => m !== marcher);
+    return reassign(
+        pushHistory(
+            { ...state, pins: pins.length ? pins : undefined },
+            snapshot(state),
+        ),
+        ctx,
+    );
+}
+
 /** Whether {@link recalculate} would change who goes where */
 export function canRecalculate(state: ToolState, ctx: ShapeContext): boolean {
     if (state.params === null || !state.assignment) return false;

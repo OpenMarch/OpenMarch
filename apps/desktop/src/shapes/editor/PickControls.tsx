@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
     stopPicking,
@@ -146,6 +147,7 @@ export function PickBar({
     target: Pick<ShapeEditTarget, "order">;
 }) {
     const session = usePickStore((s) => s.session);
+    const touch = useIsTouchMode();
     if (!session) return null;
     const waitingMarchers = session.marchers.length;
     const waitingSpots = session.spots.length;
@@ -163,27 +165,38 @@ export function PickBar({
                 <>
                     <PickSideSwitch front={session.front} />
                     <span aria-live="polite" data-testid="shape-pick-status">
-                        {waitingMarchers > 0
-                            ? tolgee.t(
-                                  "shapes.edit.pick.nextSpot",
-                                  "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
-                                  { count: waitingMarchers },
-                              )
-                            : waitingSpots > 0
-                              ? tolgee.t(
-                                    "shapes.edit.pick.nextMarcher",
-                                    "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
-                                    { count: waitingSpots },
-                                )
-                              : session.front === "marchers"
+                        {/* A press on one already paired isn't picked again: how to take it back */}
+                        {session.refused
+                            ? touch
                                 ? tolgee.t(
-                                      "shapes.edit.pick.startMarcher",
-                                      "Click a marcher, then the spot it goes to",
+                                      "shapes.edit.pick.pairedTouch",
+                                      "Already paired: press and hold it to take the pair back",
                                   )
                                 : tolgee.t(
-                                      "shapes.edit.pick.startSpot",
-                                      "Click a spot, then the marcher who goes there",
-                                  )}
+                                      "shapes.edit.pick.paired",
+                                      "Already paired: right-click it to take the pair back",
+                                  )
+                            : waitingMarchers > 0
+                              ? tolgee.t(
+                                    "shapes.edit.pick.nextSpot",
+                                    "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
+                                    { count: waitingMarchers },
+                                )
+                              : waitingSpots > 0
+                                ? tolgee.t(
+                                      "shapes.edit.pick.nextMarcher",
+                                      "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
+                                      { count: waitingSpots },
+                                  )
+                                : session.front === "marchers"
+                                  ? tolgee.t(
+                                        "shapes.edit.pick.startMarcher",
+                                        "Click a marcher, then the spot it goes to",
+                                    )
+                                  : tolgee.t(
+                                        "shapes.edit.pick.startSpot",
+                                        "Click a spot, then the marcher who goes there",
+                                    )}
                     </span>
                 </>
             ) : (

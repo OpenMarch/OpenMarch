@@ -124,6 +124,8 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
             slots.set(ib, sa);
             host.saveSlots(slots);
         },
+        // Where everyone stands is all a placed shape keeps: no spot to give back
+        dropPick: () => false,
         // The show's undo: each pair and swap was saved as one step
         undo: () => void runAction("performUndo"),
     };

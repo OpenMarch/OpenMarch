@@ -209,6 +209,31 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
                 els.map((e) => e.getAttribute("data-marcher")),
             ),
     ).toEqual(["1", "2", "3"]);
+    // A spot already paired isn't picked again: the bar says how to take it back
+    await clickAt(page, spots[5]!);
+    await expect(page.getByTestId("shape-pick-status")).toHaveText(
+        "Already paired: right-click it to take the pair back",
+    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(6);
+    // A right-click takes that pair back, the rest renumbered; Backspace puts it back
+    const paired = await toScreen(page, spots[5]!);
+    await page.mouse.click(paired.x, paired.y, { button: "right" });
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "1",
+        "2",
+        "2",
+    ]);
+    await expect(page.getByTestId("fieldShapePickedLook")).toHaveCount(2);
+    await page.keyboard.press("Backspace");
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "1",
+        "2",
+        "2",
+        "3",
+        "3",
+    ]);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
         "Click a spot, then the marcher who goes there",
     );

@@ -2363,6 +2363,8 @@
                 "destination": "Destination",
                 "sourceTip": "Clicks pick marchers where they start the move",
                 "destinationTip": "Clicks pick spots in the new shape",
+                "paired": "Already paired: right-click it to take the pair back",
+                "pairedTouch": "Already paired: press and hold it to take the pair back",
                 "nextSpot": "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
                 "nextMarcher": "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
                 "startMarcher": "Click a marcher, then the spot it goes to",

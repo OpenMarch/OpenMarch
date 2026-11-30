@@ -60,10 +60,12 @@ import {
     hoverPick,
     movePick,
     pickSubject,
+    pickLongPress,
     pressPick,
     releasePick,
     setPlacedPickSubject,
     stopPicking,
+    takeBackPairAt,
     usePickStore,
 } from "../tool/pickByHand";
 import { stopMovePreview, useMovePreviewStore } from "../tool/movePreview";
@@ -510,12 +512,16 @@ export class LiveBoxMode implements FieldMode {
      * nothing.
      */
     longPress(): boolean {
-        return true;
+        return this.picking() ? pickLongPress() : true;
     }
 
     /** A right-click on a handle with a menu (a Line's point or segment, #569) opens it */
     openMenu(pointer: FieldPointer): boolean {
-        if (this.picking()) return true;
+        // Picking by hand: takes back the pair under it (09-who-goes-where.md)
+        if (this.picking()) {
+            takeBackPairAt(pointer.field);
+            return true;
+        }
         const field = currentShapeField();
         if (!field || this.live.gesture) return false;
         const { kind, spots } = this.live.box;
