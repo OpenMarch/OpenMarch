@@ -510,6 +510,14 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
             s.kind === "pick"
                 ? points.marchers.map((at, i) => ({ at, text: nameOf(i) }))
                 : [],
+        // Who goes to each spot picked; the pick number stays the louder mark (owner, 2026-11-30)
+        spotNames:
+            s.kind === "pick"
+                ? made.map(([m, slot]) => ({
+                      at: points.spots[slot]!,
+                      text: nameOf(m),
+                  }))
+                : [],
         marks,
         hover,
         picked: [...new Set(s.placed)].flatMap((m) => {
@@ -558,7 +566,7 @@ export function pickOverlay<D extends FieldModeDrawing>(
     if (!session || !found) return drawing;
     return {
         ...drawing,
-        pick: named ? found : { ...found, names: [] },
+        pick: named ? found : { ...found, names: [], spotNames: [] },
         handles: [],
         addHandles: [],
         selectedHandles: [],

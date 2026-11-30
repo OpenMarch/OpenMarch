@@ -171,7 +171,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "aria-checked",
         "true",
     );
-    // Names show where the marchers start; the spots are bare
+    // Names show where the marchers start; the spots are bare until picked
     await expect(page.getByTestId("fieldShapePickName")).toHaveText([
         "T1",
         "T2",
@@ -199,6 +199,12 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "2",
         "3",
         "3",
+    ]);
+    // Each spot picked also names who goes there
+    await expect(page.getByTestId("fieldShapePickSpotName")).toHaveText([
+        "T1",
+        "T2",
+        "T3",
     ]);
     await expect(page.getByTestId("shape-pick-status")).toHaveText(
         "Click a spot, then the marcher who goes there",
