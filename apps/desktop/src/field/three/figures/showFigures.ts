@@ -156,11 +156,22 @@ async function bakeLooks(
         workerBakes = false;
     }
     const { bakeFigures } = await import("./bakeFigures");
-    return bakeFigures(looks, undefined, undefined, flagArtworks);
+    // one at a time: a main-thread bake lends the flags' texture to the shared silk material
+    const run = mainThreadBakes.then(() =>
+        bakeFigures(looks, undefined, undefined, flagArtworks),
+    );
+    mainThreadBakes = run.catch(() => undefined);
+    return run;
 }
 
-/** Looks whose bake failed this session: not tried again until the app restarts. */
-const failed = new Set<string>();
+/** The main-thread bake running now, if any: the next waits for it. */
+let mainThreadBakes: Promise<unknown> = Promise.resolve();
+
+/**
+ * Looks whose bake failed, with the figure set they failed for: not tried again while the looks
+ * stay the same, tried again once the show's looks change.
+ */
+const failed = new Map<string, ShowFigureLooks>();
 /** Looks being baked now, by any field. */
 const baking = new Set<string>();
 
@@ -181,7 +192,7 @@ async function bakeMissing(
         const out = new Map<string, StoredFigure>();
         baked.forEach((b, i) => {
             if (b) out.set(missing[i], b);
-            else failed.add(missing[i]);
+            else failed.set(missing[i], figures);
         });
         logReport(
             `Performer figures: baked ${out.size} in ${(performance.now() - t0).toFixed(0)} ms` +
@@ -202,7 +213,7 @@ async function bakeMissing(
             );
         return out;
     } catch (error) {
-        for (const f of missing) failed.add(f);
+        for (const f of missing) failed.set(f, figures);
         console.warn("Performer figures: couldn't bake", error);
         return new Map();
     } finally {
@@ -431,7 +442,8 @@ export function useShowFigures(
     useEffect(() => {
         if (!wanted || !figures || !stored) return;
         const missing = [...figures.looks.keys()].filter(
-            (f) => !stored.has(f) && !failed.has(f) && !baking.has(f),
+            (f) =>
+                !stored.has(f) && failed.get(f) !== figures && !baking.has(f),
         );
         if (missing.length === 0) return;
         const timer = setTimeout(() => {
@@ -446,17 +458,26 @@ export function useShowFigures(
         return () => clearTimeout(timer);
     }, [wanted, figures, stored, queryClient]);
 
-    // pack the show's figures once every performer has one
+    // pack the show's figures once every look is baked, or its bake failed: a failed look shows
+    // as below (the figure shown before, or the performer's own), and doesn't hold up the rest
     const [packed, setPacked] = useState<{
         key: string;
         atlas: FigureAtlas;
     } | null>(null);
-    const neededKey = figures ? [...figures.looks.keys()].sort().join(",") : "";
+    const neededKey =
+        figures && stored
+            ? [...figures.looks.keys()]
+                  .filter((f) => stored.has(f))
+                  .sort()
+                  .join(",")
+            : "";
     const complete =
         !!figures &&
         !!stored &&
-        figures.looks.size > 0 &&
-        [...figures.looks.keys()].every((f) => stored.has(f));
+        neededKey !== "" &&
+        [...figures.looks.keys()].every(
+            (f) => stored.has(f) || failed.get(f) === figures,
+        );
     useEffect(() => {
         if (!wanted || !complete || !stored || packed?.key === neededKey)
             return;

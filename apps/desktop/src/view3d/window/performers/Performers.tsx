@@ -398,7 +398,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // Position default.
     const storedCues = useStoredCues();
     // The show's flags (fork #985): Equipment values the cues hand out, each the 6 ft flag painted
-    // with its own design, its tile in the flags' texture
+    // with its own design. A carried flag names its design (its Artwork's hash); `flagTiles` finds
+    // that design's tile in the flags' texture
     const flags = useShowFlags();
     const flagTiles = useFlagArtworkAtlas(flags);
     const flagValues = useMemo(() => flagCueValues(flags), [flags]);
