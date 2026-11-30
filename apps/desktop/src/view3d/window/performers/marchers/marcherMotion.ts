@@ -482,7 +482,7 @@ export class MarcherMotion {
      * every marcher stands at attention, feet together, on its dot. The
      * caller fills `xz` with the drill position at `count` itself (not
      * `STEP_AHEAD` counts later), and it stays there. Each marcher faces its
-     * heading at that count, on the dot it stands on; the Horn/Equipment
+     * Facing at that count (the plan's heading `STEP_AHEAD` counts later, as in `update`), on the dot it stands on; the Horn/Equipment
      * channel is what `update` would show then. A slot whose attention row
      * isn't baked yet keeps the clip it last had. The next `update` writes
      * every slot's clip again. A slot playing a pit instrument (`players`)
@@ -500,8 +500,9 @@ export class MarcherMotion {
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
-            // the dot's own count: the plan clock runs a count ahead
-            if (headings) headings[i] = headingAt(plan, count);
+            // the plan's headings carry its one-count lead, as `update` reads them: the
+            // facing at the dot's own count (#1405)
+            if (headings) headings[i] = headingAt(plan, count + STEP_AHEAD);
             if (players && players[i] >= 0 && this.holdPlaying(i)) continue;
             if (onPodium && onPodium[i] && this.holdPodium(i)) continue;
             const row = rows[this.attention[i]];
