@@ -75,6 +75,7 @@ import {
 import {
     followOrderForms,
     formsCover,
+    showJustSet,
     shownOrderOf,
     useMarcherOrderStore,
     withOwnOrder,
@@ -530,8 +531,15 @@ export default function MarcherOrderOverlay({
     const clear = !isPlaying && !shapeOpen && !followOpen;
     // Alt peeks at the selection's order (with its numbers) whatever the display bar says
     const alt = useAltHeld(clear && (always || ids.length >= 2));
+    // Just kept by Set order: shown while they stay the selection (fork #1189)
+    const key = ids.join(",");
+    const justSet = useMarcherOrderStore((s) => s.justSet);
+    const afterSet = justSet !== null && justSet === key;
+    useEffect(() => {
+        if (justSet !== null && justSet !== key) showJustSet(null);
+    }, [justSet, key]);
     // Shown for a moment, not by the display bar: the selection's order only
-    const peek = ids.length >= 2 && (orderHover !== null || alt);
+    const peek = ids.length >= 2 && (orderHover !== null || alt || afterSet);
     // The display bar's choice, which the selection box stands clear of (step 4j)
     const atRest = setting !== "off" && (always || ids.length >= 2);
     // Set order on has the field, so it shows over either (opening it closes them)
@@ -549,7 +557,6 @@ export default function MarcherOrderOverlay({
     );
 
     // The forms, read while anything shows the order: the selection's, or everyone's for Always
-    const key = ids.join(",");
     useEffect(
         () => (showing ? followOrderForms(always ? "all" : ids) : undefined),
         // `key` is `ids`
@@ -711,7 +718,8 @@ export default function MarcherOrderOverlay({
                     drawLine({
                         points,
                         marchers: points.length,
-                        guessed: sweep.beforeGuessed,
+                        // At full strength even when guessed: it's the order Done keeps
+                        guessed: false,
                         numbered: true,
                         halfWidth: laneHalfWidth(dotRadius, reach, true),
                         dotRadius,
@@ -895,7 +903,7 @@ export default function MarcherOrderOverlay({
     const haloIds = useMemo(
         () =>
             sweep
-                ? sweep.picked.length === 0 && !sweep.beforeGuessed
+                ? sweep.picked.length === 0
                     ? (sweep.before ?? [])
                     : sweep.picked
                 : // A guess is only a hollow dashed outline: no halos

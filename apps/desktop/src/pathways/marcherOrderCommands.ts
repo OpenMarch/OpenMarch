@@ -20,6 +20,8 @@ import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import { invalidatePlacedBoxes } from "@/shapes/placed/placedBoxStore";
 import {
     endOrderSweep,
+    showJustSet,
+    useMarcherOrderStore,
     invalidateOrderForms,
     shownOrderOf,
 } from "./marcherOrderStore";
@@ -37,6 +39,8 @@ function written(queryClient: QueryClient | null) {
 
 /** Keeps the order Set order ends with, as one undo step; nothing when nobody was picked */
 export function keepOrderSweep(queryClient: QueryClient | null): Promise<void> {
+    // Kept or not, the order it ends with stays shown while they're selected (fork #1189)
+    showJustSet(useMarcherOrderStore.getState().sweep?.ids ?? null);
     const kept = endOrderSweep();
     if (!kept) return Promise.resolve();
     return queueHistoryStep(async () => {

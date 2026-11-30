@@ -79,6 +79,11 @@ interface MarcherOrderState {
      * its tip, since the end you drag from leads
      */
     readonly orderHover: OrderHover | null;
+    /**
+     * The marchers Set order was just kept for (`orderScopeKey`, fork #1189): their order stays
+     * shown while they're still the selection, so Done doesn't make it vanish
+     */
+    readonly justSet: string | null;
 }
 
 /** Which kind of button is pointed at (`orderHover`) */
@@ -89,6 +94,7 @@ export const useMarcherOrderStore = create<MarcherOrderState>(() => ({
     formsScope: null,
     sweep: null,
     orderHover: null,
+    justSet: null,
 }));
 
 const hoverOrder = (orderHover: OrderHover | null) =>
@@ -343,3 +349,10 @@ export function endOrderSweep(): {
 /** The marchers Set order is on, which stay in focus while everyone else fades; null when it's off */
 export const useOrderSweepFocus = (): readonly number[] | null =>
     useMarcherOrderStore((s) => s.sweep?.ids ?? null);
+
+/** Shows the order of `ids` after Set order kept it, till the selection changes (`justSet`) */
+export function showJustSet(ids: readonly number[] | null) {
+    useMarcherOrderStore.setState({
+        justSet: ids && ids.length >= 2 ? orderScopeKey(ids) : null,
+    });
+}
