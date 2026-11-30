@@ -482,8 +482,9 @@ export class MarcherMotion {
      * every marcher stands at attention, feet together, on its dot. The
      * caller fills `xz` with the drill position at `count` itself (not
      * `STEP_AHEAD` counts later), and it stays there. Each marcher faces its
-     * Facing at that count (the plan's heading `STEP_AHEAD` counts later, as in `update`), on the dot it stands on; the Horn/Equipment
-     * channel is what `update` would show then. A slot whose attention row
+     * Facing at that count (the plan's heading `STEP_AHEAD` counts later, as
+     * in `update`), on the dot it stands on; the Horn/Equipment channel is
+     * what `update` would show then. A slot whose attention row
      * isn't baked yet keeps the clip it last had. The next `update` writes
      * every slot's clip again. A slot playing a pit instrument (`players`)
      * holds its playing pose, and one on a podium (`onPodium`) its podium
