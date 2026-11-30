@@ -8,7 +8,10 @@ import {
     flagOfAsset,
     showFlags,
 } from "@/showAssets/flags";
-import { carryForValue } from "@/view3d/core/marchers/equipmentSpans";
+import {
+    carryForValue,
+    showFlagOf,
+} from "@/view3d/core/marchers/equipmentSpans";
 import { compileShowCues } from "../showCues";
 import { equipmentValueOfChoice, heldValueAt, withRecent } from "../equipment";
 import {
@@ -170,21 +173,15 @@ describe("handing out the show's flags with Equipment cues (fork #985)", () => {
     });
 
     it("the 3D View hands a holder the 6 ft flag painted with the flag's own design", () => {
-        const tiles = new Map(
-            flags.map((f, tile) => [
-                f.value,
-                { shape: f.shape, artwork: tile },
-            ]),
-        );
-        const flagOf = (v: string) => tiles.get(v);
-        // each flag its own tile in the flags' texture
+        const flagOf = showFlagOf(flags);
+        // each flag names its own design: its Artwork's hash
         const swing = carryForValue(opener, "flag", null, flagOf);
         expect(swing?.model).toBe("flag6");
-        expect(swing?.artwork).toBe(0);
+        expect(swing?.artwork).toBe(flags[0].artwork);
         expect(swing?.options?.silkShape).toBe("swing");
         const plain = carryForValue(ballad, "flag", null, flagOf);
         expect(plain?.model).toBe("flag6");
-        expect(plain?.artwork).toBe(1);
+        expect(plain?.artwork).toBe(flags[1].artwork);
         // the default shape needs no option
         expect(plain?.options?.silkShape).toBeUndefined();
         // a catalog item is unchanged, with no design of its own

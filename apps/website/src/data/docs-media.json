@@ -253,6 +253,12 @@
         "width": 880,
         "height": 628
     },
+    "figures-guard": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1512,
+        "height": 524
+    },
     "figures-facing": {
         "chapter": "3d-view",
         "kind": "still",

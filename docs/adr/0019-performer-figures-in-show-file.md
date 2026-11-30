@@ -24,8 +24,9 @@ and flag silks, and those colors are part of its key.
 ## Decision
 
 1. **A look is a key.** Everything that draws a figure, its uniform's colors included, and everything that changes its shape (the carried model and its
-   options, the brass finish, the hold state, the bake's body and uniform, and the app's model
-   version) hashes to a fingerprint. Two performers with the same fingerprint share a picture.
+   options, a show flag's design by its Artwork's hash, the brass finish, the hold state, the
+   bake's body and uniform, and the app's model version) hashes to a fingerprint. The bake draws
+   each design it needs in its worker, from the PNGs the editor sends with the looks. Two performers with the same fingerprint share a picture.
 2. **The app bakes missing looks in the background.** When a show opens, or a setting changes
    the looks it uses, the editor works out the fingerprints it needs and renders the missing
    ones straight down at a fixed scale, from the 3D View's own marcher classes, on a WebGL

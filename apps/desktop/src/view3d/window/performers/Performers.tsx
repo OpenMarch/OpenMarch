@@ -153,7 +153,7 @@ import {
     type Dress,
     type PerformerLook,
 } from "./performerChannel";
-import type { FlagOf } from "@/view3d/core/marchers/equipmentSpans";
+import { showFlagOf } from "@/view3d/core/marchers/equipmentSpans";
 import { useStoredCues } from "./useStoredCues";
 import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
@@ -398,19 +398,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // Position default.
     const storedCues = useStoredCues();
     // The show's flags (fork #985): Equipment values the cues hand out, each the 6 ft flag painted
-    // with its own design, its tile in the flags' texture
+    // with its own design. A carried flag names its design (its Artwork's hash); `flagTiles` finds
+    // that design's tile in the flags' texture
     const flags = useShowFlags();
-    useFlagArtworkAtlas(flags);
+    const flagTiles = useFlagArtworkAtlas(flags);
     const flagValues = useMemo(() => flagCueValues(flags), [flags]);
-    const flagOf = useMemo<FlagOf>(() => {
-        const byValue = new Map(
-            flags.map((flag, tile) => [
-                flag.value,
-                { shape: flag.shape, artwork: tile },
-            ]),
-        );
-        return (value: string) => byValue.get(value);
-    }, [flags]);
+    const flagOf = useMemo(() => showFlagOf(flags), [flags]);
     const cues = useMemo(() => {
         if (!marchers || !carriesKey || !cueSectionsKey || !storedCues)
             return null;
@@ -585,6 +578,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         bakeRows,
         hornRows,
         marcherFlats,
+        flagTiles,
     );
     // Meshes, bakes and plans land outside React's props: draw them.
     useEffect(() => requestDraw(1000));
