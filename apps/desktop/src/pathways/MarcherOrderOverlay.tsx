@@ -36,11 +36,10 @@ import {
     useSyncExternalStore,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { BackspaceIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
+import { BackspaceIcon, XIcon } from "@phosphor-icons/react";
 import { T } from "@tolgee/react";
 import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
-import Shortcut from "@/components/ui/Shortcut";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -1569,10 +1568,12 @@ function OrderSweepBar({
             <EditorButton
                 onClick={() => runAction("applyShape")}
                 testId="order-sweep-done"
+                tip={{
+                    label: tolgee.t("pathways.order.done", "Keep this order"),
+                    action: "applyShape",
+                }}
             >
-                <CheckIcon size={14} />
                 {tolgee.t("pathways.order.doneButton", "Done")}
-                <Shortcut action="applyShape" />
             </EditorButton>
         </div>
     );
