@@ -5694,7 +5694,9 @@
             "banner": "Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}",
             "bannerFollowing": "Move over the marchers in order, then click to finish · {picked} of {count}",
             "bannerStart": "Set order: Done keeps the order shown, or drag or click from the leader to change it",
-            "zoomIn": "Zoom in to read the order"
+            "zoomIn": "Zoom in to read the order",
+            "removeLast": "Remove last pick",
+            "removeLastNone": "Nothing picked yet to remove"
         },
         "corners": {
             "chipLabel": "Turning counts {range} at this corner. Show who turns when.",

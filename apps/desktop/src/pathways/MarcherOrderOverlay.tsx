@@ -36,8 +36,9 @@ import {
     useSyncExternalStore,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
+import { BackspaceIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { T } from "@tolgee/react";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import Shortcut from "@/components/ui/Shortcut";
 import { useUnlockedOnly } from "@/items/lockedItems";
@@ -1530,6 +1531,33 @@ function OrderSweepBar({
                 )}
             </span>
             <Divider />
+            <IconButton
+                label={
+                    picked > 0
+                        ? tolgee.t(
+                              "pathways.order.removeLast",
+                              "Remove last pick",
+                          )
+                        : tolgee.t(
+                              "pathways.order.removeLastNone",
+                              "Nothing picked yet to remove",
+                          )
+                }
+                action="shapeRemoveLastPoint"
+                disabled={picked === 0}
+                onClick={() => runAction("shapeRemoveLastPoint")}
+                onDisabledClick={() =>
+                    toast(
+                        tolgee.t(
+                            "pathways.order.removeLastNone",
+                            "Nothing picked yet to remove",
+                        ),
+                    )
+                }
+                testId="order-sweep-remove-last"
+            >
+                <BackspaceIcon size={14} />
+            </IconButton>
             <IconButton
                 label={tolgee.t("pathways.order.cancel", "Cancel Set order")}
                 action="cancelAlignmentUpdates"

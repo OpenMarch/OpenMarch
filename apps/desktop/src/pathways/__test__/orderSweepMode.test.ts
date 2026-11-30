@@ -6,6 +6,7 @@ import {
     cancelOrderSweep,
     endOrderSweep,
     openOrderSweep,
+    unpickLastInOrderSweep,
     useMarcherOrderStore,
 } from "../marcherOrderStore";
 import type { XY } from "../orderSweep";
@@ -184,5 +185,29 @@ describe("OrderSweepMode", () => {
         });
         opened(false);
         expect(endOrderSweep()).toBeNull();
+    });
+
+    it("fork #1189: Backspace takes back the last pick; taking back the only one stops following", () => {
+        const { mode, finish } = open();
+        mode.press(at(48));
+        mode.release(at(48), CLICK);
+        mode.cursorAt(at(36));
+        expect(sweep()!.picked).toEqual([4, 3]);
+        expect(unpickLastInOrderSweep()).toBe(true);
+        expect(sweep()!.picked).toEqual([4]);
+        expect(sweep()!.following).toBe(true);
+        // Still following: on over 2 instead
+        mode.cursorAt(at(24));
+        expect(sweep()!.picked).toEqual([4, 2]);
+        expect(unpickLastInOrderSweep()).toBe(true);
+        expect(unpickLastInOrderSweep()).toBe(true);
+        expect(sweep()!.picked).toEqual([]);
+        expect(sweep()!.following).toBe(false);
+        expect(sweep()!.pointer).toBeNull();
+        expect(unpickLastInOrderSweep()).toBe(false);
+        // Hover no longer picks; nothing was kept
+        mode.cursorAt(at(12));
+        expect(sweep()!.picked).toEqual([]);
+        expect(finish).not.toHaveBeenCalled();
     });
 });

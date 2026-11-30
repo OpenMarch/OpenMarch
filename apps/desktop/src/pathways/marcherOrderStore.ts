@@ -51,6 +51,11 @@ export interface OrderSweep {
      * till the next click keeps the order
      */
     readonly following: boolean;
+    /**
+     * The marcher Backspace just took back (fork #1189): not picked again till the pointer has
+     * been out of its reach, so the pointer still resting on them doesn't pick them straight back
+     */
+    readonly unpicked: number | null;
 }
 
 /** Whose forms are read: every marcher's (`all`, for Always), or these marchers' */
@@ -248,20 +253,47 @@ export function withOwnOrder(
 
 /** Opens Set order on `ids` (two or more), standing at `at` at `beat` */
 export function openOrderSweep(
-    sweep: Omit<OrderSweep, "picked" | "pointer" | "following">,
+    sweep: Omit<OrderSweep, "picked" | "pointer" | "following" | "unpicked">,
 ) {
     useMarcherOrderStore.setState({
-        sweep: { ...sweep, picked: [], pointer: null, following: false },
+        sweep: {
+            ...sweep,
+            picked: [],
+            pointer: null,
+            following: false,
+            unpicked: null,
+        },
     });
 }
 
 /** Picks, the pointer and whether it follows the pointer, as the sweep goes */
 export function updateOrderSweep(
-    change: Partial<Pick<OrderSweep, "picked" | "pointer" | "following">>,
+    change: Partial<
+        Pick<OrderSweep, "picked" | "pointer" | "following" | "unpicked">
+    >,
 ) {
     const { sweep } = useMarcherOrderStore.getState();
     if (!sweep) return;
     useMarcherOrderStore.setState({ sweep: { ...sweep, ...change } });
+}
+
+/**
+ * Backspace or Delete in Set order (fork #1189): takes back the last pick. Taking back the only one
+ * stops following the pointer, as if nothing had been clicked. False when nothing was picked
+ */
+export function unpickLastInOrderSweep(): boolean {
+    const { sweep } = useMarcherOrderStore.getState();
+    if (!sweep || sweep.picked.length === 0) return false;
+    const picked = sweep.picked.slice(0, -1);
+    useMarcherOrderStore.setState({
+        sweep: {
+            ...sweep,
+            picked,
+            unpicked: sweep.picked.at(-1)!,
+            ...(picked.length === 0 ? { following: false, pointer: null } : {}),
+        },
+    });
+    return true;
 }
 
 /** Leaves Set order with nothing kept (Escape, Cancel). True when it was on */

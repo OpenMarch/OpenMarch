@@ -17,11 +17,7 @@ import type {
 } from "@/field/editor/fieldEditor";
 import { useFieldViewStore } from "@/field/three/fieldView";
 import { currentShapeField } from "@/shapes/field/shapeField";
-import {
-    updateOrderSweep,
-    useMarcherOrderStore,
-    type OrderSweep,
-} from "./marcherOrderStore";
+import { updateOrderSweep, useMarcherOrderStore } from "./marcherOrderStore";
 import { sweepThrough, sweepTolerance, type XY } from "./orderSweep";
 
 /** How Set order ends once it has picked: kept (the caller writes it) */
@@ -185,21 +181,32 @@ export class OrderSweepMode implements FieldMode {
     private pick(from: XY, to: XY): void {
         const sweep = useMarcherOrderStore.getState().sweep;
         if (!sweep) return;
+        const tolerance = toleranceNow();
+        // The one just taken back waits till the pointer has been out of their reach
+        const resting =
+            sweep.unpicked !== null &&
+            within(sweep.at.get(sweep.unpicked), from, tolerance);
         const picked = sweepThrough({
-            picked: sweep.picked,
+            picked: resting ? [...sweep.picked, sweep.unpicked!] : sweep.picked,
             from,
             to,
-            candidates: candidatesOf(sweep),
-            tolerance: toleranceNow(),
-        });
+            candidates: sweep.at,
+            tolerance,
+        }).filter((id) => !resting || id !== sweep.unpicked);
+        const left =
+            sweep.unpicked !== null &&
+            !within(sweep.at.get(sweep.unpicked), to, tolerance);
         updateOrderSweep({
             pointer: to,
             ...(picked.length !== sweep.picked.length ? { picked } : {}),
+            ...(left ? { unpicked: null } : {}),
         });
     }
 }
 
-const candidatesOf = (sweep: OrderSweep): ReadonlyMap<number, XY> => sweep.at;
+/** Whether `p` is within `tolerance` of `at` */
+const within = (at: XY | undefined, p: XY, tolerance: number): boolean =>
+    at !== undefined && Math.hypot(at.x - p.x, at.y - p.y) <= tolerance;
 
 /** Half a step, or a few pixels on screen when zoomed out */
 function toleranceNow(): number {
