@@ -124,6 +124,9 @@ describe("the figures the labels keep off", () => {
         expect(first.of(2)).toEqual([TRUMPET, TUBA]);
         expect(first.of(3)).toEqual([]);
         expect(figures.at(1)).toBe(first);
+        // the same pictures at another mix: nothing looked up again
+        keys = new Map([...keys].map(([id, p]) => [id, { ...p, mix: 0.5 }]));
+        expect(figures.at(1.5)).toBe(first);
         keys = new Map([[1, { from: "none", to: "none" }]]);
         expect(figures.at(2).of(1)).toEqual([]);
     });

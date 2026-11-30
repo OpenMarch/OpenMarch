@@ -175,6 +175,11 @@ export function labelFiguresOf(
         at(beat) {
             const now = keys.at(beat);
             if (now === last.keys) return last.pictures;
+            // a crossfade hands a new map every frame for its mix alone: the pictures are the same
+            if (last.keys && sameShown(now, last.keys)) {
+                last = { keys: now, pictures: last.pictures };
+                return last.pictures;
+            }
             const byId = new Map<number, readonly FigureFootprint[]>();
             for (const [id, pick] of now) {
                 const shown =
@@ -188,4 +193,17 @@ export function labelFiguresOf(
             return last.pictures;
         },
     };
+}
+
+/** Whether `a` and `b` draw the same pictures for everyone (their mixes aside). */
+function sameShown(
+    a: ReadonlyMap<number, { readonly from: string; readonly to: string }>,
+    b: ReadonlyMap<number, { readonly from: string; readonly to: string }>,
+): boolean {
+    if (a.size !== b.size) return false;
+    for (const [id, p] of a) {
+        const q = b.get(id);
+        if (!q || q.from !== p.from || q.to !== p.to) return false;
+    }
+    return true;
 }
