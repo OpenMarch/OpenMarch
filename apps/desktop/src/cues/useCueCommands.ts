@@ -86,9 +86,13 @@ export interface CueCommands {
     readonly setEquipment: (choice: EquipmentChoice) => void;
     /** Who holds any of the Equipment `values` at the playhead. */
     readonly holders: (values: readonly string[]) => readonly number[];
-    /** Selects who holds any of the Equipment `values` at the playhead, whatever their section. */
     /** Selects whoever holds one of `values`; with `add`, keeps the selection and adds them */
     readonly selectHolding: (values: readonly string[], add?: boolean) => void;
+    /**
+     * Selects everyone holding what someone selected holds at the playhead (their own instrument,
+     * an item, a show flag or nothing), as Select same section does for sections (#1382)
+     */
+    readonly selectSameHolding: (add?: boolean) => void;
     /** The cue the cue commands act on (`useCueSelectionStore`), or null. */
     readonly cue: DatabaseCue | null;
     /** The cue's performers after adding or removing the selection; null when nothing changes. */
@@ -221,6 +225,14 @@ export function useCueCommands(): CueCommands {
             show && count !== null
                 ? heldValueAt(show.compiled, id, count)
                 : undefined;
+        const selectHolding = (values: readonly string[], add?: boolean) => {
+            const editor = activeFieldEditor();
+            editor?.select(
+                add
+                    ? [...editor.selected(), ...holders(values)]
+                    : holders(values),
+            );
+        };
         const words: LabelWords = {
             performers: (n) => t("cues.label.performers", { count: n }),
         };
@@ -350,14 +362,9 @@ export function useCueCommands(): CueCommands {
                 });
             },
             holders,
-            selectHolding: (values, add) => {
-                const editor = activeFieldEditor();
-                editor?.select(
-                    add
-                        ? [...editor.selected(), ...holders(values)]
-                        : holders(values),
-                );
-            },
+            selectHolding,
+            selectSameHolding: (add) =>
+                selectHolding(sameHoldingValues(selectedIds, heldBy), add),
             cue,
             edited,
             editPerformers: (change) => {
@@ -478,4 +485,22 @@ export function useCueCommands(): CueCommands {
             },
         };
     }, [show, idsKey, beats, playheadBeat, pickedId, pickedAt, edit, t]);
+}
+
+/**
+ * What `ids` hold, each value once, from `heldBy` (what one performer holds at the playhead):
+ * the values Select same equipment selects by (#1382)
+ */
+export function sameHoldingValues(
+    ids: readonly number[],
+    heldBy: (id: number) => string | null | undefined,
+): string[] {
+    return [
+        ...new Set(
+            ids.flatMap((id) => {
+                const held = heldBy(id);
+                return held == null ? [] : [held];
+            }),
+        ),
+    ];
 }
