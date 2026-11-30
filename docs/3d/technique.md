@@ -124,8 +124,8 @@ stop-and-go (2026-11-10): the planted foot slid as the legs turned about the
 body, and a reversal blended a forward step into a backward one, so the feet
 shuffled for a count. Wind players now change direction as the 2017
 Bluecoats visual handbook teaches ("Direction Changes", pp. 38-42; owner,
-2026-11-10). The percussion keeps the crab's stop-and-go; the winds never
-stop-and-go.
+2026-11-10). The winds never stop-and-go; the percussion's reversals are
+smooth where they can be (see "The crab step").
 
 - **Turns of 90 degrees or less: placement, then cut the corner.** The last
   count of the old move is a placement: the foot lands on its platform,
@@ -248,10 +248,29 @@ crab keeps the hips and shoulders square to the facing at every travel angle.
 - **Crab right off the left foot** crosses on count 1, with a prep step: on the
   count before, the right foot goes back and out of the way, then the left
   crosses in front to land on count 1.
-- **Direction changes are stop-and-gos** (the 2017 Bluecoats handbook,
-  "Crabbing with direction changes"). Crab left into crab right or back,
-  with the travel turning more than 90 degrees, plays three counts in place
-  of a fade:
+- **Reversals are smooth** (owner, 2026-11-30, fork #1390): the owner
+  preferred the old one-count fade's flow to the stop-and-go, but not its
+  sliding feet. Crab left into crab right or back, straight back along the
+  same line at 8- to 16-to-5, plays four counts with a step on every count
+  and no foot moving on the floor (om-pose `crab_reverse`):
+  - the old move's last count is its usual step, landing crossed on a
+    sideways move, while the body starts slowing;
+  - on the new move's first, the body eases out over the crossed foot and
+    turns back, and the other foot takes a short step in toward it;
+  - on the second the crossed foot uncrosses, the first full step the new
+    way, and on the third the other foot crosses in front.
+
+  The body follows one smooth curve through the four counts, so it slows into
+  the turn and speeds out with no stop, and it's back on the dots when the new
+  crab carries on. The new move needs at least three counts.
+
+- **Other direction changes are stop-and-gos** (the 2017 Bluecoats handbook,
+  "Crabbing with direction changes"). A turning reversal (crab left into crab
+  right on another line), a reversal at 6-to-5 or bigger, or one into a new
+  move of two counts, with the travel turning more than 90 degrees, plays
+  three counts in place of a fade. The smooth version locks a leg straight
+  there (checked across every angle, size and height, 2026-11-30), so the
+  owner kept these as they were for now:
   - the old move's last count stops the weight on the left foot, which
     goes flat, and the right foot carries on a full step in the old step and
     path, to touch down without weight on the move's last dot (out of crab
@@ -269,8 +288,10 @@ crab keeps the hips and shoulders square to the facing at every travel angle.
   same, mirrored: the weight stops over the right foot. Gentler turns, and a
   new direction that lasts a single count, still fade. The touching foot
   ends the old move on its last dot; the body, over or near the standing
-  foot, is behind it through the still count and makes that up from the go
-  on.
+  foot, is behind it through the still count and makes that up during the
+  go, from the lift of the free foot, so it's back with the drill on the next
+  count: up to 29 cm at 6-to-5, where spreading it over the rest of the move
+  left the drums visibly behind the winds (owner, 2026-11-30).
 
 - **Hands and drums** are the holds below, which replace the arms on every
   marching clip, crab included. Crab clips skip the platform lift: they're on
