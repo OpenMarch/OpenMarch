@@ -17,6 +17,8 @@ import { notDefinedAmount, type FieldNotDefined } from "../fieldNotDefined";
 import { figureOf, type FigureAtlas } from "../figures/figureAtlas";
 import type { FigureKeys } from "../figures/showFigures";
 import type { FigurePick } from "../figures/figureLooks";
+import { writeFigureTurns } from "../figures/figureTurn";
+import type { FieldFacing } from "@/cues/useFieldFacing";
 
 /**
  * Every performer's figure (fork #1319) in one instanced draw: a square of the figure atlas per
@@ -24,10 +26,12 @@ import type { FigurePick } from "../figures/figureLooks";
  * as cheap as the dots. Under the dots, which draw on top or give way (`MarchersLayer`).
  * Each square holds two pictures, faded by `aMix`: across a horns-up or other transition the
  * figure fades from one hold to the next (#1368); otherwise both are the same picture.
- * Everyone faces the front until the 2D field knows facing (#1316).
+ * Each square turns around its performer's spot to their facing at the beat drawn (`aTurn`,
+ * #1371), the direction the facing carets point (`figureTurn.ts`).
  */
 const VERTEX = /* glsl */ `
 attribute vec2 aPos;
+attribute vec2 aTurn;
 attribute vec4 aUvA;
 attribute vec2 aSizeA;
 attribute vec2 aAnchorA;
@@ -59,7 +63,12 @@ void main() {
     vUvB = aUvB;
     vRectB = vec4(aAnchorB, aSizeB);
     vMix = aMix;
-    gl_Position = projectionMatrix * viewMatrix * vec4(aPos + vLocal, 0.0, 1.0);
+    // turned around the performer's spot to face aTurn (figureTurn.ts's turnedPoint)
+    vec2 turned = vec2(
+        vLocal.x * aTurn.y + vLocal.y * aTurn.x,
+        -vLocal.x * aTurn.x + vLocal.y * aTurn.y
+    );
+    gl_Position = projectionMatrix * viewMatrix * vec4(aPos + turned, 0.0, 1.0);
 }`;
 
 const FRAGMENT = /* glsl */ `
@@ -99,9 +108,10 @@ type Drawn = {
     lookVersion: number;
     theme: FieldTheme | null;
     keys: ReadonlyMap<number, FigurePick> | null;
+    facing: FieldFacing | null;
 };
 
-/** The performers as figures, while `atlas` is loaded, at every zoom. */
+/** The performers as figures, while the show's `atlas` is ready, at every zoom. */
 export default function FiguresLayer({
     marchers,
     dimming,
@@ -109,6 +119,7 @@ export default function FiguresLayer({
     theme,
     atlas,
     figureKeys,
+    facing,
     renderOrder,
 }: {
     marchers: FieldMarchers;
@@ -118,6 +129,8 @@ export default function FiguresLayer({
     atlas: FigureAtlas;
     /** Each performer's figure at a beat, by marcher id: what they hold then (`useFigureKeys`) */
     figureKeys: FigureKeys;
+    /** Which way each performer faces, as the facing carets read it; null faces everyone front */
+    facing: FieldFacing | null;
     renderOrder: number;
 }) {
     const invalidate = useThree((s) => s.invalidate);
@@ -129,6 +142,7 @@ export default function FiguresLayer({
         lookVersion: -1,
         theme: null,
         keys: null,
+        facing: null,
     });
 
     const mesh = useMemo(() => {
@@ -159,7 +173,10 @@ export default function FiguresLayer({
     }, [atlas]);
     mesh.renderOrder = renderOrder;
 
-    useEffect(() => invalidate(), [theme, figureKeys, mesh, invalidate]);
+    useEffect(
+        () => invalidate(),
+        [theme, figureKeys, facing, mesh, invalidate],
+    );
     useEffect(() => dimming.subscribe(invalidate), [dimming, invalidate]);
     useEffect(() => look.subscribe(invalidate), [look, invalidate]);
     useEffect(
@@ -184,7 +201,12 @@ export default function FiguresLayer({
             dimming.version !== last.dimVersion ||
             look.version !== last.lookVersion ||
             theme !== last.theme;
-        if (!restyled && marchers.version === last.version) return;
+        if (
+            !restyled &&
+            marchers.version === last.version &&
+            facing === last.facing
+        )
+            return;
         const n = marchers.ids.length;
         if (resized) {
             geometry.dispose();
@@ -194,6 +216,7 @@ export default function FiguresLayer({
                 return a;
             };
             geometry.setAttribute("aPos", dynamic(new Float32Array(n * 2), 2));
+            geometry.setAttribute("aTurn", dynamic(new Float32Array(n * 2), 2));
             for (const side of ["A", "B"]) {
                 geometry.setAttribute(
                     `aUv${side}`,
@@ -229,14 +252,16 @@ export default function FiguresLayer({
                     !marchers.isItem[i] &&
                     resolveMarcherLook(marchers.stacks[i] ?? [], theme).visible;
                 const amount = notDefinedAmount(dimming, look, id);
-                opacities[i] = shown
-                    ? dimming.opacityOf(id) *
-                      (1 - (1 - NOT_DEFINED_OPACITY) * amount)
-                    : 0;
                 const pick = keys.get(id);
+                // a field item, or a performer the field has before the show's figures do: none
+                opacities[i] =
+                    shown && pick
+                        ? dimming.opacityOf(id) *
+                          (1 - (1 - NOT_DEFINED_OPACITY) * amount)
+                        : 0;
                 const pictures = [pick?.from, pick?.to];
                 sides.forEach((side, k) => {
-                    const figure = figureOf(atlas, pictures[k] ?? "none");
+                    const figure = figureOf(atlas, pictures[k]);
                     (side.uv.array as Float32Array).set(figure.uv, i * 4);
                     (side.size.array as Float32Array).set(figure.size, i * 2);
                     (side.anchor.array as Float32Array).set(
@@ -257,6 +282,16 @@ export default function FiguresLayer({
         const positions = instanced("aPos");
         (positions.array as Float32Array).set(marchers.positions);
         positions.needsUpdate = true;
+        // Facing turns with the beat: written on every fill, from the carets' own directions
+        const turns = instanced("aTurn");
+        const beat = marchers.drawnBeat;
+        writeFigureTurns(
+            facing && beat !== null
+                ? facing.directions(marchers.ids, beat)
+                : null,
+            turns.array as Float32Array,
+        );
+        turns.needsUpdate = true;
         drawn.current = {
             version: marchers.version,
             idsVersion: marchers.idsVersion,
@@ -265,6 +300,7 @@ export default function FiguresLayer({
             lookVersion: look.version,
             theme,
             keys,
+            facing,
         };
     });
 

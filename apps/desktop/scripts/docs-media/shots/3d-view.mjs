@@ -494,6 +494,59 @@ async function figuresHoldingShot(ctx) {
     };
 }
 
+/** In the demo at its start: tubas U1–U3 (ids), the back row of LOW_BRASS_AND_BASS */
+const TUBAS = [37, 38, 39];
+
+/**
+ * The figures shot for facing (fork #1371): Figures and Show facing on, the tubas turned to side 2
+ * and the trumpets to the back from the field menu, so each figure turns with its caret
+ */
+async function figuresFacingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    await showFigures(page, wait, false);
+    await page.getByTestId("field-display-facing").click();
+    await page.keyboard.press("Escape");
+    for (const [ids, entry] of [
+        [TUBAS, "facingSide2"],
+        [TRUMPETS, "facingBack"],
+    ]) {
+        const points = await page.evaluate(
+            (ids) =>
+                window.fieldTest
+                    .marchers()
+                    .filter((m) => ids.includes(m.id))
+                    .map((m) => m.screen),
+            ids,
+        );
+        await page.mouse.click(points[0].x, points[0].y);
+        await page.keyboard.down("Shift");
+        for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+        await page.keyboard.up("Shift");
+        await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+        await page.getByTestId("field-menu").waitFor();
+        await page.getByTestId("field-menu-facing").hover();
+        await page.getByTestId("field-menu-facing-content").waitFor();
+        await wait(500);
+        await page.getByTestId(`field-menu-${entry}`).click();
+        await wait(1000);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+    }
+    await tidy(page);
+    // a little less than the other figures shots: the trumpets' numbers sit below them now
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 2.6);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Facing lane the cues add makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
 /**
  * Turns on Show on field's Figures (fork #1319), with dots when `withDots`, and waits for the
  * editor to bake the show's figures; the panel stays open.
@@ -1737,6 +1790,19 @@ const shots = [
         ],
         async setup(ctx) {
             return figuresHoldingShot(ctx);
+        },
+    },
+    {
+        id: "figures-facing",
+        kind: "still",
+        // Figures turn with facing (fork #1371): with Show facing on, the tubas face side 2 and the
+        // trumpets the back, each figure turned the way its caret points
+        covers: [
+            "apps/desktop/src/field/three/figures/figureTurn.ts",
+            "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+        ],
+        async setup(ctx) {
+            return figuresFacingShot(ctx);
         },
     },
     {
