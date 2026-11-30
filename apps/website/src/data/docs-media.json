@@ -438,6 +438,12 @@
         "width": 1104,
         "height": 1404
     },
+    "marchers-facing-move-count": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1288,
+        "height": 516
+    },
     "marchers-facing-part": {
         "chapter": "marchers",
         "kind": "clip",

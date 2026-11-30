@@ -813,6 +813,21 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "cueMoveToCount": {
+        "label": "Move to count…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveEarlier": {
+        "label": "Move a count earlier",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveLater": {
+        "label": "Move a count later",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "setAllMarchersToNextPage": {
         "label": "Move to next page's spots (all marchers)",
         "category": "batchEdit",
