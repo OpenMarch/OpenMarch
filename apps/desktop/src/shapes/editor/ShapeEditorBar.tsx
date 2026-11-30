@@ -151,7 +151,7 @@ import { GROUP_MENU_ATTRIBUTE, GroupMenu } from "./GroupMenu";
 import { useFocusCarry } from "./focusCarry";
 import { OrderMenu } from "./OrderMenu";
 import { MovePreviewControl } from "./MovePreviewControl";
-import { PickBar, PickHint } from "./PickControls";
+import { PickBar } from "./PickControls";
 import { OutlineGap } from "./OutlineGap";
 import { PivotMenu } from "./PivotGrid";
 import { CloseUpButton } from "./CloseUpButton";
@@ -275,8 +275,6 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 stepPx={stepPx}
                 testId={toolOpen ? "shape-tool-readout" : "placed-box-readout"}
             />
-            {/* Picking by hand or swapping: what to click next, at the field's top */}
-            <PickHint />
         </RichTips>
     );
 }

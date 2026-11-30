@@ -2354,21 +2354,14 @@
             "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
             "pick": {
                 "button": "Pick by hand",
-                "tip": "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
+                "tip": "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick. Right-click a pair, or press and hold it, to take it back.",
                 "clear": "Clear hand picks",
                 "clearTip": "Everyone goes back to the spot Who goes where gives them.",
-                "paired": "Already paired: right-click it to take the pair back",
-                "pairedTouch": "Already paired: press and hold it to take the pair back",
-                "nextSpot": "{count, plural, one {Now click the spot it goes to} other {# marchers wait: click their spots in the same order}}",
-                "nextMarcher": "{count, plural, one {Now click the marcher who goes there} other {# spots wait: click their marchers in the same order}}",
-                "start": "Click a marcher and the spot it goes to, in either order",
                 "done": "Done"
             },
             "swap": {
                 "button": "Swap two",
-                "tip": "Click two marchers to trade their spots.",
-                "first": "Click a marcher",
-                "second": "Click the marcher to trade with"
+                "tip": "Click two marchers to trade their spots."
             },
             "preview": {
                 "label": "Preview",

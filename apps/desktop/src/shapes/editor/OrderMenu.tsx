@@ -398,7 +398,7 @@ export function OrderMenu({
                             tolgee.t("shapes.edit.pick.button", "Pick by hand"),
                             tolgee.t(
                                 "shapes.edit.pick.tip",
-                                "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
+                                "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick. Right-click a pair, or press and hold it, to take it back.",
                             ),
                             "shapePickByHand",
                             HandPointingIcon,

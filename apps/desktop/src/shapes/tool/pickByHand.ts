@@ -67,10 +67,11 @@ export interface PickSession {
     /** Undo's order in this session: each pair made, and each taken back */
     readonly steps: readonly ("pair" | "takeBack")[];
     /**
-     * A press on a marcher or spot already paired: it isn't picked again (owner, 2026-11-30: a
-     * press there is most likely by accident). The bar says why until the next pick
+     * A press on a marcher or spot already paired (owner, 2026-11-30: most likely by accident): it
+     * isn't picked again, and that pair flashes at both ends for a moment instead (no words: the
+     * owner found the running instructions unhelpful). Marcher and spot, or null
      */
-    readonly refused: boolean;
+    readonly refused: readonly [number, number] | null;
     /** What a press at the pointer would pick */
     readonly hover: { side: PickSide; index: number } | null;
     /**
@@ -193,7 +194,7 @@ const fresh = (kind: PickSession["kind"]): PickSession => ({
     pairs: [],
     takenBack: [],
     steps: [],
-    refused: false,
+    refused: null,
     hover: null,
     drag: null,
 });
@@ -212,7 +213,7 @@ useShapeToolStore.subscribe((state) => {
  * started on one already paired: one that picked something keeps it
  */
 export const pickLongPress = (): boolean =>
-    usePickStore.getState().session?.refused === true;
+    (usePickStore.getState().session?.refused ?? null) !== null;
 
 /** Whether picking (or Swap) is on */
 export const isPicking = (): boolean =>
@@ -282,7 +283,7 @@ export function undoPick(): void {
             placed: [...s.placed, last.pair[0]],
             takenBack: s.takenBack.slice(0, -1),
             steps: s.steps.slice(0, -1),
-            refused: false,
+            refused: null,
         });
         if (last.changed) subject?.undo();
         return;
@@ -294,7 +295,7 @@ export function undoPick(): void {
             pairs: s.pairs.slice(0, -1),
             placed: s.placed.slice(0, -1),
             steps: s.steps.slice(0, -1),
-            refused: false,
+            refused: null,
         });
     subject?.undo();
 }
@@ -468,7 +469,7 @@ export function takeBackPairAt(at: XY): boolean {
         placed: s.placed.filter((_, i) => i !== placedAt),
         takenBack: [...s.takenBack, { pair, at: at_, changed }],
         steps: [...s.steps, "takeBack"],
-        refused: false,
+        refused: null,
         hover: null,
     });
     return true;
@@ -509,7 +510,7 @@ function take(
         placed: [...s.placed, ...pairs.map(([m]) => m)],
         pairs: [...s.pairs, ...pairs],
         steps: [...s.steps, ...pairs.map(() => "pair" as const)],
-        refused: false,
+        refused: null,
     };
 }
 
@@ -518,6 +519,10 @@ const rebuildLog = (marchers: number, spots: number): PickSide[] => [
     ...Array.from({ length: marchers }, () => "marchers" as const),
     ...Array.from({ length: spots }, () => "spots" as const),
 ];
+
+/** How long a pair flashes when a press lands on it, in ms */
+const FLASH_MS = 900;
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** A press on the field while a session is on */
 export function pressPick(at: XY): void {
@@ -541,15 +546,25 @@ export function pressPick(at: XY): void {
         });
         return;
     }
-    // Already paired: not picked again, and the bar says how to take the pair back
+    // Already paired: not picked again; that pair flashes for a moment
     if (onPaired(s, on, at)) {
-        set({ ...s, hover: null, refused: true });
+        const points = on.points();
+        const pair = points ? pairAt(s, points, at) : null;
+        const next = { ...s, hover: null, refused: pair };
+        set(next);
+        if (flashTimer !== null) clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => {
+            flashTimer = null;
+            const now = usePickStore.getState().session;
+            if (now && now.refused !== null && now.refused === pair)
+                set({ ...now, refused: null });
+        }, FLASH_MS);
         return;
     }
     const started: PickSession = {
         ...s,
         hover: null,
-        refused: false,
+        refused: null,
         drag: {
             side: hit?.side ?? null,
             last: at,
@@ -676,6 +691,10 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
                   }))
                 : [],
         marks,
+        // A press on a pair already made: both its ends, flashing
+        flash: s.refused
+            ? [points.marchers[s.refused[0]]!, points.spots[s.refused[1]]!]
+            : [],
         paired:
             s.kind === "pick"
                 ? made.flatMap(([m, slot]) => {

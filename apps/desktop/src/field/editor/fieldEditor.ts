@@ -531,6 +531,8 @@ export type FieldModeDrawing = {
             done?: boolean;
         }[];
         readonly marks: readonly { at: FieldPoint; text: string }[];
+        /** Both ends of a pair a press landed on (it isn't picked again), flashing a moment */
+        readonly flash: readonly FieldPoint[];
         /**
          * Each pair made, the marcher going there drawn on its spot in their own shape and color,
          * so a picked spot shows who (their section's look) without more text (owner, 2026-11-30)

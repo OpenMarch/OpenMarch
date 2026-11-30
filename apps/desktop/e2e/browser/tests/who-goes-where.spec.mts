@@ -159,17 +159,9 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
     ).toContainText("Least travel");
-    // What to click is said in the field's card at the top, not in the bar
-    await expect(
-        page.getByTestId("shape-pick-hint").getByTestId("shape-pick-status"),
-    ).toBeVisible();
-    await expect(
-        page.getByTestId("shape-pick-bar").getByTestId("shape-pick-status"),
-    ).toHaveCount(0);
-    // It says what to click, and doesn't fade with the pointer away from the shape
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher and the spot it goes to, in either order",
-    );
+    // No words saying what to click (owner): the field shows it. The bar
+    // doesn't fade with the pointer away from the shape
+    await expect(page.getByTestId("shape-pick-status")).toHaveCount(0);
     await expect(page.getByTestId("shape-tool-readout")).toHaveAttribute(
         "data-over",
         "true",
@@ -190,9 +182,12 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await clickAt(page, home(1));
     await clickAt(page, home(2));
     await clickAt(page, home(3));
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "3 marchers wait: click their spots in the same order",
-    );
+    // Each waits with its number
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
+        "1",
+        "2",
+        "3",
+    ]);
     await clickAt(page, spots[5]!);
     await clickAt(page, spots[4]!);
     await clickAt(page, spots[3]!);
@@ -218,11 +213,10 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
                 els.map((e) => e.getAttribute("data-marcher")),
             ),
     ).toEqual(["1", "2", "3"]);
-    // A spot already paired isn't picked again: the bar says how to take it back
+    // A spot already paired isn't picked again: its pair flashes at both ends
     await clickAt(page, spots[5]!);
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Already paired: right-click it to take the pair back",
-    );
+    await expect(page.getByTestId("fieldShapePickFlash")).toHaveCount(2);
+    await expect(page.getByTestId("fieldShapePickFlash")).toHaveCount(0);
     await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(6);
     // A right-click takes that pair back, the rest renumbered; Backspace puts it back
     const paired = await toScreen(page, spots[5]!);
@@ -243,28 +237,18 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "3",
         "3",
     ]);
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher and the spot it goes to, in either order",
-    );
     // Backspace takes back a pick still waiting for a partner
     await clickAt(page, home(4));
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Now click the spot it goes to",
-    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(7);
     await page.keyboard.press("Backspace");
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher and the spot it goes to, in either order",
-    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(6);
 
     // Shift+W: T2 and T3 trade spots
     await page.keyboard.press("Shift+w");
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher",
-    );
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(0);
     await clickAt(page, home(2));
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click the marcher to trade with",
-    );
+    // The first one clicked waits, marked
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveText(["⇄"]);
     await clickAt(page, home(3));
 
     // Enter ends picking, and Enter again places
@@ -361,9 +345,6 @@ test("change: a drag through the marchers, then one through the spots, pairs the
         "3",
         "3",
     ]);
-    await expect(page.getByTestId("shape-pick-status")).toHaveText(
-        "Click a marcher and the spot it goes to, in either order",
-    );
 
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");

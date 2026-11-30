@@ -1472,6 +1472,28 @@ const ShapeBody = memo(function ShapeBody({
                     data-testid="fieldShapePickHover"
                 />
             )}
+            {/* A press on a pair already made: both its ends flash twice, so the click isn't dead
+                and shows what it's paired with (09-who-goes-where.md) */}
+            {drawing.pick?.flash.map((p, i) => (
+                <circle
+                    key={`flash${i}-${p.x},${p.y}`}
+                    cx={p.x}
+                    cy={p.y}
+                    r={DOT_RADIUS * scale * 2.1}
+                    fill="none"
+                    stroke={shape}
+                    strokeWidth={3}
+                    vectorEffect="non-scaling-stroke"
+                    data-testid="fieldShapePickFlash"
+                >
+                    <animate
+                        attributeName="opacity"
+                        values="1;0.15;1;0.15;1"
+                        dur="0.8s"
+                        fill="freeze"
+                    />
+                </circle>
+            ))}
             {/* The real marchers stand on them instead (pathways step 4c). Picking by hand, they
                 step back while the marchers are picked from */}
             <g
