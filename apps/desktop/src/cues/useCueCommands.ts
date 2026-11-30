@@ -26,6 +26,7 @@ import {
     heldValueAt,
     planAddToCue,
     planCueChange,
+    planCuesMove,
     planEquipmentSet,
     equipmentSetIsEmpty,
     type CueChange,
@@ -105,6 +106,17 @@ export interface CueCommands {
      * performers are selected moves only them (`planFacingEdit`).
      */
     readonly moveToPlayhead: () => void;
+    /**
+     * Moves the cue to beat `beatId` (Move to count…, fork #1381), as Move cue to playhead moves
+     * it: one undo step, and a Facing cue only some of whose performers are selected moves only
+     * them.
+     */
+    readonly moveTo: (beatId: number) => void;
+    /**
+     * Moves every cue in `cueIds` to beat `beatId`, each keeping its turn, as one undo step: a
+     * Facing keyframe's cues, as dragging its diamond moves them (`planCuesMove`).
+     */
+    readonly moveCues: (cueIds: readonly number[], beatId: number) => void;
     /**
      * What ending the cue at the playhead's count would do, by the end edge's rule
      * (`endAtCount`): its new length (null: lasting), or why it can't: no count at the playhead,
@@ -291,6 +303,16 @@ export function useCueCommands(): CueCommands {
             edit(plan);
         };
 
+        const moveTo = (beatId: number) => {
+            if (!cue || !show) return;
+            if (cue.type === "facing" && partOf(cue, selectedIds)) {
+                facingEdit(cue, { beatId }, undefined, false);
+                return;
+            }
+            const plan = cueChangeEdit(show, cue.id, { beatId }, words);
+            if (plan) edit(plan);
+        };
+
         return {
             show,
             selectedIds,
@@ -381,18 +403,18 @@ export function useCueCommands(): CueCommands {
                 if (plan) edit(plan);
             },
             moveToPlayhead: () => {
-                if (!cue || !beat || !show) return;
-                if (cue.type === "facing" && partOf(cue, selectedIds)) {
-                    facingEdit(cue, { beatId: beat.id }, undefined, false);
-                    return;
-                }
-                const plan = cueChangeEdit(
-                    show,
-                    cue.id,
-                    { beatId: beat.id },
-                    words,
-                );
-                if (plan) edit(plan);
+                if (beat) moveTo(beat.id);
+            },
+            moveTo,
+            moveCues: (cueIds, beatId) => {
+                if (!show || cueIds.length === 0) return;
+                const plan = planCuesMove({
+                    cues: show.cues,
+                    cueIds,
+                    beatId,
+                    relabelFor: relabelIn(show, words),
+                });
+                if (!equipmentSetIsEmpty(plan)) edit(plan);
             },
             endToPlayhead,
             endAtPlayhead: () => {

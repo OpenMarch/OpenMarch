@@ -7,6 +7,8 @@ covers:
   - apps/desktop/src/cues/facingSplit.ts
   - apps/desktop/src/components/timeline/cues/FacingLane.tsx
   - apps/desktop/src/components/timeline/cues/TurnPopover.tsx
+  - apps/desktop/src/components/timeline/cues/MoveToCountPopover.tsx
+  - apps/desktop/src/cues/facingKeys.ts
   - apps/desktop/src/timeline/laneReveal.ts
   - packages/core/src/cues/facing.ts
   - apps/desktop/src/view3d/core/marchers/cueInputs.ts
@@ -24,6 +26,9 @@ covers:
   - action:cueEditTurn
   - action:cueAddSelected
   - action:cueMoveToPlayhead
+  - action:cueMoveToCount
+  - action:cueMoveEarlier
+  - action:cueMoveLater
   - action:toggleFacingLane
   - action:toggleFacingArrows
   - i18n:cues.facing
@@ -139,10 +144,26 @@ Select the marchers so their row shows, then double-click their turn's bar in th
 
 - Drag a diamond in the top row sideways to move every facing change on that count; each keeps its own turn. To move one group's alone, select them and drag the diamond in their row, or the solid bar after it.
 - Drag a group's diamond, or the solid bar after it, sideways to move that facing change to another count. Its turn moves with it, taking the same number of counts. While you drag a diamond or a bar, a tag beside it names the count it lands on, such as "Page 2 count 4". To move it without dragging, put the playhead on the new count, right-click the bar and choose <Ui k="actions.cues.moveToPlayhead" />.
+- To move a facing change to a count you type, right-click its diamond or bar (or press and hold it on a tablet) and choose <Ui k="actions.cues.moveToCount" plain />; the command palette has it too. Type a count of the show (35), a page and count (3.2), or how many counts later or earlier (+2 or −1). The field says where that lands, such as "Lands on Page 2 count 2"; select <Ui k="cues.move.apply" plain /> or press <Kbd keys="Enter" />. On a diamond in the top row it moves every facing change on that count; on a group's bar, only theirs.
 - Click a bar to pick its facing change. As when you click a move's bar, that also selects its counts: the start flag goes to where the turn starts and the playhead to those marchers' next facing change.
-- Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain /> and <Ui k="actions.cues.delete" plain />.
-- A diamond in the top row that several groups share has a shorter menu instead: <Ui k="cues.lane.keySelectAll" plain />, then one entry per group to select only that group.
+- Right-click a bar or a diamond, or press and hold it on a tablet, for its menu: <Ui k="actions.cues.editTurn" plain />, <Ui k="actions.cues.addSelected" plain />, <Ui k="actions.cues.removeSelected" plain />, <Ui k="cues.lane.selectPerformers" plain />, <Ui k="actions.cues.moveToPlayhead" plain />, <Ui k="actions.cues.moveToCount" plain /> and <Ui k="actions.cues.delete" plain />.
+- A diamond in the top row that several groups share has a shorter menu instead: <Ui k="cues.lane.keySelectAll" plain />, then one entry per group to select only that group, and <Ui k="actions.cues.moveToCount" plain />.
 - Click a row's name to select its marchers, and only their row stays.
+
+<Media
+  id="marchers-facing-move-count"
+  alt="G6–G10's turn to side 2 at the end of Page 1 in the Facing lane, with Move to count… open above the diamond in the top row: Move G6–G10, Now on Page 1 count 8, To count 2.2, and under it Lands on Page 2 count 2, then Cancel and Move."
+/>
+
+### From the keyboard
+
+The row of diamonds is one stop for <Kbd keys="Tab" />. From there:
+
+- <Kbd keys="Left" /> and <Kbd keys="Right" /> go from diamond to diamond, and <Kbd keys="Home" /> and <Kbd keys="End" /> to the first and last. A screen reader reads where each one is and who changes there.
+- <Kbd keys="Enter" /> selects who changes there, as a click does, and <Kbd keys="Shift+Enter" /> adds them. On a diamond whose marchers are already selected, <Kbd keys="Enter" /> opens <Ui k="actions.cues.moveToCount" plain />; <Kbd keys="F2" /> opens it on any diamond.
+- <Kbd keys="Alt+Left" /> and <Kbd keys="Alt+Right" /> move the diamond, and its turns, a count earlier or later. Each press is one step of undo. In the command palette they're <Ui k="actions.cues.moveEarlier" plain /> and <Ui k="actions.cues.moveLater" plain />.
+- <Kbd keys="Shift+F10" /> opens the diamond's menu. Choose one group there to select only them: the diamond's tooltip then names who's selected, and these keys move only those groups.
+- <Kbd keys="Space" /> still plays.
 
 ## Edit some of a group
 
@@ -196,6 +217,6 @@ Bass drums and flub drums look toward the front whichever way they face: on a si
 
 ## Related
 
-- [Change what performers hold](/guides/marchers/equipment/): the Equipment lane works the same way.
+- [Change what performers hold](/guides/marchers/equipment/): the Equipment lane drags and opens menus the same way, without Move to count….
 - [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): the rest of what the 3D View shows.
 - [How the timeline works](/guides/timeline/how-the-timeline-works/#lanes): showing and hiding lanes.

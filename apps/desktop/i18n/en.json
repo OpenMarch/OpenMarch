@@ -370,7 +370,11 @@
             "showEquipmentIcons": "Show equipment icons",
             "hideEquipmentIcons": "Hide equipment icons",
             "equipmentShowFlag": "Equipment: one of the show's flags",
-            "selectHoldingShowFlag": "Select who holds one of the show's flags"
+            "selectHoldingShowFlag": "Select who holds one of the show's flags",
+            "moveToCount": "Move to count…",
+            "moveEarlier": "Move a count earlier",
+            "moveLater": "Move a count later",
+            "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later"
         },
         "path": {
             "pen": "Path pen",
@@ -4760,7 +4764,13 @@
             "readoutCount": "Count {count}",
             "readoutShowStart": "Start of the show",
             "readoutTurn": "Turn starts {where} · {count, plural, one {# count} other {# counts}}",
-            "readoutInstant": "Instant turn on {where}"
+            "readoutInstant": "Instant turn on {where}",
+            "keysLabel": "Facing changes",
+            "keyName": "{where}: {label}",
+            "keyKeysTip": "Keys: <arrows></arrows> next diamond, <enter></enter> selects, <f2></f2> moves to a count, <nudge></nudge> a count earlier or later",
+            "keyMoved": "Moved to {where}",
+            "keyMovedWho": "{name} moved to {where}",
+            "keyPartSelected": "{name} · {names} selected"
         },
         "item": {
             "flag": "Flag",
@@ -4840,7 +4850,9 @@
             "movesBasic": "Moves have bars in Expert only",
             "notFacing": "Pick a turn in the Facing lane first",
             "facingLasting": "Facing cues last until the next one",
-            "pausedFacing": "Pause to change facing"
+            "pausedFacing": "Pause to change facing",
+            "firstCount": "It's on the show's first count already",
+            "lastCount": "It's on the show's last count already"
         },
         "facing": {
             "front": "Front",
@@ -4859,6 +4871,17 @@
             "dial": "Where they end up",
             "dialHint": "Drag the dot to where they end up. Keep going past a full circle to add a spin.",
             "instant": "Instant"
+        },
+        "move": {
+            "title": "Move {name}",
+            "now": "Now on {where}",
+            "label": "To count",
+            "placeholder": "35, 3.2 or +2",
+            "hint": "A count of the show (35), a page and count (3.2), or counts later or earlier (+2, −1)",
+            "lands": "Lands on {where}",
+            "invalid": "No such count in this show",
+            "apply": "Move",
+            "cancel": "Cancel"
         }
     },
     "coordinates": {
