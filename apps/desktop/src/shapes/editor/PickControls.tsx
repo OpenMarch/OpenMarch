@@ -1,140 +1,20 @@
 import { cloneElement, type ReactElement } from "react";
 import clsx from "clsx";
 import { SegmentedTextSwitch } from "@openmarch/ui";
-import {
-    ArrowsLeftRightIcon,
-    HandPointingIcon,
-    XIcon,
-} from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
 import { useIsTouchMode } from "@/stores/InputModeStore";
-import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
     stopPicking,
     switchPickSide,
-    togglePicking,
     usePickStore,
     type PickSide,
 } from "../tool/pickByHand";
-import { updateTool, useShapeToolStore } from "../tool/shapeToolStore";
-import { clearPins } from "../tool/toolMachine";
 import type { ShapeEditTarget } from "./editTargets";
 import { Divider, EDITOR_BAR, EditorButton } from "./EditorBarParts";
 import { keepFocus } from "./keepFocus";
 import { MovePreviewControl } from "./MovePreviewControl";
 import { OrderMenu } from "./OrderMenu";
-
-const BUTTON =
-    "rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2";
-const ON = "bg-fg-2 text-accent";
-
-/**
- * Who goes where by hand (09-who-goes-where.md), in the floating editor: Pick by hand and Swap
- * two, and on the open shape Clear hand picks while there are any. While picking, `PickBar` says
- * which shape picks come from. On a placed shape where nobody walks into it, greyed with the
- * reason (`refusal`) in their tooltips.
- */
-export function PickControls({ refusal = null }: { refusal?: string | null }) {
-    const session = usePickStore((s) => s.session);
-    const pins = useShapeToolStore((s) => s.tool?.pins?.length ?? 0);
-    const picking = session?.kind === "pick";
-    const swapping = session?.kind === "swap";
-    const refused = refusal !== null;
-    return (
-        <span className="flex items-center gap-4" data-testid="shape-pick">
-            <Tip
-                label={tolgee.t("shapes.edit.pick.button", "Pick by hand")}
-                action="shapePickByHand"
-                hint={
-                    refusal ??
-                    tolgee.t(
-                        "shapes.edit.pick.tip",
-                        "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick.",
-                    )
-                }
-            >
-                <button
-                    type="button"
-                    aria-pressed={picking}
-                    aria-disabled={refused || undefined}
-                    onClick={() => !refused && togglePicking("pick")}
-                    className={clsx(
-                        BUTTON,
-                        picking && ON,
-                        refused && "opacity-40",
-                    )}
-                    data-testid="shape-pick-by-hand"
-                >
-                    <HandPointingIcon size={14} />
-                    <span>
-                        {tolgee.t("shapes.edit.pick.button", "Pick by hand")}
-                    </span>
-                </button>
-            </Tip>
-            <Tip
-                label={tolgee.t("shapes.edit.swap.button", "Swap two")}
-                action="shapeSwapTwo"
-                hint={
-                    refusal ??
-                    tolgee.t(
-                        "shapes.edit.swap.tip",
-                        "Click two marchers to trade their spots.",
-                    )
-                }
-            >
-                <button
-                    type="button"
-                    aria-pressed={swapping}
-                    aria-disabled={refused || undefined}
-                    onClick={() => !refused && togglePicking("swap")}
-                    className={clsx(
-                        BUTTON,
-                        swapping && ON,
-                        refused && "opacity-40",
-                    )}
-                    data-testid="shape-swap-two"
-                >
-                    <ArrowsLeftRightIcon size={14} />
-                    <span>
-                        {tolgee.t("shapes.edit.swap.button", "Swap two")}
-                    </span>
-                </button>
-            </Tip>
-            {pins > 0 && !session && (
-                <Tip
-                    label={tolgee.t(
-                        "shapes.edit.pick.clear",
-                        "Clear hand picks",
-                    )}
-                    hint={tolgee.t(
-                        "shapes.edit.pick.clearTip",
-                        "Everyone goes back to the spot Who goes where gives them.",
-                    )}
-                >
-                    <button
-                        type="button"
-                        aria-label={tolgee.t(
-                            "shapes.edit.pick.clear",
-                            "Clear hand picks",
-                        )}
-                        onClick={() => {
-                            const field = currentShapeField();
-                            if (field)
-                                updateTool((t) =>
-                                    clearPins(t, shapeContextFor(field)),
-                                );
-                        }}
-                        className={BUTTON}
-                        data-testid="shape-pick-clear"
-                    >
-                        <XIcon size={12} />
-                    </button>
-                </Tip>
-            )}
-        </span>
-    );
-}
 
 /**
  * While picking or swapping, its own bar in place of the floating editor's rows (owner): the Who
@@ -154,13 +34,9 @@ export function PickBar({
     return (
         <div className={clsx(EDITOR_BAR, "gap-6")} data-testid="shape-pick-bar">
             {/* What everyone not picked by hand follows, and how many are */}
-            {target.order && (
-                <>
-                    <OrderMenu target={target} />
-                    <MovePreviewControl />
-                    <Divider />
-                </>
-            )}
+            <OrderMenu target={target} />
+            <MovePreviewControl />
+            <Divider />
             {session.kind === "pick" ? (
                 <>
                     <PickSideSwitch front={session.front} />

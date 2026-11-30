@@ -664,7 +664,11 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
         // Picking, who's who is read where they start: the spots stay bare (09-who-goes-where.md)
         names:
             s.kind === "pick"
-                ? points.marchers.map((at, i) => ({ at, text: nameOf(i) }))
+                ? points.marchers.map((at, i) => ({
+                      at,
+                      text: nameOf(i),
+                      done: made.some(([m]) => m === i),
+                  }))
                 : [],
         marks,
         paired:

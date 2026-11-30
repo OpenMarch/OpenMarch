@@ -200,8 +200,12 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "3",
         "3",
     ]);
-    // Each spot picked shows the marcher going there in their own look
+    // Each spot picked shows the marcher going there in their own look, and the
+    // marchers paired fade where they start, so anyone missed stands out
     await expect(page.getByTestId("fieldShapePickedLook")).toHaveCount(3);
+    await expect(
+        page.locator('[data-testid="fieldShapeStartGhost"][data-paired]'),
+    ).toHaveCount(3);
     expect(
         await page
             .getByTestId("fieldShapePickedLook")
@@ -271,7 +275,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     // Enter ends picking, and Enter again places
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("shape-pick-bar")).toBeHidden();
+    // Clear hand picks is in the Who goes where menu, with Pick by hand and Swap two
+    await page.getByTestId("shape-order").click();
     await expect(page.getByTestId("shape-pick-clear")).toBeVisible();
+    await expect(page.getByTestId("shape-pick-by-hand")).toBeVisible();
+    await expect(page.getByTestId("shape-swap-two")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shape-order-content")).toBeHidden();
     // The button says some marchers are placed by hand on top of the option
     await expect(page.getByTestId("shape-order")).toContainText(
         "Least travel · 3 by hand",
@@ -418,8 +428,12 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     // At Home nobody walks into the shape: greyed, saying why
     await placeLine(0);
     await selectShape();
+    // Pick by hand is in the Who goes where menu, greyed here
     const pickButton = page.getByTestId("shape-pick-by-hand");
+    await page.getByTestId("shape-order").click();
     await expect(pickButton).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shape-order-content")).toBeHidden();
     await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
         "aria-disabled",
         "true",
@@ -430,7 +444,10 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     await selectPage(show, "Page 2");
     await placeLine(2);
     await selectShape();
+    await page.getByTestId("shape-order").click();
     await expect(pickButton).not.toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shape-order-content")).toBeHidden();
     const before = await savedPositions(show, 2);
     const at = (ps: typeof before, id: number) => ps.find((p) => p.id === id)!;
 

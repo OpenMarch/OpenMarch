@@ -151,7 +151,7 @@ import { GROUP_MENU_ATTRIBUTE, GroupMenu } from "./GroupMenu";
 import { useFocusCarry } from "./focusCarry";
 import { OrderMenu } from "./OrderMenu";
 import { MovePreviewControl } from "./MovePreviewControl";
-import { PickBar, PickControls } from "./PickControls";
+import { PickBar } from "./PickControls";
 import { OutlineGap } from "./OutlineGap";
 import { PivotMenu } from "./PivotGrid";
 import { CloseUpButton } from "./CloseUpButton";
@@ -1600,12 +1600,10 @@ const FillPill = memo(function FillPill({
             <ChoiceMenus target={target} envFor={env} />
             {/* The marchers split into rows alongside the shape (spec #1190) */}
             <RowsMenu target={target} />
-            {/* Who goes where on a Line (#528) */}
-            {/* While picking, it's in the pick bar instead */}
-            {!hidden && <OrderMenu target={target} />}
-            {/* Who goes where by hand and Swap, and the move played or scrubbed, on an open shape
-                or a placed one (09-who-goes-where.md) */}
-            <PickControls refusal={refusal} />
+            {/* Who goes where (#528): a Line's options, and on any shape Pick by hand and Swap two
+                (09-who-goes-where.md). While picking, it's in the pick bar instead */}
+            {!hidden && <OrderMenu target={target} refusal={refusal} />}
+            {/* The move played or scrubbed, on an open shape or a placed one */}
             <MovePreviewControl refusal={refusal} />
             <ModeMenu target={target} envFor={env} />
             {/* What the mode has, after a divider (owner); nothing, and no divider, when it

@@ -521,8 +521,15 @@ export type FieldModeDrawing = {
      */
     pick?: {
         readonly front: "marchers" | "spots";
-        /** Picking by hand, each marcher's name where it starts, in place of the spots' names */
-        readonly names: readonly { at: FieldPoint; text: string }[];
+        /**
+         * Picking by hand, each marcher's name where it starts, in place of the spots' names;
+         * `done` for one already paired, faded with its ghost
+         */
+        readonly names: readonly {
+            at: FieldPoint;
+            text: string;
+            done?: boolean;
+        }[];
         readonly marks: readonly { at: FieldPoint; text: string }[];
         /**
          * Each pair made, the marcher going there drawn on its spot in their own shape and color,

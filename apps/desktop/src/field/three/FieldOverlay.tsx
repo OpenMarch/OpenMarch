@@ -712,6 +712,11 @@ const GHOST_OPACITY = 0.35;
 const PICK_FRONT_GHOST_OPACITY = 0.85;
 /** Picking by hand: the shape not picked from, drawn behind the other */
 const PICK_BEHIND_OPACITY = 0.4;
+/**
+ * Picking by hand: the start ghost of a marcher already paired, faded so the ones not yet given a
+ * spot stand out (owner, 2026-11-30)
+ */
+const PICK_PAIRED_GHOST_OPACITY = 0.15;
 /** Picking by hand: a marcher's walk placed by hand, heavier than the others */
 const PICKED_WALK_WIDTH = 2;
 
@@ -767,21 +772,31 @@ const StartMarks = memo(function StartMarks({
               ? PICK_FRONT_GHOST_OPACITY
               : PICK_BEHIND_OPACITY
           : GHOST_OPACITY;
+    const paired = new Set(drawing.pick?.paired.map((p) => p.id));
     return (
         <>
-            {drawing.rings?.map((point, i) => (
-                // In the marcher's own shape, as where it stands now is
-                <MarkerSvg
-                    key={i}
-                    shape={ghosts[i]?.shape ?? "circle"}
-                    x={point.x}
-                    y={point.y}
-                    r={r}
-                    fill={ghosts[i]?.color ?? shape}
-                    opacity={ghostOpacity}
-                    data-testid="fieldShapeStartGhost"
-                />
-            ))}
+            {drawing.rings?.map((point, i) => {
+                const done =
+                    !drawing.movePreview &&
+                    ringIds?.[i] !== undefined &&
+                    paired.has(ringIds[i]!);
+                return (
+                    // In the marcher's own shape, as where it stands now is
+                    <MarkerSvg
+                        key={i}
+                        shape={ghosts[i]?.shape ?? "circle"}
+                        x={point.x}
+                        y={point.y}
+                        r={r}
+                        fill={ghosts[i]?.color ?? shape}
+                        opacity={
+                            done ? PICK_PAIRED_GHOST_OPACITY : ghostOpacity
+                        }
+                        data-paired={done || undefined}
+                        data-testid="fieldShapeStartGhost"
+                    />
+                );
+            })}
         </>
     );
 });
@@ -2047,7 +2062,7 @@ function ModeDrawing({
             })}
             {/* Picking by hand (09-who-goes-where.md): each marcher's name where it starts, the
                 spots left bare; they step back with the marchers */}
-            {drawing.pick?.names.map(({ at: point, text }, i) => {
+            {drawing.pick?.names.map(({ at: point, text, done }, i) => {
                 const p = at(point);
                 return (
                     <text
@@ -2062,7 +2077,11 @@ function ModeDrawing({
                         strokeWidth={3}
                         paintOrder="stroke"
                         opacity={
-                            drawing.pick?.front === "spots" ? 0.35 : undefined
+                            done
+                                ? PICK_PAIRED_GHOST_OPACITY
+                                : drawing.pick?.front === "spots"
+                                  ? 0.35
+                                  : undefined
                         }
                         data-testid="fieldShapePickName"
                     >
