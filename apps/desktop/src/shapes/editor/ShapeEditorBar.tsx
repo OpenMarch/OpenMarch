@@ -225,6 +225,8 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
     const clicking = useShapeToolStore(
         (s) => s.tool?.gesture?.type === "points",
     );
+    // A Curve draws on from its points with a drag
+    const drawsOn = useShapeToolStore((s) => !!s.tool?.kind.sketch);
     const toolOpen = useShapeToolStore((s) => s.tool !== null);
     const hidden = useShapeHidden();
     const tool = useToolEditTarget();
@@ -247,9 +249,13 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 data-testid="shape-tool-hint"
             >
                 {touch ? (
-                    <TouchDrawHint armed={armed} clicking={clicking} />
+                    <TouchDrawHint
+                        armed={armed}
+                        clicking={clicking}
+                        drawsOn={drawsOn}
+                    />
                 ) : clicking ? (
-                    <RemovePointHint />
+                    <RemovePointHint drawsOn={drawsOn} />
                 ) : armed!.clickPoints ? (
                     <T
                         keyName="shapes.edit.drawPointsHintFor"
@@ -287,10 +293,23 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
  * While clicking a line's points (owner, option A on #522): how to take the last one back and
  * finish, the key as keycaps
  */
-function RemovePointHint() {
+function RemovePointHint({ drawsOn }: { drawsOn: boolean }) {
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut binding="Escape" />;
+    // A Curve says a drag draws on; a stroke is taken back whole
+    if (drawsOn)
+        return keys ? (
+            <T
+                keyName="shapes.edit.drawOnHint"
+                params={{
+                    keys: () => <Shortcut action="shapeRemoveLastPoint" />,
+                    esc,
+                }}
+            />
+        ) : (
+            <T keyName="shapes.edit.drawOnHintClick" params={{ esc }} />
+        );
     // With the key unbound, only the right-click is said
     if (!keys)
         return (
@@ -319,10 +338,21 @@ function RemovePointHint() {
 function TouchDrawHint({
     armed,
     clicking,
+    drawsOn,
 }: {
     armed: AnyToolKind | null;
     clicking: boolean;
+    drawsOn: boolean;
 }) {
+    if (clicking && drawsOn)
+        return (
+            <span>
+                {tolgee.t(
+                    "shapes.edit.pointsDrawHintTouch",
+                    "Tap to add points or drag to draw on · Double-tap or Finish to end",
+                )}
+            </span>
+        );
     if (clicking)
         return (
             <span>

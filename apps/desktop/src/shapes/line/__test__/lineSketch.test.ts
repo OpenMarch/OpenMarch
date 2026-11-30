@@ -5,10 +5,12 @@ import { isClosed, lineSpots, SMOOTH, type LineParams } from "../lineGeometry";
 import { sketchLine } from "../lineSketch";
 import type { ToolEnv } from "../../tool/toolKind";
 import {
+    finishPoints,
     openTool,
     pointerMove,
     press,
     release,
+    removeLastPoint,
     type ToolState,
 } from "../../tool/toolMachine";
 import type { ShapeContext, XY } from "../../types";
@@ -177,4 +179,87 @@ describe("the Curve tool drawn by hand, the Line kept straight", () => {
             expect(drawn.params).toEqual(straight.params);
         },
     );
+});
+
+/** A click at `at`: the pointer there, down and up */
+function click(t: ToolState, at: XY) {
+    t = pointerMove(t, at, env);
+    t = press(t, at, env);
+    return release(t, ctx, { double: false });
+}
+
+const pointsOf = (t: ToolState) =>
+    t.gesture?.type === "points" ? t.gesture.points : [];
+
+describe("drawing on from clicked points (Curve)", () => {
+    const a = { x: 100, y: 200 };
+    const b = { x: 140, y: 200 };
+    const clicked = (tool = curveTool) =>
+        click(click(openTool(tool, marchers(8)), a), b);
+
+    it("a drag that bends draws on freehand from the points, and clicking goes on after it", () => {
+        let t = clicked();
+        t = stroke(t, sCurve({ x: 180, y: 200 }));
+        expect(t.gesture?.type).toBe("points");
+        const after = pointsOf(t);
+        expect(after.slice(0, 2)).toEqual([a, b]);
+        // The press landed as a click would, then the stroke's points
+        expect(after[2]).toEqual({ x: 180, y: 200 });
+        expect(after.length).toBeGreaterThan(5);
+        t = click(t, { x: 400, y: 300 });
+        expect(pointsOf(t)).toHaveLength(after.length + 1);
+        t = finishPoints(t, ctx);
+        expect(t.gesture).toBeNull();
+        expect((t.params as LineParams).points).toHaveLength(after.length + 1);
+        expect(t.past.length).toBe(1);
+    });
+
+    it("a drag pressed on the last point carries on from it, no point added at the press", () => {
+        const t = stroke(clicked(), sCurve(b));
+        const after = pointsOf(t);
+        expect(after.slice(0, 2)).toEqual([a, b]);
+        expect(after[2]).not.toEqual(b);
+        expect(after.length).toBeGreaterThan(4);
+    });
+
+    it("a drag that keeps straight adds one point where it's let go, as a click does", () => {
+        const samples = wobbly({ x: 180, y: 200 }, { x: 260, y: 240 });
+        const t = stroke(clicked(), samples);
+        const end = samples.at(-1)!;
+        expect(pointsOf(t)).toEqual([
+            a,
+            b,
+            { x: snapHalf(end.x), y: snapHalf(end.y) },
+        ]);
+    });
+
+    it("a stroke that ends back by the first point closes the line and finishes it", () => {
+        const c = { x: 140, y: 240 };
+        let t = click(clicked(), c);
+        const back: XY[] = Array.from({ length: 31 }, (_, i) => {
+            const u = i / 30;
+            return {
+                x: 140 - 40 * u,
+                y: 240 - 40 * u + 15 * Math.sin(Math.PI * u),
+            };
+        });
+        t = stroke(t, back);
+        expect(t.gesture).toBeNull();
+        expect(isClosed(t.params as LineParams)).toBe(true);
+        expect(t.past.length).toBe(1);
+    });
+
+    it("taking back the last point takes back the whole stroke", () => {
+        let t = stroke(clicked(), sCurve({ x: 180, y: 200 }));
+        t = removeLastPoint(t, env);
+        expect(pointsOf(t)).toEqual([a, b]);
+        t = removeLastPoint(t, env);
+        expect(pointsOf(t)).toEqual([a]);
+    });
+
+    it("the Line's drag between clicks still adds one point where it's let go", () => {
+        const samples = sCurve({ x: 180, y: 200 });
+        const t = stroke(clicked(lineTool), samples);
+        expect(pointsOf(t)).toHaveLength(3);
+    });
 });

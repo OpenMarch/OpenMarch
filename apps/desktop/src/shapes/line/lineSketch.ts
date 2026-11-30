@@ -5,7 +5,7 @@
  * (on the grid unless fine); a stroke that comes back round to its start closes the line, an
  * outline to fill or march round.
  */
-import { pencilPoints } from "../pencil/pencilStroke";
+import { pencilPoints, STROKE_CLOSE_STEPS } from "../pencil/pencilStroke";
 import type { ToolEnv } from "../tool/toolKind";
 import type { XY } from "../types";
 import {
@@ -17,7 +17,7 @@ import {
 } from "./lineGeometry";
 
 /** How near its start, in steps, a stroke ends to close the line round */
-export const SKETCH_CLOSE_STEPS = 2;
+export const SKETCH_CLOSE_STEPS = STROKE_CLOSE_STEPS;
 
 /**
  * The line a stroke pressed at `from` through `samples` draws, or undefined while it's too short

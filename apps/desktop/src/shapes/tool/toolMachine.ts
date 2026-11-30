@@ -20,7 +20,12 @@ import {
 import { gapPickAt } from "../distribute/outlineGap";
 import type { ShapeContext, Slot, XY } from "../types";
 import type { AnyToolKind, ToolEnv } from "./toolKind";
-import { strokeBends } from "../pencil/pencilStroke";
+import {
+    PENCIL_MIN_GAP_STEPS,
+    pencilPoints,
+    STROKE_CLOSE_STEPS,
+    strokeBends,
+} from "../pencil/pencilStroke";
 import type { FlipAxis } from "../frame/frame";
 import {
     mirroredOf,
@@ -121,6 +126,27 @@ export type Gesture =
            * closes the line (#529), as the preview shows
            */
           readonly onFirst?: boolean;
+          /**
+           * For a kind that can be drawn freehand (`ToolKind.sketch`): the pressed pointer's
+           * samples, the press first. A drag that bends (`strokeBends`) draws on from the points
+           * freehand; one that keeps straight adds a point where it's let go, as a click does
+           */
+          readonly stroke?: readonly XY[];
+          /** The stroke has bent: it's drawn freehand to its release */
+          readonly bent?: boolean;
+          /** The bent stroke's points, after the clicked ones, and whether it closes the line */
+          readonly drawnOn?: {
+              readonly points: readonly XY[];
+              readonly closes: boolean;
+          };
+          /**
+           * Where each stroke drawn on starts and ends in `points`, so taking back the last
+           * point takes back a whole stroke ({@link removeLastPoint})
+           */
+          readonly strokes?: readonly {
+              readonly from: number;
+              readonly to: number;
+          }[];
           readonly before: ToolSnapshot;
       }
     /** A number in the floating editor being dragged: the shape follows it live */
@@ -415,12 +441,76 @@ function pressPoint(
 ): ToolState {
     const last = g.points.at(-1)!;
     const onLast = Math.hypot(at.x - last.x, at.y - last.y) <= env.hitRadius;
+    // A press that closes the line on its first point is a click, never a stroke
+    const strokes =
+        state.kind.sketch !== undefined &&
+        (onLast || !closesAt(state, g, at, env));
     return previewPoints(
         { ...state, pointer: at },
-        { ...g, pressed: true, onLast },
+        {
+            ...g,
+            pressed: true,
+            onLast,
+            stroke: strokes ? [at] : undefined,
+            bent: false,
+            drawnOn: undefined,
+        },
         at,
         env,
     );
+}
+
+/**
+ * The points a stroke drawn on from clicked points adds (owner, Fable's option 3): the press
+ * landed as a click there would be, unless it's on the last point or within a step of it, then
+ * the stroke simplified as a path's is (`pencilPoints`), its end landed. Whether it ends back by
+ * the first point, closing the line.
+ */
+function strokeOn(
+    state: ToolState,
+    g: PointsGesture,
+    stroke: readonly XY[],
+    env: ToolEnv,
+): { readonly points: readonly XY[]; readonly closes: boolean } {
+    const draw = state.kind.clickPoints!;
+    const last = g.points.at(-1)!;
+    const gap = PENCIL_MIN_GAP_STEPS * env.stepPx;
+    const landed = draw.land(g.points, stroke[0]!, env);
+    const start =
+        g.onLast || Math.hypot(landed.x - last.x, landed.y - last.y) < gap
+            ? null
+            : landed;
+    const before = start ? [...g.points, start] : g.points;
+    const drawn = pencilPoints(before.at(-1)!, stroke, env.stepPx).map(
+        ({ at }) => at,
+    );
+    if (drawn.length === 0) return { points: before, closes: false };
+    const end = draw.land(
+        [...before, ...drawn.slice(0, -1)],
+        drawn.at(-1)!,
+        env,
+    );
+    const first = before[0]!;
+    const closes =
+        draw.close !== undefined &&
+        before.length + drawn.length >= 3 &&
+        Math.hypot(end.x - first.x, end.y - first.y) <=
+            STROKE_CLOSE_STEPS * env.stepPx;
+    return closes
+        ? { points: [...before, ...drawn.slice(0, -1)], closes }
+        : { points: [...before, ...drawn.slice(0, -1), end], closes };
+}
+
+/** The shape through the points clicked and a stroke drawn on from them */
+function strokeShape(
+    state: ToolState,
+    { points, closes }: NonNullable<PointsGesture["drawnOn"]>,
+    env: ToolEnv,
+): unknown {
+    const draw = state.kind.clickPoints!;
+    return closes
+        ? draw.close!(points, state.spots, env)
+        : draw.draw(points, state.spots, env);
 }
 
 /** Whether a click at `at` would close the clicked points: on the first of three or more */
@@ -485,10 +575,18 @@ export function finishPoints(state: ToolState, ctx: ShapeContext): ToolState {
 export function removeLastPoint(state: ToolState, env: ToolEnv): ToolState {
     const g = state.gesture;
     if (g?.type !== "points" || g.pressed || g.points.length < 2) return state;
-    const points = g.points.slice(0, -1);
+    // A stroke drawn on is taken back whole, as it went on
+    const stroke = g.strokes?.at(-1);
+    const whole = stroke !== undefined && stroke.to === g.points.length;
+    const points = g.points.slice(0, whole ? Math.max(1, stroke.from) : -1);
     return previewPoints(
         state,
-        { ...g, points, onLast: false },
+        {
+            ...g,
+            points,
+            onLast: false,
+            ...(whole ? { strokes: g.strokes!.slice(0, -1) } : {}),
+        },
         state.pointer ?? points.at(-1)!,
         env,
     );
@@ -499,7 +597,20 @@ export function pointerMove(state: ToolState, at: XY, env: ToolEnv): ToolState {
     if (!g || g.type === "edit") return state;
     const n = state.spots;
     state = { ...state, pointer: at };
-    if (g.type === "points") return previewPoints(state, g, at, env);
+    if (g.type === "points") {
+        if (!g.pressed || !g.stroke) return previewPoints(state, g, at, env);
+        const stroke = [...g.stroke, at];
+        const bent = g.bent || strokeBends(stroke, env.stepPx);
+        // Bent: drawn on freehand from the points. Straight so far: a click where it's let go
+        if (!bent) return previewPoints(state, { ...g, stroke }, at, env);
+        const drawnOn = strokeOn(state, g, stroke, env);
+        const params = strokeShape(state, drawnOn, env);
+        return {
+            ...state,
+            params: params ?? g.drawn ?? g.before.params,
+            gesture: { ...g, stroke, bent, drawnOn },
+        };
+    }
     if (g.type === "mirror") {
         if (!state.mirror) return state;
         const mirror = withMirrorPoint(state.mirror, snapMirrorPoint(at, env));
@@ -635,6 +746,42 @@ function releasePoint(
     click?: { readonly double: boolean } | null,
 ): ToolState {
     if (!g.pressed) return state;
+    // A stroke drawn on from the points: they go on from its end, or it closed the line
+    if (g.drawnOn) {
+        const { points, closes } = g.drawnOn;
+        if (closes)
+            return reassign(
+                pushHistory(
+                    {
+                        ...state,
+                        params: state.params,
+                        gesture: null,
+                        pivotMoved: false,
+                    },
+                    g.before,
+                ),
+                ctx,
+            );
+        return {
+            ...state,
+            gesture: {
+                ...g,
+                points,
+                drawn: state.params,
+                adding: state.params,
+                next: points.at(-1)!,
+                pressed: false,
+                onLast: false,
+                stroke: undefined,
+                bent: false,
+                drawnOn: undefined,
+                strokes: [
+                    ...(g.strokes ?? []),
+                    { from: g.points.length, to: points.length },
+                ],
+            },
+        };
+    }
     // A click on the first point closes the line and finishes it (#529)
     if (g.onFirst && !g.onLast && g.adding !== undefined)
         return reassign(

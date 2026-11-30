@@ -30,6 +30,9 @@ export const PENCIL_MIN_GAP_STEPS = 1;
  */
 export const STROKE_BEND_STEPS = 1;
 
+/** How near the line's start, in steps, a stroke ends to close the line round */
+export const STROKE_CLOSE_STEPS = 2;
+
 /** How far `p` is from the segment `a`–`b` */
 function toSegment(p: XY, a: XY, b: XY): number {
     const dx = b.x - a.x;
