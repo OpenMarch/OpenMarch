@@ -1242,10 +1242,12 @@ export function planMarcher(input: PlanInput): MarcherPlan {
         cz[k] = oz[k] - tz[k];
     }
     // A stop-and-go's stop and still count keep the correction they start
-    // with, so the standing foot stays put: the go and the counts after
-    // it make up the difference.
+    // with, so the standing foot stays put. The go makes up the difference
+    // by itself (pinned at its end), once the free foot lifts: the body is
+    // back with the drill on the next count (`bodyAt`).
     for (const k of stopGos) {
         anchor[k] = anchor[k + 1] = anchor[k + 2] = 1;
+        if (k + 3 <= K) anchor[k + 3] = 1;
         cx[k + 1] = cx[k + 2] = cx[k];
         cz[k + 1] = cz[k + 2] = cz[k];
     }
@@ -1433,8 +1435,11 @@ export function bodyAt(
         out.z = drillZ;
         return;
     }
-    const span = e.b - e.a;
-    const t = span > 0 ? Math.min(Math.max((c - e.a) / span, 0), 1) : 0;
+    // a go catches up from the lift of the free foot, easing in and out
+    const from = e.handoff ? e.fadeStart : e.a;
+    const span = e.b - from;
+    let t = span > 0 ? Math.min(Math.max((c - from) / span, 0), 1) : 0;
+    if (e.handoff) t = t * t * (3 - 2 * t);
     const cx = -(e.oaX + (e.obX - e.oaX) * t);
     const cz = -(e.oaZ + (e.obZ - e.oaZ) * t);
     if (e.kind === "transition" && e.root) {

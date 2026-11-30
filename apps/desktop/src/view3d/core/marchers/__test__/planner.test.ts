@@ -1366,6 +1366,44 @@ describe("the crab step", () => {
         expect(end.z).toBeCloseTo(i.positions[25], 2);
     });
 
+    it("catches up with the drill during the go, after the free foot lifts", () => {
+        const sixToFive = (5 * 0.9144) / 6;
+        for (const step of [STEP, sixToFive]) {
+            const i = crab(
+                [
+                    ...repeat(8, [step, 0] as Count),
+                    ...repeat(8, [-step, 0] as Count),
+                    ...repeat(2, "hold" as Count),
+                ],
+                stopGoOnly,
+            );
+            const plan = planMarcher(i);
+            const go = plan.events.find((e) => e.handoff)!;
+            expect(go.count).toBe(9);
+            // still until the free foot lifts
+            const still = bodyAtCount(i, plan, go.count);
+            const lift = bodyAtCount(i, plan, go.fadeStart);
+            expect(lift.x).toBeCloseTo(still.x, 2);
+            // with the drill from the next count: the ankle on the dot,
+            // the body half a step behind
+            for (const c of [10, 11.5, 13]) {
+                const dot =
+                    i.positions[Math.floor(c) * 2] - step * (c - Math.floor(c));
+                expect(bodyAtCount(i, plan, c).x).toBeCloseTo(
+                    dot + step / 2,
+                    3,
+                );
+            }
+            // and nothing jumps on the way
+            let prev = bodyAtCount(i, plan, go.count);
+            for (let c = go.count; c <= go.count + 2; c += 1 / 30) {
+                const b = bodyAtCount(i, plan, c);
+                expect(Math.abs(b.x - prev.x)).toBeLessThan(0.06);
+                prev = b;
+            }
+        }
+    });
+
     it("stops and goes into a new direction: stop, a still count, go", () => {
         const plan = planMarcher(turnAround(4, 6));
         const at = (n: string) => plan.events.findIndex((e) => e.clip === n);

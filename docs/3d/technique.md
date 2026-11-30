@@ -288,8 +288,10 @@ crab keeps the hips and shoulders square to the facing at every travel angle.
   same, mirrored: the weight stops over the right foot. Gentler turns, and a
   new direction that lasts a single count, still fade. The touching foot
   ends the old move on its last dot; the body, over or near the standing
-  foot, is behind it through the still count and makes that up from the go
-  on.
+  foot, is behind it through the still count and makes that up during the
+  go, from the lift of the free foot, so it's back with the drill on the next
+  count: up to 29 cm at 6-to-5, where spreading it over the rest of the move
+  left the drums visibly behind the winds (owner, 2026-11-30).
 
 - **Hands and drums** are the holds below, which replace the arms on every
   marching clip, crab included. Crab clips skip the platform lift: they're on
