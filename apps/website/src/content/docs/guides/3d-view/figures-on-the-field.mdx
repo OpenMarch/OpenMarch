@@ -6,6 +6,7 @@ covers:
   - apps/desktop/src/components/canvas/display/OverlaysButton.tsx
   - apps/desktop/src/field/three/figures
   - apps/desktop/src/field/three/layers/FiguresLayer.tsx
+  - apps/desktop/src/field/three/labelsClearOfFigures.ts
   - action:togglePerformerFigures
   - i18n:fieldDisplay.figures
 sidebar:
@@ -42,6 +43,8 @@ The 2D field can draw each performer as a figure: a small picture of a performer
   id="figures-with-dots"
   alt="The same rows of brass with With dots chosen: each figure has the performer's blue dot drawn over its head."
 />
+
+Each drill number sits past the edge of its performer's figure, so it never covers their own instrument: above a tuba's bell, for example, or, with drill numbers beside the dot, to the right of a set of tenors. Where the figure doesn't reach that far, the number stays in its usual place. In a tight block a neighbor's horn can still reach under a drill number.
 
 Figures show at every zoom. Zoomed out to the whole field they're small, but you can still tell a tuba from a trumpet; zoom in to see them in detail.
 

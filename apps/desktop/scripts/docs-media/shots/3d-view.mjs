@@ -1721,6 +1721,7 @@ const shots = [
             "apps/desktop/src/components/canvas/display/OverlaysButton.tsx",
             "apps/desktop/src/field/three/figures",
             "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+            "apps/desktop/src/field/three/labelsClearOfFigures.ts",
         ],
         async setup(ctx) {
             return figuresShot(ctx, false);
