@@ -16,6 +16,7 @@ import type { PerformerFigureRow } from "@om-electron/database/performerFigures"
 import { UNITS_PER_METER, type Figure, type FigureAtlas } from "./figureAtlas";
 import {
     figureAt,
+    figuresKey,
     showFigureLooks,
     type FigureEvent,
     type FigurePerformer,
@@ -315,10 +316,6 @@ export function useFigureKeys(
     }, [keys, timeline, cues, beats]);
 }
 
-/** Each performer's figures over the show as one string: equal while nothing drawn changes */
-const figuresKeyOf = (f: ShowFigureLooks) =>
-    JSON.stringify([[...f.byPerformer], [...f.timeline]]);
-
 /** `figures`, or the last one while it draws the same (so effects and the layer stay put) */
 function useStableFigures(
     figures: ShowFigureLooks | null,
@@ -326,7 +323,7 @@ function useStableFigures(
     const last = useRef<{ key: string; figures: ShowFigureLooks } | null>(null);
     return useMemo(() => {
         if (!figures) return null;
-        const key = figuresKeyOf(figures);
+        const key = figuresKey(figures);
         if (last.current?.key === key) return last.current.figures;
         last.current = { key, figures };
         return figures;

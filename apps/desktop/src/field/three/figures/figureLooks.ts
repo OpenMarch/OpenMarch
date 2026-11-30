@@ -160,7 +160,19 @@ export function showFigureLooks(
         }
         return fingerprint;
     };
+    // performers dressed from the same inputs share a look: worked out and written once
+    const dressed = new Map<string, string>();
     performers.forEach((p, i) => {
+        const inputs = `${sections[i]}\u0000${p.fill ?? ""}\u0000${JSON.stringify(options[i] ?? null)}`;
+        const keepDressed = (state: LookState) => {
+            const key = `${inputs}\u0000${JSON.stringify(state)}`;
+            let fingerprint = dressed.get(key);
+            if (!fingerprint) {
+                fingerprint = keep(dress(state));
+                dressed.set(key, fingerprint);
+            }
+            return fingerprint;
+        };
         const dress = (state?: LookState) =>
             sectionUniform(
                 sections[i],
@@ -172,14 +184,19 @@ export function showFigureLooks(
                 guardPreset,
                 state ? { ...winds, ...dressOptions(plain(state)) } : winds,
             );
+        const ownKey = `${inputs}\u0000own`;
         const look = dress();
-        const own = keep(look);
+        let own = dressed.get(ownKey);
+        if (!own) {
+            own = keep(look);
+            dressed.set(ownKey, own);
+        }
         byPerformer.set(p.id, own);
         const over = looksOf?.(p.id, look.options.carry ?? null);
         if (!over || over.looks.length < 2) return;
         // the first look is their own
         const figures = over.looks.map((l, k) =>
-            k === 0 ? own : keep(dress(l)),
+            k === 0 ? own : keepDressed(l),
         );
         timeline.set(
             p.id,
@@ -193,6 +210,37 @@ export function showFigureLooks(
         );
     });
     return { byPerformer, timeline, looks };
+}
+
+/**
+ * Each performer's figures over the show as one string, equal while nothing drawn changes. Each
+ * fingerprint is written once and numbered, so a big show's key stays small.
+ */
+export function figuresKey(figures: ShowFigureLooks): string {
+    const numbers = new Map<string, number>();
+    const n = (fingerprint: string | null) => {
+        if (fingerprint === null) return "";
+        let k = numbers.get(fingerprint);
+        if (k === undefined) {
+            k = numbers.size;
+            numbers.set(fingerprint, k);
+        }
+        return k;
+    };
+    const parts: string[] = [];
+    for (const [id, fingerprint] of figures.byPerformer)
+        parts.push(`${id}:${n(fingerprint)}`);
+    parts.push("|");
+    for (const [id, events] of figures.timeline)
+        parts.push(
+            `${id}:${events
+                .map(
+                    (e) =>
+                        `${e.from},${e.to},${n(e.fingerprint)},${n(e.fromFingerprint)}`,
+                )
+                .join(";")}`,
+        );
+    return `${[...numbers.keys()].join(",")}|${parts.join(" ")}`;
 }
 
 /**

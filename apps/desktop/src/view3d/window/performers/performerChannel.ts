@@ -103,31 +103,30 @@ export function performerLook(
         carry,
     }));
     const looks: LookState[] = [];
+    // dresses are distinct, so a dress and a hold name a look
     const keys = new Map<string, number>();
-    const lookOf = (dress: Dress, hold: HoldState) => {
-        const look: LookState = {
-            ...dress,
-            hold: dress.carry === null ? DEFAULT_HOLD : hold,
-        };
-        const key = JSON.stringify(look);
+    const lookOf = (d: number, hold: HoldState) => {
+        const dress = dresses[d];
+        const held = dress.carry === null ? DEFAULT_HOLD : hold;
+        const key = `${d} ${held}`;
         let index = keys.get(key);
         if (index === undefined) {
             index = looks.length;
-            looks.push(look);
+            looks.push({ ...dress, hold: held });
             keys.set(key, index);
         }
         return index;
     };
-    lookOf(dresses[0], DEFAULT_HOLD);
+    lookOf(0, DEFAULT_HOLD);
     const events = poses.map((e): LookEvent => {
-        const dress = dresses["held" in e ? e.held : 0];
+        const d = "held" in e ? e.held : 0;
         return {
             from: e.from,
             to: e.to,
-            look: lookOf(dress, e.state),
+            look: lookOf(d, e.state),
             fromLook:
                 e.fromState !== null && e.to > e.from
-                    ? lookOf(dress, e.fromState)
+                    ? lookOf(d, e.fromState)
                     : null,
         };
     });

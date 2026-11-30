@@ -9,6 +9,7 @@ import { carryForModel } from "@/view3d/core/instruments/catalog";
 import { performerLook } from "@/view3d/window/performers/performerChannel";
 import {
     figureAt,
+    figuresKey,
     showFigureLooks,
     type FigureEvent,
     type FigurePerformer,
@@ -235,5 +236,26 @@ describe("figures follow what the cues do to how a performer looks (#1368)", () 
             { carry: look.dresses[1].carry, hold: "up" },
             { carry: look.dresses[1].carry, hold: "carry" },
         ]);
+    });
+    it("the figures' key is equal while nothing drawn changes, and changes when a figure does", () => {
+        const rifle = cue(8, builtin("rifle"), [1]);
+        const a = figuresKey(looksFor([rifle]));
+        expect(figuresKey(looksFor([rifle]))).toBe(a);
+        // a cue that changes no one's look keeps it
+        expect(
+            figuresKey(
+                looksFor([
+                    rifle,
+                    cue(4, "builtin:facing.back", [2], { type: "facing" }),
+                ]),
+            ),
+        ).toBe(a);
+        // the same piece on another count, or another piece, changes it
+        expect(figuresKey(looksFor([cue(9, builtin("rifle"), [1])]))).not.toBe(
+            a,
+        );
+        expect(figuresKey(looksFor([cue(8, builtin("sabre"), [1])]))).not.toBe(
+            a,
+        );
     });
 });
