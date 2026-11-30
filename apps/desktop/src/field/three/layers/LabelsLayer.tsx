@@ -32,6 +32,11 @@ import {
     ICON_DOT_REACH,
     type CaretSizes,
 } from "../facingCaret";
+import {
+    anchorsClearOfFigures,
+    type FigurePictures,
+    type LabelFigures,
+} from "../labelsClearOfFigures";
 
 /**
  * A marcher label: 14 field units, its center 2.2 dot radii above the dot,
@@ -166,6 +171,7 @@ export default function LabelsLayer({
     iconPlace = "beside",
     hovered = null,
     facing = null,
+    figures = null,
     placed = null,
 }: {
     marchers: FieldMarchers;
@@ -204,6 +210,11 @@ export default function LabelsLayer({
      * label moves to the other side of its dot when the caret points through it
      */
     facing?: FieldFacing | null;
+    /**
+     * The performer figures the field draws, while Figures is on (fork #1319): a label moves out
+     * past its performer's figure (#1369)
+     */
+    figures?: LabelFigures | null;
     /**
      * Where each label is anchored as drawn (x, y per marcher, field units): the marcher's spot,
      * or moved off its facing caret. Read by the field test API; don't write it.
@@ -260,6 +271,10 @@ export default function LabelsLayer({
         /** The zoom and selection they were moved off at (carets change with both) */
         caretZoom: 0,
         caretSelection: -1,
+        /** The figures' pictures the labels were moved past */
+        figurePictures: null as FigurePictures | null,
+        /** The beat they were moved past turned figures at */
+        turnBeat: null as number | null,
     });
     // The labels' widths, how far each caret starts in dot radii, and the anchors moved off the
     // carets, reused frame to frame
@@ -267,6 +282,7 @@ export default function LabelsLayer({
         widths: new Float64Array(0),
         reach: new Float32Array(0),
         anchors: new Float64Array(0),
+        clear: new Float64Array(0),
     });
 
     useEffect(() => {
@@ -277,7 +293,7 @@ export default function LabelsLayer({
     // New labels, a new theme or style lay the text out again on the next frame
     useEffect(
         () => invalidate(),
-        [labels, theme, style, icons, iconPlace, facing, invalidate],
+        [labels, theme, style, icons, iconPlace, facing, figures, invalidate],
     );
     useEffect(() => hovered?.subscribe(invalidate), [hovered, invalidate]);
     // The icons carry the label's offset themselves: one in place of a dot has none
@@ -414,6 +430,7 @@ export default function LabelsLayer({
         }
         // Labels move off facing carets only while something is drawn there: the labels, or icons
         // with them
+        const figurePictures = figures?.at(marchers.drawnBeat) ?? null;
         const offCarets =
             facing !== null &&
             opacity > 0 &&
@@ -425,11 +442,19 @@ export default function LabelsLayer({
             // The carets' sizes change with zoom, and a selected marcher's starts past its ring
             (offCarets &&
                 (zoom !== last.caretZoom ||
-                    marchers.selectionVersion !== last.caretSelection))
+                    marchers.selectionVersion !== last.caretSelection)) ||
+            figurePictures !== last.figurePictures ||
+            // Turning figures (#1371) reach further or less as they turn
+            (figurePictures !== null &&
+                figures?.turns !== undefined &&
+                marchers.drawnBeat !== last.turnBeat)
         ) {
-            const anchors = offCarets
+            const offCaret = offCarets
                 ? anchorsOffCarets(caretSizes(zoom), size)
                 : marchers.positions;
+            const anchors = figurePictures
+                ? clearOfFigures(offCaret, figurePictures, size)
+                : offCaret;
             text.setAnchors(anchors);
             // In place of a dot an icon stays on the spot
             iconBatch?.setAnchors(onDots ? marchers.positions : anchors);
@@ -456,8 +481,40 @@ export default function LabelsLayer({
             offCarets,
             caretZoom: zoom,
             caretSelection: marchers.selectionVersion,
+            figurePictures,
+            turnBeat: marchers.drawnBeat,
         };
     });
+
+    /** Each label's anchor moved out past its performer's figure (#1369), on the side it sits. */
+    function clearOfFigures(
+        anchors: Float64Array,
+        pictures: FigurePictures,
+        size: number,
+    ): Float64Array {
+        const buffers = scratch.current;
+        const beat = marchers.drawnBeat;
+        const n = marchers.positions.length;
+        if (buffers.clear.length !== n) buffers.clear = new Float64Array(n);
+        return anchorsClearOfFigures({
+            ids: marchers.ids,
+            positions: marchers.positions,
+            anchors,
+            pictures,
+            label: {
+                beside: style.beside,
+                offset: style.beside ? LABEL_BESIDE : LABEL_LIFT,
+                inkAbove: CENTER_CAP_TOP * size,
+                inkBelow: CENTER_BASELINE * size,
+            },
+            turns:
+                beat === null
+                    ? null
+                    : (figures?.turns?.(marchers.ids, beat) ?? null),
+            skip: marchers.isItem,
+            out: buffers.clear,
+        });
+    }
 
     /** Each label's anchor: its marcher's spot, moved off its facing caret (#1316). */
     function anchorsOffCarets(caret: CaretSizes, size: number): Float64Array {

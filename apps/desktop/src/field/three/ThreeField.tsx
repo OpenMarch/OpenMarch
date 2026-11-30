@@ -189,7 +189,8 @@ import { r3fFrames } from "./benchmarkFrames";
 import { makeFloorSampler } from "@/pathways/floorSampler";
 import { useTheme } from "@/context/ThemeContext";
 import FiguresLayer from "./layers/FiguresLayer";
-import { figuresDrawn } from "./figures/figureAtlas";
+import { figureOf, figuresDrawn } from "./figures/figureAtlas";
+import { labelFiguresOf } from "./labelsClearOfFigures";
 import { useFigureKeys, useShowFigures } from "./figures/showFigures";
 import {
     CHECKPOINT_FONT,
@@ -411,6 +412,18 @@ function ThreeFieldView() {
         showFigures?.keys ?? NO_FIGURE_KEYS,
         showFigures?.timeline,
         showCues,
+    );
+    // The figures as drawn, for the labels to keep off (#1369)
+    const labelFigures = useMemo(
+        () =>
+            performerFigures !== "off" && figureAtlas
+                ? labelFiguresOf(
+                      figureKeys,
+                      (key) => figureOf(figureAtlas, key),
+                      turning,
+                  )
+                : null,
+        [performerFigures, figureAtlas, figureKeys, turning],
     );
     const items = useMemo(() => new FieldItems(marchers), [marchers]);
     const itemLabels = useFieldItems(items, beats);
@@ -1009,6 +1022,7 @@ function ThreeFieldView() {
                             iconPlace={equipmentIconPlace}
                             hovered={hoveredMarcher}
                             facing={facing}
+                            figures={labelFigures}
                             placed={labelAnchors}
                         />
                         <OverlayLayer
