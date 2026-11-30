@@ -1,5 +1,4 @@
 import { T } from "@tolgee/react";
-import { DrawWithButtons } from "@/shapes/pencil/DrawWithButtons";
 import Shortcut from "@/components/ui/Shortcut";
 import { create } from "zustand";
 import clsx from "clsx";
@@ -267,24 +266,6 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                             keys: () => <Shortcut binding="Escape" />,
                         }}
                     />
-                )}
-                {armed?.sketch && !clicking && (
-                    // Pen | Pencil, the path pen's same choice: the hint takes no pointer, its
-                    // buttons do. Its words are the same either way, so the buttons never move
-                    // under the pointer (sim study: a second click on Pencil landed on the field)
-                    <span
-                        className={clsx(
-                            "pointer-events-auto inline-flex align-middle",
-                            !touch && "ml-8",
-                        )}
-                    >
-                        <DrawWithButtons
-                            pencilTip={tolgee.t(
-                                "draw.pencilShapeTip",
-                                "Pencil: drag to draw freehand. End where you started to close it into a shape",
-                            )}
-                        />
-                    </span>
                 )}
                 {touch && <DrawButtons clicking={clicking} />}
             </div>

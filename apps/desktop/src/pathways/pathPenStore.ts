@@ -1241,7 +1241,7 @@ export function shapeNewPoint(points: readonly PathPoint[]): void {
 }
 
 /**
- * While drawing with the Pencil, the points as the stroke has them so far: the points before it
+ * While a stroke is drawn freehand, the points as it has them so far: the points before it
  * and the stroke's smooth points (`pencilPoints`), with no preview leg to the pointer
  */
 export function setDrawnPoints(points: readonly PathPoint[]): void {

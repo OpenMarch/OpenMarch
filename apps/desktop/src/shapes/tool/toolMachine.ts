@@ -20,6 +20,7 @@ import {
 import { gapPickAt } from "../distribute/outlineGap";
 import type { ShapeContext, Slot, XY } from "../types";
 import type { AnyToolKind, ToolEnv } from "./toolKind";
+import { strokeBends } from "../pencil/pencilStroke";
 import type { FlipAxis } from "../frame/frame";
 import {
     mirroredOf,
@@ -89,10 +90,13 @@ export type Gesture =
            */
           readonly first?: XY;
           /**
-           * Drawn with the Pencil, by a kind that can be (`ToolKind.sketch`): the pointer's samples
-           * so far, which the drag draws freehand through instead of a straight drag
+           * For a kind that can be drawn freehand (`ToolKind.sketch`): the pointer's samples so
+           * far, the press first. The drag draws straight until they bend (`strokeBends`), then
+           * freehand through them
            */
           readonly sketch?: readonly XY[];
+          /** The stroke has bent: it's drawn freehand to its release */
+          readonly bent?: boolean;
       }
     /**
      * Clicking point after point (#524): it lasts from click to click, the pointer up between,
@@ -318,12 +322,7 @@ export function pressTarget(
     );
 }
 
-export function press(
-    state: ToolState,
-    at: XY,
-    env: ToolEnv,
-    { pencil = false }: { readonly pencil?: boolean } = {},
-): ToolState {
+export function press(state: ToolState, at: XY, env: ToolEnv): ToolState {
     if (state.gesture?.type === "points")
         return pressPoint(state, state.gesture, at, env);
     if (state.gesture) return state;
@@ -393,8 +392,8 @@ export function press(
               ...(state.kind.clickPoints
                   ? { first: state.kind.clickPoints.land([], at, env) }
                   : {}),
-              // With the Pencil the drag draws freehand, for a kind that can be (a Line, a Curve)
-              ...(pencil && state.kind.sketch ? { sketch: [] } : {}),
+              // A kind that can be drawn freehand (a Line, a Curve) keeps the stroke's samples
+              ...(state.kind.sketch ? { sketch: [at] } : {}),
           };
     return {
         ...state,
@@ -510,13 +509,15 @@ export function pointerMove(state: ToolState, at: XY, env: ToolEnv): ToolState {
     }
     if (g.type === "draw" && g.sketch && state.kind.sketch) {
         const sketch = [...g.sketch, at];
-        const params = state.kind.sketch(g.from, sketch, n, env);
-        // Too short to be a shape: the one being replaced shows until the stroke is one
-        return {
-            ...state,
-            gesture: { ...g, sketch },
-            params: params ?? g.before.params,
-        };
+        const bent = g.bent || strokeBends(sketch, env.stepPx);
+        state = { ...state, gesture: { ...g, sketch, bent } };
+        // Curved: drawn freehand. Too short to be a shape, the one being replaced shows until
+        // the stroke is one
+        if (bent) {
+            const params = state.kind.sketch!(g.from, sketch, n, env);
+            return { ...state, params: params ?? g.before.params };
+        }
+        // Straight so far: drawn as a straight drag, below
     }
     if (g.type === "draw") {
         // What this drag drew a moment ago, not the shape it replaces

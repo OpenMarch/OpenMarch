@@ -112,18 +112,6 @@ describe("the path's floating editor", () => {
         expect(
             screen.getByTestId("path-cancel").getAttribute("aria-label"),
         ).toBe("Cancel");
-        // Pen | Pencil as icons, named by their labels, the Pen lit by default
-        for (const [id, name, lit] of [
-            ["draw-with-pen", "Pen", "true"],
-            ["draw-with-pencil", "Pencil", "false"],
-        ] as const) {
-            const b = screen.getByTestId(id);
-            expect(b.querySelector("svg")).not.toBeNull();
-            expect(b.getAttribute("aria-label")).toMatch(
-                new RegExp(`^${name}:`),
-            );
-            expect(b.getAttribute("aria-pressed")).toBe(lit);
-        }
         // No outline round each icon button, as the shape bar's; Finish is the primary pill, as
         // the shape bar's Place
         for (const b of el.querySelectorAll("button"))

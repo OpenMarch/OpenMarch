@@ -92,8 +92,6 @@ import {
     type PathSession,
 } from "./pathPenStore";
 import { drawingOf, ownLineDrawingOf } from "./pathPenMode";
-import { useDrawWith } from "@/shapes/pencil/drawWith";
-import { DrawWithButtons } from "@/shapes/pencil/DrawWithButtons";
 import { useOrderHoverProps } from "./marcherOrderStore";
 import {
     besideArc,
@@ -424,7 +422,6 @@ function selectWholeGroup(session: PathSession): void {
 
 /** While drawing: who it's for and the Line's ways to go on, the keys as keycaps */
 function PathPenBanner({ session }: { session: PathSession }) {
-    const pencil = useDrawWith() === "pencil";
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut action="cancelAlignmentUpdates" />;
@@ -450,21 +447,10 @@ function PathPenBanner({ session }: { session: PathSession }) {
                         esc,
                     }}
                 />
-            ) : session.target.trail && pencil ? (
-                <T
-                    keyName="pathways.banner.trailDrawingPencil"
-                    defaultValue="Trail for {count} marchers, {marcher} leading: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
-                    params={{
-                        count: session.target.trail.members.length,
-                        marcher:
-                            session.target.trail.members.at(-1)?.drill ?? "",
-                        esc,
-                    }}
-                />
             ) : session.target.trail ? (
                 <T
                     keyName="pathways.banner.trailDrawing"
-                    defaultValue="Trail for {count} marchers, {marcher} leading: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
                     params={{
                         count: session.target.trail.members.length,
                         marcher:
@@ -477,35 +463,18 @@ function PathPenBanner({ session }: { session: PathSession }) {
                   session.target.lane &&
                   session.target.group.members.length === 1
               ) ? (
-                pencil ? (
-                    <T
-                        keyName="pathways.banner.groupDrawingPencil"
-                        defaultValue="Group path for {count} marchers: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
-                        params={{
-                            count: session.target.group.members.length,
-                            esc,
-                        }}
-                    />
-                ) : (
-                    <T
-                        keyName="pathways.banner.groupDrawing"
-                        defaultValue="Group path for {count} marchers: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
-                        params={{
-                            count: session.target.group.members.length,
-                            esc,
-                        }}
-                    />
-                )
-            ) : pencil ? (
                 <T
-                    keyName="pathways.banner.drawingPencil"
-                    defaultValue="{marcher}'s path: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
-                    params={{ marcher: session.drill, esc }}
+                    keyName="pathways.banner.groupDrawing"
+                    defaultValue="Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
+                    params={{
+                        count: session.target.group.members.length,
+                        esc,
+                    }}
                 />
             ) : keys ? (
                 <T
                     keyName="pathways.banner.drawingPoints"
-                    defaultValue="{marcher}'s path: click for a corner, drag for a smooth point · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel"
                     params={{
                         marcher: session.drill,
                         keys: () => <Shortcut action="shapeRemoveLastPoint" />,
@@ -515,7 +484,7 @@ function PathPenBanner({ session }: { session: PathSession }) {
             ) : (
                 <T
                     keyName="pathways.banner.drawingPointsClick"
-                    defaultValue="{marcher}'s path: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
                     params={{ marcher: session.drill, esc }}
                 />
             )}
@@ -692,8 +661,6 @@ function PathEditorBar({
                             <Divider />
                         </>
                     )}
-                    <DrawWithButtons />
-                    <Divider />
                     {session.follow && session.follow.grabbed !== null && (
                         <FollowControls session={session} />
                     )}

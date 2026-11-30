@@ -405,11 +405,6 @@
             "orderKeywords": "order sequence leader tail first last line follow reverse numbers",
             "recenter": "Re-center group path",
             "recenterLoose": "Re-center path"
-        },
-        "draw": {
-            "pen": "Draw with the pen",
-            "pencil": "Draw with the pencil",
-            "keywords": "pen pencil freehand draw sketch hand path trail follow line curve shape"
         }
     },
     "analyticsOptIn": {
@@ -5592,15 +5587,12 @@
             "followTheLeaderOff": "This line follows a trail. Turn on Follow-the-leader (preview) in Settings › Field to edit it"
         },
         "banner": {
-            "drawingPoints": "{marcher}'s path: click for a corner, drag for a smooth point · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel",
-            "drawingPointsClick": "{marcher}'s path: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
-            "groupDrawing": "Group path for {count} marchers: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
-            "trailDrawing": "Trail for {count} marchers, {marcher} leading: click for a corner, drag for a smooth point · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
+            "drawingPoints": "{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel",
+            "drawingPointsClick": "{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
+            "groupDrawing": "Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
+            "trailDrawing": "Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
             "rippleDrawing": "Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click to finish · <esc></esc> to cancel",
-            "followGrab": "Follow: drag a trail out of either end of the line · <esc></esc> to leave",
-            "drawingPencil": "{marcher}'s path: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel",
-            "groupDrawingPencil": "Group path for {count} marchers: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel",
-            "trailDrawingPencil": "Trail for {count} marchers, {marcher} leading: drag to draw it, click for a corner · Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
+            "followGrab": "Follow: drag a trail out of either end of the line · <esc></esc> to leave"
         },
         "toolbar": {
             "path": "Path",
@@ -5836,11 +5828,5 @@
                 "add": "Couldn't add the flag"
             }
         }
-    },
-    "draw": {
-        "with": "How to draw",
-        "penTip": "Pen: click to place points",
-        "pencilTip": "Pencil: drag to draw freehand. It becomes smooth points you can still edit",
-        "pencilShapeTip": "Pencil: drag to draw freehand. End where you started to close it into a shape"
     }
 }

@@ -140,12 +140,6 @@ export interface UiSettings {
      */
     followTheLeader?: boolean;
     /**
-     * How a path, a trail or a Line shape is drawn: with the Pen (points placed by clicking) or
-     * the Pencil (a drag drawn freehand). The drawing bars' Pen | Pencil; Pen by default
-     * (`shapes/pencil/drawWith.ts`).
-     */
-    drawWith?: "pen" | "pencil";
-    /**
      * The show's 3D venue under the 2D grid (fork #1207): off (the plain field), or a look. Off by
      * default; `fieldVenueLast` is the look turning it back on picks
      */
@@ -257,7 +251,6 @@ export const defaultSettings: UiSettings = {
     facingArrows: false,
     shapeWalks: false,
     followTheLeader: false,
-    drawWith: "pen",
     fieldVenue: "off",
     fieldVenueLast: "faint",
     fieldVenueAround: "edge",

@@ -1389,7 +1389,7 @@ export const lineToolBase: ToolKind<LineParams> = {
     readable: isLineParams,
     scaling: "interval",
     draw: (from, to, _n, env) => pivoted(drawLine(from, to, env)),
-    // Drawn freehand with the Pencil, by the path pen's own rule (a Curve too)
+    // A drag that curves is drawn freehand, by the path pen's own rule (a Curve too)
     sketch: (from, samples, n, env) =>
         pivoted(sketchLine(from, samples, n, env)),
     clickPoints: {

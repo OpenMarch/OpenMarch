@@ -689,9 +689,9 @@ export interface ToolKind<P> {
      */
     readonly clickPoints?: ToolClickPoints<P>;
     /**
-     * Drawn freehand with the Pencil (`shapes/pencil`): the params a stroke pressed at `from`
-     * through the pointer's `samples` draws, or undefined while it's too short. Absent: the kind
-     * draws a drag as `draw` does whatever Pen | Pencil says (the box, the circle).
+     * Drawn freehand (`shapes/pencil`): the params a stroke pressed at `from` through the
+     * pointer's `samples` draws once it curves, or undefined while it's too short. A drag that
+     * stays straight is drawn by `draw`. Absent: every drag is `draw`'s (the box, the circle).
      */
     sketch?(
         from: XY,

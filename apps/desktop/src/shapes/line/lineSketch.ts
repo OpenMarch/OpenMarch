@@ -1,5 +1,5 @@
 /**
- * A Line or Curve drawn freehand with the Pencil (`shapes/pencil`): the stroke becomes the line's
+ * A Line or Curve drawn freehand (`shapes/pencil`), once the drag curves: the stroke becomes the line's
  * points by the same rule a path's stroke does (`pencilPoints`), so the two feel the same. The
  * line starts where the press landed and ends where the stroke ended, landed as a clicked point is
  * (on the grid unless fine); a stroke that comes back round to its start closes the line, an

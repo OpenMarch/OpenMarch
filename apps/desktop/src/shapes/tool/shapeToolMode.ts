@@ -1,7 +1,6 @@
 import type { PivotKey } from "../frame/frame";
 import { create } from "zustand";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { drawWithNow } from "@/shapes/pencil/drawWith";
 import type { FieldMode, FieldModeDrawing } from "@/field/editor/fieldEditor";
 import { lineCoordinate } from "../field/lineCoordinate";
 import type { PointerKind } from "@/field/editor/pointerThresholds";
@@ -528,12 +527,10 @@ export const shapeToolMode: FieldMode = {
         held = pressed.held;
         const roles = held.roles();
         updateTool((t) =>
-            press(
-                t,
-                pointer.field,
-                { ...envOf(field, t, roles), reachInside: pressed.reachInside },
-                { pencil: drawWithNow() === "pencil" },
-            ),
+            press(t, pointer.field, {
+                ...envOf(field, t, roles),
+                reachInside: pressed.reachInside,
+            }),
         );
     },
     move(pointer) {

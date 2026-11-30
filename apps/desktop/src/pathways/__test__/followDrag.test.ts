@@ -511,7 +511,8 @@ describe("the Follow tool, step 4d", () => {
         open();
         const right = starts.get(5)!;
         pathPenMode.press(at(right.x, right.y), press);
-        pathPenMode.move(at(right.x + 3 * STEP, right.y));
+        // A straight drag (a curving one draws the trail freehand, pathPencil.test.ts)
+        pathPenMode.move(at(right.x + 3 * STEP, right.y - 2.4 * STEP));
         pathPenMode.move(at(right.x + 5 * STEP, right.y - 4 * STEP));
         // Not yet: the moves wait for the frame, and the last one wins
         expect(session().pointer).toBeNull();

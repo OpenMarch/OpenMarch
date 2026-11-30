@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { pencilPoints, PENCIL_MIN_GAP_STEPS } from "../pencilStroke";
+import {
+    pencilPoints,
+    PENCIL_MIN_GAP_STEPS,
+    strokeBends,
+} from "../pencilStroke";
 
 /**
- * The Pencil's one rule for every drawing (paths, trails, Line shapes): a stroke's samples become
- * a few smooth points.
+ * One rule for every drawing by hand (paths, trails, Line shapes): a stroke stays straight until it
+ * curves, then its samples become a few smooth points.
  */
 
 const STEP = 10;
@@ -64,5 +68,30 @@ describe("pencilPoints: a stroke becomes a few smooth points", () => {
         expect(pencilPoints(from, samples, STEP).map((p) => p.at)).toEqual([
             { x: 10 * STEP, y: 0 },
         ]);
+    });
+});
+
+describe("strokeBends: straight until it curves", () => {
+    const line = (wobble: number) =>
+        Array.from({ length: 41 }, (_, i) => ({
+            x: i * STEP * 0.5,
+            y: (i % 2 ? wobble : -wobble) * STEP,
+        }));
+
+    it("a hand's wobble along a straight drag stays straight", () => {
+        expect(strokeBends(line(0.4), STEP)).toBe(false);
+    });
+
+    it("a drag that strays more than a step off the line bends", () => {
+        expect(strokeBends(halfCircle({ x: 0, y: 0 }, 3), STEP)).toBe(true);
+    });
+
+    it("a drag that doubles back toward its press bends", () => {
+        const out = Array.from({ length: 11 }, (_, i) => ({
+            x: i * STEP,
+            y: 0,
+        }));
+        expect(strokeBends(out, STEP)).toBe(false);
+        expect(strokeBends([...out, { x: 2 * STEP, y: 0 }], STEP)).toBe(true);
     });
 });
