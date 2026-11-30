@@ -110,6 +110,7 @@ import {
     type PlacedBadge,
 } from "./orderLane";
 import { usePathPenStore } from "./pathPenStore";
+import { followWindowNow } from "./followTool";
 import OrderCometRings from "./OrderCometRings";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import { useFieldQuality } from "@/field/three/useFieldQuality";
@@ -538,6 +539,14 @@ export default function MarcherOrderOverlay({
         !isPlaying && (sweep !== null || (clear && (atRest || peek)));
     // Follow's look: no tip and no comet, since the end you drag from leads
     const leaderless = orderHover === "follow";
+    // Pointing at Follow peeks at the order Follow will use over its move (fork #1409)
+    const selection = useTimelineSelectionStore((s) => s.selection);
+    const followSpan = useMemo(
+        () => (leaderless ? followWindowNow() : null),
+        // `selection` is what the window is read from
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [leaderless, selection],
+    );
 
     // The forms, read while anything shows the order: the selection's, or everyone's for Always
     const key = ids.join(",");
@@ -584,8 +593,8 @@ export default function MarcherOrderOverlay({
         (): ShownOrder | null =>
             !showing || sweep || !ready
                 ? null
-                : shownOrderOf(forms, ids, beat, ownAt),
-        [showing, sweep, ready, forms, ids, beat, ownAt],
+                : shownOrderOf(forms, ids, beat, ownAt, followSpan),
+        [showing, sweep, ready, forms, ids, beat, ownAt, followSpan],
     );
     const lines = useMemo((): ShownOrder[] => {
         if (!showing || sweep || !ready) return [];
