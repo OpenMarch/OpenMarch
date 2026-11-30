@@ -190,7 +190,7 @@ import { makeFloorSampler } from "@/pathways/floorSampler";
 import { useTheme } from "@/context/ThemeContext";
 import FiguresLayer from "./layers/FiguresLayer";
 import { figureKeyOf, useFigureAtlas } from "./figures/figureAtlas";
-import { useShowFigures } from "./figures/showFigures";
+import { useFigureKeys, useShowFigures } from "./figures/showFigures";
 import {
     CHECKPOINT_FONT,
     COLLISION_FONT,
@@ -390,7 +390,11 @@ function ThreeFieldView() {
     );
     // the show's own figures (ADR 0019) once baked; the shipped ones by what each carries until then
     const shippedFigures = useFigureAtlas(performerFigures !== "off");
-    const showFigures = useShowFigures(marcherRows, performerFigures !== "off");
+    const showFigures = useShowFigures(
+        marcherRows,
+        performerFigures !== "off",
+        showCues,
+    );
     const shippedKeys = useMemo(
         () =>
             new Map(
@@ -399,7 +403,12 @@ function ThreeFieldView() {
         [marcherRows],
     );
     const figureAtlas = showFigures?.atlas ?? shippedFigures;
-    const figureKeys = showFigures?.keys ?? shippedKeys;
+    // what each holds at the playhead and how, as the cues say (#1368); the shipped set can't
+    const figureKeys = useFigureKeys(
+        showFigures?.keys ?? shippedKeys,
+        showFigures?.timeline,
+        showCues,
+    );
     const items = useMemo(() => new FieldItems(marchers), [marchers]);
     const itemLabels = useFieldItems(items, beats);
     const { strips, loaded: itemsLoaded } = useFieldStrips(fieldProperties);

@@ -439,6 +439,61 @@ async function figuresShot(ctx, withDots) {
     return { box: await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60) };
 }
 
+/** In the demo at its start: trumpets T1–T4 (ids), in the front row of LOW_BRASS_AND_BASS */
+const TRUMPETS = [25, 26, 27, 28];
+
+/**
+ * The figures shot for Equipment cues (fork #1368): Figures on, then the trumpets handed rifles
+ * from the field menu, zoomed on the brass with nobody selected
+ */
+async function figuresHoldingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    const baked = () =>
+        logs.filter((l) => l.includes("Performer figures: baked")).length;
+    const before = baked();
+    const points = await page.evaluate(
+        (ids) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => ids.includes(m.id))
+                .map((m) => m.screen),
+        TRUMPETS,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await wait(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await wait(400);
+    await page.getByTestId("field-menu-equipmentRifle").click();
+    for (let i = 0; i < 120 && baked() <= before; i++) await wait(250);
+    if (baked() <= before) throw new Error("the rifle figure wasn't baked");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await tidy(page);
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 3);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Equipment lane the cue adds makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
 /**
  * Turns on Show on field's Figures (fork #1319), with dots when `withDots`, and waits for the
  * editor to bake the show's figures; the panel stays open.
@@ -1669,6 +1724,19 @@ const shots = [
         ],
         async setup(ctx) {
             return figuresShot(ctx, false);
+        },
+    },
+    {
+        id: "figures-holding-equipment",
+        kind: "still",
+        // Figures follow Equipment cues (fork #1368): the trumpets in front handed rifles, the
+        // baritones and tubas behind them still holding their horns
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/performerChannel.ts",
+        ],
+        async setup(ctx) {
+            return figuresHoldingShot(ctx);
         },
     },
     {

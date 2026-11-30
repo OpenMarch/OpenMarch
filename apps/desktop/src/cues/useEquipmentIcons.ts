@@ -17,6 +17,39 @@ export interface LabelIcons {
     };
 }
 
+/**
+ * The compile's count the 2D field shows at spec beat `beat` (fractional while playing): the
+ * count of the beat it has reached. Undefined before the first or for a beat without a duration.
+ */
+export function countAtFieldBeat(
+    beats: readonly { id: number }[],
+    countOfBeat: ReadonlyMap<number, number>,
+    beat: number | null,
+): number | undefined {
+    if (beat === null) return undefined;
+    const index = Math.max(1, Math.floor(beat + 1e-6));
+    const at = beats[Math.min(index, beats.length - 1)];
+    return at ? countOfBeat.get(at.id) : undefined;
+}
+
+/**
+ * Where spec beat `beat` falls on the compile's count clock, where the number `c` is count c's
+ * click: the count it has reached plus how far into that beat it is. Undefined as
+ * `countAtFieldBeat`.
+ */
+export function countClockAtFieldBeat(
+    beats: readonly { id: number }[],
+    countOfBeat: ReadonlyMap<number, number>,
+    beat: number | null,
+): number | undefined {
+    const count = countAtFieldBeat(beats, countOfBeat, beat);
+    if (count === undefined || beat === null) return count;
+    const index = Math.floor(beat + 1e-6);
+    return index >= 1 && index < beats.length - 1
+        ? count + Math.max(0, beat - index)
+        : count;
+}
+
 const NONE = { key: "", icons: new Map<number, EquipmentIconKey>() } as const;
 
 /**
@@ -61,10 +94,7 @@ export function useEquipmentIcons(show: EditorCues | null): LabelIcons | null {
         } = NONE;
         return {
             at(beat) {
-                if (beat === null) return NONE;
-                const index = Math.max(1, Math.floor(beat + 1e-6));
-                const at = beats[Math.min(index, beats.length - 1)];
-                const count = at ? show.countOfBeat.get(at.id) : undefined;
+                const count = countAtFieldBeat(beats, show.countOfBeat, beat);
                 if (count === undefined) return NONE;
                 if (count === lastCount) return last;
                 const icons = equipmentIconsAt({

@@ -253,6 +253,12 @@
         "width": 880,
         "height": 628
     },
+    "figures-holding-equipment": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 692
+    },
     "figures-on-field": {
         "chapter": "3d-view",
         "kind": "still",

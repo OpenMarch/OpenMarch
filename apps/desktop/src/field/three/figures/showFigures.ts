@@ -3,9 +3,11 @@
  * in a worker (`figureBake.worker.ts`; on the main thread where a worker can't draw) and written
  * back quietly (not an edit), then packed into
  * one texture for the field. Until every performer's figure is there, the field keeps the
- * figures that ship with the app (`figureAtlas.ts`).
+ * figures that ship with the app (`figureAtlas.ts`). A performer whose Equipment cues hand them
+ * other pieces, or Position cues hold them another way, has a figure for each, picked and faded
+ * by count (`useFigureKeys`, fork #1368).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinearFilter, LinearMipmapLinearFilter, Texture } from "three";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
@@ -13,10 +15,18 @@ import { allSectionAppearancesQueryOptions } from "@/hooks/queries/useSectionApp
 import type { PerformerFigureRow } from "@om-electron/database/performerFigures";
 import { UNITS_PER_METER, type Figure, type FigureAtlas } from "./figureAtlas";
 import {
+    figureAt,
+    figuresKey,
     showFigureLooks,
+    type FigureEvent,
     type FigurePerformer,
+    type FigurePick,
     type ShowFigureLooks,
 } from "./figureLooks";
+import type { EditorCues } from "@/cues/useShowCues";
+import { countClockAtFieldBeat } from "@/cues/useEquipmentIcons";
+import { performerLook } from "@/view3d/window/performers/performerChannel";
+import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
 import type { FigureBakeReply } from "./figureBakeProtocol";
 import FigureBakeWorker from "./figureBake.worker.ts?worker";
@@ -252,8 +262,72 @@ async function packAtlas(
 
 export interface ShowFigures {
     atlas: FigureAtlas;
-    /** Each performer's figure in `atlas` */
+    /** Each performer's figure in `atlas` holding their section's own piece the default way */
     keys: ReadonlyMap<number, string>;
+    /** Their figures over the show, for performers whose cues change them */
+    timeline: ReadonlyMap<number, readonly FigureEvent[]>;
+}
+
+/** Which figure each performer draws at a beat; the same map object while nobody's changes. */
+export interface FigureKeys {
+    at(beat: number | null): ReadonlyMap<number, FigurePick>;
+}
+
+const samePick = (a: FigurePick | undefined, b: FigurePick) =>
+    !!a && a.from === b.from && a.to === b.to && a.mix === b.mix;
+
+/**
+ * The figure each performer draws at the field's beat: their own, or for those the cues change,
+ * the one for the piece in hand and its hold then, faded across a transition as the 3D View moves
+ * it. `at` is cheap every frame: it works only on performers the cues change, and hands back the
+ * last map while none of them changes.
+ */
+export function useFigureKeys(
+    keys: ReadonlyMap<number, string>,
+    timeline: ReadonlyMap<number, readonly FigureEvent[]> | undefined,
+    cues: EditorCues | null,
+): FigureKeys {
+    const beats = useTimingObjects()?.beats;
+    return useMemo((): FigureKeys => {
+        const own = new Map(
+            [...keys].map(([id, key]) => [id, { from: key, to: key, mix: 1 }]),
+        );
+        if (!timeline || timeline.size === 0 || !cues || !beats)
+            return { at: () => own };
+        let lastT: number | null = null;
+        let last: ReadonlyMap<number, FigurePick> = own;
+        return {
+            at(beat) {
+                const t = countClockAtFieldBeat(beats, cues.countOfBeat, beat);
+                if (t === undefined) return own;
+                if (t === lastT) return last;
+                lastT = t;
+                let next: Map<number, FigurePick> | null = null;
+                for (const [id, events] of timeline) {
+                    const pick = figureAt(events, t);
+                    if (samePick(last.get(id), pick)) continue;
+                    next ??= new Map(last);
+                    next.set(id, pick);
+                }
+                if (next) last = next;
+                return last;
+            },
+        };
+    }, [keys, timeline, cues, beats]);
+}
+
+/** `figures`, or the last one while it draws the same (so effects and the layer stay put) */
+function useStableFigures(
+    figures: ShowFigureLooks | null,
+): ShowFigureLooks | null {
+    const last = useRef<{ key: string; figures: ShowFigureLooks } | null>(null);
+    return useMemo(() => {
+        if (!figures) return null;
+        const key = figuresKey(figures);
+        if (last.current?.key === key) return last.current.figures;
+        last.current = { key, figures };
+        return figures;
+    }, [figures]);
 }
 
 /**
@@ -264,6 +338,7 @@ export interface ShowFigures {
 export function useShowFigures(
     performers: readonly FigurePerformer[] | undefined,
     wanted: boolean,
+    cues: EditorCues | null,
 ): ShowFigures | null {
     const queryClient = useQueryClient();
     const { data: venue } = useVenueSettings();
@@ -289,23 +364,44 @@ export function useShowFigures(
             ]),
         );
     }, [performers, sectionAppearances]);
-    const ready = hasVenue && !!sectionAppearances;
-    const figures = useMemo(
-        () =>
-            ready
-                ? showFigureLooks(
-                      (
-                          JSON.parse(performersKey) as [
-                              number,
-                              string,
-                              number | null,
-                          ][]
-                      ).map(([id, section, fill]) => ({ id, section, fill })),
-                      { uniforms, guardUniforms, brassFinish, tuba },
-                  )
-                : null,
-        [performersKey, ready, uniforms, guardUniforms, brassFinish, tuba],
-    );
+    // each count's length, for snaps keyed in fixed time
+    const beats = useTimingObjects()?.beats;
+    const ready = hasVenue && !!sectionAppearances && !!cues && !!beats;
+    const computed = useMemo(() => {
+        if (!ready) return null;
+        const duration = new Map(beats.map((b) => [b.id, b.duration]));
+        const secondsPerCount = (k: number) =>
+            duration.get(cues.beatIds[Math.min(k, cues.beatIds.length - 1)]) ||
+            0.5;
+        const flags = new Map(
+            cues.flags.map((f, tile) => [
+                f.value,
+                { shape: f.shape, artwork: tile },
+            ]),
+        );
+        return showFigureLooks(
+            (
+                JSON.parse(performersKey) as [number, string, number | null][]
+            ).map(([id, section, fill]) => ({ id, section, fill })),
+            { uniforms, guardUniforms, brassFinish, tuba },
+            (id, base) =>
+                performerLook(cues.compiled, id, base, {
+                    secondsPerCount,
+                    flagOf: (value) => flags.get(value),
+                }),
+        );
+    }, [
+        performersKey,
+        ready,
+        cues,
+        beats,
+        uniforms,
+        guardUniforms,
+        brassFinish,
+        tuba,
+    ]);
+    // the same figures object while nothing a figure shows changed (a cue edit elsewhere)
+    const figures = useStableFigures(computed);
     const { data: stored } = useQuery({
         queryKey: FIGURES_KEY,
         queryFn: readStored,
@@ -376,15 +472,27 @@ export function useShowFigures(
     }, [wanted, complete, stored, neededKey, packed?.key, queryClient]);
     useEffect(() => () => packed?.atlas.texture.dispose(), [packed]);
 
-    // the last atlas serves while it has every performer's figure, so a repack doesn't flicker
-    return useMemo(
-        () =>
-            wanted &&
-            figures &&
-            packed &&
-            [...figures.looks.keys()].every((f) => packed.atlas.figures.has(f))
-                ? { atlas: packed.atlas, keys: figures.byPerformer }
-                : null,
-        [wanted, figures, packed],
-    );
+    // the last atlas serves while it has every performer's own figure, so a repack doesn't
+    // flicker; a piece or hold the cues just asked for shows their own figure until it's baked
+    return useMemo(() => {
+        if (!wanted || !figures || !packed) return null;
+        const has = (f: string) => packed.atlas.figures.has(f);
+        if (![...figures.byPerformer.values()].every(has)) return null;
+        const timeline = new Map<number, readonly FigureEvent[]>();
+        for (const [id, events] of figures.timeline) {
+            const own = figures.byPerformer.get(id)!;
+            timeline.set(
+                id,
+                events.map((e) => ({
+                    ...e,
+                    fingerprint: has(e.fingerprint) ? e.fingerprint : own,
+                    fromFingerprint:
+                        e.fromFingerprint === null || has(e.fromFingerprint)
+                            ? e.fromFingerprint
+                            : own,
+                })),
+            );
+        }
+        return { atlas: packed.atlas, keys: figures.byPerformer, timeline };
+    }, [wanted, figures, packed]);
 }
