@@ -30,6 +30,7 @@ import { PATH_FIELD_MENU } from "@/pathways/pathPenMode";
 import { resetKeyboardSeen } from "@/stores/KeyboardSeenStore";
 import {
     MENU_CONTENT_CLASS,
+    MENU_LABEL_CLASS,
     POINT_MENU_PLACEMENT,
 } from "@/components/ui/popupClasses";
 
@@ -73,10 +74,11 @@ function open({
     onClose = vi.fn(),
     actions = null as readonly ActionId[] | null,
     marcher = null as number | null,
+    performers = SHOW_PERFORMERS as readonly Performer[],
 } = {}) {
     render(
         <TolgeeProvider tolgee={tolgee} fallback="Loading...">
-            <QueryClientProvider client={showQueries()}>
+            <QueryClientProvider client={showQueries(performers)}>
                 <FieldContextMenu
                     at={{ x: 120, y: 80 }}
                     actions={actions}
@@ -91,16 +93,21 @@ function open({
     return { onClose };
 }
 
-/** A show's performers and tags, as the Select submenu's lists read them (`useSelectBy`) */
-function showQueries() {
+type Performer = { id: number; section: string; drill_prefix: string };
+const SHOW_PERFORMERS: readonly Performer[] = [
+    { id: 1, section: "Trumpet", drill_prefix: "T" },
+    { id: 2, section: "Trumpet", drill_prefix: "T" },
+    { id: 3, section: "Flute", drill_prefix: "F" },
+];
+
+/**
+ * A show's performers and tags, as the Select submenu's lists read them (`useSelectBy`): Soloists
+ * is on performer 2, Empty on nobody
+ */
+function showQueries(performers: readonly Performer[]) {
     const client = new QueryClient({
         defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     });
-    const performers = [
-        { id: 1, section: "Trumpet", drill_prefix: "T" },
-        { id: 2, section: "Trumpet", drill_prefix: "T" },
-        { id: 3, section: "Flute", drill_prefix: "F" },
-    ];
     client.setQueryData(
         allMarchersQueryOptions().queryKey,
         performers as never,
@@ -111,10 +118,14 @@ function showQueries() {
     );
     client.setQueryData(allTagsQueryOptions().queryKey, [
         { id: 7, name: "Soloists" },
+        { id: 8, name: "Empty" },
     ] as never);
     client.setQueryData(
         marcherIdsForAllTagIdsQueryOptions().queryKey,
-        new Map([[7, [2]]]) as never,
+        new Map([
+            [7, [2]],
+            [8, []],
+        ]) as never,
     );
     return client;
 }
@@ -793,7 +804,7 @@ describe("FieldContextMenu", () => {
             expect(item("select-holding-guard")).toBeNull();
         });
 
-        it("lists the show's sections, every family and its tags, by the Select tab's names", () => {
+        it("lists the sections, families and tags someone is in, by the Select tab's names", () => {
             for (const id of FIELD_MENU_ACTIONS) handle(id);
             open();
             openSub("select");
@@ -803,11 +814,65 @@ describe("FieldContextMenu", () => {
                 "select-section-Trumpet",
             ]);
             expect(item("select-section-Trumpet")).toHaveTextContent("Trumpet");
+            // Only the families with performers: none that would select nobody (#1384)
             openSub("select-family");
-            expect(entries("select-family")).toContain("select-family-Brass");
+            expect(entries("select-family")).toEqual([
+                "select-family-Woodwind",
+                "select-family-Brass",
+            ]);
             expect(item("select-family-Brass")).toHaveTextContent("Brass");
+            // Nobody has the Empty tag
             openSub("select-tag");
+            expect(entries("select-tag")).toEqual(["select-tag-7"]);
             expect(item("select-tag-7")).toHaveTextContent("Soloists");
+        });
+
+        it("runs Select section, family and tag with the group picked, Shift adding (#1384)", () => {
+            for (const id of FIELD_MENU_ACTIONS) handle(id);
+            const section = handle("selectSection");
+            const family = handle("selectFamily");
+            const tag = handle("selectTag");
+            open();
+            openSub("select");
+            openSub("select-section");
+            fireEvent.click(item("select-section-Flute")!);
+            expect(section).toHaveBeenLastCalledWith({
+                section: "Flute",
+                add: false,
+            });
+            cleanup();
+            open();
+            openSub("select");
+            openSub("select-family");
+            fireEvent.click(item("select-family-Brass")!, { shiftKey: true });
+            expect(family).toHaveBeenLastCalledWith({
+                family: "Brass",
+                add: true,
+            });
+            cleanup();
+            open();
+            openSub("select");
+            openSub("select-tag");
+            fireEvent.click(item("select-tag-7")!);
+            expect(tag).toHaveBeenLastCalledWith({ tag: 7, add: false });
+        });
+
+        it("says so in a menu label when a list has nothing to pick", () => {
+            for (const id of FIELD_MENU_ACTIONS) handle(id);
+            open({ performers: [] });
+            openSub("select");
+            for (const [by, note] of [
+                ["section", "No sections to select found"],
+                ["family", "No families to select found"],
+                ["tag", "No tags to select found"],
+            ]) {
+                openSub(`select-${by}`);
+                expect(entries(`select-${by}`)).toEqual([`select-${by}-none`]);
+                const none = item(`select-${by}-none`)!;
+                expect(none).toHaveTextContent(note!);
+                // The shared menu label, not a hand-styled note
+                expect(none.className).toBe(MENU_LABEL_CLASS);
+            }
         });
 
         it("runs Select same section, and Shift adds the section instead of replacing", () => {

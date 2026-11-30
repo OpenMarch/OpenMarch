@@ -5,6 +5,7 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
 import { ToggleGroup, ToggleGroupItem } from "@openmarch/ui";
 import ActionButton from "@/shortcuts/ActionButton";
+import { runAction } from "@/shortcuts/registry";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import * as Popover from "@radix-ui/react-popover";
 import { tagDisplayName } from "@/components/tags/tagDisplayName";
@@ -102,9 +103,12 @@ function SectionSelector({ by }: { by: SelectBy }) {
                 getSearchText={(section) =>
                     getTranslatedSectionName(section.name, t)
                 }
-                onSelect={(section, options) =>
-                    by.selectSection(section.name, adds(options))
-                }
+                onSelect={(section, options) => {
+                    runAction("selectSection", {
+                        section: section.name,
+                        add: adds(options),
+                    });
+                }}
                 emptyMessage={
                     <p className="text-sub text-text-subtitle italic">
                         <T keyName="toolbar.select.noSectionsToSelect" />
@@ -136,14 +140,10 @@ function TagSelector({ by }: { by: SelectBy }) {
                 getSearchText={(tag) =>
                     tagDisplayName({ tag_id: tag.id, name: tag.name }, t)
                 }
-                onSelect={(tag, options) => {
-                    if (!by.selectTag(tag.id, adds(options))) {
-                        console.error(
-                            `Marcher IDs for tag ${tag.id} not found`,
-                        );
-                        return false;
-                    }
-                }}
+                // Not picked (so not kept as recent) while the tag's performers aren't known
+                onSelect={(tag, options) =>
+                    runAction("selectTag", { tag: tag.id, add: adds(options) })
+                }
                 emptyMessage={
                     <p className="text-sub text-text-subtitle italic">
                         <T keyName="toolbar.select.noTagsToSelect" />
@@ -191,14 +191,25 @@ function FamilySelector({ by }: { by: SelectBy }) {
     const adds = useAdds();
 
     return (
-        <ToolbarSection aria-label={t("toolbar.select.familiesLabel")}>
+        <ToolbarSection
+            aria-label={t("toolbar.select.familiesLabel")}
+            className={by.families.length === 0 ? EMPTY_SECTION : undefined}
+        >
             <ChipSelector
                 items={by.families}
                 getId={(family) => family.name}
                 getLabel={(family) => <T keyName={family.tName} />}
                 getSearchText={(family) => t(family.tName)}
-                onSelect={(family, options) =>
-                    by.selectFamily(family.name, adds(options))
+                onSelect={(family, options) => {
+                    runAction("selectFamily", {
+                        family: family.name,
+                        add: adds(options),
+                    });
+                }}
+                emptyMessage={
+                    <p className="text-sub text-text-subtitle italic">
+                        <T keyName="toolbar.select.noFamiliesToSelect" />
+                    </p>
                 }
                 ariaLabel={t("toolbar.select.familiesLabel")}
             />

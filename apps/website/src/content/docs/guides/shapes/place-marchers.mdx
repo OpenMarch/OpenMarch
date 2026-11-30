@@ -1,6 +1,6 @@
 ---
 title: Change a placed shape
-description: Select a shape you've already placed and change it, split a line in two, take one marcher out of it, group marchers into a shape where they stand, or ungroup it.
+description: Select a shape you've already placed and change it, split a line or box in two, take one marcher out of it, group marchers into a shape where they stand, or ungroup it.
 type: how-to
 covers:
   - apps/desktop/src/shapes/placed
@@ -63,7 +63,7 @@ A placed line, curve or arc can be cut in two between any two of its marchers. E
 
 1. Click a marcher in the line to select it.
 
-2. Point at the line between the two marchers where it should split. Scissors appear beside the line, with a dashed mark where the cut falls.
+2. Move the pointer toward the line beside the gap where it should split, from either side. A small pair of scissors appears beside the line and grows as you come closer. On it, it becomes a button, with a dashed mark where the cut falls and how many marchers each piece gets. Move along the line to reach the next gap. Below the line, the floating editor moves out of the way while you're near.
 
 3. Click the scissors.
 
@@ -71,14 +71,39 @@ A placed line, curve or arc can be cut in two between any two of its marchers. E
 
 <Media
   id="shapes-split-line"
-  alt="A placed straight line of marchers, selected. The pointer moves onto the line between the second and third marchers; scissors appear above that gap with a dashed mark across the line. They fill in when the pointer reaches them; it clicks them and the line becomes two shapes, nobody moving. Clicking empty field, then the first marcher, selects the first piece alone: its two marchers, with handles of their own."
+  alt="A placed straight line of marchers, selected. The pointer comes toward the line from above the gap between the second and third marchers; small scissors appear there and grow, then become a button with a dashed mark across the line and the marchers each piece gets beside it. The pointer clicks them and the line becomes two shapes, nobody moving. Clicking empty field, then the first marcher, selects the first piece alone: its two marchers, with handles of their own."
 />
 
 You can also right-click the line between the two marchers and choose <Ui k="actions.shape.splitHere" />. Right-clicking a marcher splits right after them. On a tablet, tap the line midway between two marchers to show the scissors, then tap them; where marchers stand close, zoom in first. A long press there opens the same menu.
 
 On a straight line, a line with corners or an arc, nobody moves. A curve's pieces can't always follow it exactly, so on a tight curve its marchers can move a little to stand on the pieces. A piece with only one marcher isn't a line: that marcher leaves the shape.
 
-Closed lines, lines with rows, boxes and circles can't be split yet; <Ui k="actions.shape.splitHere" /> is greyed and says why.
+Closed lines, lines with rows and circles can't be split yet; <Ui k="actions.shape.splitHere" /> is greyed and says why.
+
+## Split a box in two
+
+A box filled as a <Ui k="shapes.edit.mode.files" plain /> can be split between any two of its files or ranks. Each piece is a box with the same fill and spacing, nobody moves, and the split is one step you can undo.
+
+<Steps>
+
+1. Click a marcher in the box to select it.
+
+2. Move the pointer toward the edge of the box where the cut should start, from outside it. Above or below the box, the cuts run between two files; to its left or right, between two ranks. Small scissors appear past the edge and grow as you come closer. On them, they become a button, with a dashed mark across the whole box where the cut falls and how many marchers each piece gets. Move along the edge to reach the next cut. Along the front edge, the floating editor moves out of the way while you're near.
+
+3. Click the scissors.
+
+</Steps>
+
+<Media
+  id="shapes-split-box"
+  alt="A placed box of four files and three ranks, selected. The pointer comes toward the box from above, over the gap between the first and second files; small scissors appear past the back edge and grow, then become a button with a dashed mark down between those files and the marchers each piece gets beside it. It clicks them and the box becomes two boxes, one file and three files, nobody moving. Clicking empty field, then a marcher of the first file, selects that box alone."
+/>
+
+You can also right-click between two marchers and choose <Ui k="actions.shape.splitHere" />: it cuts along the gap nearest where you clicked. On a tablet, tap between two marchers to show the scissors, then tap them, or long press there for the same menu.
+
+A box is only split where each piece is a tidy box with its marchers standing where they are. A cut down through a short back rank would leave a piece whose back marchers stand off its middle, so there the scissors don't show and <Ui k="actions.shape.splitHere" /> is greyed and says why. A piece with only one marcher isn't a box: that marcher leaves the shape.
+
+Boxes in <Ui k="shapes.edit.mode.outline" plain /> or <Ui k="shapes.edit.mode.spread" plain /> can't be split yet.
 
 ## Ungroup a shape
 
