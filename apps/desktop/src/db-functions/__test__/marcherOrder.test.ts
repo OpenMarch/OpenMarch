@@ -553,6 +553,25 @@ describeDbTests("A line's order set by hand", (it) => {
         expect((await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end))?.leaderFirst).toBe(false); // prettier-ignore
     });
 
+    it("fork #1409: a Clear partway through the move ends an order set at its start; one set after the Clear wins", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await inARow(db, ids);
+        const PAGE3 = { start: PAGE2.end, end: 25 };
+        const starts = positions(ids, PAGE3.start).map(
+            ([x, y]) => [x, y] as [number, number],
+        );
+        const order = [ids[1]!, ids[3]!, ids[0]!, ids[2]!];
+        await setMarcherOrder(db, { beat: PAGE3.start, order });
+        await clearMarcherOrder(db, { beat: 21, marcherIds: ids });
+        expect((await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end))?.leaderFirst).toBe(false); // prettier-ignore
+        const later = [...order].reverse();
+        await setMarcherOrder(db, { beat: 23, order: later });
+        expect(await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end)).toEqual({ order: later.map((id) => ids.indexOf(id)), leaderFirst: true }); // prettier-ignore
+    });
+
     it("redo brings back Set, Reverse and Clear in turn", async ({
         db,
         marchersAndPages: _,
