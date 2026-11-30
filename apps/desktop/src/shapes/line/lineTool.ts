@@ -1534,7 +1534,15 @@ const wave = (env: ToolEnv): LineParams => drawPoints(WAVE, env, MAX_TENSION)!;
 export const curveTool: ToolKind<LineParams> = withRows({
     ...lineToolBase,
     preset: "curve",
-    keywords: ["curve", "arc-like", "smooth"],
+    keywords: [
+        "curve",
+        "arc-like",
+        "smooth",
+        "draw",
+        "freehand",
+        "sketch",
+        "pencil",
+    ],
     shape: curveShape,
     draw: (from, to, _n, env) => pivoted(drawCurve(from, to, env)),
     // A drag that curves is drawn freehand, by the path pen's own rule; the Line's drags stay

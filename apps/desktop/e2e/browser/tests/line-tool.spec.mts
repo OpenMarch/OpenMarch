@@ -1447,7 +1447,7 @@ test("change: Curve in the Shapes tab draws a line bending through smooth points
     // In the Shapes tab after the Line
     await page.getByRole("tab", { name: "Shapes" }).click();
     const curve = page.getByTestId("shapes-tab-curve");
-    await expect(curve).toHaveAccessibleName("Curve");
+    await expect(curve).toHaveAccessibleName("Curve / Draw");
     await curve.click();
     await expect(curve).toHaveAttribute("aria-pressed", "true");
 

@@ -1261,7 +1261,7 @@ const STATIC_ACTIONS = {
     },
     // The Curve (#525): a Line whose points start smooth. No key of its own yet
     shapeCurve: {
-        labelKey: "actions.shape.curve",
+        labelKey: "actions.shape.curveDraw",
         keywordsKey: "actions.shape.keywords",
         category: "shape",
         scope: "canvas",

@@ -208,6 +208,7 @@
             "keywords": "shape form formation set place",
             "line": "Shape: Line",
             "curve": "Shape: Curve",
+            "curveDraw": "Shape: Curve / Draw",
             "group": "Group selection",
             "groupKeywords": "group shape freeze as is keep together combine",
             "ungroup": "Shape: Ungroup",
@@ -2571,6 +2572,7 @@
                     "point": "Point (double-click it to remove)"
                 },
                 "label": "Curve",
+                "toolLabel": "Curve / Draw",
                 "validate": {
                     "points": "The curve needs at least 2 different points"
                 }

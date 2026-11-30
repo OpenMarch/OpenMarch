@@ -526,7 +526,7 @@ describe("the Curve", () => {
             "curve",
             "arc",
         ]);
-        expect(curveTool.shape.label).toBe("Curve");
+        expect(curveTool.shape.label).toBe("Curve / Draw");
         expect(curveTool.shape.id).toBe("line");
         expect(curveTool.shape.version).toBe(lineTool.shape.version);
         // Recipes read back as the Line

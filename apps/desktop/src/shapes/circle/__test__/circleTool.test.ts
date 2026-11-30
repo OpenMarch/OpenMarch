@@ -264,7 +264,7 @@ describe("the circle and the host", () => {
             "Box",
             "Circle",
             "Line",
-            "Curve",
+            "Curve / Draw",
             "Arc",
         ]);
     });
