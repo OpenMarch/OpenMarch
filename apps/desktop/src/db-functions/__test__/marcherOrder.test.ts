@@ -495,6 +495,64 @@ describeDbTests("A line's order set by hand", (it) => {
         });
     });
 
+    it("fork #1409: an order set on the page a move goes into is the one Follow uses over that move", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await inARow(db, ids);
+        // Follow over page 3 (17 to 25), with the order set at the playhead on page 3 itself
+        const PAGE3 = { start: PAGE2.end, end: 25 };
+        const starts = positions(ids, PAGE3.start).map(
+            ([x, y]) => [x, y] as [number, number],
+        );
+        const order = [ids[1]!, ids[3]!, ids[0]!, ids[2]!];
+        await setMarcherOrder(db, { beat: PAGE3.end, order });
+        const set = {
+            order: order.map((id) => ids.indexOf(id)),
+            leaderFirst: true,
+        };
+        // Read at the start flag alone, it isn't there yet
+        expect((await followOrderAt(db, ids, PAGE3.start, starts))?.leaderFirst).toBe(false); // prettier-ignore
+        expect(await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end)).toEqual(set); // prettier-ignore
+        // The write takes it too: its leader, who isn't an end of the row, leads the trail
+        await dragTrail({
+            db,
+            window: PAGE3,
+            marcherIds: ids,
+            leaderId: order[0]!,
+            points: [{ at: [SPOTS[1]!.x, SPOTS[1]!.y + 40] }],
+            spacing: { kind: "keep" },
+            step: 5,
+        });
+        await timelineResolverSettled();
+        expect(await rememberedOrderAt(db, ids, PAGE3.end)).toEqual(order);
+    });
+
+    it("fork #1409: an order set after the move, or cleared during it, isn't Follow's", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await inARow(db, ids);
+        const PAGE3 = { start: PAGE2.end, end: 25 };
+        const starts = positions(ids, PAGE3.start).map(
+            ([x, y]) => [x, y] as [number, number],
+        );
+        const order = [ids[1]!, ids[3]!, ids[0]!, ids[2]!];
+        const set = {
+            order: order.map((id) => ids.indexOf(id)),
+            leaderFirst: true,
+        };
+        await setMarcherOrder(db, { beat: 33, order });
+        expect((await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end))?.leaderFirst).toBe(false); // prettier-ignore
+        // Set at the start flag, then cleared on the page: the clear is the latest word
+        await setMarcherOrder(db, { beat: PAGE3.start, order });
+        expect(await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end)).toEqual(set); // prettier-ignore
+        await clearMarcherOrder(db, { beat: PAGE3.end, marcherIds: ids });
+        expect((await followOrderAt(db, ids, PAGE3.start, starts, PAGE3.end))?.leaderFirst).toBe(false); // prettier-ignore
+    });
+
     it("redo brings back Set, Reverse and Clear in turn", async ({
         db,
         marchersAndPages: _,

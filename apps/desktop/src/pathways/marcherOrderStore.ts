@@ -19,6 +19,7 @@ import { subscribeHistoryChanges } from "@/db-functions/history";
 import {
     ordersInForce,
     readOrderForms,
+    followRememberedOrder,
     rememberedOrder,
     type OrderForm,
     type OrderInForce,
@@ -162,16 +163,23 @@ export interface ShownOrder {
 
 /**
  * The order shown for `ids` at `beat` (DL-31): the one remembered (`rememberedOrder`), or else the
- * one guessed from where they stand (`at`, by id), or null when neither has one
+ * one guessed from where they stand (`at`, by id), or null when neither has one. With `follow`
+ * (pointing at Follow), the order Follow runs them in over that move (`followRememberedOrder`),
+ * so the peek shows the line Follow will use.
  */
 export function shownOrderOf(
     forms: readonly OrderForm[] | null,
     ids: readonly number[],
     beat: number,
     at: ReadonlyMap<number, XY>,
+    follow?: { readonly start: number; readonly end: number } | null,
 ): ShownOrder | null {
     if (ids.length < 2) return null;
-    const remembered = forms ? rememberedOrder(forms, ids, beat) : null;
+    const remembered = !forms
+        ? null
+        : follow
+          ? followRememberedOrder(forms, ids, follow.start, follow.end)
+          : rememberedOrder(forms, ids, beat);
     if (remembered && remembered.length === ids.length)
         return { order: remembered, guessed: false };
     const sorted = [...ids].sort((a, b) => a - b);

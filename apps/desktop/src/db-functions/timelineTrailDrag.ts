@@ -36,7 +36,7 @@ import { readPageGrid } from "./timelinePageGrid";
 import { addPageFlagInTransaction } from "./pageFlags";
 import { saveShapeRecipeInTransaction } from "./shapeRecipes";
 import { trailShapeRecipe } from "./timelineTrailShape";
-import { rememberedOrderAt } from "./rememberedOrder";
+import { followRememberedOrderAt } from "./rememberedOrder";
 import {
     followTrailInTransaction,
     lineOrder,
@@ -231,8 +231,13 @@ export async function followOrderAt(
     ids: readonly number[],
     beat: number,
     starts: readonly XY[],
+    /**
+     * The end of the move the line follows over: an order set by hand after `beat` and by then
+     * wins (`followRememberedOrder`). The order at `beat` alone when left out
+     */
+    until: number = beat,
 ): Promise<{ order: number[]; leaderFirst: boolean } | null> {
-    const remembered = await rememberedOrderAt(db, ids, beat);
+    const remembered = await followRememberedOrderAt(db, ids, beat, until);
     if (remembered && remembered.length === ids.length)
         return {
             order: remembered.map((m) => ids.indexOf(m)),
@@ -471,23 +476,27 @@ export interface TrailDragResult extends FollowTrailResult {
 }
 
 /**
- * The start beat of the move Keep end spots follows into (`keepMove`, else the one over exactly
- * the window), or the start flag when there's none (Keep end spots then refuses, `noSpots`).
+ * The move Keep end spots follows into (`keepMove`, else the one over exactly the window): its
+ * start and end beats, or the window when there's none (Keep end spots then refuses, `noSpots`).
  */
-async function keptMoveStart(
+async function keptMoveSpan(
     tx: DbTransaction,
     input: Pick<TrailDragInput, "window" | "marcherIds" | "keepMove">,
-): Promise<number> {
+): Promise<{ start: number; end: number }> {
     const move =
         input.keepMove ??
         (await windowMoveOf(tx, input.window, input.marcherIds));
-    if (move === null) return input.window.start;
+    const fallback = { start: input.window.start, end: input.window.end };
+    if (move === null) return fallback;
     const row = await tx
-        .select({ start: schema.timelines.start_beat })
+        .select({
+            start: schema.timelines.start_beat,
+            end: schema.timelines.end_beat,
+        })
         .from(schema.timelines)
         .where(eq(schema.timelines.id, move))
         .get();
-    return row?.start ?? input.window.start;
+    return row ?? fallback;
 }
 
 /** AP-T8's reads and refusals, with nothing written. */
@@ -505,13 +514,16 @@ async function planDragInTransaction(
     const resolver = createResolver((await readTimelineTables(tx)).snapshot);
     // Where the marchers stand at the start flag; with Keep end spots, at the start of the move
     // they follow into, where AP-T1's trail starts (step 9 review)
-    const from =
-        input.ends === "keep" ? await keptMoveStart(tx, input) : window.start;
+    const span =
+        input.ends === "keep"
+            ? await keptMoveSpan(tx, input)
+            : { start: window.start, end: window.end };
+    const from = span.start;
     const starts = ids.map((m): XY => {
         const [x, y] = resolver.positionAt(m, from);
         return [x, y];
     });
-    const along = await followOrderAt(tx, ids, from, starts);
+    const along = await followOrderAt(tx, ids, from, starts, span.end);
     if (!along) refuse(trailDragRefusal.notFitted());
     const order = trailOrderFrom(along.order, ids.indexOf(leaderId));
     if (!order) refuse(trailDragRefusal.notAnEnd());

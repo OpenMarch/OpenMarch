@@ -170,6 +170,38 @@ export function rememberedOrder(
     return left ? back : null;
 }
 
+/** An order set or cleared by hand (Set order, Reverse, Clear order: step 4g) */
+const byHand = (form: OrderForm): boolean =>
+    form.kind === "set" || form.kind === "unset";
+
+/**
+ * The order Follow runs `ids` in over a move from `start` to `until` (fork #1409): the one in
+ * force where the line stands at `start` (`rememberedOrder`), unless an order was set or cleared
+ * by hand for any of them after `start` and by `until`. Set order is made at the playhead, which
+ * is often the page the move goes into, so that order is the designer's latest word on this move:
+ * it is read on top of the forms at `start`, with no other form after `start` (the shape the move
+ * ends in, a trail it walks) taking the marchers off it. Null when the order is guessed.
+ */
+export function followRememberedOrder(
+    forms: readonly OrderForm[],
+    ids: readonly number[],
+    start: number,
+    until: number = start,
+): number[] | null {
+    const want = new Set(ids);
+    const after = (f: OrderForm) =>
+        f.endBeat > start + 1e-9 && f.endBeat <= until + 1e-9;
+    const setDuring = forms.some(
+        (f) => byHand(f) && after(f) && membersOf(f).some((m) => want.has(m)),
+    );
+    if (!setDuring) return rememberedOrder(forms, ids, start);
+    return rememberedOrder(
+        forms.filter((f) => f.endBeat <= start + 1e-9 || byHand(f)),
+        ids,
+        until,
+    );
+}
+
 /** The kinds of placed shape whose spots run in an order along them: a Line and an Arc */
 const LINE_KINDS: ReadonlySet<string> = new Set(["line", "arc"]);
 
@@ -280,6 +312,21 @@ export async function rememberedOrderAt(
     beat: number,
 ): Promise<number[] | null> {
     return rememberedOrder(await readOrderForms(db, ids), ids, beat);
+}
+
+/** `followRememberedOrder` as the show has it now */
+export async function followRememberedOrderAt(
+    db: DbConnection | DbTransaction,
+    ids: readonly number[],
+    start: number,
+    until: number = start,
+): Promise<number[] | null> {
+    return followRememberedOrder(
+        await readOrderForms(db, ids),
+        ids,
+        start,
+        until,
+    );
 }
 
 /** A line in force at a beat (`ordersInForce`): its marchers in order, leader first */
