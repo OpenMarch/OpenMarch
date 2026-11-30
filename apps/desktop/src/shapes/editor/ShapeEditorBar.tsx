@@ -297,6 +297,7 @@ function RemovePointHint({ drawsOn }: { drawsOn: boolean }) {
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut binding="Escape" />;
+    const enter = () => <Shortcut action="applyShape" />;
     // A Curve says a drag draws on; a stroke is taken back whole
     if (drawsOn)
         return keys ? (
@@ -305,27 +306,29 @@ function RemovePointHint({ drawsOn }: { drawsOn: boolean }) {
                 params={{
                     keys: () => <Shortcut action="shapeRemoveLastPoint" />,
                     esc,
+                    enter,
                 }}
             />
         ) : (
-            <T keyName="shapes.edit.drawOnHintClick" params={{ esc }} />
+            <T keyName="shapes.edit.drawOnHintClick" params={{ esc, enter }} />
         );
     // With the key unbound, only the right-click is said
     if (!keys)
         return (
             <T
-                keyName="shapes.edit.removePointHintClick"
-                defaultValue="Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
-                params={{ esc }}
+                keyName="shapes.edit.removePointEnterHintClick"
+                defaultValue="Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
+                params={{ esc, enter }}
             />
         );
     return (
         <T
-            keyName="shapes.edit.removePointHint"
-            defaultValue="Right-click or <keys></keys> removes the last point · Double-click to finish · <esc></esc> to cancel"
+            keyName="shapes.edit.removePointEnterHint"
+            defaultValue="Right-click or <keys></keys> removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
             params={{
                 keys: () => <Shortcut action="shapeRemoveLastPoint" />,
                 esc,
+                enter,
             }}
         />
     );

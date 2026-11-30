@@ -425,6 +425,7 @@ function PathPenBanner({ session }: { session: PathSession }) {
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut action="cancelAlignmentUpdates" />;
+    const enter = () => <Shortcut action="applyShape" />;
     return (
         <div
             className="rounded-6 border-stroke bg-bg-1 bg-modal text-body text-text shadow-modal pointer-events-none absolute top-12 left-1/2 z-10 -translate-x-1/2 border px-12 py-6"
@@ -440,22 +441,24 @@ function PathPenBanner({ session }: { session: PathSession }) {
             ) : session.follow && ripplesIn(session.follow) ? (
                 <T
                     keyName="pathways.banner.rippleDrawing"
-                    defaultValue="Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
                     params={{
                         marcher:
                             session.target.trail?.members.at(-1)?.drill ?? "",
                         esc,
+                        enter,
                     }}
                 />
             ) : session.target.trail ? (
                 <T
                     keyName="pathways.banner.trailDrawing"
-                    defaultValue="Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
                     params={{
                         count: session.target.trail.members.length,
                         marcher:
                             session.target.trail.members.at(-1)?.drill ?? "",
                         esc,
+                        enter,
                     }}
                 />
             ) : session.target.group &&
@@ -465,27 +468,29 @@ function PathPenBanner({ session }: { session: PathSession }) {
               ) ? (
                 <T
                     keyName="pathways.banner.groupDrawing"
-                    defaultValue="Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
                     params={{
                         count: session.target.group.members.length,
                         esc,
+                        enter,
                     }}
                 />
             ) : keys ? (
                 <T
                     keyName="pathways.banner.drawingPoints"
-                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel"
+                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
                     params={{
                         marcher: session.drill,
                         keys: () => <Shortcut action="shapeRemoveLastPoint" />,
                         esc,
+                        enter,
                     }}
                 />
             ) : (
                 <T
                     keyName="pathways.banner.drawingPointsClick"
-                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel"
-                    params={{ marcher: session.drill, esc }}
+                    defaultValue="{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
+                    params={{ marcher: session.drill, esc, enter }}
                 />
             )}
         </div>

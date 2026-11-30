@@ -2284,8 +2284,8 @@
                 "goBack": "Go back",
                 "text": "Shape open at {moment}"
             },
-            "removePointHint": "Right-click or <keys></keys> removes the last point · Double-click to finish · <esc></esc> to cancel",
-            "removePointHintClick": "Right-click removes the last point · Double-click to finish · <esc></esc> to cancel",
+            "removePointEnterHint": "Right-click or <keys></keys> removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "removePointEnterHintClick": "Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "drawnOn": "from {page}",
             "edge": {
                 "label": "Edge",
@@ -2403,8 +2403,8 @@
             "drawPointsHintTouchFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or tap point after point",
             "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
             "pointsDrawHintTouch": "Tap to add points or drag to draw on · Double-tap or Finish to end",
-            "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click to finish · <esc></esc> to cancel",
-            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click to finish · <esc></esc> to cancel"
+            "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
         },
         "placed": {
             "label": "{name} · {count, plural, one {{interval} step} other {{interval} steps}}",
@@ -5590,11 +5590,11 @@
             "followTheLeaderOff": "This line follows a trail. Turn on Follow-the-leader (preview) in Settings › Field to edit it"
         },
         "banner": {
-            "drawingPoints": "{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click to finish · <esc></esc> to cancel",
-            "drawingPointsClick": "{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
-            "groupDrawing": "Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
-            "trailDrawing": "Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click to finish · <esc></esc> to cancel",
-            "rippleDrawing": "Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click to finish · <esc></esc> to cancel",
+            "drawingPoints": "{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "drawingPointsClick": "{marcher}'s path: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "groupDrawing": "Group path for {count} marchers: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "trailDrawing": "Trail for {count} marchers, {marcher} leading: click for a corner, drag to draw · Right-click removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "rippleDrawing": "Ripple in, {marcher} leading: click an end of the form to go straight in, or click for corners first · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "followGrab": "Follow: drag a trail out of either end of the line · <esc></esc> to leave"
         },
         "toolbar": {
