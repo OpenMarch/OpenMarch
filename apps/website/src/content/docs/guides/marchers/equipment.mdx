@@ -28,6 +28,7 @@ covers:
   - action:selectHoldingRifle
   - action:selectHoldingFamilyBrass
   - action:selectHoldingNone
+  - action:selectSameEquipment
   - action:cueMoveToPlayhead
   - action:cueAddSelected
   - action:cueRemoveSelected
@@ -142,7 +143,7 @@ Flags you add in the Props panel ([Add your guard's flags](/guides/3d-view/props
 - **In the [3D View](/guides/3d-view/open-the-3d-view/)**, performers hold the item from the count it changes, each drawn as its own instrument or piece of equipment, and hold it the usual way for that item.
 - **On the timeline**, the Equipment lane shows each change (below).
 
-To select everyone who holds something at the playhead, whatever their section, right-click the field and open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" />. Each family's submenu selects everyone holding anything from that family, such as <Ui k="actions.cues.selectHoldingFamily.brass" />, or one item, such as Select <Ui k="cues.plural.rifle" />. <Ui k="actions.cues.selectHoldingNone" /> is at the end. They're in the command palette too. Before the count where the guard takes rifles, Select <Ui k="cues.plural.rifle" plain /> doesn't pick them.
+To select everyone who holds something at the playhead, whatever their section, right-click the field and open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" />. Each family's submenu selects everyone holding anything from that family, such as <Ui k="actions.cues.selectHoldingFamily.brass" />, or one item, such as Select <Ui k="cues.plural.rifle" />. <Ui k="actions.cues.selectHoldingNone" /> is at the end. They're in the command palette too. To select everyone holding the same as one performer, right-click them and choose <Ui k="field.menu.select" plain /> › <Ui k="actions.select.sameEquipment" />. Before the count where the guard takes rifles, Select <Ui k="cues.plural.rifle" plain /> doesn't pick them.
 
 ## The Equipment lane
 

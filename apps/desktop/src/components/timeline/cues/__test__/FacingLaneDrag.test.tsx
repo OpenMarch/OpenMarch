@@ -19,7 +19,12 @@ import { compileShowCues } from "@/cues/showCues";
 import { facingLane } from "@/cues/facing";
 import { useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { FacingLaneView, keyHitReach, turnBarLabel } from "../FacingLane";
+import {
+    FacingLaneView,
+    keyHitReach,
+    keyStack,
+    turnBarLabel,
+} from "../FacingLane";
 import { useInputModeStore } from "@/stores/InputModeStore";
 import { useTouchModifierStore } from "@/stores/TouchModifierStore";
 import { useTurnPopoverStore } from "@/cues/turnPopoverStore";
@@ -421,11 +426,28 @@ describe("one row of keyframes (#1315)", () => {
             "20",
         ]);
         expect(keyAt(container, 12).getAttribute("data-cues")).toBe("1,2");
+        // Drawn as a stack of two diamonds, with no number to read as "side 2" (#1382)
         expect(
-            keyAt(container, 12).querySelector(
-                '[data-testid="facing-lane-key-shared"]',
-            )?.textContent,
+            keyAt(container, 12)
+                .querySelector('[data-testid="facing-lane-key-shared"]')
+                ?.getAttribute("data-layers"),
         ).toBe("2");
+        expect(
+            keyAt(container, 12).querySelectorAll(
+                '[data-testid="facing-lane-key-layer"]',
+            ),
+        ).toHaveLength(1);
+        expect(keyAt(container, 12).textContent).toBe("");
+        expect(
+            keyAt(container, 20).querySelector(
+                '[data-testid="facing-lane-key-shared"]',
+            ),
+        ).toBeNull();
+        expect(
+            keyAt(container, 20).querySelectorAll(
+                '[data-testid="facing-lane-key-layer"]',
+            ),
+        ).toHaveLength(0);
         expect(keyAt(container, 12).getAttribute("aria-label")).toContain(
             "2 groups change facing here",
         );
@@ -694,6 +716,37 @@ describe("a count readout while dragging (#1384)", () => {
             '[data-testid="facing-lane-key"][data-count="12"]',
         )!;
         expect(await readoutWhileDragging(key, -48)).toBe("Page 2 count 2");
+    });
+});
+
+describe("a shared keyframe's stack (#1382)", () => {
+    it("draws one diamond per cue up to three, centred in the row", () => {
+        expect(keyStack(1)).toEqual({ layers: 1, lift: 0, behind: [] });
+        expect(keyStack(2)).toEqual({ layers: 2, lift: 2, behind: [4] });
+        expect(keyStack(3)).toEqual({ layers: 3, lift: 4, behind: [4, 8] });
+        // More than three still draws three: the tooltip says how many
+        expect(keyStack(7)).toEqual(keyStack(3));
+    });
+
+    it("outlines every layer when one of its cues is picked, so the stack still shows", () => {
+        const cues = [
+            cue(1, 12, "side2", { marcherIds: [1] }),
+            cue(2, 12, "back", { marcherIds: [2] }),
+        ];
+        useCueSelectionStore.getState().pick(cues[0]!);
+        const { container } = renderLane(cues, { selectedIds: [] });
+        const key = container.querySelector(
+            '[data-testid="facing-lane-key"][data-count="12"]',
+        )!;
+        const layer = key.querySelector(
+            '[data-testid="facing-lane-key-layer"]',
+        )!;
+        expect(layer.className).toContain("outline-accent");
+        expect(
+            key.querySelector('[data-testid="facing-lane-key-shared"]')!
+                .className,
+        ).toContain("outline-accent");
+        useCueSelectionStore.getState().pick(null);
     });
 });
 

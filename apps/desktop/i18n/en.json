@@ -183,6 +183,8 @@
             "sameSection": "Select same section",
             "sameSectionKeywords": "select section same instrument group players whole all trumpets",
             "sameSectionNone": "Select a performer first",
+            "sameEquipment": "Select same equipment",
+            "sameEquipmentKeywords": "select same equipment holding holds flags rifles sabres instrument empty hands matching",
             "section": "Select section",
             "sectionKeywords": "select section instrument group players whole all",
             "family": "Select family",

@@ -1828,6 +1828,15 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // Everyone holding what the selected performers hold at the playhead (the field menu's Select
+    // submenu, timeline mode; #1382), as Select same section does for sections. Unbound
+    selectSameEquipment: {
+        labelKey: "actions.select.sameEquipment",
+        keywordsKey: "actions.select.sameEquipmentKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+    },
     // A whole group at once, the one named in `args` (`section`: a section's name, `family`: a
     // family's name, `tag`: a tag's id); `add` adds it to the selection. The Select tab's lists and
     // the field menu's Select › Section, Family and Tag run these. Each needs its group, so the

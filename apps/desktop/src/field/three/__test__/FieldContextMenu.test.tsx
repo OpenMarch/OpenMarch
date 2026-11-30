@@ -771,12 +771,13 @@ describe("FieldContextMenu", () => {
                           .replace("field-menu-", ""),
             );
 
-        it("holds Select same section, the Select tab's lists, then Holding", () => {
+        it("holds Select same section and same equipment, the Select tab's lists, then Holding", () => {
             for (const id of FIELD_MENU_ACTIONS) handle(id);
             open();
             openSub("select");
             expect(entries("select")).toEqual([
                 "selectSameSection",
+                "selectSameEquipment",
                 "---",
                 "select-section",
                 "select-family",
@@ -786,6 +787,9 @@ describe("FieldContextMenu", () => {
             ]);
             expect(item("selectSameSection")).toHaveTextContent(
                 "Select same section",
+            );
+            expect(item("selectSameEquipment")).toHaveTextContent(
+                "Select same equipment",
             );
             expect(item("select-section")).toHaveTextContent("Section");
             expect(item("select-family")).toHaveTextContent("Family");
@@ -906,6 +910,37 @@ describe("FieldContextMenu", () => {
             expect(run).toHaveBeenLastCalledWith(
                 expect.objectContaining({ add: true }),
             );
+        });
+
+        it("runs Select same equipment, Shift adding, in timeline mode only (#1382)", () => {
+            for (const id of FIELD_MENU_ACTIONS) handle(id);
+            const run = handle("selectSameEquipment");
+            open();
+            openSub("select");
+            fireEvent.click(item("selectSameEquipment")!);
+            expect(run).toHaveBeenLastCalledWith({ add: false });
+            cleanup();
+            open();
+            openSub("select");
+            fireEvent.click(item("selectSameEquipment")!, { shiftKey: true });
+            expect(run).toHaveBeenLastCalledWith({ add: true });
+            cleanup();
+            open({ timelineMode: false });
+            openSub("select");
+            expect(item("selectSameEquipment")).toBeNull();
+        });
+
+        it("shows Select same equipment greyed out with its reason with nobody selected", () => {
+            const run = handle("selectSameEquipment", {
+                enabled: false,
+                reason: "Select a performer first",
+            });
+            open({ selectedCount: 0 });
+            openSub("select");
+            const same = item("selectSameEquipment")!;
+            expect(same).toHaveAttribute("aria-disabled", "true");
+            fireEvent.click(same);
+            expect(run).not.toHaveBeenCalled();
         });
 
         it("shows Select same section greyed out with its reason with nobody selected", () => {

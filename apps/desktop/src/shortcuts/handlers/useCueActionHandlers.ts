@@ -273,6 +273,21 @@ export function useCueActionHandlers() {
             disabledReason: setReason(commands, isPlaying, true),
         },
     );
+    // Everyone holding what the selection holds (#1382): Select same section's twin, from one of
+    // them; `add` (Shift, or Add on a tablet) adds them to the selection
+    const noneSelected = commands.selectedIds.length === 0;
+    useActionHandler(
+        "selectSameEquipment",
+        (args) => commands.selectSameHolding(args?.add === true),
+        {
+            enabled: !isPlaying && commands.count !== null && !noneSelected,
+            disabledReason:
+                setReason(commands, isPlaying, true) ??
+                (noneSelected
+                    ? tolgee.t("actions.select.sameSectionNone")
+                    : undefined),
+        },
+    );
     const cueWhy = cueReason(commands, isPlaying);
 
     // The show's own flags (fork #985): set or select by the flag the menu names (`args.value`)

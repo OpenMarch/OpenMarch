@@ -1856,9 +1856,32 @@ export function keyHitReach(
     };
 }
 
+/** How far each layer of a shared keyframe's stack sits above the one in front of it, in px */
+const KEY_STACK_STEP = 4;
+
 /**
- * A keyframe on the lane's top row: a diamond on a count where anyone's facing changes, with how
- * many cues share it when it's more than one. Dim when performers are selected and none of them
+ * The layers a keyframe draws for `cues` cues on its count (#1382): one diamond for one cue, a
+ * stack of two for two, three for three or more, like the stacked-rhombus Layers icon of Figma
+ * and Photoshop. `lift` moves the front diamond down so the stack stays centred in the row, and
+ * `behind` lists each back layer's rise above the front one, in px. A bare number read as
+ * "side 2" or a count (sims, fork #1382).
+ */
+export function keyStack(cues: number): {
+    layers: number;
+    lift: number;
+    behind: number[];
+} {
+    const layers = Math.max(1, Math.min(3, cues));
+    const behind = Array.from(
+        { length: layers - 1 },
+        (_, i) => (i + 1) * KEY_STACK_STEP,
+    );
+    return { layers, lift: ((layers - 1) * KEY_STACK_STEP) / 2, behind };
+}
+
+/**
+ * A keyframe on the lane's top row: a diamond on a count where anyone's facing changes, drawn as
+ * a stack when several cues share it (`keyStack`). Dim when performers are selected and none of them
  * changes here. A press selects or drags (`onPress`); right-click or long press opens its menu.
  * Its tooltip is the app's, with Shift-click as a keycap (#1384). With a mouse it takes presses
  * `reach` px each way; with a finger, 44 px around it.
@@ -1907,7 +1930,7 @@ function KeyMark({
     onOpen: () => void;
 }) {
     const longPress = useLongPressMenu(onMenu);
-    const shared = keyframe.cueIds.length;
+    const stack = keyStack(keyframe.cueIds.length);
     const touch = useIsTouchMode();
     const hit = touch ? { left: KEY_TOUCH_HALF, right: KEY_TOUCH_HALF } : reach;
     return (
@@ -1945,9 +1968,41 @@ function KeyMark({
                     longPress.start(e);
                 }}
             >
+                {stack.behind.map((rise, i) => (
+                    // A shared keyframe's back layers, behind the front diamond (#1382)
+                    <span
+                        key={rise}
+                        data-testid="facing-lane-key-layer"
+                        aria-hidden
+                        className={clsx(
+                            "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 transition-colors duration-150",
+                            active
+                                ? "bg-text group-hover/key:bg-accent"
+                                : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
+                            // Picked, every layer is outlined: the front one's outline alone
+                            // would cover the layers behind it
+                            picked &&
+                                "outline-accent outline-2 outline-offset-1",
+                            dragging && "bg-accent",
+                        )}
+                        style={{
+                            left: hit.left,
+                            marginTop: stack.lift - rise,
+                            width: DIAMOND_PX * 0.72,
+                            height: DIAMOND_PX * 0.72,
+                            zIndex: stack.behind.length - i,
+                        }}
+                    />
+                ))}
                 <span
+                    data-testid={
+                        stack.layers > 1 ? "facing-lane-key-shared" : undefined
+                    }
+                    data-layers={stack.layers > 1 ? stack.layers : undefined}
                     className={clsx(
-                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2 transition-colors duration-150",
+                        // In a stack a thin gap, so the layers behind show as chevrons
+                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 transition-colors duration-150",
+                        stack.layers > 1 ? "ring-1" : "ring-2",
                         active
                             ? "bg-text group-hover/key:bg-accent"
                             : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
@@ -1956,23 +2011,12 @@ function KeyMark({
                     )}
                     style={{
                         left: hit.left,
+                        marginTop: stack.lift,
                         width: DIAMOND_PX * 0.72,
                         height: DIAMOND_PX * 0.72,
+                        zIndex: stack.layers,
                     }}
                 />
-                {shared > 1 && (
-                    <span
-                        data-testid="facing-lane-key-shared"
-                        className={clsx(
-                            "text-micro pointer-events-none absolute leading-none font-medium",
-                            active ? "text-text" : "text-text-subtitle",
-                        )}
-                        // Up and to the right of the diamond, where it sat before (#1384)
-                        style={{ left: hit.left + 6, top: "calc(50% - 8px)" }}
-                    >
-                        {shared}
-                    </span>
-                )}
             </button>
         </Tip>
     );
