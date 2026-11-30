@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
+import { getButtonClassName } from "@openmarch/ui";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 
 export function MoveToCountPopover({
@@ -139,7 +140,7 @@ export function MoveToCountPopover({
                             type="button"
                             data-testid="facing-move-cancel"
                             onClick={(e) => onClose(e.detail === 0)}
-                            className="text-sub border-stroke bg-fg-2 hover:border-accent touch:min-h-44 h-24 rounded-full border px-10"
+                            className={`${getButtonClassName({ variant: "secondary", size: "compact" })} touch:min-h-44 text-body`}
                         >
                             {t("cues.move.cancel")}
                         </button>
@@ -147,7 +148,7 @@ export function MoveToCountPopover({
                             type="button"
                             data-testid="facing-move-apply"
                             onClick={(e) => submit(e.detail === 0)}
-                            className="text-sub border-accent bg-accent text-text-invert touch:min-h-44 h-24 rounded-full border px-10"
+                            className={`${getButtonClassName({ variant: "primary", size: "compact" })} touch:min-h-44 text-body`}
                         >
                             {t("cues.move.apply")}
                         </button>

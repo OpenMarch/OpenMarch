@@ -2,10 +2,12 @@
  * The Facing lane's keyframe row from the keyboard (fork #1381): one Tab stop whose arrows go
  * from diamond to diamond (roving focus, as the ARIA Authoring Practices' listbox), Alt+arrows to
  * move a diamond a count, and a typed count to move it anywhere (as a dope sheet moves keys by a
- * typed value). Pure: no React, stores or Tolgee.
+ * typed value). No React or Tolgee.
  */
 import { create } from "zustand";
 import type { FacingKey } from "./facing";
+import type { DatabaseCue } from "@/db-functions/cues";
+import { useCueSelectionStore } from "./cueSelectionStore";
 
 /**
  * Where focus goes from diamond `index` of `length` on `key`: the arrows step, Home and End jump
@@ -122,33 +124,72 @@ export function nudgedCount(from: number, delta: number, last: number): number {
     return Math.min(last, Math.max(1, from + delta));
 }
 
+/** A cue named so another show's cue with the same id isn't taken for it (as `CuePick`) */
+export type CueRef = Pick<DatabaseCue, "id" | "createdAt">;
+
 /**
  * The keyframe the Facing lane's keyframe commands act on (Move to count…, Move a count earlier
- * or later): the cues on the diamond last focused, clicked or opened, by id, so it follows them
- * when they move. A click on a group's bar, or on empty lane space, clears it, and the commands
- * then act on the picked cue. Not saved.
+ * or later): the cues on the diamond last focused, clicked or opened, by id and creation time, so
+ * it follows them when they move and never names another show's cue. A click on a group's bar, on
+ * empty lane space or a pick in any cue lane clears it, and the commands then act on the picked
+ * cue. Not saved. Read it through `keyTargetIn`, which drops cues no longer in the show.
  */
 interface FacingKeyState {
     readonly cueIds: readonly number[] | null;
+    readonly refs: readonly CueRef[] | null;
     /** The Move to count field is open on it (or on the picked cue's diamond) */
     readonly moveOpen: boolean;
-    readonly target: (cueIds: readonly number[] | null) => void;
+    readonly target: (cues: readonly CueRef[] | null) => void;
     readonly openMove: () => void;
     readonly closeMove: () => void;
 }
 
 export const useFacingKeyStore = create<FacingKeyState>((set) => ({
     cueIds: null,
+    refs: null,
     moveOpen: false,
-    target: (cueIds) =>
-        set((s) =>
-            s.cueIds === cueIds ||
-            (s.cueIds !== null &&
-                cueIds !== null &&
-                s.cueIds.join() === cueIds.join())
-                ? s
-                : { cueIds },
-        ),
+    target: (cues) =>
+        set((s) => {
+            const cueIds = cues && cues.map((c) => c.id);
+            const same =
+                s.refs === cues ||
+                (s.refs !== null &&
+                    cues !== null &&
+                    s.refs.length === cues.length &&
+                    s.refs.every(
+                        (r, i) =>
+                            r.id === cues[i]!.id &&
+                            r.createdAt === cues[i]!.createdAt,
+                    ));
+            return same ? s : { cueIds, refs: cues };
+        }),
     openMove: () => set({ moveOpen: true }),
     closeMove: () => set({ moveOpen: false }),
 }));
+
+/** The keyframe's cue ids that are still these cues in `cues` (the open show), or null */
+export function keyTargetIn(
+    cues: readonly CueRef[] | undefined,
+    refs: readonly CueRef[] | null,
+): readonly number[] | null {
+    if (!cues || !refs) return null;
+    const ids = refs
+        .filter((r) =>
+            cues.some((c) => c.id === r.id && c.createdAt === r.createdAt),
+        )
+        .map((r) => r.id);
+    return ids.length > 0 ? ids : null;
+}
+
+// A cue picked in any lane that isn't on the keyframe leaves the keyframe: the commands then act
+// on the picked cue, never on a diamond the user has moved on from
+useCueSelectionStore.subscribe((s, prev) => {
+    if (s.cueId === prev.cueId && s.createdAt === prev.createdAt) return;
+    if (s.cueId === null) return;
+    const { refs, target } = useFacingKeyStore.getState();
+    if (
+        refs &&
+        !refs.some((r) => r.id === s.cueId && r.createdAt === s.createdAt)
+    )
+        target(null);
+});

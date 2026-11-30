@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
     cuesToMove,
     keyIsSelected,
+    keyTargetIn,
     keyWithCues,
     nudgedCount,
     parseMoveCount,
     rovingIndex,
+    useFacingKeyStore,
 } from "../facingKeys";
+import { useCueSelectionStore } from "../cueSelectionStore";
 
 describe("the keyframe row's roving focus (#1381)", () => {
     it("steps with the arrows, jumps with Home and End, and stops at the ends", () => {
@@ -113,5 +116,44 @@ describe("what a diamond's keyboard edits move", () => {
         expect(ids(cuesToMove([trumpets, mellophones], new Set([1])))).toEqual([
             1, 2,
         ]);
+    });
+});
+
+describe("the keyframe target (#1381 review)", () => {
+    const a = { id: 1, createdAt: "2026-11-24 10:00:01" };
+    const b = { id: 2, createdAt: "2026-11-24 10:00:02" };
+    const reset = () => {
+        useCueSelectionStore.getState().pick(null);
+        useFacingKeyStore.getState().target(null);
+    };
+
+    it("names only cues of the open show, by id and creation time", () => {
+        expect(keyTargetIn([a, b], [a, b])).toEqual([1, 2]);
+        expect(keyTargetIn([b], [a, b])).toEqual([2]);
+        // Another show: the same id, made at another time
+        expect(
+            keyTargetIn([{ id: 1, createdAt: "2026-12-01 09:00:00" }], [a]),
+        ).toBeNull();
+        expect(keyTargetIn(undefined, [a])).toBeNull();
+        expect(keyTargetIn([a], null)).toBeNull();
+    });
+
+    it("lets go when a cue that isn't on it is picked in any lane", () => {
+        reset();
+        useFacingKeyStore.getState().target([a, b]);
+        useCueSelectionStore.getState().pick(b);
+        expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
+        useCueSelectionStore.getState().pick({ id: 9, createdAt: "x" });
+        expect(useFacingKeyStore.getState().cueIds).toBeNull();
+        expect(useFacingKeyStore.getState().refs).toBeNull();
+    });
+
+    it("lets go of a cue with its id but from another show", () => {
+        reset();
+        useFacingKeyStore.getState().target([a]);
+        useCueSelectionStore
+            .getState()
+            .pick({ id: 1, createdAt: "2026-12-01 09:00:00" });
+        expect(useFacingKeyStore.getState().refs).toBeNull();
     });
 });

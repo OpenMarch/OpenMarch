@@ -34,7 +34,12 @@ import {
 } from "@/cues/turnPopoverStore";
 import { useEffect } from "react";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { cuesToMove, nudgedCount, useFacingKeyStore } from "@/cues/facingKeys";
+import {
+    cuesToMove,
+    keyTargetIn,
+    nudgedCount,
+    useFacingKeyStore,
+} from "@/cues/facingKeys";
 import { setEquipmentIcons } from "@/field/fieldShow";
 
 /** The Facing cues of the lane's keyframe (`useFacingKeyStore`) still in the show */
@@ -419,7 +424,8 @@ export function useCueActionHandlers() {
     // A Facing keyframe (the lane's diamond last focused, clicked or opened), else the picked
     // Facing cue, to another count without a drag (fork #1381). Without a count, Move to count…
     // asks it in the lane, showing the lane first if it was hidden
-    const keyIds = useFacingKeyStore((s) => s.cueIds);
+    const keyRefs = useFacingKeyStore((s) => s.refs);
+    const keyIds = keyTargetIn(commands.show?.cues, keyRefs);
     const facingLaneShown = useLaneShown("facing");
     const keyCues = keyCuesIn(commands.show, keyIds);
     const moveFrom = keyCues[0] ?? (facingCue ? commands.cue : null);
@@ -435,7 +441,10 @@ export function useCueActionHandlers() {
         // The store as it is now: the lane names its diamond just before it runs these
         // Only the groups selected whole, when some of the diamond's are (#1381)
         const onKey = cuesToMove(
-            keyCuesIn(show, useFacingKeyStore.getState().cueIds),
+            keyCuesIn(
+                show,
+                keyTargetIn(show.cues, useFacingKeyStore.getState().refs),
+            ),
             new Set(commands.selectedIds),
         );
         if (onKey.length > 0)

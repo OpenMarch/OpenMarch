@@ -116,6 +116,7 @@ import {
     keyWithCues,
     parseMoveCount,
     rovingIndex,
+    keyTargetIn,
     useFacingKeyStore,
 } from "@/cues/facingKeys";
 import {
@@ -307,8 +308,16 @@ export function FacingLaneView({
     };
     /** The keyframe the keyframe commands act on (Move to count…, a count earlier or later) */
     const targetKey = (key: FacingKey) =>
-        useFacingKeyStore.getState().target(key.cueIds);
-    const keyTarget = useFacingKeyStore((s) => s.cueIds);
+        useFacingKeyStore
+            .getState()
+            .target(
+                show?.cues.filter((c) => key.cueIds.includes(c.id)) ?? null,
+            );
+    const keyRefs = useFacingKeyStore((s) => s.refs);
+    const keyTarget = keyTargetIn(show?.cues, keyRefs);
+    /** The keyframe's cues still in the show, read now (not as of the last render) */
+    const keyTargetNow = () =>
+        keyTargetIn(show?.cues, useFacingKeyStore.getState().refs);
     const moveOpen = useFacingKeyStore((s) => s.moveOpen);
     const popoverCueId = useTurnPopoverStore((s) => s.cueId);
     const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
@@ -764,8 +773,25 @@ export function FacingLaneView({
             if (!keysRowRef.current?.contains(e.target as Node))
                 rowHadFocus.current = false;
         };
+        // Keyboard focus leaving the row for anything but nothing (Tab away, a panel's control)
+        // lets go too: a later undo mustn't pull focus back into the timeline
+        const left = (e: FocusEvent) => {
+            const row = keysRowRef.current;
+            if (
+                row &&
+                e.target instanceof Node &&
+                row.contains(e.target) &&
+                e.relatedTarget instanceof Node &&
+                !row.contains(e.relatedTarget)
+            )
+                rowHadFocus.current = false;
+        };
         window.addEventListener("pointerdown", away, true);
-        return () => window.removeEventListener("pointerdown", away, true);
+        window.addEventListener("focusout", left, true);
+        return () => {
+            window.removeEventListener("pointerdown", away, true);
+            window.removeEventListener("focusout", left, true);
+        };
     }, []);
     // Set when a menu opens from the keyboard (Shift+F10): focus goes back to the row as it closes
     const menuFromKeys = useRef(false);
@@ -811,8 +837,7 @@ export function FacingLaneView({
             (document.activeElement && document.activeElement !== document.body)
         )
             return;
-        const key =
-            keyWithCues(keys, useFacingKeyStore.getState().cueIds) ?? keys[0];
+        const key = keyWithCues(keys, keyTargetNow()) ?? keys[0];
         if (key) focusKeyAt(key.count);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the keyframes change
     }, [keys]);
@@ -1004,10 +1029,15 @@ export function FacingLaneView({
         if (!menuFromKeys.current) return;
         menuFromKeys.current = false;
         e.preventDefault();
-        const key =
-            keyWithCues(keys, useFacingKeyStore.getState().cueIds) ??
-            keys[currentKeyIndex];
-        if (key) requestAnimationFrame(() => focusKeyAt(key.count));
+        // Move to count… opened from the menu: focus stays in its field (moving it to the
+        // diamond would close the field, which closes when focus leaves it)
+        if (useFacingKeyStore.getState().moveOpen) return;
+        const key = keyWithCues(keys, keyTargetNow()) ?? keys[currentKeyIndex];
+        if (key)
+            requestAnimationFrame(() => {
+                if (!useFacingKeyStore.getState().moveOpen)
+                    focusKeyAt(key.count);
+            });
     };
     const closeMove = (refocusKey: boolean) => {
         useFacingKeyStore.getState().closeMove();
@@ -2019,7 +2049,7 @@ function KeyMenuView({
                         </DropdownMenu.Item>
                     ))}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
-                    {/* Every change on the count, as dragging the diamond moves them (#1381) */}
+                    {/* Every change on the count, or only the groups selected whole when some are (#1381) */}
                     <MenuItemWithReason
                         testId="facing-key-menu-cueMoveToCount"
                         reasonTestId="facing-key-menu-cueMoveToCount-reason"

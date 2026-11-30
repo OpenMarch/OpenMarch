@@ -926,7 +926,11 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         select.mockReset();
         ran.length = 0;
         setActiveFieldEditor({ select } as unknown as FieldEditor);
-        useFacingKeyStore.setState({ cueIds: null, moveOpen: false });
+        useFacingKeyStore.setState({
+            cueIds: null,
+            refs: null,
+            moveOpen: false,
+        });
         unregister = (
             ["cueMoveToCount", "cueMoveEarlier", "cueMoveLater"] as const
         ).map((id) =>
@@ -1100,4 +1104,73 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         expect(useFacingKeyStore.getState().cueIds).toBeNull();
         expect(useCueSelectionStore.getState().cueId).toBe(3);
     });
+});
+
+describe("Move to count from a diamond's menu (#1381 review)", () => {
+    const shared = () => [
+        cue(1, 12, "side2", { marcherIds: [1], transition: 5 }),
+        cue(2, 12, "back", { marcherIds: [2] }),
+        cue(3, 20, "front", { marcherIds: [1] }),
+    ];
+    let unregister: (() => void)[] = [];
+    beforeEach(() => {
+        setActiveFieldEditor({ select: vi.fn() } as unknown as FieldEditor);
+        useFacingKeyStore.setState({
+            cueIds: null,
+            refs: null,
+            moveOpen: false,
+        });
+        unregister = [
+            registerActionHandler("cueMoveToCount", {
+                run: () => useFacingKeyStore.getState().openMove(),
+                isEnabled: () => true,
+            }),
+        ];
+    });
+    afterEach(() => {
+        setActiveFieldEditor(null);
+        unregister.forEach((u) => u());
+    });
+    for (const [how, count, menu] of [
+        ["one change", 20, "facing-menu"],
+        ["a shared diamond", 12, "facing-key-menu"],
+    ] as const)
+        for (const fromKeys of [true, false])
+            it(`keeps the field open and focused on ${how} (${fromKeys ? "Shift+F10" : "right-click"})`, async () => {
+                const { container } = renderLane(shared(), {
+                    selectedIds: [],
+                });
+                const key = container.querySelector<HTMLElement>(
+                    `[data-testid="facing-lane-key"][data-count="${count}"]`,
+                )!;
+                key.focus();
+                await act(async () => {
+                    if (fromKeys)
+                        fireEvent.keyDown(key, { key: "F10", shiftKey: true });
+                    else
+                        fireEvent.contextMenu(key, {
+                            clientX: 300,
+                            clientY: 10,
+                        });
+                });
+                const item = document.querySelector<HTMLElement>(
+                    `[data-testid="${menu}-cueMoveToCount"]`,
+                );
+                expect(item).not.toBeNull();
+                await act(async () => {
+                    fireEvent.click(item!);
+                });
+                await act(async () => {
+                    await new Promise((r) => setTimeout(r, 100));
+                });
+                expect(useFacingKeyStore.getState().moveOpen).toBe(true);
+                expect(
+                    document.querySelector(
+                        '[data-testid="facing-move-popover"]',
+                    ),
+                ).not.toBeNull();
+                expect(
+                    document.activeElement?.getAttribute("data-testid"),
+                ).toBe("facing-move-input");
+            });
 });
