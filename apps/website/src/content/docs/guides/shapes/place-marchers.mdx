@@ -101,9 +101,14 @@ A box filled as a <Ui k="shapes.edit.mode.files" plain /> can be split between a
 
 You can also right-click between two marchers and choose <Ui k="actions.shape.splitHere" />: it cuts along the gap nearest where you clicked. On a tablet, tap between two marchers to show the scissors, then tap them, or long press there for the same menu.
 
-A box is only split where each piece is a tidy box with its marchers standing where they are. A cut down through a short back rank would leave a piece whose back marchers stand off its middle, so there the scissors don't show and <Ui k="actions.shape.splitHere" /> is greyed and says why. A piece with only one marcher isn't a box: that marcher leaves the shape.
+A box is only split where each piece is a shape you could draw, with its marchers standing where they are. Each piece takes whatever layout its marchers stand in, flipped if it needs to be:
 
-Boxes in <Ui k="shapes.edit.mode.outline" plain /> or <Ui k="shapes.edit.mode.spread" plain /> can't be split yet.
+- Cut a <Ui k="shapes.distribute.layout.stagger" plain /> box between files and one piece stays Stagger, while the other, its rows the same length and half a step apart, becomes <Ui k="shapes.distribute.layout.full" plain /> with a half stagger. Cut it between rows and the pieces become <Ui k="shapes.distribute.layout.shortBack" plain />, flipped front to back where the short row ends up in front.
+- Cut a <Ui k="shapes.distribute.layout.shortBack" plain /> box down through its short row and each piece keeps its short row at the side by the cut.
+- Cut a <Ui k="shapes.distribute.layout.rounded" plain /> or <Ui k="shapes.distribute.layout.notched" plain /> box between rows and each piece becomes Short back, flipped where it needs to be.
+- Cut a box in <Ui k="shapes.edit.mode.outline" plain /> and each piece becomes a Line through its marchers, with a corner wherever it turns.
+
+Where no shape fits a piece with everyone where they stand, such as down through a short row whose marchers stand half a step off the files, its marchers leave the shape and stay where they are, as loose marchers. The count beside the scissors says how many go loose before you click. A piece with only one marcher goes loose too. Boxes in <Ui k="shapes.edit.mode.spread" plain /> can't be split.
 
 ## Ungroup a shape
 

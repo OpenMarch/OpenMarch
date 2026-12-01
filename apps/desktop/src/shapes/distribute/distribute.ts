@@ -722,7 +722,13 @@ function filesSpots(
     const spots: FrameSpot[] = [];
     for (let line = 0; line < count; line++) {
         const inLine = lines[line]!;
-        const lead = (width - inLine) / 2;
+        // Short back's short line centered, or at one side (`shortAlign`)
+        const lead =
+            layout.family === "shortBack" && layout.shortAlign === "start"
+                ? 0
+                : layout.family === "shortBack" && layout.shortAlign === "end"
+                  ? width - inLine
+                  : (width - inLine) / 2;
         // Rank r counts from the front, the stagger's own rank 0; turned, file 0 is the left one
         const offset = rankOffset(byFile ? line : count - 1 - line, stagger);
         const v = (line - (count - 1) / 2) * apart;

@@ -75,6 +75,7 @@ function sameSides(
     return a.every(
         (s, i) =>
             s.count === b[i]!.count &&
+            s.loose === b[i]!.loose &&
             s.toward.x === b[i]!.toward.x &&
             s.toward.y === b[i]!.toward.y,
     );

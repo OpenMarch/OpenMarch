@@ -4,7 +4,11 @@ import { Tip } from "@/components/ui/Tip";
 import tolgee from "@/global/singletons/Tolgee";
 import * as Popover from "@radix-ui/react-popover";
 import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { LAYOUT_LABELS, type LayoutFamily } from "../distribute/distribution";
+import {
+    LAYOUT_LABELS,
+    type LayoutFamily,
+    type ShortAlign,
+} from "../distribute/distribution";
 import {
     hintText,
     isVersionAnyTurn,
@@ -66,16 +70,56 @@ function usePick({ target, envFor }: PickerProps) {
         )
             return;
         remember(version.layout.family);
+        // A Short back box keeps its short line's side through another of its versions
+        const align =
+            version.layout.family === "shortBack" &&
+            now?.layout.family === "shortBack"
+                ? now.layout.shortAlign
+                : undefined;
         const next = withLayout(
             target.kind,
             target.params,
             target.spots,
-            version.layout,
+            align ? { ...version.layout, shortAlign: align } : version.layout,
             env,
         );
         if (next !== target.params) target.apply(next);
     };
 }
+
+/** Puts a Short back box's short line at a side, or centered (`undefined`): one change */
+function useAlign({ target, envFor }: PickerProps) {
+    return (align: ShortAlign | undefined) => {
+        const env = envFor();
+        const now = layoutOf(target.kind, target.params, target.spots);
+        if (!env || now?.layout.family !== "shortBack") return;
+        if (now.layout.shortAlign === align) return;
+        const { shortAlign: _was, ...layout } = now.layout;
+        const next = withLayout(
+            target.kind,
+            target.params,
+            target.spots,
+            align ? { ...layout, shortAlign: align } : layout,
+            env,
+        );
+        if (next !== target.params) target.apply(next);
+    };
+}
+
+/**
+ * A Short back side as seen on the field from the one stored (or the other way: it's its own
+ * inverse): a box flipped along its lines shows its short rank's start at the other end (review),
+ * as the Outline's gap side is read through its flips (`gapAsSeen`)
+ */
+const seenAlign = (
+    align: ShortAlign | undefined,
+    flipped: boolean,
+): ShortAlign | undefined =>
+    !flipped || align === undefined
+        ? align
+        : align === "start"
+          ? "end"
+          : "start";
 
 /** Whether `version` is the shape's own, as it is or turned a quarter */
 const isOwn = (version: LayoutVersion, now: ResolvedLayout) =>
@@ -118,6 +162,7 @@ function needsTitle(label: string, hint: LayoutHint, n: number): string {
 export function LayoutMenu(props: PickerProps) {
     const { target } = props;
     const pick = usePick(props);
+    const align = useAlign(props);
     const [open, setOpen] = useEditorMenu();
     const [active, setActive] = useState<LayoutFamily | null>(null);
     // Closed any way (another of the editor's menus opening too), it opens next on the box's own
@@ -135,6 +180,10 @@ export function LayoutMenu(props: PickerProps) {
     const rows = target.kind.closed?.layouts?.catalogue(target.spots) ?? [];
     if (now === null || rows.length === 0) return null;
     const n = target.spots;
+    // Flipped along its lines, the box shows its short rank's sides the other way round
+    const flips = target.params as { flipX?: boolean; flipY?: boolean };
+    const flipped = (now.layout.byFile ? flips.flipY : flips.flipX) === true;
+    const shownAlign = seenAlign(now.layout.shortAlign, flipped);
     // Short back with nothing short reads as Full (#437)
     const family = shownFamily(now);
     const showing = active ?? family;
@@ -166,6 +215,7 @@ export function LayoutMenu(props: PickerProps) {
                         >
                             <Thumbnail
                                 version={versionOf(now.layout, now.lines)}
+                                align={shownAlign}
                                 small
                             />
                             <span>{LAYOUT_LABELS[family]}</span>
@@ -199,6 +249,8 @@ export function LayoutMenu(props: PickerProps) {
                             showing={showing}
                             setActive={setActive}
                             choose={choose}
+                            align={(seen) => align(seenAlign(seen, flipped))}
+                            shownAlign={shownAlign}
                         />
                     )}
                 </Popover.Content>
@@ -216,6 +268,8 @@ function LayoutMenuBody({
     showing,
     setActive,
     choose,
+    align,
+    shownAlign,
 }: {
     rows: readonly LayoutRow[];
     now: ResolvedLayout;
@@ -224,6 +278,10 @@ function LayoutMenuBody({
     showing: LayoutFamily;
     setActive: (family: LayoutFamily) => void;
     choose: (version: LayoutVersion) => void;
+    /** Puts the short rank at a side as seen on the field, or centered */
+    align: (align: ShortAlign | undefined) => void;
+    /** Where the short rank stands as seen on the field */
+    shownAlign: ShortAlign | undefined;
 }) {
     const aspect = now.across / now.deep;
     /** A layout's row picture: the shape's own version, or the one nearest its proportions */
@@ -303,6 +361,13 @@ function LayoutMenuBody({
                                         {picture && (
                                             <Thumbnail
                                                 version={picture}
+                                                align={
+                                                    row.family ===
+                                                        "shortBack" &&
+                                                    family === "shortBack"
+                                                        ? shownAlign
+                                                        : undefined
+                                                }
                                                 small
                                             />
                                         )}
@@ -343,6 +408,13 @@ function LayoutMenuBody({
                     className="absolute inset-0 flex flex-wrap content-start gap-2 overflow-y-auto pl-8"
                     data-testid="shape-layout-menu-versions"
                 >
+                    {showing === "shortBack" && family === "shortBack" && (
+                        <ShortAlignRow
+                            now={now}
+                            align={align}
+                            shownAlign={shownAlign}
+                        />
+                    )}
                     {shownRow?.versions.map((version, i) => (
                         <VersionButton
                             key={i}
@@ -351,6 +423,12 @@ function LayoutMenuBody({
                                 version.label,
                             )}
                             version={version}
+                            align={
+                                shownRow.family === "shortBack" &&
+                                family === "shortBack"
+                                    ? shownAlign
+                                    : undefined
+                            }
                             on={isOwn(version, now)}
                             onPick={() => choose(version)}
                             testId={`shape-layout-menu-version-${shownRow.family}-${i}`}
@@ -366,6 +444,7 @@ function LayoutMenuBody({
 function VersionButton({
     name,
     version,
+    align,
     on,
     onPick,
     testId,
@@ -374,6 +453,7 @@ function VersionButton({
     /** "Stagger 5 × 5" */
     name: string;
     version: LayoutVersion;
+    align?: ShortAlign;
     on: boolean;
     onPick: () => void;
     testId: string;
@@ -395,7 +475,7 @@ function VersionButton({
                         : "hover:bg-text/10 text-text border-transparent",
                 )}
             >
-                <Thumbnail version={version} />
+                <Thumbnail version={version} align={align} />
                 {caption && (
                     <span className={clsx("text-sub", !on && "text-text/60")}>
                         {caption}
@@ -406,15 +486,107 @@ function VersionButton({
     );
 }
 
+/**
+ * Where a Short back box's short line stands (#1337): at one side, in the middle, or at the
+ * other, each a picture of the box that way. Turned, the sides are the back and the front.
+ */
+function ShortAlignRow({
+    now,
+    align,
+    shownAlign,
+}: {
+    now: ResolvedLayout;
+    /** Puts the short rank at a side as seen on the field, or centered */
+    align: (align: ShortAlign | undefined) => void;
+    shownAlign: ShortAlign | undefined;
+}) {
+    const version = versionOf(now.layout, now.lines);
+    // A Short back block with nothing short has no short line to place
+    if (now.lines.every((l) => l === now.lines[0])) return null;
+    const turned = now.layout.byFile;
+    const options: { align: ShortAlign | undefined; label: string }[] = [
+        {
+            align: "start",
+            label: turned
+                ? tolgee.t(
+                      "shapes.edit.layout.shortAtBack",
+                      "Short line at the back",
+                  )
+                : tolgee.t(
+                      "shapes.edit.layout.shortAtLeft",
+                      "Short line at the left",
+                  ),
+        },
+        {
+            align: undefined,
+            label: tolgee.t(
+                "shapes.edit.layout.shortCentered",
+                "Short line in the middle",
+            ),
+        },
+        {
+            align: "end",
+            label: turned
+                ? tolgee.t(
+                      "shapes.edit.layout.shortAtFront",
+                      "Short line at the front",
+                  )
+                : tolgee.t(
+                      "shapes.edit.layout.shortAtRight",
+                      "Short line at the right",
+                  ),
+        },
+    ];
+    return (
+        <div
+            className="flex w-full gap-2 pb-4"
+            role="group"
+            aria-label={tolgee.t("shapes.edit.layout.shortLine", "Short line")}
+            data-testid="shape-layout-short-align"
+        >
+            {options.map((o) => {
+                const on = shownAlign === o.align;
+                return (
+                    <Tip key={o.align ?? "middle"} label={o.label}>
+                        <button
+                            type="button"
+                            aria-label={o.label}
+                            aria-pressed={on}
+                            onPointerDown={keepFocus}
+                            onClick={() => align(o.align)}
+                            data-testid={`shape-layout-short-align-${o.align ?? "middle"}`}
+                            className={clsx(
+                                "rounded-4 flex items-center justify-center border p-2",
+                                on
+                                    ? "border-accent bg-accent/10 text-accent"
+                                    : "hover:bg-text/10 text-text border-transparent",
+                            )}
+                        >
+                            <Thumbnail
+                                version={version}
+                                align={o.align}
+                                small
+                            />
+                        </button>
+                    </Tip>
+                );
+            })}
+        </div>
+    );
+}
+
 /** The version's spots as dots, drawn from the layout itself */
 function Thumbnail({
     version,
+    align,
     small,
 }: {
     version: LayoutVersion;
+    /** Short back's short line at a side */
+    align?: ShortAlign;
     small?: boolean;
 }) {
-    const dots = versionDots(version.lines, version.layout.byFile);
+    const dots = versionDots(version.lines, version.layout.byFile, align);
     // Half an interval per unit; big enough in the inspector to read a version at a glance
     const most = Math.max(version.across, version.deep);
     const unit = Math.min(small ? 1.75 : 4, (small ? 18 : 48) / (2 * most));
