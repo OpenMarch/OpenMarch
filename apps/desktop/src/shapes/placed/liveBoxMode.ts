@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import type { PivotKey } from "../frame/frame";
 import type { QueryClient } from "@tanstack/react-query";
 import type {
@@ -49,6 +50,7 @@ import {
 import { outlineGapAt } from "../distribute/outlineGap";
 import { closeHandleMenu, openHandleMenu } from "../field/handleMenu";
 import { isCircleBox } from "./circleSplit";
+import { firstStop, movedFarEnd, nextStop, splitStops } from "./keyboardSplit";
 import {
     type SplitAt,
     draggedScissors,
@@ -218,10 +220,31 @@ const drawingOf = memoDrawing(
 /** The live mode of the selected placed shape, for its keys; null with none selected */
 let activeLive: LiveBoxMode | null = null;
 
+/**
+ * Whether **Shape: Split…** is stepping through the selected shape's marks from the keyboard
+ * (#1358): the arrows, Enter and Escape are its while it is
+ */
+export const useKeyboardSplitStore = create<{ readonly active: boolean }>(
+    () => ({ active: false }),
+);
+
 /** Sets the selected placed shape's live mode, or null when none is selected */
 export const setActiveLiveBox = (mode: LiveBoxMode | null): void => {
+    if (activeLive !== mode) activeLive?.endKeyboardSplit();
     activeLive = mode;
 };
+
+/** **Shape: Split…** (#1358): the scissors on the selected shape's middle mark. Whether it could. */
+export const startKeyboardSplit = (): boolean =>
+    activeLive?.startKeyboardSplit() ?? false;
+
+/** The arrows while splitting from the keyboard: the next or last mark, or a circle's far end */
+export const stepKeyboardSplit = (by: -1 | 1, far: boolean): boolean =>
+    activeLive?.stepKeyboardSplit(by, far) ?? false;
+
+/** Enter while splitting from the keyboard: the cut shown */
+export const finishKeyboardSplit = (): boolean =>
+    activeLive?.finishKeyboardSplit() ?? false;
 
 /**
  * The live mode to keep for `box`, though it's a new recipe: the one with a gesture under way on
@@ -292,6 +315,12 @@ export class LiveBoxMode implements FieldMode {
      * the cut's far end. Escape, or a click where the pointer picks no gap, puts them away.
      */
     private scissorsArmed: Scissors | null = null;
+    /** **Shape: Split…** from the keyboard (#1358): the stops, which one, and the cut shown there */
+    private keySplit: {
+        readonly stops: readonly Scissors[];
+        index: number;
+        shown: Scissors;
+    } | null = null;
     /** The press that ended armed scissors: its move and release are its own */
     private armedPress = false;
     /** A press on a circle's scissors has left them: back on them, letting go cuts nothing */
@@ -346,6 +375,7 @@ export class LiveBoxMode implements FieldMode {
             this.scissorsArmed = null;
             this.scissorsAim = null;
             this.showScissors(null);
+            this.endKeyboardSplit();
         }
         const saved = this.saved;
         // Read again unchanged (the playhead moved), the save may still be on its way
@@ -369,6 +399,60 @@ export class LiveBoxMode implements FieldMode {
             members.length === ids.size &&
             members.every((m) => ids.has(m.marcherId))
         );
+    }
+
+    /** Starts **Shape: Split…** on this shape: the scissors on its middle mark. False with none. */
+    startKeyboardSplit(): boolean {
+        const field = currentShapeField();
+        if (!field) return false;
+        const box = { ...this.live.box, params: this.live.params };
+        const stops = splitStops(box, toolEnvFor(field));
+        if (stops.length === 0) return false;
+        this.scissorsArmed = null;
+        const index = firstStop(stops);
+        this.keySplit = { stops, index, shown: stops[index]! };
+        this.showScissors(stops[index]!);
+        useKeyboardSplitStore.setState({ active: true });
+        this.emit();
+        return true;
+    }
+
+    /** The next or last stop, or with `far` a circle's far end one gap round */
+    stepKeyboardSplit(by: -1 | 1, far: boolean): boolean {
+        const split = this.keySplit;
+        if (!split) return false;
+        if (far && split.shown.check.cut.kind === "circle") {
+            const moved = movedFarEnd(split.shown, by);
+            if (moved) split.shown = moved;
+        } else {
+            split.index = nextStop(split.stops, split.index, by);
+            split.shown = split.stops[split.index]!;
+        }
+        this.showScissors(split.shown);
+        this.emit();
+        return true;
+    }
+
+    /** Splits where the keyboard's scissors are, and puts them away */
+    finishKeyboardSplit(): boolean {
+        const split = this.keySplit;
+        if (!split) return false;
+        this.endKeyboardSplit();
+        splitThroughAction(
+            split.shown.check.box,
+            split.shown.check.cut,
+            this.queryClient,
+        );
+        return true;
+    }
+
+    /** Puts the keyboard's scissors away, nothing cut */
+    endKeyboardSplit(): void {
+        if (!this.keySplit) return;
+        this.keySplit = null;
+        this.showScissors(null);
+        useKeyboardSplitStore.setState({ active: false });
+        this.emit();
     }
 
     /**
@@ -420,6 +504,10 @@ export class LiveBoxMode implements FieldMode {
      * press on the scissors, it puts them away instead: letting go then splits nothing (#1337)
      */
     clearSelection(): boolean {
+        if (this.keySplit) {
+            this.endKeyboardSplit();
+            return true;
+        }
         if (this.scissorsArmed) {
             this.disarm();
             return true;
@@ -558,6 +646,8 @@ export class LiveBoxMode implements FieldMode {
         const field = currentShapeField();
         this.endHeld();
         if (!field) return;
+        // A press puts the keyboard's scissors away, and goes on as any press
+        this.endKeyboardSplit();
         // Armed scissors (Split from here…): the press is theirs, and its click picks the far end
         // (`release`), so a press that turns into a pinch or a drag cuts nothing
         if (this.scissorsArmed) {
@@ -881,6 +971,7 @@ export class LiveBoxMode implements FieldMode {
     }
 
     cancel(): void {
+        this.endKeyboardSplit();
         this.scissorsArmed = null;
         this.armedPress = false;
         this.scissorsAim = null;
@@ -904,7 +995,12 @@ export class LiveBoxMode implements FieldMode {
         showSplitMark(null);
         setShapePointerOver(false);
         showScissorsHot(false);
-        if (!this.scissorsPress && !this.scissorsTapped && !this.scissorsArmed)
+        if (
+            !this.scissorsPress &&
+            !this.scissorsTapped &&
+            !this.scissorsArmed &&
+            !this.keySplit
+        )
             this.showScissors(null);
     }
 
@@ -934,7 +1030,12 @@ export class LiveBoxMode implements FieldMode {
                 ? this.markFor(pointer)
                 : null;
         // Scissors a tap showed stay until the next press, wherever a pen hovers meanwhile
-        if (!this.scissorsPress && !(this.scissorsTapped && !near))
+        // The keyboard's scissors stay where the arrows put them
+        if (
+            !this.scissorsPress &&
+            !this.keySplit &&
+            !(this.scissorsTapped && !near)
+        )
             this.hoverMark(near);
         const onThem = this.scissors !== null && this.onScissors(pointer);
         showScissorsHot(onThem);

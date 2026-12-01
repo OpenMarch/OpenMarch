@@ -209,6 +209,7 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
         "shapeEnterBox",
         "shapeSplitHere",
         "shapeSplitFromHere",
+        "shapeSplit",
     ],
     PATH,
     PATH_END,
@@ -365,6 +366,12 @@ const AT_A_PLACE: ReadonlySet<ActionId> = new Set([
     "shapeSplitFromHere",
 ]);
 
+/**
+ * Entries for a menu opened from the keyboard, which points at no place (Split…, #1358): there
+ * they stand in for the entries about a place; a right-click offers those instead
+ */
+const AWAY_FROM_A_PLACE: ReadonlySet<ActionId> = new Set(["shapeSplit"]);
+
 /** Entries about the marcher the menu was opened on: shown only when it was opened on one */
 const ON_A_MARCHER: ReadonlySet<ActionId> = new Set(["shapeEnterBox"]);
 
@@ -476,22 +483,25 @@ export default function FieldContextMenu({
             ? pathShown(id)
             : ON_A_MARCHER.has(id) && marcher === null
               ? false
-              : AT_A_PLACE.has(id)
-                ? isActionEnabled(id) || actionDisabledReason(id) !== undefined
-                : HOLD_STYLES.has(id)
-                  ? holdStyles
-                  : WHILE_AVAILABLE.has(id)
-                    ? isActionEnabled(id)
-                    : HOLDS.has(id)
-                      ? timelineMode
-                      : MOVES.has(id)
-                        ? timelineMode && hasActionHandler(id)
-                        : ORDER.has(id)
-                          ? // Gone with Follow-the-leader off (#1095): no handler then
-                            timelineMode &&
-                            selectedCount >= 2 &&
-                            hasActionHandler(id)
-                          : true;
+              : AWAY_FROM_A_PLACE.has(id)
+                ? useFieldMenuPointStore.getState().at === null
+                : AT_A_PLACE.has(id)
+                  ? isActionEnabled(id) ||
+                    actionDisabledReason(id) !== undefined
+                  : HOLD_STYLES.has(id)
+                    ? holdStyles
+                    : WHILE_AVAILABLE.has(id)
+                      ? isActionEnabled(id)
+                      : HOLDS.has(id)
+                        ? timelineMode
+                        : MOVES.has(id)
+                          ? timelineMode && hasActionHandler(id)
+                          : ORDER.has(id)
+                            ? // Gone with Follow-the-leader off (#1095): no handler then
+                              timelineMode &&
+                              selectedCount >= 2 &&
+                              hasActionHandler(id)
+                            : true;
     // Swap's handler counts the marchers (props aren't swapped), so its own state is the answer
     const enabled = (id: ActionId) => isActionEnabled(id);
     // An entry that can't run and can't say why isn't shown: with nobody selected, that's every

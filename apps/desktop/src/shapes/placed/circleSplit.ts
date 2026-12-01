@@ -203,6 +203,22 @@ export function circleCutToward(
 /** How far past the ring, in reaches, a dragged far end still follows the pointer */
 export const FAR_REACHES = 8;
 
+/**
+ * `cut` drawn across placed circle `box`, its end at its gap `from` (the keyboard's far end, #1358).
+ * Null where the circle can't be cut or the gaps don't fit it.
+ */
+export function circleCutEnd(
+    box: PlacedBox<CircleParams>,
+    cut: CircleCut,
+): CircleCutEnd | null {
+    if (!isCuttableCircle(box)) return null;
+    const ring = ringOf(box);
+    const n = ring.order.length;
+    const ok = (g: number) => Number.isInteger(g) && g >= 0 && g < n;
+    if (!ok(cut.from) || !ok(cut.to) || cut.from === cut.to) return null;
+    return endAt(ring, cut);
+}
+
 /** The two sides of `cut`: a point in each piece, the first piece's first, for its count's label */
 export function circleCutSides(
     box: PlacedBox<CircleParams>,

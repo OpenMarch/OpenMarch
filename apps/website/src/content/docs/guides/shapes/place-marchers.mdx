@@ -14,6 +14,7 @@ covers:
   - action:shapeUngroup
   - action:shapeSplitHere
   - action:shapeSplitFromHere
+  - action:shapeSplit
   - i18n:shapes.placed
   - i18n:shapes.box.left
   - i18n:shapes.edit
@@ -131,6 +132,14 @@ A circle in <Ui k="shapes.edit.mode.outline" plain /> can be cut straight across
 />
 
 Cut in half, a circle with an odd number of marchers gives one Arc one marcher more. A piece with only one marcher leaves the shape and stays where it is. You can also right-click between two marchers (long press on a tablet) and choose <Ui k="actions.shape.splitHere" /> to cut in half there, or <Ui k="actions.shape.splitFromHere" /> to choose the other end without dragging: the cut then follows the pointer round the circle, and the next click (or tap) cuts where it points. <Kbd keys="Escape" /> cancels. On a tablet you can also tap between two marchers to show the scissors, and tap or drag them the same way. Circles in <Ui k="shapes.edit.mode.spread" plain /> can't be split.
+
+## Split a shape from the keyboard
+
+Lines, boxes and circles can also be split without the pointer. Select the shape, open the command palette (<Kbd action="openCommandPalette" />) and choose <Ui k="actions.shape.split" />, or choose it in the field menu opened from the keyboard. Scissors appear on the split mark in the middle of the shape, showing where the cut falls and how many marchers each piece gets.
+
+- <Kbd keys="ArrowLeft" /> and <Kbd keys="ArrowRight" /> (or <Kbd keys="ArrowUp" /> and <Kbd keys="ArrowDown" />) move the scissors to the previous or next mark: along a line, across a box then down it, round a circle.
+- On a circle, <Kbd keys="Shift" /> with <Kbd keys="ArrowLeft" /> or <Kbd keys="ArrowRight" /> moves where the cut ends, so the pieces can be different sizes.
+- <Kbd keys="Enter" /> splits there. <Kbd keys="Escape" /> puts the scissors away without splitting.
 
 ## Ungroup a shape
 

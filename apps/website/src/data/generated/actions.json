@@ -1750,6 +1750,11 @@
         "category": "shape",
         "bindings": []
     },
+    "shapeSplit": {
+        "label": "Shape: Split…",
+        "category": "shape",
+        "bindings": []
+    },
     "shapeSplitFromHere": {
         "label": "Shape: Split from here…",
         "category": "shape",

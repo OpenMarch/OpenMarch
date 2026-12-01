@@ -6,6 +6,7 @@ import {
     renderHook,
     screen,
 } from "@testing-library/react";
+import { useFieldMenuPointStore } from "../fieldMenuPoint";
 import { TolgeeProvider } from "@tolgee/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -392,12 +393,26 @@ describe("FieldContextMenu", () => {
         ).toBeNull();
     });
 
+    it("offers Split… in a menu opened from the keyboard, not at a place (#1358)", () => {
+        handle("shapeSplit");
+        useFieldMenuPointStore.setState({ at: null });
+        open();
+        expect(screen.getByTestId("field-menu-shapeSplit")).toBeTruthy();
+        cleanup();
+        handle("shapeSplit");
+        useFieldMenuPointStore.setState({ at: { x: 10, y: 10 } });
+        open();
+        expect(screen.queryByTestId("field-menu-shapeSplit")).toBeNull();
+        useFieldMenuPointStore.setState({ at: null });
+    });
+
     it("lists the actions in groups, with the page state commands together", () => {
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         handle("shapeGroup", { enabled: false, reason: null });
         handle("shapeUngroup", { enabled: false, reason: null });
         handle("shapeSplitHere", { enabled: false, reason: null });
         handle("shapeSplitFromHere", { enabled: false, reason: null });
+        handle("shapeSplit", { enabled: false, reason: null });
         // The Path group shows only what applies: here Edit path, Edit <name>'s line, then after a
         // line Detach, Detach all and Remove path
         for (const id of [

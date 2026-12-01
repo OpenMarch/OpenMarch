@@ -12,7 +12,16 @@ import type { AnyToolKind } from "../tool/toolKind";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 import { commitBox } from "./commitBox";
 import { leaveBox, selectOnField } from "./boxSelection";
-import { clearLiveBoxSelection } from "./liveBoxMode";
+import tolgee from "@/global/singletons/Tolgee";
+import { splitStops } from "./keyboardSplit";
+import {
+    clearLiveBoxSelection,
+    finishKeyboardSplit,
+    startKeyboardSplit,
+    stepKeyboardSplit,
+    useKeyboardSplitStore,
+} from "./liveBoxMode";
+import { shapeSplitRefusal } from "./splitShape";
 import { ungroupShape } from "./ungroupShape";
 
 const DIRECTIONS = {
@@ -53,12 +62,16 @@ export function stepPlacedBoxFiles(
  * - Escape with a handle selected (a Line's point, #557) clears that; inside a box it selects the
  *   whole box again, and on a box selected whole deselects it.
  * - Ungroup (shapeUngroup) ungroups the shape selected whole; its marchers stay selected.
+ * - Split… (shapeSplit, #1358) shows the scissors on the shape's middle split mark; while they're
+ *   shown the arrows step through the marks (Shift and an arrow move a circle's far end), Enter
+ *   cuts and Escape puts them away.
  */
 export function PlacedBoxKeys(): null {
     const queryClient = useQueryClient();
     const selected = useBoxSelectionStore((s) => s.selected !== null);
     const inside = useBoxSelectionStore((s) => s.inside !== null);
     const rounding = useUiSettingsStore((s) => s.uiSettings.coordinateRounding);
+    const splitting = useKeyboardSplitStore((s) => s.active);
 
     useActionHandlerGroup(
         NUDGE_ACTION_IDS,
@@ -67,6 +80,14 @@ export function PlacedBoxKeys(): null {
             const box = useBoxSelectionStore.getState().selected;
             if (!field || !box) return;
             const nudge = args as unknown as NudgeArgs;
+            // Splitting from the keyboard, the arrows step through the marks: Shift (the fine
+            // nudge) moves a circle's far end
+            if (useKeyboardSplitStore.getState().active) {
+                const back =
+                    nudge.direction === "left" || nudge.direction === "up";
+                stepKeyboardSplit(back ? -1 : 1, nudge.step === "quarter");
+                return;
+            }
             const steps = resolveNudgeDistance(nudge, rounding);
             const d = DIRECTIONS[nudge.direction];
             const px = steps * field.fieldProperties.pixelsPerStep;
@@ -92,6 +113,23 @@ export function PlacedBoxKeys(): null {
         { enabled: inside || selected },
     );
     useActionHandler(
+        "shapeSplit",
+        () => void startKeyboardSplit(),
+        {
+            enabled: () => splitStopsOfSelected() > 0,
+            disabledReason: () => splitReasonOfSelected(),
+            ignoreRepeat: true,
+        },
+        selected,
+    );
+    // Enter cuts where the keyboard's scissors are, only while they're shown
+    useActionHandler(
+        "applyShape",
+        () => void finishKeyboardSplit(),
+        { ignoreRepeat: true },
+        splitting,
+    );
+    useActionHandler(
         "shapeUngroup",
         () => {
             const box = useBoxSelectionStore.getState().selected;
@@ -100,4 +138,25 @@ export function PlacedBoxKeys(): null {
         { enabled: selected, ignoreRepeat: true },
     );
     return null;
+}
+
+/** How many places the selected shape can be split, from the keyboard (#1358) */
+function splitStopsOfSelected(): number {
+    const field = currentShapeField();
+    const box = useBoxSelectionStore.getState().selected;
+    if (!field || !box) return 0;
+    return splitStops(box, toolEnvFor(field)).length;
+}
+
+/** Why Split… can't run on the selected shape, if it can't */
+function splitReasonOfSelected(): string | undefined {
+    const box = useBoxSelectionStore.getState().selected;
+    if (!box) return undefined;
+    const refused = shapeSplitRefusal(box);
+    if (refused) return refused;
+    if (splitStopsOfSelected() > 0) return undefined;
+    return tolgee.t(
+        "shapes.placed.splitNowhere",
+        "This shape has nowhere to split: it needs two marchers or more",
+    );
 }
