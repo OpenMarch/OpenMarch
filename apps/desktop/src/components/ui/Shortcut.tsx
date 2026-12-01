@@ -2,6 +2,13 @@ import { Fragment } from "react";
 import tolgee from "@/global/singletons/Tolgee";
 import clsx from "clsx";
 import {
+    ArrowDownIcon,
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    ArrowUpIcon,
+    type Icon,
+} from "@phosphor-icons/react";
+import {
     formatShortcutParts,
     spokenKeys,
     type ShortcutGesture,
@@ -28,6 +35,34 @@ export type ShortcutProps = Source & {
     /** For tests: the platform, instead of the running one */
     isMac?: boolean;
 };
+
+/**
+ * The arrow keys, drawn as icons: DM Sans has ↑ and ↓ but not ← and →, which fell back to a
+ * system font and looked smaller and thinner beside them. The character stays in the text,
+ * visually hidden, so copying or reading the page still gives "↑".
+ */
+const ARROW_ICONS: Readonly<Record<string, Icon>> = {
+    "↑": ArrowUpIcon,
+    "↓": ArrowDownIcon,
+    "←": ArrowLeftIcon,
+    "→": ArrowRightIcon,
+};
+
+/** One key in the cap: its text, or an arrow's icon with the arrow kept as hidden text */
+function ShortcutKey({ value }: { value: string }) {
+    const ArrowIcon = ARROW_ICONS[value];
+    if (!ArrowIcon) return <kbd className="shortcut-key">{value}</kbd>;
+    return (
+        <kbd className="shortcut-key shortcut-arrow">
+            <ArrowIcon
+                aria-hidden
+                weight="bold"
+                className="shortcut-arrow-icon"
+            />
+            <span className="sr-only">{value}</span>
+        </kbd>
+    );
+}
 
 /**
  * A keyboard shortcut, the one way the app shows one: a single cap holding the keys the way
@@ -74,7 +109,7 @@ export default function Shortcut(props: ShortcutProps) {
                         {i > 0 && !isMac && (
                             <span className="shortcut-plus">+</span>
                         )}
-                        <kbd className="shortcut-key">{key}</kbd>
+                        <ShortcutKey value={key} />
                     </Fragment>
                 ))}
                 {gestureWord && (

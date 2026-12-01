@@ -231,14 +231,29 @@ export function curveThroughSpots(
     const { marcher: _l, bend: _b, ellipse: _e, ...lastRest } = last;
     points[0] = firstRest;
     points[points.length - 1] = lastRest;
+    smoothEnds(points);
     keepSpotsClose(points, along, ends, spots, step);
     return { points, spacing: FIT };
 }
 
 /**
+ * Each end Smooth beside a smooth point, else a Corner: a path's end leaves a third of the way
+ * toward its neighbor (R-14), which is the Line's Smooth end, so the Curve bends there as the
+ * trail did. In place.
+ */
+function smoothEnds(points: LinePoint[]): void {
+    const endTension = (neighbor: LinePoint | undefined) =>
+        neighbor !== undefined && neighbor.tension > 0 ? SMOOTH : 0;
+    const n = points.length;
+    points[0] = { ...points[0]!, tension: endTension(points[1]) };
+    points[n - 1] = { ...points[n - 1]!, tension: endTension(points[n - 2]) };
+}
+
+/**
  * While a spot is more than {@link OFF_CURVE_STEPS} off the Curve, a smooth point holding no
  * marcher on the one furthest off, in its place along the way, up to {@link MOST_KEEPERS}. A spot
- * on a bent leg is on its arc already, so it never needs one. In place.
+ * on a bent leg is on its arc already, so it never needs one. An end beside a point added this way
+ * turns Smooth, as beside any smooth point ({@link smoothEnds}). In place.
  */
 function keepSpotsClose(
     points: LinePoint[],
@@ -276,6 +291,7 @@ function keepSpotsClose(
             marcher: false,
         });
         along.splice(worstAt, 0, ends[worst]!);
+        smoothEnds(points);
     }
 }
 

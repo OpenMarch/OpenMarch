@@ -243,6 +243,42 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
         ).toBe(true);
     });
 
+    it("QA-DL-12: an end beside a smooth point is Smooth, as a path's end is; beside a corner it stays a Corner", () => {
+        // A trail drawn by hand: smooth points, its end a Corner; the tail stops among them
+        const plan = planTrailDrag(
+            [0, 1, 2, 3].map((i): XY => [i * 10, 0]),
+            [
+                { at: [30, 15], tension: 1 },
+                { at: [50, 5], tension: 1 },
+                { at: [70, 20], tension: 1 },
+                { at: [90, 10], tension: 1 },
+                { at: [110, 25], tension: 1 },
+                { at: [130, 15] },
+            ],
+            { kind: "keep" },
+            5,
+        );
+        const { kind, params } = trailShapeOf(plan, Infinity);
+        expect(kind).toBe("curve");
+        const ps = params.points;
+        expect(ps[1]!.tension).toBeGreaterThan(0);
+        expect(ps[0]!.tension).toBe(SMOOTH);
+        expect(ps.at(-2)!.tension).toBeGreaterThan(0);
+        expect(ps.at(-1)!.tension).toBe(SMOOTH);
+        // Beside a corner, an end stays one
+        const cornered = trailShapeOf(
+            planTrailDrag(
+                [0, 1, 2, 3].map((i): XY => [i * 10, 0]),
+                [{ at: [50, 0] }, { at: [50, 25] }],
+                { kind: "keep" },
+                5,
+            ),
+            5,
+        );
+        expect(cornered.params.points[0]!.tension).toBe(0);
+        expect(cornered.params.points.at(-1)!.tension).toBe(0);
+    });
+
     it("QA-DL-12: a spot more than a quarter step off the Curve gets a smooth point holding no marcher, up to three", () => {
         // The tail stops inside a curved piece that ends on a Corner: the Curve's first leg runs
         // straight to that corner while the way curves, so its spots are off it (Fable's review)
@@ -272,6 +308,13 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             (p) => !bare.params.points.some((q) => q.x === p.x && q.y === p.y),
         );
         expect(extra).toHaveLength(added);
+        // An end beside one of them turns Smooth, as beside any smooth point
+        const ps = shape.params.points;
+        for (const [end, next] of [
+            [ps[0]!, ps[1]!],
+            [ps.at(-1)!, ps.at(-2)!],
+        ] as const)
+            expect(end.tension).toBe(next.tension > 0 ? SMOOTH : 0);
         for (const p of extra) {
             expect(p).toMatchObject({ tension: SMOOTH, marcher: false });
             expect(

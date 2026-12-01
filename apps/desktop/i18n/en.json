@@ -228,7 +228,8 @@
             "discard": "Shape: Discard",
             "pickByHand": "Shape: Pick who goes where by hand",
             "curveDraw": "Shape: Curve / Draw",
-            "splitHere": "Shape: Split here"
+            "splitHere": "Shape: Split here",
+            "splitFromHere": "Shape: Split from here…"
         },
         "swap": {
             "selectTwo": "Select 2 marchers to swap them",
@@ -2495,12 +2496,13 @@
             },
             "splitClosed": "A closed line can't be split yet",
             "splitRows": "A line with rows can't be split yet",
-            "splitKind": "Only lines, curves, arcs and boxes can be split for now",
             "splitSpread": "A box in Spread can't be split yet",
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
             "splitLoose": "{count} loose",
-            "splitIsolated": "Split this shape outside isolation: it comes from an earlier page"
+            "splitIsolated": "Split this shape outside isolation: it comes from an earlier page",
+            "splitGroup": "A group can't be split",
+            "splitCircleSpread": "A circle in Spread can't be split yet"
         },
         "command": {
             "fill": "Fill: {modes}",

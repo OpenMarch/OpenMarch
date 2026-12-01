@@ -61,6 +61,32 @@ describe("Shortcut", () => {
     });
 });
 
+describe("Shortcut arrow keys", () => {
+    it("draws each arrow as an icon, keeping the arrow as text", () => {
+        // DM Sans has ↑ ↓ but not ← →, which came out smaller from a fallback font
+        for (const [binding, arrow] of [
+            ["ArrowUp", "↑"],
+            ["ArrowDown", "↓"],
+            ["ArrowLeft", "←"],
+            ["ArrowRight", "→"],
+        ]) {
+            const { container, unmount } = render(
+                <Shortcut binding={`Shift+${binding}`} isMac={false} />,
+            );
+            const key = container.querySelector(".shortcut-arrow");
+            expect(key?.querySelector("svg")).not.toBeNull();
+            expect(read(container).shown).toBe(`Shift+${arrow}`);
+            unmount();
+        }
+    });
+
+    it("leaves other keys as text", () => {
+        const { container } = render(<Shortcut binding="W" isMac={false} />);
+        expect(container.querySelector(".shortcut-arrow")).toBeNull();
+        expect(container.querySelector("svg")).toBeNull();
+    });
+});
+
 describe("Shortcut for screen readers", () => {
     it("names a punctuation key in words, as voices may skip it", () => {
         const { container } = render(<Shortcut binding="BracketRight" />);

@@ -1768,6 +1768,11 @@
         "category": "shape",
         "bindings": []
     },
+    "shapeSplitFromHere": {
+        "label": "Shape: Split from here…",
+        "category": "shape",
+        "bindings": []
+    },
     "pathPen": {
         "label": "Path pen",
         "category": "path",
