@@ -33,6 +33,7 @@ import type { MarcherPlan } from "@/view3d/core/marchers/planner";
 import { bodyAt, eventIndexAt } from "@/view3d/core/marchers/planner";
 import type { HeightClass } from "@/view3d/core/marchers/looks";
 import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
+import { eyesFrontYaw } from "@/view3d/core/marchers/facing";
 import type {
     DirectionChange,
     DotMode,
@@ -104,6 +105,8 @@ export interface WindowCueInputs {
      * Marchers carry nothing when it is left out.
      */
     carries?: (marcherId: number) => PerformerCarry;
+    /** Values the show adds to the cue library: its flags (fork #985) */
+    values?: CompileInput["values"];
 }
 
 /** The window's compiled cues, with the show setting the planner reads beside them. */
@@ -138,6 +141,7 @@ export function compileWindowCues(
         })),
         cues: inputs.cues ?? [],
         sections: inputs.sections,
+        values: inputs.values,
         bandTravels: bandMoving ? (c) => bandMoving[c] === 1 : undefined,
         holdStyles: inputs.holdStyles,
         showDefaults: {
@@ -364,6 +368,12 @@ export class MarcherMotion {
          * height class). None given leaves it at attention there.
          */
         private readonly podium: readonly string[] = [],
+        /**
+         * Per slot: looks at the front whichever way it faces (`isEyesFrontSection`), its
+         * head turned from its chest by `eyesFrontYaw` of its heading (`writeHeads`). None
+         * given, none do.
+         */
+        private readonly eyesFront: readonly boolean[] = [],
     ) {
         this.cursor = new Int32Array(plans.length).fill(-1);
         this.hornCursor = new Int32Array(plans.length).fill(-1);
@@ -472,8 +482,9 @@ export class MarcherMotion {
      * every marcher stands at attention, feet together, on its dot. The
      * caller fills `xz` with the drill position at `count` itself (not
      * `STEP_AHEAD` counts later), and it stays there. Each marcher faces its
-     * heading at that count, on the dot it stands on; the Horn/Equipment
-     * channel is what `update` would show then. A slot whose attention row
+     * Facing at that count (the plan's heading `STEP_AHEAD` counts later, as
+     * in `update`), on the dot it stands on; the Horn/Equipment channel is
+     * what `update` would show then. A slot whose attention row
      * isn't baked yet keeps the clip it last had. The next `update` writes
      * every slot's clip again. A slot playing a pit instrument (`players`)
      * holds its playing pose, and one on a podium (`onPodium`) its podium
@@ -490,8 +501,9 @@ export class MarcherMotion {
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
-            // the dot's own count: the plan clock runs a count ahead
-            if (headings) headings[i] = headingAt(plan, count);
+            // the plan's headings carry its one-count lead, as `update` reads them: the
+            // facing at the dot's own count (#1405)
+            if (headings) headings[i] = headingAt(plan, count + STEP_AHEAD);
             if (players && players[i] >= 0 && this.holdPlaying(i)) continue;
             if (onPodium && onPodium[i] && this.holdPodium(i)) continue;
             const row = rows[this.attention[i]];
@@ -507,6 +519,20 @@ export class MarcherMotion {
                 });
             // `update` finds the event again and writes its clip
             this.cursor[i] = CLOSED;
+        }
+    }
+
+    /**
+     * Turns each eyes-front slot's head from its chest toward the front (`eyesFrontYaw`) for
+     * where it finally faces, `headings`: call it after everything that writes them (`update`
+     * or `updateClosed`, pit players and podium stands). A slot playing a pit instrument
+     * (`players`) looks at the instrument it faces, its head on its chest.
+     */
+    writeHeads(headings: Float32Array, players?: Int32Array): void {
+        for (let i = 0; i < this.plans.length; i++) {
+            if (!this.eyesFront[i]) continue;
+            const playing = players !== undefined && players[i] >= 0;
+            this.bodies.setHeadYaw(i, playing ? 0 : eyesFrontYaw(headings[i]));
         }
     }
 

@@ -707,7 +707,9 @@ function targetOfTrail(
         start: trail.start,
         end: trail.end,
         from: leader.from,
-        to: entrance ?? members[0]!.to,
+        // A trail its marchers end along runs to its own last point, as it was drawn (R-13″):
+        // no leg back to the tail's end spot (owner: "the leader and caboose are connected")
+        to: trail.along ? xy(trail.geometry.to) : (entrance ?? members[0]!.to),
         routeId: trail.routeId,
         points: trail.geometry.points,
         ...toBulgeOf(trail.geometry),

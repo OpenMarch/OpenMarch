@@ -51,6 +51,18 @@ export interface ToolEnv {
      */
     readonly stemUnit?: number;
     /**
+     * A pen's or finger's press (tablet 1.4): how far from a marcher's center it lands on that
+     * marcher, in field units. Its wider handle reach then gives way to a move where the press is
+     * on a nearer marcher or on the shape as drawn (`shapeTargetAt`'s rule, the selection box's
+     * `wideHandleWins`). Absent for a mouse, whose handles always win within their reach.
+     */
+    readonly marcherReach?: number;
+    /**
+     * A pen or finger pressed: a dragged handle, center dot or pivot keeps its offset from the
+     * press rather than jumping to the pointer (#873). A mouse's drag when absent.
+     */
+    readonly keepGrab?: boolean;
+    /**
      * Screen pixels per field unit, for what depends on how far the field is zoomed in (a Line's
      * dragged interval snapping to half steps rather than whole ones); unknown when absent
      */
@@ -65,7 +77,10 @@ export interface ToolEnv {
      * when the host sets it, the center when absent
      */
     readonly pivot?: Pivot;
-    /** Where marchers stand, for a dragged pivot to snap to (#350); none when absent */
+    /**
+     * Where marchers stand, for a dragged pivot to snap to (#350) and for a pen's or finger's
+     * press to land on (`marcherReach`); none when absent
+     */
     readonly pivotSnaps?: () => readonly XY[];
     /**
      * Where every marcher stands, and nothing else: what a mirror point snaps to (Paste
@@ -390,6 +405,8 @@ export interface ToolChoiceOption {
     readonly disabled?: string;
     /** What it does, sketched; the menu shows the name alone when absent */
     readonly picture?: ToolChoicePicture;
+    /** What it does, in a few words under its name; none when the name says it */
+    readonly detail?: string;
 }
 
 /**
@@ -402,6 +419,8 @@ export interface ToolChoice<P> {
     readonly key: string;
     /** What it is, for its tooltip and screen readers: "Spacing" */
     readonly label: string;
+    /** Its tooltip when its name is shown beside it and would only repeat it */
+    readonly tip?: string;
     /** The answers, in the order the menu lists them */
     options(params: P, n: number): readonly ToolChoiceOption[];
     /** The answer the shape has now: one of {@link options}' values */
@@ -486,6 +505,9 @@ export interface ToolHandleMenu<P> {
  * one, and Enter, a double-click or a click on the last point finishes it; a click on the first
  * closes it, for a kind that can close. Everything is pure.
  */
+/** A point clicked or drawn on (#524), with its own tension where it has one: a stroke's end */
+export type ClickedPoint = XY & { readonly tension?: number };
+
 export interface ToolClickPoints<P> {
     /**
      * Where a point clicked at `at` lands, after `previous` (the points placed so far, landed):
@@ -493,12 +515,20 @@ export interface ToolClickPoints<P> {
      */
     land(previous: readonly XY[], at: XY, env: ToolEnv): XY;
     /** The shape through `points`, in order, or undefined while they aren't one yet */
-    draw(points: readonly XY[], n: number, env: ToolEnv): P | undefined;
+    draw(
+        points: readonly ClickedPoint[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
     /**
      * The shape through `points` closed, its last point joined to its first: what a click on the
      * first point draws once there are three (#529). Absent: that click adds a point as any does.
      */
-    close?(points: readonly XY[], n: number, env: ToolEnv): P | undefined;
+    close?(
+        points: readonly ClickedPoint[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
 }
 
 /** One row in the Rows menu (spec #1190), as it lists them */
@@ -568,6 +598,8 @@ export interface ToolRows<P> {
     readonly apart: ToolParam<P>;
     /** How much further along each row starts than the one in front */
     readonly slant: ToolParam<P>;
+    /** Which way the rows step from the drawn shape (#1193) */
+    readonly go: ToolChoice<P>;
     /**
      * The gap its Rows apart and Slant numbers set, as the field draws it while they're engaged:
      * from an end spot of the drawn row straight across to the next row (`corner`), then along it
@@ -682,6 +714,17 @@ export interface ToolKind<P> {
      * the circle)
      */
     readonly clickPoints?: ToolClickPoints<P>;
+    /**
+     * Drawn freehand (`shapes/pencil`): the params a stroke pressed at `from` through the
+     * pointer's `samples` draws once it curves, or undefined while it's too short. A drag that
+     * stays straight is drawn by `draw`. Absent: every drag is `draw`'s (the box, the circle).
+     */
+    sketch?(
+        from: XY,
+        samples: readonly XY[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
     /**
      * The handles to draw and grab. `selected` is the key of the handle selected by a click (one
      * with {@link ToolHandle.selects}), so a kind can show more around it (#557).

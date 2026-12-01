@@ -1,8 +1,8 @@
 /**
  * The timeline's Equipment lane (ADR 0015 D-7; fork #991 option E, #992): under the drill rows,
- * shown while the show has Equipment cues or the user added it from the Lanes row. One row per group of performers with the same
- * Equipment history (a cue for the whole guard is one row of bars), folding into a stacked summary
- * of how many hold each thing.
+ * shown while the show has Equipment cues or the user added it from the Lanes button. One row per
+ * group of performers with the same Equipment history (a cue for the whole guard is one row of
+ * bars), folding into a stacked summary of how many hold each thing.
  *
  * - A lasting cue is a bar to the performer's next cue, a momentary one a rounded pill; the
  *   section's usual (not a cue) is a dashed bar.
@@ -24,6 +24,7 @@ import {
     useRef,
     useState,
     useSyncExternalStore,
+    type ReactNode,
     type MouseEvent as ReactMouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -37,9 +38,11 @@ import { useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import type { PerformerCarry } from "@openmarch/core";
-import type {
-    TimelineBand,
-    TimelineBandGeometry,
+import {
+    LANE_LABEL_INSET,
+    LANE_LABEL_STICKY_CLASS,
+    type TimelineBand,
+    type TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
 import {
     KEEP_MENU_EVENTS,
@@ -89,21 +92,26 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { itemKeyOf } from "@/cues/equipmentItems";
+import { FlagPicture } from "@/components/assets/FlagPicture";
+import type { ShowFlag } from "@/showAssets/flags";
 import {
     setLaneFolded,
     useLaneFolded,
     useLaneShown,
 } from "@/timeline/timelineLanes";
-import { LANES_ROW_HEIGHT, LanesRow, useLaneNameMenu } from "./LanesMenu";
+import { LanesButton, useLaneNameMenu } from "./LanesMenu";
 import { useFacingLaneParts } from "./FacingLane";
+import { useLaneReveal } from "@/timeline/laneReveal";
 import {
     DRAG_SLOP_PX,
     EMPTY,
     HEADER,
     PAD,
     ROW,
+    ROW_NAME_GAP,
     SUMMARY,
     useLongPressMenu,
+    useRowNameWidth,
 } from "./cueLaneParts";
 import {
     countToSpecBeat,
@@ -124,6 +132,8 @@ const FILL: Readonly<Record<PerformerCarry, string>> = {
 };
 
 const MOMENTARY_LENGTHS = [1, 2, 4, 8, 16] as const;
+/** A bar's padding inside each end, in px (`px-4`) */
+const BAR_PADDING = 4;
 
 /** The lane's height: its header, then its rows, the summary, or the empty hint. */
 export function equipmentLaneHeight(
@@ -157,12 +167,13 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
     );
     return useMemo(() => {
         if (!beats) return undefined;
-        // The lanes area: the cue lanes that show, then the Lanes row, always last
+        // The lanes area: the cue lanes that show. The Lanes button isn't in it: it sits in the
+        // timeline's bottom-left corner (`corner`), where it's in view however the timeline scrolls
         const equipmentHeight = shown ? equipmentLaneHeight(lane, folded) : 0;
         const facingHeight = facing.height;
         const lanesHeight = equipmentHeight + facingHeight;
         return {
-            height: lanesHeight + LANES_ROW_HEIGHT,
+            height: lanesHeight,
             // Only a shown cue lane keeps the playhead and start flag above it
             takesPresses: shown || facingHeight > 0,
             render: (geometry) => (
@@ -180,22 +191,9 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
                         ...geometry,
                         top: geometry.top + equipmentHeight,
                     })}
-                    <div
-                        data-testid="timeline-lanes-row-area"
-                        className="absolute left-0 flex items-center"
-                        style={{
-                            top: geometry.top + lanesHeight,
-                            width: geometry.width,
-                            height: LANES_ROW_HEIGHT,
-                        }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                    >
-                        <div className="sticky left-0 z-[5] px-4">
-                            <LanesRow />
-                        </div>
-                    </div>
                 </>
             ),
+            corner: <LanesButton />,
         };
     }, [shown, folded, lane, show, beats, facing]);
 }
@@ -249,6 +247,8 @@ export function EquipmentLaneView({
     const [menu, setMenu] = useState<CueMenu | null>(null);
     const [drag, setDrag] = useState<LaneDrag | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
+    // A cue just set shows its lane, below the fold or not (#1315)
+    useLaneReveal("equipment", rootRef);
     const ppb = geometry.pixelsPerBeat;
     const { xOf, axis, specOf } = useMemo(() => {
         const axis = createTimelineBeatAxis(beats);
@@ -265,7 +265,12 @@ export function EquipmentLaneView({
     const previewLane = useMemo(() => {
         if (!drag?.edit || !show) return null;
         const cues = withEquipmentSet(show.cues, drag.edit);
-        const compiled = compileShowCues(show.marchers, beats, cues);
+        const compiled = compileShowCues(
+            show.marchers,
+            beats,
+            cues,
+            show.values,
+        );
         return equipmentLane({
             compiled: compiled.compiled,
             cues,
@@ -273,7 +278,14 @@ export function EquipmentLaneView({
         });
     }, [drag, show, beats]);
     const rows = (previewLane ?? lane)?.rows ?? [];
+    const flagOf = (value: string | null): ShowFlag | undefined => {
+        const flags = show?.flags ?? [];
+        return value ? flags.find((f) => f.value === value) : undefined;
+    };
     const valueName = (value: string | null) => {
+        // one of the show's flags (fork #985): its own name
+        const flag = flagOf(value);
+        if (flag) return flag.name;
         const key = value === null ? "none" : itemKeyOf(value);
         if (key === "none" || key === "winds" || key === "battery")
             return t(`cues.value.${key}`);
@@ -499,7 +511,10 @@ export function EquipmentLaneView({
         >
             <div
                 data-testid="equipment-lane-header"
-                className="text-micro text-text-subtitle sticky left-0 z-10 flex w-fit items-center gap-4 px-4"
+                className={clsx(
+                    "text-micro text-text-subtitle z-10 flex w-fit items-center gap-4 px-4",
+                    LANE_LABEL_STICKY_CLASS,
+                )}
                 style={{ height: HEADER }}
                 // Right-click (or a long press) on the lane's name: hide it, fold it, or the lanes
                 onContextMenu={nameMenu.onContextMenu}
@@ -520,7 +535,7 @@ export function EquipmentLaneView({
                             : "cues.lane.collapseRows",
                     )}
                     aria-expanded={!folded}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => setLaneFolded("equipment", !folded)}
                 >
                     {folded ? (
@@ -545,7 +560,7 @@ export function EquipmentLaneView({
                     data-testid="equipment-lane-hide"
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => runAction("toggleEquipmentLane")}
                 >
                     <EyeSlashIcon size={12} />
@@ -553,7 +568,10 @@ export function EquipmentLaneView({
             </div>
             {rows.length === 0 ? (
                 <div
-                    className="text-micro text-text-subtitle sticky left-0 flex w-fit items-center px-24"
+                    className={clsx(
+                        "text-micro text-text-subtitle flex w-fit items-center px-24",
+                        LANE_LABEL_STICKY_CLASS,
+                    )}
                     style={{ height: EMPTY }}
                 >
                     {t("cues.lane.empty")}
@@ -569,68 +587,56 @@ export function EquipmentLaneView({
                 />
             ) : (
                 rows.map((row) => (
-                    <div
+                    <EquipmentRow
                         key={row.key}
-                        data-testid="equipment-lane-row"
-                        data-marchers={row.marcherIds.join(",")}
-                        className="relative"
-                        style={{ height: ROW }}
+                        row={row}
+                        name={rowName(row.marcherIds, row.label)}
                     >
-                        {row.pieces.map((piece) => {
-                            const dragged =
-                                drag !== null && drag.cueId === piece.cueId;
-                            return (
-                                <Piece
-                                    key={`${piece.from}-${piece.cueId ?? "d"}`}
-                                    piece={piece}
-                                    left={xOf(piece.from)}
-                                    width={xOf(piece.to) - xOf(piece.from)}
-                                    dragging={dragged}
-                                    name={valueName(piece.value)}
-                                    // A start edge only where the cue starts (not a later row's
-                                    // continuation of it)
-                                    startsHere={
-                                        piece.cueId !== null &&
-                                        startCountOf(piece.cueId) === piece.from
-                                    }
-                                    lockedReason={
-                                        isPlaying
-                                            ? t("cues.reason.paused")
-                                            : undefined
-                                    }
-                                    picked={
-                                        piece.cueId !== null &&
-                                        piece.cueId === picked
-                                    }
-                                    onPress={(e, mode) => {
-                                        if (piece.cueId === null) return;
-                                        if (e.button === 0) pick(piece.cueId);
-                                        startDrag(e, piece, row, mode);
-                                    }}
-                                    onMenu={(x, y) =>
-                                        piece.cueId !== null &&
-                                        openMenu(piece.cueId, x, y)
-                                    }
-                                />
-                            );
-                        })}
-                        <button
-                            type="button"
-                            data-testid="equipment-lane-row-name"
-                            title={t("cues.lane.selectRow")}
-                            className="bg-bg-1/80 text-micro text-text hover:text-accent touch:min-h-44 sticky left-0 z-[5] flex h-full max-w-160 items-center gap-4 truncate rounded-full px-6 backdrop-blur-sm"
-                            onClick={() =>
-                                activeFieldEditor()?.select(row.marcherIds)
-                            }
-                        >
-                            <span className="truncate">
-                                {rowName(row.marcherIds, row.label)}
-                            </span>
-                            <span className="text-text-subtitle">
-                                {row.marcherIds.length}
-                            </span>
-                        </button>
-                    </div>
+                        {(nameInset) =>
+                            row.pieces.map((piece) => {
+                                const dragged =
+                                    drag !== null && drag.cueId === piece.cueId;
+                                return (
+                                    <Piece
+                                        key={`${piece.from}-${piece.cueId ?? "d"}`}
+                                        piece={piece}
+                                        left={xOf(piece.from)}
+                                        width={xOf(piece.to) - xOf(piece.from)}
+                                        dragging={dragged}
+                                        name={valueName(piece.value)}
+                                        picture={flagOf(piece.value)}
+                                        nameInset={nameInset}
+                                        // A start edge only where the cue starts (not a later row's
+                                        // continuation of it)
+                                        startsHere={
+                                            piece.cueId !== null &&
+                                            startCountOf(piece.cueId) ===
+                                                piece.from
+                                        }
+                                        lockedReason={
+                                            isPlaying
+                                                ? t("cues.reason.paused")
+                                                : undefined
+                                        }
+                                        picked={
+                                            piece.cueId !== null &&
+                                            piece.cueId === picked
+                                        }
+                                        onPress={(e, mode) => {
+                                            if (piece.cueId === null) return;
+                                            if (e.button === 0)
+                                                pick(piece.cueId);
+                                            startDrag(e, piece, row, mode);
+                                        }}
+                                        onMenu={(x, y) =>
+                                            piece.cueId !== null &&
+                                            openMenu(piece.cueId, x, y)
+                                        }
+                                    />
+                                );
+                            })
+                        }
+                    </EquipmentRow>
                 ))
             )}
             {menu && show && (
@@ -645,6 +651,51 @@ export function EquipmentLaneView({
     );
 }
 
+/**
+ * One row: its bars, and its name pinned at the lane's left, which selects its performers. The
+ * bars get the name's width, to pin their own names just past it.
+ */
+function EquipmentRow({
+    row,
+    name,
+    children,
+}: {
+    row: LaneRow;
+    name: string;
+    children: (nameInset: number) => ReactNode;
+}) {
+    const { t } = useTranslate();
+    const rowName = useRowNameWidth<HTMLButtonElement>();
+    return (
+        <div
+            data-testid="equipment-lane-row"
+            data-marchers={row.marcherIds.join(",")}
+            className="relative"
+            style={{ height: ROW }}
+        >
+            {children(rowName.width)}
+            <button
+                ref={rowName.ref}
+                type="button"
+                // Drawn the row's height on a tablet too, so it doesn't spill over the rows
+                // beside it; an invisible margin makes a finger's target 44 px tall
+                data-testid="equipment-lane-row-name"
+                title={t("cues.lane.selectRow")}
+                className={clsx(
+                    "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-160 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
+                    LANE_LABEL_STICKY_CLASS,
+                )}
+                onClick={() => activeFieldEditor()?.select(row.marcherIds)}
+            >
+                <span className="truncate">{name}</span>
+                <span className="text-text-subtitle">
+                    {row.marcherIds.length}
+                </span>
+            </button>
+        </div>
+    );
+}
+
 /** One piece of a row: a cue's bar or pill, or the dashed default. */
 function Piece({
     piece,
@@ -652,6 +703,8 @@ function Piece({
     width,
     dragging,
     name,
+    picture,
+    nameInset,
     startsHere,
     lockedReason,
     picked,
@@ -663,6 +716,10 @@ function Piece({
     width: number;
     dragging: boolean;
     name: string;
+    /** The show's flag it hands out, whose picture goes before its name */
+    picture: ShowFlag | undefined;
+    /** How wide the row's pinned name is: the bar's own name pins just past it */
+    nameInset: number;
     /** Whether the cue starts at this bar's start, so its start edge can be dragged here */
     startsHere: boolean;
     /** Why it can't be dragged now (while playing), or undefined when it can */
@@ -778,7 +835,24 @@ function Piece({
                 longPress.start(e);
             }}
         >
-            <span className="min-w-0 truncate">{name}</span>
+            {/* Clear of the row's name: pushed past it where the bar starts under it, and
+                pinned past it once the bar's start scrolls away; it never leaves the bar */}
+            <span
+                data-testid="equipment-lane-cue-name"
+                className="sticky flex min-w-0 items-center gap-4"
+                style={{
+                    left: `calc(${LANE_LABEL_INSET} + ${nameInset + ROW_NAME_GAP}px)`,
+                    marginLeft: Math.max(
+                        0,
+                        nameInset + ROW_NAME_GAP - left - BAR_PADDING,
+                    ),
+                }}
+            >
+                {picture && (
+                    <FlagPicture hash={picture.thumbnail} className="size-14" />
+                )}
+                <span className="min-w-0 truncate">{name}</span>
+            </span>
             {edges && startsHere && edge("start")}
             {edges && edge("end")}
         </div>

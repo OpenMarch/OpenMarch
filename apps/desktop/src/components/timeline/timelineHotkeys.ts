@@ -57,28 +57,14 @@ export const spaceStaysPlay = (event: {
     if (event.nativeEvent) keepsShortcut.add(event.nativeEvent);
 };
 
-/** The WASD nudge keys, by physical key as the app's nudge bindings match them (`shortcuts/definitions.ts`) */
-const NUDGE_CODES = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
-
 type KeyFields = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey">;
 
-const isArrow = (event: KeyFields) =>
-    event.key.startsWith("Arrow") || event.code.startsWith("Arrow");
-
 /**
- * A key that can be one of the app's nudge shortcuts (the `moveSelectedMarchers*` actions): any
- * arrow, or W, A, S or D by physical key (`event.code`, so another keyboard layout can't slip one
- * past), with any modifier but Cmd.
+ * An arrow key, with any modifier: the keys of the app's nudge shortcuts (the
+ * `moveSelectedMarchers*` actions in `shortcuts/definitions.ts`). Numpad arrows count too.
  */
 export const isNudgeKey = (event: KeyFields): boolean =>
-    isArrow(event) || (NUDGE_CODES.has(event.code) && !event.metaKey);
-
-/**
- * A nudge key that is nothing else: an arrow, or WASD without Ctrl or Cmd. With Ctrl it is another
- * shortcut (Ctrl+S swaps, Ctrl+A selects all), which a move control lets through.
- */
-export const isPlainNudgeKey = (event: KeyFields): boolean =>
-    isNudgeKey(event) && (isArrow(event) || !event.ctrlKey);
+    event.key.startsWith("Arrow") || event.code.startsWith("Arrow");
 
 /** Focus is on a timeline move control: a clip, its ⋯ button or name field, the Move card or the isolation bar */
 const onMoveControl = (focused: Element | null) =>
@@ -101,9 +87,9 @@ const isPlainSpace = (event: KeyFields) =>
 /**
  * Whether a key belongs to the focused timeline move control (UI-14 round-2 review): on a clip,
  * its ⋯ button or name field, the Move card or the isolation bar (`data-timeline-own-keys`),
- * Enter activates the control and the arrows (and WASD) work it or do nothing, as anywhere else on
- * a web page. The app's shortcuts skip these keys there: Enter would create a shape, the arrows
- * and WASD would nudge the selected marchers unseen. Space isn't one: it still plays, except on a
+ * Enter activates the control and the arrows work it or do nothing, as anywhere else on a web
+ * page. The app's shortcuts skip these keys there: Enter would create a shape, the arrows would
+ * nudge the selected marchers unseen. Space isn't one: it still plays, except on a
  * button marked `OWN_KEYS_WITH_SPACE`, which Space presses.
  */
 export const isTimelineOwnKey = (
@@ -112,14 +98,12 @@ export const isTimelineOwnKey = (
 ): boolean =>
     onMoveControl(focused) &&
     (event.key === "Enter" ||
-        isPlainNudgeKey(event) ||
+        isNudgeKey(event) ||
         (isPlainSpace(event) && takesSpace(focused)));
 
 /**
- * Whether the app's nudge must skip a key (code review): on a move control no nudge key moves the
- * selected marchers; other shortcuts on the same keys (Ctrl+S, Ctrl+A) still run.
+ * Whether the app's nudge actions are off (code review): on a move control no key moves the
+ * selected marchers, whichever keys a user bound them to; other shortcuts on those keys still run.
  */
-export const skipsAppNudge = (
-    event: KeyFields,
-    focused: Element | null,
-): boolean => onMoveControl(focused) && isNudgeKey(event);
+export const skipsAppNudge = (focused: Element | null): boolean =>
+    onMoveControl(focused);

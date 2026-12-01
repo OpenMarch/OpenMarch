@@ -79,3 +79,30 @@ describe("surroundings", () => {
         kit.dispose();
     });
 });
+
+describe("land roads", () => {
+    it("carries up to four of the venue's roads on across the land", () => {
+        const env = createEnvironment({ quality: "high" });
+        const u = (env.land!.mesh.material as { uniforms: Record<string, any> })
+            .uniforms;
+        expect(u.uRoadCount.value).toBe(0);
+        env.setLandRoads([
+            { along: "x", at: 138, width: 8 },
+            { along: "z", at: 285, to: 228, width: 8 },
+        ]);
+        expect(u.uRoadCount.value).toBe(2);
+        expect(u.uRoads.value[0].toArray()).toEqual([0, 138, -1e6, 1e6]);
+        expect(u.uRoads.value[1].toArray()).toEqual([1, 285, -1e6, 228]);
+        expect(u.uRoadHalf.value.slice(0, 2)).toEqual([4, 4]);
+        const many = Array.from({ length: 6 }, (_, i) => ({
+            along: "x" as const,
+            at: i,
+            width: 6,
+        }));
+        env.setLandRoads(many);
+        expect(u.uRoadCount.value).toBe(4);
+        env.setLandRoads([]);
+        expect(u.uRoadCount.value).toBe(0);
+        env.dispose();
+    });
+});

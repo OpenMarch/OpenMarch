@@ -24,6 +24,7 @@ import type {
     FieldFootprint,
     KitBuildInput,
     KitResult,
+    LandRoad,
     LightingPreset,
     SeatRow,
     VenueKitId,
@@ -211,6 +212,8 @@ export interface KitDress {
      * which is the place to draw batches shared by the stands.
      */
     finish(): Object3D[];
+    /** Site roads the land carries on past the painted ground. */
+    landRoads?: LandRoad[];
     setLighting(preset: LightingPreset): void;
     dispose(): void;
 }
@@ -401,6 +404,7 @@ export function buildStandsKit(
         seatRows,
         pickTargets: stands.map((s) => s.pickTarget),
         crowdDensity: cfg.crowdDensity,
+        landRoads: dress.landRoads,
         lightingPresets: [...OUTDOOR_PRESETS],
         defaultLighting: cfg.defaultLighting,
         setLighting,

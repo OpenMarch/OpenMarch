@@ -629,16 +629,13 @@ describe("the round-2 review's keys and focus (UI-14)", () => {
         expect(moves.onRename).not.toHaveBeenCalled();
     });
 
-    it("the arrows and WASD on a focused clip do nothing, and don't reach the app", () => {
+    it("the arrows on a focused clip do nothing, and don't reach the app", () => {
         show();
         for (const [key, code] of [
             ["ArrowLeft", "ArrowLeft"],
             ["ArrowUp", "ArrowUp"],
-            ["d", "KeyD"],
-            ["W", "KeyW"],
-            // A French layout: the app nudges by the physical key, whatever it types
-            ["q", "KeyA"],
-            ["z", "KeyW"],
+            // Numpad arrows with Num Lock off
+            ["ArrowDown", "Numpad2"],
         ])
             expect(fireEvent.keyDown(clipButton(), { key, code })).toBe(false);
         expect(reached).toEqual([]);

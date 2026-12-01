@@ -1744,12 +1744,13 @@ export function landClicked(previous: readonly XY[], at: XY, env: ToolEnv): XY {
 }
 
 /**
- * A line through clicked points, in Fit (#524), each of `tension` (a Curve's are smooth, #525), a
- * point landed on the one before it dropped; undefined while that leaves under two, or a line
- * under half a step long
+ * A line through clicked points, in Fit (#524), each of `tension` (a Curve's are smooth, #525)
+ * unless it carries its own (a stroke's end is a Corner, so a click after it draws a straight
+ * leg), a point landed on the one before it dropped; undefined while that leaves under two, or a
+ * line under half a step long
  */
 export function drawPoints(
-    clicked: readonly XY[],
+    clicked: readonly (XY & { readonly tension?: number })[],
     env: ToolEnv,
     tension = 0,
 ): LineParams | undefined {
@@ -1759,7 +1760,7 @@ export function drawPoints(
     );
     if (points.length < 2) return undefined;
     const p: LineParams = {
-        points: points.map(withTension(tension)),
+        points: points.map((q) => withTension(q.tension ?? tension)(q)),
         spacing: FIT,
     };
     if (linePath(p).length < halfStep(env) - 1e-9) return undefined;

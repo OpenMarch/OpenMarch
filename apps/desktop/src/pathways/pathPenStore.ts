@@ -1240,6 +1240,14 @@ export function shapeNewPoint(points: readonly PathPoint[]): void {
     update((s) => ({ ...s, points, dragging: points.length - 1 }));
 }
 
+/**
+ * While a stroke is drawn freehand, the points as it has them so far: the points before it
+ * and the stroke's smooth points (`pencilPoints`), with no preview leg to the pointer
+ */
+export function setDrawnPoints(points: readonly PathPoint[]): void {
+    update((s) => ({ ...s, points, pointer: null, dragging: null }));
+}
+
 /** The press-and-drag that shaped the point just placed is let go */
 export function endNewPoint(): void {
     update((s) => (s.dragging === null ? s : { ...s, dragging: null }));

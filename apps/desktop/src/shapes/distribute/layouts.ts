@@ -4,6 +4,7 @@ import {
     LAYOUT_LABELS,
     type FilesLayout,
     type LayoutFamily,
+    type ShortAlign,
 } from "./distribution";
 
 /**
@@ -201,13 +202,21 @@ export function versionOf(
 export function versionDots(
     lines: readonly number[],
     byFile: boolean,
+    align?: ShortAlign,
 ): { x: number; y: number }[] {
     const width = Math.max(...lines);
     const R = lines.length;
     const dots: { x: number; y: number }[] = [];
     lines.forEach((m, i) => {
+        // A short line centered, or at one side (Short back's `shortAlign`)
+        const lead =
+            align === "start"
+                ? 0
+                : align === "end"
+                  ? 2 * (width - m)
+                  : width - m;
         for (let j = 0; j < m; j++) {
-            const u = 2 * j + width - m - (width - 1);
+            const u = 2 * j + lead - (width - 1);
             const v = 2 * i - (R - 1);
             dots.push(byFile ? { x: v, y: u } : { x: u, y: v });
         }

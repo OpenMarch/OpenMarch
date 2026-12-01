@@ -88,7 +88,7 @@ export default function ShortcutDispatcher({
             // (H with nothing picked, X on another tab) must not fall through to the
             // drill command on the same key
             const available = (id: ActionId) =>
-                !(NUDGE_IDS.has(id) && skipsAppNudge(event, focused)) &&
+                !(NUDGE_IDS.has(id) && skipsAppNudge(focused)) &&
                 !(ACTIONS[id].scope === "canvas" && fieldEditMode.isActive());
             const context = readShortcutContext();
             const entry = resolveKeyEvent(

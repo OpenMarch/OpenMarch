@@ -1,4 +1,8 @@
 import type AudioFile from "@/global/classes/AudioFile";
+import type {
+    PerformerFigureRow,
+    PerformerFiguresWrite,
+} from "../database/performerFigures";
 import type { ModifiedAudioFileArgs } from "@/global/classes/AudioFile";
 import type Page from "@/global/classes/Page";
 import {
@@ -11,6 +15,10 @@ import {
 import * as DbServices from "@om-electron/database/database.services";
 
 import type { RecentFile } from "@om-electron/main/services/recent-files-service";
+import {
+    REPORT_RECORDING_CHANNELS,
+    type RecordableWindows,
+} from "@/feedback/recordingWindows";
 import type {
     RecoverableShow,
     SaveOutcome,
@@ -26,7 +34,10 @@ import type {
     AccessTokenResult,
 } from "@om-electron/main/auth/types";
 import { AUTH_IPC_CHANNELS } from "../../src/global/auth/constants";
-import { MENU_ACTION_CHANNEL } from "../../src/global/menuActions";
+import {
+    MENU_ACTION_CHANNEL,
+    MENU_CHECKED_CHANNEL,
+} from "../../src/global/menuActions";
 import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import {
     UPDATE_IPC_CHANNELS,
@@ -57,6 +68,7 @@ const VIEW3D_PUBLISH_CHANNELS: readonly string[] = [
     "view3d:hidden-props",
     "view3d:camera-wanted",
     "view3d:camera-move",
+    "view3d:uniform-pack-result",
 ] satisfies View3dPublishChannel[];
 
 function domReady(
@@ -224,6 +236,38 @@ const APP_API = {
             return () => {
                 ipcRenderer.removeListener("report:progress", listener);
             };
+        },
+        /**
+         * Recording every OpenMarch window (fork #1378): which windows are open
+         * and which has focus, and which window the next screen request gets
+         */
+        recording: {
+            /** Starts the window updates; returns the windows now */
+            watch: (callback: (windows: RecordableWindows) => void) => {
+                const listener = (
+                    _e: Electron.IpcRendererEvent,
+                    windows: RecordableWindows,
+                ) => callback(windows);
+                ipcRenderer.on(REPORT_RECORDING_CHANNELS.windows, listener);
+                return {
+                    windows: ipcRenderer.invoke(
+                        REPORT_RECORDING_CHANNELS.watch,
+                    ) as Promise<RecordableWindows | null>,
+                    stop: () => {
+                        ipcRenderer.removeListener(
+                            REPORT_RECORDING_CHANNELS.windows,
+                            listener,
+                        );
+                        ipcRenderer.send(REPORT_RECORDING_CHANNELS.unwatch);
+                    },
+                };
+            },
+            /** The next `getDisplayMedia` call records this window; false if it's gone */
+            target: (windowId: number) =>
+                ipcRenderer.invoke(
+                    REPORT_RECORDING_CHANNELS.target,
+                    windowId,
+                ) as Promise<boolean>,
         },
     },
 
@@ -486,6 +530,12 @@ const APP_API = {
         ipcRenderer.invoke("newShow:getPending") as Promise<boolean>,
     clearPendingNewShowDialog: () =>
         ipcRenderer.invoke("newShow:clearPending") as Promise<void>,
+    /**
+     * Which of the app menu's ticked items are on, by action (View ▸ Show on field); main
+     * keeps only the menu's own (docs/adr/0003-menu-actions-ipc.md)
+     */
+    setMenuChecked: (checked: Record<string, boolean>) =>
+        ipcRenderer.send(MENU_CHECKED_CHANNEL, checked),
     /** An app menu item chose a renderer action (docs/adr/0003-menu-actions-ipc.md) */
     onMenuAction: (callback: (action: unknown) => void) => {
         const listener = (_event: unknown, action: unknown) => callback(action);
@@ -659,6 +709,14 @@ const APP_API = {
     getRedoStackLength: () => ipcRenderer.invoke("history:getRedoStackLength"),
 
     // **** Timing Objects ****
+
+    // Performer figures for the 2D field (ADR 0019): a cache; writing them isn't an edit
+    readPerformerFigures: (fingerprints?: readonly string[]) =>
+        ipcRenderer.invoke("figures:read", fingerprints ?? null) as Promise<
+            PerformerFigureRow[]
+        >,
+    writePerformerFigures: (write: PerformerFiguresWrite) =>
+        ipcRenderer.invoke("figures:write", write) as Promise<void>,
 
     // Audio File
     launchInsertAudioFileDialogue: () =>

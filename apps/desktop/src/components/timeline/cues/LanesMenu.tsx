@@ -1,6 +1,6 @@
 /**
- * The timeline's lane controls (fork #992, owner's mockup of 2026-11-17): the **Lanes** row under
- * the lane names, last in the lanes area, and the right-click menu on a lane's name. Both open the
+ * The timeline's lane controls (fork #992, owner's mockup of 2026-11-17): the **Lanes** button in
+ * the timeline's bottom-left corner, and the right-click menu on a lane's name. Both open the
  * same list (`timeline/timelineLanes.ts`):
  *
  * - a search box that filters everything under it;
@@ -24,8 +24,10 @@ import {
 } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
+import { ShortcutTooltip } from "@/components/timeline/ShortcutTooltip";
 import {
     KEEP_MENU_EVENTS,
+    SUBMENU_TRIGGER_EVENTS,
     TIMELINE_MENU_CONTENT_CLASS,
 } from "@/components/timeline/TimelineRangeMenu";
 import {
@@ -44,9 +46,6 @@ import {
     type LaneState,
     type TimelineLaneId,
 } from "@/timeline/timelineLanes";
-
-/** The Lanes row's height, last in the lanes area. */
-export const LANES_ROW_HEIGHT = 28;
 
 const CHECK_SLOT_CLASS = "flex w-[14px] shrink-0 justify-center";
 
@@ -84,7 +83,7 @@ function LaneItem({ state, family }: { state: LaneState; family?: string }) {
 
 /**
  * The list both menus show, with its own search box. `autoFocusSearch` puts the cursor in the
- * box when the menu opens (the Lanes row's menu; a submenu keeps the keyboard on its items).
+ * box when the menu opens (the Lanes button's menu; a submenu keeps the keyboard on its items).
  */
 function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
     const { t } = useTranslate();
@@ -146,6 +145,7 @@ function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
                               <DropdownMenu.Sub key={familyKey}>
                                   <DropdownMenu.SubTrigger
                                       data-testid={`lanes-menu-family-${familyKey}`}
+                                      {...SUBMENU_TRIGGER_EVENTS}
                                       className={MENU_ITEM_CLASS}
                                   >
                                       <span className={CHECK_SLOT_CLASS} />
@@ -186,35 +186,53 @@ function LanesList({ autoFocusSearch }: { autoFocusSearch?: boolean }) {
 }
 
 /**
- * The **Lanes** row: last in the lanes area, at the visible left edge. It reads "Lanes", or
- * "Lanes · 2 hidden" while lanes in this show are hidden, and opens the lane list.
+ * The **Lanes** button: an icon in the timeline's bottom-left corner, where it stays in view while
+ * the timeline scrolls. Its tooltip reads "Lanes", or "Lanes · 2 hidden" while lanes in this show
+ * are hidden (a count badge shows the number too). It opens the lane list.
  */
-export function LanesRow() {
+export function LanesButton() {
     const { t } = useTranslate();
     const hidden = hiddenLaneCount(useLaneStates());
     const [open, setOpen] = useState(false);
+    const label = t("cues.lane.lanesLabel", { count: hidden });
     return (
         <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-            <DropdownMenu.Trigger asChild>
-                <button
-                    type="button"
-                    data-testid="timeline-lanes-row"
-                    data-timeline-interactive=""
-                    onPointerDown={(e) => e.stopPropagation()}
-                    className={clsx(
-                        "text-micro border-stroke bg-bg-1/80 hover:text-accent hover:border-accent touch:min-h-44 flex h-20 items-center gap-4 rounded-full border px-8 backdrop-blur-sm",
-                        open ? "text-accent border-accent" : "text-text",
-                    )}
-                >
-                    <ListChecksIcon size={12} />
-                    <span className="font-medium">{t("cues.lane.lanes")}</span>
-                    {hidden > 0 && (
-                        <span className="text-text-subtitle">
-                            {t("cues.lane.hiddenCount", { count: hidden })}
-                        </span>
-                    )}
-                </button>
-            </DropdownMenu.Trigger>
+            <ShortcutTooltip label={label} disabled={open}>
+                <DropdownMenu.Trigger asChild>
+                    <button
+                        type="button"
+                        aria-label={label}
+                        data-testid="timeline-lanes-button"
+                        data-timeline-interactive=""
+                        // As the transport buttons do: a click doesn't take keyboard focus, so Space
+                        // after a click is still Play. Escape from the menu does bring focus back
+                        // here, as a menu button should
+                        onMouseDown={(e) => e.preventDefault()}
+                        // A solid tile with a hairline edge: it stays readable over the lane bars
+                        // that scroll under it. With lanes hidden, it widens for their count. On
+                        // touch it is drawn at 28 px, as a checkbox is, and an invisible 8 px
+                        // margin makes the finger's target 44 px: a 44 px tile would loom over
+                        // two lane rows
+                        className={clsx(
+                            "focus-visible:ring-accent rounded-4 bg-bg-1 border-stroke enabled:hover:text-accent enabled:hover:bg-fg-2 touch:h-28 touch:min-w-28 touch:before:absolute touch:before:-inset-8 touch:before:content-[''] relative flex h-24 min-w-24 items-center justify-center gap-2 border outline-hidden transition-[color,background-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent enabled:active:translate-y-px",
+                            hidden > 0 && "px-4",
+                            open ? "text-accent" : "text-text",
+                        )}
+                    >
+                        <ListChecksIcon size={16} />
+                        {hidden > 0 && (
+                            // Beside the icon, in the accent: a count of what the view leaves
+                            // out, as a filter shows it, not a notification badge
+                            <span
+                                data-testid="timeline-lanes-hidden-count"
+                                className="text-micro text-accent leading-none font-semibold tabular-nums"
+                            >
+                                {hidden}
+                            </span>
+                        )}
+                    </button>
+                </DropdownMenu.Trigger>
+            </ShortcutTooltip>
             <DropdownMenu.Portal>
                 <DropdownMenu.Content
                     data-testid="timeline-lanes-menu"
@@ -269,7 +287,8 @@ function LaneNameMenu({
     const lane = TIMELINE_LANES.find((l) => l.id === id)!;
     const folded = useLaneFolded(id);
     // Lanes with a stacked summary (the cue lanes) can collapse their rows
-    const folds = lane.cueType !== undefined;
+    // The Facing lane has no rows to fold: it shows the selection's (#1315)
+    const folds = lane.cueType !== undefined && id !== "facing";
     const name = t(lane.labelKey);
     return createPortal(
         <DropdownMenu.Root
@@ -318,6 +337,7 @@ function LaneNameMenu({
                     <DropdownMenu.Sub>
                         <DropdownMenu.SubTrigger
                             data-testid="lane-name-menu-lanes"
+                            {...SUBMENU_TRIGGER_EVENTS}
                             className={MENU_ITEM_CLASS}
                         >
                             {t("cues.lane.lanes")}

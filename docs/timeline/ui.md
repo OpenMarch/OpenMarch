@@ -718,13 +718,13 @@ from it. The spec still wins on the model; this file decides presentation.
     scrub ends, rather than rebuilding on every beat passed (code review).
   - **Keys on the move controls** (_lead default_, round 2, V-50). On a clip, its ⋯ button, the
     Move card and the isolation bar (`data-timeline-own-keys`), Space always plays and presses
-    nothing; Enter activates the focused control; the arrows (and WASD) work the Path radios and
-    do nothing on a focused clip. WASD goes by the physical key (`event.code`), as the app's nudge
-    does, so another keyboard layout can't slip a nudge past. The app's registered shortcuts skip
-    Enter, the arrows and WASD there (`isTimelineOwnKey`), so Enter on the card's Delete move
-    deletes the move instead of creating a shape. The app's nudge also takes Ctrl+WASD; on these
-    controls it skips them too (`skipsAppNudge`), while Ctrl+S still saves and Ctrl+A still
-    selects all. Elsewhere every shortcut works as before. Focused clips show an offset
+    nothing; Enter activates the focused control; the arrows work the Path radios and do nothing
+    on a focused clip. The app's registered shortcuts skip Enter and the arrows there
+    (`isTimelineOwnKey`), so Enter on the card's Delete move deletes the move instead of creating
+    a shape. The app's nudge is off on these controls whatever keys it's bound to
+    (`skipsAppNudge`), so a user's own W/A/S/D nudge can't move marchers unseen either, while
+    Ctrl+S still saves and Ctrl+A still selects all. (W/A/S/D nudged by default until #1417.)
+    Elsewhere every shortcut works as before. Focused clips show an offset
     outline, apart from the selected clip's ring, and the card's controls a focus ring.
   - **A leftover selection** (_lead default_, round 2, V-52). Going to another move (a clip click,
     a double-click, Edit move) clears the marchers the previous move's **Select them** selected,
@@ -789,7 +789,11 @@ from it. The spec still wins on the model; this file decides presentation.
     2026-10-08; UI-16). A move by the handles inside its clip's two ends: up to 6px, at most a quarter of the clip, none on a clip
     under 8px (V-120). The ⋯ button keeps clear of the end handle. The start flag and the playhead
     run down over the clip rows and the page-box row (UI-21), and where they cross a move's end
-    handle or a page flag's grip the line wins: move the line off to drag the edge.
+    handle or a page flag's grip the line wins: move the line off to drag the edge. The selected
+    move's start and end handles are the exception (#593). Selecting a move parks the start flag on
+    its start and the playhead on its end, so there the handles win over both lines, for a mouse
+    and a finger. Off the handles, the lines still take the press, at those counts too. A Ctrl or
+    Cmd press stays with the line.
   - **Afterwards.** A selected move's start flag and playhead follow its new start and end; an
     isolated move keeps the playhead unless it was on the end. A playhead or start flag on a moved
     flag goes with it.
@@ -925,7 +929,7 @@ from it. The spec still wins on the model; this file decides presentation.
     transport's keys are checked against the action registry by a test.
   - **`?` lists every shortcut**, as GitHub's and Figma's `?` do: a dialog grouped Playback, Pages,
     Timeline and the rest, read from the action registry so it can't go stale, plus the timeline's
-    own keys and gestures (G, Shift+Z, Esc, Ctrl+drag, Ctrl+scroll, Alt+drag) and the WASD nudge. It
+    own keys and gestures (G, Shift+Z, Esc, Ctrl+drag, Ctrl+scroll, Alt+drag) and the arrow-key nudge. It
     is also Help → Keyboard Shortcuts (_lead default_).
   - **App menu items**: a **Playback** menu (Play / Stop, Play from Playhead, Loop On / Off) and Help →
     Keyboard Shortcuts. They show their keys without registering them, so text fields keep Space
@@ -1087,11 +1091,12 @@ from it. The spec still wins on the model; this file decides presentation.
     height, over the waveform and the clip rows too, as at its top; this replaces UI-14's rule that
     they were only drawn there. The lines are drawn on top, so they act on top (owner, 2026-10-14,
     reversing a first "handles win" build): where a line crosses a move's end handle or a page
-    flag's grip, a press takes the line. A move or a page whose edge a line sits on (a selected
-    move, a page whose box was clicked) is resized after moving the line off it. A press on a clip
-    under a line takes the line too. A click on the timeline, a click on the playhead,
-    and a scrub started anywhere else move only the playhead, and pass the start flag as before
-    (owner). In Expert UI-26 changes this: behind the start flag they swap.
+    flag's grip, a press takes the line. A page whose edge a line sits on (a page whose box was
+    clicked) is resized after moving the line off it. The selected move's start and end handles win
+    over the lines instead (#593), since selecting a move puts the start flag on its start and the
+    playhead on its end. A press on a clip under a line takes the line too. A click on the timeline,
+    a click on the playhead, and a scrub started anywhere else move only the playhead, and pass the
+    start flag as before (owner). In Expert UI-26 changes this: behind the start flag they swap.
   - **The swap.** Drag the start flag past the playhead and the line being dragged becomes the
     playhead, while the old playhead becomes the start flag. Drag the playhead behind the start
     flag and the line being dragged becomes the start flag, while the old start flag becomes the

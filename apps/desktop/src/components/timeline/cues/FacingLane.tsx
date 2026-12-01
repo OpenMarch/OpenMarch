@@ -1,36 +1,50 @@
 /**
- * The timeline's Facing lane (fork #993), under the Equipment lane: one row per group of
- * performers with the same Facing history, a striped bar where they turn and a solid bar where
- * they hold an angle. It follows the Equipment lane:
+ * The timeline's Facing lane (fork #993; one row of keyframes, #1315), under the Equipment lane:
  *
- * - Click a cue's bar (its turn or its hold) to pick it: the cue commands act on it, and the
- *   click selects its counts, as a move's bar does. Right-click or long-press it for its menu;
- *   double-click it, or choose Edit turn…, for the turn popover.
- * - A cue is its result on its count; its turn leads into it. Drag a bar to move the cue (its
- *   turn goes with it), with the timeline's edge snapping. Drag the start of the result's bar, or
- *   of its turn, to the left to set where the turn starts: the turn grows backwards and the hold
- *   before it shrinks. Dragged back to the cue's count it's instant; it never starts before the
- *   cue before it.
+ * - **Keyframes.** Its top row has one diamond per count where anyone's facing changes. Cues for
+ *   different performers on one count (different groups, different turn lengths) share it; its
+ *   tooltip says how many. Click a diamond to select who changes there, as a movie editor selects
+ *   a keyframe's layers; Shift-click (or the touch pill's Add) adds them, or takes them out when
+ *   they're all selected already. Drag it to move every cue on that count, each keeping its turn.
+ *   Right-click or long-press it for its cue's menu, or, where several cues share it, to select
+ *   one group. Double-click a diamond with one cue for its turn popover.
+ * - **The selection's turns.** With performers selected, a row for each group of them with its
+ *   own Facing history (a striped bar where they turn, a solid one where they hold an angle),
+ *   edited as before: click a bar to pick its cue (the cue commands act on it) and select its
+ *   counts; right-click or long-press it for its menu; double-click it, or choose Edit turn…, for
+ *   the turn popover. A cue is its result on its count; its turn leads into it. Drag a bar or its
+ *   diamond to move the cue (its turn goes with it), with the timeline's edge snapping. Drag the
+ *   start of the turn, or an instant cue's tab, to the left to set where the turn starts: the turn
+ *   grows backwards and the hold before it shrinks. Dragged back to the cue's count it's instant;
+ *   it never starts before the cue before it. Nothing selected, the lane is its keyframes alone.
+ * - **Edits follow the selection (#1318).** With only some of a cue's performers selected, an edit
+ *   to its row (a drag, the turn popover, Move cue to playhead) changes only them: they split off
+ *   into a cue of their own. The row's name says how many are selected ("Trumpets 3 of 12"); a
+ *   click on it selects them all. After a split the rest of the old cue keeps a dimmed row under
+ *   the selection's until the selection changes: no handles, but its menu (Add selected to this
+ *   cue joins the selection back), and a click on its name selects them.
  * - A press on empty lane space is the timeline's, as on the audio lane.
  */
 import {
+    useEffect,
     useMemo,
     useRef,
     useState,
     useSyncExternalStore,
+    type KeyboardEvent as ReactKeyboardEvent,
     type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import {
-    CaretDownIcon,
-    CaretRightIcon,
-    EyeSlashIcon,
-} from "@phosphor-icons/react";
-import { useTranslate } from "@tolgee/react";
+import { EyeSlashIcon } from "@phosphor-icons/react";
+import { T, useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import type { TimelineBandGeometry } from "@/components/timeline/TimelineBand";
+import {
+    LANE_LABEL_STICKY_CLASS,
+    type TimelineBandGeometry,
+} from "@/components/timeline/TimelineBand";
+import { formatList } from "@/utilities/formatList";
 import {
     KEEP_MENU_EVENTS,
     MenuItemWithReason,
@@ -49,33 +63,68 @@ import {
     MENU_LABEL_CLASS,
     MENU_SEPARATOR_CLASS,
 } from "@/components/ui/popupClasses";
+import Shortcut from "@/components/ui/Shortcut";
+import { Tip } from "@/components/ui/Tip";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 import { cueNeighbours, turnCounts, turnStartDrag } from "@/cues/cueEdges";
-import { withEquipmentSet } from "@/cues/equipment";
+import {
+    equipmentSetIsEmpty,
+    planCuesMove,
+    withEquipmentSet,
+} from "@/cues/equipment";
 import {
     facingLane,
+    facingRowsFor,
     formatDegrees,
+    selectionAfterKeyClick,
     turnLabel,
     type FacingDirection,
+    type FacingKey,
     type FacingLaneData,
     type FacingPiece,
     type FacingRow,
 } from "@/cues/facing";
 import { compileShowCues } from "@/cues/showCues";
+import {
+    cueLandedFor,
+    partOf,
+    planFacingEdit,
+    selectionKey,
+    useFacingSplitStore,
+    useSplitRest,
+} from "@/cues/facingSplit";
 import { countToSpecBeat } from "@/cues/equipmentLane";
 import { useShowCues, type EditorCues } from "@/cues/useShowCues";
 import { pickedCueIn, useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { describePerformers } from "@/cues/cueLabel";
-import { cueChangeEdit } from "@/cues/useCueCommands";
+import { cueChangeEdit, relabelIn } from "@/cues/useCueCommands";
 import { useTurnPopoverStore } from "@/cues/turnPopoverStore";
 import { editCuesMutationOptions, type CueEdit } from "@/hooks/queries/useCues";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useIsPlaying } from "@/context/IsPlayingContext";
+import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { isPerformer } from "@/global/classes/Marcher";
 import { createTimelineBeatAxis } from "@/timeline/timelineViewModel";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { beatWhere } from "@/timeline/timelineRangeWords";
+import { isShiftHeld } from "@/stores/TouchModifierStore";
+import { beatOfPageCount, beatWhere } from "@/timeline/timelineRangeWords";
+import {
+    cuesToMove,
+    keyIsSelected,
+    keyWithCues,
+    parseMoveCount,
+    rovingIndex,
+    keyTargetIn,
+    useFacingKeyStore,
+} from "@/cues/facingKeys";
+import {
+    isNudgeKey,
+    spaceStaysPlay,
+} from "@/components/timeline/timelineHotkeys";
+import { formatShortcutParts } from "@/shortcuts/bindings";
+import { isMacPlatform } from "@/shortcuts/platform";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import {
     actionDisabledReason,
@@ -86,11 +135,8 @@ import {
 } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { getActionLabel } from "@/shortcuts/labels";
-import {
-    setLaneFolded,
-    useLaneFolded,
-    useLaneShown,
-} from "@/timeline/timelineLanes";
+import { useLaneShown } from "@/timeline/timelineLanes";
+import { useLaneReveal } from "@/timeline/laneReveal";
 import { useLaneNameMenu } from "./LanesMenu";
 import {
     DRAG_SLOP_PX,
@@ -98,10 +144,10 @@ import {
     HEADER,
     PAD,
     ROW,
-    SUMMARY,
     useLongPressMenu,
 } from "./cueLaneParts";
 import { TurnPopover } from "./TurnPopover";
+import { MoveToCountPopover } from "./MoveToCountPopover";
 
 /** A second click this soon after a bar's click is a double-click (the popover's) */
 const DOUBLE_CLICK_MS = 600;
@@ -109,13 +155,40 @@ const DOUBLE_CLICK_MS = 600;
 /** The grip where a turn starts: drawn 6 px wide, astride the edge */
 const GRIP_PX = 6;
 
-/** The lane's height: its header, then its rows, its folded row, or the empty hint */
+/**
+ * The lane's height: its header, then its keyframes and a row per group of the selection and of
+ * a split's rest (`rows`), or the empty hint
+ */
 export function facingLaneHeight(
     lane: FacingLaneData | null,
-    folded: boolean,
+    rows: number,
 ): number {
-    if (!lane || lane.rows.length === 0) return HEADER + EMPTY + PAD;
-    return HEADER + (folded ? SUMMARY : lane.rows.length * ROW) + PAD;
+    if (!lane || lane.keys.length === 0) return HEADER + EMPTY + PAD;
+    return HEADER + ROW + rows * ROW + PAD;
+}
+
+/**
+ * The dimmed rows of the cue a split left behind (`useSplitRest`): the groups `restIds` are in
+ * that the selection's rows don't already draw
+ */
+export function restRowsFor(
+    rows: readonly FacingRow[],
+    shown: readonly FacingRow[],
+    restIds: readonly number[],
+): readonly FacingRow[] {
+    if (restIds.length === 0) return [];
+    return facingRowsFor(rows, restIds).filter((r) => !shown.includes(r));
+}
+
+/** The selected performers' ids, items left out, kept the same while the selection is */
+function useSelectedPerformerIds(): readonly number[] {
+    const selected = useSelectedMarchers()?.selectedMarchers;
+    const key = (selected ?? [])
+        .filter(isPerformer)
+        .map((m) => m.id)
+        .sort((a, b) => a - b)
+        .join(",");
+    return useMemo(() => (key === "" ? [] : key.split(",").map(Number)), [key]);
 }
 
 /**
@@ -127,9 +200,9 @@ export function useFacingLaneParts(): {
     render: (geometry: TimelineBandGeometry) => ReactNode;
 } {
     const shown = useLaneShown("facing");
-    const folded = useLaneFolded("facing");
     const show = useShowCues();
     const beats = useTimingObjects()?.beats;
+    const selectedIds = useSelectedPerformerIds();
     const lane = useMemo(
         () =>
             show
@@ -143,9 +216,14 @@ export function useFacingLaneParts(): {
                 : null,
         [show],
     );
+    const restIds = useSplitRest(selectedIds);
+    const shownRows = lane ? facingRowsFor(lane.rows, selectedIds) : [];
+    const rowCount = lane
+        ? shownRows.length + restRowsFor(lane.rows, shownRows, restIds).length
+        : 0;
     return useMemo(
         () => ({
-            height: shown && beats ? facingLaneHeight(lane, folded) : 0,
+            height: shown && beats ? facingLaneHeight(lane, rowCount) : 0,
             render: (geometry: TimelineBandGeometry) =>
                 shown && beats ? (
                     <FacingLaneView
@@ -153,34 +231,59 @@ export function useFacingLaneParts(): {
                         lane={lane}
                         show={show}
                         beats={beats}
-                        folded={folded}
+                        selectedIds={selectedIds}
                     />
                 ) : null,
         }),
-        [shown, folded, lane, show, beats],
+        [shown, lane, rowCount, show, beats, selectedIds],
     );
 }
 
-type LaneDrag = { cueId: number; edit: CueEdit | null };
+/**
+ * What a drag's tag says and where (#1384): the count it lands on, and for a turn's start the
+ * turn's length, at `x` px along the lane, above the row whose top is `top`. `side` is where the tag
+ * sits from `x`: past it for a move, before it for a turn's start (the turn is after it).
+ */
+type DragReadout = {
+    x: number;
+    top: number;
+    side: "after" | "before";
+    text: string;
+};
+/** A drag in progress: the cues it moves or turns, what the drop would write, and its tag */
+type LaneDrag = {
+    cueIds: readonly number[];
+    edit: CueEdit | null;
+    readout: DragReadout | null;
+};
+/** What a drag at a pointer position would write, and what its tag says */
+type DragPlan = { edit: CueEdit | null; readout: DragReadout | null };
 /**
  * What a press on a cue drags: the cue (its result or diamond), where its turn starts (its turn),
  * or a new turn out of an instant cue (the diamond's tab)
  */
 type LaneDragMode = "move" | "resultStart" | "turnStart";
 type CueMenu = { x: number; y: number; cueId: number };
+/** The menu of a keyframe several cues share */
+type KeyMenu = { x: number; y: number; count: number };
+
+/** Selects `ids` on the field, as the field's own click would */
+const selectPerformers = (ids: readonly number[]) =>
+    activeFieldEditor()?.select(ids);
 
 export function FacingLaneView({
     geometry,
     lane,
     show,
     beats,
-    folded,
+    selectedIds,
 }: {
     geometry: TimelineBandGeometry;
     lane: FacingLaneData | null;
     show: EditorCues | null;
     beats: readonly { id: number; duration: number; position: number }[];
-    folded: boolean;
+    /** The selected performers: the lane draws their groups' rows */
+    selectedIds: readonly number[];
 }) {
     const { t } = useTranslate();
     const queryClient = useQueryClient();
@@ -193,12 +296,29 @@ export function FacingLaneView({
               ?.id ?? null)
         : null;
     const pickCue = useCueSelectionStore((s) => s.pick);
-    const pick = (cueId: number | null) =>
+    // Picking a cue (a group's bar, its menu, empty lane space) leaves the keyframe: the keyframe
+    // commands act on the picked cue then (#1381). A diamond names its keyframe after the pick
+    const pick = (cueId: number | null) => {
         pickCue(
             cueId === null
                 ? null
                 : (show?.cues.find((c) => c.id === cueId) ?? null),
         );
+        useFacingKeyStore.getState().target(null);
+    };
+    /** The keyframe the keyframe commands act on (Move to count…, a count earlier or later) */
+    const targetKey = (key: FacingKey) =>
+        useFacingKeyStore
+            .getState()
+            .target(
+                show?.cues.filter((c) => key.cueIds.includes(c.id)) ?? null,
+            );
+    const keyRefs = useFacingKeyStore((s) => s.refs);
+    const keyTarget = keyTargetIn(show?.cues, keyRefs);
+    /** The keyframe's cues still in the show, read now (not as of the last render) */
+    const keyTargetNow = () =>
+        keyTargetIn(show?.cues, useFacingKeyStore.getState().refs);
+    const moveOpen = useFacingKeyStore((s) => s.moveOpen);
     const popoverCueId = useTurnPopoverStore((s) => s.cueId);
     const pageBoxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const sides = useFieldProperties()?.sideDescriptions;
@@ -215,8 +335,34 @@ export function FacingLaneView({
             t("cues.lane.turnLabelShort", { icon, amount }),
     };
     const [menu, setMenu] = useState<CueMenu | null>(null);
+    const [keyMenu, setKeyMenu] = useState<KeyMenu | null>(null);
     const [drag, setDrag] = useState<LaneDrag | null>(null);
+    // After an edit, pick the cue its performers landed in, so the next edit acts on them (and
+    // reopen the turn popover there when the edit came from it)
+    const landing = useFacingSplitStore((s) => s.follow);
+    useEffect(() => {
+        if (!landing || !show) return;
+        const landed = cueLandedFor(
+            show.cues,
+            landing.ids,
+            landing.beatId,
+            landing.rest,
+        );
+        if (!landed) return;
+        useFacingSplitStore.getState().followed();
+        pickCue(landed);
+        if (landing.popover) useTurnPopoverStore.getState().open(landed.id);
+    }, [landing, show, pickCue]);
+    // A split's rest stays drawn until the selection changes
+    const restSelection = useFacingSplitStore((s) => s.rest?.selection);
+    const selectionNow = selectionKey(selectedIds);
+    useEffect(() => {
+        if (restSelection !== undefined && restSelection !== selectionNow)
+            useFacingSplitStore.getState().clearRest();
+    }, [restSelection, selectionNow]);
     const rootRef = useRef<HTMLDivElement>(null);
+    // A cue just set shows the lane, below the fold or not
+    useLaneReveal("facing", rootRef);
     const ppb = geometry.pixelsPerBeat;
     const { xOf, axis, specOf } = useMemo(() => {
         const axis = createTimelineBeatAxis(beats);
@@ -232,14 +378,37 @@ export function FacingLaneView({
     // While dragging, the lane as the drop would leave it: the same edit, compiled
     const previewLane = useMemo(() => {
         if (!drag?.edit || !show) return null;
-        const cues = withEquipmentSet(show.cues, drag.edit);
+        // A split's new cue is drawn too, under a stand-in id
+        const cues = withEquipmentSet(show.cues, drag.edit).concat(
+            drag.edit.newCues.map((n, i) => ({
+                id: -1 - i,
+                type: n.type,
+                beatId: n.beatId,
+                value: n.value,
+                settings: n.settings ?? {},
+                length: n.length ?? null,
+                transition: n.transition ?? null,
+                marcherIds: [...n.marcherIds],
+                label: n.label ?? null,
+                notes: n.notes ?? null,
+                createdAt: "",
+                updatedAt: "",
+            })),
+        );
         return facingLane({
-            compiled: compileShowCues(show.marchers, beats, cues).compiled,
+            compiled: compileShowCues(show.marchers, beats, cues, show.values)
+                .compiled,
             cues,
             marcherIds: show.marchers.filter(isPerformer).map((m) => m.id),
         });
     }, [drag, show, beats]);
-    const rows = (previewLane ?? lane)?.rows ?? [];
+    const shownLane = previewLane ?? lane;
+    const allRows = shownLane?.rows ?? [];
+    const keys = shownLane?.keys ?? [];
+    const rows = facingRowsFor(allRows, selectedIds);
+    const restIds = useSplitRest(selectedIds);
+    const restRows = restRowsFor(allRows, rows, restIds);
+    const selected = new Set(selectedIds);
     const words = {
         performers: (n: number) => t("cues.label.performers", { count: n }),
     };
@@ -249,7 +418,9 @@ export function FacingLaneView({
     /** A cue's menu heading: where it turns them, then who it's for ("Side 2 · 90° · Trumpets") */
     const cueHeading = (cueId: number) => {
         const cue = show?.cues.find((c) => c.id === cueId);
-        const row = rows.find((r) => r.pieces.some((p) => p.cueId === cueId));
+        const row = allRows.find((r) =>
+            r.pieces.some((p) => p.cueId === cueId),
+        );
         const hold = row?.pieces.find(
             (p) => p.cueId === cueId && p.kind === "hold",
         );
@@ -259,12 +430,44 @@ export function FacingLaneView({
             name: rowName(cue.marcherIds, cue.label),
         });
     };
+    /** A keyframe's words: its one cue's heading, or how many cues share it and for whom */
+    const keyLabel = (key: FacingKey) =>
+        key.cueIds.length === 1
+            ? cueHeading(key.cueIds[0]!)
+            : t("cues.lane.keyShared", {
+                  count: key.cueIds.length,
+                  names: formatList(
+                      key.cueIds.map((id) => {
+                          const cue = show?.cues.find((c) => c.id === id);
+                          return cue ? rowName(cue.marcherIds, cue.label) : "";
+                      }),
+                  ),
+              });
 
+    // Set when a press opens a menu (a finger's long press): its release is no click (#1384)
+    const menuOpened = useRef(false);
     const openMenu = (cueId: number, clientX: number, clientY: number) => {
         const rect = rootRef.current?.getBoundingClientRect();
         if (!rect) return;
+        menuOpened.current = true;
         pick(cueId);
         setMenu({ x: clientX - rect.left, y: clientY - rect.top, cueId });
+    };
+    const openKeyMenu = (key: FacingKey, clientX: number, clientY: number) => {
+        if (key.cueIds.length === 1) {
+            openMenu(key.cueIds[0]!, clientX, clientY);
+            targetKey(key);
+            return;
+        }
+        const rect = rootRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        menuOpened.current = true;
+        targetKey(key);
+        setKeyMenu({
+            x: clientX - rect.left,
+            y: clientY - rect.top,
+            count: key.count,
+        });
     };
     // The window before a bar's click selected its counts, so the double-click that opens the
     // popover leaves the playhead where it was (the simulated users' finding: the first click threw
@@ -287,39 +490,29 @@ export function FacingLaneView({
         useTurnPopoverStore.getState().open(cueId);
     };
 
-    /**
-     * A press on a cue's bar (`move`), or on the grip at the start of its result's bar (`resultStart`)
-     * or of its turn (`turnStart`): past the slop it drags with the timeline's edge snapping, and
-     * on release writes the new count or turn as one undo step. Short of the slop it's a click: it
-     * picks the cue and selects its counts (its turn and its result), as a move's bar does.
-     */
-    const startDrag = (
-        e: ReactPointerEvent<HTMLElement>,
-        cueId: number,
-        mode: LaneDragMode,
-    ) => {
-        if (isPlaying || !show || e.button !== 0) return;
-        const cue = show.cues.find((c) => c.id === cueId);
-        const at = cue ? specOf.get(cue.beatId) : undefined;
-        if (!cue || at === undefined) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const startX = e.clientX;
-        const slop = fingerDragSlop(e.pointerType, DRAG_SLOP_PX);
-        const specAt = (count: number) =>
-            countToSpecBeat(count, show.beatIds, specOf);
-        const near = cueNeighbours({
-            cues: show.cues,
-            cue,
-            countOf: (beatId) => show.countOfBeat.get(beatId),
-        });
-        const until = specAt(near.nextLasting ?? show.beatIds.length);
-        // Its turn leads into it, never from before the cue before it (or the first count)
-        const turnStart = at - turnCounts(cue.transition);
-        const floor = specAt(near.previous ?? 0);
+    /** Where spec beat `spec` is, in a drag's tag: "Page 2 count 8", as the turn popover says it */
+    const whereText = (spec: number) => {
+        const where = beatWhere(spec, pageBoxes);
+        if (where) return translateTimelineText(where);
+        const count = show?.countOfBeat.get(beats[spec]?.id ?? -1);
+        return count === undefined || spec === 0
+            ? t("cues.lane.readoutShowStart")
+            : t("cues.lane.readoutCount", { count });
+    };
+    /** A move's tag: the count the cue lands on, just past it, above the row at `top` */
+    const moveReadout = (spec: number, top: number): DragReadout => ({
+        x: axis.toView(spec) * ppb,
+        top,
+        side: "after",
+        text: whereText(spec),
+    });
+
+    /** Where a drag from view beat `view` by `offset` beats lands, with the timeline's edge snapping, as an offset */
+    const snapper = () => {
         const playhead = axis.toView(
             useTimelineSelectionStore.getState().playheadBeat,
         );
-        const landAt = (ev: PointerEvent, view: number, offset: number) =>
+        return (ev: PointerEvent, view: number, offset: number) =>
             snapEdgeBeat({
                 beat: view + offset,
                 pageBeats: geometry.pageBeats ?? geometry.snapBeats,
@@ -329,70 +522,46 @@ export function FacingLaneView({
                 snapDisabled: isPageSnapDisabled(ev),
                 from: view,
             }) - view;
+    };
+
+    /**
+     * Follows a press past the slop as a drag (`plan` gives what the drop would write, drawn as
+     * the preview) and writes it on release as one undo step; short of the slop, `onClick`.
+     */
+    const follow = (
+        e: ReactPointerEvent<HTMLElement>,
+        cueIds: readonly number[],
+        plan: ((ev: PointerEvent) => DragPlan) | null,
+        onClick: () => void,
+        /** Before the drop's write goes (a split tells the lane what it did) */
+        onWrite?: () => void,
+    ) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        menuOpened.current = false;
+        const startX = e.clientX;
+        const slop = fingerDragSlop(e.pointerType, DRAG_SLOP_PX);
         let dragging = false;
         let planned: CueEdit | null = null;
-        const plan = (ev: PointerEvent): CueEdit | null => {
-            const offset = (ev.clientX - startX) / ppb;
-            if (mode === "move") {
-                const delta = clamp(
-                    landAt(ev, axis.toView(at), offset),
-                    1 - at,
-                    beats.length - 1 - at,
-                );
-                return delta === 0
-                    ? null
-                    : cueChangeEdit(
-                          show,
-                          cueId,
-                          { beatId: beats[at + delta]!.id },
-                          words,
-                      );
-            }
-            // The result's start begins the turn from the cue's count; the turn's, from its start
-            const origin = mode === "resultStart" ? at : turnStart;
-            const turned = turnStartDrag({
-                count: at,
-                transition: mode === "resultStart" ? null : cue.transition,
-                floor,
-                delta: landAt(ev, axis.toView(origin), offset),
-            });
-            return cueChangeEdit(
-                show,
-                cueId,
-                { transition: turned.transition },
-                words,
-            );
-        };
         const onMove = (ev: PointerEvent) => {
-            if (ev.pointerId !== e.pointerId) return;
+            if (ev.pointerId !== e.pointerId || !plan) return;
             if (!dragging && Math.abs(ev.clientX - startX) < slop) return;
             dragging = true;
-            planned = plan(ev);
-            setDrag({ cueId, edit: planned });
+            const next = plan(ev);
+            planned = next.edit;
+            setDrag({ cueIds, edit: planned, readout: next.readout });
         };
         const done = (commit: boolean) => {
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
-            // A click selects the cue's counts, as a move's bar does (not with Ctrl or Cmd)
-            if (commit && !dragging && !e.ctrlKey && !e.metaKey) {
-                const { startBeat, playheadBeat } =
-                    useTimelineSelectionStore.getState();
-                beforeClick.current = {
-                    at: performance.now(),
-                    startBeat,
-                    playheadBeat,
-                };
-                geometry.onSelectRange?.({
-                    startBeatIndex: axis.toView(turnStart),
-                    endBeatIndex: axis.toView(until),
-                });
-            }
+            // A long press that opened a menu isn't a click: its release selects nothing
+            if (commit && !dragging && !menuOpened.current) onClick();
             const write = dragging && commit ? planned : null;
             if (!write) {
                 setDrag(null);
                 return;
             }
+            onWrite?.();
             edit(write, { onSettled: () => setDrag(null) });
         };
         const onUp = (ev: PointerEvent) => {
@@ -406,17 +575,487 @@ export function FacingLaneView({
         window.addEventListener("pointercancel", onCancel);
     };
 
+    /**
+     * A press on a cue's bar (`move`), or on the grip at the start of its result's bar (`resultStart`)
+     * or of its turn (`turnStart`): past the slop it drags with the timeline's edge snapping, and
+     * on release writes the new count or turn as one undo step. Short of the slop it's a click: it
+     * picks the cue and selects its counts (its turn and its result), as a move's bar does.
+     */
+    const startDrag = (
+        e: ReactPointerEvent<HTMLElement>,
+        cueId: number,
+        mode: LaneDragMode,
+        /** The top of the cue's row in the lane, px: the drag's tag goes above it */
+        top: number,
+    ) => {
+        if (isPlaying || !show || e.button !== 0) return;
+        const cue = show.cues.find((c) => c.id === cueId);
+        const at = cue ? specOf.get(cue.beatId) : undefined;
+        if (!cue || at === undefined) return;
+        const specAt = (count: number) =>
+            countToSpecBeat(count, show.beatIds, specOf);
+        const near = cueNeighbours({
+            cues: show.cues,
+            cue,
+            countOf: (beatId) => show.countOfBeat.get(beatId),
+        });
+        const until = specAt(near.nextLasting ?? show.beatIds.length);
+        // Its turn leads into it, never from before the cue before it (or the first count)
+        const turnStart = at - turnCounts(cue.transition);
+        const floor = specAt(near.previous ?? 0);
+        const landAt = snapper();
+        const startX = e.clientX;
+        // Only some of its performers selected, the edit is theirs alone: they split off (#1318)
+        const part = partOf(cue, selectedIds);
+        let landsOn = cue.beatId;
+        const change = (c: { beatId?: number; transition?: number | null }) => {
+            landsOn = c.beatId ?? cue.beatId;
+            return part
+                ? planFacingEdit({
+                      cues: show.cues,
+                      cueId,
+                      part,
+                      change: c,
+                      relabelFor: relabelIn(show, words),
+                  })
+                : cueChangeEdit(show, cueId, c, words);
+        };
+        const plan = (ev: PointerEvent): DragPlan => {
+            const offset = (ev.clientX - startX) / ppb;
+            if (mode === "move") {
+                const delta = clamp(
+                    landAt(ev, axis.toView(at), offset),
+                    1 - at,
+                    beats.length - 1 - at,
+                );
+                return {
+                    edit:
+                        delta === 0
+                            ? null
+                            : change({ beatId: beats[at + delta]!.id }),
+                    readout: moveReadout(at + delta, top),
+                };
+            }
+            // The result's start begins the turn from the cue's count; the turn's, from its start
+            const origin = mode === "resultStart" ? at : turnStart;
+            const turned = turnStartDrag({
+                count: at,
+                transition: mode === "resultStart" ? null : cue.transition,
+                floor,
+                delta: landAt(ev, axis.toView(origin), offset),
+            });
+            const counts = turnCounts(turned.transition);
+            return {
+                edit:
+                    turned.transition === cue.transition
+                        ? null
+                        : change({ transition: turned.transition }),
+                // Where the turn starts and how long it is; dragged back to the cue, instant
+                readout: {
+                    x: axis.toView(turned.start) * ppb,
+                    top,
+                    side: "before",
+                    text:
+                        counts === 0
+                            ? t("cues.lane.readoutInstant", {
+                                  where: whereText(at),
+                              })
+                            : t("cues.lane.readoutTurn", {
+                                  where: whereText(turned.start),
+                                  count: counts,
+                              }),
+                },
+            };
+        };
+        const ctrl = e.ctrlKey || e.metaKey;
+        const onWrite = part
+            ? () =>
+                  useFacingSplitStore.getState().edited({
+                      part,
+                      beatId: landsOn,
+                      rest: cue.marcherIds.filter((id) => !part.includes(id)),
+                      selectedIds,
+                      popover: false,
+                  })
+            : undefined;
+        follow(
+            e,
+            [cueId],
+            plan,
+            () => {
+                // A click selects the cue's counts, as a move's bar does (not with Ctrl or Cmd)
+                if (ctrl) return;
+                // A double-click's second click keeps what the first found: by then the first has
+                // moved the playhead
+                const now = performance.now();
+                const earlier = beforeClick.current;
+                if (!earlier || now - earlier.at >= DOUBLE_CLICK_MS) {
+                    const { startBeat, playheadBeat } =
+                        useTimelineSelectionStore.getState();
+                    beforeClick.current = { at: now, startBeat, playheadBeat };
+                }
+                geometry.onSelectRange?.({
+                    startBeatIndex: axis.toView(turnStart),
+                    endBeatIndex: axis.toView(until),
+                });
+            },
+            onWrite,
+        );
+    };
+
+    /**
+     * A press on a keyframe: a click selects who changes there (Shift, or the touch pill's Add,
+     * adds them) and picks its cue when it has one; a drag moves every cue on its count, each
+     * keeping its turn, as one undo step.
+     */
+    const pressKey = (e: ReactPointerEvent<HTMLElement>, key: FacingKey) => {
+        if (!show || e.button !== 0) return;
+        const first = show.cues.find((c) => c.id === key.cueIds[0]);
+        const at = first ? specOf.get(first.beatId) : undefined;
+        if (at === undefined) return;
+        const add = isShiftHeld(e);
+        const landAt = snapper();
+        const startX = e.clientX;
+        const plan = (ev: PointerEvent): DragPlan => {
+            const delta = clamp(
+                landAt(ev, axis.toView(at), (ev.clientX - startX) / ppb),
+                1 - at,
+                beats.length - 1 - at,
+            );
+            const readout = moveReadout(at + delta, HEADER);
+            if (delta === 0) return { edit: null, readout };
+            const moved = planCuesMove({
+                cues: show.cues,
+                cueIds: key.cueIds,
+                beatId: beats[at + delta]!.id,
+                relabelFor: relabelIn(show, words),
+            });
+            return {
+                edit: equipmentSetIsEmpty(moved) ? null : moved,
+                readout,
+            };
+        };
+        follow(e, key.cueIds, isPlaying ? null : plan, () =>
+            activateKey(key, add),
+        );
+    };
+    /** A keyframe's click: selects who changes there, and picks its cue when it has one */
+    const activateKey = (key: FacingKey, add: boolean) => {
+        pick(key.cueIds.length === 1 ? key.cueIds[0]! : null);
+        targetKey(key);
+        selectPerformers(selectionAfterKeyClick(selectedIds, key, add));
+    };
+
+    // ---- The keyframe row from the keyboard (#1381) ----
+    const keysRowRef = useRef<HTMLDivElement>(null);
+    const focusKeyAt = (count: number) =>
+        keysRowRef.current
+            ?.querySelector<HTMLElement>(
+                `[data-testid="facing-lane-key"][data-count="${count}"]`,
+            )
+            ?.focus();
+    // After a move from the keyboard, focus goes to the diamond where it landed (the old one is
+    // gone), and the move is said: read out, and shown a moment beside it
+    const refocus = useRef<{
+        ids: readonly number[];
+        to: number;
+        at: number;
+        /** Who moved, for the announcement */
+        name: string;
+        /** Put focus on it: the move came from the keyboard */
+        focus: boolean;
+    } | null>(null);
+    // Whether keyboard focus was in the row: an undo or a menu that takes its diamond away gives
+    // it back to the row, not to nothing (the simulated users lost it there, #1381)
+    const rowHadFocus = useRef(false);
+    useEffect(() => {
+        const away = (e: PointerEvent) => {
+            if (!keysRowRef.current?.contains(e.target as Node))
+                rowHadFocus.current = false;
+        };
+        // Keyboard focus leaving the row for anything but nothing (Tab away, a panel's control)
+        // lets go too: a later undo mustn't pull focus back into the timeline
+        const left = (e: FocusEvent) => {
+            const row = keysRowRef.current;
+            if (
+                row &&
+                e.target instanceof Node &&
+                row.contains(e.target) &&
+                e.relatedTarget instanceof Node &&
+                !row.contains(e.relatedTarget)
+            )
+                rowHadFocus.current = false;
+        };
+        window.addEventListener("pointerdown", away, true);
+        window.addEventListener("focusout", left, true);
+        return () => {
+            window.removeEventListener("pointerdown", away, true);
+            window.removeEventListener("focusout", left, true);
+        };
+    }, []);
+    // Set when a menu opens from the keyboard (Shift+F10): focus goes back to the row as it closes
+    const menuFromKeys = useRef(false);
+    const [announce, setAnnounce] = useState("");
+    const [keyReadout, setKeyReadout] = useState<DragReadout | null>(null);
+    useEffect(() => {
+        const want = refocus.current;
+        if (!want) return;
+        // A move that never lands (refused, or nothing to change) lets go after a while
+        if (performance.now() - want.at > 3000) {
+            refocus.current = null;
+            return;
+        }
+        const landed = keys.find((k) => k.count === want.to);
+        if (
+            !landed ||
+            (want.ids.length > 0 && !keyWithCues([landed], want.ids))
+        )
+            return;
+        refocus.current = null;
+        if (want.focus) {
+            targetKey(landed);
+            focusKeyAt(landed.count);
+        }
+        const where = whereText(
+            countToSpecBeat(landed.count, show?.beatIds ?? [], specOf),
+        );
+        setAnnounce(t("cues.lane.keyMovedWho", { name: want.name, where }));
+        setKeyReadout({
+            x: xOf(landed.count),
+            top: HEADER,
+            side: "after",
+            text: t("cues.lane.keyMoved", { where }),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the keyframes change
+    }, [keys]);
+    // The focused diamond went (an undo moved it): focus its keyframe's diamond, or the row's stop
+    useEffect(() => {
+        if (
+            !rowHadFocus.current ||
+            moveOpen ||
+            refocus.current ||
+            (document.activeElement && document.activeElement !== document.body)
+        )
+            return;
+        const key = keyWithCues(keys, keyTargetNow()) ?? keys[0];
+        if (key) focusKeyAt(key.count);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the keyframes change
+    }, [keys]);
+    useEffect(() => {
+        if (!announce) return;
+        // Said once: an old note isn't read again with the next one
+        const timer = window.setTimeout(() => setAnnounce(""), 4000);
+        return () => window.clearTimeout(timer);
+    }, [announce]);
+    useEffect(() => {
+        if (!keyReadout) return;
+        const timer = window.setTimeout(() => setKeyReadout(null), 1600);
+        return () => window.clearTimeout(timer);
+    }, [keyReadout]);
+    /** The last count a keyframe can move to */
+    const lastCount = Math.max(1, (show?.beatIds.length ?? 1) - 1);
+    /** The cues a diamond's keyboard edits move: its groups selected whole, else all (`cuesToMove`) */
+    const movingOf = (key: FacingKey) =>
+        cuesToMove(
+            key.cueIds.flatMap((id) => {
+                const cue = show?.cues.find((c) => c.id === id);
+                return cue ? [cue] : [];
+            }),
+            selected,
+        );
+    const namesOf = (
+        cues: readonly { marcherIds: number[]; label: string | null }[],
+    ) => formatList(cues.map((c) => rowName(c.marcherIds, c.label)));
+    const openMove = (key: FacingKey) => {
+        if (isPlaying) return;
+        targetKey(key);
+        useFacingKeyStore.getState().openMove();
+    };
+    /** A key press on a focused diamond: the row's keys, never the app's on the same keys */
+    const keyDown = (
+        e: ReactKeyboardEvent<HTMLButtonElement>,
+        key: FacingKey,
+        index: number,
+    ) => {
+        const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+        const next = plain ? rovingIndex(e.key, index, keys.length) : null;
+        if (next !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            const k = keys[next];
+            if (k) focusKeyAt(k.count);
+            return;
+        }
+        if (
+            e.altKey &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            (e.key === "ArrowLeft" || e.key === "ArrowRight")
+        ) {
+            // A count earlier or later (Alt+arrows, as a DAW nudges a clip and After Effects a
+            // keyframe); the window's Alt+arrows would nudge the selected marchers
+            e.preventDefault();
+            e.stopPropagation();
+            const delta = e.key === "ArrowLeft" ? -1 : 1;
+            const to = Math.min(lastCount, Math.max(1, key.count + delta));
+            targetKey(key);
+            if (to === key.count) return;
+            const moving = movingOf(key);
+            refocus.current = {
+                ids: moving.map((c) => c.id),
+                to,
+                at: performance.now(),
+                name: namesOf(moving),
+                focus: true,
+            };
+            runAction(delta < 0 ? "cueMoveEarlier" : "cueMoveLater");
+            return;
+        }
+        if (e.key === "Enter") {
+            // As on a clip: Enter selects (as a click does), and on a selected diamond opens its
+            // edit, here Move to count. Shift+Enter adds, as Shift-click
+            e.preventDefault();
+            e.stopPropagation();
+            // Some of its groups selected whole is selected enough: Move moves them (#1381)
+            if (e.shiftKey) activateKey(key, true);
+            else if (
+                keyIsSelected(key, selected) ||
+                movingOf(key).length < key.cueIds.length
+            )
+                openMove(key);
+            else activateKey(key, false);
+            return;
+        }
+        if (e.key === "F2" && plain) {
+            e.preventDefault();
+            e.stopPropagation();
+            openMove(key);
+            return;
+        }
+        if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+            e.preventDefault();
+            e.stopPropagation();
+            const box = e.currentTarget.getBoundingClientRect();
+            menuFromKeys.current = true;
+            openKeyMenu(key, box.left + box.width / 2, box.bottom);
+            return;
+        }
+        if (e.key === " ") {
+            // Space stays Play, as on the timeline's other controls
+            spaceStaysPlay(e);
+            return;
+        }
+        // Up and Down do nothing here: they would nudge the selected marchers unseen
+        if (isNudgeKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    };
+
     const nameMenu = useLaneNameMenu("facing");
-    const height = facingLaneHeight(lane, folded);
+    const height = facingLaneHeight(lane, rows.length + restRows.length);
     const lockedReason = isPlaying ? t("cues.reason.pausedFacing") : undefined;
-    // The turn popover, at its cue's first bar
+    // The turn popover, at its cue's bar when its row shows, else at its keyframe
     const popoverRow = rows.findIndex((r) =>
         r.pieces.some((p) => p.cueId === popoverCueId),
+    );
+    const popoverCue =
+        popoverCueId === null
+            ? undefined
+            : show?.cues.find((c) => c.id === popoverCueId);
+    const popoverKey = keys.find(
+        (k) => popoverCueId !== null && k.cueIds.includes(popoverCueId),
     );
     const popoverPiece =
         popoverRow >= 0
             ? rows[popoverRow]!.pieces.find((p) => p.cueId === popoverCueId)
             : undefined;
+    const popoverPart = popoverCue ? partOf(popoverCue, selectedIds) : null;
+    // Who it turns, on the lane: the first of them faces as they all do
+    const popoverFirst = popoverCue?.marcherIds.find((id) =>
+        allRows.some((r) => r.marcherIds.includes(id)),
+    );
+    /**
+     * A diamond's name, read out and its tooltip's first line: where it is, who changes there,
+     * and which of its groups are selected when only some are ("Trumpets selected")
+     */
+    const keyName = (key: FacingKey) => {
+        const moving = movingOf(key);
+        const name = t("cues.lane.keyName", {
+            where: whereText(
+                countToSpecBeat(key.count, show?.beatIds ?? [], specOf),
+            ),
+            label: keyLabel(key),
+        });
+        return moving.length < key.cueIds.length
+            ? t("cues.lane.keyPartSelected", {
+                  name,
+                  names: namesOf(moving),
+              })
+            : name;
+    };
+    // The row's one Tab stop: the keyframe's diamond, else the first selected one, else the first
+    const targeted = keyWithCues(keys, keyTarget);
+    const currentKeyIndex = targeted
+        ? keys.indexOf(targeted)
+        : Math.max(
+              0,
+              keys.findIndex((k) => keyIsSelected(k, selected)),
+          );
+    // The Move field opens on the keyframe's diamond, else on the picked cue's
+    const moveKey =
+        targeted ??
+        (picked === null
+            ? undefined
+            : keys.find((k) => k.cueIds.includes(picked)));
+    const movePickedCue =
+        targeted || picked === null
+            ? undefined
+            : show?.cues.find((c) => c.id === picked);
+    const moveName = !moveKey
+        ? ""
+        : movePickedCue
+          ? rowName(
+                partOf(movePickedCue, selectedIds) ?? movePickedCue.marcherIds,
+                partOf(movePickedCue, selectedIds) ? null : movePickedCue.label,
+            )
+          : namesOf(movingOf(moveKey));
+    // Nothing to move (the keyframe or cue went): the field goes
+    useEffect(() => {
+        if (moveOpen && !moveKey) useFacingKeyStore.getState().closeMove();
+    }, [moveOpen, moveKey]);
+    /** A menu closing: from the keyboard, focus goes back to the row's diamond */
+    const menuCloseFocus = (e: Event) => {
+        if (!menuFromKeys.current) return;
+        menuFromKeys.current = false;
+        e.preventDefault();
+        // Move to count… opened from the menu: focus stays in its field (moving it to the
+        // diamond would close the field, which closes when focus leaves it)
+        if (useFacingKeyStore.getState().moveOpen) return;
+        const key = keyWithCues(keys, keyTargetNow()) ?? keys[currentKeyIndex];
+        if (key)
+            requestAnimationFrame(() => {
+                if (!useFacingKeyStore.getState().moveOpen)
+                    focusKeyAt(key.count);
+            });
+    };
+    const closeMove = (refocusKey: boolean) => {
+        useFacingKeyStore.getState().closeMove();
+        if (refocusKey && moveKey) {
+            const count = moveKey.count;
+            requestAnimationFrame(() => focusKeyAt(count));
+        }
+    };
+    const pageCount = (page: string, count: number) => {
+        const beat = beatOfPageCount(page, count, pageBoxes, beats.length - 1);
+        return beat === null
+            ? null
+            : (show?.countOfBeat.get(beats[beat]?.id ?? -1) ?? null);
+    };
+    const sharedKey =
+        keyMenu === null
+            ? undefined
+            : keys.find((k) => k.count === keyMenu.count);
     return (
         <div
             ref={rootRef}
@@ -448,211 +1087,488 @@ export function FacingLaneView({
         >
             <div
                 data-testid="facing-lane-header"
-                className="text-micro text-text-subtitle sticky left-0 z-10 flex w-fit items-center gap-4 px-4"
+                className={clsx(
+                    "text-micro text-text-subtitle z-10 flex w-fit items-center gap-4 px-4",
+                    LANE_LABEL_STICKY_CLASS,
+                )}
                 style={{ height: HEADER }}
                 onContextMenu={nameMenu.onContextMenu}
             >
                 {nameMenu.menu}
-                <button
-                    type="button"
-                    data-testid="facing-lane-fold"
-                    aria-label={t(
-                        folded
-                            ? "cues.lane.expandRows"
-                            : "cues.lane.collapseRows",
-                    )}
-                    title={t(
-                        folded
-                            ? "cues.lane.expandRows"
-                            : "cues.lane.collapseRows",
-                    )}
-                    aria-expanded={!folded}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
-                    onClick={() => setLaneFolded("facing", !folded)}
-                >
-                    {folded ? (
-                        <CaretRightIcon size={12} />
-                    ) : (
-                        <CaretDownIcon size={12} />
-                    )}
-                </button>
-                <span className="text-text font-medium">
+                <span className="text-text pl-4 font-medium">
                     {t("cues.lane.facing")}
                 </span>
-                {folded && rows.length > 0 && (
-                    <span>
-                        {t("cues.lane.foldedCount", {
-                            groups: rows.length,
-                            count: lane?.marcherIds.length ?? 0,
-                        })}
-                    </span>
-                )}
                 <button
                     type="button"
                     data-testid="facing-lane-hide"
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
-                    className="hover:text-text touch:size-44 flex size-16 items-center justify-center rounded-full"
+                    className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
                     onClick={() => runAction("toggleFacingLane")}
                 >
                     <EyeSlashIcon size={12} />
                 </button>
             </div>
-            {rows.length === 0 ? (
+            {keys.length === 0 ? (
                 <div
-                    className="text-micro text-text-subtitle sticky left-0 flex w-fit items-center px-24"
+                    className={clsx(
+                        "text-micro text-text-subtitle flex w-fit items-center px-24",
+                        LANE_LABEL_STICKY_CLASS,
+                    )}
                     style={{ height: EMPTY }}
                 >
                     {t("cues.lane.facingEmpty")}
                 </div>
-            ) : folded ? (
-                <div
-                    data-testid="facing-lane-summary"
-                    className="relative"
-                    style={{ height: SUMMARY }}
-                >
-                    {(lane?.marks ?? []).map((mark) => (
-                        <TurnMark
-                            key={mark.cueId}
-                            cueId={mark.cueId}
-                            left={xOf(mark.count)}
-                            picked={mark.cueId === picked}
-                            label={cueHeading(mark.cueId)}
-                            onPick={() => pick(mark.cueId)}
-                            onMenu={(x, y) => openMenu(mark.cueId, x, y)}
-                            onOpen={() => openPopover(mark.cueId)}
-                        />
-                    ))}
-                </div>
             ) : (
-                rows.map((row) => (
+                <>
                     <div
-                        key={row.key}
-                        data-testid="facing-lane-row"
-                        data-marchers={row.marcherIds.join(",")}
+                        ref={keysRowRef}
+                        data-testid="facing-lane-keys"
+                        // One Tab stop: the arrows go along it (#1381)
+                        role="listbox"
+                        aria-label={t("cues.lane.keysLabel")}
+                        aria-orientation="horizontal"
+                        aria-multiselectable="true"
                         className="relative"
                         style={{ height: ROW }}
                     >
-                        {row.pieces.map((piece) => (
-                            <FacingBar
-                                key={`${piece.from}-${piece.kind}-${piece.cueId ?? "d"}`}
-                                piece={piece}
-                                left={xOf(piece.from)}
-                                width={xOf(piece.to) - xOf(piece.from)}
-                                {...(piece.kind === "turn"
-                                    ? turnBarLabel(
-                                          piece,
-                                          xOf(piece.to) - xOf(piece.from),
-                                          turnWords,
-                                      )
-                                    : {
-                                          label: turnLabel(piece, names),
-                                          fullLabel: turnLabel(piece, names),
-                                      })}
-                                instant={
-                                    !row.pieces.some(
-                                        (p) =>
-                                            p.cueId === piece.cueId &&
-                                            p.kind === "turn",
+                        {keys.map((key, index, all) => (
+                            <KeyMark
+                                key={key.count}
+                                keyframe={key}
+                                current={index === currentKeyIndex}
+                                selected={keyIsSelected(key, selected)}
+                                name={keyName(key)}
+                                onKeyDown={(e) => keyDown(e, key, index)}
+                                onFocus={() => {
+                                    rowHadFocus.current = true;
+                                    targetKey(key);
+                                }}
+                                left={xOf(key.count)}
+                                reach={keyHitReach(
+                                    all.map((k) => xOf(k.count)),
+                                    index,
+                                )}
+                                active={
+                                    selected.size === 0 ||
+                                    key.marcherIds.some((id) =>
+                                        selected.has(id),
                                     )
                                 }
-                                dragging={
-                                    drag !== null && drag.cueId === piece.cueId
-                                }
                                 picked={
-                                    piece.cueId !== null &&
-                                    piece.cueId === picked
+                                    picked !== null &&
+                                    key.cueIds.includes(picked)
                                 }
-                                lockedReason={lockedReason}
-                                onPress={(e, mode) => {
-                                    if (piece.cueId === null) return;
-                                    if (e.button === 0) pick(piece.cueId);
-                                    startDrag(e, piece.cueId, mode);
-                                }}
-                                onMenu={(x, y) =>
-                                    piece.cueId !== null &&
-                                    openMenu(piece.cueId, x, y)
+                                dragging={
+                                    drag !== null &&
+                                    key.cueIds.some((id) =>
+                                        drag.cueIds.includes(id),
+                                    )
                                 }
+                                label={keyName(key)}
+                                hint={
+                                    lockedReason ? (
+                                        t("cues.lane.keyHintPlaying")
+                                    ) : (
+                                        <span className="text-text-subtitle text-sub block max-w-320">
+                                            <T
+                                                keyName="cues.lane.keyTip"
+                                                params={{
+                                                    keys: () => (
+                                                        <Shortcut binding="Shift + Click" />
+                                                    ),
+                                                }}
+                                            />
+                                            <span className="mt-2 block">
+                                                <T
+                                                    keyName="cues.lane.keyKeysTip"
+                                                    params={KEYS_TIP_PARAMS}
+                                                />
+                                            </span>
+                                        </span>
+                                    )
+                                }
+                                onPress={(e) => pressKey(e, key)}
+                                onActivate={(add) => activateKey(key, add)}
+                                onMenu={(x, y) => openKeyMenu(key, x, y)}
                                 onOpen={() =>
-                                    piece.cueId !== null &&
-                                    openPopover(piece.cueId)
+                                    key.cueIds.length === 1 &&
+                                    openPopover(key.cueIds[0]!)
                                 }
                             />
                         ))}
-                        <RowName
-                            row={row}
-                            name={rowName(row.marcherIds, row.label)}
-                        />
                     </div>
-                ))
+                    {rows.map((row, rowIndex) => (
+                        <div
+                            key={row.key}
+                            data-testid="facing-lane-row"
+                            data-marchers={row.marcherIds.join(",")}
+                            className="relative"
+                            style={{ height: ROW }}
+                        >
+                            {row.pieces.map((piece) => (
+                                <FacingBar
+                                    key={`${piece.from}-${piece.kind}-${piece.cueId ?? "d"}`}
+                                    piece={piece}
+                                    left={xOf(piece.from)}
+                                    width={xOf(piece.to) - xOf(piece.from)}
+                                    {...(piece.kind === "turn"
+                                        ? turnBarLabel(
+                                              piece,
+                                              xOf(piece.to) - xOf(piece.from),
+                                              turnWords,
+                                          )
+                                        : {
+                                              label: turnLabel(piece, names),
+                                              fullLabel: turnLabel(
+                                                  piece,
+                                                  names,
+                                              ),
+                                          })}
+                                    instant={
+                                        !row.pieces.some(
+                                            (p) =>
+                                                p.cueId === piece.cueId &&
+                                                p.kind === "turn",
+                                        )
+                                    }
+                                    dragging={
+                                        drag !== null &&
+                                        piece.cueId !== null &&
+                                        drag.cueIds.includes(piece.cueId)
+                                    }
+                                    picked={
+                                        piece.cueId !== null &&
+                                        piece.cueId === picked
+                                    }
+                                    lockedReason={lockedReason}
+                                    onPress={(e, mode) => {
+                                        if (piece.cueId === null) return;
+                                        if (e.button === 0) pick(piece.cueId);
+                                        startDrag(
+                                            e,
+                                            piece.cueId,
+                                            mode,
+                                            HEADER + ROW + rowIndex * ROW,
+                                        );
+                                    }}
+                                    onMenu={(x, y) =>
+                                        piece.cueId !== null &&
+                                        openMenu(piece.cueId, x, y)
+                                    }
+                                    onOpen={() =>
+                                        piece.cueId !== null &&
+                                        openPopover(piece.cueId)
+                                    }
+                                />
+                            ))}
+                            <RowName
+                                row={row}
+                                name={rowName(row.marcherIds, row.label)}
+                                selected={selected}
+                            />
+                        </div>
+                    ))}
+                    {restRows.map((row) => (
+                        // The rest of a cue the selection split off: drawn to show the split, with
+                        // no handles; its menu (Add selected to this cue joins them back, #1318)
+                        <div
+                            key={row.key}
+                            data-testid="facing-lane-rest-row"
+                            data-marchers={row.marcherIds.join(",")}
+                            className="relative"
+                            style={{ height: ROW }}
+                        >
+                            {/* Dimmed by paler fills, not by opacity: its words and diamonds keep
+                                their contrast (WCAG 1.4.3, 1.4.11; #1384) */}
+                            <>
+                                {row.pieces.map((piece) => (
+                                    <FacingBar
+                                        key={`${piece.from}-${piece.kind}-${piece.cueId ?? "d"}`}
+                                        piece={piece}
+                                        left={xOf(piece.from)}
+                                        width={xOf(piece.to) - xOf(piece.from)}
+                                        {...(piece.kind === "turn"
+                                            ? turnBarLabel(
+                                                  piece,
+                                                  xOf(piece.to) -
+                                                      xOf(piece.from),
+                                                  turnWords,
+                                              )
+                                            : {
+                                                  label: turnLabel(
+                                                      piece,
+                                                      names,
+                                                  ),
+                                                  fullLabel: turnLabel(
+                                                      piece,
+                                                      names,
+                                                  ),
+                                              })}
+                                        instant={false}
+                                        dragging={false}
+                                        picked={false}
+                                        readOnly
+                                        dimmed
+                                        onPress={() => {}}
+                                        onMenu={(x, y) =>
+                                            piece.cueId !== null &&
+                                            openMenu(piece.cueId, x, y)
+                                        }
+                                        onOpen={() => {}}
+                                    />
+                                ))}
+                            </>
+                            <RowName
+                                row={row}
+                                name={rowName(row.marcherIds, row.label)}
+                                selected={selected}
+                                rest
+                            />
+                        </div>
+                    ))}
+                </>
+            )}
+            {drag?.readout && (
+                // The drag's tag (#1384), as a move clip's edge drag has: the count it lands on,
+                // and for a turn's start, the turn's length, so nobody counts ticks
+                <span
+                    data-testid="facing-lane-drag-readout"
+                    role="status"
+                    className={clsx(
+                        // Opaque: it sits over the row above
+                        "rounded-4 bg-bg-1 border-stroke text-sub text-text pointer-events-none absolute z-[60] -translate-y-full border px-4 py-[1px] whitespace-nowrap shadow-sm",
+                        drag.readout.side === "before" && "-translate-x-full",
+                    )}
+                    style={{
+                        left:
+                            drag.readout.x +
+                            (drag.readout.side === "before" ? -4 : 4),
+                        top: drag.readout.top,
+                    }}
+                >
+                    {drag.readout.text}
+                </span>
+            )}
+            {keyReadout && !drag && (
+                // Where a move from the keyboard landed, a moment beside its diamond (#1381)
+                <span
+                    data-testid="facing-lane-key-readout"
+                    aria-hidden
+                    className="rounded-4 bg-bg-1 border-stroke text-sub text-text pointer-events-none absolute z-[60] -translate-y-full border px-4 py-[1px] whitespace-nowrap shadow-sm"
+                    style={{ left: keyReadout.x + 4, top: keyReadout.top }}
+                >
+                    {keyReadout.text}
+                </span>
+            )}
+            <span
+                data-testid="facing-lane-announce"
+                role="status"
+                className="sr-only"
+            >
+                {announce}
+            </span>
+            {moveOpen && moveKey && show && (
+                <MoveToCountPopover
+                    name={moveName}
+                    nowWhere={whereText(
+                        countToSpecBeat(moveKey.count, show.beatIds, specOf),
+                    )}
+                    landing={(text) => {
+                        const count = parseMoveCount(text, {
+                            from: moveKey.count,
+                            last: lastCount,
+                            pageCount,
+                        });
+                        return count === null
+                            ? null
+                            : {
+                                  count,
+                                  where: whereText(
+                                      countToSpecBeat(
+                                          count,
+                                          show.beatIds,
+                                          specOf,
+                                      ),
+                                  ),
+                              };
+                    }}
+                    anchor={{ x: xOf(moveKey.count), y: HEADER }}
+                    onMove={(count, viaKeys) => {
+                        closeMove(viaKeys && count === moveKey.count);
+                        if (count === moveKey.count) return;
+                        refocus.current = {
+                            // A picked cue split off lands under a new id: its count finds it
+                            ids: movePickedCue
+                                ? []
+                                : movingOf(moveKey).map((c) => c.id),
+                            to: count,
+                            at: performance.now(),
+                            name: moveName,
+                            // A mouse's Move leaves focus be: on the diamond it shows its tooltip
+                            focus: viaKeys,
+                        };
+                        runAction("cueMoveToCount", { count });
+                    }}
+                    onClose={(viaKeys) => closeMove(viaKeys)}
+                />
             )}
             {menu && show && (
                 <FacingMenuView
+                    onCloseAutoFocus={menuCloseFocus}
                     menu={menu}
                     show={show}
                     heading={cueHeading(menu.cueId)}
                     onClose={() => setMenu(null)}
                 />
             )}
-            {popoverPiece && popoverCueId !== null && show && (
-                <TurnPopover
-                    cueId={popoverCueId}
-                    show={show}
-                    names={names}
-                    dialNames={{
-                        ...names,
-                        side1: sides?.terseLeft ?? "S1",
-                        side2: sides?.terseRight ?? "S2",
+            {keyMenu && sharedKey && show && (
+                <KeyMenuView
+                    onCloseAutoFocus={menuCloseFocus}
+                    menu={keyMenu}
+                    heading={keyLabel(sharedKey)}
+                    groups={sharedKey.cueIds.flatMap((id) => {
+                        const cue = show.cues.find((c) => c.id === id);
+                        return cue
+                            ? [{ cueId: id, label: cueHeading(id) }]
+                            : [];
+                    })}
+                    onSelectAll={() => {
+                        pick(null);
+                        selectPerformers(sharedKey.marcherIds);
                     }}
-                    rowName={rowName(
-                        rows[popoverRow]!.marcherIds,
-                        rows[popoverRow]!.label,
-                    )}
-                    // Where the row faces as the turn starts: the turn's own start, which an
-                    // instant turn has no bar for
-                    fromDegrees={
-                        show.compiled
-                            .segments(
-                                rows[popoverRow]!.marcherIds[0]!,
-                                "facing",
-                            )
-                            .find(
-                                (seg) =>
-                                    seg.cueId === popoverCueId &&
-                                    seg.kind === "transition",
-                            )?.fromDegrees ?? popoverPiece.fromDegrees
-                    }
-                    whereOf={(count) => {
-                        const where = beatWhere(
-                            countToSpecBeat(count, show.beatIds, specOf),
-                            pageBoxes,
-                        );
-                        return where ? translateTimelineText(where) : "";
+                    onSelectGroup={(cueId) => {
+                        const cue = show.cues.find((c) => c.id === cueId);
+                        pick(cueId);
+                        if (cue) selectPerformers(cue.marcherIds);
                     }}
-                    anchor={{
-                        x: xOf(popoverPiece.from),
-                        y: HEADER + popoverRow * ROW + ROW,
-                    }}
-                    onClose={() => useTurnPopoverStore.getState().close()}
+                    onClose={() => setKeyMenu(null)}
                 />
             )}
+            {popoverCue &&
+                popoverCueId !== null &&
+                show &&
+                popoverFirst !== undefined &&
+                (popoverPiece || popoverKey) && (
+                    <TurnPopover
+                        cueId={popoverCueId}
+                        show={show}
+                        names={names}
+                        dialNames={{
+                            ...names,
+                            side1: sides?.terseLeft ?? "S1",
+                            side2: sides?.terseRight ?? "S2",
+                        }}
+                        rowName={
+                            // Only some of its performers selected, the dial edits only them
+                            popoverPart
+                                ? t("cues.lane.popoverPart", {
+                                      name: rowName(popoverPart, null),
+                                      part: popoverPart.length,
+                                      count: popoverCue.marcherIds.length,
+                                  })
+                                : popoverRow >= 0
+                                  ? rowName(
+                                        rows[popoverRow]!.marcherIds,
+                                        rows[popoverRow]!.label,
+                                    )
+                                  : rowName(
+                                        popoverCue.marcherIds,
+                                        popoverCue.label,
+                                    )
+                        }
+                        // Where they face as the turn starts: the turn's own start, which an
+                        // instant turn has no bar for
+                        fromDegrees={
+                            show.compiled
+                                .segments(popoverFirst, "facing")
+                                .find(
+                                    (seg) =>
+                                        seg.cueId === popoverCueId &&
+                                        seg.kind === "transition",
+                                )?.fromDegrees ??
+                            popoverPiece?.fromDegrees ??
+                            0
+                        }
+                        whereOf={(count) => {
+                            const where = beatWhere(
+                                countToSpecBeat(count, show.beatIds, specOf),
+                                pageBoxes,
+                            );
+                            return where ? translateTimelineText(where) : "";
+                        }}
+                        anchor={
+                            popoverPiece
+                                ? {
+                                      x: xOf(popoverPiece.from),
+                                      y: HEADER + ROW + popoverRow * ROW + ROW,
+                                  }
+                                : {
+                                      x: xOf(popoverKey!.count),
+                                      y: HEADER + ROW,
+                                  }
+                        }
+                        onClose={() => useTurnPopoverStore.getState().close()}
+                    />
+                )}
         </div>
     );
 }
 
-/** A row's name: selects its performers */
-function RowName({ row, name }: { row: FacingRow; name: string }) {
+/**
+ * A row's name: selects its performers. A row only some of whose performers are selected says
+ * how many ("Trumpets 3 of 12", #1318): an edit there changes only them, and a click selects them
+ * all. A split's `rest` row keeps its name in the full text color (#1384).
+ */
+function RowName({
+    row,
+    name,
+    selected,
+    rest = false,
+}: {
+    row: FacingRow;
+    name: string;
+    selected: ReadonlySet<number>;
+    rest?: boolean;
+}) {
     const { t } = useTranslate();
+    const count = row.marcherIds.length;
+    const part = row.marcherIds.filter((id) => selected.has(id)).length;
+    const partial = !rest && part > 0 && part < count;
     return (
         <button
             type="button"
-            data-testid="facing-lane-row-name"
-            title={t("cues.lane.selectRow")}
-            className="bg-bg-1/80 text-micro text-text hover:text-accent touch:min-h-44 sticky left-0 z-[5] flex h-full max-w-160 items-center gap-4 truncate rounded-full px-6 backdrop-blur-sm"
+            // Drawn the row's height on a tablet too, so it doesn't spill over the rows
+            // beside it; an invisible margin makes a finger's target 44 px tall
+            data-testid={
+                rest ? "facing-lane-rest-name" : "facing-lane-row-name"
+            }
+            data-part={partial ? part : undefined}
+            title={
+                rest
+                    ? t("cues.lane.restHint")
+                    : partial
+                      ? t("cues.lane.selectAllOf", { count })
+                      : t("cues.lane.selectRow")
+            }
+            // A rest row's name keeps the full text color: dimmed, it fell under 4.5:1 (#1384)
+            className={clsx(
+                "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-200 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
+                LANE_LABEL_STICKY_CLASS,
+            )}
             onClick={() => activeFieldEditor()?.select(row.marcherIds)}
         >
             <span className="truncate">{name}</span>
-            <span className="text-text-subtitle">{row.marcherIds.length}</span>
+            {partial ? (
+                <span
+                    data-testid="facing-lane-row-part"
+                    className="text-accent font-medium"
+                >
+                    {t("cues.lane.partOf", { part, count })}
+                </span>
+            ) : (
+                <span className="text-text-subtitle">{count}</span>
+            )}
         </button>
     );
 }
@@ -674,7 +1590,8 @@ const LABEL_CHAR_PX = 6;
  * - **A result** (the hold from the cue's count) is solid. Dragging it moves the cue, its turn
  *   coming along at the same length. A diamond marks the cue on its count, and drags the same
  *   way; an instant cue's diamond has a tab on its left that pulls a turn out.
- * - **The front before any cue** is dashed, and is empty lane space.
+ * - **Their default before any cue** (front, or side 2 for bass drums) is dashed, and is empty
+ *   lane space.
  */
 function FacingBar({
     piece,
@@ -686,6 +1603,8 @@ function FacingBar({
     dragging,
     picked,
     lockedReason,
+    readOnly = false,
+    dimmed = false,
     onPress,
     onMenu,
     onOpen,
@@ -701,6 +1620,10 @@ function FacingBar({
     dragging: boolean;
     picked: boolean;
     lockedReason?: string;
+    /** No handles: it can't be dragged or opened, only its menu (a split's rest) */
+    readOnly?: boolean;
+    /** Paler fills and diamond, for a split's rest: its text keeps full contrast */
+    dimmed?: boolean;
     onPress: (e: ReactPointerEvent<HTMLElement>, mode: LaneDragMode) => void;
     onMenu: (clientX: number, clientY: number) => void;
     onOpen: () => void;
@@ -710,7 +1633,7 @@ function FacingBar({
     const turn = piece.kind === "turn";
     const longPress = useLongPressMenu(onMenu);
     const drawnWidth = Math.max(width - 1, 4);
-    const editable = isCue && !lockedReason;
+    const editable = isCue && !lockedReason && !readOnly;
     /** A press on the bar: a turn changes its length, a result moves the cue */
     const press = (e: ReactPointerEvent<HTMLElement>, mode: LaneDragMode) => {
         e.stopPropagation();
@@ -737,7 +1660,10 @@ function FacingBar({
                           "text-text touch-none font-medium",
                           turn
                               ? "border-accent justify-center border border-dashed px-2"
-                              : "bg-accent/40 px-4",
+                              : clsx(
+                                    dimmed ? "bg-accent/20" : "bg-accent/40",
+                                    "px-4",
+                                ),
                           editable &&
                               (turn ? "cursor-ew-resize" : "cursor-grab"),
                       )
@@ -751,8 +1677,9 @@ function FacingBar({
                 height: ROW - 4,
                 ...(turn
                     ? {
-                          backgroundColor:
-                              "color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-1))",
+                          backgroundColor: dimmed
+                              ? "color-mix(in srgb, var(--color-accent) 11%, var(--color-bg-1))"
+                              : "color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-1))",
                       }
                     : {}),
             }}
@@ -764,16 +1691,20 @@ function FacingBar({
                           e.stopPropagation();
                       },
                   })}
-            onDoubleClick={isCue ? onOpen : undefined}
+            onDoubleClick={isCue && !readOnly ? onOpen : undefined}
             onPointerDown={(e) => {
-                // The front before any cue is empty lane space: its press is the timeline's
+                // The default before any cue is empty lane space: its press is the timeline's
                 if (!isCue) return;
                 press(e, turn ? "turnStart" : "move");
             }}
         >
-            <span className={clsx("min-w-0 truncate", !turn && "pl-8")}>
-                {label}
-            </span>
+            {/* The front before any cue keeps its words in the tooltip: drawn, they started under
+                the row's name, which covered all but a clipped "0°" */}
+            {isCue && (
+                <span className={clsx("min-w-0 truncate", !turn && "pl-8")}>
+                    {label}
+                </span>
+            )}
             {turn && editable && (
                 // The turn's left edge: where it starts, the one handle for its length
                 <span
@@ -811,7 +1742,8 @@ function FacingBar({
                     title={lockedReason ?? t("cues.lane.dragCue")}
                     aria-label={t("cues.lane.dragCue")}
                     className={clsx(
-                        "bg-text ring-bg-1 absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2",
+                        "ring-bg-1 absolute top-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 rotate-45 ring-2",
+                        dimmed ? "bg-text-subtitle" : "bg-text",
                         editable && "cursor-grab",
                     )}
                     style={{
@@ -876,50 +1808,310 @@ export function turnBarLabel(
     return { label: fits(short) ? short : icon, fullLabel: full };
 }
 
-/** A turn's mark in the folded lane: a diamond. Click picks, right-click or long press opens its menu */
-function TurnMark({
-    cueId,
+/** The keyboard line's key caps in a diamond's tooltip (#1381): ← →, Enter, F2, Alt+← → */
+const ARROWS = "← →";
+const KEYS_TIP_PARAMS = {
+    arrows: () => <Shortcut keys={[ARROWS]} />,
+    enter: () => <Shortcut binding="Enter" />,
+    f2: () => <Shortcut keys={["F2"]} />,
+    nudge: () => (
+        <Shortcut
+            keys={[
+                ...formatShortcutParts(
+                    "Alt+ArrowLeft",
+                    isMacPlatform(),
+                ).keys.slice(0, -1),
+                ARROWS,
+            ]}
+        />
+    ),
+};
+
+/** How far a keyframe's hit area reaches each way from its diamond with a mouse, in px: 24 px wide (WCAG 2.5.8) */
+const KEY_HIT_HALF = 12;
+/** A keyframe's hit area with a finger, in px, centred on it (tablet parity) */
+const KEY_TOUCH_HALF = TOUCH_HIT_SIZE / 2;
+
+/**
+ * How far keyframe `index`'s hit area reaches left and right of its diamond, in px, of keyframes
+ * drawn at `xs` (in order): `KEY_HIT_HALF` each way (a 24 px target, WCAG 2.5.8), but never past
+ * halfway to a neighbor, so a press always goes to the nearest diamond (#1384).
+ */
+export function keyHitReach(
+    xs: readonly number[],
+    index: number,
+): { left: number; right: number } {
+    const x = xs[index]!;
+    const before = xs[index - 1];
+    const after = xs[index + 1];
+    return {
+        left:
+            before === undefined
+                ? KEY_HIT_HALF
+                : Math.min(KEY_HIT_HALF, (x - before) / 2),
+        right:
+            after === undefined
+                ? KEY_HIT_HALF
+                : Math.min(KEY_HIT_HALF, (after - x) / 2),
+    };
+}
+
+/** How far each layer of a shared keyframe's stack sits above the one in front of it, in px */
+const KEY_STACK_STEP = 4;
+
+/**
+ * The layers a keyframe draws for `cues` cues on its count (#1382): one diamond for one cue, a
+ * stack of two for two, three for three or more, like the stacked-rhombus Layers icon of Figma
+ * and Photoshop. `lift` moves the front diamond down so the stack stays centred in the row, and
+ * `behind` lists each back layer's rise above the front one, in px. A bare number read as
+ * "side 2" or a count (sims, fork #1382).
+ */
+export function keyStack(cues: number): {
+    layers: number;
+    lift: number;
+    behind: number[];
+} {
+    const layers = Math.max(1, Math.min(3, cues));
+    const behind = Array.from(
+        { length: layers - 1 },
+        (_, i) => (i + 1) * KEY_STACK_STEP,
+    );
+    return { layers, lift: ((layers - 1) * KEY_STACK_STEP) / 2, behind };
+}
+
+/**
+ * A keyframe on the lane's top row: a diamond on a count where anyone's facing changes, drawn as
+ * a stack when several cues share it (`keyStack`). Dim when performers are selected and none of them
+ * changes here. A press selects or drags (`onPress`); right-click or long press opens its menu.
+ * Its tooltip is the app's, with Shift-click as a keycap (#1384). With a mouse it takes presses
+ * `reach` px each way; with a finger, 44 px around it.
+ */
+function KeyMark({
+    keyframe,
+    current,
+    selected,
+    name,
     left,
+    reach,
+    active,
     picked,
+    dragging,
     label,
-    onPick,
+    hint,
+    onPress,
+    onActivate,
     onMenu,
     onOpen,
+    onKeyDown,
+    onFocus,
 }: {
-    cueId: number;
+    keyframe: FacingKey;
+    /** The row's one Tab stop (roving focus, #1381) */
+    current: boolean;
+    /** Everyone who changes here is selected */
+    selected: boolean;
+    /** Its accessible name: where it is, and who changes there and how */
+    name: string;
+    onKeyDown: (e: ReactKeyboardEvent<HTMLButtonElement>) => void;
+    onFocus: () => void;
     left: number;
+    /** How far its hit area reaches each way with a mouse (`keyHitReach`) */
+    reach: { left: number; right: number };
+    active: boolean;
     picked: boolean;
+    dragging: boolean;
     label: string;
-    onPick: () => void;
+    /** What a click and a drag do, under `label` in the tooltip */
+    hint: ReactNode;
+    onPress: (e: ReactPointerEvent<HTMLElement>) => void;
+    /** A click with no pointer (a screen reader's): what a click does */
+    onActivate: (add: boolean) => void;
     onMenu: (clientX: number, clientY: number) => void;
     onOpen: () => void;
 }) {
     const longPress = useLongPressMenu(onMenu);
+    const stack = keyStack(keyframe.cueIds.length);
+    const touch = useIsTouchMode();
+    const hit = touch ? { left: KEY_TOUCH_HALF, right: KEY_TOUCH_HALF } : reach;
     return (
-        <button
-            type="button"
-            data-testid="facing-lane-mark"
-            data-cue-id={cueId}
-            data-timeline-interactive=""
-            aria-label={label}
-            title={label}
-            className="touch:size-44 absolute top-4 flex size-16 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
-            style={{ left }}
-            {...longPress.handlers}
-            onDoubleClick={onOpen}
-            onPointerDown={(e) => {
-                e.stopPropagation();
-                onPick();
-                longPress.start(e);
+        <Tip label={label} hint={hint}>
+            <button
+                type="button"
+                data-testid="facing-lane-key"
+                data-count={keyframe.count}
+                data-cues={keyframe.cueIds.join(",")}
+                data-active={active ? "" : undefined}
+                data-selected={selected ? "" : undefined}
+                data-timeline-interactive=""
+                // Its Enter and arrows are its own (#1381), not the app's nudge or Enter
+                data-timeline-own-keys="true"
+                // A finger's long press opens its menu (useLongPressMenu), not the app's hint
+                data-own-long-press=""
+                role="option"
+                aria-selected={selected}
+                aria-label={name}
+                tabIndex={current ? 0 : -1}
+                className="group/key touch:h-44 focus-visible:ring-accent rounded-4 absolute top-1/2 h-24 -translate-y-1/2 cursor-grab touch-none outline-hidden focus-visible:ring-2"
+                style={{ left: left - hit.left, width: hit.left + hit.right }}
+                {...longPress.handlers}
+                onDoubleClick={onOpen}
+                onKeyDown={onKeyDown}
+                onKeyUp={spaceStaysPlay}
+                onFocus={onFocus}
+                // A click with no pointer press first: a screen reader's
+                onClick={(e) => {
+                    if (e.detail === 0) onActivate(e.shiftKey);
+                }}
+                onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onPress(e);
+                    longPress.start(e);
+                }}
+            >
+                {stack.behind.map((rise, i) => (
+                    // A shared keyframe's back layers, behind the front diamond (#1382)
+                    <span
+                        key={rise}
+                        data-testid="facing-lane-key-layer"
+                        aria-hidden
+                        className={clsx(
+                            "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 transition-colors duration-150",
+                            active
+                                ? "bg-text group-hover/key:bg-accent"
+                                : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
+                            // Picked, every layer is outlined: the front one's outline alone
+                            // would cover the layers behind it
+                            picked &&
+                                "outline-accent outline-2 outline-offset-1",
+                            dragging && "bg-accent",
+                        )}
+                        style={{
+                            left: hit.left,
+                            marginTop: stack.lift - rise,
+                            width: DIAMOND_PX * 0.72,
+                            height: DIAMOND_PX * 0.72,
+                            zIndex: stack.behind.length - i,
+                        }}
+                    />
+                ))}
+                <span
+                    data-testid={
+                        stack.layers > 1 ? "facing-lane-key-shared" : undefined
+                    }
+                    data-layers={stack.layers > 1 ? stack.layers : undefined}
+                    className={clsx(
+                        // In a stack a thin gap, so the layers behind show as chevrons
+                        "ring-bg-1 absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 transition-colors duration-150",
+                        stack.layers > 1 ? "ring-1" : "ring-2",
+                        active
+                            ? "bg-text group-hover/key:bg-accent"
+                            : "bg-text-subtitle/50 group-hover/key:bg-text-subtitle",
+                        picked && "outline-accent outline-2 outline-offset-1",
+                        dragging && "bg-accent",
+                    )}
+                    style={{
+                        left: hit.left,
+                        marginTop: stack.lift,
+                        width: DIAMOND_PX * 0.72,
+                        height: DIAMOND_PX * 0.72,
+                        zIndex: stack.layers,
+                    }}
+                />
+            </button>
+        </Tip>
+    );
+}
+
+/**
+ * The menu of a keyframe several cues share: select everyone who changes there, or one cue's
+ * performers (the touch path to one group, where a desktop Shift-clicks rows)
+ */
+function KeyMenuView({
+    onCloseAutoFocus,
+    menu,
+    heading,
+    groups,
+    onSelectAll,
+    onSelectGroup,
+    onClose,
+}: {
+    menu: KeyMenu;
+    heading: string;
+    groups: readonly { cueId: number; label: string }[];
+    onSelectAll: () => void;
+    onSelectGroup: (cueId: number) => void;
+    onClose: () => void;
+    /** Opened from the keyboard, focus goes back to the diamond */
+    onCloseAutoFocus: (e: Event) => void;
+}) {
+    const { t } = useTranslate();
+    // Opened by the press that names the keyframe: Move to count catches up a moment later
+    useSyncExternalStore(subscribeToActionHandlers, moveSnapshot);
+    return (
+        <DropdownMenu.Root
+            open
+            onOpenChange={(next) => {
+                if (!next) onClose();
             }}
         >
-            <span
-                className={clsx(
-                    "bg-accent/60 size-8 rotate-45",
-                    picked && "ring-accent ring-2",
-                )}
-            />
-        </button>
+            <DropdownMenu.Trigger asChild>
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute h-0 w-0"
+                    style={{ left: menu.x, top: menu.y }}
+                />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                    data-testid="facing-key-menu"
+                    onCloseAutoFocus={onCloseAutoFocus}
+                    align="start"
+                    collisionPadding={8}
+                    {...KEEP_MENU_EVENTS}
+                    className={TIMELINE_MENU_CONTENT_CLASS}
+                >
+                    <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                        {heading}
+                    </DropdownMenu.Label>
+                    <DropdownMenu.Item
+                        data-testid="facing-key-menu-all"
+                        onSelect={onSelectAll}
+                        className={MENU_ITEM_CLASS}
+                    >
+                        {t("cues.lane.keySelectAll")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                    {groups.map((g) => (
+                        <DropdownMenu.Item
+                            key={g.cueId}
+                            data-testid="facing-key-menu-group"
+                            data-cue-id={g.cueId}
+                            onSelect={() => onSelectGroup(g.cueId)}
+                            className={MENU_ITEM_CLASS}
+                        >
+                            {t("cues.lane.keySelectGroup", { name: g.label })}
+                        </DropdownMenu.Item>
+                    ))}
+                    <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                    {/* Every change on the count, or only the groups selected whole when some are (#1381) */}
+                    <MenuItemWithReason
+                        testId="facing-key-menu-cueMoveToCount"
+                        reasonTestId="facing-key-menu-cueMoveToCount-reason"
+                        reason={
+                            isActionEnabled("cueMoveToCount")
+                                ? null
+                                : (actionDisabledReason("cueMoveToCount") ??
+                                  null)
+                        }
+                        onSelect={() => runAction("cueMoveToCount")}
+                    >
+                        {getActionLabel("cueMoveToCount", (key, params) =>
+                            t(key, params as never),
+                        )}
+                    </MenuItemWithReason>
+                </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+        </DropdownMenu.Root>
     );
 }
 
@@ -929,9 +2121,13 @@ const FACING_MENU_ACTIONS: readonly ActionId[] = [
     "cueAddSelected",
     "cueRemoveSelected",
     "cueMoveToPlayhead",
+    "cueMoveToCount",
     "cueEndAtPlayhead",
     "cueDelete",
 ];
+
+const moveSnapshot = () =>
+    `${isActionEnabled("cueMoveToCount") ? 1 : 0}${actionDisabledReason("cueMoveToCount") ?? ""}`;
 
 const menuSnapshot = () =>
     FACING_MENU_ACTIONS.map(
@@ -945,11 +2141,14 @@ function FacingMenuView({
     show,
     heading,
     onClose,
+    onCloseAutoFocus,
 }: {
     menu: CueMenu;
     show: EditorCues;
     heading: string;
     onClose: () => void;
+    /** Opened from the keyboard, focus goes back to the diamond */
+    onCloseAutoFocus: (e: Event) => void;
 }) {
     const { t } = useTranslate();
     // Opened by the press that picks the cue: the commands catch up a moment later
@@ -991,6 +2190,7 @@ function FacingMenuView({
             <DropdownMenu.Portal>
                 <DropdownMenu.Content
                     data-testid="facing-menu"
+                    onCloseAutoFocus={onCloseAutoFocus}
                     align="start"
                     collisionPadding={8}
                     {...KEEP_MENU_EVENTS}
@@ -1020,6 +2220,7 @@ function FacingMenuView({
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {item("cueMoveToPlayhead")}
+                    {item("cueMoveToCount")}
                     {item("cueEndAtPlayhead")}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {item("cueDelete")}

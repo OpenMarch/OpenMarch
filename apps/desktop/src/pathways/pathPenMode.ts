@@ -63,7 +63,6 @@ import {
     memberWalkOf,
     scheduleOf,
     clickPathHandle,
-    dragNewPoint,
     dragPathHandle,
     landCorner,
     legOf,
@@ -108,13 +107,12 @@ import {
     toggleWalker,
     walkersOf,
     dragPoints,
-    endNewPoint,
     finishDrawing,
     removeLastPoint,
     selectPoint,
     setPointSmooth,
     setPointer,
-    shapeNewPoint,
+    setDrawnPoints,
     shapeOf,
     pathShown,
     groupViewOf,
@@ -126,6 +124,31 @@ import {
     type PathSession,
 } from "./pathPenStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import {
+    PENCIL_MIN_GAP_STEPS,
+    pencilPoints,
+    strokeBends,
+} from "@/shapes/pencil/pencilStroke";
+
+/**
+ * A press's stroke while drawing, drawn on from `from` (the last point placed, or where the path
+ * starts). Pressed a step or more away from it (`landed`, where a click's corner would land), the
+ * stroke starts there, that corner placed first, as a Line drawn by a drag starts at its press.
+ */
+function strokeStart(
+    from: XY,
+    landed: XY | null,
+    step: number | undefined,
+): { stroke: XY[]; strokeFrom: XY; anchor?: PathPoint } {
+    const away =
+        landed &&
+        step !== undefined &&
+        Math.hypot(landed.x - from.x, landed.y - from.y) >=
+            PENCIL_MIN_GAP_STEPS * step;
+    return away
+        ? { stroke: [], strokeFrom: landed, anchor: { at: landed } }
+        : { stroke: [], strokeFrom: from };
+}
 
 /** The env for the roles held, as the shape tool's (half steps, the field's lines, the Snap toggle) */
 const envOf = (roles?: Roles): ToolEnv | null => {
@@ -248,8 +271,8 @@ const refusalKeys = {
  *
  * - Drawing: a click places the next point, a corner, landed on its release (on the half-step
  *   grid or a field line; off the grid with fine, at 45° from the last with constrain). A
- *   press-and-drag places a smooth point where it was pressed instead, its roundness how far the
- *   drag went (in tenths, fine for any), its tangent bar shown while dragging. A
+ *   press-and-drag draws (`shapes/pencil`): straight while it keeps to a straight line, a corner
+ *   where it's let go; once it curves, freehand, its smooth points kept. A
  *   double-click, a click on the last point or on the end spot, or Enter finishes; a right-click,
  *   Backspace or undo takes the last point back; Escape cancels.
  * - Quiet (closed: the selected marchers' path, shown): the path takes no press, so drags and
@@ -297,7 +320,20 @@ class PathPenMode implements FieldMode {
         lane: LaneHold | null;
         /** The Follow tool (step 4b): the press on an end that draws the trail's first leg */
         firstLeg?: boolean;
+        /**
+         * Drawing: the stroke's samples so far, drawn on from `strokeFrom` (the last point placed,
+         * where the path starts, or `anchor`, the corner where it was pressed away from those)
+         */
+        stroke?: XY[];
+        strokeFrom?: XY;
+        anchor?: PathPoint;
+        /** The stroke has curved (`strokeBends`): it's drawn freehand to its release */
+        bent?: boolean;
+        /** A straight stroke's `anchor` is laid, the line to the pointer drawn from it */
+        anchored?: boolean;
     } | null = null;
+    /** A freehand stroke's next frame, which lays its points (a big line plans each change) */
+    private strokeFrame: number | null = null;
     private listeners = new Set<() => void>();
 
     constructor() {
@@ -502,6 +538,8 @@ class PathPenMode implements FieldMode {
                 keys,
                 lane: null,
                 firstLeg: true,
+                // The drag out of the end draws the first leg: straight, or freehand once it curves
+                ...strokeStart(shapeOf(grabbed).from, null, undefined),
             };
             return;
         }
@@ -522,6 +560,10 @@ class PathPenMode implements FieldMode {
             },
         );
         const env = envOf(keys.roles());
+        const landed =
+            s.phase === "drawing" && env && !onFinishSpot(s, pointer.field, env)
+                ? landCorner(base, pointer.field, env)
+                : null;
         this.held = {
             start: pointer,
             screen: pointer.screen,
@@ -529,14 +571,19 @@ class PathPenMode implements FieldMode {
             base,
             before: s.points,
             moved: false,
-            landed:
-                s.phase === "drawing" &&
-                env &&
-                !onFinishSpot(s, pointer.field, env)
-                    ? landCorner(base, pointer.field, env)
-                    : null,
+            landed,
             keys,
             lane,
+            // A drag draws on from the last point: straight, or freehand once it curves (a
+            // click still places a corner). Pressed on the end spot, it finishes there instead
+            ...(s.phase === "drawing" &&
+            !(env && onEndSpot(s, pointer.field, env))
+                ? strokeStart(
+                      s.points.at(-1)?.at ?? base.from,
+                      landed,
+                      env?.stepPx,
+                  )
+                : {}),
         };
         if (s.phase === "drawing") this.preview(pointer, keys.roles());
     }
@@ -544,6 +591,72 @@ class PathPenMode implements FieldMode {
     private endHeld() {
         this.held?.keys.end();
         this.held = null;
+        this.dropStrokeFrame();
+    }
+
+    private dropStrokeFrame() {
+        if (this.strokeFrame !== null) cancelAnimationFrame(this.strokeFrame);
+        this.strokeFrame = null;
+    }
+
+    /** The points before a stroke: the drawing's, and the corner it was pressed on */
+    private beforeStroke(
+        p: NonNullable<PathPenMode["held"]>,
+    ): readonly PathPoint[] {
+        return p.anchor ? [...p.before, p.anchor] : p.before;
+    }
+
+    /** The points a freehand stroke gives, after the points it was drawn on from */
+    private strokePoints(
+        p: NonNullable<PathPenMode["held"]>,
+        env: ToolEnv,
+    ): PathPoint[] {
+        return [
+            ...this.beforeStroke(p),
+            ...pencilPoints(p.strokeFrom!, p.stroke!, env.stepPx),
+        ];
+    }
+
+    /**
+     * A stroke's drag: the sample taken; straight, the line to the pointer drawn as a click's
+     * would be (from its corner when pressed away from the last point); curved, freehand
+     */
+    private strokeMove(
+        p: NonNullable<PathPenMode["held"]>,
+        pointer: FieldPointer,
+        roles: Roles,
+    ) {
+        p.stroke!.push(pointer.field);
+        const env = envOf(roles);
+        p.bent ||=
+            env !== null &&
+            strokeBends([p.start.field, ...p.stroke!], env.stepPx);
+        if (p.bent) {
+            this.pencilMove(p);
+            return;
+        }
+        if (p.anchor && !p.anchored) {
+            p.anchored = true;
+            setDrawnPoints(this.beforeStroke(p));
+        }
+        this.preview(pointer, roles);
+    }
+
+    /** A freehand stroke's drag: its points laid on the next frame */
+    private pencilMove(p: NonNullable<PathPenMode["held"]>) {
+        this.dropPendingPointer();
+        if (typeof requestAnimationFrame !== "function") {
+            const env = envOf();
+            if (env) setDrawnPoints(this.strokePoints(p, env));
+            return;
+        }
+        this.strokeFrame ??= requestAnimationFrame(() => {
+            this.strokeFrame = null;
+            const env = envOf();
+            // Only while this stroke is still held: a release, cancel or finish in between wins
+            if (env && this.held === p && this.session?.phase === "drawing")
+                setDrawnPoints(this.strokePoints(p, env));
+        });
     }
 
     /** While drawing, the next corner where a click now would put it */
@@ -609,8 +722,7 @@ class PathPenMode implements FieldMode {
         const s = this.session;
         if (!p || !s) return;
         if (s.phase === "drawing") {
-            if (p.firstLeg) this.preview(pointer, roles);
-            else if (p.moved && p.landed) this.shapeNew(p, pointer, roles);
+            if (p.stroke && p.moved) this.strokeMove(p, pointer, roles);
             else this.preview(pointer, roles);
             return;
         }
@@ -710,26 +822,6 @@ class PathPenMode implements FieldMode {
         toast.error(tolgee.t(refusalKeys[reason]), { id: "path-adjust" });
     }
 
-    /**
-     * While drawing, a press-and-drag: the point lands where it was pressed, smooth, its roundness
-     * following the drag. A press on the last point or the end spot finishes instead (on release).
-     */
-    private shapeNew(
-        p: NonNullable<PathPenMode["held"]>,
-        pointer: FieldPointer,
-        roles: Roles,
-    ) {
-        const env = envOf(roles);
-        const s = this.session;
-        if (!env || !s || !p.landed) return;
-        const placed: PathShape = {
-            ...p.base,
-            points: [...p.base.points, { at: p.landed }],
-        };
-        shapeNewPoint(dragNewPoint(placed, pointer.field, env));
-        this.pointerNow(null);
-    }
-
     move(pointer: FieldPointer): void {
         const p = this.held;
         if (!p) {
@@ -760,15 +852,20 @@ class PathPenMode implements FieldMode {
         const s = this.session;
         if (!p || !s) return;
         if (s.phase === "drawing") {
+            // A stroke: straight, the corner where it ended; curved, its smooth points. The
+            // drawing goes on
+            if (
+                p.stroke &&
+                p.moved &&
+                (p.bent
+                    ? this.releasePencil(s, p, pointer, roles)
+                    : this.releaseStraight(p, pointer, roles))
+            )
+                return;
             // The first leg dragged out of an end (step 4b): its end is the trail's first point;
             // a click on the end only grabs it, and clicks go on from there
             if (p.firstLeg) {
                 this.releaseFirstLeg(s, p, pointer, roles);
-                return;
-            }
-            // A press-and-drag placed its smooth point as it went
-            if (p.moved && s.dragging !== null) {
-                endNewPoint();
                 return;
             }
             // Pressed on the last point or the end spot and moved a little: still a finish
@@ -919,6 +1016,74 @@ class PathPenMode implements FieldMode {
     }
 
     /**
+     * The release of a straight stroke: a corner where it ended, as a click there places (from the
+     * corner where it was pressed, when that was away from the last point). False when it never
+     * got a step from where it began, which is then taken as a click; the Follow tool's first
+     * leg has its own release.
+     */
+    private releaseStraight(
+        p: NonNullable<PathPenMode["held"]>,
+        pointer: FieldPointer,
+        roles: Roles | undefined,
+    ): boolean {
+        if (p.firstLeg) return false;
+        const env = envOf(roles);
+        if (!env) return true;
+        const from = p.strokeFrom!;
+        if (
+            Math.hypot(pointer.field.x - from.x, pointer.field.y - from.y) <
+            PENCIL_MIN_GAP_STEPS * env.stepPx
+        ) {
+            if (p.anchored) setDrawnPoints(p.before);
+            return false;
+        }
+        if (p.anchor) setDrawnPoints(this.beforeStroke(p));
+        this.releaseDrawing(this.session!, pointer, null, roles);
+        // A drag isn't the first click of a double-click
+        this.clickAdded = null;
+        return true;
+    }
+
+    /**
+     * The release of a freehand stroke: its last point lands as a click's would (on the grid unless
+     * fine), and the stroke's points stay; the drawing goes on (more strokes, clicks, or a finish).
+     * Ended on the end spot the path goes to, it finishes there. False when the stroke never got a
+     * step from where it began, which is then taken as a click.
+     */
+    private releasePencil(
+        s: PathSession,
+        p: NonNullable<PathPenMode["held"]>,
+        pointer: FieldPointer,
+        roles: Roles | undefined,
+    ): boolean {
+        const env = envOf(roles);
+        if (!env) return true;
+        this.clickAdded = null;
+        p.stroke!.push(pointer.field);
+        const drawn = pencilPoints(p.strokeFrom!, p.stroke!, env.stepPx);
+        if (drawn.length === 0) {
+            setDrawnPoints(p.before);
+            return false;
+        }
+        const before = this.beforeStroke(p);
+        // Ended on the end spot (into end spots for a trail): the path goes in there, finished
+        if (
+            (!s.follow || intoEndSpots(s.follow)) &&
+            onEndSpot(s, pointer.field, env)
+        ) {
+            setDrawnPoints([...before, ...drawn.slice(0, -1)]);
+            void finishDrawing(enterAt(s, pointer.field, env));
+            return true;
+        }
+        // The stroke ends on a corner, so a click after it draws a straight leg (owner): the
+        // stroke's own bends stay smooth, and the corner can be made round afterwards
+        const landed = landPoint(drawn.at(-1)!.at, env);
+        setDrawnPoints([...before, ...drawn.slice(0, -1), { at: landed }]);
+        this.pointerNow(landed);
+        return true;
+    }
+
+    /**
      * The release of the first leg dragged out of an end (step 4b): its end is the trail's first
      * point; a click on the end only grabs it, and clicks go on from there. Into end spots, a
      * release on the spot the trail runs into finishes with nothing drawn (step 9, RP-6).
@@ -957,10 +1122,8 @@ class PathPenMode implements FieldMode {
         if (!p?.moved) return;
         if (this.session?.phase === "open")
             cancelDrag(p.before, p.base.toBulge ?? null);
-        // A lost press-and-drag while drawing takes back the point it was placing
-        else if (this.session?.dragging !== null) {
-            cancelDrag(p.before);
-        }
+        // A lost stroke takes back what it drew
+        else if (p.stroke) setDrawnPoints(p.before);
     }
 
     /**

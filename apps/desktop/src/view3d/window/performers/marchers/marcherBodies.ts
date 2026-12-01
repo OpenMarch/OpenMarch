@@ -39,6 +39,12 @@ import {
 } from "@/view3d/render/composer";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import { createUniformMaterial } from "@/view3d/render/uniform-shader.js";
+import { withFlats } from "@/view3d/render/uniform-flats.js";
+import type {
+    FlatsLayout,
+    FlatsArtworkKey,
+} from "@/view3d/core/marchers/uniformArtwork";
+import type { FlatsAtlas } from "./flatsAtlas";
 import {
     bodyKey,
     PART,
@@ -55,6 +61,7 @@ import type { LoadedBody } from "./marcherAssets";
 import { instrumentMaterial } from "./instrumentGeometry";
 import { HornSet, heldLooks } from "./hornSet";
 import { SilkSet, silkMaterial, type SilkMotionFrame } from "./silkSet";
+import { NO_FLAG_TILES, type FlagTiles } from "./flagDesigns";
 import {
     PlumeSet,
     plumeMaterial,
@@ -75,7 +82,8 @@ import {
  * Contact shadow under each marcher: a soft dark disc on the turf, in place
  * of real shadows (the instanced skinning has no depth pass yet).
  */
-/** The head bone, as the bake names it (`HEAD_BONES` in `composeMath.ts`). */
+/** The neck and head bones, as the bake names them (`HEAD_BONES` in `composeMath.ts`). */
+const NECK_BONE = "DEF-spine004";
 const HEAD_BONE = "DEF-spine006";
 /**
  * Between the eyes, just inside the face, on the om-pose bodies at rest
@@ -93,8 +101,16 @@ export const EYE_AT_REST: readonly [number, number, number] = [0, 1.678, 0.06];
 export function headBase(
     skeleton: THREE.Skeleton,
 ): [number, number, number] | null {
+    return boneBase(skeleton, HEAD_BONE);
+}
+
+/** Bone `name`'s origin at bind in `skeleton` (dots dropped from names), metres, or null. */
+function boneBase(
+    skeleton: THREE.Skeleton,
+    name: string,
+): [number, number, number] | null {
     const i = skeleton.bones.findIndex(
-        (b) => b.name.replace(/\./g, "") === HEAD_BONE,
+        (b) => b.name.replace(/\./g, "") === name,
     );
     if (i < 0) return null;
     const at = new THREE.Vector3().setFromMatrixPosition(
@@ -252,6 +268,25 @@ export interface MarcherSlotLook {
 
 export type MarcherQuality = "low" | "high";
 
+/** What a body type's flats art needs: its atlas, its lookup table and the shared layout. */
+export interface FlatsResource {
+    atlas: FlatsAtlas;
+    lut: THREE.Texture;
+    layout: FlatsLayout;
+}
+/** Flats art by {@link flatsResourceKey}. */
+export type FlatsResources = ReadonlyMap<string, FlatsResource>;
+export const flatsResourceKey = (id: FlatsArtworkKey, body: BodyType) =>
+    `${id}|${body}`;
+/**
+ * The body type whose table and atlas a marcher's flats use: its own at
+ * `high`; at `low` every marcher wears the block body, measured as the
+ * median's.
+ */
+export function flatsBody(type: BodyType, quality: MarcherQuality): BodyType {
+    return quality === "low" ? "neutral-average" : type;
+}
+
 interface MeshEntry {
     mesh: THREE.InstancedMesh;
     /** Slot index per instance. */
@@ -367,6 +402,8 @@ export class MarcherBodies {
     private readonly meshOf: Int32Array;
     private readonly instanceOf: Int32Array;
     private readonly scaleOf: Float32Array;
+    /** Each slot's head turn from its chest, as last set (`setHeadYaw`). */
+    private readonly headYawOf: Float32Array;
     /** The hold id each slot plays (`slotHoldId`). */
     private readonly holdIds: string[];
     /** Per slot: which of its held looks draws (`heldLooks`). */
@@ -387,11 +424,19 @@ export class MarcherBodies {
         bake: ChannelBake,
         looks: readonly MarcherSlotLook[],
         quality: MarcherQuality,
+        /** Flats art for the looks that wear it; without an entry they show their palette. */
+        flats: FlatsResources = new Map(),
+        /** Each show flag design's tile in the flags' texture (`flagDesigns.ts`) */
+        flagTiles: FlagTiles = NO_FLAG_TILES,
     ) {
         this.bake = bake;
         const anyBody = bodies.values().next().value!;
         this.headAt = headBase(anyBody.mesh.skeleton);
-        this.composer = new Composer(bake, looks.length);
+        this.composer = new Composer(
+            bake,
+            looks.length,
+            boneBase(anyBody.mesh.skeleton, NECK_BONE),
+        );
         const firstRow = this.firstRow();
         for (let i = 0; i < looks.length; i++)
             this.composer.writeFeet(i, { row: firstRow });
@@ -399,6 +444,7 @@ export class MarcherBodies {
         this.meshOf = new Int32Array(looks.length).fill(-1);
         this.instanceOf = new Int32Array(looks.length);
         this.scaleOf = new Float32Array(looks.length);
+        this.headYawOf = new Float32Array(looks.length);
         this.holdIds = looks.map((l) => slotHoldId(l.uniform));
         this.heldOf = new Uint8Array(looks.length);
 
@@ -426,15 +472,31 @@ export class MarcherBodies {
         });
         const materialByLook = new Map<string, THREE.Material>();
         for (const g of groups.values()) {
-            const u = bodyKey(g.look);
+            // flats art is per body type (its table and graded atlas)
+            const artwork = g.look.options.artwork;
+            const art = artwork
+                ? flats.get(
+                      flatsResourceKey(artwork, flatsBody(g.type, quality)),
+                  )
+                : undefined;
+            const u = art ? `${bodyKey(g.look)}|${g.type}` : bodyKey(g.look);
             let material = materialByLook.get(u);
             if (!material) {
+                const base = createUniformMaterial(THREE, {
+                    style: g.look.style,
+                    colors: g.look.colors,
+                    options: g.look.options,
+                });
                 material = composedSkinning(
-                    createUniformMaterial(THREE, {
-                        style: g.look.style,
-                        colors: g.look.colors,
-                        options: g.look.options,
-                    }),
+                    art
+                        ? withFlats(THREE, base, {
+                              layout: art.layout,
+                              body: flatsBody(g.type, quality),
+                              lut: art.lut,
+                              atlas: art.atlas.texture,
+                              atlasRect: art.atlas.rect,
+                          })
+                        : base,
                     this.composer,
                 );
                 if (!g.look.options.gloves) bareHands(material);
@@ -452,7 +514,12 @@ export class MarcherBodies {
             this.group.add(mesh);
         }
         this.plumes = this.buildPlumes(bodies, looks, quality);
-        [this.horns, this.silks] = this.buildCarried(bodies, looks, quality);
+        [this.horns, this.silks] = this.buildCarried(
+            bodies,
+            looks,
+            quality,
+            flagTiles,
+        );
     }
 
     /**
@@ -463,6 +530,7 @@ export class MarcherBodies {
         bodies: ReadonlyMap<BodyType, LoadedBody>,
         looks: readonly MarcherSlotLook[],
         quality: MarcherQuality,
+        flagTiles: FlagTiles,
     ): [HornSet | null, SilkSet | null] {
         if (!looks.some((l) => heldLooks(l).some((u) => u.options.carry)))
             return [null, null];
@@ -473,7 +541,7 @@ export class MarcherBodies {
         for (const m of horns.meshes) this.group.add(m);
         const skeleton = bodies.values().next().value!.mesh.skeleton;
         const cloth = silkMaterial(this.composer);
-        const silks = new SilkSet(skeleton, looks, quality, cloth);
+        const silks = new SilkSet(skeleton, looks, quality, cloth, flagTiles);
         if (silks.count === 0) {
             cloth.dispose();
             return [horns, null];
@@ -584,6 +652,19 @@ export class MarcherBodies {
     /** Sets what slot `slot`'s Horn/Equipment channel plays; null follows the Feet. */
     setHorn(slot: number, play: ChannelPlay | null): void {
         this.composer.writeChannel(slot, "horn", play);
+    }
+
+    /** Turns slot `slot`'s head from its chest by `yaw` radians (`eyesFrontYaw`); 0 for none. */
+    setHeadYaw(slot: number, yaw: number): void {
+        // a body whose head can't turn looks where its chest does, camera too
+        if (!this.composer.turnsHeads) return;
+        this.headYawOf[slot] = yaw;
+        this.composer.writeHeadYaw(slot, yaw);
+    }
+
+    /** How far slot `slot`'s head is turned from its chest (radians, `setHeadYaw`). */
+    headYaw(slot: number): number {
+        return this.headYawOf[slot] ?? 0;
     }
 
     /**

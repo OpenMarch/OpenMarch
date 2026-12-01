@@ -17,6 +17,7 @@ import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import { carryForModel, type Carry } from "../instruments/catalog";
 import { modelOfValue } from "@/cues/equipmentItems";
 import type { HoldFamily, HoldState } from "../instruments/holds";
+import { DEFAULT_SILK_SHAPE, type SilkShapeId } from "../sizes/silkShapes";
 import { performerCarryOf, type HornEvent } from "./hornChannel";
 
 /**
@@ -30,8 +31,23 @@ export function carryForValue(
     value: string | null,
     holds: PerformerCarry,
     base: Carry | null,
+    flagOf?: FlagOf,
 ): Carry | null {
     if (holds === "none") return null;
+    // One of the show's flags (fork #985): the 6 ft flag in its own silk shape, painted with its
+    // own design
+    const showFlag = value !== null ? flagOf?.(value) : undefined;
+    if (showFlag !== undefined) {
+        const flag = carryForModel("flag6");
+        const shaped =
+            showFlag.shape === DEFAULT_SILK_SHAPE
+                ? flag
+                : {
+                      ...flag,
+                      options: { ...flag.options, silkShape: showFlag.shape },
+                  };
+        return { ...shaped, artwork: showFlag.artwork };
+    }
     const model = modelOfValue(value);
     if (model) {
         if (base && base.model === model) return base;
@@ -41,6 +57,26 @@ export function carryForValue(
     }
     if (base && performerCarryOf(base.family) === holds) return base;
     return null;
+}
+
+/** One of the show's flags as both views draw it: its silk shape and its design */
+export interface ShowFlagCarry {
+    readonly shape: SilkShapeId;
+    /** Its Artwork's blob hash: the design, whatever else the show holds */
+    readonly artwork: string;
+}
+
+/** The show's flag an Equipment value names, or undefined for another value */
+export type FlagOf = (value: string) => ShowFlagCarry | undefined;
+
+/** The show's flags by the Equipment value that hands each out, for `performerLook`. */
+export function showFlagOf(
+    flags: readonly { value: string; shape: SilkShapeId; artwork: string }[],
+): FlagOf {
+    const byValue = new Map(
+        flags.map((f) => [f.value, { shape: f.shape, artwork: f.artwork }]),
+    );
+    return (value) => byValue.get(value);
 }
 
 /** The 6 ft flag and the tuba are the section default, which a show setting may swap. */
@@ -71,13 +107,14 @@ export function slotEquipment(
     segments: readonly CueSegment[],
     holdsAt: (count: number) => PerformerCarry,
     base: Carry | null,
+    flagOf?: FlagOf,
 ): SlotEquipment | null {
     const carries: (Carry | null)[] = [base];
     const keys = [JSON.stringify(base)];
     const spans: HeldSpan[] = [];
     for (const seg of segments) {
         if (!(seg.to > seg.from)) continue;
-        const carry = carryForValue(seg.value, holdsAt(seg.from), base);
+        const carry = carryForValue(seg.value, holdsAt(seg.from), base, flagOf);
         const key = JSON.stringify(carry);
         let held = keys.indexOf(key);
         if (held < 0) {

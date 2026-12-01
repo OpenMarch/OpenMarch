@@ -385,7 +385,7 @@ describe("Mark Diesel midfield art", () => {
 describe("Mark Diesel monument signs", () => {
     const { BUILDING } = frame;
 
-    it("stands one by each avenue on the plaza, facing the street", () => {
+    it("stands one by each side's doors on the plaza, facing out", () => {
         const spots = dieselMonumentSpots(BUILDING.halfX, BUILDING.halfZ);
         expect(spots).toHaveLength(4);
         const trees = dieselTreeSpots(BUILDING.halfX, BUILDING.halfZ);

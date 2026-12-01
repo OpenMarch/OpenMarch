@@ -26,24 +26,27 @@ const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
 });
 
 describe("isTimelineOwnKey", () => {
-    it("takes Enter, the arrows and WASD inside a move control, and nothing else", () => {
+    it("takes Enter and the arrows inside a move control, and nothing else", () => {
         document.body.innerHTML = `<section data-timeline-own-keys="true"><button id="in">Delete move</button></section><button id="out">Other</button>`;
         const inside = document.getElementById("in");
         const outside = document.getElementById("out");
-        for (const k of ["Enter", "ArrowUp", "ArrowLeft", "w", "D"])
+        for (const k of ["Enter", "ArrowUp", "ArrowLeft"])
             expect(isTimelineOwnKey(key(k), inside)).toBe(true);
-        // Space plays, and the app's other shortcuts still work there
-        for (const k of [" ", "g", "Delete", "z"])
+        // Space plays, and the app's other shortcuts still work there; W, A, S and D aren't
+        // nudges
+        for (const k of [" ", "g", "Delete", "z", "w", "a", "s", "d"])
             expect(isTimelineOwnKey(key(k), inside)).toBe(false);
-        // Ctrl+S, Cmd+A: their shortcuts run (the app skips the nudge, skipsAppNudge)
+        // Ctrl+S, Cmd+A: their shortcuts run
         expect(isTimelineOwnKey(key("s", { ctrlKey: true }), inside)).toBe(
             false,
         );
         expect(isTimelineOwnKey(key("a", { metaKey: true }), inside)).toBe(
             false,
         );
-        // Alt+WASD is a nudge without snapping
-        expect(isTimelineOwnKey(key("w", { altKey: true }), inside)).toBe(true);
+        // Alt+Arrow is a nudge without snapping
+        expect(isTimelineOwnKey(key("ArrowUp", { altKey: true }), inside)).toBe(
+            true,
+        );
         // Elsewhere, the app keeps all of them
         expect(isTimelineOwnKey(key("Enter"), outside)).toBe(false);
         expect(isTimelineOwnKey(key("Enter"), null)).toBe(false);
@@ -65,17 +68,10 @@ describe("isTimelineOwnKey on a button Space presses (pre-merge review)", () => 
     });
 });
 
-describe("isTimelineOwnKey on other keyboard layouts", () => {
-    it("matches WASD by physical key, as the app's nudge does", () => {
+describe("isTimelineOwnKey on other keyboards", () => {
+    it("takes the numpad arrows too", () => {
         document.body.innerHTML = `<section data-timeline-own-keys="true"><button id="in">Move 1</button></section>`;
         const inside = document.getElementById("in");
-        // A French layout: the key where QWERTY has A types "q", and the app nudges left by its code
-        expect(isTimelineOwnKey(key("q", { code: "KeyA" }), inside)).toBe(true);
-        expect(isTimelineOwnKey(key("z", { code: "KeyW" }), inside)).toBe(true);
-        // On a French layout, "a" sits on KeyQ, which nudges nothing
-        expect(isTimelineOwnKey(key("a", { code: "KeyQ" }), inside)).toBe(
-            false,
-        );
         // Numpad arrows with Num Lock off
         expect(
             isTimelineOwnKey(key("ArrowUp", { code: "Numpad8" }), inside),
@@ -83,24 +79,22 @@ describe("isTimelineOwnKey on other keyboard layouts", () => {
     });
 });
 
-describe("Ctrl+WASD on a move control (code review)", () => {
-    it("is a nudge, as the app's nudge matches it, and only Cmd makes WASD something else", () => {
-        expect(isNudgeKey(key("s", { ctrlKey: true }))).toBe(true);
-        expect(isNudgeKey(key("a", { ctrlKey: true }))).toBe(true);
-        expect(isNudgeKey(key("w", { altKey: true }))).toBe(true);
-        expect(isNudgeKey(key("s", { metaKey: true }))).toBe(false);
+describe("nudge keys on a move control (code review)", () => {
+    it("are the arrows with any modifier, and no letter", () => {
+        expect(isNudgeKey(key("ArrowUp"))).toBe(true);
         expect(isNudgeKey(key("ArrowUp", { metaKey: true }))).toBe(true);
-        expect(isNudgeKey(key("g", { ctrlKey: true }))).toBe(false);
+        expect(isNudgeKey(key("ArrowLeft", { ctrlKey: true }))).toBe(true);
+        for (const k of ["w", "a", "s", "d"]) {
+            expect(isNudgeKey(key(k))).toBe(false);
+            expect(isNudgeKey(key(k, { ctrlKey: true }))).toBe(false);
+        }
     });
 
-    it("on a move control the app's nudge skips it, while Ctrl+S and Ctrl+A still reach their shortcuts", () => {
+    it("on a move control the app's nudge is off, whatever keys it's bound to", () => {
         document.body.innerHTML = `<section data-timeline-own-keys="true"><button id="in">Move 1</button></section><button id="out">Other</button>`;
         const inside = document.getElementById("in");
         const outside = document.getElementById("out");
-        for (const mods of [{ ctrlKey: true }, {}]) {
-            for (const k of ["s", "a", "w", "d"])
-                expect(skipsAppNudge(key(k, mods), inside)).toBe(true);
-        }
+        expect(skipsAppNudge(inside)).toBe(true);
         // The control doesn't take Ctrl+S or Ctrl+A for itself: save and select all still run
         expect(isTimelineOwnKey(key("s", { ctrlKey: true }), inside)).toBe(
             false,
@@ -109,9 +103,8 @@ describe("Ctrl+WASD on a move control (code review)", () => {
             false,
         );
         // Elsewhere the nudge works as before
-        expect(skipsAppNudge(key("s", { ctrlKey: true }), outside)).toBe(false);
-        expect(skipsAppNudge(key("ArrowUp"), outside)).toBe(false);
-        expect(skipsAppNudge(key("ArrowUp"), null)).toBe(false);
+        expect(skipsAppNudge(outside)).toBe(false);
+        expect(skipsAppNudge(null)).toBe(false);
     });
 });
 

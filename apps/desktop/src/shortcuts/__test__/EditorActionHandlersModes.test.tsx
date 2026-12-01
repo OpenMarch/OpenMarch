@@ -252,13 +252,14 @@ describeDbTests("registered coordinate actions", (it) => {
         });
     });
 
-    it("Ctrl+A and Ctrl+S don't nudge the selection; A alone does", async ({
+    it("Ctrl+A, Ctrl+S, A and W don't nudge the selection; the left arrow does", async ({
         db,
         marchersAndPages,
     }) => {
         // Ctrl+A is select all and Ctrl+S is swap. On Windows and Linux the W/A/S/D nudge used
         // to skip only Cmd, so Ctrl+A moved a selected marcher a step left first (and with
-        // nothing selected warned "No marchers selected").
+        // nothing selected warned "No marchers selected"). The letters don't nudge at all now:
+        // only the arrows do.
         const ids = marchersAndPages.expectedMarchers
             .slice(14, 15)
             .map((m) => m.id);
@@ -269,7 +270,9 @@ describeDbTests("registered coordinate actions", (it) => {
                 window.dispatchEvent(
                     new KeyboardEvent("keydown", {
                         code,
-                        key: code.replace("Key", "").toLowerCase(),
+                        key: code.startsWith("Key")
+                            ? code.replace("Key", "").toLowerCase()
+                            : code,
                         ctrlKey,
                         bubbles: true,
                     }),
@@ -278,12 +281,14 @@ describeDbTests("registered coordinate actions", (it) => {
 
         press("KeyA", true);
         press("KeyS", true);
-        // Give a nudge the Ctrl+keys started time to land
+        press("KeyA", false);
+        press("KeyW", false);
+        // Give a nudge the keys started time to land
         await new Promise((resolve) => setTimeout(resolve, 500));
         expectAt(await positionsOn(db, page, ids), before);
 
-        // A plain A still nudges, so the keys reach the dispatcher
-        press("KeyA", false);
+        // The left arrow nudges, so the keys reach the dispatcher
+        press("ArrowLeft", false);
         await waitFor(async () => {
             const [[x, y]] = (await positionsOn(db, page, ids)) as [XY];
             expect(x).toBeLessThan(before[0]![0]);

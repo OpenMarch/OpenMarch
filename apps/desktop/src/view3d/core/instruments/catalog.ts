@@ -18,6 +18,12 @@ export interface Carry {
     family: HoldFamily;
     /** Per-marcher options, such as a bass drum's size. */
     options?: ModelOptions;
+    /**
+     * One of the show's flags (fork #985): its Artwork's blob hash, the design that paints the
+     * silk (on the silk shape in `options`). Each view lays the designs out in a texture of its own
+     * (`flagDesigns.ts`).
+     */
+    artwork?: string;
 }
 
 const SECTIONS: Record<string, Carry> = {

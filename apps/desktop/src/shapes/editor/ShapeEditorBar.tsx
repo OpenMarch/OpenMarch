@@ -1,4 +1,5 @@
 import { T } from "@tolgee/react";
+import { usePathPenStore } from "@/pathways/pathPenStore";
 import Shortcut from "@/components/ui/Shortcut";
 import { create } from "zustand";
 import clsx from "clsx";
@@ -31,6 +32,7 @@ import {
     type Rect,
 } from "@/components/canvas/fieldLayers";
 import { usePlacedBoxPreviewStore } from "../placed/boxSelectionStore";
+import { useMenuOffShape } from "./useMenuOffShape";
 import { keepInView } from "./keepInView";
 import { glideTo, isGliding } from "@/field/three/fieldNavigation";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
@@ -121,6 +123,12 @@ import { GlyphText } from "./GlyphText";
 import { useShapePointerOver } from "../tool/shapeToolMode";
 import "./ShapeEditorSurface.css";
 import {
+    createRowLens,
+    RowSpots,
+    RowSpotsCount,
+    RowSpotsReadout,
+} from "./RowSpots";
+import {
     Divider,
     EDITOR_BAR,
     EditorButton,
@@ -145,7 +153,7 @@ import { LayoutMenu } from "./LayoutPicker";
 import { ReshuffleButton } from "./ReshuffleButton";
 import { EdgeToggle } from "./EdgeToggle";
 import { ModeMenu } from "./ModeMenu";
-import { ChoiceMenus, GuidesMenu } from "./ChoiceMenu";
+import { ChoiceMenu, ChoiceMenus, GuidesMenu } from "./ChoiceMenu";
 import { GroupChips } from "./GroupChips";
 import { GROUP_MENU_ATTRIBUTE, GroupMenu } from "./GroupMenu";
 import { useFocusCarry } from "./focusCarry";
@@ -164,6 +172,7 @@ import {
 } from "../distribute/modes";
 import { outlineGapOf } from "../distribute/outlineGap";
 import type { XY } from "../types";
+import { useSplitPreviewStore } from "../placed/splitPreview";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionShortcutKeys } from "@/shortcuts/labels";
@@ -186,6 +195,12 @@ const NOTE_SETTLED_MS = 150;
 
 /** Room the floating editor leaves around a mirrored paste's pink point, in CSS px */
 const MIRROR_POINT_CLEAR_PX = 18;
+/**
+ * How far it keeps from a split mark the pointer is near off the shape's edge, and its scissors
+ * (#1337): the button and the counts either side of it. It steps aside from one under it (owner),
+ * and comes back when the pointer leaves.
+ */
+const SPLIT_MARK_CLEAR_PX = 36;
 
 /**
  * The floating editor (08-shape-system-ux.md, "The floating editor"), the main place for editing
@@ -221,7 +236,14 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
     const clicking = useShapeToolStore(
         (s) => s.tool?.gesture?.type === "points",
     );
+    // A Curve draws on from its points with a drag
+    const drawsOn = useShapeToolStore((s) => !!s.tool?.kind.sketch);
     const toolOpen = useShapeToolStore((s) => s.tool !== null);
+    // A path being drawn or edited (Follow too) has the field: a selected placed shape's editor
+    // would only cover where it's drawn (owner)
+    const pathOpen = usePathPenStore(
+        (s) => s.session !== null && s.session.phase !== "closed",
+    );
     const hidden = useShapeHidden();
     const tool = useToolEditTarget();
     const placed = usePlacedEditTarget();
@@ -243,9 +265,13 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 data-testid="shape-tool-hint"
             >
                 {touch ? (
-                    <TouchDrawHint armed={armed} clicking={clicking} />
+                    <TouchDrawHint
+                        armed={armed}
+                        clicking={clicking}
+                        drawsOn={drawsOn}
+                    />
                 ) : clicking ? (
-                    <RemovePointHint />
+                    <RemovePointHint drawsOn={drawsOn} />
                 ) : armed!.clickPoints ? (
                     <T
                         keyName="shapes.edit.drawPointsHintFor"
@@ -266,7 +292,7 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 {touch && <DrawButtons clicking={clicking} />}
             </div>
         );
-    const target = toolOpen ? tool : placed;
+    const target = toolOpen ? tool : pathOpen ? null : placed;
     if (!target) return null;
     return (
         <RichTips>
@@ -283,26 +309,42 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
  * While clicking a line's points (owner, option A on #522): how to take the last one back and
  * finish, the key as keycaps
  */
-function RemovePointHint() {
+function RemovePointHint({ drawsOn }: { drawsOn: boolean }) {
     const overrides = useShortcutOverridesStore((s) => s.overrides);
     const keys = getActionShortcutKeys("shapeRemoveLastPoint", { overrides });
     const esc = () => <Shortcut binding="Escape" />;
+    const enter = () => <Shortcut action="applyShape" />;
+    // A Curve says a drag draws on; a stroke is taken back whole
+    if (drawsOn)
+        return keys ? (
+            <T
+                keyName="shapes.edit.drawOnHint"
+                params={{
+                    keys: () => <Shortcut action="shapeRemoveLastPoint" />,
+                    esc,
+                    enter,
+                }}
+            />
+        ) : (
+            <T keyName="shapes.edit.drawOnHintClick" params={{ esc, enter }} />
+        );
     // With the key unbound, only the right-click is said
     if (!keys)
         return (
             <T
-                keyName="shapes.edit.removePointHintClick"
-                defaultValue="Right-click removes the last point · Double-click to finish · <esc></esc> to cancel"
-                params={{ esc }}
+                keyName="shapes.edit.removePointEnterHintClick"
+                defaultValue="Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
+                params={{ esc, enter }}
             />
         );
     return (
         <T
-            keyName="shapes.edit.removePointHint"
-            defaultValue="Right-click or <keys></keys> removes the last point · Double-click to finish · <esc></esc> to cancel"
+            keyName="shapes.edit.removePointEnterHint"
+            defaultValue="Right-click or <keys></keys> removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
             params={{
                 keys: () => <Shortcut action="shapeRemoveLastPoint" />,
                 esc,
+                enter,
             }}
         />
     );
@@ -315,10 +357,21 @@ function RemovePointHint() {
 function TouchDrawHint({
     armed,
     clicking,
+    drawsOn,
 }: {
     armed: AnyToolKind | null;
     clicking: boolean;
+    drawsOn: boolean;
 }) {
+    if (clicking && drawsOn)
+        return (
+            <span>
+                {tolgee.t(
+                    "shapes.edit.pointsDrawHintTouch",
+                    "Tap to add points or drag to draw on · Double-tap or Finish to end",
+                )}
+            </span>
+        );
     if (clicking)
         return (
             <span>
@@ -1679,6 +1732,7 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
     });
     const rows = target.kind.rows;
     const said = useRef<string | null>(null);
+    const lens = useMemo(createRowLens, []);
     const actions = useMemo(() => {
         const base = numberActions(target, run, chips);
         const step = (param: Param, by: -1 | 1) => {
@@ -1693,8 +1747,27 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
             more: (param: Param) => step(param, 1),
         };
     }, [target]);
+    // A placed shape's number drag is previewed until it's saved on release: the menu shows the
+    // preview meanwhile, so Rows apart and Slant count along with the drag (owner)
+    const previewed = usePlacedBoxPreviewStore((s) =>
+        s.held ? s.params : null,
+    );
+    const params =
+        !target.place && previewed !== null ? previewed : target.params;
+    const { spots } = target;
+    const dragging = useDraggedNumberStore((s) => s.key) !== null;
+    // Off the shape: under the editor, else above it or beside it (owner)
+    const placement = useMenuOffShape({
+        open,
+        trigger: focus.trigger.ref,
+        content: focus.content.ref,
+        kind: target.kind,
+        params,
+        spots,
+        stepPx: envFor()?.stepPx,
+        hold: dragging,
+    });
     if (!rows) return null;
-    const { params, spots } = target;
     const view = rows.view(params, spots);
     if (!view) return null;
     const env = envFor();
@@ -1723,8 +1796,10 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
               "shapes.rows.addNone",
               "No room for another row: every row needs a marcher",
           );
-    const longest = Math.max(...view.rows.map((r) => r.spots.length));
-    const dot = Math.max(4, Math.min(8, Math.floor(132 / longest) - 3));
+    lens.setRows(
+        view.rows.map((r) => ({ length: r.spots.length, shift: r.shift })),
+    );
+    const names = view.rows.map((r) => rowName(r, across));
     const removable = many || view.empty > 0;
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
@@ -1750,13 +1825,17 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
             </Tip>
             <Popover.Portal>
                 <Popover.Content
-                    side="bottom"
-                    align="start"
-                    sideOffset={6}
+                    side={placement.side}
+                    align={placement.align}
+                    sideOffset={placement.sideOffset}
+                    collisionBoundary={placement.collisionBoundary}
+                    collisionPadding={placement.collisionPadding}
+                    style={placement.style}
                     {...focus.content}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="rounded-6 border-stroke bg-bg-1 bg-modal text-sub text-text shadow-modal z-50 flex w-[360px] flex-col gap-2 border p-8"
+                    className="rounded-6 border-stroke bg-bg-1 bg-modal text-sub text-text shadow-modal z-50 flex w-360 flex-col gap-2 border p-8"
                     data-testid="shape-rows-content"
+                    data-where={placement.where}
                 >
                     <div className="flex min-h-24 items-center justify-between gap-8 px-4">
                         <span
@@ -1924,7 +2003,9 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
                             data-testid="shape-rows-columns"
                         >
                             <span />
-                            <span />
+                            <span className="relative self-stretch">
+                                <RowSpotsCount lens={lens} across={across} />
+                            </span>
                             <span className="truncate">
                                 {tolgee.t(
                                     "shapes.rows.colMarchers",
@@ -1957,73 +2038,30 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
                                     >
                                         {name}
                                     </span>
-                                    <span
-                                        className="flex items-center justify-center overflow-hidden"
-                                        style={{
-                                            transform: `translateX(${(row.shift * (dot + 2)) / 2}px)`,
-                                        }}
-                                    >
-                                        {row.spots.map((filled, j) => (
-                                            <button
-                                                key={j}
-                                                type="button"
-                                                aria-label={
-                                                    filled
-                                                        ? tolgee.t(
-                                                              "shapes.rows.leaveEmpty",
-                                                              "Leave this spot empty",
-                                                          )
-                                                        : tolgee.t(
-                                                              "shapes.rows.fillSpot",
-                                                              "Empty spot: press to take it out",
-                                                          )
-                                                }
-                                                title={
-                                                    filled
-                                                        ? tolgee.t(
-                                                              "shapes.rows.leaveEmpty",
-                                                              "Leave this spot empty",
-                                                          )
-                                                        : tolgee.t(
-                                                              "shapes.rows.fillSpot",
-                                                              "Empty spot: press to take it out",
-                                                          )
-                                                }
-                                                onClick={() =>
-                                                    env &&
-                                                    apply(
-                                                        rows.toggleSpot(
-                                                            target.params,
-                                                            target.spots,
-                                                            row.index,
-                                                            j,
-                                                            env,
-                                                        ),
-                                                    )
-                                                }
-                                                data-testid={`shape-rows-dot-${i}-${j}`}
-                                                className={clsx(
-                                                    "group flex h-24 items-center justify-center px-1",
-                                                    row.side === null
-                                                        ? "text-accent"
-                                                        : "text-text",
-                                                )}
-                                            >
-                                                <span
-                                                    className={clsx(
-                                                        "block rounded-full group-hover:scale-125",
-                                                        filled
-                                                            ? "bg-current"
-                                                            : "border border-current opacity-60",
-                                                    )}
-                                                    style={{
-                                                        width: dot,
-                                                        height: dot,
-                                                    }}
-                                                />
-                                            </button>
-                                        ))}
-                                    </span>
+                                    <RowSpots
+                                        lens={lens}
+                                        at={i}
+                                        spots={row.spots}
+                                        accent={row.side === null}
+                                        label={tolgee.t(
+                                            "shapes.rows.spotsLabel",
+                                            "{name}: its spots. Arrow keys move along them, Space leaves one empty or fills it",
+                                            { name },
+                                        )}
+                                        onPress={(j) =>
+                                            env &&
+                                            apply(
+                                                rows.toggleSpot(
+                                                    target.params,
+                                                    target.spots,
+                                                    row.index,
+                                                    j,
+                                                    env,
+                                                ),
+                                            )
+                                        }
+                                        testId={`shape-rows-spots-${i}`}
+                                    />
                                     <NumberChip
                                         param={param}
                                         display={param.display(
@@ -2114,18 +2152,31 @@ function RowsMenu({ target }: { target: ShapeEditTarget }) {
                             );
                         })}
                     </div>
-                    <span className="text-text/60 px-4">
-                        {tolgee.t(
-                            "shapes.rows.dotHint",
-                            "Press a dot to leave that spot empty",
-                        )}
-                    </span>
+                    <RowSpotsReadout
+                        lens={lens}
+                        names={names}
+                        spots={view.rows.map((r) => r.spots)}
+                        across={across}
+                    />
                     {many && (
                         <>
                             <div className="bg-stroke my-4 h-px" />
                             <span className="text-text/60 px-4">
                                 {tolgee.t("shapes.rows.spacing", "Spacing")}
                             </span>
+                            {/* Which way the rows step from the drawn shape (#1193) */}
+                            <div
+                                className="flex min-h-24 items-center justify-between gap-8 pl-4"
+                                data-testid="shape-rows-go"
+                            >
+                                <span>{rows.go.label}</span>
+                                <ChoiceMenu
+                                    choice={rows.go}
+                                    target={target}
+                                    envFor={envFor}
+                                    nested
+                                />
+                            </div>
                             {[rows.apart, rows.slant].map((param) => (
                                 <div
                                     key={param.key}
@@ -2285,6 +2336,13 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
     const toolGesture = useShapeToolStore((s) => !!s.tool?.gesture);
     const placedDrag = useShapePointerStore((s) => s.dragging);
     const fieldDrag = toolGesture || placedDrag;
+    // A split mark the pointer is near, or its scissors (#1337): kept clear of
+    const splitMarkX = useSplitPreviewStore(
+        (s) => (s.scissors ?? s.mark?.at)?.x ?? null,
+    );
+    const splitMarkY = useSplitPreviewStore(
+        (s) => (s.scissors ?? s.mark?.at)?.y ?? null,
+    );
     const ref = useRef<HTMLDivElement>(null);
     // #927, touch layout: the controls and covers over the field it keeps clear of, in the field
     // element's px. None on the desktop
@@ -2393,6 +2451,20 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                       };
                   })
                 : [];
+        const mark =
+            splitMarkX !== null && splitMarkY !== null
+                ? fieldToElement(view, splitMarkX, splitMarkY)
+                : null;
+        const clearOfMark = mark
+            ? [
+                  {
+                      left: mark.x - SPLIT_MARK_CLEAR_PX,
+                      top: mark.y - SPLIT_MARK_CLEAR_PX,
+                      width: 2 * SPLIT_MARK_CLEAR_PX,
+                      height: 2 * SPLIT_MARK_CLEAR_PX,
+                  },
+              ]
+            : [];
         return clearPlacement(
             {
                 outline: outline.map((p) => fieldToElement(view, p.x, p.y)),
@@ -2413,7 +2485,12 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                 fieldWidth: room.fieldWidth,
                 fieldHeight: room.fieldHeight,
             },
-            [...obstacles.current.all, ...clearOfPoint, ...clearOfStarts],
+            [
+                ...obstacles.current.all,
+                ...clearOfPoint,
+                ...clearOfStarts,
+                ...clearOfMark,
+            ],
             obstacles.current.covers,
             // #936, touch layout: never off the field or under the toolbar panel, so Place and
             // Discard can always be tapped. Picking by hand too, so Done stays in view
@@ -2509,8 +2586,16 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         latestFollow.current = follow;
     });
     const wasDragging = useRef(fieldDrag);
+    // The shape as the drag found it: a press that changed nothing (a tap on the line, which shows
+    // the scissors there, #1336) is no edit, and leaves the view where it is
+    const atDragStart = useRef<string | null>(null);
     useLayoutEffect(() => {
-        const dragEnded = wasDragging.current && !fieldDrag;
+        if (fieldDrag && !wasDragging.current)
+            atDragStart.current = JSON.stringify(params);
+        const dragEnded =
+            wasDragging.current &&
+            !fieldDrag &&
+            atDragStart.current !== JSON.stringify(params);
         wasDragging.current = fieldDrag;
         if (fieldDrag || room.width === 0) return;
         const edit = performance.now() - edited.current < EDIT_WINDOW_MS;
@@ -2633,7 +2718,16 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         follow(useFieldViewStore.getState());
         // `follow` reads only these
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [api, held, room, outline, measureObstacles, picking]);
+    }, [
+        api,
+        held,
+        room,
+        outline,
+        measureObstacles,
+        picking,
+        splitMarkX,
+        splitMarkY,
+    ]);
     // A control or cover appearing, going or moving (the toolbar panel opening): placed again
     useLayoutEffect(
         () =>
@@ -2687,10 +2781,17 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                     e.target instanceof Element
                         ? (e.target.closest("button, input") ?? e.target)
                         : null;
-                pressed.current = control && {
-                    el: control,
-                    left: control.getBoundingClientRect().left,
-                };
+                // Only a control in the editor itself: one in a menu it opened (the Rows menu's
+                // numbers, a portal the press reaches through React) moves with the menu, and
+                // following it would slide the editor, and the menu with it, as a dragged number
+                // changes width (owner)
+                pressed.current =
+                    control && ref.current?.contains(control)
+                        ? {
+                              el: control,
+                              left: control.getBoundingClientRect().left,
+                          }
+                        : null;
                 setPressing(true);
             },
         },

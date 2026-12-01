@@ -9,6 +9,7 @@ import {
     type RefObject,
 } from "react";
 import clsx from "clsx";
+import type { PointerKind } from "@/field/editor/pointerThresholds";
 import { useFieldTopInset } from "@/components/canvas/fieldLayers";
 import { useShallow } from "zustand/react/shallow";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -158,7 +159,11 @@ import { shownKit } from "@/view3d/core/venueSettings";
 import MarchersLayer from "./layers/MarchersLayer";
 import ItemsLayer from "./layers/ItemsLayer";
 import LabelsLayer, { type LabelStyle } from "./layers/LabelsLayer";
+import FacingCaretsLayer from "./layers/FacingCaretsLayer";
 import { useEquipmentIcons } from "@/cues/useEquipmentIcons";
+import { useFieldFacing } from "@/cues/useFieldFacing";
+import { useShowCues } from "@/cues/useShowCues";
+import { useFlagPictures } from "./useFlagPictures";
 import OverlayLayer from "./layers/OverlayLayer";
 import StartFlagLayers from "./StartFlagLayers";
 import { ModeMarchers } from "./ModeMarchers";
@@ -183,6 +188,10 @@ import { threeFieldView } from "@/field/benchmark/fieldScenarios";
 import { r3fFrames } from "./benchmarkFrames";
 import { makeFloorSampler } from "@/pathways/floorSampler";
 import { useTheme } from "@/context/ThemeContext";
+import FiguresLayer from "./layers/FiguresLayer";
+import { figureOf, figuresDrawn } from "./figures/figureAtlas";
+import { labelFiguresOf } from "./labelsClearOfFigures";
+import { useFigureKeys, useShowFigures } from "./figures/showFigures";
 import {
     CHECKPOINT_FONT,
     COLLISION_FONT,
@@ -200,6 +209,10 @@ const FOCUS_ORDER = 1.4;
 const ITEMS_ORDER = 1.3;
 const PATHS_ORDER = 1.5;
 const COLLISIONS_ORDER = 4;
+/** Performer figures (fork #1319): over the pathways, under the labels and the dots. */
+const FIGURES_ORDER = 1.8;
+/** No performer has a figure yet. */
+const NO_FIGURE_KEYS: ReadonlyMap<number, string> = new Map();
 
 /**
  * The three.js field, or an explanation in its place when its canvas can't get
@@ -352,19 +365,65 @@ function ThreeFieldView() {
     const startOver = useCallback(() => setCanvasKey((key) => key + 1), []);
 
     const marchers = useMemo(() => new FieldMarchers(), []);
-    // The View tab's label form: full drill numbers ("OT12"), or the number only ("12")
+    // Show on field's Drill numbers: full drill numbers ("OT12"), the number only ("12"), or off;
+    // Settings › Field's size (Auto shrinks them where crowded) and position
     const { labelForm, labelSize, labelPosition } = useUiSettingsStore(
         useShallow((s) => ({
-            labelForm: s.uiSettings.marcherLabels ?? "auto",
-            labelSize: s.uiSettings.marcherLabelSize ?? "normal",
+            labelForm: s.uiSettings.marcherLabels ?? "names",
+            labelSize: s.uiSettings.marcherLabelSize ?? "auto",
             labelPosition: s.uiSettings.marcherLabelPosition ?? "above",
         })),
     );
     const numbersOnly = labelForm === "numbers";
+    // The show's cues, compiled once for the equipment icons and the facing carets
+    const showCues = useShowCues();
     // What a performer holds, by their drill number, when it isn't their section's usual (#992)
-    const equipmentIcons = useEquipmentIcons();
+    const equipmentIcons = useEquipmentIcons(showCues);
+    const flagPictures = useFlagPictures(equipmentIcons !== null);
+    // Where the labels layer anchors each label as drawn, for the field test API
+    const labelAnchors = useRef<Float64Array | null>(null);
     const equipmentIconPlace = useUiSettingsStore(
         (s) => s.uiSettings.equipmentIconPlace ?? "beside",
+    );
+    // Performers as figures seen from above (fork #1319), each by what their section carries
+    const performerFigures = useUiSettingsStore(
+        (s) => s.uiSettings.performerFigures ?? "off",
+    );
+    // Which way each performer faces at the playhead (#1316): one source for the carets in front
+    // of their dots, drawn while Show facing is on, and the figures, which turn with it (#1371)
+    const facingCarets = useUiSettingsStore(
+        (s) => s.uiSettings.facingArrows === true,
+    );
+    const turning = useFieldFacing(
+        showCues,
+        facingCarets || performerFigures !== "off",
+    );
+    const facing = facingCarets ? turning : null;
+    // the show's own figures (ADR 0019); dots until they're baked (#1370)
+    const showFigures = useShowFigures(
+        marcherRows,
+        performerFigures !== "off",
+        showCues,
+    );
+    const figureAtlas = showFigures?.atlas ?? null;
+    const figuresShown = figuresDrawn(performerFigures, figureAtlas !== null);
+    // what each holds at the playhead and how, as the cues say (#1368)
+    const figureKeys = useFigureKeys(
+        showFigures?.keys ?? NO_FIGURE_KEYS,
+        showFigures?.timeline,
+        showCues,
+    );
+    // The figures as drawn, for the labels to keep off (#1369)
+    const labelFigures = useMemo(
+        () =>
+            performerFigures !== "off" && figureAtlas
+                ? labelFiguresOf(
+                      figureKeys,
+                      (key) => figureOf(figureAtlas, key),
+                      turning,
+                  )
+                : null,
+        [performerFigures, figureAtlas, figureKeys, turning],
     );
     const items = useMemo(() => new FieldItems(marchers), [marchers]);
     const itemLabels = useFieldItems(items, beats);
@@ -387,10 +446,10 @@ function ThreeFieldView() {
     const labelStyle = useMemo(
         (): LabelStyle => ({
             form:
-                labelForm === "auto"
-                    ? "auto"
-                    : labelForm === "off"
-                      ? "off"
+                labelForm === "off"
+                    ? "off"
+                    : labelSize === "auto"
+                      ? "auto"
                       : "fixed",
             scale: LABEL_SIZE_SCALE[labelSize],
             beside: labelPosition === "beside",
@@ -500,6 +559,7 @@ function ThreeFieldView() {
         theme: fieldProperties?.theme,
         fieldProperties,
         equipmentIcons,
+        facing,
     });
     latest.current = {
         saveItem,
@@ -513,6 +573,7 @@ function ThreeFieldView() {
         moveMarchers,
         fieldProperties,
         equipmentIcons,
+        facing,
     };
     // #315: where a right-click opens the field's menu (`useFieldMenu`, below
     // the editor), and the press that closes it, which does nothing more
@@ -521,6 +582,7 @@ function ThreeFieldView() {
             _at: { x: number; y: number },
             _marcher: number | null,
             _actions?: readonly string[],
+            _kind?: PointerKind,
         ) => {},
     );
     const takeMenuPress = useRef((): boolean => false);
@@ -608,7 +670,7 @@ function ThreeFieldView() {
                     propDrawn: (outline) => latest.current.propDrawn(outline),
                     // #315: a right-click opens the field's menu there
                     openMenu: (at, hit, actions) =>
-                        openMenuAt.current(at.screen, hit, actions),
+                        openMenuAt.current(at.screen, hit, actions, at.kind),
                 },
                 {
                     isMac: isMacPlatform(),
@@ -696,6 +758,16 @@ function ThreeFieldView() {
                 equipmentIcons: () =>
                     latest.current.equipmentIcons?.at(marchers.drawnBeat)
                         .icons ?? new Map(),
+                facing: (id) => {
+                    const beat = marchers.drawnBeat;
+                    const source = latest.current.facing;
+                    // A hidden performer's caret isn't drawn
+                    const i = marchers.ids.indexOf(id);
+                    return beat === null || !source || marchers.hidden[i]
+                        ? null
+                        : source.degreesAt(id, beat);
+                },
+                labelAnchors: () => labelAnchors.current,
                 view: () => useFieldViewStore.getState(),
                 element: () => element.current,
                 pageId: () => latest.current.pageId,
@@ -905,11 +977,34 @@ function ThreeFieldView() {
                             selectedIds={selectedIds}
                             fieldProperties={fieldProperties}
                         />
+                        {figuresShown.figures && figureAtlas && (
+                            <FiguresLayer
+                                marchers={marchers}
+                                dimming={dimming}
+                                look={look}
+                                theme={fieldProperties.theme}
+                                atlas={figureAtlas}
+                                figureKeys={figureKeys}
+                                facing={turning}
+                                renderOrder={FIGURES_ORDER}
+                            />
+                        )}
                         <MarchersLayer
                             marchers={marchers}
                             dimming={dimming}
                             look={look}
                             theme={fieldProperties.theme}
+                            icons={equipmentIcons}
+                            iconPlace={equipmentIconPlace}
+                            figuresInstead={figuresShown.dotsInstead}
+                            figuresUnder={figuresShown.dotsUnder}
+                        />
+                        {/* Which way each performer faces, as a caret in front of their dot (#1316) */}
+                        <FacingCaretsLayer
+                            marchers={marchers}
+                            dimming={dimming}
+                            theme={fieldProperties.theme}
+                            facing={facing}
                             icons={equipmentIcons}
                             iconPlace={equipmentIconPlace}
                         />
@@ -923,8 +1018,12 @@ function ThreeFieldView() {
                             style={labelStyle}
                             holdAutoSize={isPlaying}
                             icons={equipmentIcons}
+                            pictures={flagPictures}
                             iconPlace={equipmentIconPlace}
                             hovered={hoveredMarcher}
+                            facing={facing}
+                            figures={labelFigures}
+                            placed={labelAnchors}
                         />
                         <OverlayLayer
                             plan={timeline.collisions}

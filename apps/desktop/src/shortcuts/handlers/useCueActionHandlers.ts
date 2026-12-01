@@ -1,4 +1,7 @@
 import { equipmentCatalog, EQUIPMENT_NONE } from "@openmarch/core";
+import { showPropsPanel } from "@/components/items/openProps";
+import { parseShowAssetRef } from "@/showAssets/ref";
+import { publishCueCommands } from "@/cues/latestCueCommands";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import tolgee from "@/global/singletons/Tolgee";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
@@ -30,6 +33,25 @@ import {
     useTurnPopoverStore,
 } from "@/cues/turnPopoverStore";
 import { useEffect } from "react";
+import type { DatabaseCue } from "@/db-functions/cues";
+import {
+    cuesToMove,
+    keyTargetIn,
+    nudgedCount,
+    useFacingKeyStore,
+} from "@/cues/facingKeys";
+import { setEquipmentIcons } from "@/field/fieldShow";
+
+/** The Facing cues of the lane's keyframe (`useFacingKeyStore`) still in the show */
+function keyCuesIn(
+    show: CueCommands["show"],
+    cueIds: readonly number[] | null,
+): readonly DatabaseCue[] {
+    if (!show || !cueIds || cueIds.length === 0) return [];
+    return show.cues.filter(
+        (c) => c.type === "facing" && cueIds.includes(c.id),
+    );
+}
 
 /** The Facing quick picks' actions (fork #993), by pick */
 export const FACING_ACTIONS: Readonly<Record<FacingPick, ActionId>> = {
@@ -117,6 +139,9 @@ const END_REASONS = {
     lastingOnly: "cues.reason.facingLasting",
 } as const;
 
+/** Whether a value names a show asset (`library:<id>@<hash>`), as a show flag's does */
+const isShowAssetValue = (value: string) => parseShowAssetRef(value) !== null;
+
 /** Why a cue command can't run now, or undefined when it can. */
 function cueReason(
     commands: CueCommands,
@@ -166,13 +191,6 @@ export const EQUIPMENT_ICONS_ACTIONS: Readonly<
     everyone: "equipmentIconsEveryone",
 };
 
-/** Sets who shows an equipment icon on the field (saved with the UI settings). */
-export function setEquipmentIcons(shown: EquipmentIcons) {
-    const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
-    if (uiSettings.equipmentIcons !== shown)
-        setUiSettings({ ...uiSettings, equipmentIcons: shown });
-}
-
 /** The Equipment icons Where choices' actions, by place. */
 export const EQUIPMENT_PLACE_ACTIONS: Readonly<
     Record<EquipmentIconPlace, ActionId>
@@ -198,16 +216,22 @@ function useEquipmentPlaceChoice(place: EquipmentIconPlace) {
             enabled: !off && current !== place,
             checked: !off && current === place,
             disabledReason: off
-                ? tolgee.t("toolbar.view.equipmentPlaceOffReason")
+                ? tolgee.t("fieldDisplay.equipmentOffReason")
                 : undefined,
         },
     );
 }
 
-/** One Equipment icons choice: checked while it's the one in effect. */
+/**
+ * One Equipment icons choice: checked while it's the one in effect (neither is while some
+ * sections are picked in Show on field)
+ */
 function useEquipmentIconsChoice(shown: EquipmentIcons) {
-    const current = useUiSettingsStore(
-        (s) => s.uiSettings.equipmentIcons ?? "changed",
+    const current = useUiSettingsStore((s) =>
+        (s.uiSettings.equipmentIcons ?? "changed") !== "off" &&
+        (s.uiSettings.equipmentIconSections ?? []).length > 0
+            ? "sections"
+            : (s.uiSettings.equipmentIcons ?? "changed"),
     );
     useActionHandler(
         EQUIPMENT_ICONS_ACTIONS[shown],
@@ -233,13 +257,75 @@ export function useCueActionHandlers() {
         useSetEquipment(choice, commands, isPlaying);
     useActionHandlerGroup(
         SELECT_ACTIONS,
-        (id) => commands.selectHolding(SELECT_VALUES.get(id) ?? []),
+        (id, args) =>
+            commands.selectHolding(
+                [
+                    ...(SELECT_VALUES.get(id) ?? []),
+                    // the show's own flags are guard equipment too (fork #985)
+                    ...(id === selectFamilyActionOf("guard")
+                        ? (commands.show?.flags ?? []).map((f) => f.value)
+                        : []),
+                ],
+                args?.add === true,
+            ),
         {
             enabled: !isPlaying && commands.count !== null,
             disabledReason: setReason(commands, isPlaying, true),
         },
     );
+    // Everyone holding what the selection holds (#1382): Select same section's twin, from one of
+    // them; `add` (Shift, or Add on a tablet) adds them to the selection
+    const noneSelected = commands.selectedIds.length === 0;
+    useActionHandler(
+        "selectSameEquipment",
+        (args) => commands.selectSameHolding(args?.add === true),
+        {
+            enabled: !isPlaying && commands.count !== null && !noneSelected,
+            disabledReason:
+                setReason(commands, isPlaying, true) ??
+                (noneSelected
+                    ? tolgee.t("actions.select.sameSectionNone")
+                    : undefined),
+        },
+    );
     const cueWhy = cueReason(commands, isPlaying);
+
+    // The show's own flags (fork #985): set or select by the flag the menu names (`args.value`)
+    useActionHandler(
+        "equipmentShowFlag",
+        (args) => {
+            const value = typeof args?.value === "string" ? args.value : null;
+            // From the palette, with no flag named: where the show's flags are (Props › Flags)
+            if (!value || !isShowAssetValue(value)) {
+                showPropsPanel();
+                return;
+            }
+            commands.setEquipment(value);
+        },
+        {
+            enabled: !isPlaying && commands.canSet("usual"),
+            disabledReason: setReason(commands, isPlaying),
+        },
+    );
+    useActionHandler(
+        "selectHoldingShowFlag",
+        (args) => {
+            const value = typeof args?.value === "string" ? args.value : null;
+            if (!value || !isShowAssetValue(value)) {
+                showPropsPanel();
+                return;
+            }
+            commands.selectHolding([value], args?.add === true);
+        },
+        {
+            enabled: !isPlaying && commands.count !== null,
+            disabledReason: setReason(commands, isPlaying, true),
+        },
+    );
+    useEffect(() => {
+        publishCueCommands(commands);
+        return () => publishCueCommands(null);
+    }, [commands]);
 
     // Facing (fork #993): the quick picks, Angle… (asks the degrees), and the picked turn's popover
     const sides = useFieldProperties()?.sideDescriptions;
@@ -350,6 +436,86 @@ export function useCueActionHandlers() {
                   ? tolgee.t("cues.reason.atPlayhead")
                   : undefined),
     });
+    // A Facing keyframe (the lane's diamond last focused, clicked or opened), else the picked
+    // Facing cue, to another count without a drag (fork #1381). Without a count, Move to count…
+    // asks it in the lane, showing the lane first if it was hidden
+    const keyRefs = useFacingKeyStore((s) => s.refs);
+    const keyIds = keyTargetIn(commands.show?.cues, keyRefs);
+    const facingLaneShown = useLaneShown("facing");
+    const keyCues = keyCuesIn(commands.show, keyIds);
+    const moveFrom = keyCues[0] ?? (facingCue ? commands.cue : null);
+    const fromCount =
+        moveFrom && commands.show
+            ? (commands.show.countOfBeat.get(moveFrom.beatId) ?? null)
+            : null;
+    const lastCount = Math.max(1, (commands.show?.beatIds.length ?? 1) - 1);
+    const moveToCount = (count: number) => {
+        const show = commands.show;
+        const beatId = show?.beatIds[count];
+        if (!show || beatId === undefined || count < 1) return;
+        // The store as it is now: the lane names its diamond just before it runs these
+        // Only the groups selected whole, when some of the diamond's are (#1381)
+        const onKey = cuesToMove(
+            keyCuesIn(
+                show,
+                keyTargetIn(show.cues, useFacingKeyStore.getState().refs),
+            ),
+            new Set(commands.selectedIds),
+        );
+        if (onKey.length > 0)
+            commands.moveCues(
+                onKey.map((c) => c.id),
+                beatId,
+            );
+        else commands.moveTo(beatId);
+    };
+    const canMove = !isPlaying && fromCount !== null;
+    const moveWhy = isPlaying
+        ? tolgee.t("cues.reason.pausedFacing")
+        : tolgee.t("cues.reason.notFacing");
+    useActionHandler(
+        "cueMoveToCount",
+        (args) => {
+            const count = Number(args?.count);
+            const by = Number(args?.by);
+            if (args?.count !== undefined && Number.isInteger(count)) {
+                if (count >= 1 && count <= lastCount) moveToCount(count);
+                return;
+            }
+            if (args?.by !== undefined && Number.isInteger(by)) {
+                if (fromCount !== null)
+                    moveToCount(nudgedCount(fromCount, by, lastCount));
+                return;
+            }
+            if (!facingLaneShown) setLaneShown("facing", true);
+            useFacingKeyStore.getState().openMove();
+        },
+        { enabled: canMove, disabledReason: canMove ? undefined : moveWhy },
+    );
+    useActionHandler(
+        "cueMoveEarlier",
+        () => fromCount !== null && moveToCount(fromCount - 1),
+        {
+            enabled: canMove && fromCount > 1,
+            disabledReason: !canMove
+                ? moveWhy
+                : fromCount > 1
+                  ? undefined
+                  : tolgee.t("cues.reason.firstCount"),
+        },
+    );
+    useActionHandler(
+        "cueMoveLater",
+        () => fromCount !== null && moveToCount(fromCount + 1),
+        {
+            enabled: canMove && fromCount < lastCount,
+            disabledReason: !canMove
+                ? moveWhy
+                : fromCount < lastCount
+                  ? undefined
+                  : tolgee.t("cues.reason.lastCount"),
+        },
+    );
     // The end edge's rule: refused before the start, or past the next cue that would stop it
     const toPlayhead = commands.endToPlayhead();
     const endRefused =

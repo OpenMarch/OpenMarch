@@ -133,7 +133,7 @@ describe("Line in the pickers", () => {
             ["Circle", "shapeCircle"],
             ["Line", "shapeLine"],
             // Its preset with smooth points (#525)
-            ["Curve", "shapeCurve"],
+            ["Curve / Draw", "shapeCurve"],
             // A Line of two points bent as an arc, its own kind (#634)
             ["Arc", "shapeArc"],
         ]);

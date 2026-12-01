@@ -45,7 +45,7 @@ function both(binding: string) {
     return { mac: part(true), other: part(false) };
 }
 
-/** A row's shortcut may hold alternatives ("W / A / S / D"). */
+/** A row's shortcut may hold alternatives ("ArrowUp / ArrowDown"). */
 function rowShortcuts(keys: string) {
     return keys
         .split(" / ")

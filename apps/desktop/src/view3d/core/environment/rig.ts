@@ -5,7 +5,7 @@ import {
     HemisphereLight,
     type Vector3Tuple,
 } from "three";
-import type { LightingPreset } from "../types";
+import type { LandRoad, LightingPreset } from "../types";
 import {
     lightingValues,
     setLightIntensity,
@@ -57,6 +57,11 @@ export interface Environment {
      * with the sky). Set it from `KitResult.surroundings` when the kit changes.
      */
     setSurroundings(on: boolean): void;
+    /**
+     * Carries the venue's own roads on across the land. Set it from
+     * `KitResult.landRoads` when the kit changes.
+     */
+    setLandRoads(roads: readonly LandRoad[]): void;
     dispose(): void;
 }
 
@@ -147,6 +152,9 @@ export function createEnvironment(
         setSurroundings(on) {
             surroundings = on;
             showSurroundings();
+        },
+        setLandRoads(roads) {
+            land?.setRoads(roads);
         },
         setFocus(f) {
             focus = f;

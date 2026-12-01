@@ -84,7 +84,13 @@ export async function followKeepAt(
         const [x, y] = resolver.positionAt(m, move.start);
         return [x, y];
     });
-    const along = await followOrderAt(database, sorted, move.start, at);
+    const along = await followOrderAt(
+        database,
+        sorted,
+        move.start,
+        at,
+        move.end,
+    );
     // Each end spot from its slot's stored destination, as Ripple in's write reads it (step 9)
     const stored = await database.transaction((tx) =>
         endSpotsInMove(tx, move.timelineId, sorted),
@@ -176,7 +182,13 @@ export async function openFollowTool(
         return [x, y];
     });
     // The order the show remembers for them, or else the one their positions suggest (step 4f)
-    const along = await followOrderAt(db, sorted, window.start, starts);
+    const along = await followOrderAt(
+        db,
+        sorted,
+        window.start,
+        starts,
+        window.end,
+    );
     if (!along) return translateTimelineText(trailDragRefusal.notFitted());
     // Tail first, so the leader offered before an end is grabbed is the real one (the last)
     const order = tailFirstOf(along).map((i) => sorted[i]!);

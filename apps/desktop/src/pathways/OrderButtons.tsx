@@ -33,7 +33,7 @@ export function OrderButtons({ performers }: { performers: number }) {
                 label={tolgee.t("actions.path.setOrder", "Set order")}
                 tip={tolgee.t(
                     "pathways.toolbar.setOrderTip",
-                    "Set order: drag through the selected marchers from the leader to the tail, or click them one by one",
+                    "Set order: drag through the selected marchers from the leader to the tail, or click the leader and move over the rest",
                 )}
                 refusal={refusal}
                 pressed={sweeping}

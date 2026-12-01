@@ -7,6 +7,7 @@ import {
     useRef,
     useState,
     type MouseEvent,
+    type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -269,6 +270,27 @@ export const KEEP_MENU_EVENTS = {
         event.stopPropagation(),
     onContextMenu: (event: { stopPropagation: () => void }) =>
         event.stopPropagation(),
+} as const;
+
+/**
+ * For a submenu's trigger (`DropdownMenu.SubTrigger`): a pointer that leaves the trigger straight
+ * onto its open submenu is in the submenu, whichever side it opened on. Radix judges whether the
+ * pointer is heading for the submenu by which way it last moved inside the parent menu. When the
+ * submenu had no room on the right and opened to the left, a pointer that came across to the
+ * trigger moving right and then jumps onto the submenu in one move (a click with no glide
+ * first) counts as leaving: Radix focuses the parent menu, the submenu closes under the pointer,
+ * and the press lands on whatever was behind it (fork #1361). Skipping Radix's leave handling
+ * then leaves the trigger focused until the pointer's move focuses the entry it landed on, as
+ * Radix does for a submenu on the right.
+ */
+export const SUBMENU_TRIGGER_EVENTS = {
+    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
+        const id = event.currentTarget.getAttribute("aria-controls");
+        const submenu = id ? document.getElementById(id) : null;
+        const to = event.relatedTarget;
+        if (submenu && to instanceof Node && submenu.contains(to))
+            event.preventDefault();
+    },
 } as const;
 
 /**

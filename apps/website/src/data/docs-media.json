@@ -23,6 +23,12 @@
         "width": 900,
         "height": 132
     },
+    "3d-flag-silks": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 270
+    },
     "3d-front-ensemble-3d": {
         "chapter": "3d-view",
         "kind": "still",
@@ -105,6 +111,12 @@
         "width": 996,
         "height": 1260
     },
+    "3d-props-flags": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 936,
+        "height": 404
+    },
     "3d-props-handles": {
         "chapter": "3d-view",
         "kind": "clip",
@@ -148,18 +160,6 @@
         "kind": "still",
         "width": 752,
         "height": 928
-    },
-    "3d-silk-artwork": {
-        "chapter": "3d-view",
-        "kind": "still",
-        "width": 1600,
-        "height": 586
-    },
-    "3d-silk-settings": {
-        "chapter": "3d-view",
-        "kind": "still",
-        "width": 684,
-        "height": 1048
     },
     "3d-uniforms": {
         "chapter": "3d-view",
@@ -252,6 +252,36 @@
         "kind": "still",
         "width": 880,
         "height": 628
+    },
+    "figures-facing": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 968,
+        "height": 656
+    },
+    "figures-guard": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1512,
+        "height": 524
+    },
+    "figures-holding-equipment": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 692
+    },
+    "figures-on-field": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 756
+    },
+    "figures-with-dots": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 756
     },
     "files-export-charts": {
         "chapter": "files",
@@ -362,8 +392,8 @@
     "marchers-equipment-icons-setting": {
         "chapter": "marchers",
         "kind": "still",
-        "width": 480,
-        "height": 712
+        "width": 920,
+        "height": 1424
     },
     "marchers-equipment-lane": {
         "chapter": "marchers",
@@ -375,7 +405,26 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1404
+        "height": 1468
+    },
+    "marchers-equipment-show-flags": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-facing-field": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-facing-keys": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 598,
+        "seconds": 7.1
     },
     "marchers-facing-lane": {
         "chapter": "marchers",
@@ -389,11 +438,30 @@
         "width": 1104,
         "height": 1404
     },
+    "marchers-facing-move-count": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1288,
+        "height": 516
+    },
+    "marchers-facing-part": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 8.3
+    },
     "marchers-facing-popover": {
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
         "height": 396
+    },
+    "marchers-facing-setting": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 920,
+        "height": 652
     },
     "marchers-facing-stretch": {
         "chapter": "marchers",
@@ -448,6 +516,12 @@
         "width": 1120,
         "height": 720,
         "seconds": 5
+    },
+    "marchers-select-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1100,
+        "height": 1328
     },
     "marchers-select-tab": {
         "chapter": "marchers",
@@ -624,6 +698,13 @@
         "height": 800,
         "seconds": 6.6
     },
+    "shapes-draw-curve": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 8.5
+    },
     "shapes-draw-line": {
         "chapter": "shapes",
         "kind": "clip",
@@ -702,6 +783,24 @@
         "width": 800,
         "height": 800
     },
+    "shapes-rows-front-to-back": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 760,
+        "height": 600
+    },
+    "shapes-rows-go-arc": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 1600,
+        "height": 732
+    },
+    "shapes-rows-menu": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 1600,
+        "height": 708
+    },
     "shapes-snap-button": {
         "chapter": "shapes",
         "kind": "still",
@@ -714,6 +813,20 @@
         "width": 1280,
         "height": 800,
         "seconds": 5.8
+    },
+    "shapes-split-box": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9
+    },
+    "shapes-split-line": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9
     },
     "shapes-tab": {
         "chapter": "shapes",
@@ -884,7 +997,7 @@
         "chapter": "timeline",
         "kind": "still",
         "width": 1600,
-        "height": 264
+        "height": 306
     },
     "timeline-later-pages": {
         "chapter": "timeline",
@@ -924,7 +1037,7 @@
         "chapter": "timeline",
         "kind": "still",
         "width": 1600,
-        "height": 252
+        "height": 216
     },
     "timeline-next-paths": {
         "chapter": "timeline",
@@ -967,7 +1080,7 @@
         "chapter": "timeline",
         "kind": "still",
         "width": 1600,
-        "height": 386
+        "height": 330
     },
     "timeline-paths": {
         "chapter": "timeline",
@@ -1030,7 +1143,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 886
+        "height": 924
     },
     "window-command-palette": {
         "chapter": "workspace",

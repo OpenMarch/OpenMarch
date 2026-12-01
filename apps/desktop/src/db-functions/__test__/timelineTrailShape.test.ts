@@ -5,7 +5,11 @@ import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
 import { convertPagesToTimeline } from "@/test/convertPages";
 import { readTimelineTables } from "@/timeline/timelineRows";
-import { lineSegments, type LineParams } from "@/shapes/line/lineGeometry";
+import {
+    lineSegments,
+    SMOOTH,
+    type LineParams,
+} from "@/shapes/line/lineGeometry";
 import { lineTool } from "@/shapes/line/lineTool";
 import { arcTool } from "@/shapes/arc/arcTool";
 import { boxesAt, type PlacedRecipe } from "@/shapes/placed/placedBox";
@@ -15,6 +19,8 @@ import { readAllShapeRecipes } from "../shapeRecipes";
 import { moveMarchersInTarget } from "../timelineMoves";
 import { dragTrail, planTrailDrag } from "../timelineTrailDrag";
 import {
+    MOST_KEEPERS,
+    OFF_CURVE_STEPS,
     reversedLineParams,
     trailShapeOf,
     trailShapeRecipe,
@@ -31,7 +37,7 @@ keepFixturesInPageMode("its tests convert the show themselves");
 
 const WINDOW = { start: 9, end: 17 };
 
-/** How far `p` is from `seg`, exactly for a line or an arc; a cubic only at its ends */
+/** How far `p` is from `seg`, exactly for a line or an arc, a cubic to within its sampling */
 function distanceTo(seg: Segment, p: { x: number; y: number }): number {
     if (seg.type === "line") {
         const dx = seg.b.x - seg.a.x;
@@ -62,11 +68,19 @@ function distanceTo(seg: Segment, p: { x: number; y: number }): number {
             seg.sweep >= 0 ? a <= seg.sweep + 1e-9 : a >= seg.sweep - 1e-9;
         return inside ? off : Infinity;
     }
-    // A cubic's own points aren't checked here: a spot on one must be one of its ends
-    return Math.min(
-        Math.hypot(seg.a.x - p.x, seg.a.y - p.y),
-        Math.hypot(seg.b.x - p.x, seg.b.y - p.y),
-    );
+    // A cubic, sampled finely enough to measure a spot near it
+    let best = Infinity;
+    for (let i = 0; i <= 512; i++) {
+        const t = i / 512;
+        const u = 1 - t;
+        const at = (k: "x" | "y") =>
+            u * u * u * seg.a[k] +
+            3 * u * u * t * seg.c1[k] +
+            3 * u * t * t * seg.c2[k] +
+            t * t * t * seg.b[k];
+        best = Math.min(best, Math.hypot(at("x") - p.x, at("y") - p.y));
+    }
+    return best;
 }
 
 const offShape = (params: LineParams, p: XY) =>
@@ -111,6 +125,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
         // Straight on: a Line of two points
         const straight = trailShapeOf(
             planTrailDrag(lineUp, [{ at: [80, 0] }], { kind: "keep" }, 5),
+            5,
         );
         expect(straight.kind).toBe("line");
         expect(straight.params.points).toHaveLength(2);
@@ -122,7 +137,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             { kind: "keep" },
             5,
         );
-        const arc = trailShapeOf(arcPlan);
+        const arc = trailShapeOf(arcPlan, 5);
         expect(arc.kind).toBe("arc");
         expect(arcTool.readable!(arc.params)).toBe(true);
         arcPlan.spots.forEach((s) =>
@@ -135,7 +150,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             { kind: "keep" },
             5,
         );
-        const curve = trailShapeOf(cornerPlan);
+        const curve = trailShapeOf(cornerPlan, 5);
         expect(curve.kind).toBe("curve");
         expect(lineTool.readable!(curve.params)).toBe(true);
         cornerPlan.spots.forEach((s) =>
@@ -161,14 +176,14 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             [40, 0],
             [40, 10],
         ]);
-        const threeShape = trailShapeOf(three);
+        const threeShape = trailShapeOf(three, 5);
         expect(threeShape.kind).toBe("curve");
         three.spots.forEach((s) =>
             expect(offShape(threeShape.params, s)).toBeLessThan(1e-6),
         );
     });
 
-    it("QA-DL-12: smooth points and arc legs in the way; the Curve passes through every spot exactly; points that aren't spots hold no marcher", () => {
+    it("QA-DL-12: smooth points and arc legs in the way; the Curve keeps the way's own points and passes within a quarter step of every spot; points that aren't spots hold no marcher", () => {
         const lineUp: XY[] = [0, 1, 2, 3, 4, 5].map((i) => [i * 10, 0]);
         for (const points of [
             // a smooth point
@@ -183,11 +198,14 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
                 { kind: "even", steps: 1.5 } as const,
             ]) {
                 const plan = planTrailDrag(lineUp, points, spacing, 5);
-                const shape = trailShapeOf(plan);
+                const shape = trailShapeOf(plan, 5);
                 expect(shape.kind).toBe("curve");
                 expect(lineTool.readable!(shape.params)).toBe(true);
+                // The shape tools' curve, not the way's: close to every spot, not through it (owner)
                 plan.spots.forEach((s) =>
-                    expect(offShape(shape.params, s)).toBeLessThan(1e-6),
+                    expect(offShape(shape.params, s)).toBeLessThan(
+                        5 * OFF_CURVE_STEPS + 1e-6,
+                    ),
                 );
                 // Its ends are the first and last spots
                 const ps = shape.params.points;
@@ -216,8 +234,52 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
                 { kind: "keep" },
                 5,
             ),
+            5,
         );
         expect(smooth.params.points.some((p) => p.tension > 0)).toBe(true);
+        // …and no spot on its curve becomes a point of its own: only the way's points, as drawn
+        expect(
+            smooth.params.points.slice(1, -1).every((p) => p.marcher === false),
+        ).toBe(true);
+    });
+
+    it("QA-DL-12: a spot more than a quarter step off the Curve gets a smooth point holding no marcher, up to three", () => {
+        // The tail stops inside a curved piece that ends on a Corner: the Curve's first leg runs
+        // straight to that corner while the way curves, so its spots are off it (Fable's review)
+        const plan = planTrailDrag(
+            [0, 1, 2, 3, 4, 5, 6, 7].map((i): XY => [i * 10, 0]),
+            [{ at: [130, 30], tension: 1 }, { at: [130, 100] }],
+            { kind: "keep" },
+            5,
+        );
+        const bare = trailShapeOf(plan, Infinity);
+        expect(bare.kind).toBe("curve");
+        const worstBare = Math.max(
+            ...plan.spots.map((s) => offShape(bare.params, s)),
+        );
+        expect(worstBare).toBeGreaterThan(5 * OFF_CURVE_STEPS);
+        const shape = trailShapeOf(plan, 5);
+        plan.spots.forEach((s) =>
+            expect(offShape(shape.params, s)).toBeLessThan(
+                5 * OFF_CURVE_STEPS + 1e-6,
+            ),
+        );
+        const added = shape.params.points.length - bare.params.points.length;
+        expect(added).toBeGreaterThan(0);
+        expect(added).toBeLessThanOrEqual(MOST_KEEPERS);
+        // Each one is on a spot, smooth and holds no marcher; the rest are the way's own
+        const extra = shape.params.points.filter(
+            (p) => !bare.params.points.some((q) => q.x === p.x && q.y === p.y),
+        );
+        expect(extra).toHaveLength(added);
+        for (const p of extra) {
+            expect(p).toMatchObject({ tension: SMOOTH, marcher: false });
+            expect(
+                plan.spots.some(
+                    (s) => Math.hypot(s[0] - p.x, s[1] - p.y) < 1e-9,
+                ),
+            ).toBe(true);
+        }
     });
 
     it("QA-DL-13: a double-click on a Curve point turns it Smooth, and a Corner again, as on a Path pen point", () => {
@@ -227,7 +289,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             { kind: "keep" },
             5,
         );
-        const { params } = trailShapeOf(plan);
+        const { params } = trailShapeOf(plan, 5);
         const inner = params.points.findIndex(
             (p, i) => i > 0 && i < params.points.length - 1,
         );
@@ -392,7 +454,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             5,
         );
         // The line tail first: 7, 3, then 9 leading
-        const { recipe, members } = trailShapeRecipe(plan, [7, 3, 9]);
+        const { recipe, members } = trailShapeRecipe(plan, [7, 3, 9], 5);
         expect(recipe.kind).toBe("line");
         expect((recipe.params as { spots: number }).spots).toBe(3);
         expect(members).toEqual([

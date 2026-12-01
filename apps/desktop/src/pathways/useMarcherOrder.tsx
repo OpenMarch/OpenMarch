@@ -18,12 +18,14 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { isFieldShown, toggleFieldShown } from "@/field/fieldShow";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { editingPositionAt } from "@/timeline/timelineIsolationPlan";
 import {
     cancelOrderSweep,
     openOrderSweep,
     shownOrderOf,
+    unpickLastInOrderSweep,
     useMarcherOrderStore,
 } from "./marcherOrderStore";
 import {
@@ -122,14 +124,17 @@ export function useMarcherOrderActions(): void {
         if (!followTheLeader) cancelOrderSweep();
     }, [followTheLeader]);
 
-    useActionHandler("toggleMarcherOrder", () => {
-        const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
-        const now = uiSettings.lineOrder ?? "off";
-        setUiSettings({
-            ...uiSettings,
-            lineOrder: now === "off" ? "selected" : "off",
-        });
-    });
+    // Show on field's Line order switch (fork #1332): back to Selected or All, whichever it last showed
+    const orderOn = useUiSettingsStore((s) =>
+        isFieldShown(s.uiSettings, "lineOrder"),
+    );
+    useActionHandler(
+        "toggleMarcherOrder",
+        () => toggleFieldShown("lineOrder"),
+        {
+            checked: orderOn,
+        },
+    );
 
     useActionHandler(
         "setMarcherOrder",
@@ -148,15 +153,19 @@ export function useMarcherOrderActions(): void {
                 if (opened !== generation.current) return;
                 // A shape tool or the pen open meanwhile would hide it: they close first
                 if (!makeRoomForOrderSweep()) return;
+                const known =
+                    remembered && remembered.length === ids.length
+                        ? remembered
+                        : null;
                 openOrderSweep({
                     ids,
                     at,
                     beat,
                     before:
-                        remembered && remembered.length === ids.length
-                            ? remembered
-                            : (shownOrderOf(null, ids, beat, at)?.order ??
-                              null),
+                        known ??
+                        shownOrderOf(null, ids, beat, at)?.order ??
+                        null,
+                    beforeGuessed: known === null,
                 });
             })();
         },
@@ -178,8 +187,8 @@ export function useMarcherOrderActions(): void {
 
 /**
  * The keys Set order takes while it's on, over everything else: Enter keeps what's picked (the
- * rest after, in the order they had), Escape cancels, and so do undo and redo, undo bringing back
- * a shape tool opening it discarded
+ * rest after, in the order they had), Backspace or Delete takes back the last pick, Escape
+ * cancels, and so do undo and redo, undo bringing back a shape tool opening it discarded
  */
 export function OrderSweepKeys(): null {
     const queryClient = useQueryClient();
@@ -188,6 +197,10 @@ export function OrderSweepKeys(): null {
     });
     useActionHandler("applyShape", () => void keepOrderSweep(queryClient), {
         label: tolgee.t("pathways.order.done", "Keep this order"),
+    });
+    // Backspace or Delete takes back the last pick, as the pen takes back its last point
+    useActionHandler("shapeRemoveLastPoint", () => unpickLastInOrderSweep(), {
+        label: tolgee.t("pathways.order.removeLast", "Remove last pick"),
     });
     // Undo and redo cancel it rather than undo a show edit behind it (`undoInOrderSweep`)
     useActionHandler("performUndo", () => undoInOrderSweep());

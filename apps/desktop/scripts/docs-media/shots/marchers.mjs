@@ -1,4 +1,5 @@
 // The Marchers chapter (guides/marchers/*).
+import { addDemoFlags, giveFlag } from "../flags.mjs";
 import { ensureSelected } from "../select.mjs";
 
 /** Waits for the show's field, then goes to the end of Page 1 (two pages after home). */
@@ -155,6 +156,9 @@ async function setFacing(page, labels, entry, wait) {
     await wait(1200);
     await page.keyboard.press("Escape");
     await page.getByTestId("facing-lane").waitFor();
+    // Escape let go of the selection too: select them again, so the lane shows their row
+    await page.mouse.click(points[0].x, points[0].y);
+    await shiftSelect(page, points.slice(1), wait);
     await wait(600);
 }
 
@@ -201,6 +205,21 @@ const countWidth = (page) =>
     });
 
 /** The field around `labels`, down to the bottom of the timeline. */
+/** Clicks empty field, away from every marcher, so nobody is selected */
+async function clearFieldSelection(page, wait) {
+    const all = [...(await marchers(page)).values()];
+    for (let y = 200; y <= 560; y += 40)
+        for (let x = 300; x <= 1300; x += 40)
+            if (all.every((m) => Math.hypot(m.x - x, m.y - y) > 40)) {
+                await page.mouse.click(x, y);
+                await wait(600);
+                const left = await page.evaluate(
+                    () => window.fieldTest?.selection().length ?? 0,
+                );
+                if (left === 0) return;
+            }
+    throw new Error("couldn't clear the selection");
+}
 async function fieldToTimeline(page, labels) {
     const pane = await page.getByTestId("timeline-pane").boundingBox();
     const b = bounds(named(await marchers(page), labels));
@@ -222,9 +241,17 @@ const hideToasts = (page) =>
         )
         .catch(() => {});
 
-/** Sets the field display bar's Equipment icons choice (`changed`, `everyone`, `off`). */
+/** Opens the field display bar's Show on field panel. */
+async function openOverlays(page, wait) {
+    await page.getByTestId("field-display-overlays").click();
+    await wait(500);
+}
+
+/** Sets who Show on field's Equipment icons shows for (`changed`, `everyone`), leaving the panel open. */
 async function setEquipmentIcons(page, value, wait) {
-    await page.getByTestId("field-display-equipment").click();
+    await openOverlays(page, wait);
+    await page.getByTestId("field-display-equipment-who").click();
+    await wait(300);
     await page.getByTestId(`field-display-equipment-${value}`).click();
     await wait(800);
 }
@@ -233,18 +260,12 @@ async function setEquipmentIcons(page, value, wait) {
  * The guard given sabres and tubas at the end of Page 1, at the field's normal zoom, with the
  * Equipment icons choice `value`: the field around them, nothing selected.
  */
-async function equipmentIconsField(page, wait, value, place = "beside") {
+async function equipmentIconsField(page, wait, value) {
     await toPage1(page, wait);
     await setEquipment(page, SABRES, "guard", "equipmentSabre", wait);
     await setEquipment(page, TUBAS, "brass", "equipmentTuba", wait);
     await page.keyboard.press("Escape");
     await setEquipmentIcons(page, value, wait);
-    if (place !== "beside") {
-        await page
-            .getByTestId(`field-display-equipment-place-${place}`)
-            .click();
-        await wait(800);
-    }
     await page.keyboard.press("Escape");
     await page.mouse.move(800, 990);
     await wait(1000);
@@ -435,6 +456,34 @@ const shots = [
                 .getByText("Select all", { exact: true })
                 .last();
             return { box: await toolbarUpTo(page, all) };
+        },
+    },
+    {
+        id: "marchers-select-menu",
+        kind: "still",
+        // The field menu open on a trumpet at the end of Page 1, with its Select submenu (Select
+        // same section, Section, Family, Tag, Holding) and Select same section highlighted
+        async setup({ page, wait, union, around }) {
+            await toPage1(page, wait);
+            const trumpet = [...(await marchers(page)).values()].find((m) =>
+                /^T\d+$/.test(m.label),
+            );
+            await page.mouse.click(trumpet.x, trumpet.y, { button: "right" });
+            await page.getByTestId("field-menu").waitFor();
+            await page.getByTestId("field-menu-select").hover();
+            await page.getByTestId("field-menu-select-content").waitFor();
+            await page.getByTestId("field-menu-selectSameSection").hover();
+            await wait(500);
+            await hideToasts(page);
+            return {
+                box: union(
+                    await around(page.getByTestId("field-menu"), 12),
+                    await around(
+                        page.getByTestId("field-menu-select-content"),
+                        12,
+                    ),
+                ),
+            };
         },
     },
     {
@@ -950,30 +999,70 @@ const shots = [
     {
         id: "marchers-equipment-icons-on-dot",
         kind: "still",
-        // In place of the dot: the sabre and tuba icons where those guard's dots were
+        // Settings › Field › Icon place: Instead of the dot: the sabre and tuba icons where those
+        // guard's dots were
+        uiSettings: { equipmentIconPlace: "dot" },
         async setup({ page, wait }) {
-            return await equipmentIconsField(page, wait, "changed", "dot");
+            return await equipmentIconsField(page, wait, "changed");
         },
     },
     {
         id: "marchers-equipment-icons-on-number",
         kind: "still",
-        // In place of the number: the icons where those guard's drill numbers were
+        // Settings › Field › Icon place: Instead of the drill number: the icons where those
+        // guard's drill numbers were
+        uiSettings: { equipmentIconPlace: "label" },
         async setup({ page, wait }) {
-            return await equipmentIconsField(page, wait, "changed", "label");
+            return await equipmentIconsField(page, wait, "changed");
         },
     },
     {
         id: "marchers-equipment-icons-setting",
         kind: "still",
-        // The field display bar's Equipment icons choices, open beside the bar
+        // The Show on field panel open beside the field display bar, its Equipment icons menu
+        // open: Holding something else (with its line saying what it means), Everyone, and the show's sections
         async setup({ page, wait, union, around }) {
             await toPage1(page, wait);
-            await page.getByTestId("field-display-equipment").click();
-            await wait(800);
+            await openOverlays(page, wait);
+            await page.getByTestId("field-display-equipment-who").click();
+            await wait(300);
             const bar = page.getByTestId("field-display-bar");
-            const pop = page.getByRole("dialog", { name: "Equipment icons" });
-            return { box: union(await around(bar, 12), await around(pop, 12)) };
+            const pop = page.getByTestId("field-display-overlays-panel");
+            const menu = page.getByTestId("field-display-equipment-menu");
+            return {
+                box: union(
+                    union(await around(bar, 12), await around(pop, 12)),
+                    await around(menu, 12),
+                ),
+            };
+        },
+    },
+    {
+        id: "marchers-equipment-show-flags",
+        kind: "still",
+        // Two of the show's own flags handed out at the end of Page 1: G6–G10 carry the Opener
+        // silk and G14, G19 and G22 the Closer silk, each icon the flag's picture
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await addDemoFlags(page);
+            await giveFlag(page, SABRES, "Opener silk");
+            await giveFlag(page, TUBAS, "Closer silk");
+            await page.locator("#sidebar-launcher-props").click();
+            await page.keyboard.press("Escape");
+            await page.mouse.move(800, 990);
+            await wait(1000);
+            await hideToasts(page);
+            const b = bounds(
+                named(await marchers(page), [...SABRES, ...TUBAS]),
+            );
+            return {
+                box: {
+                    x: b.left - 70,
+                    y: b.top - 50,
+                    width: b.right - b.left + 160,
+                    height: b.bottom - b.top + 90,
+                },
+            };
         },
     },
     {
@@ -1164,6 +1253,117 @@ const shots = [
         },
     },
     {
+        id: "marchers-facing-keys",
+        kind: "clip",
+        // Three groups turn on their own: G6–G10 to side 2 over 2 counts and G14, G19 and G22 to
+        // the back at once, both at the end of Page 1, then G1–G3 to side 1 four counts later.
+        // Nothing selected, the Facing lane is one row of diamonds; a click on the shared one
+        // selects both groups and shows their turns, and a Shift-click on the next adds G1–G3
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setTurnCounts(page, 2, wait);
+            await setFacing(page, TUBAS, "facingBack", wait);
+            for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+KeyE");
+            await wait(600);
+            await setFacing(page, range("G", 1, 3), "facingSide1", wait);
+            await clearFieldSelection(page, wait);
+            await page.mouse.move(800, 990);
+            await wait(800);
+            await hideToasts(page);
+            return {
+                box: await fieldToTimeline(page, [
+                    ...SABRES,
+                    ...TUBAS,
+                    ...range("G", 1, 3),
+                ]),
+            };
+        },
+        async perform({ page, film, overlay, wait }) {
+            await overlay.enable();
+            const keys = page.getByTestId("facing-lane-key");
+            const shared = await keys.first().boundingBox();
+            const at = {
+                x: shared.x + shared.width / 2,
+                y: shared.y + shared.height / 2,
+            };
+            await film.moveTo(page, { x: at.x - 80, y: at.y - 140 }, at, 0.7);
+            await film.hold(0.6);
+            await page.mouse.click(at.x, at.y);
+            await wait(400);
+            await film.hold(1.6);
+            const next = await keys.nth(1).boundingBox();
+            const to = {
+                x: next.x + next.width / 2,
+                y: next.y + next.height / 2,
+            };
+            await film.moveTo(page, at, to, 0.6);
+            await page.keyboard.down("Shift");
+            await film.hold(0.4);
+            await page.mouse.click(to.x, to.y);
+            await wait(400);
+            await page.keyboard.up("Shift");
+            await film.hold(2);
+        },
+    },
+    {
+        id: "marchers-facing-part",
+        kind: "clip",
+        // Editing part of a group (#1318, #1384): G6–G10 turn to side 2 over 2 counts at the end of
+        // Page 1, and only G6–G8 are selected, so their row reads "3 of 5". The start of the turn
+        // is dragged two counts left, its tag saying where it starts and how long it is: G6–G8
+        // split off with a 4-count turn, and G9–G10 keep theirs in a dimmed row under it
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setTurnCounts(page, 2, wait);
+            const points = named(await marchers(page), SABRES.slice(0, 3));
+            await page.mouse.click(points[0].x, points[0].y);
+            await shiftSelect(page, points.slice(1), wait);
+            await page.getByTestId("facing-lane-row-part").waitFor();
+            await page.mouse.move(800, 990);
+            await wait(800);
+            await hideToasts(page);
+            return { box: await fieldToTimeline(page, SABRES) };
+        },
+        async perform({ page, film, overlay, wait }) {
+            const two = 2 * (await countWidth(page));
+            await overlay.enable();
+            const name = await page
+                .getByTestId("facing-lane-row-name")
+                .boundingBox();
+            const atName = {
+                x: name.x + name.width / 2,
+                y: name.y + name.height / 2,
+            };
+            await film.moveTo(
+                page,
+                { x: atName.x + 40, y: atName.y - 120 },
+                atName,
+                0.6,
+            );
+            await film.hold(1.2);
+            const grip = await page
+                .getByTestId("facing-lane-turn-start")
+                .first()
+                .boundingBox();
+            const grab = {
+                x: grip.x + grip.width / 2,
+                y: grip.y + grip.height / 2,
+            };
+            await film.moveTo(page, atName, grab, 0.7);
+            await film.hold(0.4);
+            // Held at the end of the drag, so its tag can be read
+            await page.mouse.down();
+            await film.moveTo(page, grab, { x: grab.x - two, y: grab.y }, 1.2);
+            await film.hold(1);
+            await page.mouse.up();
+            await wait(800);
+            await hideToasts(page);
+            await film.hold(2);
+        },
+    },
+    {
         id: "marchers-facing-popover",
         kind: "still",
         // The turn popover for G6–G10's 2-count turn to side 2, opened by double-clicking the turn:
@@ -1181,6 +1381,84 @@ const shots = [
                     await around(page.getByTestId("facing-lane"), 4),
                 ),
             };
+        },
+    },
+    {
+        id: "marchers-facing-move-count",
+        kind: "still",
+        // Move to count… on a Facing diamond (fork #1381): G6–G10's 2-count turn to side 2 at the
+        // end of Page 1; the top row's diamond focused, F2 opens the Move field, and "2.2" typed
+        // in it says where that lands
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setTurnCounts(page, 2, wait);
+            await page.mouse.move(800, 990);
+            await wait(600);
+            await hideToasts(page);
+            await page.getByTestId("facing-lane-key").first().focus();
+            await page.keyboard.press("F2");
+            await page.getByTestId("facing-move-popover").waitFor();
+            await wait(400);
+            await page.getByTestId("facing-move-input").fill("2.2");
+            await wait(600);
+            // From the lane's names to just past the field, so the text in it reads at page width
+            const pop = await page
+                .getByTestId("facing-move-popover")
+                .boundingBox();
+            const lane = await page.getByTestId("facing-lane").boundingBox();
+            const top = pop.y - 12;
+            return {
+                box: {
+                    x: lane.x,
+                    y: top,
+                    width: pop.x + pop.width + 60 - lane.x,
+                    height: lane.y + lane.height + 4 - top,
+                },
+            };
+        },
+    },
+    {
+        id: "marchers-facing-field",
+        kind: "still",
+        // On the field at the end of Page 1 with Show facing on (fork #1316): G6–G10's carets
+        // point to side 2 and G14, G19 and G22's to the back; everyone else's to the front
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setFacing(page, TUBAS, "facingBack", wait);
+            await page.keyboard.press("Escape");
+            await openOverlays(page, wait);
+            await page.getByTestId("field-display-facing").click();
+            await page.keyboard.press("Escape");
+            await page.mouse.move(800, 990);
+            await wait(1000);
+            await hideToasts(page);
+            const b = bounds(
+                named(await marchers(page), [...SABRES, ...TUBAS]),
+            );
+            return {
+                box: {
+                    x: b.left - 70,
+                    y: b.top - 50,
+                    width: b.right - b.left + 160,
+                    height: b.bottom - b.top + 90,
+                },
+            };
+        },
+    },
+    {
+        id: "marchers-facing-setting",
+        kind: "still",
+        // The Show on field panel beside the field display bar, Facing on (fork #1316)
+        async setup({ page, wait, union, around }) {
+            await toPage1(page, wait);
+            await openOverlays(page, wait);
+            await page.getByTestId("field-display-facing").click();
+            await wait(800);
+            const bar = page.getByTestId("field-display-bar");
+            const pop = page.getByTestId("field-display-overlays-panel");
+            return { box: union(await around(bar, 12), await around(pop, 12)) };
         },
     },
 ];
