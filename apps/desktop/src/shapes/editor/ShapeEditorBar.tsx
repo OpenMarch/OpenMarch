@@ -611,6 +611,10 @@ function ShapeEditorBar({
     const whatRow = useRef<HTMLSpanElement>(null);
     const doRow = useRef<HTMLSpanElement>(null);
     const twoRows = useTwoRows(whatRow, doRow, place.rowRoom, place.held);
+    // The pills under the bar wrap rather than run off a narrow field (a 1024 px tablet)
+    const pillRoom = Number.isFinite(place.rowRoom)
+        ? place.rowRoom - 2 * FIELD_MARGIN_PX
+        : undefined;
     // Picking who goes where by hand, only its own bar shows (owner, 09-who-goes-where.md): the
     // shape isn't being changed, and a small bar finds room between the spots being picked
     const sessionOn = usePickStore((s) => s.session !== null);
@@ -844,9 +848,19 @@ function ShapeEditorBar({
                     kind={kind}
                     shown={fillShown(kind, params, spots)}
                     canPlace={target.place !== undefined}
+                    testId={testId}
+                    hidden={picking}
+                    room={pillRoom}
+                />
+            )}
+            {!target.mirror && (
+                <MovePill
+                    live={live}
+                    canPlace={target.place !== undefined}
                     order={target.order?.key}
                     testId={testId}
                     hidden={picking}
+                    room={pillRoom}
                 />
             )}
             {/* Picking who goes where by hand, in place of the rows above: the option, which
@@ -1634,9 +1648,13 @@ const fillShown = (kind: AnyToolKind, params: unknown, spots: number) => {
     ]);
 };
 
+/** An editor pill under the bar; it wraps onto a second line where the field is too narrow */
+const PILL =
+    "rounded-6 border-stroke bg-bg-1 bg-modal shadow-modal flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border px-6 py-2 empty:hidden";
+
 /**
  * How it's filled: a pill of its own under the editor (owner, #435), the kind's own menus (a
- * Line's spacing, #523), who goes where on a Line (#528) and the mode switch first, then what that mode has (a box's layout in Grid, the gap in Outline, Reshuffle and Edge in Spread). Hidden
+ * Line's spacing, #523), the Rows menu and the mode switch first, then what that mode has (a box's layout in Grid, the gap in Outline, Reshuffle and Edge in Spread). Hidden
  * when the kind has none of them. Only the bar and the pill take the pointer, not the empty
  * space beside the pill
  */
@@ -1645,38 +1663,30 @@ const FillPill = memo(function FillPill({
     canPlace,
     testId,
     hidden,
+    room,
 }: {
     live: ShapeEditTarget;
     /** Only redraw it */
     kind: AnyToolKind;
     shown: string;
     canPlace: boolean;
-    /** Only redraw it: what the Who goes where menu shows */
-    order: string | undefined;
     testId: string;
     /** While picking by hand, when the pick bar takes its place */
     hidden: boolean;
+    /** How wide it may be before it wraps, in px */
+    room: number | undefined;
 }) {
     const env = () => envFor();
-    // A placed shape nobody walks into here has nothing to pick or preview
-    const refusal = usePlacedPickRefusal(canPlace);
     return (
         <div
-            className={clsx(
-                "rounded-6 border-stroke bg-bg-1 bg-modal shadow-modal flex items-center gap-6 border px-6 py-2 empty:hidden",
-                hidden && "hidden",
-            )}
+            className={clsx(PILL, hidden && "hidden")}
+            style={{ maxWidth: room }}
             data-testid={`${testId}-fill`}
         >
             {/* The kind's own menus (a Line's spacing, #523) */}
             <ChoiceMenus target={target} envFor={env} />
             {/* The marchers split into rows alongside the shape (spec #1190) */}
             <RowsMenu target={target} />
-            {/* Who goes where (#528): a Line's options, and on any shape By hand
-                (09-who-goes-where.md). Hidden while picking */}
-            {!hidden && <OrderMenu target={target} refusal={refusal} />}
-            {/* The move played or scrubbed, on an open shape or a placed one */}
-            <MovePreviewControl refusal={refusal} />
             <ModeMenu target={target} envFor={env} />
             {/* What the mode has, after a divider (owner); nothing, and no divider, when it
                 has none */}
@@ -1703,6 +1713,44 @@ const FillPill = memo(function FillPill({
                     testId="shape-editor-edge"
                 />
             </span>
+        </div>
+    );
+});
+
+/**
+ * Who goes where and its preview, on a row of their own under the shape's menus (owner,
+ * 2026-12-01: the editor ran off a 1024 px tablet's field with them on the menus' row, and they're
+ * about the move into the shape, not the shape). Who goes where (#528): a Line's options, and on
+ * any shape By hand (09-who-goes-where.md); then the move played or scrubbed. Hidden while picking,
+ * when the pick bar takes its place.
+ */
+const MovePill = memo(function MovePill({
+    live: target,
+    canPlace,
+    testId,
+    hidden,
+    room,
+}: {
+    live: ShapeEditTarget;
+    canPlace: boolean;
+    /** Only redraw it: what the Who goes where menu shows */
+    order: string | undefined;
+    testId: string;
+    hidden: boolean;
+    /** How wide it may be before it wraps, in px */
+    room: number | undefined;
+}) {
+    // A placed shape nobody walks into here has nothing to pick or preview
+    const refusal = usePlacedPickRefusal(canPlace);
+    if (hidden) return null;
+    return (
+        <div
+            className={PILL}
+            style={{ maxWidth: room }}
+            data-testid={`${testId}-move`}
+        >
+            <OrderMenu target={target} refusal={refusal} />
+            <MovePreviewControl refusal={refusal} />
         </div>
     );
 });

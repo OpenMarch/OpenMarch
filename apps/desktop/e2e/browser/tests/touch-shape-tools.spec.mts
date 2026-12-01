@@ -78,6 +78,16 @@ async function screenOf(page: Page, drillNumber: string): Promise<Point> {
 
 /** Taps the middle of `locator` with one finger. */
 async function tapOn(page: Page, locator: Locator) {
+    // Just after a draw the editor springs to its place: tap where it stops
+    let last = "";
+    await expect
+        .poll(async () => {
+            const now = JSON.stringify(await locator.boundingBox());
+            const still = now === last;
+            last = now;
+            return still;
+        })
+        .toBe(true);
     const box = await locator.boundingBox();
     if (!box) throw new Error("not on screen");
     await tap(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });

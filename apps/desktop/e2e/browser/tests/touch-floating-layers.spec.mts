@@ -760,7 +760,22 @@ test.describe("a big shape (#936)", () => {
         const zoom = () =>
             page.evaluate(() => window.fieldTest!.viewport().zoom);
         const before = await zoom();
-        const middle = await onField(page, 0.48, 0.52);
+        // On the field, not on the modifier pill, which keeps clear of the editor and can sit
+        // in the field's middle
+        let middle: Point | null = null;
+        for (const [fx, fy] of [
+            [0.48, 0.52],
+            [0.48, 0.3],
+            [0.6, 0.3],
+            [0.35, 0.3],
+        ] as const) {
+            const p = await onField(page, fx, fy);
+            if ((await topmostAtPoint(page, p)) === "canvas") {
+                middle = p;
+                break;
+            }
+        }
+        if (!middle) throw new Error("No spot on the field to pinch");
         await pinch(page, middle, { from: 70, to: 140, steps: 20 });
         await expect.poll(zoom).toBeGreaterThan(before * 1.8);
 

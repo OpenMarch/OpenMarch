@@ -4306,6 +4306,10 @@ test("change: Keep in view: an edit that leaves the box and editor in view doesn
     show,
 }) => {
     const { page } = show;
+    // Room under the editor's rows, so the edits keep it in view
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ ...viewport, height: viewport.height + 80 });
+    await expectCanvasMatchesShow(show);
     await drawBox(show);
     const size = page.getByTestId("shape-editor-size");
     const before = await settledPan(page);
