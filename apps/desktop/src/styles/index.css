@@ -75,6 +75,17 @@
     font: inherit;
 }
 
+/* An arrow key's icon (Shortcut.tsx): about the height of the cap's capital letters */
+.shortcut-arrow {
+    display: inline-flex;
+    align-items: center;
+}
+
+.shortcut-arrow-icon {
+    width: 0.95em;
+    height: 0.95em;
+}
+
 .shortcut-plus {
     margin: 0 1.5px;
     color: var(--color-text-subtitle);
