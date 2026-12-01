@@ -10,6 +10,8 @@ import { onLine } from "../line/lineGeometry";
 import type { XY } from "../types";
 import { toolEnvFor } from "../tool/toolEnv";
 import { useBoxSelectionStore } from "./boxSelectionStore";
+import { isCircleBox } from "./circleSplit";
+import { armCircleSplit, circleSplitArmed } from "./liveBoxMode";
 import {
     isBoxKind,
     isLineKind,
@@ -44,12 +46,13 @@ export function splitCheckAt(
     const field = currentShapeField();
     if (!field) return null;
     const env = toolEnvFor(field, undefined, { kind });
-    // A box splits between two files or ranks where the menu was opened on it (#1337)
-    if (isBoxKind(box))
+    // A box splits between two files or ranks where the menu was opened on it, a circle straight
+    // across from the gap there (#1337)
+    if (isBoxKind(box) || isCircleBox(box))
         return onShape(box, at, env.stepPx)
             ? splitCheck(box, at, env.hitRadius)
             : null;
-    // A circle is offered it greyed, with why, so it's found and understood (sims, #1336)
+    // A group is offered it greyed, with why, so it's found and understood (sims, #1336)
     if (!isLineKind(box))
         return onShape(box, at, env.stepPx)
             ? { ok: false, reason: notALineReason() }
@@ -61,9 +64,9 @@ export function splitCheckAt(
 
 /**
  * The field menu's **Split here** (`shapeSplitHere`, #1336): offered when the menu is opened on
- * the placed Line, Curve or Arc selected whole, on its line, or on the Box (#1337); it splits it
- * there (`splitShape`), or is greyed with why it can't (a closed line, rows, past its last
- * marcher, a box in Outline or Spread, a circle).
+ * the placed Line, Curve or Arc selected whole, on its line, or on the Box or Circle (#1337); it
+ * splits it there (`splitShape`), or is greyed with why it can't (a closed line, rows, past its
+ * last marcher, a box or circle in Spread, a group).
  * Pointed at, it marks where it would cut. Not offered off the shape, nor from the keyboard, which
  * opens the menu at no place.
  */
@@ -106,7 +109,41 @@ export function useSplitHere(): void {
             preview: (on) =>
                 on && check?.ok
                     ? showSplit(check.gap, null, check.mark ?? null)
-                    : showSplit(null),
+                    : // Not over scissors armed from the menu, which show their own cut
+                      circleSplitArmed() || showSplit(null),
+        },
+    );
+    // Split from here… (#1337, owner 2026-12-01): on a circle only, the scissors at the gap there
+    // armed, the next click picking where the cut ends. Greyed with why on a circle that can't be
+    // cut there; not offered on other shapes
+    const onCircle = box !== null && box !== undefined && isCircleBox(box);
+    // A circle of two has no other gap to end at
+    const canArm =
+        check?.ok === true &&
+        check.cut.kind === "circle" &&
+        check.box.spots > 2;
+    const armRef = useRef(canArm);
+    useLayoutEffect(() => {
+        if (armRef.current === canArm) return;
+        armRef.current = canArm;
+        notifyActionHandlersChanged();
+    }, [canArm]);
+    const armEnabled = useCallback(() => armRef.current, []);
+    useActionHandler(
+        "shapeSplitFromHere",
+        () => {
+            if (check?.ok && check.cut.kind === "circle") armCircleSplit(check);
+        },
+        {
+            enabled: armEnabled,
+            ignoreRepeat: true,
+            disabledReason:
+                onCircle && check && !check.ok ? check.reason : undefined,
+            preview: (on) =>
+                on && check?.ok && check.cut.kind === "circle"
+                    ? showSplit(check.gap, null, check.mark ?? null)
+                    : // Not over scissors armed from the menu, which show their own cut
+                      circleSplitArmed() || showSplit(null),
         },
     );
 }

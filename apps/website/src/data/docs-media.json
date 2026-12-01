@@ -821,6 +821,13 @@
         "height": 800,
         "seconds": 9
     },
+    "shapes-split-circle": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 12.73
+    },
     "shapes-split-line": {
         "chapter": "shapes",
         "kind": "clip",
