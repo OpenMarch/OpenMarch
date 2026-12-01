@@ -21,8 +21,8 @@ export const SKETCH_CLOSE_STEPS = STROKE_CLOSE_STEPS;
 
 /**
  * The line a stroke pressed at `from` through `samples` draws, or undefined while it's too short
- * (under half a step, or never a step from `from`). Every point between the ends is smooth; a
- * closed line's are all smooth.
+ * (under half a step, or never a step from `from`). Every point is smooth, the ends too when there
+ * are points between them; a closed line's are all smooth.
  */
 export function sketchLine(
     from: XY,
@@ -54,13 +54,16 @@ export function sketchLine(
         );
     }
     const end = landPoint(last, env);
+    // Its ends are Smooth beside a smooth point, as a path's ends bend (R-14), so the stroke draws
+    // the same curve here as with the path pen
+    const ends = drawn.length > 1 ? SMOOTH : 0;
     const line: LineParams = {
         points: [
-            { ...start, tension: 0 },
+            { ...start, tension: ends },
             ...drawn
                 .slice(0, -1)
                 .map(({ at }) => ({ x: at.x, y: at.y, tension: SMOOTH })),
-            { ...end, tension: 0 },
+            { ...end, tension: ends },
         ],
         spacing: { mode: "fit" },
     };

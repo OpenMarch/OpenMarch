@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { routePath } from "@openmarch/core";
 import { curveTool, lineTool } from "../lineTool";
 import { arcTool } from "../../arc/arcTool";
 import {
@@ -90,6 +91,36 @@ function stroke(t: ToolState, samples: readonly XY[]) {
 }
 
 describe("sketchLine: a stroke becomes a line", () => {
+    it("draws the very curve the path pen draws through the same points (owner, 2026-12-01)", () => {
+        const from = { x: 100, y: 200 };
+        const p = sketchLine(from, sCurve(from), 8, env)!;
+        const xy = (q: { x: number; y: number }): [number, number] => [
+            q.x,
+            q.y,
+        ];
+        const route = routePath(
+            xy(p.points[0]!),
+            p.points
+                .slice(1, -1)
+                .map((q) => ({ at: xy(q), tension: q.tension })),
+            xy(p.points.at(-1)!),
+        );
+        const segments = lineSegments(p);
+        expect(segments).toHaveLength(route.pieces.length);
+        segments.forEach((seg, j) => {
+            const piece = route.pieces[j]!;
+            expect(seg.type).toBe(piece.kind);
+            if (seg.type !== "cubic" || piece.kind !== "cubic") return;
+            for (const [ours, theirs] of [
+                [seg.c1, piece.c1],
+                [seg.c2, piece.c2],
+            ] as const) {
+                expect(ours.x).toBeCloseTo(theirs[0], 9);
+                expect(ours.y).toBeCloseTo(theirs[1], 9);
+            }
+        });
+    });
+
     it("an S stroke is an open line through a handful of smooth points, its ends landed", () => {
         const from = { x: 100, y: 200 };
         const samples = sCurve(from);
@@ -97,9 +128,10 @@ describe("sketchLine: a stroke becomes a line", () => {
         expect(isClosed(p)).toBe(false);
         expect(p.points.length).toBeGreaterThan(4);
         expect(p.points.length).toBeLessThan(20);
-        expect(p.points[0]).toMatchObject({ x: 100, y: 200, tension: 0 });
+        // Smooth ends, the way a path's ends bend (R-14)
+        expect(p.points[0]).toMatchObject({ x: 100, y: 200, tension: SMOOTH });
         const end = p.points.at(-1)!;
-        expect(end.tension).toBe(0);
+        expect(end.tension).toBe(SMOOTH);
         expect(end.x % half).toBe(0);
         expect(end.y % half).toBe(0);
         expect(p.points.slice(1, -1).every((q) => q.tension === SMOOTH)).toBe(
