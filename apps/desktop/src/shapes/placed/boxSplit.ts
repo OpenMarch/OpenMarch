@@ -22,11 +22,11 @@ import type { PlacedBox } from "./placedBox";
 
 /**
  * **Split here** on a placed Box (#1337, epic #1335): a straight cut between two files or two
- * ranks makes two boxes, each keeping the box's fill and settings, nobody moving (owner,
- * 2026-11-26). A cut is offered only where each piece, laid out as a box of its own, puts its
- * spots exactly where the marchers stand: a short rank that would land elsewhere in a piece
- * refuses it. A Stagger box's pieces may come out Full with a ½ stagger (see `pieceSettings`).
- * Everything here is pure.
+ * ranks makes two pieces, nobody moving (owner, 2026-11-26). Each piece is a box in whichever
+ * layout the box tool lays out exactly on its marchers (`pieceSettings`: a Stagger box's pieces
+ * may come out Full with a ½ stagger, a Short back one's with the short rank at a side, flipped
+ * where needed); an Outline box's pieces are Lines; a piece no shape fits goes loose (owner,
+ * 2026-12-01). Everything here is pure.
  */
 
 /**
@@ -644,9 +644,9 @@ export interface BoxCutEnd {
 }
 
 /**
- * Both ends of every cut grid box `box` can be split along without moving anyone: front and back
- * for a cut between two files, left and right for a cut between two ranks. Empty on a box that
- * isn't a grid.
+ * Both ends of every cut through box `box` (each splits it, nobody moving: {@link boxPieces}):
+ * front and back for a cut between two files, left and right for a cut between two ranks. Empty
+ * on a box that isn't a grid or an Outline.
  */
 export function boxCutEnds(
     box: PlacedBox<BoxParams>,
@@ -674,7 +674,6 @@ export function boxCutEnds(
         const hi = across[across.length - 1]!;
         for (const [a, b] of pairs(along)) {
             const cut: BoxCut = { kind: "box", way, at: (a + b) / 2 };
-            if (!boxPieces(box, cut)) continue;
             const point = (v: number) =>
                 fromBoxAxes(
                     box.params,

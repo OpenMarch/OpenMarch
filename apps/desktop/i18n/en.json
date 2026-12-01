@@ -2447,7 +2447,6 @@
             "splitRows": "A line with rows can't be split yet",
             "splitKind": "Only lines, curves, arcs and boxes can be split for now",
             "splitSpread": "A box in Spread can't be split yet",
-            "splitMoves": "Splitting here would move marchers",
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
             "splitLoose": "{count} loose",

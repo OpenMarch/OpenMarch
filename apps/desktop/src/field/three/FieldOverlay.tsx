@@ -906,14 +906,24 @@ function SplitMark() {
                         (t.x - away.x) * along.x + (t.y - away.y) * along.y < 0
                             ? -1
                             : 1;
-                    const off = SCISSORS_RADIUS_PX + 10;
+                    const dir = { x: along.x * sign, y: along.y * sign };
+                    // "4 loose" is wider than a count: running out from the scissors on a side,
+                    // it starts just past their edge rather than centered over them (review)
+                    const sideways = side.loose && Math.abs(dir.x) > 0.3;
+                    const off = SCISSORS_RADIUS_PX + (sideways ? 4 : 10);
                     return (
                         <text
                             key={i}
                             data-testid="fieldSplitCount"
-                            x={tip.x + along.x * sign * off}
-                            y={tip.y + along.y * sign * off}
-                            textAnchor="middle"
+                            x={tip.x + dir.x * off}
+                            y={tip.y + dir.y * off}
+                            textAnchor={
+                                sideways
+                                    ? dir.x > 0
+                                        ? "start"
+                                        : "end"
+                                    : "middle"
+                            }
                             dominantBaseline="central"
                             fontSize={12}
                             fontWeight={600}

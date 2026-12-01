@@ -469,6 +469,19 @@ describe("marks off a box's edges, where it can be split", () => {
         expect(loose).toHaveLength(4);
         for (const m of loose)
             expect(m.sides!.some((side) => side.loose)).toBe(true);
+        // The count is the marchers who go loose, not the empty spots
+        const holey = placed(grid(), 9);
+        const members = holey.recipe.members.filter((m) => m.slot !== 4);
+        const withHole = { ...holey, recipe: { ...holey.recipe, members } };
+        const side = splitMarks(withHole, env)
+            .find(
+                (m) =>
+                    m.check.cut.kind === "box" &&
+                    m.check.cut.way === "x" &&
+                    m.check.cut.at === 5,
+            )!
+            .sides!.find((s) => s.loose)!;
+        expect(side.count).toBeLessThanOrEqual(5);
     });
 
     it("the nearest shows, from outside the box only, and is the button up close", () => {

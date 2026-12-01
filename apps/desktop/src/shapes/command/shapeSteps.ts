@@ -196,9 +196,23 @@ export function layoutStep(kind: AnyToolKind): ToolParam<unknown> | null {
                 now.layout.family,
                 now.across / now.deep,
             );
-            return version
-                ? withLayout(kind, params, n, version.layout, env)
-                : null;
+            if (!version) return null;
+            // A Short back box keeps its short rank's side through another of its versions, as
+            // the Layout menu does (review)
+            const align =
+                version.layout.family === "shortBack" &&
+                now.layout.family === "shortBack"
+                    ? now.layout.shortAlign
+                    : undefined;
+            return withLayout(
+                kind,
+                params,
+                n,
+                align
+                    ? { ...version.layout, shortAlign: align }
+                    : version.layout,
+                env,
+            );
         },
         scrub: (base) => base,
     };

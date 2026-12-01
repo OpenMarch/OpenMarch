@@ -106,6 +106,21 @@ function useAlign({ target, envFor }: PickerProps) {
     };
 }
 
+/**
+ * A Short back side as seen on the field from the one stored (or the other way: it's its own
+ * inverse): a box flipped along its lines shows its short rank's start at the other end (review),
+ * as the Outline's gap side is read through its flips (`gapAsSeen`)
+ */
+const seenAlign = (
+    align: ShortAlign | undefined,
+    flipped: boolean,
+): ShortAlign | undefined =>
+    !flipped || align === undefined
+        ? align
+        : align === "start"
+          ? "end"
+          : "start";
+
 /** Whether `version` is the shape's own, as it is or turned a quarter */
 const isOwn = (version: LayoutVersion, now: ResolvedLayout) =>
     isVersionAnyTurn(version, now.lines, now.layout.byFile);
@@ -165,6 +180,10 @@ export function LayoutMenu(props: PickerProps) {
     const rows = target.kind.closed?.layouts?.catalogue(target.spots) ?? [];
     if (now === null || rows.length === 0) return null;
     const n = target.spots;
+    // Flipped along its lines, the box shows its short rank's sides the other way round
+    const flips = target.params as { flipX?: boolean; flipY?: boolean };
+    const flipped = (now.layout.byFile ? flips.flipY : flips.flipX) === true;
+    const shownAlign = seenAlign(now.layout.shortAlign, flipped);
     // Short back with nothing short reads as Full (#437)
     const family = shownFamily(now);
     const showing = active ?? family;
@@ -196,7 +215,7 @@ export function LayoutMenu(props: PickerProps) {
                         >
                             <Thumbnail
                                 version={versionOf(now.layout, now.lines)}
-                                align={now.layout.shortAlign}
+                                align={shownAlign}
                                 small
                             />
                             <span>{LAYOUT_LABELS[family]}</span>
@@ -230,7 +249,8 @@ export function LayoutMenu(props: PickerProps) {
                             showing={showing}
                             setActive={setActive}
                             choose={choose}
-                            align={align}
+                            align={(seen) => align(seenAlign(seen, flipped))}
+                            shownAlign={shownAlign}
                         />
                     )}
                 </Popover.Content>
@@ -249,6 +269,7 @@ function LayoutMenuBody({
     setActive,
     choose,
     align,
+    shownAlign,
 }: {
     rows: readonly LayoutRow[];
     now: ResolvedLayout;
@@ -257,7 +278,10 @@ function LayoutMenuBody({
     showing: LayoutFamily;
     setActive: (family: LayoutFamily) => void;
     choose: (version: LayoutVersion) => void;
+    /** Puts the short rank at a side as seen on the field, or centered */
     align: (align: ShortAlign | undefined) => void;
+    /** Where the short rank stands as seen on the field */
+    shownAlign: ShortAlign | undefined;
 }) {
     const aspect = now.across / now.deep;
     /** A layout's row picture: the shape's own version, or the one nearest its proportions */
@@ -337,6 +361,13 @@ function LayoutMenuBody({
                                         {picture && (
                                             <Thumbnail
                                                 version={picture}
+                                                align={
+                                                    row.family ===
+                                                        "shortBack" &&
+                                                    family === "shortBack"
+                                                        ? shownAlign
+                                                        : undefined
+                                                }
                                                 small
                                             />
                                         )}
@@ -378,7 +409,11 @@ function LayoutMenuBody({
                     data-testid="shape-layout-menu-versions"
                 >
                     {showing === "shortBack" && family === "shortBack" && (
-                        <ShortAlignRow now={now} align={align} />
+                        <ShortAlignRow
+                            now={now}
+                            align={align}
+                            shownAlign={shownAlign}
+                        />
                     )}
                     {shownRow?.versions.map((version, i) => (
                         <VersionButton
@@ -391,7 +426,7 @@ function LayoutMenuBody({
                             align={
                                 shownRow.family === "shortBack" &&
                                 family === "shortBack"
-                                    ? now.layout.shortAlign
+                                    ? shownAlign
                                     : undefined
                             }
                             on={isOwn(version, now)}
@@ -458,9 +493,12 @@ function VersionButton({
 function ShortAlignRow({
     now,
     align,
+    shownAlign,
 }: {
     now: ResolvedLayout;
+    /** Puts the short rank at a side as seen on the field, or centered */
     align: (align: ShortAlign | undefined) => void;
+    shownAlign: ShortAlign | undefined;
 }) {
     const version = versionOf(now.layout, now.lines);
     // A Short back block with nothing short has no short line to place
@@ -507,7 +545,7 @@ function ShortAlignRow({
             data-testid="shape-layout-short-align"
         >
             {options.map((o) => {
-                const on = now.layout.shortAlign === o.align;
+                const on = shownAlign === o.align;
                 return (
                     <Tip key={o.align ?? "middle"} label={o.label}>
                         <button

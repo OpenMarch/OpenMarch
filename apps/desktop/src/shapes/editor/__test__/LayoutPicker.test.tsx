@@ -190,6 +190,19 @@ describe("the chip's layout menu", () => {
         });
     });
 
+    it("reads the short line's side through a flip: the left as seen is the stored end", () => {
+        const apply = vi.fn();
+        menu({ ...boxOf(23), flipX: true } as BoxParams, 23, apply);
+        const content = open();
+        fireEvent.click(
+            within(content).getByTestId("shape-layout-short-align-start"),
+        );
+        const params = apply.mock.calls[0]![0] as BoxParams;
+        expect(boxBlock(params, 23).layout).toMatchObject({
+            shortAlign: "end",
+        });
+    });
+
     it("lays the box out in a version picked, and closes", () => {
         const apply = vi.fn();
         menu(boxOf(23), 23, apply);
