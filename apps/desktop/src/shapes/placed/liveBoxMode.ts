@@ -246,6 +246,9 @@ export const clearLiveBoxSelection = (): boolean =>
 export const armCircleSplit = (check: SplitAt): boolean =>
     activeLive?.armSplit(check) ?? false;
 
+/** Whether the selected shape's scissors are armed (Split from here…): a menu's preview leaves them */
+export const circleSplitArmed = (): boolean => activeLive?.armed() ?? false;
+
 /**
  * A selected placed shape of any kind, edited in place (07-placed-boxes.md), as a field editor
  * mode: it claims presses on its handles and inside it. Its handles resize it (a box's stretch it),
@@ -394,6 +397,11 @@ export class LiveBoxMode implements FieldMode {
         this.scissorsAim = armed;
         this.emit();
         return true;
+    }
+
+    /** Whether scissors are armed from the menu (Split from here…) */
+    armed(): boolean {
+        return this.scissorsArmed !== null;
     }
 
     /** Puts armed scissors away: nothing cut */

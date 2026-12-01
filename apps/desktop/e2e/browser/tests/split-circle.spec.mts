@@ -3,6 +3,9 @@ import { test, expect, type Show } from "../fixtures.mjs";
 import {
     drawnMarchers,
     expectCanvasMatchesShow,
+    longPress,
+    tap,
+    touchGesture,
     readField,
     waitForIdle,
 } from "../app.mjs";
@@ -242,5 +245,168 @@ test.describe("a circle, cut across from every gap", () => {
             "SELECT json_extract(params, '$.spots') AS n FROM timeline_shape_recipes ORDER BY n",
         );
         expect(sizes.map((row) => Number(row.n))).toEqual([4, 12]);
+    });
+});
+
+/** The circle as drawn: its middle, its radius, and a point `gaps` round from a mark, `out` past the ring */
+async function ringOf(page: Page) {
+    const drawn = (await drawnMarchers(page)).map((m) => m.screen);
+    const center = {
+        x: drawn.reduce((sum, p) => sum + p.x, 0) / drawn.length,
+        y: drawn.reduce((sum, p) => sum + p.y, 0) / drawn.length,
+    };
+    const r = Math.hypot(drawn[0]!.x - center.x, drawn[0]!.y - center.y);
+    const marks = await markSpots(page);
+    // A mark on the left of the circle, clear of the knob above and the editor below
+    const start = marks.reduce((best, m) => (m.out.x < best.out.x ? m : best));
+    const angle = Math.atan2(start.out.y, start.out.x);
+    const round = (gaps: number, out = 30): Point => ({
+        x: center.x + (r + out) * Math.cos(angle + (gaps * 2 * Math.PI) / N),
+        y: center.y + (r + out) * Math.sin(angle + (gaps * 2 * Math.PI) / N),
+    });
+    return { start, round };
+}
+
+/** The scissors' counts, low to high */
+const countsOf = (page: Page) => async () =>
+    (await page.getByTestId("fieldSplitCount").allTextContents())
+        .map(Number)
+        .sort((a, b) => a - b);
+
+/** The circle split into Arcs of `sizes`, nobody moving */
+async function expectArcs(
+    show: Show,
+    before: readonly Position[],
+    sizes: number[],
+) {
+    await expect
+        .poll(async () => (await recipes(show)).map((r) => r.kind))
+        .toEqual(["arc", "arc"]);
+    const after = byId(await savedPositions(show, 0));
+    after.forEach((p, i) => {
+        expect(Math.abs(p.x - before[i]!.x)).toBeLessThan(1e-3);
+        expect(Math.abs(p.y - before[i]!.y)).toBeLessThan(1e-3);
+    });
+    const saved = await show.query<{ n: number }>(
+        "SELECT json_extract(params, '$.spots') AS n FROM timeline_shape_recipes ORDER BY n",
+    );
+    expect(saved.map((row) => Number(row.n))).toEqual(sizes);
+}
+
+test.describe("a circle, cut unevenly with a mouse", () => {
+    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+
+    test.beforeEach(async ({ show }) => {
+        await expectCanvasMatchesShow(show);
+    });
+
+    test("change: a slip off the pressed scissors shows no cut, and letting go cuts nothing", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        const { start } = await ringOf(page);
+        const scissors = page.getByTestId("fieldSplitScissors");
+        await page.mouse.move(5, 5, { steps: 2 });
+        await page.mouse.move(start.x, start.y, { steps: 6 });
+        await expect(scissors).toBeVisible();
+        const button = (await scissors.boundingBox())!;
+        const at = {
+            x: button.x + button.width / 2,
+            y: button.y + button.height / 2,
+        };
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.down();
+        // Straight out, past the scissors: still nearest the gap it started from
+        await page.mouse.move(
+            at.x + start.out.x * 30,
+            at.y + start.out.y * 30,
+            { steps: 4 },
+        );
+        await expect(page.getByTestId("fieldSplitCount")).toHaveCount(0);
+        await page.mouse.up();
+        await waitForIdle(page);
+        expect((await recipes(show)).map((r) => r.kind)).toEqual(["circle"]);
+    });
+
+    test("change: Split from here… arms the scissors at the gap right-clicked, and a click four gaps round cuts 4 and 12", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        const before = byId(await savedPositions(show, 0));
+        const { round } = await ringOf(page);
+        // On the ring, in the gap the left mark stands off
+        const gap = round(0, 0);
+        await page.mouse.click(gap.x, gap.y, { button: "right" });
+        const entry = page.getByTestId("field-menu-shapeSplitFromHere");
+        await expect(entry).toBeVisible();
+        await expect(entry).toBeEnabled();
+        await entry.click();
+        await expect(page.getByTestId("fieldSplitScissors")).toBeVisible();
+        // The cut follows the pointer round, and a click there cuts
+        const far = round(4);
+        await page.mouse.move(far.x, far.y, { steps: 8 });
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        await page.mouse.click(far.x, far.y);
+        await expectArcs(show, before, [4, 12]);
+    });
+});
+
+test.describe("a circle, cut with a finger", () => {
+    test.use({
+        seedSql: SEED,
+        // A touch screen, in the touch layout; the circle is placed with the mouse
+        touchScreen: true,
+        initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
+        allowedPageErrors: [/Audio worklet error/],
+    });
+
+    test.beforeEach(async ({ show }) => {
+        await expectCanvasMatchesShow(show);
+    });
+
+    test("change: a tap on a gap shows the scissors, and a finger dragging them four gaps round cuts 4 and 12", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        const { round } = await ringOf(page);
+        await tap(page, round(0, 0));
+        const scissors = page.getByTestId("fieldSplitScissors");
+        await expect(scissors).toBeVisible();
+        const button = (await scissors.boundingBox())!;
+        const from = {
+            x: button.x + button.width / 2,
+            y: button.y + button.height / 2,
+        };
+        // Round the outside of the ring, a quarter gap at a time
+        const path = Array.from({ length: 16 }, (_, i) => [round((i + 1) / 4)]);
+        await touchGesture(page, [[from], ...path]);
+        await expectArcs(show, before, [4, 12]);
+    });
+
+    test("change: a long press offers Split from here…, and a tap four gaps round cuts 4 and 12", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        const { round } = await ringOf(page);
+        await longPress(page, round(0, 0));
+        const entry = page.getByTestId("field-menu-shapeSplitFromHere");
+        await expect(entry).toBeVisible();
+        await expect(entry).toBeEnabled();
+        const box = (await entry.boundingBox())!;
+        await tap(page, {
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+        });
+        await expect(page.getByTestId("fieldSplitScissors")).toBeVisible();
+        await tap(page, round(4));
+        await expectArcs(show, before, [4, 12]);
     });
 });
