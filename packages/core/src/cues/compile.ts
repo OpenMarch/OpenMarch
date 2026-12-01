@@ -1,4 +1,5 @@
 import {
+    EQUIPMENT_USUAL,
     GUARD_CARRIES,
     cueSettings,
     cueValueLookup,
@@ -7,6 +8,7 @@ import {
     type CueValueLookup,
 } from "./library";
 import { holdStyles, isItem } from "./holdStyle";
+import { facingDegreesAt, facingTargetDegrees } from "./facing";
 import {
     CUE_TYPES,
     isCueType,
@@ -170,6 +172,29 @@ function lastingTimeline(
     }
     out.push(current);
     return out;
+}
+
+/**
+ * Adds each performer's angle to their Facing segments (fork #993), which come from the same
+ * lasting timeline as every type's (`lastingTimeline`): `start`, their default, until their first
+ * cue (front, 0°, unless the section gives another: bass drums, side 2, 90°); a cue's turn leads
+ * into its count (`transitionSegment`) at an even speed, from the angle they held before to where
+ * the value takes them from there (`facingTargetDegrees`). `start` is passed in rather than read
+ * from the default segment, which isn't there when their first turn starts on count 0.
+ */
+function withFacingDegrees(
+    segments: readonly CueSegment[],
+    start: number,
+): CueSegment[] {
+    let current = start;
+    return segments.map((seg) => {
+        if (seg.kind === "transition") {
+            const from = current;
+            current = facingTargetDegrees(seg.value, seg.settings, from);
+            return { ...seg, fromDegrees: from, degrees: current };
+        }
+        return { ...seg, fromDegrees: current, degrees: current };
+    });
 }
 
 /** Flags or notes merged across marchers: one per kind and set of cues. */
@@ -353,13 +378,15 @@ interface TypeResult {
 }
 
 /**
- * A performer's Equipment, Silk and Look defaults, and what Equipment gives
+ * A performer's Equipment, Silk, Look and Facing defaults, and what Equipment gives
  * over the show, which sets the Position default and the cues that fit.
  */
 interface PerformerDefaults {
     equipment: CueTraceDefault & { holds: PerformerCarry };
     silk: CueTraceDefault;
     look: CueTraceDefault;
+    /** Where they face before their first Facing cue: the section's, else front. */
+    facing: CueTraceDefault;
     /** What Equipment gives from each count where its value changes, from count 0. */
     holds: readonly { at: number; holds: PerformerCarry }[];
 }
@@ -408,6 +435,8 @@ function defaultTrace(
             return defaults.silk;
         case "look":
             return defaults.look;
+        case "facing":
+            return defaults.facing;
         case "position": {
             const holds = holdsAt(defaults, count);
             return {
@@ -484,6 +513,18 @@ export function cueValueAt(
 }
 
 /**
+ * A performer's Facing in degrees at count clock `count` (fork #993): unwrapped, 0 front, 90 side
+ * 2; a turn in progress is part way, at an even speed.
+ */
+export function facingAt(
+    compiled: CompiledCues,
+    marcherId: number,
+    count: number,
+): number {
+    return facingDegreesAt(compiled.segments(marcherId, "facing"), count);
+}
+
+/**
  * Who has a value of a cue type on a count (ADR 0015 D-10): the performers
  * whose parameter is `value` at that count's click, in the input's order.
  */
@@ -556,7 +597,7 @@ function compileLookup(input: CompileInput): CueValueLookup {
     ]);
 }
 
-/** Each performer's Equipment, Silk and Look defaults. */
+/** Each performer's Equipment, Silk, Look and Facing defaults. */
 function performerDefaultsOf(
     input: CompileInput,
 ): (marcher: CueMarcher) => Omit<PerformerDefaults, "holds"> {
@@ -614,6 +655,16 @@ function performerDefaults(
     const show = input.showDefaults ?? {};
     return {
         equipment,
+        facing: section?.facing
+            ? {
+                  source: "section_facing",
+                  value: section.facing,
+                  section: marcher.section,
+              }
+            : {
+                  source: "library",
+                  value: defaultCueValue("facing", marcher.carries),
+              },
         silk: {
             source: "section_color",
             value: defaultCueValue("silk", marcher.carries),
@@ -670,6 +721,8 @@ function defaultSpans(
             ];
         case "look":
             return [{ at: 0, value: defaults.look.value }];
+        case "facing":
+            return [{ at: 0, value: defaults.facing.value }];
         case "position":
             return defaults.holds.map(({ at, holds }) => ({
                 at,
@@ -805,6 +858,29 @@ function resolve(
 }
 
 /**
+ * "Their own instrument" (`EQUIPMENT_USUAL`) is the performer's section
+ * default: the segments show that default's value, so every reader (who
+ * holds what, the 2D tags, the 3D View) sees the real item. The cue stays
+ * the segment's cue.
+ */
+function resolveUsual(
+    segments: CueSegment[],
+    defaults: PerformerDefaults,
+    lookup: CueValueLookup,
+): void {
+    const usual = defaults.equipment.value;
+    const value = usual !== null ? lookup(usual) : undefined;
+    segments.forEach((seg, i) => {
+        if (seg.value !== EQUIPMENT_USUAL) return;
+        segments[i] = {
+            ...seg,
+            value: usual,
+            label: value?.label ?? seg.label,
+        };
+    });
+}
+
+/**
  * One performer's type from their cues: the lasting timeline with the
  * momentary cues laid over it. A cue's fit is checked on its count, against
  * what Equipment gives the performer there.
@@ -832,6 +908,26 @@ function resolveType(
         marcher.id,
         flags,
     );
+    // Facing is lasting only, and turns each performer from their own angle (fork #993)
+    if (type === "facing")
+        return {
+            placed,
+            segments: withFacingDegrees(
+                lastingTimeline(
+                    lookup,
+                    marcher.id,
+                    lasting,
+                    counts,
+                    flags,
+                    spans,
+                ),
+                facingTargetDegrees(
+                    spans[0]!.value,
+                    spans[0]!.settings ?? {},
+                    0,
+                ),
+            ),
+        };
     const resolved = overlay(
         lastingTimeline(lookup, marcher.id, lasting, counts, flags, spans),
         momentarySpans(momentary, marcher.id, counts, flags, (count) =>
@@ -840,6 +936,7 @@ function resolveType(
                 : Infinity,
         ),
     );
+    if (type === "equipment") resolveUsual(resolved, defaults, lookup);
     return {
         placed,
         segments: input.travels

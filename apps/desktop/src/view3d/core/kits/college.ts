@@ -583,6 +583,7 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         ],
         pickTargets: [seating, seatBacks].filter((m): m is Mesh => m !== null),
         crowdDensity: COLLEGE_CROWD_DENSITY[quality],
+        landRoads: site.landRoads,
         lightingPresets: [...PRESETS],
         defaultLighting,
         setLighting,

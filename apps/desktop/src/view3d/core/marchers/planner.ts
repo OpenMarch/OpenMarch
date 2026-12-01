@@ -48,8 +48,12 @@
  *   leg turn turns at runtime over the clip's `turn_window`. Off the grid
  *   (other sizes), a crossfade;
  * - crab left to crab right or back, the travel turning more than
- *   STOP_GO_TURN: a stop-and-go (docs/3d/technique.md, "The crab step"),
- *   not a fade. The old move's last count is `stop_<old>` (the weight
+ *   STOP_GO_TURN: a smooth reversal when its clips are there and the new
+ *   move runs at least three steps (`rev0_<old>__<new>` on the old move's
+ *   last count, `rev1_` to `rev3_` on the new move's first three; `rev0b_`
+ *   and on when the last count starts at loop time 1): no still count, a
+ *   step on every count. Otherwise a stop-and-go (docs/3d/technique.md,
+ *   "The crab step"), not a fade. The old move's last count is `stop_<old>` (the weight
  *   stops over one foot and the other touches down), the new move's first
  *   is `hold_<old>` (nothing moves) and its second `go_<new>`, which hands
  *   over from the hold while the free foot is in the air (`handoff`) and
@@ -112,7 +116,7 @@ export const TURN_EPS = (1 * Math.PI) / 180;
 export const SHARP_TURN = (10 * Math.PI) / 180;
 /**
  * Crab left into crab right (or back) with the travel turning more than
- * this is a stop-and-go; smaller turns fade (radians).
+ * this is a smooth reversal or a stop-and-go; smaller turns fade (radians).
  */
 export const STOP_GO_TURN = (90 * Math.PI) / 180;
 /**
@@ -420,9 +424,11 @@ function angleDelta(a: number, b: number): number {
 }
 
 /**
- * The heading at count clock `c` from headings at each count boundary. A
- * turn spanning part of its count (a snap) holds, then eases into the
- * boundary over that last part.
+ * The heading at count clock `c` from headings at each count boundary. The
+ * headings are unwrapped (#993): a turn across a count goes evenly by their
+ * plain difference, so 0 to 2pi is a full spin. A turn spanning part of its
+ * count (an instant turn, a snap) holds, then eases into the boundary over
+ * that last part, the short way round: an instant spin doesn't whirl.
  */
 function headingFrom(
     headings: Float64Array,
@@ -436,17 +442,11 @@ function headingFrom(
     const k = Math.floor(c);
     const h0 = headings[k];
     const span = turnSpan?.[k + 1] ?? 1;
-    let u = c - k;
-    if (span < 1) {
-        const x = Math.min(Math.max((u - (1 - span)) / span, 0), 1);
-        u = x * x * (3 - 2 * x);
-    }
-    return h0 + angleDelta(h0, headings[k + 1]) * u;
+    const u = c - k;
+    if (span >= 1) return h0 + (headings[k + 1] - h0) * u;
+    const x = Math.min(Math.max((u - (1 - span)) / span, 0), 1);
+    return h0 + angleDelta(h0, headings[k + 1]) * x * x * (3 - 2 * x);
 }
-
-/** A heading this close to 0 is the front facing, where slides face the 50. */
-const FRONT_EPS = 1e-6;
-const facesFront = (h: number) => Math.abs(angleDelta(0, h)) <= FRONT_EPS;
 
 /**
  * The marcher's steps: the counts split or joined by pace. Step i runs
@@ -556,9 +556,12 @@ function buildSteps(input: PlanInput, headings: Float64Array): Steps {
  * Which way each step's slide goes relative to the 50 (x = 0): decided per
  * run of consecutive slide steps in the same lateral direction, by whether
  * the run ends nearer the 50 than it started. One gait per run, so a slide
- * across the 50 doesn't flip halfway. Only with the front facing
- * (technique.md, "Slides"); any other facing leaves the legs to
- * `pickDirection`.
+ * across the 50 doesn't flip halfway (technique.md, "Slides"). Any facing
+ * (#993): the legs follow the path whichever way the body faces, so a
+ * performer facing the backfield slides toward the 50 forward and away from
+ * it backward, as one facing front does. A slide with no sideline-to-sideline
+ * travel (facing a side, traveling up or down the field) gets no answer from
+ * the 50, and `pickDirection` decides.
  */
 function slideSenses(steps: Steps): SlideSense[] {
     const { pos: positions, heading, n: K } = steps;
@@ -568,7 +571,6 @@ function slideSenses(steps: Steps): SlideSense[] {
         const dz = positions[(k + 1) * 2 + 1] - positions[k * 2 + 1];
         return (
             Math.hypot(dx, dz) > REST_EPS &&
-            facesFront(heading[k]) &&
             (side === 0 ? Math.sign(dx) !== 0 : Math.sign(dx) === side) &&
             isSlide(travelDirection(dx, dz, heading[k]))
         );
@@ -704,6 +706,8 @@ export function planMarcher(input: PlanInput): MarcherPlan {
     let foot: Foot = "left"; // the current move's step-off foot
     // a stop-and-go's go, played on the step after its still count
     let pendingGo = null as { from: string; to: string } | null;
+    /** A smooth reversal's clips for the next steps (`reversal`). */
+    let pendingRev: string[] = [];
     // the first step (the stop) of each stop-and-go
     const stopGos: number[] = [];
     for (let k = 0; k < K; k++) {
@@ -772,57 +776,12 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             root: pair,
         });
         /**
-         * Crab left into crab right or back, turning sharply, after a plain
-         * loop of the old move and with the new move running at least two
-         * steps: the old move's last step becomes the stop, this one the
-         * still count, and the next the go. Null when it doesn't fit.
+         * The old move's last step (k - 1) becomes `clip`, which moves the
+         * body by its own travel instead of the drill's.
          */
-        const stopAndGo = (
-            from: State,
-            to: State,
-        ): { draft: Draft; go: { from: string; to: string } } | null => {
-            if (from.type !== "move" || to.type !== "move") return null;
-            const a = from.family;
-            const b = to.family;
-            if (!isCrabFamily(a) || !isCrabFamily(b) || a[4] === b[4])
-                return null;
-            const turn = Math.acos(
-                Math.max(
-                    -1,
-                    Math.min(
-                        1,
-                        (from.dx * to.dx + from.dz * to.dz) / (from.d * to.d),
-                    ),
-                ),
-            );
-            if (turn <= STOP_GO_TURN) return null;
-            const last = drafts[k - 1];
-            const next = states[k + 1];
-            if (
-                k === 0 ||
-                !last ||
-                last.kind !== "loop" ||
-                last.continued ||
-                last.rate !== rate ||
-                next?.type !== "move" ||
-                next.family !== b ||
-                steps.rate[k + 1] !== rate
-            )
-                return null;
-            // the old move's last step started at loop time p ^ 1
-            const two = (p ^ 1) === 1 ? "2" : "";
-            const old = nearestBase(from.pick);
-            const stop = `stop${two}_${old}`;
-            const hold = `hold${two}_${old}`;
-            const go = `go${two}_${nearestBase(to.pick)}`;
-            if (!has(stop) || !has(hold) || !has(go)) return null;
-            drafts[k - 1] = transitionAt(soloPair(manifest, stop + sfx), k - 1);
-            // the stop moves the body by its own travel, not the drill's
-            const [rx, rz] = rootAt(
-                manifest,
-                soloPair(manifest, stop + sfx),
-                1,
-            );
+        const lastStepBy = (clip: ClipPair) => {
+            drafts[k - 1] = transitionAt(clip, k - 1);
+            const [rx, rz] = rootAt(manifest, clip, 1);
             const cos = Math.cos(steps.heading[k - 1]);
             const sin = Math.sin(steps.heading[k - 1]);
             ox[k] =
@@ -835,10 +794,113 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                 rx * sin +
                 rz * cos -
                 (positions[k * 2 + 1] - positions[(k - 1) * 2 + 1]);
+        };
+        /** Crab left into crab right or back, the travel turning more than STOP_GO_TURN. */
+        const sharpCrabTurn = (
+            from: State & { type: "move" },
+            to: State & { type: "move" },
+        ): boolean => {
+            const a = from.family;
+            const b = to.family;
+            if (!isCrabFamily(a) || !isCrabFamily(b) || a[4] === b[4])
+                return false;
+            const cos = (from.dx * to.dx + from.dz * to.dz) / (from.d * to.d);
+            return Math.acos(Math.max(-1, Math.min(1, cos))) > STOP_GO_TURN;
+        };
+        /**
+         * Crab left into crab right or back, turning sharply, after a plain
+         * loop of the old move and with the new move running at least two
+         * steps: the old move's last step becomes the stop, this one the
+         * still count, and the next the go. Null when it doesn't fit.
+         */
+        const stopAndGo = (
+            from: State,
+            to: State,
+        ): { draft: Draft; go: { from: string; to: string } } | null => {
+            if (
+                from.type !== "move" ||
+                to.type !== "move" ||
+                !sharpCrabTurn(from, to)
+            )
+                return null;
+            const last = drafts[k - 1];
+            const next = states[k + 1];
+            if (
+                k === 0 ||
+                !last ||
+                last.kind !== "loop" ||
+                last.continued ||
+                last.rate !== rate ||
+                next?.type !== "move" ||
+                next.family !== to.family ||
+                steps.rate[k + 1] !== rate
+            )
+                return null;
+            // the old move's last step started at loop time p ^ 1
+            const two = (p ^ 1) === 1 ? "2" : "";
+            const old = nearestBase(from.pick);
+            const stop = `stop${two}_${old}`;
+            const hold = `hold${two}_${old}`;
+            const go = `go${two}_${nearestBase(to.pick)}`;
+            if (!has(stop) || !has(hold) || !has(go)) return null;
+            // the stop moves the body by its own travel, not the drill's
+            lastStepBy(soloPair(manifest, stop + sfx));
             stopGos.push(k - 1);
             return {
                 draft: transitionAt(soloPair(manifest, hold + sfx), k),
                 go: { from: hold + sfx, to: go + sfx },
+            };
+        };
+        /**
+         * Crab left into crab right or back, turning sharply, as a smooth
+         * reversal (om-pose `crab_reverse`): the feet keep alternating and
+         * the body eases through the turn, with no still count. The old
+         * move's last step becomes `rev0_<old>__<new>`, this one `rev1_`,
+         * and the next two `rev2_` and `rev3_`; `b` after the number when the
+         * old move's last step started at loop time 1. om-pose builds them
+         * only for straight reversals at 8- to 16-to-5, so a turning
+         * reversal or a bigger step finds no clips and falls back to the
+         * stop-and-go. Null when the clips aren't there or the moves don't
+         * fit (the new move runs fewer than three steps).
+         */
+        const reversal = (
+            from: State,
+            to: State,
+        ): { draft: Draft; next: string[] } | null => {
+            if (
+                from.type !== "move" ||
+                to.type !== "move" ||
+                !sharpCrabTurn(from, to)
+            )
+                return null;
+            const last = drafts[k - 1];
+            const fits = (j: number) => {
+                const st = states[j];
+                return (
+                    st?.type === "move" &&
+                    st.family === to.family &&
+                    steps.rate[j] === rate
+                );
+            };
+            if (
+                k === 0 ||
+                !last ||
+                last.kind !== "loop" ||
+                last.continued ||
+                last.rate !== rate ||
+                !fits(k + 1) ||
+                !fits(k + 2)
+            )
+                return null;
+            const two = (p ^ 1) === 1 ? "b" : "";
+            const pair = `${nearestBase(from.pick)}__${nearestBase(to.pick)}`;
+            const names = [0, 1, 2, 3].map((i) => `rev${i}${two}_${pair}`);
+            if (!names.every(has)) return null;
+            // the old move's last step moves the body by its own travel
+            lastStepBy(soloPair(manifest, names[0] + sfx));
+            return {
+                draft: transitionAt(soloPair(manifest, names[1] + sfx), k),
+                next: [names[2] + sfx, names[3] + sfx],
             };
         };
         const transition = (pair: TurnedPair | ClipPair): Draft => {
@@ -1015,7 +1077,11 @@ export function planMarcher(input: PlanInput): MarcherPlan {
             return turnedAt(cut, mid, b.residual, k);
         };
 
-        if (pendingGo && s.type === "move") {
+        if (pendingRev.length > 0 && s.type === "move") {
+            draft = transitionAt(soloPair(manifest, pendingRev.shift()!), k);
+            prevYaw = s.dir.legYaw;
+            parity ^= 1;
+        } else if (pendingGo && s.type === "move") {
             const go = soloPair(manifest, pendingGo.to);
             draft = {
                 ...transitionAt(go, k),
@@ -1056,10 +1122,14 @@ export function planMarcher(input: PlanInput): MarcherPlan {
                         prev.type === "marktime" && unturned(s)
                             ? change("marktime", baseOf(s))
                             : null;
-                    const stopGo = fromMarkTime ? null : stopAndGo(prev, s);
+                    const rev = fromMarkTime ? null : reversal(prev, s);
+                    if (rev) pendingRev = rev.next;
+                    const stopGo =
+                        fromMarkTime || rev ? null : stopAndGo(prev, s);
                     if (stopGo) pendingGo = stopGo.go;
                     draft =
                         fromMarkTime ??
+                        rev?.draft ??
                         stopGo?.draft ??
                         // "straight across" (Show settings) fades instead
                         (steps.turnStyle[k] === "corner"
@@ -1172,10 +1242,12 @@ export function planMarcher(input: PlanInput): MarcherPlan {
         cz[k] = oz[k] - tz[k];
     }
     // A stop-and-go's stop and still count keep the correction they start
-    // with, so the standing foot stays put: the go and the counts after
-    // it make up the difference.
+    // with, so the standing foot stays put. The go makes up the difference
+    // by itself (pinned at its end), once the free foot lifts: the body is
+    // back with the drill on the next count (`bodyAt`).
     for (const k of stopGos) {
         anchor[k] = anchor[k + 1] = anchor[k + 2] = 1;
+        if (k + 3 <= K) anchor[k + 3] = 1;
         cx[k + 1] = cx[k + 2] = cx[k];
         cz[k + 1] = cz[k + 2] = cz[k];
     }
@@ -1363,8 +1435,11 @@ export function bodyAt(
         out.z = drillZ;
         return;
     }
-    const span = e.b - e.a;
-    const t = span > 0 ? Math.min(Math.max((c - e.a) / span, 0), 1) : 0;
+    // a go catches up from the lift of the free foot, easing in and out
+    const from = e.handoff ? e.fadeStart : e.a;
+    const span = e.b - from;
+    let t = span > 0 ? Math.min(Math.max((c - from) / span, 0), 1) : 0;
+    if (e.handoff) t = t * t * (3 - 2 * t);
     const cx = -(e.oaX + (e.obX - e.oaX) * t);
     const cz = -(e.oaZ + (e.obZ - e.oaZ) * t);
     if (e.kind === "transition" && e.root) {

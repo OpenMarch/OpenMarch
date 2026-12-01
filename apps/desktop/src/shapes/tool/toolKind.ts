@@ -51,6 +51,18 @@ export interface ToolEnv {
      */
     readonly stemUnit?: number;
     /**
+     * A pen's or finger's press (tablet 1.4): how far from a marcher's center it lands on that
+     * marcher, in field units. Its wider handle reach then gives way to a move where the press is
+     * on a nearer marcher or on the shape as drawn (`shapeTargetAt`'s rule, the selection box's
+     * `wideHandleWins`). Absent for a mouse, whose handles always win within their reach.
+     */
+    readonly marcherReach?: number;
+    /**
+     * A pen or finger pressed: a dragged handle, center dot or pivot keeps its offset from the
+     * press rather than jumping to the pointer (#873). A mouse's drag when absent.
+     */
+    readonly keepGrab?: boolean;
+    /**
      * Screen pixels per field unit, for what depends on how far the field is zoomed in (a Line's
      * dragged interval snapping to half steps rather than whole ones); unknown when absent
      */
@@ -65,7 +77,10 @@ export interface ToolEnv {
      * when the host sets it, the center when absent
      */
     readonly pivot?: Pivot;
-    /** Where marchers stand, for a dragged pivot to snap to (#350); none when absent */
+    /**
+     * Where marchers stand, for a dragged pivot to snap to (#350) and for a pen's or finger's
+     * press to land on (`marcherReach`); none when absent
+     */
     readonly pivotSnaps?: () => readonly XY[];
     /**
      * Where every marcher stands, and nothing else: what a mirror point snaps to (Paste
@@ -202,6 +217,11 @@ export interface ToolParam<P> {
      * {@link ToolKind.step} and lights its pivot (a Line's offset, owner on #596)
      */
     readonly showsStep?: boolean;
+    /**
+     * While the number is pointed at, focused or dragged, the field draws the gap from one of the
+     * kind's rows to the next ({@link ToolRows.gap}) with its numbers (Rows apart and Slant, #1190)
+     */
+    readonly showsRowsGap?: boolean;
     /** Hidden while this is false (a spacing with only one spot that way) */
     shown?(params: P, n: number): boolean;
     /** The number as shown: "6 × 2", "2" */
@@ -385,6 +405,8 @@ export interface ToolChoiceOption {
     readonly disabled?: string;
     /** What it does, sketched; the menu shows the name alone when absent */
     readonly picture?: ToolChoicePicture;
+    /** What it does, in a few words under its name; none when the name says it */
+    readonly detail?: string;
 }
 
 /**
@@ -397,6 +419,8 @@ export interface ToolChoice<P> {
     readonly key: string;
     /** What it is, for its tooltip and screen readers: "Spacing" */
     readonly label: string;
+    /** Its tooltip when its name is shown beside it and would only repeat it */
+    readonly tip?: string;
     /** The answers, in the order the menu lists them */
     options(params: P, n: number): readonly ToolChoiceOption[];
     /** The answer the shape has now: one of {@link options}' values */
@@ -494,6 +518,89 @@ export interface ToolClickPoints<P> {
      * first point draws once there are three (#529). Absent: that click adds a point as any does.
      */
     close?(points: readonly XY[], n: number, env: ToolEnv): P | undefined;
+}
+
+/** One row in the Rows menu (spec #1190), as it lists them */
+export interface RowView {
+    /** Which row it is, for the menu's edits */
+    readonly index: number;
+    /** 0 for the drawn line; 1, 2… away from it on its side */
+    readonly away: number;
+    /** Behind (or to the left) of the drawn line, in front (or to the right), or the drawn line */
+    readonly side: "far" | "near" | null;
+    /** Marchers in it */
+    readonly count: number;
+    /** Its spots as the menu shows them, left to right: true where a marcher stands */
+    readonly spots: readonly boolean[];
+    /** Where it sits from centered, in half spots: + to the right, or toward the back */
+    readonly shift: number;
+    /** Shorter than the longest row */
+    readonly short: boolean;
+}
+
+/** What the Rows menu shows (spec #1190) */
+export interface RowsView {
+    /** Rows across the field are behind and in front; up and down it, left and right */
+    readonly words: "across" | "upDown";
+    /** Every row, the far side (behind or left) first */
+    readonly rows: readonly RowView[];
+    /** Spots left empty in all */
+    readonly empty: number;
+    /** Box sizes one press lays out: so many in a row, so many rows, the last row's own */
+    readonly picks: readonly {
+        readonly perRow: number;
+        readonly rows: number;
+        readonly last: number;
+        readonly on: boolean;
+    }[];
+}
+
+/**
+ * A kind's rows (spec #1190): its marchers split into rows alongside the drawn shape, set in the
+ * editor's Rows menu. Everything takes the whole spot count, as the host gives it; every edit keeps
+ * every marcher in a row.
+ */
+export interface ToolRows<P> {
+    /** What the menu shows; null when the shape can't have rows (a closed line) */
+    view(params: P, n: number): RowsView | null;
+    /** A row added on `side`, the marchers shared out again; null when there's no room */
+    add(params: P, n: number, side: "far" | "near", env: ToolEnv): P | null;
+    /** Row `index` taken off, its marchers going to the shortest rows */
+    remove(params: P, n: number, index: number): P;
+    /** The marchers in row `index`, typed, dragged or stepped: one at a time from or to another row */
+    count(index: number): ToolParam<P>;
+    /** Spot `spot` of row `index` (as the menu shows it) left empty, or filled again */
+    toggleSpot(
+        params: P,
+        n: number,
+        index: number,
+        spot: number,
+        env: ToolEnv,
+    ): P | null;
+    /** Row `index` moved half a spot right (or back), left (or forward), or centered again (0) */
+    shift(params: P, n: number, index: number, by: -1 | 0 | 1): P;
+    /** The box size `perRow` in a row laid out, the rows in front kept in front */
+    pick(params: P, n: number, perRow: number, env: ToolEnv): P;
+    /** Back to the one drawn line */
+    clear(params: P): P;
+    /** How far apart the rows are */
+    readonly apart: ToolParam<P>;
+    /** How much further along each row starts than the one in front */
+    readonly slant: ToolParam<P>;
+    /** Which way the rows step from the drawn shape (#1193) */
+    readonly go: ToolChoice<P>;
+    /**
+     * The gap its Rows apart and Slant numbers set, as the field draws it while they're engaged:
+     * from an end spot of the drawn row straight across to the next row (`corner`), then along it
+     * by the slant (`to`, `corner` itself with none), in field units; `outward` a unit vector away
+     * from the block there. Null with only the drawn row. `stepPx` places the spots as the shape
+     * does (a measured line's centered run sits on the grid).
+     */
+    gap(
+        params: P,
+        n: number,
+        stepPx?: number,
+    ): { from: XY; corner: XY; to: XY; outward: XY } | null;
 }
 
 /**
@@ -712,11 +819,22 @@ export interface ToolKind<P> {
     readonly loose?: boolean;
     /**
      * Spots nobody takes (loose dots pasted onto fewer marchers, #961): drawn as empty rings
-     * while it's open
+     * while it's open. `stepPx` places them as the shape does.
      */
-    emptySpots?(params: P, n: number): readonly XY[];
+    emptySpots?(params: P, n: number, stepPx?: number): readonly XY[];
     /** The params as placing saves them, when the open shape holds more than a recipe keeps */
     forPlacing?(params: P): P;
+    /** Its Rows menu (spec #1190); absent for a kind without */
+    readonly rows?: ToolRows<P>;
+    /**
+     * The outlines of its rows besides the drawn one, drawn like its own outline (spec #1190).
+     * None when absent. `stepPx` places them as the shape does.
+     */
+    rowOutlines?(
+        params: P,
+        n: number,
+        stepPx?: number,
+    ): readonly (readonly XY[])[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

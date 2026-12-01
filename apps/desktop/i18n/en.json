@@ -19,7 +19,7 @@
             "snapToCustomFraction": "Snap to grid",
             "toggleSnap": "Toggle Snap",
             "toggleSnapKeywords": "snap magnet grid free",
-            "propsOnly": "Only props are selected: props aren't lined up or spaced"
+            "lockedOnly": "Only locked items are selected: locked items aren't lined up or spaced"
         },
         "batchEdit": {
             "clearPage": "Clear Page {page}",
@@ -172,14 +172,26 @@
         },
         "prop": {
             "finishDrawing": "Prop: Finish drawing",
-            "removeLastPoint": "Prop: Remove the last corner while drawing"
+            "removeLastPoint": "Prop: Remove the last corner while drawing",
+            "cancelDrawing": "Prop: Cancel drawing"
         },
         "select": {
             "selectAll": "Select all",
             "toggleLasso": "Switch between box and lasso select",
             "useLasso": "Use lasso select",
             "useBox": "Use box select",
-            "toggleLassoKeywords": "lasso box marquee freehand select tool"
+            "toggleLassoKeywords": "lasso box marquee freehand select tool",
+            "sameSection": "Select same section",
+            "sameSectionKeywords": "select section same instrument group players whole all trumpets",
+            "sameSectionNone": "Select a performer first",
+            "sameEquipment": "Select same equipment",
+            "sameEquipmentKeywords": "select same equipment holding holds flags rifles sabres instrument empty hands matching",
+            "section": "Select section",
+            "sectionKeywords": "select section instrument group players whole all",
+            "family": "Select family",
+            "familyKeywords": "select family brass woodwinds battery drums guard pit group",
+            "tag": "Select tag",
+            "tagKeywords": "select tag label group custom"
         },
         "shape": {
             "noMarchersSelected": "No marchers selected",
@@ -187,6 +199,7 @@
             "circle": "Shape: Circle",
             "ring": "Favorites ring: hold to pick a shape, tap to keep it open",
             "apply": "Place marchers on the shape",
+            "applyLoose": "Place marchers without keeping the shape",
             "removeLastPoint": "Shape: Remove the last point while drawing",
             "quarterTurn": "Shape: Turn 90° clockwise",
             "mirrorSideToSide": "Mirrored paste: Mirror side to side",
@@ -207,6 +220,7 @@
             "group": "Group selection",
             "groupKeywords": "group shape freeze as is keep together combine",
             "ungroup": "Shape: Ungroup",
+            "splitHere": "Shape: Split here",
             "ungroupKeywords": "ungroup shape break apart release separate",
             "enterBox": "Select only this marcher",
             "centerPivot": "Shape: Move the pivot back to the center",
@@ -269,16 +283,101 @@
             "addFrontEnsembleEquipment": "Add front ensemble equipment or podium",
             "addFrontEnsembleEquipmentKeywords": "pit podium drum major marimba vibraphone percussion speaker mixer tower stepladder instrument",
             "openAssets": "Open the show's assets",
-            "openAssetsKeywords": "assets imported models files credits license size storage library"
+            "openAssetsKeywords": "assets imported models files credits license size storage library",
+            "toggleFieldVenue": "Show or hide venue on field",
+            "toggleFieldVenueKeywords": "stadium turf 3d background underlay logo end zone",
+            "showFieldVenue": "Show venue on field",
+            "toggleFacingArrows": "Show or hide which way performers face",
+            "toggleFacingArrowsKeywords": "facing direction caret arrows field dots turned back side",
+            "showFacingArrows": "Show facing",
+            "hideFacingArrows": "Hide facing",
+            "togglePerformerFigures": "Show or hide performer figures",
+            "togglePerformerFiguresKeywords": "figures pictures instruments size scale tuba sousaphone bass drum seen from above dots",
+            "showPerformerFigures": "Show performer figures",
+            "hidePerformerFigures": "Hide performer figures",
+            "hideFieldVenue": "Hide venue on field",
+            "toggleView3dCameraOnField": "Show or hide 3D View camera on field",
+            "showView3dCameraOnField": "Show 3D View camera on field",
+            "hideView3dCameraOnField": "Hide 3D View camera on field",
+            "toggleMarcherLabels": "Show or hide drill numbers",
+            "toggleMarcherLabelsKeywords": "labels names numbers text dots drill clutter field",
+            "showMarcherLabels": "Show drill numbers",
+            "hideMarcherLabels": "Hide drill numbers",
+            "toggleShapeOutlines": "Show or hide shape outlines",
+            "toggleShapeOutlinesKeywords": "shapes outlines boxes forms placed border always",
+            "showShapeOutlines": "Show shape outlines",
+            "hideShapeOutlines": "Hide shape outlines",
+            "addFlag": "Add a flag to the show",
+            "addFlagKeywords": "flag silk guard equipment import artwork asset custom design"
         },
         "items": {
             "edit": "Edit selected prop or equipment",
             "editNamed": "Edit {name}",
             "editKeywords": "edit settings properties prop equipment podium instrument name size lock",
+            "unlock": "Unlock selected prop or equipment",
+            "unlockNamed": "Unlock {name}",
+            "lock": "Lock selected prop or equipment",
+            "lockNamed": "Lock {name}",
+            "lockKeywords": "lock unlock prop equipment pit protect keep select move",
+            "resize": "Resize and turn",
+            "resizeKeywords": "resize turn rotate size scale handles prop equipment",
             "importModel": "Import a 3D model…",
             "importModelKeywords": "import 3d model glb gltf prop upload file object",
             "placeImportedModel": "Place an imported model",
             "placeImportedModelKeywords": "place imported model prop 3d custom glb"
+        },
+        "cues": {
+            "equipmentNone": "Equipment: Nothing",
+            "equipmentKeywords": "equipment cue hold holds carry prop guard rifle flag sabre horn drum instrument",
+            "selectHoldingNone": "Select empty hands",
+            "selectHoldingKeywords": "select who holds holding equipment rifles flags sabres playhead",
+            "addSelected": "Add selected to this cue",
+            "removeSelected": "Remove selected from this cue",
+            "makeLasting": "Make cue lasting",
+            "makeMomentary": "Make cue momentary",
+            "params": {
+                "length": "Counts",
+                "degrees": "Degrees"
+            },
+            "delete": "Delete cue",
+            "cueKeywords": "cue equipment performers add remove momentary lasting delete",
+            "toggleEquipmentLane": "Show or hide the Equipment lane",
+            "equipmentIconsOff": "Equipment icons: Off",
+            "equipmentIconsChanged": "Equipment icons: Holding something else",
+            "equipmentIconsEveryone": "Equipment icons: Everyone",
+            "equipmentIconsBeside": "Equipment icons: After the drill number",
+            "equipmentIconsOnDot": "Equipment icons: Instead of the dot",
+            "equipmentIconsOnNumber": "Equipment icons: Instead of the drill number",
+            "equipmentIconsKeywords": "show equipment icons instrument field labels holds",
+            "laneKeywords": "equipment lane cues timeline row show hide",
+            "selectHoldingFamily": {
+                "guard": "Select all guard equipment",
+                "brass": "Select all brass",
+                "woodwinds": "Select all woodwinds",
+                "drums": "Select all drums"
+            },
+            "setEquipment": "Equipment: {item}",
+            "selectHolding": "Select {item}",
+            "equipmentUsual": "Equipment: Their own instrument",
+            "moveToPlayhead": "Move cue to playhead",
+            "endAtPlayhead": "End cue at playhead",
+            "toggleMovesLane": "Show or hide the Moves lane",
+            "setFacing": "Facing: {item}",
+            "facingTurnLeft": "Facing: Turn left 45°",
+            "facingTurnRight": "Facing: Turn right 45°",
+            "facingAngle": "Facing: Angle…",
+            "facingKeywords": "facing face turn direction angle degrees spin front back side",
+            "editTurn": "Edit turn…",
+            "toggleFacingLane": "Show or hide the Facing lane",
+            "toggleEquipmentIcons": "Show or hide equipment icons",
+            "showEquipmentIcons": "Show equipment icons",
+            "hideEquipmentIcons": "Hide equipment icons",
+            "equipmentShowFlag": "Equipment: one of the show's flags",
+            "selectHoldingShowFlag": "Select who holds one of the show's flags",
+            "moveToCount": "Move to count…",
+            "moveEarlier": "Move a count earlier",
+            "moveLater": "Move a count later",
+            "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later"
         },
         "path": {
             "pen": "Path pen",
@@ -398,7 +497,7 @@
         "title": "Command palette",
         "unavailable": "Not available right now",
         "offInPreview": "Not in Preview — exit Preview to edit",
-        "offInEditMusic": "Not while editing music — select Edit music to go back",
+        "offInEditMusic": "Not while editing music — select Done to go back",
         "shape": "Shape",
         "next": "Next",
         "done": "Done",
@@ -562,6 +661,7 @@
         "noMarcher": "No marcher provided",
         "noMarcherPages": "No marcher pages provided",
         "noPages": "No pages provided",
+        "noDrillChartsMade": "No marcher's drill chart could be made",
         "showInFolder": "Show in folder",
         "openExportDirectoryError": "Could not open export directory: {error}",
         "organizeBySection": "Organize by Section",
@@ -649,7 +749,13 @@
         "checkFieldProperties": "Field Properties: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Marcher: {status, select, ok {✓} other {✗}}",
         "checkPage": "Page: {status, select, ok {✓} other {✗}}",
-        "organizeBySectionHint": "Create PDF files for each individual marcher, organized in folders by section. If this is not checked, one large PDF file will be created with every coordinate sheet in score order."
+        "organizeBySectionHint": "Create PDF files for each individual marcher, organized in folders by section. If this is not checked, one large PDF file will be created with every coordinate sheet in score order.",
+        "viewFrom": "View from",
+        "viewFromAudience": "Audience",
+        "viewFromPerformers": "Performers",
+        "viewFromTooltip": "Performers turns the field around, as marchers see it facing the front: the front sideline is at the top and side 1 is on the right. Yard numbers turn with the field; the labels around it stay upright.",
+        "drillChartPreviewLoading": "Drawing the preview…",
+        "drillChartPreviewUnavailable": "The preview couldn't be drawn."
     },
     "field": {
         "benchmark": {
@@ -697,12 +803,62 @@
         "areaCount": {
             "add": "{count, plural, one {+# marcher} other {+# marchers}}",
             "select": "{count, plural, one {# marcher} other {# marchers}}",
-            "subtract": "{count, plural, one {−# marcher} other {−# marchers}}"
+            "subtract": "{count, plural, one {−# marcher} other {−# marchers}}",
+            "addProps": "{props, plural, one {+# prop} other {+# props}}",
+            "addBoth": "{marchers, plural, one {+# marcher} other {+# marchers}} and {props, plural, one {# prop} other {# props}}",
+            "selectProps": "{props, plural, one {# prop} other {# props}}",
+            "selectBoth": "{marchers, plural, one {# marcher} other {# marchers}} and {props, plural, one {# prop} other {# props}}",
+            "subtractProps": "{props, plural, one {−# prop} other {−# props}}",
+            "subtractBoth": "{marchers, plural, one {−# marcher} other {−# marchers}} and {props, plural, one {# prop} other {# props}}"
+        },
+        "menu": {
+            "equipment": "Equipment",
+            "select": "Select",
+            "holding": "Holding",
+            "facing": "Facing"
+        },
+        "view3dCamera": {
+            "name": "3D View camera",
+            "move": "Move the 3D View camera",
+            "aim": "Aim the 3D View camera"
+        },
+        "lockedItem": {
+            "tag": "Locked",
+            "open": "Locked: click to unlock or edit it"
         }
     },
     "fieldDisplay": {
         "label": "Field display",
-        "valueLabel": "{label}: {value}"
+        "overlays": "Show on field",
+        "overlaysHint": "Drill numbers, equipment icons, facing, figures, shape outlines and venue",
+        "labels": "Drill numbers",
+        "labelsNamesExample": "T12",
+        "labelsNumbersExample": "12",
+        "facing": "Facing",
+        "figures": "Figures",
+        "figuresAlone": "No dots",
+        "figuresWithDots": "With dots",
+        "shapes": "Shape outlines",
+        "venueLook": "Look",
+        "labelsNames": "Full drill numbers",
+        "labelsNumbers": "Numbers only",
+        "equipmentIcons": "Equipment icons",
+        "equipmentWho": "Who shows an icon: {who}",
+        "equipmentNotOwn": "Holding something else",
+        "equipmentNotOwnDescription": "Only performers not holding their own instrument, like a trumpet holding a flag.",
+        "equipmentEveryone": "Everyone",
+        "equipmentOnly": "Only these sections",
+        "equipmentSectionsJoin": ", ",
+        "equipmentSectionsCount": "{count} sections",
+        "equipmentSectionNotInShow": "Not in this show",
+        "equipmentOffReason": "Equipment icons are off. Turn them on in Show on field.",
+        "selected": "Selected",
+        "all": "All",
+        "lineOrder": "Line order",
+        "whileFollow": "While Follow-the-leader is on",
+        "while3d": "While the 3D View is open",
+        "footer": "Sizes, icon place and venue look:",
+        "footerLink": "Settings › Field"
     },
     "fieldSelectTool": {
         "label": "Select tool",
@@ -806,6 +962,37 @@
         "measurements": {
             "feet": "{value} ft",
             "meters": "{value} m"
+        },
+        "indoorFloor": {
+            "image": "Floor image",
+            "addImage": "Add floor image",
+            "imageHint": "The art printed on your floor, shown under the grid. If it has the shape of one of the floor sizes below, that size is picked for you.",
+            "unreadable": "That file isn't an image OpenMarch can read. Try a PNG or JPEG.",
+            "replaceImage": "Replace",
+            "removeImage": "Remove",
+            "matches": "Matches the {size} floor.",
+            "shapedLike": "Shaped like a {size} floor.",
+            "useSize": "Use {size}",
+            "noMatch": "This image's shape doesn't match a floor size below, so it's fitted inside the floor.",
+            "size": "Floor size",
+            "sizeFeet": "{depth} × {width} ft",
+            "fullSize": "WGI full size",
+            "stepSize": "Step size",
+            "step24": "24 inches",
+            "step30": "30 inches (6 to 5)",
+            "linesEvery": "Lines every {feet} ft ({steps} steps)",
+            "otherFields": "Other fields",
+            "backToFloors": "Indoor floor sizes",
+            "custom": "Custom",
+            "anySize": "Type a size",
+            "anyStep": "Type a step size",
+            "depth": "Front to back",
+            "width": "Side to side",
+            "feet": "ft",
+            "feetRange": "Use {min} to {max} feet.",
+            "stepLength": "Each step",
+            "inchesRange": "Use {min} to {max} inches.",
+            "matchesCustom": "The floor has this image's shape."
         }
     },
     "fileAccessDialogError": {
@@ -879,8 +1066,8 @@
         "marcher": {
             "drillNumber": "Drill Number",
             "errorLoadingCoords": "Error loading coordinates",
-            "itemsSelected": "{count, plural, one {# prop selected. Edit it in the Props panel.} other {# props selected. Edit them in the Props panel.}}",
-            "equipmentSelected": "{count, plural, =1 {# piece of equipment selected. Right-click it to edit it.} other {# pieces of equipment selected. Right-click one to edit it.}}",
+            "propsLook": "Prop size and look: Props panel",
+            "lockedSelected": "{count, plural, one {# locked item selected. It isn't moved here: right-click it and choose Unlock to move it.} other {# locked items selected. They aren't moved here: right-click one and choose Unlock to move it.}}",
             "playing": "Playing. Pause to see and edit the selected marchers.",
             "maxStepSize": "Largest step size",
             "minStepSize": "Smallest step size",
@@ -913,6 +1100,8 @@
             },
             "title": "{count} Marchers",
             "titleSingle": "Marcher {drillNumber}",
+            "titleProp": "Prop {name}",
+            "titleWithProps": "{marchers, plural, one {# marcher} other {# marchers}} and {props, plural, one {# prop} other {# props}}",
             "addToTagCaption": "Add to tag",
             "alignHorizontallyCaption": "Horizontal",
             "alignVerticallyCaption": "Vertical",
@@ -1061,8 +1250,9 @@
                     "typeLabel": "Activity"
                 },
                 "field": {
-                    "description": "Pick a field template for your show.",
-                    "title": "Field setup"
+                    "indoorDescription": "Set up your floor: its art, its size and the grid's step size.",
+                    "activityTitle": "Activity and field",
+                    "activityDescription": "Choose your activity, then the field you perform on."
                 },
                 "performers": {
                     "description": "Add marchers now or skip and add them later in the editor.",
@@ -1525,6 +1715,8 @@
             "preset": "Couldn't apply the preset"
         },
         "height": "Height",
+        "lengthUnreadable": "Couldn't read “{text}” as a length. Type it like 4 ft 6 in, 4.5 ft or 1.4 m.",
+        "lengthTooSmall": "Too small: at least {min}.",
         "hide": "Hide on the field",
         "name": "Name",
         "offField": "Off field at the playhead. Move the playhead to a count where the prop is on the field to change its outline.",
@@ -1559,12 +1751,9 @@
         "title": "Props",
         "transition": "Transition",
         "width": "Width",
-        "units": {
-            "meters": "m"
-        },
         "locked": "Locked",
         "lockLabel": "Locked",
-        "lockHint": "One position for the whole show",
+        "lockHint": "Clicks and drags on the field pass over it",
         "imported": {
             "title": "Imported",
             "import": "Import…",
@@ -1604,7 +1793,8 @@
             },
             "size": {
                 "title": "Size",
-                "value": "{width} × {depth} m, {height} m tall",
+                "dimensionsOf": "{width} × {depth}, {height} tall",
+                "inFile": "In the file: {width} × {depth} {unit}, {height} {unit} tall",
                 "question": "Is that its real size? If not, pick the unit the file was made in.",
                 "suggested": "It looked like it was made in {unit}, so it was converted. Check the size."
             },
@@ -1718,12 +1908,19 @@
                 "validatorWarnings": "{count, plural, one {The file has # warning} other {The file has # warnings}}",
                 "sizeOutOfRange": {
                     "title": "Unusual size for a prop",
-                    "detail": "Its longest side is {largest} m; props are usually {min} to {max} m."
+                    "detailOf": "Its longest side is {largest}; props are usually {min} to {max}."
                 },
                 "overTriangleCap": "Still detailed: {triangles} triangles (the aim is {cap})"
             }
         },
-        "modelMissing": "This prop's model isn't in the show any more, so it draws as a block."
+        "modelMissing": "This prop's model isn't in the show any more, so it draws as a block.",
+        "flags": {
+            "title": "Flags",
+            "add": "Add flag…",
+            "give": "Hand {name} to the selected performers",
+            "empty": "Add a flag for each silk design the show uses.",
+            "hint": "Select performers, then pick a flag to hand it to them from the playhead. It's also in the field's right-click menu: Equipment › Guard equipment."
+        }
     },
     "frontEnsemble": {
         "title": "Front ensemble and podiums",
@@ -1754,7 +1951,7 @@
             "editTitle": "Edit Podium"
         },
         "default": "Default",
-        "footprint": "{width} × {depth} m",
+        "footprintSize": "{width} × {depth}",
         "groups": {
             "audio": "Audio",
             "keyboards": "Keyboards",
@@ -1768,12 +1965,8 @@
             "medium": "Medium",
             "large": "Large",
             "summary": {
-                "small": "2 marimbas, 2 vibes, a rack, a synth and 2 speakers",
-                "medium": "4 marimbas, 3 vibes, xylophone, glockenspiel, rack, drum set, synth and 4 speakers",
-                "large": "6 marimbas, 4 vibes, xylophone, glockenspiel, 2 racks, drum set, 2 synths and 6 speakers",
                 "none": "No pit. You can set one up later in the Marchers panel."
             },
-            "always": "Each also adds a podium on the 50 and a mixer behind the pit.",
             "addPerformers": "Also add performers",
             "apply": "Apply",
             "use": "Use this preset",
@@ -1834,6 +2027,8 @@
             "tuba": "Tuba"
         },
         "other": "Other",
+        "prop": "Prop",
+        "equipment": "Equipment",
         "pit": {
             "auxPercussion": "Aux Percussion",
             "drumSet": "Drum Set",
@@ -2027,7 +2222,19 @@
         "shortcuts.category.field": "Field",
         "general.workingCopySaves": "Save shows through a working copy",
         "general.workingCopySaves.description": "Edits go to a private copy, and your show file is updated a few seconds after you stop editing, all at once. Safe in folders that OneDrive, iCloud Drive or Dropbox sync. Turn it off to write every change straight to the show file, as earlier versions did. Applies to the next show you open.",
-        "shortcuts.category.path": "Paths"
+        "shortcuts.category.path": "Paths",
+        "field.labelSize.auto": "Auto: smaller when crowded",
+        "field.iconPlace": "Icon place",
+        "field.iconPlace.beside": "After the drill number",
+        "field.iconPlace.dot": "Instead of the dot",
+        "field.iconPlace.label": "Instead of the drill number",
+        "field.venueLook.faint": "Faint",
+        "field.venueLook.soft": "Soft",
+        "field.venueLook.markings": "Lines only",
+        "field.venueLook.full": "Full color",
+        "field.venueAround.field": "None",
+        "field.venueAround.edge": "Turf edge",
+        "field.venueAround.stands": "Stands"
     },
     "discord": {
         "presence.designing": "Designing a show",
@@ -2154,6 +2361,7 @@
                 "tip": "Turn and flip around the {pivot}"
             },
             "place": "Place",
+            "placeLoose": "Shift-click or <keys></keys>: place without keeping the shape",
             "quarterTurn": "Turn 90° clockwise",
             "guides": {
                 "label": "Guides",
@@ -2240,7 +2448,16 @@
                 "many": "{count, plural, one {# left the {shape, select, block {box} circle {circle} other {shape}}} other {# left the {shape, select, block {box} circle {circle} other {shape}}}}",
                 "one": "{name} left the {shape, select, block {box} circle {circle} other {shape}}"
             },
-            "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}"
+            "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
+            "splitClosed": "A closed line can't be split yet",
+            "splitRows": "A line with rows can't be split yet",
+            "splitKind": "Only lines, curves, arcs and boxes can be split for now",
+            "splitOutline": "A box in Outline can't be split yet",
+            "splitSpread": "A box in Spread can't be split yet",
+            "splitMoves": "Splitting here would move marchers",
+            "splitEnd": "Open this menu between two marchers to split there",
+            "splitError": "Couldn't split the shape",
+            "splitIsolated": "Split this shape outside isolation: it comes from an earlier page"
         },
         "command": {
             "fill": "Fill: {modes}",
@@ -2575,6 +2792,7 @@
             "chipLabel": "Clipboard: {name}, {count}. {status}. Show details",
             "chipLaidOut": "{count, plural, one {Laid out for # marcher} other {Laid out for # marchers}}",
             "chipLeftOut": "{count, plural, one {# marcher has no spot} other {# marchers have no spot}}",
+            "chipPasting": "Enter places it, Escape discards it",
             "chipShapeOpen": "Place or discard the open shape",
             "fitEmptySpots": "{count, plural, one {With {selected} selected, # spot stays empty} other {With {selected} selected, # spots stay empty}}",
             "fitExact": "{count, plural, one {Fits the # marcher selected} other {Fits the # marchers selected}}",
@@ -2586,7 +2804,9 @@
             "marchers": "{count, plural, one {# marcher} other {# marchers}}",
             "pasteAs": "Paste as",
             "pasteExactlyHint": "Puts the copy on the exact spot it was copied from, and the selected marchers take its spots by shortest walk.",
+            "pasteHint": "Lays the copy out on the selected marchers, centered where they stand.",
             "pasteMirroredHint": "Puts the copy's mirror image across a point you drag, such as the 50, a yard line or a marcher. Choose side to side, front to back or both in its editor.",
+            "pasteMode": "How to paste",
             "pictureLabel": "Picture of the copied formation",
             "positions": "Positions",
             "reasonEmpty": "Nothing is copied",
@@ -2598,6 +2818,85 @@
             "restedTip": "Clipboard: {name}, {count} · Show details",
             "shapeAsPositions": "{name} positions",
             "title": "Clipboard"
+        },
+        "rows": {
+            "addBehind": "Behind",
+            "addBehindTip": "A row behind, the marchers shared out again",
+            "addFront": "In front",
+            "addFrontTip": "A row in front, the marchers shared out again",
+            "addLeft": "Left",
+            "addLeftTip": "A row to the left, the marchers shared out again",
+            "addNone": "No room for another row: every row needs a marcher",
+            "addRight": "Right",
+            "addRightTip": "A row to the right, the marchers shared out again",
+            "apart": "Rows apart, in steps",
+            "apartMark": "{count, plural, one {{steps} step apart} other {{steps} steps apart}}",
+            "behindN": "Behind {count}",
+            "clear": "Remove rows",
+            "clearNone": "No rows yet",
+            "clearTip": "Back to the one line you drew",
+            "colMarchers": "Marchers",
+            "colOffset": "Offset",
+            "count": "Marchers in this row",
+            "countLess": "One fewer here: to the shortest other row",
+            "countMore": "One more here: from the longest other row",
+            "dotHint": "Press a dot to leave that spot empty",
+            "drawn": "Drawn",
+            "fillSpot": "Empty spot: press to put a marcher back here",
+            "frontN": "Front {count}",
+            "heading": "{count} marchers in {rows} rows",
+            "headingEmpty": "{count} marchers in {rows} rows · {empty, plural, one {# empty spot} other {# empty spots}}",
+            "label": "Rows",
+            "leaveEmpty": "Leave this spot empty",
+            "lensHint": "Point along a row to see its spots up close. Press a dot to leave that spot empty",
+            "leftN": "Left {count}",
+            "pickTip": "{perRow} in a row, {rows} rows",
+            "pickTipLast": "{perRow} in a row, {rows} rows, the last row {last}",
+            "picks": "Quick picks",
+            "remove": "Remove {name}: its marchers go to the shortest rows",
+            "rightN": "Right {count}",
+            "rowApart": "Rows apart",
+            "rowSlant": "Slant",
+            "sideBack": "back",
+            "sideForward": "forward",
+            "sideLeft": "left",
+            "sideRight": "right",
+            "sitsBack": "Half a spot toward the back",
+            "sitsCentered": "{way}. It sits centered now",
+            "sitsForward": "Half a spot toward the front",
+            "sitsLeft": "Half a spot to the left",
+            "sitsNow": "{way}. It sits {half, plural, one {# half spot} other {# half spots}} {side} now",
+            "sitsRight": "Half a spot to the right",
+            "slant": "How much further along each row starts than the one in front, in steps",
+            "slantMark": "Slant {steps}",
+            "spacing": "Spacing",
+            "splits": "Splits your {count} marchers. Adds none.",
+            "spotAcross": "{name}, spot {spot} of {count}: {left} to the left, {right} to the right",
+            "spotCount": "{left} left · {right} right",
+            "spotCountUpDown": "{left} front · {right} back",
+            "spotUpDown": "{name}, spot {spot} of {count}: {left} toward the front, {right} toward the back",
+            "spotsLabel": "{name}: its spots. Arrow keys move along them, Space leaves one empty or fills it",
+            "summary": "Rows · {count}",
+            "tip": "Split these marchers into rows alongside the line",
+            "go": "Rows go",
+            "goBack": "Front to back",
+            "goBackDetail": "Straight back on the grid",
+            "goFollow": "Follow the bends",
+            "goFollowCurveDetail": "Each row square to the curve",
+            "goFollowLineDetail": "Each row square to the line",
+            "goOut": "Out from the line",
+            "goOutDetail": "Each row square to the line",
+            "goRings": "Rings",
+            "goRingsDetail": "Round the arc's center",
+            "goSide": "Side to side",
+            "goSideDetail": "Straight across on the grid",
+            "goSlideArc": "Slide the whole arc",
+            "goSlideArcDetail": "The same arc, moved",
+            "goSlideCurve": "Slide the whole curve",
+            "goSlideCurveDetail": "The same curve, moved",
+            "goSlideLine": "Slide the whole line",
+            "goSlideLineDetail": "The same line, moved",
+            "goTip": "Which way each row steps from the line you drew"
         }
     },
     "tags": {
@@ -3216,7 +3515,8 @@
                 "refitNotNeeded": "The path already fits where its marchers stand",
                 "refitNoFounder": "Nobody starts on this path, so it has no ends to re-fit to",
                 "arcTooRound": "An arc can bend at most into a half circle",
-                "smoothBesideArc": "A point at an end of an arc must be a corner"
+                "smoothBesideArc": "A point at an end of an arc must be a corner",
+                "exactPathFixed": "Exact paths are fixed. Redraw the path to change it."
             },
             "trail": {
                 "tooFew": "Follow is for two or more marchers",
@@ -3280,6 +3580,11 @@
         },
         "clearPage": {
             "error": "Couldn't clear the page"
+        },
+        "lanes": {
+            "moves": "Moves",
+            "movesHidden": "Moves hidden",
+            "showMoves": "Show Moves"
         }
     },
     "titlebar": {
@@ -3334,6 +3639,7 @@
             "noResultsFound": "No results found",
             "noSectionsToSelect": "No sections to select found",
             "noTagsToSelect": "No tags to select found",
+            "noFamiliesToSelect": "No families to select found",
             "recent": "Recent",
             "searchPlaceholder": "Search...",
             "selectBy": {
@@ -3348,20 +3654,12 @@
         },
         "settings": "App Settings",
         "view": {
-            "labels": "Labels",
-            "labelsAuto": "Auto (smaller when crowded)",
-            "labelsNames": "Drill numbers",
-            "labelsNumbers": "Numbers only",
-            "labelsOff": "Off",
             "nextPaths": "Next paths",
-            "shapes": "Shapes",
-            "shapesAlways": "Always",
-            "shapesOff": "Off",
-            "shapesSelected": "When selected",
-            "order": "Order",
-            "orderSelected": "While selected",
-            "orderAlways": "Always",
-            "orderOff": "Off"
+            "venue": "Venue",
+            "venueAround": "Around the field",
+            "venueCamera": "3D View camera",
+            "venueBlank": "This show's 3D View venue is Field only, so there's nothing to show. Choose another venue in the 3D View's settings.",
+            "venueEdgeStadiumOnly": "Only stadiums have a turf edge."
         },
         "alignmentTabShort": "Align",
         "pathsTab": "Paths"
@@ -3424,15 +3722,18 @@
         "camera": {
             "blimp": "Blimp",
             "corner": "Corner",
+            "directors": "Directors' area",
             "endZone": "End zone",
             "floor": "On the floor",
             "frontRow": "Front row",
             "geJudge": "GE judge",
+            "judges": "Judges' level",
             "judgesTable": "Judges' table",
             "lowerBowl": "Lower bowl",
             "podium": "Podium",
             "pressBox": "Press box",
             "sideline": "Sideline",
+            "soundBoard": "Sound board",
             "topDown": "Top down",
             "tunnel": "Tunnel",
             "upperDeck": "Upper deck"
@@ -3444,6 +3745,8 @@
             "college": "College bowl",
             "gym": "Indoor gym",
             "hs": "High school",
+            "markDiesel": "Mark Diesel Stadium",
+            "nightpound": "Taydon, OH",
             "pro": "Pro dome"
         },
         "lighting": {
@@ -3508,6 +3811,13 @@
             "homeColor": "Home",
             "awayColor": "Visitors",
             "endZones": "End zones",
+            "fieldLines": "Field lines",
+            "fieldLinesOption": {
+                "show": "Show's field",
+                "stadium": "Stadium's field"
+            },
+            "fieldLinesShowNote": "The lines of your show's field, as set up in Edit field.",
+            "fieldLinesStadiumNote": "The lines really painted in this stadium: its own yard numbers and hashes. Your show's field doesn't change, and marchers stay where you wrote them.",
             "endZoneText": "End-zone lettering",
             "endZoneTextPlaceholder": "No lettering",
             "endZoneColor": "Color",
@@ -3515,8 +3825,6 @@
             "guardUniforms": "Guard uniform",
             "brassFinish": "Brass finish",
             "tuba": "Tubas",
-            "silkShape": "Flag silk shape",
-            "silkArtwork": "Flag silk artwork",
             "tabs": {
                 "venue": "Venue",
                 "performers": "Performers",
@@ -3526,7 +3834,9 @@
             "computerNote": "Saved on this computer only. Not part of the show.",
             "shortcuts": "Keyboard shortcuts",
             "followTurns": "Following: turn with the performer",
-            "povShowsBody": "Point of view: show their arms and instrument"
+            "povShowsBody": "Point of view: show their arms and instrument",
+            "customUniforms": "Custom uniforms (preview)",
+            "customUniformsDescription": "Make your own band uniforms: the uniform template, importing and saving uniform files, logos and numbers, and modes. This is a preview, so uniform files may change in a later version of OpenMarch."
         },
         "keys": {
             "playPause": "Play or pause",
@@ -3559,6 +3869,7 @@
         },
         "uniformPreset": {
             "fade": "Ultraviolet Fade",
+            "flatsSample": "Sample flats (preview)",
             "military": "Night Watch",
             "plastron": "Lilac Plastron",
             "prism": "Prism Split",
@@ -3580,6 +3891,14 @@
             "goTo": "Go to {name}",
             "setView": "Set to current view",
             "setViewTooltip": "Move this camera to where the view is now",
+            "more": "More for {name}",
+            "dragToReorder": "Drag to reorder {name}",
+            "hideSettings": "Hide camera settings",
+            "alreadyFirst": "Already the first camera",
+            "alreadyLast": "Already the last camera",
+            "duplicate": "Duplicate",
+            "copyName": "{name} copy",
+            "copyNameN": "{name} copy {n}",
             "moveUp": "Move up",
             "moveDown": "Move down",
             "remove": "Remove",
@@ -3592,7 +3911,21 @@
             "removed": "Removed “{name}”",
             "undo": "Undo",
             "replace": "Replace",
-            "saveFailed": "Couldn't save the 3D View cameras"
+            "saveFailed": "Couldn't save the 3D View cameras",
+            "settings": "Camera settings",
+            "settingsTooltip": "Exact position, aim, lens and follow",
+            "followsBehind": "Follows a performer",
+            "followsEyes": "Looks out of a performer's eyes",
+            "export": "Export…",
+            "exportTooltip": "Save these cameras to a file",
+            "exportEmpty": "No cameras to export",
+            "import": "Import…",
+            "importTooltip": "Replace these cameras with a file's",
+            "importConfirm": "Replace your cameras with the {count, plural, one {# camera} other {# cameras}} in this file? You can undo it right after.",
+            "imported": "Imported {count, plural, one {# camera} other {# cameras}}",
+            "importNotCameras": "That file isn't an OpenMarch cameras file.",
+            "importInvalid": "That cameras file has a mistake in it, so nothing was imported.",
+            "importUnreadable": "Couldn't read that file."
         },
         "venue": {
             "updateFailed": "Couldn't change the 3D View venue"
@@ -3617,17 +3950,247 @@
             "swing": "Swing"
         },
         "silkArtwork": {
-            "none": "No artwork: the silks show the guard uniform's pattern or the section's color.",
-            "import": "Import PNG…",
-            "replace": "Replace…",
-            "remove": "Remove",
-            "template": "Template for {shape}:",
-            "preparing": "Preparing…",
-            "notPng": "That file isn't a PNG. Export your artwork as PNG and import it again.",
-            "tooLarge": "That PNG is too large. Export it at a lower resolution and import it again.",
-            "unreadable": "That PNG couldn't be read.",
-            "templateFailed": "The template couldn't be made.",
             "saveFailed": "Couldn't save the flag silk artwork"
+        },
+        "cameraSettings": {
+            "does": "Camera",
+            "follows": "Follows",
+            "around": "Angle",
+            "aroundTooltip": "Where the camera is around them: 0° behind, 90° their right, 180° in front, −90° their left",
+            "followTiltTooltip": "How far above them the camera looks down from. Below 0 looks up at them",
+            "distance": "Distance",
+            "distanceTooltip": "How far the camera is from them",
+            "lookTurn": "Turn",
+            "lookTurnTooltip": "Turns their look to the right. Below 0 turns it left",
+            "lookTiltTooltip": "Looks up. Below 0 looks down, e.g. at a drum",
+            "nobody": "Nobody",
+            "followView": "View",
+            "behind": "Outside",
+            "eyes": "Eyes",
+            "performer": "Performer",
+            "position": "Position",
+            "camera": "Camera",
+            "lookAt": "Looks at",
+            "across": "Across",
+            "acrossTooltip": "Toward side 2 from the center of the field (negative is toward side 1)",
+            "height": "Height",
+            "heightTooltip": "Above the field",
+            "front": "Front",
+            "frontTooltip": "Toward the audience from the front sideline (negative is onto the field)",
+            "units": "In {unit} from the center of the front sideline",
+            "ft": "feet",
+            "m": "meters",
+            "pan": "Pan",
+            "panTooltip": "Turned toward side 2 (negative toward side 1); 0 looks from the audience toward the back of the field. Drag to change.",
+            "tilt": "Tilt",
+            "tiltTooltip": "Aimed up (negative is down). Drag to change.",
+            "roll": "Roll",
+            "rollTooltip": "Turned clockwise around where it looks, tilting the picture. Drag to change.",
+            "lens": "Lens",
+            "focalLength": "Focal length",
+            "focalLengthTooltip": "As on a full-frame camera. Higher zooms in. Drag to change.",
+            "fieldOfView": "Field of view",
+            "fieldOfViewTooltip": "How much the camera takes in, top to bottom. Smaller zooms in. Drag to change.",
+            "mm": "mm",
+            "focus": "Focus",
+            "focusOff": "Off",
+            "focusLookAt": "Look-at",
+            "focusPerformer": "Performer",
+            "focusDistance": "Distance",
+            "focusDistanceField": "Focus distance",
+            "focusDistanceTooltip": "How far from the camera things are sharp. Drag to change.",
+            "fStop": "f-stop",
+            "fStopTooltip": "Lower blurs more of what's nearer and farther, as on a real lens. Drag to change.",
+            "sharpRange": "Looks sharp from {near} to {far} {unit}",
+            "sharpBeyond": "Looks sharp from {near} {unit} to the far distance"
+        },
+        "venueKind": {
+            "fitted": "Sized to your field",
+            "real": "Real venues",
+            "realHint": "Modeled on real buildings, at their real size.",
+            "field": "{venue}: a fixed {width} × {depth} ft field.",
+            "floor": "{venue}: a fixed {width} × {depth} ft floor."
+        },
+        "venueFit": {
+            "fallback": "This show's field is bigger than the {width} × {depth} ft floor at {venue}, so the 3D View shows the {fallback} instead.",
+            "tooBig": "{venue} has a fixed {width} × {depth} ft floor, and this show's field is {fieldWidth} × {fieldDepth} ft."
+        },
+        "uniformTemplate": {
+            "label": "Uniform template:",
+            "preparing": "Preparing…",
+            "jsonInfo": "JSON holds the template's shapes and seams as numbers, for scripts and AI agents.",
+            "jsonInfoLabel": "About the JSON file",
+            "failed": "The uniform template couldn't be made."
+        },
+        "uniformImport": {
+            "import": "Import uniform…",
+            "importing": "Importing…",
+            "save": "Save uniform file",
+            "saveNeedsImported": "Pick an imported uniform above to save it as a file.",
+            "saveNeedsImport": "Import a uniform first.",
+            "missing": "The band's uniform isn't in this show anymore, so the band wears its preset. Import it again to bring it back.",
+            "unreadable": "The band's uniform is in this show, but its file can't be read (it may be damaged), so the band wears its preset. Pick another uniform, or import one.",
+            "hint": "Paint on the template, hide the template layer, then import a transparent PNG or an SVG. A saved uniform file imports too.",
+            "imported": "The band now wears “{name}”.",
+            "saveFailed": "Couldn't save the imported uniform",
+            "storeFailed": "The uniform couldn't be stored in the show. The editor window says why.",
+            "importNeedsSettings": "The show's 3D View settings are still loading.",
+            "note": {
+                "scaled": "The image is {width} × {height} px, not the template's {templateWidth} × {templateHeight} px, so it was scaled to fit.",
+                "svgViewBox": "The SVG's viewBox isn't the template page (0 0 105 88), so it was fitted to the page.",
+                "template": "The template looks like it's still showing. Hide the template layer before you export.",
+                "empty": "Nothing is painted on the uniform's front or back.",
+                "opaque": "The page has no transparent areas. Only the uniform's front and back are used.",
+                "palette": "Parts you didn't paint use {preset}'s colors.",
+                "paintedLogo": "Something on the uniform looks like a logo or number painted on. Painted art widens on fuller builds, so a round crest turns oval. Add it under Logos and numbers instead."
+            },
+            "refused": {
+                "unsupported": "Import a PNG, an SVG or a uniform file.",
+                "pdf": "PDFs can't be imported yet. Export your design as PNG or SVG and import that.",
+                "notPng": "That file isn't a PNG. Export your design as PNG and import it again.",
+                "notSvg": "That file isn't an SVG.",
+                "tooLarge": "That file is too large. Export it at the template's size and import it again.",
+                "unreadable": "That file couldn't be read.",
+                "notPack": "That file isn't an OpenMarch uniform file.",
+                "newer": "That uniform file is from a newer version of OpenMarch. Update OpenMarch to import it.",
+                "damaged": "That uniform file is damaged.",
+                "timedOut": "Importing took too long. Try a smaller file."
+            },
+            "newer": "The band's uniform was made with a newer version of OpenMarch, so the band wears its preset. Update OpenMarch to see it.",
+            "loadFailed": "The band's uniform couldn't be loaded just now, so the band wears its preset for now. Its file may be fine. Try again to load it.",
+            "listFailed": "The list of the show's custom uniforms couldn't be loaded just now, so some may be missing from it.",
+            "tryAgain": "Try again",
+            "loading": "Loading…"
+        },
+        "uniformItems": {
+            "title": "Logos and numbers",
+            "add": "Add logo or number…",
+            "adding": "Adding…",
+            "saving": "Saving…",
+            "saveFailed": "The logos and numbers couldn't be saved in the show. The 3D View shows the uniform as it was saved.",
+            "hint": "Place logos, numbers and crests here instead of painting them on the uniform, so they keep their shape on every body type.",
+            "full": "A uniform holds up to {count} logos and numbers.",
+            "unnamed": "Image",
+            "remove": "Remove",
+            "place": "Place",
+            "preset": {
+                "chest": "Chest center",
+                "backNumber": "Back number",
+                "sleeveLeft": "Left sleeve",
+                "sleeveRight": "Right sleeve",
+                "custom": "Custom"
+            },
+            "panelLabel": "Side",
+            "panel": {
+                "front": "Front",
+                "back": "Back",
+                "cape": "Cape"
+            },
+            "x": "Across",
+            "y": "Down",
+            "sizeBy": "Size by",
+            "width": "Width",
+            "height": "Height",
+            "size": "Size",
+            "rotate": "Rotation",
+            "grade": "On other builds",
+            "grades": {
+                "proportional": "Scales with build",
+                "fixed": "Real size",
+                "stretch": "Stretches like fabric",
+                "tile": "Repeating print",
+                "line": "Line, keeps its width"
+            },
+            "repeatOver": "Repeat over",
+            "region": {
+                "torso": "Jacket",
+                "sleeve-L": "Left sleeve",
+                "sleeve-R": "Right sleeve",
+                "hips": "Pants top",
+                "leg-L": "Left leg",
+                "leg-R": "Right leg",
+                "cape": "Cape"
+            },
+            "needsRegion": "A repeating print needs at least one part.",
+            "notDrawn": "At this size one side would be over 120 in, so it isn't drawn.",
+            "notDrawnTile": "At this size each copy would be under 1 in or over 120 in on one side, so the print isn't drawn.",
+            "tooThin": "At this size it's {thickness} in thick, too thin to see.",
+            "fixRange": "Set Size between {lo} and {hi} in.",
+            "fixByWidth": "Set Size by to Width, then Size between {lo} and {hi} in.",
+            "fixByHeight": "Set Size by to Height, then Size between {lo} and {hi} in.",
+            "noSize": "No size works: the image is {ratio} times longer than it is wide. Use a less thin image.",
+            "noSizeTile": "No size works for a repeating print: the image is {ratio} times longer than it is wide, so a copy 1 in on its short side would be over 120 in on its long side. Use a less thin image, or choose another option under On other builds.",
+            "sizeByRefused": "Sized that way, this item would be {value} in, outside the {min}–{max} in Size takes.",
+            "loading": "Loading…"
+        },
+        "uniformModes": {
+            "title": "Modes",
+            "wears": "Band wears",
+            "cueLater": "One mode for the whole show for now. Switching modes during the show comes with Uniform cues.",
+            "hint": "Add a mode to wear this uniform another way, such as with a sash or unzipped. A mode can add an overlay image or just change colors.",
+            "waitForSave": "Wait until the uniform's changes are saved.",
+            "full": "A uniform holds up to {count} modes.",
+            "add": "Add mode…",
+            "defaultName": "Default",
+            "newName": "Mode {number}",
+            "needsName": "Give the mode a name.",
+            "name": "Name",
+            "overlay": "Overlay image",
+            "overlayPick": "Pick image…",
+            "overlayChange": "Pick another…",
+            "overlayClear": "No overlay",
+            "reading": "Reading…",
+            "overlayHint": "Drawn over the uniform's art in this mode only.",
+            "overlayScaled": "The image wasn't the template's size, so it was scaled to fit the page.",
+            "noOverlayHint": "Optional. Without one, the mode starts as a copy of the first mode, so you can change its colors or parts.",
+            "layersFull": "A uniform holds up to {count} images.",
+            "create": "Add mode",
+            "cancel": "Cancel",
+            "expand": "Show this mode's details",
+            "collapse": "Hide this mode's details",
+            "default": "Default",
+            "defaultTip": "The first mode is the default. Move another mode up to make it the default.",
+            "moveUp": "Move up",
+            "moveDown": "Move down",
+            "alreadyFirst": "Already first",
+            "alreadyLast": "Already last",
+            "remove": "Remove mode",
+            "layers": "Images",
+            "needsLayer": "A mode shows at least one image.",
+            "items": "Logos and numbers",
+            "colors": "Colors",
+            "colorsReset": "Use the uniform's colors",
+            "parts": "Parts",
+            "role": {
+                "primary": "Main",
+                "secondary": "Second",
+                "accent": "Accent",
+                "trim": "Trim",
+                "pants": "Pants"
+            },
+            "part": {
+                "stripe": "Stripe",
+                "collar": "Collar",
+                "cuffs": "Cuffs",
+                "gloves": "Gloves",
+                "hat": "Hat"
+            },
+            "unusedImages": "{count, plural, =1 {One image isn't shown in any mode.} other {# images aren't shown in any mode.}}",
+            "removeUnused": "Remove unused images",
+            "loading": "Wait until the uniform has loaded.",
+            "lastRemoved": "Removing the last mode also removed what it didn't show: {images, plural, =0 {no images} =1 {one image} other {# images}} and {items, plural, =0 {no logos or numbers} =1 {one logo or number} other {# logos or numbers}}."
+        },
+        "uniformPreview": {
+            "badge": "Preview",
+            "warning": "Preview: uniform files may change in a later version of OpenMarch, and uniforms you make now may need to be imported again. Keep your original artwork.",
+            "dismiss": "Got it",
+            "showUses": "This show's band wears a custom uniform, a preview feature.",
+            "turnOn": "Turn on custom uniforms",
+            "missingOff": "The band's custom uniform isn't in this show anymore, so the band wears its preset. To bring it back, turn on custom uniforms and import it again.",
+            "unreadableOff": "The band's custom uniform is in this show, but its file can't be read, so the band wears its preset. Pick another uniform, or turn on custom uniforms to import one.",
+            "showUsesUnavailable": "This show's band wears a custom uniform. Making custom uniforms isn't in this version of OpenMarch yet.",
+            "missingUnavailable": "The band's custom uniform isn't in this show anymore, so the band wears its preset.",
+            "unreadableUnavailable": "The band's custom uniform is in this show, but its file can't be read, so the band wears its preset. Pick another uniform."
         }
     },
     "web": {
@@ -4065,7 +4628,10 @@
             "resetZoom": "Actual Size",
             "zoomIn": "Zoom In",
             "zoomOut": "Zoom Out",
-            "toggleFullScreen": "Toggle Full Screen"
+            "toggleFullScreen": "Toggle Full Screen",
+            "movesLane": "Show or Hide Moves Lane",
+            "equipmentLane": "Show or Hide Equipment Lane",
+            "showOnField": "Show on field"
         },
         "playback": {
             "title": "Playback",
@@ -4146,6 +4712,181 @@
             "create": "Couldn't add the cue",
             "delete": "Couldn't delete the cue",
             "update": "Couldn't change the cue"
+        },
+        "label": {
+            "performers": "{count, plural, one {# performer} other {# performers}}"
+        },
+        "carry": {
+            "movedTo": "{count, plural, one {# cue moved} other {# cues moved}} to {where}",
+            "moved": "{count, plural, one {# cue moved} other {# cues moved}} to the counts after the ones you deleted",
+            "dropped": "{count, plural, one {# cue was deleted with those counts} other {# cues were deleted with those counts}}"
+        },
+        "value": {
+            "winds": "Horn",
+            "battery": "Drum",
+            "none": "Nothing",
+            "usual": "Their own instrument"
+        },
+        "lane": {
+            "equipment": "Equipment",
+            "foldedCount": "{groups, plural, one {# group} other {# groups}} · {count}",
+            "empty": "No equipment cues yet. Select performers, then right-click › Equipment.",
+            "selectRow": "Select these performers",
+            "selectPerformers": "Select its performers",
+            "markLabel": "{name}: {value}, {where}",
+            "menuHeading": "{value} · {name}",
+            "forCounts": "{count, plural, one {For # count} other {For # counts}}",
+            "dragStart": "Drag to change where it starts",
+            "dragEnd": "Drag to change where it ends",
+            "hide": "Hide this lane",
+            "lanes": "Lanes",
+            "lanesLabel": "{count, plural, =0 {Lanes} other {Lanes · # hidden}}",
+            "find": "Find a lane…",
+            "inThisShow": "In this show",
+            "addLane": "Add a lane",
+            "cueCount": "{count, plural, one {# cue} other {# cues}}",
+            "noMatch": "No lanes match",
+            "hideNamed": "Hide {lane}",
+            "collapseRows": "Collapse rows",
+            "expandRows": "Expand rows",
+            "facing": "Facing",
+            "facingEmpty": "No facing cues yet. Select performers, then right-click › Facing.",
+            "turnMark": "{name}: {value}, {where}",
+            "dragTurnStart": "Drag to set where the turn starts",
+            "turnLabel": "{icon} {amount} · {count, plural, one {# count} other {# counts}}",
+            "turnLabelShort": "{icon} {amount}",
+            "dragCue": "Drag to move this facing change",
+            "dragToTurn": "Drag to turn over counts",
+            "keyShared": "{count, plural, one {# group changes facing here} other {# groups change facing here}}: {names}",
+            "keyTip": "Click to select who changes here. <keys></keys> adds them. Drag to move.",
+            "keyHintPlaying": "Click to select who changes here. Pause to move it.",
+            "keySelectAll": "Select everyone who changes here",
+            "keySelectGroup": "Select {name}",
+            "partOf": "{part} of {count}",
+            "selectAllOf": "Select all {count}",
+            "restHint": "The rest of the cue the selection was split from. Click to select them.",
+            "popoverPart": "{name} ({part} of {count})",
+            "readoutCount": "Count {count}",
+            "readoutShowStart": "Start of the show",
+            "readoutTurn": "Turn starts {where} · {count, plural, one {# count} other {# counts}}",
+            "readoutInstant": "Instant turn on {where}",
+            "keysLabel": "Facing changes",
+            "keyName": "{where}: {label}",
+            "keyKeysTip": "Keys: <arrows></arrows> next diamond, <enter></enter> selects, <f2></f2> moves to a count, <nudge></nudge> a count earlier or later",
+            "keyMoved": "Moved to {where}",
+            "keyMovedWho": "{name} moved to {where}",
+            "keyPartSelected": "{name} · {names} selected"
+        },
+        "item": {
+            "flag": "Flag",
+            "swingFlag": "Swing flag",
+            "doubleSwingFlag": "Double swing flags",
+            "rifle": "Rifle",
+            "sabre": "Sabre",
+            "trumpet": "Trumpet",
+            "mellophone": "Mellophone",
+            "baritone": "Baritone",
+            "euphonium": "Euphonium",
+            "trombone": "Trombone",
+            "bassTrombone": "Bass trombone",
+            "tuba": "Tuba",
+            "sousaphone": "Sousaphone",
+            "piccolo": "Piccolo",
+            "flute": "Flute",
+            "clarinet": "Clarinet",
+            "bassClarinet": "Bass clarinet",
+            "sopranoSax": "Soprano sax",
+            "altoSax": "Alto sax",
+            "tenorSax": "Tenor sax",
+            "bariSax": "Bari sax",
+            "snare": "Snare",
+            "tenors": "Tenors",
+            "bassDrum": "Bass drum",
+            "cymbals": "Cymbals"
+        },
+        "plural": {
+            "flag": "Flags",
+            "swingFlag": "Swing flags",
+            "doubleSwingFlag": "Double swing flags",
+            "rifle": "Rifles",
+            "sabre": "Sabres",
+            "trumpet": "Trumpets",
+            "mellophone": "Mellophones",
+            "baritone": "Baritones",
+            "euphonium": "Euphoniums",
+            "trombone": "Trombones",
+            "bassTrombone": "Bass trombones",
+            "tuba": "Tubas",
+            "sousaphone": "Sousaphones",
+            "piccolo": "Piccolos",
+            "flute": "Flutes",
+            "clarinet": "Clarinets",
+            "bassClarinet": "Bass clarinets",
+            "sopranoSax": "Soprano saxes",
+            "altoSax": "Alto saxes",
+            "tenorSax": "Tenor saxes",
+            "bariSax": "Bari saxes",
+            "snare": "Snares",
+            "tenors": "Tenors",
+            "bassDrum": "Bass drums",
+            "cymbals": "Cymbals"
+        },
+        "family": {
+            "guard": "Guard equipment",
+            "brass": "Brass",
+            "woodwinds": "Woodwinds",
+            "drums": "Drums"
+        },
+        "laneFamily": {
+            "equipment": "Equipment",
+            "facing": "Facing"
+        },
+        "reason": {
+            "paused": "Pause to change equipment",
+            "pausedSelect": "Pause to select by equipment",
+            "noCount": "Move the playhead onto a count",
+            "noCue": "Pick a cue in the Equipment lane first",
+            "allIn": "The selected performers are already in this cue",
+            "noneIn": "None of the selected performers is in this cue",
+            "atPlayhead": "The cue is already on the playhead's count",
+            "endBeforeStart": "Move the playhead after the cue's start first.",
+            "endsAtPlayhead": "The cue already ends at the playhead.",
+            "endPastNext": "The playhead is past these performers' next change. End the cue before it.",
+            "movesBasic": "Moves have bars in Expert only",
+            "notFacing": "Pick a turn in the Facing lane first",
+            "facingLasting": "Facing cues last until the next one",
+            "pausedFacing": "Pause to change facing",
+            "firstCount": "It's on the show's first count already",
+            "lastCount": "It's on the show's last count already"
+        },
+        "facing": {
+            "front": "Front",
+            "back": "Back",
+            "side1": "Side 1",
+            "side2": "Side 2",
+            "turnLeft": "Turn left 45°",
+            "turnRight": "Turn right 45°",
+            "angle": "Angle…"
+        },
+        "turn": {
+            "title": "{name} · turn into {where}",
+            "from": "From ({where})",
+            "to": "To ({where})",
+            "counts": "Counts",
+            "dial": "Where they end up",
+            "dialHint": "Drag the dot to where they end up. Keep going past a full circle to add a spin.",
+            "instant": "Instant"
+        },
+        "move": {
+            "title": "Move {name}",
+            "now": "Now on {where}",
+            "label": "To count",
+            "placeholder": "35, 3.2 or +2",
+            "hint": "A count of the show (35), a page and count (3.2), or counts later or earlier (+2, −1)",
+            "lands": "Lands on {where}",
+            "invalid": "No such count in this show",
+            "apply": "Move",
+            "cancel": "Cancel"
         }
     },
     "coordinates": {
@@ -4371,9 +5112,7 @@
         },
         "button": {
             "hint": "The music file, and lining the counts up with it: tempo, time signatures, rehearsal marks",
-            "hintOn": "Line the counts up with the music. <escape></escape> or <toggle></toggle> leaves.",
             "label": "Edit music",
-            "labelOn": "Editing music",
             "text": "Edit music"
         },
         "errors": {
@@ -4381,53 +5120,6 @@
             "moveOneCountLong": "That move is only one count long",
             "wouldHideSet": "That would leave a keyframe ending on the same count as the move under it, hiding that move's set. Remove fewer counts, or end the keyframe a count earlier.",
             "wouldRemovePage": "That would remove a page. Remove fewer counts, or delete the page first."
-        },
-        "help": {
-            "doubleClickLane": {
-                "title": "Add a tempo change",
-                "text": "Double-click the tempo lane where it should change. Double-click a change's dot to remove it."
-            },
-            "dragChangeDot": {
-                "title": "Move a tempo change",
-                "text": "Drag its dot up or down to change the tempo, or sideways to move where it changes."
-            },
-            "dragEndDot": {
-                "title": "Set where a rit. ends",
-                "text": "Drag the square dot at the end of a stretch, so the next tempo can jump back (a tempo)."
-            },
-            "dragLine": {
-                "title": "Set a tempo",
-                "text": "Drag the tempo line up or down. To type a tempo, right-click and choose Set tempo…"
-            },
-            "dragMeasures": {
-                "title": "Select counts",
-                "text": "Drag along the measures or the music, then edit them all at once."
-            },
-            "dragRoundHandle": {
-                "title": "Change tempo gradually",
-                "text": "Drag the round handle in the middle of a stretch. Double-click it to jump again."
-            },
-            "keys": {
-                "escape": "Clear the selection, or cancel a drag; with nothing to clear, stop editing music",
-                "play": "Play from the playhead, or stop where it is",
-                "tap": "Tap tempo: tap on each beat to see how fast it is",
-                "toggle": "Start or stop editing music",
-                "metronome": "Metronome on or off"
-            },
-            "label": "How editing music works",
-            "rightClick": {
-                "title": "Holds and counts",
-                "text": "Right-click a count to make it a hold, change tempo gradually, or add and remove counts."
-            },
-            "rightClickMeasure": {
-                "title": "Measures and rehearsal marks",
-                "text": "Right-click a measure to renumber it, set its time signature or add a mark. Drag a mark to move it."
-            },
-            "title": "Line the counts up with the music",
-            "musicFile": {
-                "title": "Change the music",
-                "text": "Click the file's name in the header to switch, import or delete audio, or set the music offset."
-            }
         },
         "importScore": {
             "choose": "Choose a file…",
@@ -4613,9 +5305,10 @@
         "attach.diagnostics": "Your app's recent actions and errors are sent too, to help us find the problem.",
         "record.start": "Record the screen",
         "record.microphone": "With microphone",
-        "record.hint": "Records only the OpenMarch window, for up to 5 minutes. The report steps aside while you record: show us the problem while you talk us through it.",
+        "record.hint": "Records only OpenMarch's own windows, following the one in front, for up to 5 minutes. The report steps aside while you record: show us the problem while you talk us through it.",
         "record.recording": "Recording {time}",
         "record.stop": "Stop",
+        "record.minimized": "OpenMarch is minimized",
         "record.done": "Recording ready ({time})",
         "record.discard": "Discard",
         "record.failed.denied": "Recording didn't start. Check that OpenMarch may use the screen and microphone in your system settings.",
@@ -4952,7 +5645,7 @@
             "path": "Path",
             "followTip": "Follow: drag a trail out of an end of the selected line, and where the line stops becomes its next spots",
             "order": "Order",
-            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click them one by one",
+            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click the leader and move over the rest",
             "reverseOrderTip": "Reverse order: the tail leads",
             "clearOrderTip": "Clear order: forget the order set here, and guess it from where the marchers stand"
         },
@@ -5001,8 +5694,12 @@
             "cancel": "Cancel Set order",
             "done": "Keep this order",
             "doneButton": "Done",
-            "banner": "Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}",
-            "zoomIn": "Zoom in to read the order"
+            "banner": "Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}",
+            "bannerFollowing": "Move over the marchers in order, then click to finish · {picked} of {count}",
+            "bannerStart": "Set order: Done keeps the order shown, or drag or click from the leader to change it",
+            "zoomIn": "Zoom in to read the order",
+            "removeLast": "Remove last pick",
+            "removeLastNone": "Nothing picked yet to remove"
         },
         "corners": {
             "chipLabel": "Turning counts {range} at this corner. Show who turns when.",
@@ -5111,21 +5808,40 @@
         "notes": {
             "unused": "{count, plural, one {# asset isn't used} other {# assets aren't used}} anywhere in the show · {size}",
             "missing": "{count, plural, one {# prop names a model this show doesn't have, so it draws as a block.} other {# props name models this show doesn't have, so they draw as blocks.}}",
-            "large": "Assets make this show large: {size}. Large shows are slower to open, save and share."
+            "large": "Assets make this show large: {size}. Large shows are slower to open, save and share.",
+            "missingUniform": "The band's custom uniform isn't in this show anymore, so the band wears its preset. Import it again in the 3D View settings to bring it back.",
+            "unreadableUniform": "The band's custom uniform is in this show, but its file can't be read (it may be damaged), so the band wears its preset. Pick another uniform in the 3D View settings, or import one.",
+            "historyFailed": "Couldn't check which uniforms Undo can bring back, so imported uniforms aren't offered for removal.",
+            "unusedVersions": "{count, plural, one {# asset version isn't used} other {# asset versions aren't used}} anywhere in the show · {size}",
+            "missingUniformPreviewOff": "The band's custom uniform isn't in this show anymore, so the band wears its preset. To bring it back, turn on Custom uniforms (preview) in the 3D View settings' Preferences, then import it again.",
+            "missingUniformUnavailable": "The band's custom uniform isn't in this show anymore, so the band wears its preset.",
+            "unreadableUniformPreviewOff": "The band's custom uniform is in this show, but its file can't be read (it may be damaged), so the band wears its preset. Pick another uniform in the 3D View settings.",
+            "newerUniform": "The band's custom uniform was made with a newer version of OpenMarch, so the band wears its preset. Update OpenMarch to see it.",
+            "loadFailedUniform": "The band's custom uniform couldn't be loaded just now. Its file may be fine. Until it loads, the band wears its preset.",
+            "loadFailed": "The show's assets couldn't be loaded just now."
         },
         "removeUnused": {
             "button": "Remove unused…",
             "title": "{count, plural, one {Remove # unused asset?} other {Remove # unused assets?}}",
             "description": "Nothing in the show uses these. Removing them makes the show {size} smaller. Undo doesn't bring them back.",
             "none": "Every asset is in use, so there's nothing to remove.",
+            "checking": "Checking what nothing uses…",
             "cancel": "Cancel",
-            "confirm": "{count, plural, one {Remove # asset} other {Remove # assets}}"
+            "confirm": "{count, plural, one {Remove # asset} other {Remove # assets}}",
+            "olderVersions": "{count, plural, one {An older version of {name}} other {# older versions of {name}}}",
+            "versions": "{count, plural, one {{name} (# version)} other {{name} (# versions)}}",
+            "otherVersions": "{count, plural, one {Another version of {name}} other {# other versions of {name}}}",
+            "titleVersions": "{count, plural, one {Remove # unused version?} other {Remove # unused versions?}}",
+            "confirmVersions": "{count, plural, one {Remove # version} other {Remove # versions}}"
         },
         "kind": {
-            "model": "3D model"
+            "model": "3D model",
+            "uniform": "Uniform",
+            "flag": "Flag"
         },
         "uses": "{count, plural, one {Used once} other {Used # times}}",
         "unused": "Not used",
+        "uniformCreditsFixed": "An imported uniform's credits come from its file. Change them in the file and import it again.",
         "shareNote": "Unknown license: you may not have the right to share it",
         "size": {
             "bytes": "{value} bytes",
@@ -5136,6 +5852,32 @@
         "errors": {
             "remove": "Couldn't remove the unused assets",
             "credits": "Couldn't save the credits"
+        },
+        "olderVersions": "{count, plural, one {# older version} other {# older versions}}, {size}",
+        "otherVersions": "{count, plural, one {# other version} other {# other versions}}, {size}",
+        "tryAgain": "Try again",
+        "loading": "Loading…",
+        "flags": {
+            "addTitle": "Add a flag",
+            "shape": "Silk shape",
+            "template": "Template to paint:",
+            "preparing": "Preparing…",
+            "choose": "Choose painted PNG…",
+            "chooseAnother": "Choose another PNG…",
+            "name": "Name",
+            "namePlaceholder": "Opener silk",
+            "cancel": "Cancel",
+            "add": "Add flag",
+            "needPicture": "Choose the painted PNG first",
+            "needName": "Give the flag a name",
+            "notPng": "That file isn't a PNG. Save the painted template as a PNG, then choose it.",
+            "tooLarge": "That PNG is too large. Export it at a lower resolution and import it again.",
+            "unreadable": "Couldn't read that PNG.",
+            "templateFailed": "Couldn't make the template.",
+            "menuAdd": "Add flag…",
+            "errors": {
+                "add": "Couldn't add the flag"
+            }
         }
     }
 }

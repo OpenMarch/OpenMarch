@@ -2,6 +2,7 @@ import { renderHook, act } from "@testing-library/react";
 import {
     UiSettings,
     defaultSettings,
+    parseSettings,
     useUiSettingsStore,
 } from "../UiSettingsStore";
 import { ElectronApi } from "electron/preload";
@@ -220,5 +221,151 @@ describe("uiSettings Store", () => {
             }),
         );
         expect(renders).toBe(2);
+    });
+});
+
+describe("venue on the field settings (#1207)", () => {
+    it("are off by default", () => {
+        expect(defaultSettings.fieldVenue).toBe("off");
+        expect(defaultSettings.view3dCameraOnField).toBe(false);
+        expect(parseSettings("{}").fieldVenue).toBe("off");
+    });
+
+    it("keep a saved look and what's around the field", () => {
+        const parsed = parseSettings(
+            JSON.stringify({
+                fieldVenue: "soft",
+                fieldVenueLast: "soft",
+                fieldVenueAround: "stands",
+                view3dCameraOnField: true,
+            }),
+        );
+        expect(parsed).toMatchObject({
+            fieldVenue: "soft",
+            fieldVenueLast: "soft",
+            fieldVenueAround: "stands",
+            view3dCameraOnField: true,
+        });
+    });
+
+    it("fall back when a saved value isn't one of the choices", () => {
+        const parsed = parseSettings(
+            JSON.stringify({
+                fieldVenue: "neon",
+                fieldVenueLast: "off",
+                fieldVenueAround: 3,
+            }),
+        );
+        expect(parsed.fieldVenue).toBe("off");
+        expect(parsed.fieldVenueLast).toBe("faint");
+        expect(parsed.fieldVenueAround).toBe("edge");
+    });
+});
+
+describe("line order setting", () => {
+    it("starts off", () => {
+        expect(parseSettings("{}").lineOrder).toBe("off");
+    });
+
+    it("drops the old While selected default, so Off reaches everyone", () => {
+        const parsed = parseSettings(
+            JSON.stringify({ marcherOrder: "selected" }),
+        );
+        expect(parsed.lineOrder).toBe("off");
+        expect("marcherOrder" in parsed).toBe(false);
+    });
+
+    it("carries an Always picked before over", () => {
+        const parsed = parseSettings(
+            JSON.stringify({ marcherOrder: "always" }),
+        );
+        expect(parsed.lineOrder).toBe("always");
+        expect("marcherOrder" in parsed).toBe(false);
+    });
+
+    it("keeps a line order already set", () => {
+        const parsed = parseSettings(
+            JSON.stringify({ marcherOrder: "always", lineOrder: "selected" }),
+        );
+        expect(parsed.lineOrder).toBe("selected");
+    });
+});
+
+describe("Show facing setting (fork #1316)", () => {
+    it("starts off", () => {
+        expect(parseSettings("{}").facingArrows).toBe(false);
+    });
+
+    it("carries the first builds' Facing choice over: Everyone on; Not front (that build's default) and Off off", () => {
+        const from = (facingMarks: string) =>
+            parseSettings(JSON.stringify({ facingMarks }));
+        expect(from("turned").facingArrows).toBe(false);
+        expect(from("everyone").facingArrows).toBe(true);
+        expect(from("off").facingArrows).toBe(false);
+        expect("facingMarks" in from("turned")).toBe(false);
+    });
+
+    it("keeps a toggle already set", () => {
+        const parsed = parseSettings(
+            JSON.stringify({ facingMarks: "everyone", facingArrows: false }),
+        );
+        expect(parsed.facingArrows).toBe(false);
+    });
+});
+
+describe("Show on field's drill numbers (fork #1332)", () => {
+    const from = (stored: object) => parseSettings(JSON.stringify(stored));
+
+    it("start as full drill numbers at the Auto size", () => {
+        expect(parseSettings("{}")).toMatchObject({
+            marcherLabels: "names",
+            marcherLabelSize: "auto",
+        });
+    });
+
+    it("carry Auto over as full drill numbers with the Auto size", () => {
+        expect(from({ marcherLabels: "auto" })).toMatchObject({
+            marcherLabels: "names",
+            marcherLabelSize: "auto",
+        });
+        expect(
+            from({ marcherLabels: "auto", marcherLabelSize: "normal" }),
+        ).toMatchObject({ marcherLabels: "names", marcherLabelSize: "auto" });
+    });
+
+    it("keep a Small or Large size picked with Auto, not shrinking the labels", () => {
+        expect(
+            from({ marcherLabels: "auto", marcherLabelSize: "large" }),
+        ).toMatchObject({ marcherLabels: "names", marcherLabelSize: "large" });
+        expect(
+            from({ marcherLabels: "auto", marcherLabelSize: "small" }),
+        ).toMatchObject({ marcherLabels: "names", marcherLabelSize: "small" });
+    });
+
+    it("keep a form picked by hand at the size it had, normal when none was set", () => {
+        expect(from({ marcherLabels: "numbers" })).toMatchObject({
+            marcherLabels: "numbers",
+            marcherLabelSize: "normal",
+        });
+        expect(
+            from({ marcherLabels: "off", marcherLabelSize: "small" }),
+        ).toMatchObject({ marcherLabels: "off", marcherLabelSize: "small" });
+    });
+
+    it("keep only valid remembered choices and section names", () => {
+        expect(
+            from({
+                fieldShowLast: {
+                    marcherLabels: "numbers",
+                    shapes: "off",
+                    lineOrder: "always",
+                    equipmentIcons: 3,
+                },
+                equipmentIconSections: ["Color Guard", 4],
+            }),
+        ).toMatchObject({
+            fieldShowLast: { marcherLabels: "numbers", lineOrder: "always" },
+            equipmentIconSections: ["Color Guard"],
+        });
     });
 });

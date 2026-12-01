@@ -8,6 +8,11 @@ import {
     yardNumberPath,
     yardNumberSides,
 } from "./fieldNumbers";
+import {
+    turnPathData,
+    type FieldSize,
+    type FieldViewFrom,
+} from "./fieldViewFrom";
 
 /**
  * The 2D field's layout, in field units. Everything sits exactly on its
@@ -61,6 +66,8 @@ export type FieldPlanImage = {
     width: number;
     height: number;
     opacity: number;
+    /** Drawn turned half a turn about its center (the performers' view) */
+    turned?: boolean;
 };
 
 export type FieldPlan2d = {
@@ -75,7 +82,10 @@ export type FieldPlan2d = {
     texts: FieldPlanText[];
     /** Filled shapes (the yard numbers), over the lines with the texts. */
     shapes: FieldPlanShape[];
-    /** A rectangle stroked over everything, the stroke centered on its edge. */
+    /**
+     * A rectangle stroked over everything, the stroke centered on its edge; null when the venue
+     * paints the field's border (`painted`).
+     */
     border: {
         x: number;
         y: number;
@@ -83,7 +93,30 @@ export type FieldPlan2d = {
         height: number;
         strokeWidth: number;
         color: RgbaColor;
-    };
+    } | null;
+};
+
+/** Markings a field surface under the grid paints whole: every one of its kind. */
+export type PaintedMarking = "yardLine" | "yLine" | "yardNumber" | "border";
+
+/**
+ * What a field surface under the grid paints for it: the venue's turf in Full color
+ * (`venuePaintedMarkings`). The grid leaves these out so they don't show twice; the step grid,
+ * half lines and the labels outside the field stay, since no field paints those.
+ */
+export type PaintedMarkings = {
+    kinds: ReadonlySet<PaintedMarking>;
+    /**
+     * The hash rows the surface paints, by their y checkpoint's `stepsFromCenterFront`. Only
+     * these: a college turf paints the real back hash, not the grid's reference hash beside it,
+     * so the grid keeps that one (marchers are placed on it).
+     */
+    hashRows: ReadonlySet<number>;
+};
+
+export const NOTHING_PAINTED: PaintedMarkings = {
+    kinds: new Set(),
+    hashRows: new Set(),
 };
 
 export type FieldPlanOptions = {
@@ -96,6 +129,10 @@ export type FieldPlanOptions = {
      * didn't decode. Drawn only if the field properties show it.
      */
     image?: { width: number; height: number } | null;
+    /** The side the field is seen from; the audience's by default (`fieldViewFrom.ts`). */
+    viewFrom?: FieldViewFrom;
+    /** Markings the surface under the grid already paints, left out here. */
+    painted?: PaintedMarkings;
 };
 
 const GRID_STROKE = FieldProperties.GRID_STROKE_WIDTH;
@@ -238,6 +275,7 @@ export const fieldImagePlacement = (
 export function planFieldImage(
     fieldProperties: FieldProperties,
     image: FieldPlanOptions["image"],
+    viewFrom: FieldViewFrom = "audience",
 ): FieldPlanImage | null {
     if (!fieldProperties.showFieldImage || !image) return null;
     const { width, height } = fieldProperties;
@@ -245,14 +283,79 @@ export function planFieldImage(
         image.width > 0 && image.height > 0
             ? fieldImagePlacement(fieldProperties, image)
             : { x: 0, y: 0, width, height };
-    return { ...at, opacity: fieldProperties.backgroundImageOpacity };
+    const placed = { ...at, opacity: fieldProperties.backgroundImageOpacity };
+    return viewFrom === "performer"
+        ? turnImage(placed, fieldProperties)
+        : placed;
+}
+
+const turnImage = (image: FieldPlanImage, size: FieldSize): FieldPlanImage => ({
+    ...image,
+    x: size.width - image.x - image.width,
+    y: size.height - image.y - image.height,
+    turned: !image.turned,
+});
+
+const SWAPPED_ANCHOR: Record<FieldPlanText["anchor"], FieldPlanText["anchor"]> =
+    { start: "end", middle: "middle", end: "start" };
+
+/**
+ * A text seen from the other side. Painted yard numbers turn with the field, as they would on
+ * the grass; the labels around the field move with their point but stay upright.
+ */
+function turnText(t: FieldPlanText, size: FieldSize): FieldPlanText {
+    const centerY = size.height - textCenterY(t);
+    const painted = t.role === "yardNumber";
+    return {
+        ...t,
+        x: size.width - t.x,
+        y: centerY + BASELINE_BELOW_CENTER * t.fontSize,
+        anchor: painted ? t.anchor : SWAPPED_ANCHOR[t.anchor],
+        flipped: painted ? !t.flipped : t.flipped,
+    };
+}
+
+/**
+ * The plan seen from the performers' side: everything turned half a turn about the field's
+ * center, the labels around it kept upright (`turnText`).
+ */
+export function turnFieldPlan(plan: FieldPlan2d): FieldPlan2d {
+    const size = { width: plan.width, height: plan.height };
+    const { border } = plan;
+    return {
+        ...plan,
+        image: plan.image && turnImage(plan.image, size),
+        lines: plan.lines.map((l) => ({
+            ...l,
+            x1: size.width - l.x1,
+            y1: size.height - l.y1,
+            x2: size.width - l.x2,
+            y2: size.height - l.y2,
+        })),
+        texts: plan.texts.map((t) => turnText(t, size)),
+        shapes: plan.shapes.map((s) => ({
+            ...s,
+            path: turnPathData(s.path, size),
+        })),
+        border: border && {
+            ...border,
+            x: size.width - border.x - border.width,
+            y: size.height - border.y - border.height,
+        },
+    };
 }
 
 /** Plans the 2D field of `fieldProperties`, painted with its theme. */
 // eslint-disable-next-line max-lines-per-function
 export function planField2d(
     fieldProperties: FieldProperties,
-    { gridLines, halfLines, image }: FieldPlanOptions,
+    {
+        gridLines,
+        halfLines,
+        image,
+        viewFrom = "audience",
+        painted = NOTHING_PAINTED,
+    }: FieldPlanOptions,
 ): FieldPlan2d {
     const fp = fieldProperties;
     const { width, height, pixelsPerStep, centerFrontPoint, theme } = fp;
@@ -265,7 +368,14 @@ export function planField2d(
         y2: number,
         color: RgbaColor,
         lineWidth: number,
-    ) => lines.push({ role, x1, y1, x2, y2, color, width: lineWidth });
+    ) => {
+        if (
+            (role === "yardLine" || role === "yLine") &&
+            painted.kinds.has(role)
+        )
+            return;
+        lines.push({ role, x1, y1, x2, y2, color, width: lineWidth });
+    };
 
     const startY = gridStartY(fp);
     if (gridLines) {
@@ -320,6 +430,8 @@ export function planField2d(
         if (!fp.useHashes) continue;
         for (const yCheckpoint of fp.yCheckpoints) {
             if (!yCheckpoint.visible) continue;
+            if (painted.hashRows.has(yCheckpoint.stepsFromCenterFront))
+                continue;
             const y = checkpointY(fp, yCheckpoint);
             // As wide as the hash width plus the yard line, clipped to the field
             const half = (HASH_WIDTH + GRID_STROKE) / 2;
@@ -345,9 +457,11 @@ export function planField2d(
     // Border: three grid lines wide, just outside the field's edge
     const borderWidth = GRID_STROKE * 3;
     const inset = (borderWidth - GRID_STROKE) / 2;
-    const numbers = yardNumbers(fp);
+    const numbers = painted.kinds.has("yardNumber")
+        ? { shapes: [], texts: [] }
+        : yardNumbers(fp);
 
-    return {
+    const plan: FieldPlan2d = {
         width,
         height,
         background: theme.background,
@@ -355,18 +469,68 @@ export function planField2d(
         lines,
         texts: [...checkpointLabels(fp), ...numbers.texts],
         shapes: numbers.shapes,
-        border: {
-            x: -inset,
-            y: -inset,
-            width: width + 2 * inset,
-            height: height + 2 * inset,
-            strokeWidth: borderWidth,
-            color: theme.primaryStroke,
-        },
+        border: painted.kinds.has("border")
+            ? null
+            : {
+                  x: -inset,
+                  y: -inset,
+                  width: width + 2 * inset,
+                  height: height + 2 * inset,
+                  strokeWidth: borderWidth,
+                  color: theme.primaryStroke,
+              },
     };
+    return viewFrom === "performer" ? turnFieldPlan(plan) : plan;
 }
 
-/** The checkpoint labels outside the field */
+/**
+ * A label's width, a little wide: the labels draw in the platform's fallback font, so this is
+ * 0.6 em a character (wider than its digits and capitals) and 0.3 em a space.
+ */
+export function labelWidthEstimate(text: string, fontSize: number): number {
+    const spaces = text.split(" ").length - 1;
+    return fontSize * (0.6 * (text.length - spaces) + 0.3 * spaces);
+}
+
+/** Room left between two labels side by side, in font sizes */
+const LABEL_GAP = 0.25;
+/**
+ * How tall a label is when thinning front-to-back labels, in font sizes: its letters, not its
+ * text box, so labels a little closer than a line of text still both show (a college field's
+ * grid and real back hashes, 1.33 steps apart)
+ */
+const LABEL_INK_HEIGHT = 0.7;
+
+/**
+ * The labels along one edge that don't overlap, as an axis thins its tick labels: the label
+ * nearest `first` is kept, then each label further out is kept when it clears every label kept
+ * so far. On a wide floor at short steps, some lines past the grid's 0 line go unlabeled
+ * ("S1 24" is wider than 4 steps at 12 inches); the lines themselves still draw.
+ */
+function thinLabels<T>(
+    labels: readonly T[],
+    position: (label: T) => number,
+    size: (label: T) => number,
+    first: number,
+    gap: number,
+): T[] {
+    const kept: { at: number; half: number }[] = [];
+    const out: T[] = [];
+    const byNearness = [...labels].sort(
+        (a, b) => Math.abs(position(a) - first) - Math.abs(position(b) - first),
+    );
+    for (const label of byNearness) {
+        const at = position(label);
+        const half = size(label) / 2;
+        if (kept.some((k) => Math.abs(k.at - at) < k.half + half + gap))
+            continue;
+        kept.push({ at, half });
+        out.push(label);
+    }
+    return labels.filter((label) => out.includes(label));
+}
+
+/** The checkpoint labels outside the field, thinned so none overlap (`thinLabels`) */
 function checkpointLabels(fp: FieldProperties): FieldPlanText[] {
     const { centerFrontPoint, width, theme } = fp;
     const label = (
@@ -388,8 +552,15 @@ function checkpointLabels(fp: FieldProperties): FieldPlanText[] {
     });
     const out: FieldPlanText[] = [];
     const labelBaselineBelowTop = BASELINE_FROM_TOP * LABEL_FONT_SIZE;
-    for (const xCheckpoint of fp.xCheckpoints) {
-        if (!xCheckpoint.visible) continue;
+    // Side to side: kept from the center out, by each label's width
+    const xLabels = thinLabels(
+        fp.xCheckpoints.filter((c) => c.visible),
+        (c) => checkpointX(fp, c),
+        (c) => labelWidthEstimate(c.terseName, LABEL_FONT_SIZE),
+        centerFrontPoint.xPixels,
+        LABEL_GAP * LABEL_FONT_SIZE,
+    );
+    for (const xCheckpoint of xLabels) {
         const x = checkpointX(fp, xCheckpoint);
         if (fp.bottomLabelsVisible)
             out.push(
@@ -411,8 +582,15 @@ function checkpointLabels(fp: FieldProperties): FieldPlanText[] {
             );
     }
     const sidePadding = 10;
-    for (const yCheckpoint of fp.yCheckpoints) {
-        if (!yCheckpoint.visible) continue;
+    // Front to back: kept from the front, by the height of each label's letters
+    const yLabels = thinLabels(
+        fp.yCheckpoints.filter((c) => c.visible),
+        (c) => checkpointY(fp, c),
+        () => LABEL_INK_HEIGHT * LABEL_FONT_SIZE,
+        centerFrontPoint.yPixels,
+        0,
+    );
+    for (const yCheckpoint of yLabels) {
         const baseline =
             checkpointY(fp, yCheckpoint) +
             BASELINE_BELOW_CENTER * LABEL_FONT_SIZE;

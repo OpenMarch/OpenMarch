@@ -8,9 +8,10 @@
  *   orbit moves with them, so the viewer's orbit and zoom carry on around
  *   them. With `turnWithPerformer`, the orbit also swings round as they turn
  *   (eased), keeping the angle the viewer orbited to, like a game's camera.
- * - Point of view: the camera flies into their eyes, then looks where they
- *   face, turning with them, offset by where the viewer has looked (drag) and
- *   zoomed (field of view). With `showOwnBody` the eye sits inside their head
+ * - Point of view: the camera flies into their eyes, then looks where their
+ *   head faces (a bass drum's head turned to the front, too), turning with
+ *   them, offset by where the viewer has looked (drag) and zoomed (field of
+ *   view). With `showOwnBody` the eye sits inside their head
  *   and their arms and instrument show in front, their head, hat and plume
  *   left out while the camera is near their eyes; without, their whole body
  *   is left out of the picture.
@@ -28,12 +29,16 @@ import {
     POV_FOV_DEG,
     POV_FOV_MAX,
     POV_FOV_MIN,
+    lookHeading,
+    povFraming,
+    povLookOf,
     povPose,
+    thirdPersonFraming,
     thirdPersonPose,
     type PerformerPose,
     type PovLook,
 } from "./followMath";
-import type { Follow } from "./followStore";
+import type { Follow, FollowFraming } from "./followStore";
 
 /** The point of view turns with the performer with this half-life (ms). */
 export const POV_TURN_HALF_LIFE_MS = 150;
@@ -76,6 +81,7 @@ export class FollowController {
     private inEyes = false;
     private look: PovLook = { yaw: 0, pitch: POV_DEFAULT_PITCH };
     private fovDeg = POV_FOV_DEG;
+    /** Where the point of view looks (radians), eased toward `lookHeading` of the performer. */
     private heading = Number.NaN;
     /** The heading the third-person orbit is turned to, eased toward the performer's. */
     private chase = Number.NaN;
@@ -130,7 +136,8 @@ export class FollowController {
         if (following.mode === "pov")
             return (
                 this.inEyes &&
-                Math.abs(angleDelta(this.heading, facing)) > TURN_DONE
+                Math.abs(angleDelta(this.heading, lookHeading(this.pose))) >
+                    TURN_DONE
             );
         return (
             this.hooks.turnWithPerformer() &&
@@ -159,8 +166,17 @@ export class FollowController {
      */
     change(next: Follow | null, nowMs: number): boolean {
         const prev = this.following;
-        if (prev?.marcherId === next?.marcherId && prev?.mode === next?.mode)
+        if (prev?.marcherId === next?.marcherId && prev?.mode === next?.mode) {
+            // The same performer and mode with a new aim or field of view:
+            // a follow camera's settings, changed or being dragged.
+            if (
+                next &&
+                prev &&
+                (prev.framing !== next.framing || prev.fovDeg !== next.fovDeg)
+            )
+                this.reframe(next);
             return true;
+        }
         const generation = ++this.generation;
         // Into someone's eyes, their head goes as the camera gets there;
         // out of them, it comes back once the camera is clear.
@@ -196,9 +212,9 @@ export class FollowController {
         this.inEyes = false;
         this.lastMs = null;
         if (next.mode === "pov") {
-            this.look = { yaw: 0, pitch: POV_DEFAULT_PITCH };
-            this.fovDeg = POV_FOV_DEG;
-            this.heading = pose.heading;
+            this.look = povLookOf(next.framing);
+            this.fovDeg = povFovOf(next);
+            this.heading = lookHeading(pose);
             this.hideForEyes(next.marcherId);
             const view = povPose(pose, this.look, this.hooks.showOwnBody());
             this.rig.flyTo(view.position, view.target, {
@@ -216,17 +232,53 @@ export class FollowController {
         // is out of their head.
         const leavingEyes = prev?.mode === "pov";
         if (!leavingEyes) this.hooks.setHidden(null);
-        const view = thirdPersonPose(pose);
+        const view = thirdPersonPose(pose, next.framing);
         this.rig.flyTo(view.position, view.target, {
             nowMs,
             instant: this.hooks.instant(),
-            fovDeg: SEAT_FOV_DEG,
+            fovDeg: next.fovDeg ?? SEAT_FOV_DEG,
             onArrive: () => {
                 if (leavingEyes && generation === this.generation)
                     this.hooks.setHidden(null);
             },
         });
         return true;
+    }
+
+    /** Puts the view at a new aim and field of view on the performer it follows now, at once. */
+    private reframe(next: Follow) {
+        this.following = next;
+        if (next.mode === "pov") {
+            this.look = povLookOf(next.framing);
+            this.fovDeg = povFovOf(next);
+            if (this.inEyes) this.place();
+            return;
+        }
+        const pose = this.pose;
+        if (!this.hooks.poseInto(next.marcherId, pose)) return;
+        this.anchor = [pose.x, pose.y, pose.z];
+        this.chase = pose.heading;
+        const view = thirdPersonPose(pose, next.framing);
+        this.rig.jumpTo(
+            view.position,
+            view.target,
+            next.fovDeg ?? SEAT_FOV_DEG,
+        );
+        this.camera.updateMatrixWorld();
+    }
+
+    /**
+     * Where the follow aims now, with any orbit or look the viewer added
+     * (for "Set to current view"); null when not following.
+     */
+    framing(): FollowFraming | null {
+        const following = this.following;
+        if (!following) return null;
+        if (following.mode === "pov") return povFraming(this.look);
+        const pose = this.pose;
+        if (!this.hooks.poseInto(following.marcherId, pose)) return null;
+        const c = this.camera.position;
+        return thirdPersonFraming(pose, [c.x, c.y, c.z]);
     }
 
     /**
@@ -273,7 +325,7 @@ export class FollowController {
         if (this.inEyes) {
             this.heading = easeAngle(
                 this.heading,
-                pose.heading,
+                lookHeading(pose),
                 dt,
                 POV_TURN_HALF_LIFE_MS,
             );
@@ -347,11 +399,19 @@ export class FollowController {
     /** Puts the camera in the performer's eyes, from the last pose read. */
     private place() {
         const view = povPose(
-            { ...this.pose, heading: this.heading },
+            { ...this.pose, heading: this.heading, headYaw: 0 },
             this.look,
             this.hooks.showOwnBody(),
         );
         this.rig.jumpTo(view.position, view.target, this.fovDeg);
         this.camera.updateMatrixWorld();
     }
+}
+
+/** The point of view's field of view for a follow: its own, kept to the point of view's range. */
+function povFovOf(follow: Follow): number {
+    return Math.min(
+        POV_FOV_MAX,
+        Math.max(POV_FOV_MIN, follow.fovDeg ?? POV_FOV_DEG),
+    );
 }

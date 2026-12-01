@@ -1,68 +1,27 @@
-import * as Popover from "@radix-ui/react-popover";
 import { useFieldLayerRef } from "@/components/canvas/fieldLayers";
-import {
-    BoundingBoxIcon,
-    ListNumbersIcon,
-    TagIcon,
-    type Icon,
-} from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
-import { useId, useState } from "react";
-import clsx from "clsx";
-import {
-    ShortcutTooltip,
-    TransportTooltipProvider,
-} from "@/components/timeline/ShortcutTooltip";
-import {
-    useUiSettingsStore,
-    type MarcherLabelForm,
-    type ShapeOutlines,
-    type UiSettings,
-} from "@/stores/UiSettingsStore";
-import type { ActionId } from "@/shortcuts/definitions";
-import { DISPLAY_BUTTON_CLASS, DisplayCaption } from "./displayButton";
+import { TransportTooltipProvider } from "@/components/timeline/ShortcutTooltip";
 import { StartFlagPositionsButton } from "./StartFlagPositionsButton";
 import SelectToolBar from "./SelectToolBar";
-import { MENU_BUTTON_CLASS } from "@/components/ui/popupClasses";
+import OverlaysButton from "./OverlaysButton";
 import { useShowsSelectTool } from "@/field/fieldSelectTool";
-import { useFollowTheLeader } from "@/pathways/followTheLeader";
 
 const BAR_CLASS =
     "border-stroke bg-bg-1 text-text rounded-8 pointer-events-auto flex flex-col items-center gap-4 border p-4 shadow-lg";
 
-const POPOVER_CLASS =
-    "border-stroke bg-modal text-text shadow-modal rounded-6 z-50 flex flex-col gap-4 border p-8 backdrop-blur-32";
-
-const LABEL_CHOICES: readonly Choice<MarcherLabelForm>[] = [
-    { value: "auto", key: "toolbar.view.labelsAuto" },
-    { value: "names", key: "toolbar.view.labelsNames" },
-    { value: "numbers", key: "toolbar.view.labelsNumbers" },
-    { value: "off", key: "toolbar.view.labelsOff" },
-];
-const SHAPE_CHOICES: readonly Choice<ShapeOutlines>[] = [
-    { value: "selected", key: "toolbar.view.shapesSelected" },
-    { value: "always", key: "toolbar.view.shapesAlways" },
-    { value: "off", key: "toolbar.view.shapesOff" },
-];
-
-const ORDER_CHOICES: readonly Choice<ShapeOutlines>[] = [
-    { value: "selected", key: "toolbar.view.orderSelected" },
-    { value: "always", key: "toolbar.view.orderAlways" },
-    { value: "off", key: "toolbar.view.orderOff" },
-];
-
 /**
  * How the field is displayed, apart from the timeline: a small bar at the field's top right (the
- * zoom controls hold the bottom right). It replaced the toolbar's View tab. Path overlays, marcher
- * labels, placed shapes' outlines and a line's order (pathways step 4g). The Select tool's Box
- * and Lasso sit above it in a bar of their own, outside the touch layout (whose pill has its own
+ * zoom controls hold the bottom right). It replaced the toolbar's View tab. Two buttons: start
+ * flag positions and path overlays (held with N as well as set, so a button of its own), and Show
+ * on field, one panel for everything else drawn over the performers and the field (drill
+ * numbers, equipment icons, facing, order, shape outlines, the venue). The Select tool's Box and
+ * Lasso sit above it in a bar of their own, outside the touch layout (whose pill has its own
  * drag modes).
  */
 export default function FieldDisplayBar() {
     const { t } = useTranslate();
     const layerRef = useFieldLayerRef<HTMLDivElement>();
     const showsSelectTool = useShowsSelectTool();
-    const followTheLeader = useFollowTheLeader();
     return (
         <TransportTooltipProvider>
             <div
@@ -79,152 +38,9 @@ export default function FieldDisplayBar() {
                     className={BAR_CLASS}
                 >
                     <StartFlagPositionsButton />
-                    <ChoiceButton
-                        setting="marcherLabels"
-                        fallback="auto"
-                        choices={LABEL_CHOICES}
-                        icon={TagIcon}
-                        labelKey="toolbar.view.labels"
-                        testId="field-display-labels"
-                    />
-                    {/* Placed boxes' outlines (docs/timeline/research/shapes/07-placed-boxes.md) */}
-                    <ChoiceButton
-                        setting="shapes"
-                        fallback="selected"
-                        choices={SHAPE_CHOICES}
-                        icon={BoundingBoxIcon}
-                        labelKey="toolbar.view.shapes"
-                        testId="field-display-shapes"
-                    />
-                    {/* A line's order (pathways step 4g): Show order, Alt+O. Only with
-                        Follow-the-leader on (#1095) */}
-                    {followTheLeader && (
-                        <ChoiceButton
-                            setting="marcherOrder"
-                            fallback="selected"
-                            choices={ORDER_CHOICES}
-                            icon={ListNumbersIcon}
-                            labelKey="toolbar.view.order"
-                            testId="field-display-order"
-                            action="toggleMarcherOrder"
-                        />
-                    )}
+                    <OverlaysButton />
                 </div>
             </div>
         </TransportTooltipProvider>
-    );
-}
-
-interface Choice<T extends string> {
-    readonly value: T;
-    readonly key: string;
-}
-
-/**
- * One setting picked from a short list (marcher labels, shape outlines): an icon that opens the
- * choices beside the bar as radio buttons, dimmed while the setting is off. Picking one closes
- * them, as the View tab's select did.
- */
-function ChoiceButton<K extends "marcherLabels" | "shapes" | "marcherOrder">({
-    setting,
-    fallback,
-    choices,
-    icon: IconComponent,
-    labelKey,
-    testId,
-    action,
-}: {
-    setting: K;
-    fallback: NonNullable<UiSettings[K]>;
-    choices: readonly Choice<NonNullable<UiSettings[K]>>[];
-    icon: Icon;
-    labelKey: string;
-    testId: string;
-    /** The action that toggles it, whose shortcut the tooltip shows */
-    action?: ActionId;
-}) {
-    const { t } = useTranslate();
-    const value = useUiSettingsStore((s) => s.uiSettings[setting] ?? fallback);
-    const label = t(labelKey);
-    const currentKey = choices.find((c) => c.value === value)?.key;
-    const current = currentKey ? t(currentKey) : undefined;
-    const [open, setOpen] = useState(false);
-    const headingId = useId();
-    const choose = (next: NonNullable<UiSettings[K]>) => {
-        const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
-        setUiSettings({ ...uiSettings, [setting]: next });
-        setOpen(false);
-    };
-    return (
-        <Popover.Root open={open} onOpenChange={setOpen}>
-            <ShortcutTooltip
-                label={label}
-                hint={current}
-                side="left"
-                action={action}
-            >
-                <Popover.Trigger asChild>
-                    <button
-                        type="button"
-                        aria-label={
-                            current
-                                ? t("fieldDisplay.valueLabel", {
-                                      label,
-                                      value: current,
-                                  })
-                                : label
-                        }
-                        data-testid={testId}
-                        className={clsx(
-                            DISPLAY_BUTTON_CLASS,
-                            value === "off"
-                                ? "text-text-disabled"
-                                : "text-text",
-                        )}
-                    >
-                        <IconComponent size={16} />
-                        <DisplayCaption>{label}</DisplayCaption>
-                    </button>
-                </Popover.Trigger>
-            </ShortcutTooltip>
-            <Popover.Portal>
-                <Popover.Content
-                    side="left"
-                    align="start"
-                    sideOffset={6}
-                    aria-label={label}
-                    className={POPOVER_CLASS}
-                >
-                    <h3
-                        id={headingId}
-                        className="text-sub text-text-subtitle px-8 pt-4 pb-2"
-                    >
-                        {label}
-                    </h3>
-                    <div
-                        role="radiogroup"
-                        aria-labelledby={headingId}
-                        className="flex flex-col gap-4"
-                    >
-                        {choices.map((choice) => (
-                            <button
-                                key={choice.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={value === choice.value}
-                                data-testid={`${testId}-${choice.value}`}
-                                onClick={() => choose(choice.value)}
-                                className={clsx(
-                                    MENU_BUTTON_CLASS,
-                                    value === choice.value && "text-accent",
-                                )}
-                            >
-                                {t(choice.key)}
-                            </button>
-                        ))}
-                    </div>
-                </Popover.Content>
-            </Popover.Portal>
-        </Popover.Root>
     );
 }

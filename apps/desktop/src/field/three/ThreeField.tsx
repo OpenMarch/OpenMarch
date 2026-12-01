@@ -9,6 +9,7 @@ import {
     type RefObject,
 } from "react";
 import clsx from "clsx";
+import type { PointerKind } from "@/field/editor/pointerThresholds";
 import { useFieldTopInset } from "@/components/canvas/fieldLayers";
 import { useShallow } from "zustand/react/shallow";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -98,7 +99,11 @@ import {
 import { PIXELS_PER_METER } from "@/items/itemOutlines";
 import { PIT_MANIFEST, pitModelName } from "@/view3d/core/pit/pitModels";
 import { isMacPlatform } from "@/shortcuts/platform";
-import { planFieldImage } from "@/field/fieldPlan";
+import {
+    NOTHING_PAINTED,
+    planFieldImage,
+    type PaintedMarkings,
+} from "@/field/fieldPlan";
 import { dropMarchersOnTimeline } from "@/field/fieldDrop";
 import {
     fieldViewSize,
@@ -129,14 +134,36 @@ import {
 import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
+import { itemHandlesShown } from "@/items/itemHandlesStore";
+import { hideLockedItemTag, showLockedItemTag } from "@/items/lockedItemTag";
+import LockedItemTag from "./LockedItemTag";
 import { drawnSelectionBox, selectionHandles } from "./selectionFrame";
 import { fieldObstacleSource } from "./fieldObstacles";
 import { createThreeFieldTestApi } from "./threeFieldTestApi";
 import FieldLayer from "./layers/FieldLayer";
 import BackgroundImageLayer from "./layers/BackgroundImageLayer";
+import VenueUnderlayLayer from "./venueUnderlay/VenueUnderlayLayer";
+import CameraMarkerLayer from "./venueUnderlay/CameraMarkerLayer";
+import CameraHandle from "./venueUnderlay/CameraHandle";
+import {
+    styleBaseColor,
+    venueAround,
+    venueLook,
+    washedColor,
+    withLightLines,
+} from "./venueUnderlay/fieldVenue";
+import { useFieldVenueAction } from "./venueUnderlay/useFieldVenueAction";
+import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
+import { KIT_FIELD_STYLE, kitFieldStyle } from "@/view3d/core/kits/fieldStyle";
+import { shownKit } from "@/view3d/core/venueSettings";
 import MarchersLayer from "./layers/MarchersLayer";
 import ItemsLayer from "./layers/ItemsLayer";
 import LabelsLayer, { type LabelStyle } from "./layers/LabelsLayer";
+import FacingCaretsLayer from "./layers/FacingCaretsLayer";
+import { useEquipmentIcons } from "@/cues/useEquipmentIcons";
+import { useFieldFacing } from "@/cues/useFieldFacing";
+import { useShowCues } from "@/cues/useShowCues";
+import { useFlagPictures } from "./useFlagPictures";
 import OverlayLayer from "./layers/OverlayLayer";
 import StartFlagLayers from "./StartFlagLayers";
 import { ModeMarchers } from "./ModeMarchers";
@@ -161,6 +188,10 @@ import { threeFieldView } from "@/field/benchmark/fieldScenarios";
 import { r3fFrames } from "./benchmarkFrames";
 import { makeFloorSampler } from "@/pathways/floorSampler";
 import { useTheme } from "@/context/ThemeContext";
+import FiguresLayer from "./layers/FiguresLayer";
+import { figureOf, figuresDrawn } from "./figures/figureAtlas";
+import { labelFiguresOf } from "./labelsClearOfFigures";
+import { useFigureKeys, useShowFigures } from "./figures/showFigures";
 import {
     CHECKPOINT_FONT,
     COLLISION_FONT,
@@ -178,6 +209,10 @@ const FOCUS_ORDER = 1.4;
 const ITEMS_ORDER = 1.3;
 const PATHS_ORDER = 1.5;
 const COLLISIONS_ORDER = 4;
+/** Performer figures (fork #1319): over the pathways, under the labels and the dots. */
+const FIGURES_ORDER = 1.8;
+/** No performer has a figure yet. */
+const NO_FIGURE_KEYS: ReadonlyMap<number, string> = new Map();
 
 /**
  * The three.js field, or an explanation in its place when its canvas can't get
@@ -251,15 +286,45 @@ function ThreeFieldView() {
         [fieldProperties, fieldImage],
     );
     const { theme: appTheme } = useTheme();
-    // How bright the floor is under the order lanes (step 4i): background and field image, read once
+    // The venue on the field (#1207): off unless the View setting picks a look
+    const { fieldVenue, fieldVenueAround } = useUiSettingsStore(
+        useShallow((s) => ({
+            fieldVenue: s.uiSettings.fieldVenue,
+            fieldVenueAround: s.uiSettings.fieldVenueAround,
+        })),
+    );
+    const { data: venue } = useVenueSettings();
+    const venueKit = shownKit(venue?.kit ?? "hs", fieldProperties);
+    const venueStyle = fieldProperties
+        ? kitFieldStyle(venueKit, fieldProperties)
+        : KIT_FIELD_STYLE[venueKit];
+    const venue3d = venueLook(fieldVenue, venueStyle);
+    useFieldVenueAction(venueStyle);
+    // What the venue paints in Full color (its yard lines, hashes and numbers on turf): the grid
+    // leaves those out, so the field's own markings show once
+    const [venuePainted, setVenuePainted] =
+        useState<PaintedMarkings>(NOTHING_PAINTED);
+    // Full color draws the grid in light ink over the dark turf
+    const lineFieldProperties = useMemo(
+        () =>
+            fieldProperties && venue3d?.keepMarkings
+                ? withLightLines(fieldProperties)
+                : fieldProperties,
+        [fieldProperties, venue3d?.keepMarkings],
+    );
+    // How bright the floor is under the order lanes (step 4i): background (washed with the
+    // venue's color when it shows) and field image, read once
+    const background = fieldProperties?.theme.background;
+    const floorBackground = useMemo(() => {
+        const bg = background ?? { r: 255, g: 255, b: 255 };
+        return venue3d
+            ? washedColor(bg, styleBaseColor(venueStyle, bg), venue3d)
+            : bg;
+    }, [background, venue3d, venueStyle]);
     const orderFloor = useMemo(
         () =>
             makeFloorSampler({
-                background: fieldProperties?.theme.background ?? {
-                    r: 255,
-                    g: 255,
-                    b: 255,
-                },
+                background: floorBackground,
                 image: fieldImage,
                 placement: fieldImagePlan,
                 width: fieldProperties?.width ?? 0,
@@ -271,7 +336,13 @@ function ThreeFieldView() {
             }),
         // `appTheme` is what the dark class follows
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [fieldProperties, fieldImage, fieldImagePlan, appTheme],
+        [
+            fieldProperties,
+            floorBackground,
+            fieldImage,
+            fieldImagePlan,
+            appTheme,
+        ],
     );
     const appearanceSteps = useMarcherAppearanceSteps(true);
     const { mutateAsync: moveMarchers } = useMutation(
@@ -294,15 +365,66 @@ function ThreeFieldView() {
     const startOver = useCallback(() => setCanvasKey((key) => key + 1), []);
 
     const marchers = useMemo(() => new FieldMarchers(), []);
-    // The View tab's label form: full drill numbers ("OT12"), or the number only ("12")
+    // Show on field's Drill numbers: full drill numbers ("OT12"), the number only ("12"), or off;
+    // Settings › Field's size (Auto shrinks them where crowded) and position
     const { labelForm, labelSize, labelPosition } = useUiSettingsStore(
         useShallow((s) => ({
-            labelForm: s.uiSettings.marcherLabels ?? "auto",
-            labelSize: s.uiSettings.marcherLabelSize ?? "normal",
+            labelForm: s.uiSettings.marcherLabels ?? "names",
+            labelSize: s.uiSettings.marcherLabelSize ?? "auto",
             labelPosition: s.uiSettings.marcherLabelPosition ?? "above",
         })),
     );
     const numbersOnly = labelForm === "numbers";
+    // The show's cues, compiled once for the equipment icons and the facing carets
+    const showCues = useShowCues();
+    // What a performer holds, by their drill number, when it isn't their section's usual (#992)
+    const equipmentIcons = useEquipmentIcons(showCues);
+    const flagPictures = useFlagPictures(equipmentIcons !== null);
+    // Where the labels layer anchors each label as drawn, for the field test API
+    const labelAnchors = useRef<Float64Array | null>(null);
+    const equipmentIconPlace = useUiSettingsStore(
+        (s) => s.uiSettings.equipmentIconPlace ?? "beside",
+    );
+    // Performers as figures seen from above (fork #1319), each by what their section carries
+    const performerFigures = useUiSettingsStore(
+        (s) => s.uiSettings.performerFigures ?? "off",
+    );
+    // Which way each performer faces at the playhead (#1316): one source for the carets in front
+    // of their dots, drawn while Show facing is on, and the figures, which turn with it (#1371)
+    const facingCarets = useUiSettingsStore(
+        (s) => s.uiSettings.facingArrows === true,
+    );
+    const turning = useFieldFacing(
+        showCues,
+        facingCarets || performerFigures !== "off",
+    );
+    const facing = facingCarets ? turning : null;
+    // the show's own figures (ADR 0019); dots until they're baked (#1370)
+    const showFigures = useShowFigures(
+        marcherRows,
+        performerFigures !== "off",
+        showCues,
+    );
+    const figureAtlas = showFigures?.atlas ?? null;
+    const figuresShown = figuresDrawn(performerFigures, figureAtlas !== null);
+    // what each holds at the playhead and how, as the cues say (#1368)
+    const figureKeys = useFigureKeys(
+        showFigures?.keys ?? NO_FIGURE_KEYS,
+        showFigures?.timeline,
+        showCues,
+    );
+    // The figures as drawn, for the labels to keep off (#1369)
+    const labelFigures = useMemo(
+        () =>
+            performerFigures !== "off" && figureAtlas
+                ? labelFiguresOf(
+                      figureKeys,
+                      (key) => figureOf(figureAtlas, key),
+                      turning,
+                  )
+                : null,
+        [performerFigures, figureAtlas, figureKeys, turning],
+    );
     const items = useMemo(() => new FieldItems(marchers), [marchers]);
     const itemLabels = useFieldItems(items, beats);
     const { strips, loaded: itemsLoaded } = useFieldStrips(fieldProperties);
@@ -324,10 +446,10 @@ function ThreeFieldView() {
     const labelStyle = useMemo(
         (): LabelStyle => ({
             form:
-                labelForm === "auto"
-                    ? "auto"
-                    : labelForm === "off"
-                      ? "off"
+                labelForm === "off"
+                    ? "off"
+                    : labelSize === "auto"
+                      ? "auto"
                       : "fixed",
             scale: LABEL_SIZE_SCALE[labelSize],
             beside: labelPosition === "beside",
@@ -436,6 +558,8 @@ function ThreeFieldView() {
         fieldImage: fieldImagePlan,
         theme: fieldProperties?.theme,
         fieldProperties,
+        equipmentIcons,
+        facing,
     });
     latest.current = {
         saveItem,
@@ -448,6 +572,8 @@ function ThreeFieldView() {
         setSelectedMarchers,
         moveMarchers,
         fieldProperties,
+        equipmentIcons,
+        facing,
     };
     // #315: where a right-click opens the field's menu (`useFieldMenu`, below
     // the editor), and the press that closes it, which does nothing more
@@ -456,6 +582,7 @@ function ThreeFieldView() {
             _at: { x: number; y: number },
             _marcher: number | null,
             _actions?: readonly string[],
+            _kind?: PointerKind,
         ) => {},
     );
     const takeMenuPress = useRef((): boolean => false);
@@ -504,8 +631,6 @@ function ThreeFieldView() {
                         dropMarchersOnTimeline(
                             positions,
                             latest.current.moveMarchers,
-                            // A locked item's drop moves it on every page
-                            (id) => items.isLocked(id),
                         ),
                     // #204: a click on a placed box's member selects the whole box
                     pressSelection: (hit, shift, reachInside) =>
@@ -517,11 +642,18 @@ function ThreeFieldView() {
                         ),
                     reachesInside: canReachInside,
                     doubleClickMarcher: enterBox,
-                    // C2.1: items are hit anywhere inside their Outline
+                    // C2.1: items are hit inside their Outline, or a model's silhouette
                     isItem: (id) => items.isItem(id),
-                    // The pit's locked equipment: no marquee or lasso takes it
+                    // Locked items (the pit's equipment): no click, drag or marquee takes them
                     isLocked: (id) => items.isLocked(id),
-                    itemAt: (point) => items.itemAt(point),
+                    itemAt: (point, accept, reach) =>
+                        items.itemAt(point, accept, reach),
+                    // Shown once asked for, with an item's Resize and turn (props epic step 2)
+                    itemHandlesShown,
+                    lockedItemClicked: (id, at) =>
+                        id === null
+                            ? hideLockedItemTag()
+                            : showLockedItemTag(id, at),
                     itemFrame: (id) => items.frameOf(id),
                     previewItem: (id, size) =>
                         items.setPreview(
@@ -538,7 +670,7 @@ function ThreeFieldView() {
                     propDrawn: (outline) => latest.current.propDrawn(outline),
                     // #315: a right-click opens the field's menu there
                     openMenu: (at, hit, actions) =>
-                        openMenuAt.current(at.screen, hit, actions),
+                        openMenuAt.current(at.screen, hit, actions, at.kind),
                 },
                 {
                     isMac: isMacPlatform(),
@@ -562,6 +694,15 @@ function ThreeFieldView() {
                 },
             ),
         [marchers, items, dimming],
+    );
+    // The marcher under the pointer: an equipment icon in place of the number gives way to it
+    const hoveredMarcher = useMemo(
+        () => ({
+            get: () => editor.hoveredMarcher(),
+            subscribe: (changed: () => void) =>
+                editor.subscribeHoveredMarcher(changed),
+        }),
+        [editor],
     );
     useEffect(() => {
         setActiveFieldEditor(editor);
@@ -614,6 +755,19 @@ function ThreeFieldView() {
             createThreeFieldTestApi({
                 marchers,
                 labels: () => latest.current.labels,
+                equipmentIcons: () =>
+                    latest.current.equipmentIcons?.at(marchers.drawnBeat)
+                        .icons ?? new Map(),
+                facing: (id) => {
+                    const beat = marchers.drawnBeat;
+                    const source = latest.current.facing;
+                    // A hidden performer's caret isn't drawn
+                    const i = marchers.ids.indexOf(id);
+                    return beat === null || !source || marchers.hidden[i]
+                        ? null
+                        : source.degreesAt(id, beat);
+                },
+                labelAnchors: () => labelAnchors.current,
                 view: () => useFieldViewStore.getState(),
                 element: () => element.current,
                 pageId: () => latest.current.pageId,
@@ -773,9 +927,26 @@ function ThreeFieldView() {
                             clock={countGrid}
                             appearanceSteps={appearanceSteps}
                         />
-                        <FieldLayer
+                        <VenueUnderlayLayer
                             fieldProperties={fieldProperties}
+                            look={venue3d}
+                            around={venueAround(fieldVenueAround, venueStyle)}
+                            onPainted={setVenuePainted}
+                        />
+                        <CameraMarkerLayer fieldProperties={fieldProperties} />
+                        <FieldLayer
+                            // `??` narrows: fieldProperties is set here
+                            fieldProperties={
+                                lineFieldProperties ?? fieldProperties
+                            }
                             strips={strips}
+                            // Only while a look paints markings: off, the grid's come back
+                            // with the venue gone, not an effect later
+                            painted={
+                                venue3d?.keepMarkings
+                                    ? venuePainted
+                                    : NOTHING_PAINTED
+                            }
                             numberAtlas={atlases.number}
                             labelAtlas={atlases.checkpoint}
                         />
@@ -806,11 +977,36 @@ function ThreeFieldView() {
                             selectedIds={selectedIds}
                             fieldProperties={fieldProperties}
                         />
+                        {figuresShown.figures && figureAtlas && (
+                            <FiguresLayer
+                                marchers={marchers}
+                                dimming={dimming}
+                                look={look}
+                                theme={fieldProperties.theme}
+                                atlas={figureAtlas}
+                                figureKeys={figureKeys}
+                                facing={turning}
+                                renderOrder={FIGURES_ORDER}
+                            />
+                        )}
                         <MarchersLayer
                             marchers={marchers}
                             dimming={dimming}
                             look={look}
                             theme={fieldProperties.theme}
+                            icons={equipmentIcons}
+                            iconPlace={equipmentIconPlace}
+                            figuresInstead={figuresShown.dotsInstead}
+                            figuresUnder={figuresShown.dotsUnder}
+                        />
+                        {/* Which way each performer faces, as a caret in front of their dot (#1316) */}
+                        <FacingCaretsLayer
+                            marchers={marchers}
+                            dimming={dimming}
+                            theme={fieldProperties.theme}
+                            facing={facing}
+                            icons={equipmentIcons}
+                            iconPlace={equipmentIconPlace}
                         />
                         <LabelsLayer
                             marchers={marchers}
@@ -821,6 +1017,13 @@ function ThreeFieldView() {
                             atlas={atlases.label}
                             style={labelStyle}
                             holdAutoSize={isPlaying}
+                            icons={equipmentIcons}
+                            pictures={flagPictures}
+                            iconPlace={equipmentIconPlace}
+                            hovered={hoveredMarcher}
+                            facing={facing}
+                            figures={labelFigures}
+                            placed={labelAnchors}
                         />
                         <OverlayLayer
                             plan={timeline.collisions}
@@ -843,6 +1046,9 @@ function ThreeFieldView() {
                         editor={editor}
                         theme={fieldProperties.theme}
                     />
+                )}
+                {fieldProperties && (
+                    <CameraHandle fieldProperties={fieldProperties} />
                 )}
                 {/* A line's order, and Set order's sweep (pathways step 4g): only with
                     Follow-the-leader on (#1095) */}
@@ -876,6 +1082,12 @@ function ThreeFieldView() {
                 <DockedCommandBar />
                 {/* A Line's point and segment menus (#569) */}
                 <HandleMenu />
+                <LockedItemTag
+                    onOpen={(id, field, screen) => {
+                        hideLockedItemTag();
+                        editor.openLockedItemMenu(id, field, screen);
+                    }}
+                />
                 <FieldContextMenu
                     at={menu.at}
                     actions={menu.actions}

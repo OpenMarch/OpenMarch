@@ -32,13 +32,15 @@ What a marcher carries comes from their <Term id="section">section</Term>'s name
 - Color Guard and Flag sections carry a 6-foot flag, and Rifle sections a rifle.
 - Sections the 3D View doesn't know, such as Pit or Other, carry nothing.
 
-Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. The section's color ([Change how marchers look](/guides/marchers/appearance/)) colors drum shells and flag silks, not the uniform. Marchers you hide in the editor are hidden here too, and marchers you select in the editor get a ring at their feet. Uniforms, flag silks and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)).
+That's what each marcher holds until an equipment change: from that count on they hold the item it sets, drawn as that instrument or piece of equipment and held the usual way for it ([Change what performers hold](/guides/marchers/equipment/)).
+
+Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. The section's color ([Change how marchers look](/guides/marchers/appearance/)) colors drum shells and flag silks, not the uniform. Marchers you hide in the editor are hidden here too, and marchers you select in the editor get a ring at their feet. Uniforms and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)). Flags with your own designs are handed to the performers who carry them, like any other equipment ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)).
 
 ## How marchers move
 
 The marchers march the drill as written: every <Term id="move">move</Term>, at the counts it takes, at the tempo of the music.
 
-- While moving, they step on every count and keep facing the front. Moving sideways, they slide; moving toward the back sideline, they march backward.
+- While moving, they step on every count and keep facing the front, or the way a facing change turned them ([Set where marchers face](/guides/marchers/facing/)). Moving sideways to the way they face, they slide; moving away from it, they march backward.
 - When a wind player changes direction, the last step of the old move lands on the ball of the foot, turned partway to the new direction, and the first step of the new move goes straight into the new path. A full turn around re-steps on the first count instead.
 - Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard holds their equipment at set.
 - While a marcher holds still, they stand, unless the show or the hold says to mark time (below).
@@ -51,7 +53,7 @@ Two places change how marchers move:
 - For the whole show, select <Ui k="sidebar.settings" /> in the sidebar and, under <Ui k="workspaceSettings.performer.title" plain />, set <Ui k="workspaceSettings.performer.holdWhileBandMoves.label" plain /> to <Ui k="workspaceSettings.performer.holdWhileBandMoves.markTime" plain />: everyone standing still, Held or Not defined, marks time while others move. The same section ([Show settings](/guides/field/show-settings/#how-marchers-move-in-the-3d-view)) sets the foot every move steps off with, whether the foot or the body lands on the dot, how winds turn a corner, and how drummers travel.
 - For one hold, put the playhead inside it, select its marchers and choose <Ui k="inspector.marcher.timeline.holdStyle.markTime" plain /> under <Ui k="inspector.marcher.timeline.holdStyle.label" plain /> in the inspector, whatever Show settings say. [Stand or mark time on a hold](/guides/timeline/holds/#stand-or-mark-time-on-a-hold) has the details.
 
-The 3D View has no settings for horn moves, facings, equipment work or choreography in this version.
+The 3D View has no settings for horn moves, equipment work or choreography in this version. What each performer holds and which way they face can change, from a count on.
 
 ## Related
 

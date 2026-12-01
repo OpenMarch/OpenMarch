@@ -7,6 +7,7 @@ import { contextBridge, ipcRenderer } from "electron";
 // Types only: a value import would be split into a chunk shared with the
 // editor's preload, which a sandboxed preload can't `require`.
 import type {
+    View3dCameraPose,
     View3dPayloads,
     View3dPlaybackAction,
     View3dPlaybackRequest,
@@ -20,6 +21,9 @@ const PUBLISH_CHANNELS: readonly View3dPublishChannel[] = [
     "view3d:selection",
     "view3d:invalidate",
     "view3d:hidden-props",
+    "view3d:camera-wanted",
+    "view3d:camera-move",
+    "view3d:uniform-pack-result",
 ];
 
 const isPublishChannel = (channel: unknown): channel is View3dPublishChannel =>
@@ -60,7 +64,8 @@ const VIEW3D_API = {
 
     /**
      * Listens to what the editor publishes: `view3d:clock`,
-     * `view3d:selection`, `view3d:invalidate` and `view3d:hidden-props`. Payloads arrive unchecked.
+     * `view3d:selection`, `view3d:invalidate`, `view3d:hidden-props`, `view3d:camera-wanted` and
+     * `view3d:camera-move`. Payloads arrive unchecked.
      *
      * @returns a function that removes the listener.
      */
@@ -83,11 +88,13 @@ const VIEW3D_API = {
 
     /**
      * Asks the editor to store new venue settings. The editor validates them,
-     * writes them with history, and then invalidates the venue query.
+     * writes them with history, and then invalidates the venue query. `base` is
+     * the band's uniform the settings were built against (`VenuePickBase`).
      */
-    requestVenueChange: (settings: unknown) =>
+    requestVenueChange: (settings: unknown, base?: unknown) =>
         ipcRenderer.send("view3d:venue-change-request", {
             settings,
+            base,
         } satisfies View3dVenueChangeRequest),
 
     /**
@@ -108,6 +115,17 @@ const VIEW3D_API = {
     requestSilkArtwork: (artwork: unknown) =>
         ipcRenderer.send("view3d:venue-change-request", {
             silkArtwork: artwork,
+        } satisfies View3dVenueChangeRequest),
+
+    /**
+     * Asks the editor to store a uniform pack file in the show and dress the band in it
+     * (fork #1257), as `{ id, bytes }`. The editor reads it in its uniform pack worker, stores it
+     * as a show asset and points the venue at it with history, then answers on
+     * `view3d:uniform-pack-result` with the same `id`.
+     */
+    requestUniformPack: (request: unknown) =>
+        ipcRenderer.send("view3d:venue-change-request", {
+            uniformPack: request,
         } satisfies View3dVenueChangeRequest),
 
     /**
@@ -135,6 +153,13 @@ const VIEW3D_API = {
             action,
             release,
         } satisfies View3dPlaybackRequest),
+
+    /**
+     * Tells the editor where the camera is, for the 2D field (fork #1207).
+     * Display only; the editor checks the payload.
+     */
+    sendCamera: (pose: View3dCameraPose) =>
+        ipcRenderer.send("view3d:camera", pose),
 
     /** Asks the editor to choose this playback speed (`VIEW3D_SET_SPEED`). */
     requestPlaybackSpeed: (speed: number) =>

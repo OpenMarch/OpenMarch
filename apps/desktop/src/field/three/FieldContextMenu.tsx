@@ -8,14 +8,17 @@ import {
 } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
+    CaretRightIcon,
     CheckIcon,
     ArrowCounterClockwiseIcon,
+    LockOpenIcon,
     ArrowsLeftRightIcon,
     ArrowsMergeIcon,
     ArrowsSplitIcon,
     ArrowsOutLineHorizontalIcon,
     BezierCurveIcon,
     PencilSimpleIcon,
+    PlusIcon,
     TrashIcon,
     type Icon,
 } from "@phosphor-icons/react";
@@ -24,11 +27,27 @@ import { useTranslate } from "@tolgee/react";
 import {
     KEEP_MENU_EVENTS,
     MenuItemWithReason,
+    SUBMENU_TRIGGER_EVENTS,
     TIMELINE_MENU_CONTENT_CLASS,
     TimelineMenuClose,
 } from "@/components/timeline/TimelineRangeMenu";
 import type { FieldEditor } from "@/field/editor/fieldEditor";
-import type { ActionId } from "@/shortcuts/definitions";
+import {
+    EQUIPMENT_FAMILY_KEYS,
+    EQUIPMENT_ITEM_KEYS,
+    equipmentActionOf,
+    selectFamilyActionOf,
+    selectHoldingActionOf,
+    type ActionId,
+    type EquipmentItemKey,
+} from "@/shortcuts/definitions";
+import { equipmentCatalog } from "@openmarch/core";
+import { itemKeyOf } from "@/cues/equipmentItems";
+import { latestCueCommands } from "@/cues/latestCueCommands";
+import type { ShowFlag } from "@/showAssets/flags";
+import { FlagPicture } from "@/components/assets/FlagPicture";
+import { useSideNamesStore } from "@/cues/turnPopoverStore";
+import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { getActionLabel } from "@/shortcuts/labels";
 import Shortcut from "@/components/ui/Shortcut";
 import {
@@ -45,7 +64,11 @@ import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import type { FieldMarchers } from "./fieldMarchers";
-import { fieldToElement, useFieldViewStore } from "./fieldView";
+import SelectByMenuItems, { addPickProps, pickAdds } from "./SelectByMenuItems";
+import { selectByLabelKey } from "@/selection/selectBy";
+import { elementToField, fieldToElement, useFieldViewStore } from "./fieldView";
+import { useFieldMenuPointStore } from "./fieldMenuPoint";
+import type { PointerKind } from "@/field/editor/pointerThresholds";
 import {
     MENU_CONTENT_CLASS,
     POINT_MENU_PLACEMENT,
@@ -60,7 +83,10 @@ import {
  * editor selects an unselected marcher right-clicked before it opens.
  *
  * - **Edit <name>**, first, while one item (a prop, front ensemble equipment, a podium) is
- *   selected, as right-clicking one does: it opens the item's edit view.
+ *   selected, as right-clicking one does: it opens the item's edit view. Then **Resize and
+ *   turn**, which shows its handles, and **Lock <name>** (props epic step 2). A locked item isn't
+ *   selected by a click: its right-click opens a menu of its own, **Unlock <name>** and **Edit
+ *   <name>** (`LOCKED_ITEM_MENU`).
  * - **Copy**, **Paste**, **Paste exactly** (#961) and **Paste mirrored**: the selection's
  *   formation copied, and pasted onto the marchers selected as an open shape that Enter places.
  *   Unavailable with nobody selected, and the pastes with nothing copied.
@@ -75,6 +101,8 @@ import {
  *   marchers** (the whole group selected: it ends the group path), each saying what it does under
  *   its name, and **Remove path**. Edit <name>'s line and Match group stay in their places, greyed
  *   out with the reason, for any path but a trail; the others show only while they apply.
+ * - Changing the performers: **Equipment ›** (what they hold) and **Facing ›**, with the picked
+ *   cue's entries, in timeline mode with a selection.
  * - The commands that set the selection's state on the current page (holds):
  *   **Hold from last keyframe** (timeline mode only), **Hold from start flag to playhead** while
  *   it's available (Expert with a window, #476), then **Clear this page**. Each says what it
@@ -91,7 +119,13 @@ import {
  * - Arranging the selection: align and distribute, Swap (two marchers), and **Move to next
  *   page's spots**. That one is a positioning edit, not a page state (owner decision, holds wave
  *   2): on a Held page it moves the whole hold, as a drag does, so it sits with the other edits.
- * - **Select all**, which right-clicking empty field reaches for.
+ * - The selection's own entries, after the copy and paste ones: **Select ›** and **Select all**
+ *   (which right-clicking empty field reaches for). Select › picks a group at once: **Select same
+ *   section** (everyone in the selected performers' sections; greyed out with its reason with
+ *   nobody selected), then the Select tab's "Select by" lists, **Section ›**, **Family ›** and
+ *   **Tag ›**, named and picked as the tab picks them (`useSelectBy`; Shift, or Add on the touch
+ *   pill, adds to the selection), then, in timeline mode, **Holding ›**: who holds a piece of
+ *   equipment at the playhead (each family, the show's flags, nothing).
  * - **Edit field**, which puts the canvas into the Edit field mode (#824).
  *
  * Each entry shows its shortcut, except in the touch layout before a hardware keyboard has been
@@ -151,9 +185,15 @@ const HOLD_STYLE_GROUP: readonly ActionId[] = [
     "timelineHoldStyleHighMarkTime",
 ];
 
-const GROUPS: readonly (readonly ActionId[])[] = [
-    // An item right-clicked: its edit view
-    ["editSelectedItem"],
+/** Where the Select submenu goes among the entries (`selectMenu`) */
+const SELECT_MENU = "submenu:select";
+type MenuEntry = ActionId | typeof SELECT_MENU;
+const isAction = (id: MenuEntry): id is ActionId => id !== SELECT_MENU;
+
+const GROUPS: readonly (readonly MenuEntry[])[] = [
+    // An item right-clicked: its edit view, its handles and its lock (props epic step 2). A
+    // locked one's right-click offers Unlock and Edit alone (`LOCKED_ITEM_MENU`)
+    ["editSelectedItem", "resizeSelectedItem", "lockSelectedItem"],
     // #961: a formation copied, and pasted onto the marchers selected
     [
         "copyFormation",
@@ -161,7 +201,9 @@ const GROUPS: readonly (readonly ActionId[])[] = [
         "pasteFormationInPlace",
         "pasteMirrored",
     ],
-    ["shapeGroup", "shapeUngroup", "shapeEnterBox"],
+    // The selection's own: Select › (a group at once), and everyone
+    [SELECT_MENU, "selectAllMarchers"],
+    ["shapeGroup", "shapeUngroup", "shapeEnterBox", "shapeSplitHere"],
     PATH,
     PATH_END,
     STATE_GROUP,
@@ -177,13 +219,105 @@ const GROUPS: readonly (readonly ActionId[])[] = [
         "swapMarchers",
         "setSelectedMarchersToNextPage",
     ],
-    ["selectAllMarchers"],
     // #824: the field's own lines and settings, from where you're looking at it
     ["fieldEditMode"],
 ];
 
-/** The actions the menu offers, in order. */
-export const FIELD_MENU_ACTIONS: readonly ActionId[] = GROUPS.flat();
+/** Where the Equipment entries go among `GROUPS`: after the hold styles */
+const EQUIPMENT_AT = GROUPS.indexOf(HOLD_STYLE_GROUP) + 1;
+
+/** A family's submenu: its name, and the actions it lists. */
+interface FamilyMenu {
+    readonly family: (typeof EQUIPMENT_FAMILY_KEYS)[number];
+    readonly keys: readonly EquipmentItemKey[];
+    readonly set: readonly ActionId[];
+    readonly select: readonly ActionId[];
+}
+
+/** The catalog's families, in a fixed order whatever the selection's section (fork #992). */
+const FAMILY_MENUS: readonly FamilyMenu[] = EQUIPMENT_FAMILY_KEYS.map(
+    (family) => {
+        const keys = equipmentCatalog(family).map(
+            (v) => itemKeyOf(v.id) as EquipmentItemKey,
+        );
+        return {
+            family,
+            keys,
+            set: keys.map(equipmentActionOf),
+            select: [
+                selectFamilyActionOf(family),
+                ...keys.map(selectHoldingActionOf),
+            ],
+        };
+    },
+);
+
+/** The picked cue's entries (the Equipment lane), shown only while they can run */
+const CUE_EDITS: readonly ActionId[] = ["cueAddSelected", "cueRemoveSelected"];
+
+const USUAL = equipmentActionOf("usual");
+const NOTHING = equipmentActionOf("none");
+const SELECT_NOTHING = selectHoldingActionOf("none");
+/** Select entries that Shift (or Add on the touch pill) adds to the selection, as the Select tab does */
+const ADDS_TO_SELECTION = (id: ActionId) =>
+    id === "selectSameSection" ||
+    id === "selectSameEquipment" ||
+    id.startsWith("selectHolding");
+
+/** The Select submenu's actions: Same section, Section, Family and Tag's lists, and Holding's */
+const SELECT_ACTIONS: readonly ActionId[] = [
+    "selectSameSection",
+    "selectSameEquipment",
+    "selectSection",
+    "selectFamily",
+    "selectTag",
+    ...FAMILY_MENUS.flatMap((m) => m.select),
+    SELECT_NOTHING,
+];
+/**
+ * Entries shown greyed out with their reason even with nobody selected: picking a group needs no
+ * selection, so they'd otherwise vanish where they're looked for
+ */
+const SHOWN_WITHOUT_SELECTION: ReadonlySet<ActionId> = new Set(SELECT_ACTIONS);
+
+/** The Facing submenu (fork #993): the four directions, the 45° turns, then Angle… */
+const FACING_DIRECTIONS: readonly ActionId[] = [
+    "facingFront",
+    "facingBack",
+    "facingSide1",
+    "facingSide2",
+];
+const FACING_TURNS: readonly ActionId[] = [
+    "facingTurnLeft",
+    "facingTurnRight",
+    "facingAngle",
+];
+
+/** The Equipment and Facing actions: set what the selection holds or faces. */
+const EQUIPMENT_ACTIONS: readonly ActionId[] = [
+    USUAL,
+    ...FAMILY_MENUS.flatMap((m) => m.set),
+    NOTHING,
+    ...FACING_DIRECTIONS,
+    ...FACING_TURNS,
+    ...CUE_EDITS,
+];
+
+/** The actions the menu offers. */
+export const FIELD_MENU_ACTIONS: readonly ActionId[] = [
+    ...GROUPS.flat().filter(isAction),
+    ...SELECT_ACTIONS,
+    ...EQUIPMENT_ACTIONS,
+];
+
+/** What the menu watches for changes: its own actions, and a locked item's (`LOCKED_ITEM_MENU`) */
+const SNAPSHOT_ACTIONS: readonly ActionId[] = [
+    ...FIELD_MENU_ACTIONS,
+    "unlockSelectedItem",
+    // the show's flags' entries (fork #985)
+    "equipmentShowFlag",
+    "selectHoldingShowFlag",
+];
 
 /** Holds, shown only in timeline mode (unavailable where they can't run) */
 const HOLDS: ReadonlySet<ActionId> = new Set(["timelineHoldFromPrevious"]);
@@ -208,11 +342,19 @@ const ORDER: ReadonlySet<ActionId> = new Set([
 /** Shown only while available, as Group is: Hold over the window in Expert with a window (#476) */
 const WHILE_AVAILABLE: ReadonlySet<ActionId> = new Set([
     "editSelectedItem",
+    "resizeSelectedItem",
+    "lockSelectedItem",
     "shapeGroup",
     "shapeUngroup",
     "shapeEnterBox",
     "timelineHoldOverWindow",
 ]);
+
+/**
+ * Entries about the place the menu was opened at (a placed line's Split here, #1336): shown when
+ * they can run there, or greyed with why; not at all where they don't apply
+ */
+const AT_A_PLACE: ReadonlySet<ActionId> = new Set(["shapeSplitHere"]);
 
 /** Entries about the marcher the menu was opened on: shown only when it was opened on one */
 const ON_A_MARCHER: ReadonlySet<ActionId> = new Set(["shapeEnterBox"]);
@@ -224,6 +366,9 @@ const HOLD_STYLES: ReadonlySet<ActionId> = new Set(HOLD_STYLE_GROUP);
 const CHECKABLE: ReadonlySet<ActionId> = new Set([
     ...STATE_GROUP,
     ...HOLD_STYLE_GROUP,
+    USUAL,
+    NOTHING,
+    ...FAMILY_MENUS.flatMap((m) => m.set),
 ]);
 
 /** A mode's menu: no wider than its words */
@@ -240,6 +385,8 @@ const MODE_ICONS: Partial<Record<ActionId, Icon>> = {
     refitPath: ArrowsOutLineHorizontalIcon,
     reverseTrail: ArrowsLeftRightIcon,
     removePath: TrashIcon,
+    unlockSelectedItem: LockOpenIcon,
+    editSelectedItem: PencilSimpleIcon,
 };
 /** A second line under an entry's name, saying what a weighty one does (its i18n key) */
 const NOTES: Partial<Record<ActionId, string>> = {
@@ -255,7 +402,7 @@ const CHECK_SLOT_CLASS = "flex w-[14px] shrink-0 justify-center";
 
 /** Each action's enabled state, live label and reason, as one string, so a change re-renders. */
 const handlerSnapshot = () =>
-    FIELD_MENU_ACTIONS.map(
+    SNAPSHOT_ACTIONS.map(
         (id) =>
             `${isActionEnabled(id) ? 1 : 0}${isActionChecked(id) ? 1 : 0}${actionLabelNow(id) ?? ""}\t${actionDisabledReason(id) ?? ""}`,
     ).join("\n");
@@ -284,8 +431,13 @@ export default function FieldContextMenu({
 }) {
     const { t } = useTranslate();
     const touch = useIsTouchMode();
+    const recentEquipment = useUiSettingsStore(
+        (s) => s.uiSettings.recentEquipment,
+    );
+
     // A finger-only tablet has no keys to press: the caps wait for a hardware keyboard (#880)
     const showHints = useShowShortcutHints();
+    const sides = useSideNamesStore();
     const open = at !== null;
     useSyncExternalStore(
         subscribeToActionHandlers,
@@ -315,20 +467,22 @@ export default function FieldContextMenu({
             ? pathShown(id)
             : ON_A_MARCHER.has(id) && marcher === null
               ? false
-              : HOLD_STYLES.has(id)
-                ? holdStyles
-                : WHILE_AVAILABLE.has(id)
-                  ? isActionEnabled(id)
-                  : HOLDS.has(id)
-                    ? timelineMode
-                    : MOVES.has(id)
-                      ? timelineMode && hasActionHandler(id)
-                      : ORDER.has(id)
-                        ? // Gone with Follow-the-leader off (#1095): no handler then
-                          timelineMode &&
-                          selectedCount >= 2 &&
-                          hasActionHandler(id)
-                        : true;
+              : AT_A_PLACE.has(id)
+                ? isActionEnabled(id) || actionDisabledReason(id) !== undefined
+                : HOLD_STYLES.has(id)
+                  ? holdStyles
+                  : WHILE_AVAILABLE.has(id)
+                    ? isActionEnabled(id)
+                    : HOLDS.has(id)
+                      ? timelineMode
+                      : MOVES.has(id)
+                        ? timelineMode && hasActionHandler(id)
+                        : ORDER.has(id)
+                          ? // Gone with Follow-the-leader off (#1095): no handler then
+                            timelineMode &&
+                            selectedCount >= 2 &&
+                            hasActionHandler(id)
+                          : true;
     // Swap's handler counts the marchers (props aren't swapped), so its own state is the answer
     const enabled = (id: ActionId) => isActionEnabled(id);
     // An entry that can't run and can't say why isn't shown: with nobody selected, that's every
@@ -336,21 +490,314 @@ export default function FieldContextMenu({
     const explained = (id: ActionId) =>
         enabled(id) ||
         isActionChecked(id) ||
-        (selectedCount > 0 && actionDisabledReason(id) !== undefined);
-    const groups = (
-        actions
-            ? // A path's entries show only where they apply, as on a marcher; Detach all and
-              // Remove path after a line
-              [
-                  actions.filter((id) => !PATH_END_SET.has(id)),
-                  actions.filter((id) => PATH_END_SET.has(id)),
-              ].map((group) =>
+        ((selectedCount > 0 || SHOWN_WITHOUT_SELECTION.has(id)) &&
+            actionDisabledReason(id) !== undefined);
+    const shownGroups = (list: readonly (readonly MenuEntry[])[]) =>
+        list
+            .map((group) =>
+                group.filter(
+                    (id) => !isAction(id) || (shown(id) && explained(id)),
+                ),
+            )
+            .filter((group) => group.length > 0);
+    // A path's entries show only where they apply, as on a marcher; Detach all and Remove path
+    // after a line. A path's menu is only its own: no Equipment
+    const modeGroups = actions
+        ? [
+              actions.filter((id) => !PATH_END_SET.has(id)),
+              actions.filter((id) => PATH_END_SET.has(id)),
+          ]
+              .map((group) =>
                   group.filter((id) => !PATH_SET.has(id) || pathShown(id)),
               )
-            : GROUPS.map((group) =>
-                  group.filter((id) => shown(id) && explained(id)),
-              )
-    ).filter((group) => group.length > 0);
+              .filter((group) => group.length > 0)
+        : null;
+    const before = modeGroups ?? shownGroups(GROUPS.slice(0, EQUIPMENT_AT));
+    const after = modeGroups ? [] : shownGroups(GROUPS.slice(EQUIPMENT_AT));
+    // Equipment needs a selection and the timeline; the picked cue's entries show while they run
+    const equipment = !actions && timelineMode && selectedCount > 0;
+    /** A direction's short name in the Facing submenu */
+    const facingName = (id: ActionId) =>
+        id === "facingSide1"
+            ? (sides.side1 ?? t("cues.facing.side1"))
+            : id === "facingSide2"
+              ? (sides.side2 ?? t("cues.facing.side2"))
+              : t(
+                    id === "facingBack"
+                        ? "cues.facing.back"
+                        : "cues.facing.front",
+                );
+    const cueEdits = equipment ? CUE_EDITS.filter((id) => enabled(id)) : [];
+    const recent = recentEquipment
+        .filter((key): key is EquipmentItemKey =>
+            (EQUIPMENT_ITEM_KEYS as readonly string[]).includes(key),
+        )
+        .map((key) => ({ id: equipmentActionOf(key), key }));
+    /**
+     * One entry: checked (in effect), runnable, greyed out with its reason behind a ?, or nothing
+     * when it can't run and can't say why (#1039). In a path's menu it has the mode's icon, and a
+     * weighty one a note under its name
+     */
+    const entry = (id: ActionId, keyPrefix = "", shortLabel?: string) => {
+        // A path's own entries were picked for where they apply (above)
+        if (!actions && !explained(id)) return null;
+        const label =
+            shortLabel ??
+            actionLabelNow(id) ??
+            getActionLabel(id, (key, params) => t(key, params as never));
+        // Hidden when the action has no key, so it takes no room
+        const shortcut = showHints && (
+            <span className="ml-auto pl-16 empty:hidden">
+                <Shortcut action={id} />
+            </span>
+        );
+        const ModeIcon = actions ? MODE_ICONS[id] : null;
+        const note = NOTES[id];
+        const testId = `field-menu-${keyPrefix}${id}`;
+        if (isActionChecked(id))
+            return (
+                <DropdownMenu.CheckboxItem
+                    key={keyPrefix + id}
+                    data-testid={testId}
+                    checked
+                    disabled
+                    className={MENU_ITEM_CLASS}
+                >
+                    <span className={CHECK_SLOT_CLASS}>
+                        <DropdownMenu.ItemIndicator className="flex">
+                            <CheckIcon size={14} />
+                        </DropdownMenu.ItemIndicator>
+                    </span>
+                    {label}
+                    {shortcut}
+                </DropdownMenu.CheckboxItem>
+            );
+        const run = () =>
+            runAction(
+                id,
+                ON_A_MARCHER.has(id) && marcher !== null
+                    ? { marcherId: marcher }
+                    : // Shift, or Add on the touch pill, adds the group to the selection
+                      ADDS_TO_SELECTION(id)
+                      ? { add: pickAdds() }
+                      : undefined,
+            );
+        // Greyed out with a reason: a ? says why, as the timeline's menus do (entries with none aren't shown)
+        const reason = enabled(id) ? undefined : actionDisabledReason(id);
+        if (reason)
+            return (
+                <MenuItemWithReason
+                    key={keyPrefix + id}
+                    testId={testId}
+                    reason={reason}
+                    reasonTestId={`${testId}-reason`}
+                    onSelect={run}
+                    className={MENU_ITEM_CLASS}
+                >
+                    {CHECKABLE.has(id) && <span className={CHECK_SLOT_CLASS} />}
+                    {label}
+                </MenuItemWithReason>
+            );
+        return (
+            <DropdownMenu.Item
+                key={keyPrefix + id}
+                data-testid={testId}
+                disabled={!enabled(id)}
+                {...(ADDS_TO_SELECTION(id) ? addPickProps : {})}
+                onSelect={run}
+                onFocus={() => previewAction(id, true)}
+                onBlur={() => previewAction(id, false)}
+                className={clsx(
+                    MENU_ITEM_CLASS,
+                    actions &&
+                        DESTRUCTIVE.has(id) &&
+                        "data-[highlighted]:text-red",
+                    note && "items-start",
+                )}
+            >
+                {ModeIcon && (
+                    <ModeIcon
+                        size={14}
+                        aria-hidden
+                        className={clsx("shrink-0", note && "mt-2")}
+                    />
+                )}
+                {CHECKABLE.has(id) && <span className={CHECK_SLOT_CLASS} />}
+                {note ? (
+                    <span className="flex flex-col">
+                        {label}
+                        <span
+                            className="text-sub text-text-subtitle"
+                            data-testid={`${testId}-note`}
+                        >
+                            {t(note)}
+                        </span>
+                    </span>
+                ) : (
+                    label
+                )}
+                {shortcut}
+            </DropdownMenu.Item>
+        );
+    };
+    // The show's own flags (fork #985), listed with the guard's equipment
+    const flags = latestCueCommands()?.show?.flags ?? [];
+    /**
+     * One of the show's flags, as an entry that hands it to the selection (`equipmentShowFlag`)
+     * or selects whoever holds it (`selectHoldingShowFlag`): its picture and name, ticked when
+     * the selection already holds it, greyed out with its reason when it can't run.
+     */
+    const flagEntry = (flag: ShowFlag, select: boolean) => {
+        const id: ActionId = select
+            ? "selectHoldingShowFlag"
+            : "equipmentShowFlag";
+        const testId = `field-menu-${select ? "select-" : ""}flag-${flag.id}`;
+        const words = (
+            <>
+                <FlagPicture hash={flag.thumbnail} className="h-16 w-16" />
+                <span className="truncate">{flag.name}</span>
+            </>
+        );
+        const holds = !select && latestCueCommands()?.holdsAlready(flag.value);
+        if (holds)
+            return (
+                <DropdownMenu.CheckboxItem
+                    key={testId}
+                    data-testid={testId}
+                    checked
+                    disabled
+                    className={MENU_ITEM_CLASS}
+                >
+                    {words}
+                    <span className="ml-auto pl-8">
+                        <DropdownMenu.ItemIndicator className="flex">
+                            <CheckIcon size={14} />
+                        </DropdownMenu.ItemIndicator>
+                    </span>
+                </DropdownMenu.CheckboxItem>
+            );
+        const run = () =>
+            runAction(
+                id,
+                select
+                    ? { value: flag.value, add: pickAdds() }
+                    : { value: flag.value },
+            );
+        const reason = enabled(id) ? undefined : actionDisabledReason(id);
+        if (reason)
+            return (
+                <MenuItemWithReason
+                    key={testId}
+                    testId={testId}
+                    reason={reason}
+                    reasonTestId={`${testId}-reason`}
+                    onSelect={run}
+                    className={MENU_ITEM_CLASS}
+                >
+                    {words}
+                </MenuItemWithReason>
+            );
+        return (
+            <DropdownMenu.Item
+                key={testId}
+                data-testid={testId}
+                {...(select ? addPickProps : {})}
+                onSelect={run}
+                className={MENU_ITEM_CLASS}
+            >
+                {words}
+            </DropdownMenu.Item>
+        );
+    };
+    /** The Guard submenu's end: the show's flags, then Add flag… (the Assets panel) */
+    const showFlagEntries = (select: boolean) => (
+        <>
+            {flags.length > 0 && (
+                <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+            )}
+            {flags.map((flag) => flagEntry(flag, select))}
+            {!select && (
+                <>
+                    <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                    <DropdownMenu.Item
+                        data-testid="field-menu-add-flag"
+                        onSelect={() => runAction("addFlag")}
+                        className={MENU_ITEM_CLASS}
+                    >
+                        <PlusIcon size={14} aria-hidden />
+                        {t("assets.flags.menuAdd")}
+                    </DropdownMenu.Item>
+                </>
+            )}
+        </>
+    );
+    /**
+     * Select ›: a group at once. Same section (and same equipment in timeline mode), the Select
+     * tab's lists (each mounted only while open), then who holds what at the playhead in timeline
+     * mode
+     */
+    const selectMenu = (
+        <SubMenu
+            key={SELECT_MENU}
+            testId="field-menu-select"
+            label={t("field.menu.select")}
+            checkSlot={false}
+        >
+            {entry("selectSameSection")}
+            {/* Who holds the same, from one of them (#1382): one level up from Holding › */}
+            {timelineMode && entry("selectSameEquipment")}
+            <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+            {(["section", "family", "tag"] as const).map((by) => (
+                <SubMenu
+                    key={by}
+                    testId={`field-menu-select-${by}`}
+                    label={t(selectByLabelKey(by))}
+                    checkSlot={false}
+                >
+                    <SelectByMenuItems by={by} />
+                </SubMenu>
+            ))}
+            {timelineMode && (
+                <>
+                    <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                    <SubMenu
+                        testId="field-menu-select-holding"
+                        label={t("field.menu.holding")}
+                        checkSlot={false}
+                    >
+                        {FAMILY_MENUS.map((m) => (
+                            <SubMenu
+                                key={m.family}
+                                testId={`field-menu-select-holding-${m.family}`}
+                                label={t(`cues.family.${m.family}`)}
+                                checkSlot={false}
+                            >
+                                {entry(m.select[0])}
+                                <DropdownMenu.Separator
+                                    className={MENU_SEPARATOR_CLASS}
+                                />
+                                {m.select.slice(1).map((id) => entry(id))}
+                                {m.family === "guard" && showFlagEntries(true)}
+                            </SubMenu>
+                        ))}
+                        <DropdownMenu.Separator
+                            className={MENU_SEPARATOR_CLASS}
+                        />
+                        {entry(SELECT_NOTHING)}
+                    </SubMenu>
+                </>
+            )}
+        </SubMenu>
+    );
+    const separatedGroups = (list: readonly (readonly MenuEntry[])[]) =>
+        list.map((group, i) => (
+            <Fragment key={group[0]}>
+                {i > 0 && (
+                    <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                )}
+                {group.map((id) => (isAction(id) ? entry(id) : selectMenu))}
+            </Fragment>
+        ));
 
     return (
         <DropdownMenu.Root
@@ -389,140 +836,140 @@ export default function FieldContextMenu({
                 >
                     {/* One Escape closes an open reason tip and the menu together */}
                     <TimelineMenuClose.Provider value={onClose}>
-                        {groups.map((group, i) => (
-                            <Fragment key={group[0]}>
-                                {i > 0 && (
+                        {separatedGroups(before)}
+                        {equipment && (
+                            <>
+                                {before.length > 0 && (
                                     <DropdownMenu.Separator
                                         className={MENU_SEPARATOR_CLASS}
                                     />
                                 )}
-                                {group.map((id) => {
-                                    const label =
-                                        actionLabelNow(id) ??
-                                        getActionLabel(id, (key, params) =>
-                                            t(key, params as never),
-                                        );
-                                    // Hidden when the action has no key, so it takes no room
-                                    const shortcut = showHints && (
-                                        <span className="ml-auto pl-16 empty:hidden">
-                                            <Shortcut action={id} />
-                                        </span>
-                                    );
-                                    const ModeIcon = actions
-                                        ? MODE_ICONS[id]
-                                        : null;
-                                    const note = NOTES[id];
-                                    if (isActionChecked(id))
-                                        return (
-                                            <DropdownMenu.CheckboxItem
-                                                key={id}
-                                                data-testid={`field-menu-${id}`}
-                                                checked
-                                                disabled
-                                                className={MENU_ITEM_CLASS}
-                                            >
-                                                <span
-                                                    className={CHECK_SLOT_CLASS}
-                                                >
-                                                    <DropdownMenu.ItemIndicator className="flex">
-                                                        <CheckIcon size={14} />
-                                                    </DropdownMenu.ItemIndicator>
-                                                </span>
-                                                {label}
-                                                {shortcut}
-                                            </DropdownMenu.CheckboxItem>
-                                        );
-                                    const run = () =>
-                                        runAction(
+                                <SubMenu
+                                    testId="field-menu-equipment"
+                                    label={t("field.menu.equipment")}
+                                >
+                                    {entry(USUAL, "", t("cues.value.usual"))}
+                                    {recent.length > 0 && (
+                                        <DropdownMenu.Separator
+                                            className={MENU_SEPARATOR_CLASS}
+                                        />
+                                    )}
+                                    {recent.map(({ id, key }) =>
+                                        entry(
                                             id,
-                                            ON_A_MARCHER.has(id) &&
-                                                marcher !== null
-                                                ? { marcherId: marcher }
-                                                : undefined,
-                                        );
-                                    // Greyed out with a reason: a ? says why, as the timeline's
-                                    // menus do (entries with none aren't shown, above)
-                                    const reason = enabled(id)
-                                        ? undefined
-                                        : actionDisabledReason(id);
-                                    if (reason)
-                                        return (
-                                            <MenuItemWithReason
-                                                key={id}
-                                                testId={`field-menu-${id}`}
-                                                reason={reason}
-                                                reasonTestId={`field-menu-${id}-reason`}
-                                                onSelect={run}
-                                                className={MENU_ITEM_CLASS}
-                                            >
-                                                {CHECKABLE.has(id) && (
-                                                    <span
-                                                        className={
-                                                            CHECK_SLOT_CLASS
-                                                        }
-                                                    />
-                                                )}
-                                                {label}
-                                            </MenuItemWithReason>
-                                        );
-                                    return (
-                                        <DropdownMenu.Item
-                                            key={id}
-                                            data-testid={`field-menu-${id}`}
-                                            disabled={!enabled(id)}
-                                            onSelect={run}
-                                            onFocus={() =>
-                                                previewAction(id, true)
-                                            }
-                                            onBlur={() =>
-                                                previewAction(id, false)
-                                            }
-                                            className={clsx(
-                                                MENU_ITEM_CLASS,
-                                                actions &&
-                                                    DESTRUCTIVE.has(id) &&
-                                                    "data-[highlighted]:text-red",
-                                                note && "items-start",
-                                            )}
+                                            "recent-",
+                                            t(`cues.item.${key}`),
+                                        ),
+                                    )}
+                                    <DropdownMenu.Separator
+                                        className={MENU_SEPARATOR_CLASS}
+                                    />
+                                    {FAMILY_MENUS.map((m) => (
+                                        <SubMenu
+                                            key={m.family}
+                                            testId={`field-menu-equipment-${m.family}`}
+                                            label={t(`cues.family.${m.family}`)}
                                         >
-                                            {ModeIcon && (
-                                                <ModeIcon
-                                                    size={14}
-                                                    aria-hidden
-                                                    className={clsx(
-                                                        "shrink-0",
-                                                        note && "mt-2",
-                                                    )}
-                                                />
+                                            {m.set.map((id, i) =>
+                                                entry(
+                                                    id,
+                                                    "",
+                                                    t(`cues.item.${m.keys[i]}`),
+                                                ),
                                             )}
-                                            {CHECKABLE.has(id) && (
-                                                <span
-                                                    className={CHECK_SLOT_CLASS}
-                                                />
-                                            )}
-                                            {note ? (
-                                                <span className="flex flex-col">
-                                                    {label}
-                                                    <span
-                                                        className="text-sub text-text-subtitle"
-                                                        data-testid={`field-menu-${id}-note`}
-                                                    >
-                                                        {t(note)}
-                                                    </span>
-                                                </span>
-                                            ) : (
-                                                label
-                                            )}
-                                            {shortcut}
-                                        </DropdownMenu.Item>
-                                    );
-                                })}
-                            </Fragment>
-                        ))}
+                                            {m.family === "guard" &&
+                                                showFlagEntries(false)}
+                                        </SubMenu>
+                                    ))}
+                                    <DropdownMenu.Separator
+                                        className={MENU_SEPARATOR_CLASS}
+                                    />
+                                    {entry(NOTHING, "", t("cues.value.none"))}
+                                </SubMenu>
+                                <SubMenu
+                                    testId="field-menu-facing"
+                                    label={t("field.menu.facing")}
+                                >
+                                    {/* The palette's names without "Facing:" (the sides as the
+                                        field names them) */}
+                                    {FACING_DIRECTIONS.map((id) =>
+                                        entry(id, "", facingName(id)),
+                                    )}
+                                    <DropdownMenu.Separator
+                                        className={MENU_SEPARATOR_CLASS}
+                                    />
+                                    {entry(
+                                        "facingTurnLeft",
+                                        "",
+                                        t("cues.facing.turnLeft"),
+                                    )}
+                                    {entry(
+                                        "facingTurnRight",
+                                        "",
+                                        t("cues.facing.turnRight"),
+                                    )}
+                                    {entry(
+                                        "facingAngle",
+                                        "",
+                                        t("cues.facing.angle"),
+                                    )}
+                                </SubMenu>
+                                {cueEdits.map((id) => entry(id))}
+                            </>
+                        )}
+                        {after.length > 0 &&
+                            (before.length > 0 || equipment) && (
+                                <DropdownMenu.Separator
+                                    className={MENU_SEPARATOR_CLASS}
+                                />
+                            )}
+                        {separatedGroups(after)}
                     </TimelineMenuClose.Provider>
                 </DropdownMenu.Content>
             </DropdownMenu.Portal>
         </DropdownMenu.Root>
+    );
+}
+
+/** A submenu of the field's menu: an entry that opens `children` beside it. */
+function SubMenu({
+    testId,
+    label,
+    checkSlot = true,
+    children,
+}: {
+    testId: string;
+    label: string;
+    /**
+     * Room for a check in front of its name, lining it up with checkable entries beside it.
+     * Off where nothing beside it can be checked (Select and its lists)
+     */
+    checkSlot?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger
+                data-testid={testId}
+                {...SUBMENU_TRIGGER_EVENTS}
+                className={MENU_ITEM_CLASS}
+            >
+                {checkSlot && <span className={CHECK_SLOT_CLASS} />}
+                {label}
+                <CaretRightIcon size={12} className="ml-auto" />
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.Portal>
+                <DropdownMenu.SubContent
+                    data-testid={`${testId}-content`}
+                    sideOffset={4}
+                    collisionPadding={8}
+                    {...KEEP_MENU_EVENTS}
+                    className={TIMELINE_MENU_CONTENT_CLASS}
+                >
+                    {children}
+                </DropdownMenu.SubContent>
+            </DropdownMenu.Portal>
+        </DropdownMenu.Sub>
     );
 }
 
@@ -563,20 +1010,34 @@ export function useFieldMenu({
             point: MenuPoint,
             marcher: number | null = null,
             actions?: readonly string[],
-        ) =>
+            kind: PointerKind = "mouse",
+        ) => {
+            useFieldMenuPointStore.setState({
+                at: elementToField(
+                    useFieldViewStore.getState(),
+                    point.x,
+                    point.y,
+                ),
+                kind,
+            });
             setOpen({
                 at: point,
                 marcher,
                 actions: (actions as readonly ActionId[] | undefined) ?? null,
-            }),
+            });
+        },
         [],
     );
-    const close = useCallback(() => setOpen(null), []);
+    const close = useCallback(() => {
+        useFieldMenuPointStore.setState({ at: null });
+        setOpen(null);
+    }, []);
     // A press on the field while the menu is open only closes it, as a click outside a menu
     // does (#315). The menu closes itself on a mouse's press outside it, but after a finger's
     // it waits for a click, which the field's touch handling stops (#876)
     const takePress = useCallback(() => {
         if (!shown.current) return false;
+        useFieldMenuPointStore.setState({ at: null });
         setOpen(null);
         return true;
     }, []);
@@ -587,6 +1048,8 @@ export function useFieldMenu({
             if (editor.blocksFieldMenu()) return;
             const center = selectedCenter(marchers);
             const view = useFieldViewStore.getState();
+            // From the keyboard it points at no place on the field
+            useFieldMenuPointStore.setState({ at: null });
             setOpen({
                 at: center
                     ? fieldToElement(view, center.x, center.y)

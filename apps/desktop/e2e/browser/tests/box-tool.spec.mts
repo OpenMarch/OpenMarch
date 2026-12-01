@@ -64,8 +64,6 @@ test.use({
         })),
         positions: [HOME, HOME, HOME],
     }),
-    // The time-stretch worklet (#216) can't load in the harness (see props.spec.mts)
-    allowedPageErrors: [/Audio worklet error/],
 });
 
 type Point = { x: number; y: number };
@@ -694,27 +692,66 @@ test("change: while a box is open everyone else fades, and nobody once it closes
     await expect.poll(dimmedIds).toEqual([]);
 });
 
-test("change: the field display bar holds paths, labels and shapes; the rest is in Settings › Field", async ({
+test("change: the field display bar holds paths and one Show on field panel (a switch per thing shown); set-once looks are in Settings › Field", async ({
     show,
 }) => {
     const { page } = show;
     // The toolbar's View tab is gone: display settings sit on the field
     await expect(page.getByRole("tab", { name: "View" })).toHaveCount(0);
     const bar = page.getByTestId("field-display-bar");
-    for (const id of [
-        "start-flag-positions",
-        "field-display-labels",
-        "field-display-shapes",
-    ])
-        await expect(bar.getByTestId(id)).toBeVisible();
+    await expect(bar.getByTestId("start-flag-positions")).toBeVisible();
+    // One button for what the field draws, not an icon for every setting (owner, 2026-11-25)
+    const overlays = bar.getByTestId("field-display-overlays");
+    await expect(overlays).toBeVisible();
     // Nothing else crept in
-    await expect(bar.getByRole("button")).toHaveCount(3);
+    await expect(bar.getByRole("button")).toHaveCount(2);
     await expect(page.getByTestId("open-view3d")).toBeVisible();
+    await overlays.click();
+    const panel = page.getByTestId("field-display-overlays-panel");
+    // One row per thing the field can show, each a switch (fork #1332's redesign)
+    for (const name of ["Drill numbers", "Equipment icons", "Shape outlines"])
+        await expect(panel.getByRole("switch", { name })).toBeChecked();
+    for (const name of ["Facing", "Venue"])
+        await expect(panel.getByRole("switch", { name })).not.toBeChecked();
+    // A row's choice shows beside its switch while it's on
+    await expect(
+        panel.getByRole("group", { name: "Drill numbers" }),
+    ).toBeVisible();
+    await panel.getByRole("switch", { name: "Drill numbers" }).click();
+    await expect(
+        panel.getByRole("group", { name: "Drill numbers" }),
+    ).toHaveCount(0);
+    // The row's name stays on one line beside Holding something else: the who button gives way
+    const equipmentName = panel.getByText("Equipment icons", { exact: true });
+    expect(
+        await equipmentName.evaluate(
+            (el) =>
+                el.getBoundingClientRect().height <
+                parseFloat(getComputedStyle(el).lineHeight) * 1.5,
+        ),
+    ).toBe(true);
+    // Equipment icons for some sections only: the who menu lists the show's sections
+    await panel.getByTestId("field-display-equipment-who").click();
+    const menu = page.getByTestId("field-display-equipment-menu");
+    await expect(
+        menu.getByRole("menuitemcheckbox", { name: "Everyone" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    const facing = panel.getByRole("switch", { name: "Facing" });
+    await facing.click();
+    await expect(facing).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
 
     const settings = await openSettings(page, "Field");
     for (const name of ["Grid lines", "Half lines", "Step size warnings"])
         await expect(settings.getByRole("switch", { name })).toBeVisible();
-    for (const name of ["Normal", "Above the dot"])
+    for (const name of [
+        "Auto: smaller when crowded",
+        "Above the dot",
+        "After the drill number",
+        "Faint",
+    ])
         await expect(settings.getByRole("radio", { name })).toBeChecked();
     // While shaping is gone: an open shape always fades the rest
     await expect(
@@ -1490,6 +1527,49 @@ test("Enter places the marchers on the spots as one undo step, and Escape cancel
 
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => savedPositions(show, 0)).toEqual(asPositions(HOME));
+});
+
+test("change: Shift+Enter, or Shift-click on Place, puts the marchers on the spots as one undo step and keeps no shape", async ({
+    show,
+}) => {
+    const { page } = show;
+    const recipes = async () =>
+        (
+            await show.query<{ kind: string }>(
+                "SELECT kind FROM timeline_shape_recipes",
+            )
+        ).length;
+    const onSpots = (spots: readonly { x: number; y: number }[]) => async () =>
+        (await savedPositions(show, 0)).every((p) =>
+            spots.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < CLOSE),
+        );
+
+    const steps = await undoSteps(show);
+    await drawBox(show);
+    let spots = (await shapeOverlay(page))!.spots;
+    await page.keyboard.press("Shift+Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    await expect.poll(onSpots(spots)).toBe(true);
+    await waitForIdle(page);
+    expect(await recipes()).toBe(0);
+    expect(await placedBoxes(page)).toEqual([]);
+    expect(await undoSteps(show)).toBe(steps + 1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => savedPositions(show, 0)).toEqual(asPositions(HOME));
+
+    // Place's tooltip names both, and a Shift-click is Shift+Enter
+    await drawBox(show);
+    spots = (await shapeOverlay(page))!.spots;
+    const place = page.getByTestId("shape-editor-place");
+    await place.hover();
+    await expect(page.getByRole("tooltip")).toContainText(
+        "place without keeping the shape",
+    );
+    await place.click({ modifiers: ["Shift"] });
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    await expect.poll(onSpots(spots)).toBe(true);
+    await waitForIdle(page);
+    expect(await recipes()).toBe(0);
 });
 
 /** Draws and places a box on every marcher, then clears the selection. */
@@ -4515,13 +4595,13 @@ test("change: the pivot of a box placed on a page and again on the next one chan
 });
 
 /**
- * The field menu's first entry after Copy, Paste and Paste exactly (#961), which always lead it:
- * where the shape entries (Group, Ungroup) start
+ * The field menu's first entry after Copy, Paste and Paste exactly (#961), then Select › and
+ * Select all (#1359), which always lead it: where the shape entries (Group, Ungroup) start
  */
 const firstShapeItem = (menu: Locator) =>
     menu
         .getByRole("menuitem")
-        .filter({ hasNotText: /^(Copy|Paste)/ })
+        .filter({ hasNotText: /^(Copy|Paste|Select)/ })
         .first();
 
 test.describe("a box carried onto a page with no positions of its own (#485)", () => {

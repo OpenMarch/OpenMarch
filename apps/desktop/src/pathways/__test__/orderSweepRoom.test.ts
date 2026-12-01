@@ -78,6 +78,7 @@ const openSweep = () =>
         at: new Map(marchers.map((m) => [m.id, m.at])),
         beat: 8,
         before: null,
+        beforeGuessed: false,
     });
 
 afterEach(() => {

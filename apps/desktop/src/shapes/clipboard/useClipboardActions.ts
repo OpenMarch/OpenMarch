@@ -5,7 +5,13 @@ import {
 } from "@/shortcuts/useActionHandler";
 import { useEditorReadiness } from "@/shortcuts/handlers/useEditorReadiness";
 import { useShapeShown } from "../tool/shapeToolStore";
-import { copyFormation, pasteFormation } from "./copyPaste";
+import {
+    copyFormation,
+    pasteFormation,
+    reopenPaste,
+    switchPasteMode,
+} from "./copyPaste";
+import { pasteModeOf, useOpenPasteMode } from "./pasteModeStore";
 import {
     clearPicture,
     setPasteAs,
@@ -17,16 +23,20 @@ import { pictureSummary } from "./picture";
 
 /**
  * Copy, Paste, Paste exactly (#961) and Paste mirrored, for their keys, the field's menu and the command palette
- * alike. Each needs performers selected (a prop takes no spot), and no shape open and showing:
+ * alike. Each needs marchers or props selected (a locked item takes no spot), and no shape open and
+ * showing:
  * that one is placed or discarded first. The pastes also need something copied. Unavailable,
  * their keys are left alone, so Ctrl/Cmd+C and V keep working on text.
+ *
+ * While a paste is open and showing, the three pastes switch it to their mode instead (owner
+ * 2026-11-25): Ctrl/Cmd+V starts pasting, and any paste's key or button picks how.
  */
 export function useClipboardActions(): void {
-    const { ready, selectedPerformers } = useEditorReadiness();
+    const { ready, selectedEditable } = useEditorReadiness();
     const shapeShown = useShapeShown();
     const copied = useCopiedPictureStore((s) => s.picture !== null);
-    const selected = ready && !shapeShown && selectedPerformers.length > 0;
-    const ids = () => selectedPerformers.map((m) => m.id);
+    const selected = ready && !shapeShown && selectedEditable.length > 0;
+    const ids = () => selectedEditable.map((m) => m.id);
     // Why they're greyed out, for the palette and the field menu's ?
     const openShape = () =>
         shapeShown
@@ -35,7 +45,7 @@ export function useClipboardActions(): void {
                   "Place or discard the open shape first",
               )
             : undefined;
-    const noSelection = selectedPerformers.length === 0;
+    const noSelection = selectedEditable.length === 0;
     useActionHandler("copyFormation", () => void copyFormation(ids()), {
         enabled: selected,
         ignoreRepeat: true,
@@ -50,15 +60,23 @@ export function useClipboardActions(): void {
                         )
                       : undefined)),
     });
+    // The open paste's mode, while it's showing
+    const openMode = useOpenPasteMode();
+    const pasting = ready && shapeShown && openMode !== null && copied;
     useActionHandlerGroup(
         ["pasteFormation", "pasteFormationInPlace", "pasteMirrored"],
-        (id) =>
+        (id) => {
+            if (pasting) {
+                switchPasteMode(pasteModeOf(id));
+                return;
+            }
             void pasteFormation(ids(), {
                 inPlace: id === "pasteFormationInPlace",
                 mirrored: id === "pasteMirrored",
-            }),
+            });
+        },
         {
-            enabled: selected && copied,
+            enabled: (selected && copied) || pasting,
             ignoreRepeat: true,
             disabledReason: () =>
                 !ready
@@ -97,7 +115,11 @@ export function useClipboardActions(): void {
         pictureSummary(picture, stepPx).type === "shape";
     useActionHandler(
         "pasteAsPositions",
-        () => setPasteAs(asPositions ? "shape" : "positions"),
+        () => {
+            setPasteAs(asPositions ? "shape" : "positions");
+            // An open paste shows the switch at once
+            reopenPaste();
+        },
         {
             enabled: ready && shapeCopied,
             ignoreRepeat: true,

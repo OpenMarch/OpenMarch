@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from "react";
+import type { FieldViewFrom } from "@/field/fieldViewFrom";
+import type { PaintedMarkings } from "@/field/fieldPlan";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
     BufferAttribute,
@@ -196,8 +198,17 @@ export default function FieldLayer({
     strips = NO_STRIPS,
     numberAtlas,
     labelAtlas,
+    viewFrom = "audience",
+    painted,
 }: {
     fieldProperties: FieldProperties;
+    /** Markings the venue under the grid paints, left out here (`planField2d`). */
+    painted?: PaintedMarkings;
+    /**
+     * The side the field is seen from: the performers' turns it (exports only, #1265). The pit
+     * area `strips` aren't turned, so don't pass both.
+     */
+    viewFrom?: FieldViewFrom;
     /** The pit areas in front of and behind the field (`pitAreasOf`) */
     strips?: readonly FieldRect[];
     /** The yard number font. */
@@ -218,6 +229,8 @@ export default function FieldLayer({
                 gridLines,
                 halfLines,
                 strips,
+                viewFrom,
+                painted,
             },
         );
         const batch = (atlas: GlyphAtlas, font: "number" | "label") => {
@@ -255,6 +268,8 @@ export default function FieldLayer({
         halfLines,
         numberAtlas,
         labelAtlas,
+        viewFrom,
+        painted,
     ]);
 
     useEffect(() => {

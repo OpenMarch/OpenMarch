@@ -33,6 +33,12 @@ export type ThreeFieldState = {
     marchers: FieldMarchers;
     /** Each marcher's drill number, by id. */
     labels(): ReadonlyMap<number, string>;
+    /** Each marcher's equipment icon at the beat shown, for those that have one */
+    equipmentIcons(): ReadonlyMap<number, string>;
+    /** Which way a marcher's facing caret points at the beat shown, or null for none (fork #1316) */
+    facing(id: number): number | null;
+    /** Where each label is anchored as drawn (x, y per marcher, as `marchers.positions`), or null */
+    labelAnchors(): Float64Array | null;
     view(): FieldViewState;
     /** The element the field draws into, or null before it mounts. */
     element(): HTMLElement | null;
@@ -91,8 +97,12 @@ export function createThreeFieldTestApi(field: ThreeFieldState): FieldTestApi {
             const rect = element.getBoundingClientRect();
             const view = field.view();
             const labels = field.labels();
+            const icons = field.equipmentIcons();
             const { ids, positions, stacks } = field.marchers;
             const theme = field.theme();
+            const anchors = field.labelAnchors();
+            const placed =
+                anchors?.length === positions.length ? anchors : null;
             return ids.map((id, i): FieldTestMarcher => {
                 const x = positions[i * 2];
                 const y = positions[i * 2 + 1];
@@ -101,6 +111,11 @@ export function createThreeFieldTestApi(field: ThreeFieldState): FieldTestApi {
                 return {
                     id,
                     label: labels.get(id) ?? "",
+                    equipmentIcon: icons.get(id) ?? "",
+                    facing: field.facing(id),
+                    labelMoved: placed
+                        ? { x: placed[i * 2] - x, y: placed[i * 2 + 1] - y }
+                        : { x: 0, y: 0 },
                     x,
                     y,
                     screen,
@@ -282,6 +297,16 @@ function shapeOverlayOf(field: ThreeFieldState): FieldTestShapeOverlay | null {
                   to: copy(drawing.offsetStep.to),
                   across: drawing.offsetStep.across,
                   deep: drawing.offsetStep.deep,
+              }
+            : null,
+        rowsGap: drawing.rowsGap
+            ? {
+                  from: copy(drawing.rowsGap.from),
+                  corner: copy(drawing.rowsGap.corner),
+                  to: copy(drawing.rowsGap.to),
+                  outward: { ...drawing.rowsGap.outward },
+                  apart: drawing.rowsGap.apart,
+                  slant: drawing.rowsGap.slant,
               }
             : null,
     };

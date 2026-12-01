@@ -37,6 +37,27 @@ export const VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL =
  * owner of the clock; the window sees the result in the next `clock`.
  */
 export const VIEW3D_PLAYBACK_REQUEST_CHANNEL = "view3d:playback-request";
+/**
+ * Window → main → editor: where the 3D View's camera is and what it sees
+ * (`View3dCameraPose`), so the 2D field can show it. Sent when the camera
+ * moves (at most 10 times a second) and once a second while it stands still.
+ * Display only: the editor writes nothing from it.
+ */
+export const VIEW3D_CAMERA_CHANNEL = "view3d:camera";
+
+/**
+ * Editor → window: whether the 2D field shows the 3D View's camera
+ * (`View3dCameraWanted`). The window sends `view3d:camera` only while it does.
+ * Sent when the View setting changes and after every hello.
+ */
+export const VIEW3D_CAMERA_WANTED_CHANNEL = "view3d:camera-wanted";
+
+/**
+ * Editor → window: put the camera here (`View3dCameraMove`), as the viewer
+ * drags it on the 2D field. A free view, like an orbit: it ends following a
+ * performer and the Director. Camera only: nothing is written to the show.
+ */
+export const VIEW3D_CAMERA_MOVE_CHANNEL = "view3d:camera-move";
 
 /**
  * The app setting (`settings:get` and `settings:set`) that opens the 3D View
@@ -61,12 +82,39 @@ export const VIEW3D_TIMELINE_QUERY_KEY = ["view3d_timeline"] as const;
  */
 export const VIEW3D_HOLD_STYLES_QUERY_KEY = ["view3d_hold_styles"] as const;
 
+/**
+ * Editor → window: how storing a uniform pack the window sent went (fork #1257), so the window
+ * says the band wears it only once it's stored, and says so when it couldn't be.
+ */
+export const VIEW3D_UNIFORM_PACK_RESULT_CHANNEL = "view3d:uniform-pack-result";
+
+export interface View3dUniformPackResult {
+    /** The `id` the window's request carried */
+    id: string;
+    ok: boolean;
+    /** When stored: the value now in `uniformArtwork` */
+    value?: string;
+    /**
+     * An item edit (fork #1258): the undo entry its burst extends (getLatestUndoEntryToken), for
+     * the next save of the same burst to send back as `amend`
+     */
+    token?: string | null;
+    /**
+     * Not stored, on purpose: the venue no longer names the pack the edit started from (Undo, or
+     * another uniform picked while it saved), so the edit was dropped
+     */
+    superseded?: boolean;
+}
+
 /** The channels the editor publishes and the window may listen to. */
 export const VIEW3D_PUBLISH_CHANNELS = [
     VIEW3D_CLOCK_CHANNEL,
     VIEW3D_SELECTION_CHANNEL,
     VIEW3D_INVALIDATE_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
+    VIEW3D_CAMERA_WANTED_CHANNEL,
+    VIEW3D_CAMERA_MOVE_CHANNEL,
+    VIEW3D_UNIFORM_PACK_RESULT_CHANNEL,
 ] as const;
 export type View3dPublishChannel = (typeof VIEW3D_PUBLISH_CHANNELS)[number];
 
@@ -126,6 +174,13 @@ export interface View3dInvalidate {
 export interface View3dVenueChangeRequest {
     /** Unchecked: the editor validates it against the venue schema. */
     settings?: unknown;
+    /**
+     * With `settings`: the band's uniform fields the window's venue had when the pick was made
+     * (`VenuePickBase`, unchecked). The editor rebases the pick on the venue it holds
+     * (`pickOnStoredUniform`), so a window behind an item edit's save can't write back a
+     * version of the uniform the save replaced.
+     */
+    base?: unknown;
     /** Unchecked: the editor validates it against `showCamerasSchema`. */
     cameras?: unknown;
     /**
@@ -134,6 +189,15 @@ export interface View3dVenueChangeRequest {
      * (fork #973). The editor stores it with history.
      */
     silkArtwork?: unknown;
+    /**
+     * A uniform pack file to store and dress the band in (fork #1257), as
+     * `{ id: string, bytes: Uint8Array }`, plus for an item edit (fork #1258) `versionOf` (the
+     * uniform asset it is a version of), `expect` (the value the venue must still name, or
+     * nothing is stored) and `amend` (the token of the undo entry its editing burst extends). Unchecked: the editor reads the bytes in the uniform
+     * pack worker. Stored as a show asset; pointing the band at it is undoable. The editor answers
+     * on `VIEW3D_UNIFORM_PACK_RESULT_CHANNEL` with the same `id`.
+     */
+    uniformPack?: unknown;
 }
 
 /**
@@ -196,6 +260,9 @@ export interface View3dPayloads {
     [VIEW3D_SELECTION_CHANNEL]: View3dSelection;
     [VIEW3D_INVALIDATE_CHANNEL]: View3dInvalidate;
     [VIEW3D_HIDDEN_PROPS_CHANNEL]: View3dHiddenProps;
+    [VIEW3D_CAMERA_WANTED_CHANNEL]: View3dCameraWanted;
+    [VIEW3D_CAMERA_MOVE_CHANNEL]: View3dCameraMove;
+    [VIEW3D_UNIFORM_PACK_RESULT_CHANNEL]: View3dUniformPackResult;
 }
 
 /**
@@ -279,4 +346,71 @@ export function isView3dHiddenProps(
         Array.isArray(value.hiddenItemIds) &&
         value.hiddenItemIds.every(isFiniteNumber)
     );
+}
+
+/** The 3D View's camera, in world meters (`packages/core` `world.ts`). */
+export interface View3dCameraPose {
+    /** Camera position: x across the field, y up, z toward the audience. */
+    position: [number, number, number];
+    /** Unit view direction, in the same axes. */
+    direction: [number, number, number];
+    /** Vertical field of view, in degrees. */
+    fov: number;
+    /** Width over height of the view. */
+    aspect: number;
+}
+
+const finiteTriple = (value: unknown): value is [number, number, number] =>
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((n) => typeof n === "number" && Number.isFinite(n));
+
+/** The pose in an unchecked payload, or null when it isn't one. */
+export function parseCameraPose(value: unknown): View3dCameraPose | null {
+    if (typeof value !== "object" || value === null) return null;
+    const { position, direction, fov, aspect } = value as Record<
+        string,
+        unknown
+    >;
+    if (!finiteTriple(position) || !finiteTriple(direction)) return null;
+    if (typeof fov !== "number" || !(fov > 0 && fov < 180)) return null;
+    if (typeof aspect !== "number" || !(aspect > 0 && Number.isFinite(aspect)))
+        return null;
+    return {
+        position: [...position],
+        direction: [...direction],
+        fov,
+        aspect,
+    };
+}
+
+export interface View3dCameraWanted {
+    wanted: boolean;
+}
+
+export function isView3dCameraWanted(
+    value: unknown,
+): value is View3dCameraWanted {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        typeof (value as { wanted?: unknown }).wanted === "boolean"
+    );
+}
+
+/** Where the 2D field puts the 3D View's camera, in world meters. */
+export interface View3dCameraMove {
+    position: [number, number, number];
+    /** The point it looks at. */
+    target: [number, number, number];
+}
+
+/** The move in an unchecked payload, or null when it isn't one. */
+export function parseCameraMove(value: unknown): View3dCameraMove | null {
+    if (typeof value !== "object" || value === null) return null;
+    const { position, target } = value as Record<string, unknown>;
+    if (!finiteTriple(position) || !finiteTriple(target)) return null;
+    // Looking from a point at itself has no direction
+    if (position.every((n, i) => Math.abs(n - target[i]) < 1e-6)) return null;
+    return { position: [...position], target: [...target] };
 }

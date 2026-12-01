@@ -6,19 +6,27 @@
  * on a white field), a faint rim, and a halo round each of its dots in the tone that sets that dot's
  * color apart. The fade is multiplied onto the field, so it reads as ink. An order that runs back over its own
  * marchers loses the tip and shows its numbers; one whose legs cross thins to a thread with darts and
- * shows its numbers. A guessed order isn't drawn at rest; while Alt is held it shows hollow and
+ * shows its numbers. A known order also runs a comet (`OrderCometRings`): a ring that lights each dot in
+ * turn from the leader, with a fading tail behind it.
+ *
+ * When it shows: the display bar's Order (off by default; While selected, Always), and for a moment
+ * the selection's order while Follow (without the tip or comet: the end you drag from leads) or
+ * Set, Reverse or Clear order (what it changes) is pointed at, while Alt is held, and while Set
+ * order is on. A guessed order isn't drawn at rest; Alt and those buttons show it hollow and
  * dashed. Position badges show while Alt is held, and always while Set order is on (touch has no
  * Alt). Set order draws the lane it has picked so far, growing behind the pointer, with the bar that
- * says how to go on and keeps or cancels it.
+ * says how to go on and keeps or cancels it. The selection box stands clear of the lane only when
+ * the display bar shows it, so a peek never moves the box.
  *
  * The forms are read once per edit (`followOrderForms`), the selection's only unless Always shows
  * every line; what's drawn follows the camera and where the lines' marchers are drawn
  * (`FieldMarchers`), so it's worked out again only when either changes. It sits over the selection
  * box and its handles, takes no presses, and hides while the Follow tool or a shape tool is open
- * (they draw their own ends).
+ * (they draw their own lines and ends).
  */
 import {
     memo,
+    useCallback,
     useEffect,
     useId,
     useLayoutEffect,
@@ -28,11 +36,11 @@ import {
     useSyncExternalStore,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
+import { BackspaceIcon, XIcon } from "@phosphor-icons/react";
 import { T } from "@tolgee/react";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
-import Shortcut from "@/components/ui/Shortcut";
-import { performersOnly } from "@/global/classes/Marcher";
+import { useUnlockedOnly } from "@/items/lockedItems";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import {
@@ -67,6 +75,7 @@ import {
 import {
     followOrderForms,
     formsCover,
+    showJustSet,
     shownOrderOf,
     useMarcherOrderStore,
     withOwnOrder,
@@ -102,6 +111,11 @@ import {
     type PlacedBadge,
 } from "./orderLane";
 import { usePathPenStore } from "./pathPenStore";
+import { followWindowNow } from "./followTool";
+import OrderCometRings from "./OrderCometRings";
+import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
+import { useFieldQuality } from "@/field/three/useFieldQuality";
+import { cometOnDarkFloor } from "./orderComet";
 import type { FloorSampler } from "./floorSampler";
 import { resolveMarcherLook } from "@/entity-components/appearance";
 
@@ -109,6 +123,29 @@ import { resolveMarcherLook } from "@/entity-components/appearance";
 const LANE_INK = "#1c1f26";
 /** How far the selection box stands clear of the selection's lane and names, in CSS px (step 4j) */
 const SELECTION_CLEARANCE = 5;
+/**
+ * Whether known orders run their comet (`OrderCometRings`): not for someone who turned motion down,
+ * nor while the field doesn't animate (Performance mode, a slow machine). Follows either changing.
+ */
+function useCometRuns(): boolean {
+    const reduced = useSyncExternalStore(
+        subscribeReducedMotion,
+        prefersReducedMotion,
+        () => false,
+    );
+    const animates = useFieldQuality().settings.animateView;
+    return !reduced && animates;
+}
+
+function subscribeReducedMotion(onChange: () => void): () => void {
+    const query =
+        typeof window === "undefined"
+            ? undefined
+            : window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return () => {};
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+}
 
 /**
  * A guessed order's colors on a light or a dark field (its hollow dashed outline has no ground of
@@ -278,6 +315,10 @@ interface DrawnLine {
     readonly box: Box;
     /** What the lane covers as drawn: its points as wide as the lane, and the tip */
     readonly extent: Box;
+    /** Who the line is, so its comet starts again at the leader when another line shows instead */
+    readonly who?: string;
+    /** Its comet is drawn light: the floor under it is dark */
+    readonly cometLight?: boolean;
 }
 
 /**
@@ -298,6 +339,7 @@ function drawLine({
     others = [],
     floorAt,
     labels = [],
+    tipped = true,
 }: {
     points: readonly XY[];
     marchers: number;
@@ -313,13 +355,18 @@ function drawLine({
     floorAt: (p: XY) => number;
     /** Every drawn marcher's name label on screen: those the lane reaches are cut out of it */
     labels?: readonly Box[];
+    /**
+     * Draw the tip past the leader. Not while the comet runs: on a line whose last marcher stands
+     * by its leader the tip lands on the last one, and the comet already starts at the leader
+     */
+    tipped?: boolean;
 }): DrawnLine {
     const own = points.slice(0, marchers);
     // On the marchers only: Set order's pointer sits on the dot it just picked and crosses earlier
     // legs on its way to the next, which would make every pick look like a fold or a crossing
     const kind = classifyOrder(own, dotRadius);
     // The tip keeps the full width; the lane itself narrows where its own ranks are close
-    const tip = kind === "lane" ? laneTip(points, halfWidth) : null;
+    const tip = kind === "lane" && tipped ? laneTip(points, halfWidth) : null;
     const tipHalf = halfWidth;
     halfWidth = ownHalfWidth(own, halfWidth, dotRadius);
     const darts = kind === "crossed" ? threadDarts(points) : [];
@@ -460,38 +507,56 @@ export default function MarcherOrderOverlay({
     /** The marchers' name labels as drawn; none: the line doesn't keep clear of them */
     labels?: OrderLabels;
 }) {
-    const setting = useUiSettingsStore(
-        (s) => s.uiSettings.marcherOrder ?? "selected",
-    );
+    const setting = useUiSettingsStore((s) => s.uiSettings.lineOrder ?? "off");
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
     const sweep = useMarcherOrderStore((s) => s.sweep);
     const forms = useMarcherOrderStore((s) => s.forms);
-    const selected = useSelectedMarchers()?.selectedMarchers;
+    // Marchers and props alike (props epic, fork #1239): a line's order runs on to the props at
+    // its end; a locked item has no place in an order
+    const selected = useUnlockedOnly(useSelectedMarchers()?.selectedMarchers);
     const ids = useMemo(
-        () =>
-            performersOnly(selected ?? [])
-                .map((m) => m.id)
-                .sort((a, b) => a - b),
+        () => selected.map((m) => m.id).sort((a, b) => a - b),
         [selected],
     );
     const beat = useTimelineSelectionStore(fieldBeat);
     const always = setting === "always";
-    // The Follow tool draws its own ends, and a shape tool its own; the order waits till they close
+    // Pointing at Follow or Set, Reverse or Clear order shows the selection's order (Follow's
+    // without its tip: the end you drag from leads). The Follow tool and a shape tool draw their
+    // own lines and ends, so the order waits till they close
+    const orderHover = useMarcherOrderStore((s) => s.orderHover);
     const followOpen = usePathPenStore(
         (s) => !!s.session?.follow && s.session.phase !== "closed",
     );
     const shapeOpen = useShapeToolStore((s) => s.tool !== null);
+    const clear = !isPlaying && !shapeOpen && !followOpen;
+    // Alt peeks at the selection's order (with its numbers) whatever the display bar says
+    const alt = useAltHeld(clear && (always || ids.length >= 2));
+    // Just kept by Set order: shown while they stay the selection (fork #1189)
+    const key = ids.join(",");
+    const justSet = useMarcherOrderStore((s) => s.justSet);
+    const afterSet = justSet !== null && justSet === key;
+    useEffect(() => {
+        if (justSet !== null && justSet !== key) showJustSet(null);
+    }, [justSet, key]);
+    // Shown for a moment, not by the display bar: the selection's order only
+    const peek = ids.length >= 2 && (orderHover !== null || alt || afterSet);
+    // The display bar's choice, which the selection box stands clear of (step 4j)
+    const atRest = setting !== "off" && (always || ids.length >= 2);
     // Set order on has the field, so it shows over either (opening it closes them)
     const showing =
-        !isPlaying &&
-        (sweep !== null ||
-            (!followOpen &&
-                !shapeOpen &&
-                setting !== "off" &&
-                (always || ids.length >= 2)));
+        !isPlaying && (sweep !== null || (clear && (atRest || peek)));
+    // Follow's look: no tip and no comet, since the end you drag from leads
+    const leaderless = orderHover === "follow";
+    // Pointing at Follow peeks at the order Follow will use over its move (fork #1409)
+    const selection = useTimelineSelectionStore((s) => s.selection);
+    const followSpan = useMemo(
+        () => (leaderless ? followWindowNow() : null),
+        // `selection` is what the window is read from
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [leaderless, selection],
+    );
 
     // The forms, read while anything shows the order: the selection's, or everyone's for Always
-    const key = ids.join(",");
     useEffect(
         () => (showing ? followOrderForms(always ? "all" : ids) : undefined),
         // `key` is `ids`
@@ -518,7 +583,7 @@ export default function MarcherOrderOverlay({
             }),
         ),
     );
-    const alt = useAltHeld(showing);
+    const cometRuns = useCometRuns();
 
     // The lines in force (Always) follow the forms and the beat, never a fill
     const inForce = useMemo(
@@ -535,8 +600,8 @@ export default function MarcherOrderOverlay({
         (): ShownOrder | null =>
             !showing || sweep || !ready
                 ? null
-                : shownOrderOf(forms, ids, beat, ownAt),
-        [showing, sweep, ready, forms, ids, beat, ownAt],
+                : shownOrderOf(forms, ids, beat, ownAt, followSpan),
+        [showing, sweep, ready, forms, ids, beat, ownAt, followSpan],
     );
     const lines = useMemo((): ShownOrder[] => {
         if (!showing || sweep || !ready) return [];
@@ -606,6 +671,14 @@ export default function MarcherOrderOverlay({
         [labels, labelSize, zoom],
     );
     const selectedSet = useMemo(() => new Set(ids), [ids]);
+    // A guessed order isn't drawn at rest. Alt shows every one showing, hollow and dashed; the
+    // buttons show the selection's (Follow will take it)
+    const guessShown = useCallback(
+        (order: readonly number[]) =>
+            alt ||
+            (orderHover !== null && order.some((id) => selectedSet.has(id))),
+        [alt, orderHover, selectedSet],
+    );
     const drawn = useMemo((): DrawnLine[] => {
         const onScreen = (p: XY): XY => ({ x: p.x * zoom, y: p.y * zoom });
         const floorAt = (p: XY) => floor.brightnessAt(p.x / zoom, p.y / zoom);
@@ -633,6 +706,30 @@ export default function MarcherOrderOverlay({
             }
         }
         if (sweep) {
+            // Nothing picked yet: the order it starts from, remembered or guessed (dashed), which
+            // Done keeps as it is (fork #1189)
+            const start = sweep.picked.length === 0 ? sweep.before : null;
+            if (start) {
+                const points = start.flatMap((id) => {
+                    const p = sweep.at.get(id);
+                    return p ? [onScreen(p)] : [];
+                });
+                return [
+                    drawLine({
+                        points,
+                        marchers: points.length,
+                        // At full strength even when guessed: it's the order Done keeps
+                        guessed: false,
+                        numbered: true,
+                        halfWidth: laneHalfWidth(dotRadius, reach, true),
+                        dotRadius,
+                        busy: busyOf(sweep.ids, sweep.at),
+                        dots: everyone,
+                        floorAt,
+                        labels: allLabels,
+                    }),
+                ];
+            }
             const points = sweep.picked.flatMap((id) => {
                 const p = sweep.at.get(id);
                 return p ? [onScreen(p)] : [];
@@ -656,8 +753,10 @@ export default function MarcherOrderOverlay({
                 }),
             ];
         }
-        // A guessed order isn't drawn at rest; Alt shows it, hollow and dashed
-        const shown = lines.filter((line) => !line.guessed || alt);
+        // A guessed order isn't drawn at rest; Alt, Follow and the order buttons show it, dashed
+        const shown = lines.filter(
+            (line) => !line.guessed || guessShown(line.order),
+        );
         const pointsOf = shown.map((line) =>
             line.order.flatMap((id) => {
                 const p = linesAt.get(id);
@@ -677,12 +776,14 @@ export default function MarcherOrderOverlay({
             dotRadius,
         );
         const busy = busyOf(lineIds, linesAt);
-        return shown.map((line, l) =>
-            drawLine({
+        return shown.map((line, l) => ({
+            ...drawLine({
                 points: pointsOf[l]!,
                 marchers: pointsOf[l]!.length,
                 guessed: line.guessed,
                 numbered: alt,
+                // A guess runs no comet, so it keeps its tip. Follow's look marks no leader
+                tipped: !leaderless && (line.guessed || !cometRuns),
                 halfWidth: halfWidths[l]!,
                 dotRadius,
                 busy,
@@ -693,7 +794,9 @@ export default function MarcherOrderOverlay({
                 floorAt,
                 labels: allLabels,
             }),
-        );
+            who: line.order.join(","),
+            cometLight: cometOnDarkFloor(pointsOf[l]!.map(floorAt)),
+        }));
     }, [
         marchers,
         floor,
@@ -705,10 +808,13 @@ export default function MarcherOrderOverlay({
         dotRadius,
         reach,
         alt,
+        guessShown,
+        leaderless,
         everyone,
         labels,
         labelBox,
         selectedSet,
+        cometRuns,
     ]);
     // What the selection's own line covers (its lane, tip and names), for the selection box to stand
     // clear of (step 4j): in field units, CLEARANCE screen px out. None for a guess (Alt shows it only
@@ -716,9 +822,18 @@ export default function MarcherOrderOverlay({
     const cover = useMemo((): FieldRect | null => {
         // Only the selection's own line, and only when it's known: a guess isn't drawn at rest, and
         // Always's other lines the selection is only part of keep today's box
-        if (!showing || sweep || ids.length < 2 || !own || own.guessed)
+        if (
+            !showing ||
+            !atRest ||
+            sweep ||
+            ids.length < 2 ||
+            !own ||
+            own.guessed
+        )
             return null;
-        const shownLines = lines.filter((line) => !line.guessed || alt);
+        const shownLines = lines.filter(
+            (line) => !line.guessed || guessShown(line.order),
+        );
         const l = shownLines.findIndex(
             (line) =>
                 !line.guessed &&
@@ -747,7 +862,19 @@ export default function MarcherOrderOverlay({
             bottom: (b.maxY + SELECTION_CLEARANCE) / zoom,
         };
         return Object.values(rect).every(Number.isFinite) ? rect : null;
-    }, [showing, sweep, ids, own, lines, alt, drawn, linesAt, labelBox, zoom]);
+    }, [
+        showing,
+        atRest,
+        sweep,
+        ids,
+        own,
+        lines,
+        guessShown,
+        drawn,
+        linesAt,
+        labelBox,
+        zoom,
+    ]);
     // Before paint, so the box drawn this frame stands round this frame's lane
     useLayoutEffect(() => setSelectionCover(cover), [cover]);
     useEffect(() => () => setSelectionCover(null), []);
@@ -776,7 +903,9 @@ export default function MarcherOrderOverlay({
     const haloIds = useMemo(
         () =>
             sweep
-                ? sweep.picked
+                ? sweep.picked.length === 0
+                    ? (sweep.before ?? [])
+                    : sweep.picked
                 : // A guess is only a hollow dashed outline: no halos
                   lines.filter((l) => !l.guessed).flatMap((l) => l.order),
         [sweep, lines],
@@ -829,6 +958,22 @@ export default function MarcherOrderOverlay({
         zoom,
     ]);
 
+    // The names the halos are cut away from, as the lanes are: a selected dot's halo reaches out to
+    // where its name sits above it (the comet cuts its own)
+    const nameCut = useMemo(() => {
+        const names = [...new Set(drawn.flatMap((line) => line.labelHoles))];
+        if (names.length === 0) return null;
+        // Clear of the halos round the outermost dots
+        const margin = 20;
+        return {
+            names,
+            minX: Math.min(...drawn.map((l) => l.box.minX)) - margin,
+            minY: Math.min(...drawn.map((l) => l.box.minY)) - margin,
+            maxX: Math.max(...drawn.map((l) => l.box.maxX)) + margin,
+            maxY: Math.max(...drawn.map((l) => l.box.maxY)) + margin,
+        };
+    }, [drawn]);
+
     const prefix = useId().replace(/:/g, "");
     if (!showing) return null;
     return (
@@ -870,6 +1015,35 @@ export default function MarcherOrderOverlay({
                     ))}
                 </g>
             </svg>
+            {/*
+              The comets in a layer of their own, under the marks: redrawn every frame while they
+              run, without repainting the halos and their cut-out names
+            */}
+            {!sweep && cometRuns && !leaderless && (
+                <svg
+                    className="pointer-events-none absolute inset-0 z-[5] h-full w-full"
+                    style={{ willChange: "transform" }}
+                    data-testid="marcherOrderComets"
+                >
+                    <g transform={`translate(${view.panX} ${view.panY})`}>
+                        {drawn.map(
+                            (line, i) =>
+                                !line.guessed &&
+                                line.points.length >= 2 && (
+                                    <OrderCometRings
+                                        key={line.who ?? `comet-${i}`}
+                                        id={`${prefix}-comet${i}`}
+                                        points={line.points}
+                                        radius={reach + haloWidth(dotRadius)}
+                                        dotRadius={dotRadius}
+                                        light={line.cometLight ?? false}
+                                        names={line.labelHoles}
+                                    />
+                                ),
+                        )}
+                    </g>
+                </svg>
+            )}
             <svg
                 className="pointer-events-none absolute inset-0 z-[5] h-full w-full"
                 data-testid="marcherOrderOverlay"
@@ -883,23 +1057,59 @@ export default function MarcherOrderOverlay({
                     {drawn.map((line, i) => (
                         <LaneMarks key={i} line={line} ink={ink} />
                     ))}
-                    {halos.map(({ at, r, width, tone }, i) => (
-                        <circle
-                            key={i}
-                            cx={at.x}
-                            cy={at.y}
-                            r={r}
-                            fill="none"
-                            stroke={
-                                tone === "dark"
-                                    ? "rgba(28,31,38,0.9)"
-                                    : "rgba(255,255,255,0.92)"
-                            }
-                            strokeWidth={width}
-                            data-testid="marcherOrderHalo"
-                            data-tone={tone}
-                        />
-                    ))}
+                    {nameCut && (
+                        <defs>
+                            <mask
+                                id={`${prefix}-names`}
+                                maskUnits="userSpaceOnUse"
+                                x={nameCut.minX}
+                                y={nameCut.minY}
+                                width={nameCut.maxX - nameCut.minX}
+                                height={nameCut.maxY - nameCut.minY}
+                            >
+                                <rect
+                                    x={nameCut.minX}
+                                    y={nameCut.minY}
+                                    width={nameCut.maxX - nameCut.minX}
+                                    height={nameCut.maxY - nameCut.minY}
+                                    fill="white"
+                                />
+                                {nameCut.names.map((b, i) => (
+                                    <rect
+                                        key={i}
+                                        x={b.minX - 1}
+                                        y={b.minY - 1}
+                                        width={b.maxX - b.minX + 2}
+                                        height={b.maxY - b.minY + 2}
+                                        rx={1.5}
+                                        fill="black"
+                                    />
+                                ))}
+                            </mask>
+                        </defs>
+                    )}
+                    <g
+                        mask={nameCut ? `url(#${prefix}-names)` : undefined}
+                        data-testid="marcherOrderRings"
+                    >
+                        {halos.map(({ at, r, width, tone }, i) => (
+                            <circle
+                                key={i}
+                                cx={at.x}
+                                cy={at.y}
+                                r={r}
+                                fill="none"
+                                stroke={
+                                    tone === "dark"
+                                        ? "rgba(28,31,38,0.9)"
+                                        : "rgba(255,255,255,0.92)"
+                                }
+                                strokeWidth={width}
+                                data-testid="marcherOrderHalo"
+                                data-tone={tone}
+                            />
+                        ))}
+                    </g>
                     {drawn.flatMap((line, l) =>
                         line.numbers.map((badge, i) => (
                             <OrderBadge
@@ -919,6 +1129,8 @@ export default function MarcherOrderOverlay({
                 <OrderSweepBar
                     picked={sweep.picked.length}
                     of={sweep.ids.length}
+                    following={sweep.following}
+                    shown={sweep.picked.length === 0 && sweep.before !== null}
                 />
             )}
         </>
@@ -1296,20 +1508,72 @@ function ZoomNote({ box }: { box: Box }) {
  * Set order's bar, over the field's top: how to go on, how many are picked, and Cancel and Done,
  * which touch reaches without Escape or Enter
  */
-function OrderSweepBar({ picked, of }: { picked: number; of: number }) {
+function OrderSweepBar({
+    picked,
+    of,
+    following,
+    shown,
+}: {
+    picked: number;
+    of: number;
+    /** Following the pointer with no button held (fork #1189) */
+    following: boolean;
+    /** Nothing picked yet, and the order it starts from is on the field */
+    shown: boolean;
+}) {
     return (
         <div
             className={`${EDITOR_BAR} text-body text-text pointer-events-auto absolute top-12 left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
             data-testid="order-sweep-bar"
         >
             <span className="px-4">
-                <T
-                    keyName="pathways.order.banner"
-                    defaultValue="Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}"
-                    params={{ picked, count: of }}
-                />
+                {following ? (
+                    <T
+                        keyName="pathways.order.bannerFollowing"
+                        defaultValue="Move over the marchers in order, then click to finish · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                ) : shown ? (
+                    <T
+                        keyName="pathways.order.bannerStart"
+                        defaultValue="Set order: Done keeps the order shown, or drag or click from the leader to change it"
+                    />
+                ) : (
+                    <T
+                        keyName="pathways.order.banner"
+                        defaultValue="Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                )}
             </span>
             <Divider />
+            <IconButton
+                label={
+                    picked > 0
+                        ? tolgee.t(
+                              "pathways.order.removeLast",
+                              "Remove last pick",
+                          )
+                        : tolgee.t(
+                              "pathways.order.removeLastNone",
+                              "Nothing picked yet to remove",
+                          )
+                }
+                action="shapeRemoveLastPoint"
+                disabled={picked === 0}
+                onClick={() => runAction("shapeRemoveLastPoint")}
+                onDisabledClick={() =>
+                    toast(
+                        tolgee.t(
+                            "pathways.order.removeLastNone",
+                            "Nothing picked yet to remove",
+                        ),
+                    )
+                }
+                testId="order-sweep-remove-last"
+            >
+                <BackspaceIcon size={14} />
+            </IconButton>
             <IconButton
                 label={tolgee.t("pathways.order.cancel", "Cancel Set order")}
                 action="cancelAlignmentUpdates"
@@ -1321,10 +1585,12 @@ function OrderSweepBar({ picked, of }: { picked: number; of: number }) {
             <EditorButton
                 onClick={() => runAction("applyShape")}
                 testId="order-sweep-done"
+                tip={{
+                    label: tolgee.t("pathways.order.done", "Keep this order"),
+                    action: "applyShape",
+                }}
             >
-                <CheckIcon size={14} />
                 {tolgee.t("pathways.order.doneButton", "Done")}
-                <Shortcut action="applyShape" />
             </EditorButton>
         </div>
     );

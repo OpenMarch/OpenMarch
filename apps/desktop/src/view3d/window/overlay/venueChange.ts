@@ -11,8 +11,10 @@ import type {
 import {
     brassFinishOf,
     lightingForKit,
+    paramsForKitSwitch,
     parseVenueSettings,
     tubaModelOf,
+    type FieldLines,
     type VenueSettings,
 } from "@/view3d/core/venueSettings";
 import type { Finish, TubaModelId } from "@/view3d/core/instruments/catalog";
@@ -23,6 +25,7 @@ import {
     type GuardUniformPresetId,
     type UniformPresetId,
 } from "@/view3d/core/marchers/uniformPresets";
+import type { FlatsArtworkKey } from "@/view3d/core/marchers/uniformArtwork";
 
 export type VenueChange =
     | { kind: "kit"; kit: VenueKitId }
@@ -30,15 +33,19 @@ export type VenueChange =
     | { kind: "crowd"; crowd: boolean }
     | { kind: "params"; params: Partial<VenueParams> }
     | { kind: "uniforms"; uniforms: UniformPresetId }
+    | { kind: "uniformArtwork"; uniformArtwork: FlatsArtworkKey }
+    | { kind: "uniformMode"; uniformMode: string }
     | { kind: "guardUniforms"; guardUniforms: GuardUniformPresetId }
     | { kind: "brassFinish"; brassFinish: Finish }
     | { kind: "tuba"; tuba: TubaModelId }
-    | { kind: "silkShape"; silkShape: SilkShapeId };
+    | { kind: "silkShape"; silkShape: SilkShapeId }
+    | { kind: "fieldLines"; fieldLines: FieldLines };
 
 /**
  * Applies one change to the current settings and validates the result.
  * Switching kits keeps the lighting when the new kit supports it, and
- * otherwise uses the new kit's default. Params are kept.
+ * otherwise uses the new kit's default. Params are kept, unless they are
+ * still the old kit's starting params: then the new kit's take their place.
  *
  * @throws a ZodError if the result isn't valid venue settings
  */
@@ -52,6 +59,11 @@ export function applyVenueChange(
                 ...current,
                 kit: change.kit,
                 lighting: lightingForKit(change.kit, current.lighting),
+                params: paramsForKitSwitch(
+                    current.kit,
+                    change.kit,
+                    current.params,
+                ),
             });
         case "lighting":
             return parseVenueSettings({
@@ -60,10 +72,30 @@ export function applyVenueChange(
             });
         case "crowd":
             return parseVenueSettings({ ...current, crowd: change.crowd });
-        case "uniforms":
+        case "fieldLines":
             return parseVenueSettings({
                 ...current,
-                uniforms: change.uniforms,
+                fieldLines: change.fieldLines,
+            });
+        case "uniforms": {
+            // a preset takes the band out of any flats uniform, and its mode
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out
+            const { uniformArtwork, uniformMode, ...rest } = current;
+            return parseVenueSettings({ ...rest, uniforms: change.uniforms });
+        }
+        case "uniformArtwork": {
+            // another uniform starts in its default mode
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out
+            const { uniformMode, ...rest } = current;
+            return parseVenueSettings({
+                ...rest,
+                uniformArtwork: change.uniformArtwork,
+            });
+        }
+        case "uniformMode":
+            return parseVenueSettings({
+                ...current,
+                uniformMode: change.uniformMode,
             });
         case "guardUniforms":
             return parseVenueSettings({
@@ -97,11 +129,14 @@ export function venueChanged(a: VenueSettings, b: VenueSettings): boolean {
         a.lighting !== b.lighting ||
         a.crowd !== b.crowd ||
         uniformPresetOf(a.uniforms) !== uniformPresetOf(b.uniforms) ||
+        (a.uniformArtwork ?? null) !== (b.uniformArtwork ?? null) ||
+        (a.uniformMode ?? null) !== (b.uniformMode ?? null) ||
         guardUniformPresetOf(a.guardUniforms) !==
             guardUniformPresetOf(b.guardUniforms) ||
         brassFinishOf(a.brassFinish) !== brassFinishOf(b.brassFinish) ||
         tubaModelOf(a.tuba) !== tubaModelOf(b.tuba) ||
         silkShapeOf(a.silkShape) !== silkShapeOf(b.silkShape) ||
+        (a.fieldLines ?? "show") !== (b.fieldLines ?? "show") ||
         a.params.homeColor !== b.params.homeColor ||
         a.params.awayColor !== b.params.awayColor ||
         a.params.endZoneText !== b.params.endZoneText ||

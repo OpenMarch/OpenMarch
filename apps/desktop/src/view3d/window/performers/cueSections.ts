@@ -1,46 +1,38 @@
 /**
- * The sections the cue compile gives a usual equipment: each section whose performers all carry
- * the same flag (ADR 0015 D-6). Every compile caller passes `cueSectionsOf` as `sections`, so the
- * Equipment default is the same wherever the show is compiled.
+ * The sections the cue compile gives defaults (ADR 0015 D-2, D-6; fork #992, #993). Every compile
+ * caller passes `cueSectionsOf` as `sections`, so the defaults are the same wherever the show is
+ * compiled:
+ * - Equipment: each section whose performers all carry the same model holds that model's catalog
+ *   item (a trumpet, a 6 ft flag, a rifle).
+ * - Facing: a section's `defaultFacing` (the Section registry, e.g. bass drums face side 2 before
+ *   their first Facing cue).
  */
-import type { CueEquipment, CueSection } from "@openmarch/core";
-import type { HoldFamily } from "@/view3d/core/instruments/holds";
+import type { CueSection } from "@openmarch/core";
+import type { ModelId } from "@/view3d/core/instruments/model";
+import { sectionEquipment } from "@/cues/equipmentItems";
+import { SECTIONS } from "@/global/classes/Sections";
 
-type FlagFamily = Extract<HoldFamily, "flag" | "swingFlag" | "doubleSwingFlag">;
-
-/** The 3D View's flags (`instruments/guard.ts`). */
-const FLAGS: Readonly<Record<FlagFamily, { id: string; name: string }>> = {
-    flag: { id: "builtin:model.flag6", name: "6 ft flag" },
-    swingFlag: { id: "builtin:model.swingFlag", name: "Swing flag" },
-    doubleSwingFlag: {
-        id: "builtin:model.doubleSwingFlag",
-        name: "Double swing flags",
-    },
-};
-
-/** The equipment a flag family is; undefined for any other family. */
-export function flagEquipmentOf(
-    family: HoldFamily | null,
-): CueEquipment | undefined {
-    const flag = family ? FLAGS[family as FlagFamily] : undefined;
-    if (!flag) return undefined;
-    return { id: flag.id, name: flag.name, label: "Flag", holds: "flag" };
+/** The registry's Facing default for a section name, matched ignoring case and outer spaces. */
+function defaultFacingOf(key: string): string | undefined {
+    return Object.values(SECTIONS).find(
+        (s) => s.name.trim().toLowerCase() === key,
+    )?.defaultFacing;
 }
 
 /**
- * Each section whose performers all carry the same flag, with that flag as
- * its usual equipment. Other sections are left out, so their Equipment default
- * stays what each marcher carries.
+ * Each section with a usual equipment or a Facing default. Equipment is given only where a section's
+ * performers all carry one model, with that model's catalog item; other sections keep what each
+ * marcher carries. A section with no default for either is left out.
  */
 export function cueSectionsOf(
-    marchers: readonly { section: string; family: HoldFamily | null }[],
+    marchers: readonly { section: string; model: ModelId | null }[],
 ): CueSection[] {
-    const families = new Map<string, Set<HoldFamily | null>>();
-    for (const { section, family } of marchers) {
+    const models = new Map<string, Set<ModelId | null>>();
+    for (const { section, model } of marchers) {
         const key = section.trim().toLowerCase();
-        const set = families.get(key) ?? new Set();
-        set.add(family);
-        families.set(key, set);
+        const set = models.get(key) ?? new Set();
+        set.add(model);
+        models.set(key, set);
     }
     const out: CueSection[] = [];
     const seen = new Set<string>();
@@ -48,10 +40,16 @@ export function cueSectionsOf(
         const key = section.trim().toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        const set = families.get(key)!;
-        if (set.size !== 1) continue;
-        const equipment = flagEquipmentOf([...set][0] ?? null);
-        if (equipment) out.push({ name: section, equipment });
+        const set = models.get(key)!;
+        const model = set.size === 1 ? [...set][0] : undefined;
+        const equipment = model ? sectionEquipment(model) : undefined;
+        const facing = defaultFacingOf(key);
+        if (!equipment && !facing) continue;
+        out.push({
+            name: section,
+            ...(equipment ? { equipment } : {}),
+            ...(facing ? { facing } : {}),
+        });
     }
     return out;
 }

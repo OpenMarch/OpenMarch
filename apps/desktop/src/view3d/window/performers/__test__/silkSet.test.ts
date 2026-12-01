@@ -15,14 +15,17 @@ import {
     SILK_PATTERN_IDS,
     SILK_PATTERN_SIZE,
     SilkSet,
+    flagArtworkPattern,
     silkGrid,
     silkMaterial,
     silkPatternTexture,
 } from "../marchers/silkSet";
 import { UNIFORM_PRESETS } from "@/view3d/core/marchers/uniformPresets";
+import { guardCarry } from "@/view3d/core/instruments/catalog";
 import { SilkMotion } from "../marchers/silkMotion";
 import type { ShowPlans } from "../marchers/marcherMotion";
 import type { MarcherSlotLook } from "../marchers/marcherBodies";
+import { flagArtworkTiles, type FlagTiles } from "../marchers/flagDesigns";
 
 const root = path.resolve(__dirname, "../../../assets/om-pose");
 async function skeleton() {
@@ -282,6 +285,69 @@ describe("SilkSet", () => {
         }
     });
 
+    it("draws a slot's silk only while it holds the flag (Equipment cues)", async () => {
+        const sk = await skeleton();
+        const withCarry = (
+            section: string,
+            carry: ReturnType<typeof guardCarry> | null,
+        ) =>
+            sectionUniform(
+                section,
+                "up",
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { carry },
+            );
+        const guard = look(1, "Color Guard");
+        const trumpet = look(2, "Trumpet");
+        const set = new SilkSet(
+            sk,
+            [
+                // a guard who swaps the flag for a rifle
+                {
+                    ...guard,
+                    held: [
+                        guard.uniform,
+                        withCarry("Color Guard", guardCarry("rifle")),
+                    ],
+                },
+                // a trumpet who's given a flag
+                {
+                    ...trumpet,
+                    held: [
+                        trumpet.uniform,
+                        withCarry("Trumpet", guardCarry("flag6")),
+                    ],
+                },
+            ],
+            "low",
+            new THREE.MeshStandardMaterial(),
+        );
+        expect(set.count).toBe(2);
+        expect(set.slots).toEqual([0, 1]);
+        const f = frame(2);
+        const drawn = (held: number[]) => {
+            set.writeFrame(
+                f.xz,
+                f.heading,
+                f.placed,
+                f.scale,
+                null,
+                null,
+                Uint8Array.from(held),
+            );
+            const slots = set.meshes[0].geometry.attributes.aSlot.array;
+            return Array.from(slots.subarray(0, set.meshes[0].count));
+        };
+        expect(drawn([0, 0])).toEqual([0]);
+        expect(drawn([1, 1])).toEqual([1]);
+        expect(drawn([0, 1])).toEqual([0, 1]);
+        set.dispose();
+    });
+
     it("rides the prop bone, and the left hand for a double swing's second silk", async () => {
         const sk = await skeleton();
         const set = new SilkSet(
@@ -305,12 +371,13 @@ describe("SilkSet", () => {
             body: defaultPerformerBody(1),
             uniform: sectionUniform("Color Guard", "up", undefined, fill),
         });
-        const read = (l: MarcherSlotLook) => {
+        const read = (l: MarcherSlotLook, tiles?: FlagTiles) => {
             const set = new SilkSet(
                 sk,
                 [l],
                 "low",
                 new THREE.MeshStandardMaterial(),
+                tiles,
             );
             const f = frame(1);
             set.writeFrame(f.xz, f.heading, f.placed, f.scale, null);
@@ -336,6 +403,37 @@ describe("SilkSet", () => {
         const cued = read({ ...guard(), silkColor: 0xcc2233 });
         expect(cued.pattern).toBe(-1);
         expect(cued.color).toEqual(linear(0xcc2233));
+        // one of the show's flags (fork #985) paints its own design: its tile in the flags' texture
+        const hash = (c: string) => c.repeat(64);
+        const { tiles } = flagArtworkTiles(
+            ["d", "e", "f", "a"].map((c) => ({
+                artwork: hash(c),
+                shape: "rectangle" as const,
+            })),
+        );
+        const showFlag = (artwork: string): MarcherSlotLook => ({
+            body: defaultPerformerBody(1),
+            uniform: sectionUniform(
+                "Color Guard",
+                "up",
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { carry: { ...guardCarry("flag6"), artwork } },
+            ),
+        });
+        expect(read(showFlag(hash("d")), tiles).pattern).toBe(
+            flagArtworkPattern(0),
+        );
+        expect(read(showFlag(hash("a")), tiles).pattern).toBe(
+            flagArtworkPattern(3),
+        );
+        expect(flagArtworkPattern(3)).toBe(-5);
+        // a design the view has no tile for stays plain
+        expect(read(showFlag(hash("9")), tiles).pattern).toBe(-1);
+        expect(read(showFlag(hash("d"))).pattern).toBe(-1);
     });
 
     it("splits near and far silks by distance from the camera", async () => {

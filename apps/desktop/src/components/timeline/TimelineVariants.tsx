@@ -10,6 +10,7 @@ import {
     useRef,
     useState,
     type MouseEvent,
+    type RefObject,
 } from "react";
 import { TimelineLoopBar } from "./TimelineLoopBar";
 import { useClipDrops } from "./clipDrops";
@@ -17,6 +18,7 @@ import { TimelinePaneStretchContext } from "./timelinePaneStretch";
 import { flushSync } from "react-dom";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useTimelineFollow, type FollowZoomAnchor } from "./useTimelineFollow";
+import { LANE_LABEL_STICKY_CLASS } from "./TimelineBand";
 import clsx from "clsx";
 import { TimelineGridCanvas, TimelineWaveformCanvas } from "./TimelineCanvas";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -60,6 +62,7 @@ import { holdBarPageAt } from "./TimelineHoldBars";
 import { isTyping, overlayOpen } from "./timelineHotkeys";
 import { useLatestCallback } from "./useLatestCallback";
 import {
+    attachSelectedClipEdgePress,
     attachTimelineGestures,
     TIMELINE_CONTROL_SELECTOR,
     timelineTouchRegion,
@@ -435,7 +438,8 @@ const useTimelineZoom = ({
 /**
  * Fingers on the timeline (tablet 3.1, `timelineGestures.ts`): the ruler and page row scrub, bare
  * track space pans, a control takes its own press, and two fingers pan and pinch. Mouse and pen
- * presses never reach it.
+ * presses never reach it. Also sends a mouse's press on a line to the selected clip's edge under it
+ * (`attachSelectedClipEdgePress`, #593).
  */
 const useTimelineGestures = ({
     viewportRef,
@@ -459,7 +463,8 @@ const useTimelineGestures = ({
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
-        return attachTimelineGestures(viewport, {
+        const detachClipEdges = attachSelectedClipEdgePress(viewport);
+        const detachGestures = attachTimelineGestures(viewport, {
             region: (event) =>
                 timelineTouchRegion({
                     onControl:
@@ -493,6 +498,10 @@ const useTimelineGestures = ({
                 latest.current.seekAt(surface, clientX);
             },
         });
+        return () => {
+            detachGestures();
+            detachClipEdges();
+        };
     }, [viewportRef]);
 };
 
@@ -867,7 +876,10 @@ const TimelineSurface = memo(function TimelineSurface({
     const stretch = useContext(TimelinePaneStretchContext);
     // Lanes in place of the clip rows (tempo mode's lanes)
     const band = basic ? undefined : props.band;
-    const contentHeight = band ? trackTop + band.height : timelineHeight;
+    // Lanes under the clip rows (the cue lanes), in Basic too
+    const lanes = props.lanes;
+    const lanesTop = band ? trackTop + band.height : timelineHeight;
+    const contentHeight = lanesTop + (lanes?.height ?? 0);
     const surfaceHeight = stretch
         ? Math.max(contentHeight, viewportHeight)
         : contentHeight;
@@ -941,12 +953,26 @@ const TimelineSurface = memo(function TimelineSurface({
     );
     // A band being edited (tempo mode) is the only thing in focus: no page editing beside it
     const bandFocus = !!band?.focus;
+    // The cue lanes take presses below their top (as a focused band does): the playhead and the
+    // start flag are grabbed above them, so a cue's edge under either line is still the cue's
+    const lanesTakePresses = lanes?.takesPresses === true;
+    const lanesScroll = useScrollTop(viewportRef, lanesTakePresses);
+    const linesGrabHeight = bandFocus
+        ? trackTop
+        : lanesTakePresses
+          ? Math.max(0, lanesTop - lanesScroll)
+          : undefined;
     const appendAtPlayhead =
         props.isPlaying || bandFocus ? undefined : props.appendAtPlayhead;
     // The owner seeks on a selection (UI-9: to a range's end, or home's beat 0)
     const onSelectionChange = useLatestCallback(props.onSelectionChange);
     // UI-12: clicks and scrubs land on a nearby downbeat or page line; Basic's on any count
     // (UI-19: a mid-page edit happens at a count)
+    // A dragged edge's weaker lines, apart from the page lines (`snapEdgeBeat`)
+    const measureDownbeats = useMemo(
+        () => model.measures.map((measure) => measure.atBeat),
+        [model.measures],
+    );
     const seekSnapBeats = useMemo(
         () =>
             basic
@@ -1179,6 +1205,7 @@ const TimelineSurface = memo(function TimelineSurface({
                     )}
                 </>
             }
+            corner={lanes?.corner}
             transport={
                 showTransport ? (
                     <TimelineTransport
@@ -1310,7 +1337,55 @@ const TimelineSurface = memo(function TimelineSurface({
                             pixelsPerBeat,
                             beatCount: model.beatCount,
                             snapBeats: seekSnapBeats,
+                            pageBeats: basic ? seekSnapBeats : snapBeats,
+                            downbeats: measureDownbeats,
                             leadingInset: initialPageWidth,
+                        })}
+                        {!basic &&
+                            !band &&
+                            rows.length > 0 &&
+                            props.movesHeader && (
+                                // The Moves lane's heading, at the visible left edge (clear of the
+                                // Lanes button) over the first row of move tracks
+                                <div
+                                    className="pointer-events-none absolute left-0 z-[4] h-0"
+                                    style={{ top: trackTop, width }}
+                                >
+                                    <div
+                                        className={clsx(
+                                            "pointer-events-auto w-fit",
+                                            LANE_LABEL_STICKY_CLASS,
+                                        )}
+                                    >
+                                        {props.movesHeader}
+                                    </div>
+                                </div>
+                            )}
+                        {!basic && !band && props.movesHiddenStrip && (
+                            // Moves is hidden: it folds into a strip where its tracks were
+                            <div
+                                className="absolute left-0 z-[4]"
+                                style={{
+                                    top: trackTop,
+                                    width,
+                                    height: rowPitch,
+                                }}
+                            >
+                                {props.movesHiddenStrip}
+                            </div>
+                        )}
+                        {lanes?.render({
+                            top: lanesTop,
+                            width,
+                            pixelsPerBeat,
+                            beatCount: model.beatCount,
+                            snapBeats: seekSnapBeats,
+                            pageBeats: basic ? seekSnapBeats : snapBeats,
+                            downbeats: measureDownbeats,
+                            leadingInset: initialPageWidth,
+                            // A click on a cue's bar selects its counts, as a clip's click does
+                            // (Basic has no clips and selects no ranges)
+                            onSelectRange: basic ? undefined : commitSelection,
                         })}
                     </div>
                     {/* The clips dropping out of a page box (`useClipDrops`), over the pinned
@@ -1487,7 +1562,7 @@ const TimelineSurface = memo(function TimelineSurface({
                             }
                             pixelsPerBeat={pixelsPerBeat}
                             height={pinnedHeight}
-                            grabHeight={bandFocus ? trackTop : undefined}
+                            grabHeight={linesGrabHeight}
                             beatCount={model.beatCount}
                             anchorRef={playheadRef}
                             onSeek={props.onSeek}
@@ -1554,7 +1629,7 @@ const TimelineSurface = memo(function TimelineSurface({
                                 pixelsPerBeat={pixelsPerBeat}
                                 height={pinnedHeight}
                                 // Tempo mode: the band's count handles win over the flag
-                                grabHeight={bandFocus ? trackTop : undefined}
+                                grabHeight={linesGrabHeight}
                                 snapBeats={snapBeats}
                                 onCommit={commitSelection}
                                 onLineDrag={props.onSeek}
@@ -1599,3 +1674,20 @@ export const CollapsedTimeline = memo(function CollapsedTimeline(
 ) {
     return <TimelineSurface {...props} density="collapsed" />;
 });
+
+/** The element's vertical scroll, kept while `watch` (the cue lanes show); 0 otherwise. */
+function useScrollTop(
+    ref: RefObject<HTMLElement | null>,
+    watch: boolean,
+): number {
+    const [top, setTop] = useState(0);
+    useEffect(() => {
+        const element = ref.current;
+        if (!watch || !element) return;
+        const read = () => setTop(element.scrollTop);
+        read();
+        element.addEventListener("scroll", read, { passive: true });
+        return () => element.removeEventListener("scroll", read);
+    }, [ref, watch]);
+    return watch ? top : 0;
+}

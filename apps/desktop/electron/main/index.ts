@@ -1,5 +1,9 @@
 /* eslint-disable no-console */
-import { MENU_ACTION_CHANNEL } from "../../src/global/menuActions";
+import {
+    MENU_ACTION_CHANNEL,
+    MENU_CHECKED_CHANNEL,
+    parseMenuChecked,
+} from "../../src/global/menuActions";
 import {
     app,
     autoUpdater as nativeAutoUpdater,
@@ -84,7 +88,18 @@ import {
     clearMissingRecentFiles,
 } from "./services/recent-files-service";
 import type AudioFile from "../../src/global/classes/AudioFile";
-import { init, captureException, captureMessage } from "@sentry/electron/main";
+import {
+    init,
+    captureException,
+    captureMessage,
+    makeElectronOfflineTransport,
+    makeElectronTransport,
+} from "@sentry/electron/main";
+import { scrubUserPaths } from "@/utilities/scrubUserPaths";
+import {
+    consentGatedTransport,
+    errorReportsAllowedFor,
+} from "./errorReportConsent";
 
 import {
     automaticUpdatesAreEnabled,
@@ -220,14 +235,23 @@ function isNewShowDraftPath(filePath: string): boolean {
 export const isCodegen = !!process.env.PLAYWRIGHT_CODEGEN;
 const isMacOS = process.platform === "darwin";
 
-const enableSentry =
-    process.env.NODE_ENV !== "development" && !store.get("optOutAnalytics");
-console.log("Sentry error reporting enabled:", enableSentry);
+/** Whether error reports may leave the app now (`errorReportsAllowedFor`); read at each send. */
+const errorReportsAllowed = () =>
+    errorReportsAllowedFor(process.env.NODE_ENV, store.get("optOutAnalytics"));
+console.log("Sentry error reporting allowed:", errorReportsAllowed());
+
 init({
     dsn: "https://72e6204c8e527c4cb7a680db2f9a1e0b@o4509010215239680.ingest.us.sentry.io/4509010222579712",
-    enabled: enableSentry,
-    // The app's own diagnostics go without the console breadcrumbs, which name files.
-    beforeSend: stripDiagnosticBreadcrumbs,
+    // Enabled to catch crashes; nothing is sent until the person opts in. The gate sits under the
+    // offline queue, so reports saved earlier and re-sent at launch are checked too.
+    enabled: process.env.NODE_ENV !== "development",
+    transport: makeElectronOfflineTransport(
+        consentGatedTransport(makeElectronTransport, errorReportsAllowed),
+    ),
+    // The app's own diagnostics go without the console breadcrumbs, which name files, and event
+    // text doesn't name the computer's user (paths under C:\Users\<name>, /Users/<name>,
+    // /home/<name>). Crash dump attachments aren't scrubbed; they too wait for consent.
+    beforeSend: (event) => scrubUserPaths(stripDiagnosticBreadcrumbs(event)),
 });
 
 /**
@@ -235,9 +259,7 @@ init({
  * analytics after launch.
  */
 const diagnosticsAllowed = () =>
-    enableSentry &&
-    !store.get("optOutAnalytics") &&
-    !process.env.PLAYWRIGHT_SESSION;
+    errorReportsAllowed() && !process.env.PLAYWRIGHT_SESSION;
 
 /** The person's Discord status (Settings > Privacy). Tests never touch a real Discord. */
 const discordPresence = createDiscordPresence({
@@ -1228,14 +1250,25 @@ function broadcastSettingsChanged(
 
 /** The application menu, in the current app language. */
 let applicationMenu: Menu | null = null;
+/** Which of the menu's ticked items are on, as the editor last said (`MENU_CHECKED_CHANNEL`) */
+let menuChecked: Record<string, boolean> = {};
 
 function showApplicationMenu() {
     applicationMenu = buildApplicationMenu({
         basic: store.get("editorMode") === "basic",
         saveNow: workingCopySavesEnabled(store.get(WORKING_COPY_SETTING)),
+        checked: menuChecked,
     });
     Menu.setApplicationMenu(applicationMenu);
 }
+
+// The editor says which View ▸ Show on field items are on; the menu is built again when one changes
+ipcMain.on(MENU_CHECKED_CHANNEL, (_event, payload: unknown) => {
+    const next = parseMenuChecked(payload);
+    if (JSON.stringify(next) === JSON.stringify(menuChecked)) return;
+    menuChecked = next;
+    showApplicationMenu();
+});
 
 ipcMain.on(`menu:open`, () => {
     if (!isMacOS) {
@@ -2507,6 +2540,7 @@ async function openShowWithSaveMode(
                     showPath: session.showPath,
                     workingPath: session.workingPath,
                     onActivity: () => session.noteActivity(),
+                    quietly: (write) => session.quietly(write),
                 }),
         });
     } catch (error) {

@@ -51,12 +51,15 @@ import {
     effectivePlaybackSpeed,
     usePlaybackSpeedStore,
 } from "@/stores/PlaybackSpeedStore";
-import { updateVenueSettingsMutationOptions } from "@/hooks/queries/useVenueSettings";
+import { venuePickMutationOptions } from "@/hooks/queries/useVenueSettings";
+import { parseVenuePickBase } from "./venuePick";
 import { venueSettingsSchema } from "@/view3d/core/venueSettings";
 import { updateShowCamerasMutationOptions } from "@/hooks/queries/useShowCameras";
 import { showCamerasSchema } from "@/view3d/core/cameraList";
 import { setSilkArtworkMutationOptions } from "@/hooks/queries/useSilkArtwork";
 import { silkArtworkImportSchema } from "@/view3d/core/silkArtwork";
+import { setUniformPackMutationOptions } from "@/hooks/queries/useUniformPack";
+import { storeUniformPackRequest } from "./uniformPackRequest";
 import { pressAction, type ReleaseReason } from "@/shortcuts/registry";
 import { subscribeTimelineChanges } from "@/db-functions/timelineChanges";
 import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
@@ -64,10 +67,12 @@ import { useView3dWindowStore } from "@/stores/View3dWindowStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
 import { view3dAutoOpenOnShow } from "./view3dAutoOpen";
+import { installEditorPlaybackProbe } from "./editorPlaybackProbe";
 import {
     VIEW3D_AUTO_OPEN_SETTING,
     VIEW3D_CLOCK_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
+    VIEW3D_CAMERA_WANTED_CHANNEL,
     VIEW3D_HOLD_STYLES_QUERY_KEY,
     VIEW3D_INVALIDATE_CHANNEL,
     VIEW3D_SELECTION_CHANNEL,
@@ -166,7 +171,7 @@ export function useView3dPublisher() {
     // What Play does, for the window's Play tooltip, as the editor's transport reads it
     const playLoops = useTimelineSelectionStore((s) => loopBounds(s) !== null);
     const { mutate: updateVenue } = useMutation(
-        updateVenueSettingsMutationOptions(queryClient),
+        venuePickMutationOptions(queryClient),
     );
     // Without history: camera lists aren't undoable.
     const { mutate: updateCameras } = useMutation(
@@ -176,10 +181,15 @@ export function useView3dPublisher() {
     const { mutate: setSilkArtwork } = useMutation(
         setSilkArtworkMutationOptions(queryClient),
     );
+    // With history: dressing the band in an imported uniform is one undo step.
+    const { mutateAsync: setUniformPack } = useMutation(
+        setUniformPackMutationOptions(queryClient),
+    );
     const windowOpen = useView3dWindowStore((s) => s.open);
     const setWindowOpen = useView3dWindowStore((s) => s.setOpen);
     // The window goes with the show
     useEffect(() => () => setWindowOpen(false), [setWindowOpen]);
+    useEffect(() => installEditorPlaybackProbe(), []);
 
     // Starts above any earlier editor session's numbers, so a reloaded
     // editor's clocks aren't ignored by a window that stayed open.
@@ -249,6 +259,15 @@ export function useView3dPublisher() {
         );
     }, []);
 
+    // The window sends its camera only while the field shows it (#1207)
+    const sendCameraWanted = useCallback(() => {
+        window.electron.publishToView3d(VIEW3D_CAMERA_WANTED_CHANNEL, {
+            wanted:
+                useUiSettingsStore.getState().uiSettings.view3dCameraOnField ===
+                true,
+        });
+    }, []);
+
     // Window state, hello and venue requests. Main pushes the state when the
     // window opens or closes; a hello also means it's open. An editor that
     // (re)loads with a window already open asks, after subscribing.
@@ -275,8 +294,16 @@ export function useView3dPublisher() {
                 sendClock();
                 sendSelection();
                 sendHiddenProps();
+                sendCameraWanted();
             }),
             electron.onView3dVenueChangeRequest((request) => {
+                if (request?.uniformPack !== undefined) {
+                    void storeUniformPackRequest(
+                        request.uniformPack,
+                        setUniformPack,
+                    );
+                    return;
+                }
                 if (request?.silkArtwork !== undefined) {
                     if (request.silkArtwork === null) {
                         setSilkArtwork(null);
@@ -315,7 +342,10 @@ export function useView3dPublisher() {
                 }
                 // Writes with history, then invalidates ["view3d_venue"],
                 // which the relay below forwards to the window.
-                updateVenue(parsed.data);
+                updateVenue({
+                    settings: parsed.data,
+                    base: parseVenuePickBase(request?.base),
+                });
             }),
         ];
         return () => {
@@ -326,9 +356,11 @@ export function useView3dPublisher() {
         sendClock,
         sendSelection,
         sendHiddenProps,
+        sendCameraWanted,
         updateVenue,
         updateCameras,
         setSilkArtwork,
+        setUniformPack,
         setWindowOpen,
     ]);
 
@@ -393,6 +425,13 @@ export function useView3dPublisher() {
     useEffect(() => {
         if (windowOpen) sendHiddenProps();
     }, [windowOpen, hiddenPropIds, sendHiddenProps]);
+
+    const cameraWanted = useUiSettingsStore(
+        (s) => s.uiSettings.view3dCameraOnField === true,
+    );
+    useEffect(() => {
+        if (windowOpen) sendCameraWanted();
+    }, [windowOpen, cameraWanted, sendCameraWanted]);
 
     useEffect(() => {
         if (!windowOpen) return;
@@ -485,7 +524,8 @@ export function useView3dPlaybackRequests() {
                     request.release === true ? "keyup" : "lost",
                 );
                 if (request.release === true) return;
-                const release = pressAction(request.action);
+                // The 3D View's keys and buttons arrive the same way
+                const release = pressAction(request.action, "other");
                 if (release) held.set(request.action, release);
             }),
         ];

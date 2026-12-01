@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { setModifierReleaseGraceForTests } from "@/input/modifierGrace";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     FieldEditor,
+    LOCKED_ITEM_MENU,
     type DropResult,
     type FieldEditorPorts,
     type FieldPoint,
@@ -8,6 +10,10 @@ import {
 } from "../fieldEditor";
 import type { MarcherPosition } from "../moveGesture";
 import { MIN_ITEM_SIZE, type ItemFrame, type ItemSize } from "../itemTransform";
+
+// Keys let go mid-drag here redraw at once; the release grace has its own tests
+beforeEach(() => setModifierReleaseGraceForTests(0));
+afterEach(() => setModifierReleaseGraceForTests());
 
 const ZOOM = 2;
 
@@ -22,6 +28,12 @@ function setup({
     save = "saved" as DropResult,
     locked = false,
     keepsProportions = false,
+    /** A cube-sized Outline, 10 field units across (20 CSS px): its handles cover it */
+    small = false,
+    /** Whether item 2's resize and turn handles were asked for (its Resize and turn) */
+    handles = true,
+    /** Item 2 drawn as a model whose silhouette is only the left half of its Outline (x 250 to 300) */
+    silhouette = false,
 } = {}) {
     const state = {
         selected: [...selected] as readonly number[],
@@ -33,8 +45,8 @@ function setup({
     };
     const frame: ItemFrame = {
         center: { x: 300, y: 100 },
-        width: 100,
-        depth: 40,
+        width: small ? 10 : 100,
+        depth: small ? 10 : 40,
         rotation,
         ...(keepsProportions ? { keepsProportions } : {}),
     };
@@ -51,10 +63,23 @@ function setup({
         }),
         isItem: (id) => id === 2,
         isLocked: (id) => locked && id === 2,
-        itemAt: (point: FieldPoint) =>
-            point.x >= 250 && point.x <= 350 && point.y >= 80 && point.y <= 120
-                ? 2
-                : null,
+        itemAt: silhouette
+            ? (point: FieldPoint, accept = () => true, reach = 0) =>
+                  point.x >= 250 - reach &&
+                  point.x <= 300 + reach &&
+                  Math.abs(point.y - 100) <= 20 + reach &&
+                  accept(2)
+                      ? 2
+                      : null
+            : (point: FieldPoint, accept = () => true) =>
+                  Math.abs(point.x - 300) <= frame.width / 2 &&
+                  Math.abs(point.y - 100) <= frame.depth / 2 &&
+                  accept(2)
+                      ? 2
+                      : null,
+        itemHandlesShown: () => handles,
+        openMenu: vi.fn(),
+        lockedItemClicked: vi.fn(),
         itemFrame: (id) => (id === 2 ? frame : null),
         previewItem: (id, size) => {
             state.preview = size;
@@ -111,14 +136,28 @@ describe("FieldEditor with items", () => {
         expect(state.selected).toEqual([3]);
     });
 
-    it("selects every performer with Ctrl/Cmd+A, and no item", () => {
+    it("selects every marcher and prop with Ctrl/Cmd+A", () => {
         const { editor, state } = setup();
+        editor.selectAll();
+        expect(state.selected).toEqual([1, 2, 3]);
+    });
+
+    it("leaves a locked item out of Ctrl/Cmd+A", () => {
+        const { editor, state } = setup({ locked: true });
         editor.selectAll();
         expect(state.selected).toEqual([1, 3]);
     });
 
-    it("marquees the performers over an item, and not the item", () => {
+    it("marquees the marchers over an item and the item with them", () => {
         const { editor, state } = setup();
+        editor.pointerDown(at(50, 50));
+        editor.pointerMove(at(400, 150));
+        editor.pointerUp(at(400, 150));
+        expect(state.selected).toEqual([1, 2, 3]);
+    });
+
+    it("marquees the marchers over a locked item, and not the item", () => {
+        const { editor, state } = setup({ locked: true });
         editor.pointerDown(at(50, 50));
         editor.pointerMove(at(400, 150));
         editor.pointerUp(at(400, 150));
@@ -158,12 +197,65 @@ describe("FieldEditor with items", () => {
         expect(state.selected).toEqual([]);
     });
 
-    it("still selects a locked item clicked, and drags it", () => {
+    it("passes a click on a locked item, and a drag from it boxes the field", () => {
+        const clicked = setup({ locked: true, selected: [1] });
+        click(clicked.editor, 340, 115);
+        expect(clicked.state.selected).toEqual([]);
+        // It says why: the item is locked (no dead click)
+        expect(clicked.ports.lockedItemClicked).toHaveBeenLastCalledWith(2, {
+            x: 340,
+            y: 115,
+        });
+        // A click anywhere else puts that away
+        click(clicked.editor, 60, 300);
+        expect(clicked.ports.lockedItemClicked).toHaveBeenLastCalledWith(null, {
+            x: 60,
+            y: 300,
+        });
+        // A drag from inside it is a marquee, which takes the marchers and never the item
         const { editor, state } = setup({ locked: true });
         editor.pointerDown(at(340, 115));
-        editor.pointerMove(at(360, 115));
-        editor.pointerUp(at(360, 115));
+        editor.pointerMove(at(60, 60));
+        editor.pointerUp(at(60, 60));
+        expect(state.drops).toEqual([]);
+        expect(state.selected).toEqual([1, 3]);
+    });
+
+    it("opens a locked item's own menu at a right-click on it, with it selected alone", () => {
+        const { editor, state, ports } = setup({ locked: true, selected: [1] });
+        editor.pointerDown(at(340, 115, { button: 2 }));
+        editor.pointerUp(at(340, 115, { button: 2 }));
         expect(state.selected).toEqual([2]);
+        expect(ports.openMenu).toHaveBeenCalledWith(
+            expect.anything(),
+            2,
+            LOCKED_ITEM_MENU,
+        );
+    });
+
+    it("leaves a locked item selected with a marcher out of a drag of the marcher", () => {
+        const { editor, state } = setup({ locked: true, selected: [2, 1] });
+        editor.pointerDown(at(100, 100));
+        editor.pointerMove(at(120, 100));
+        editor.pointerUp(at(120, 100));
+        expect(state.drops).toEqual([[{ id: 1, x: 120, y: 100 }]]);
+    });
+
+    it("opens the field's own menu at a right-click on an unlocked item", () => {
+        const { editor, state, ports } = setup();
+        editor.pointerDown(at(340, 115, { button: 2 }));
+        editor.pointerUp(at(340, 115, { button: 2 }));
+        expect(state.selected).toEqual([2]);
+        expect(ports.openMenu).toHaveBeenCalledWith(expect.anything(), 2);
+    });
+
+    it("moves a selected item without handles from anywhere inside it, even near its edge", () => {
+        const { editor, state } = setup({ selected: [2], handles: false });
+        // On the right side's handle, were it drawn
+        editor.pointerDown(at(350, 100));
+        editor.pointerMove(at(370, 100));
+        editor.pointerUp(at(370, 100));
+        expect(state.saves).toEqual([]);
         expect(state.drops).toEqual([[{ id: 2, x: 320, y: 100 }]]);
     });
 
@@ -229,6 +321,26 @@ describe("FieldEditor with items", () => {
             await Promise.resolve();
             expect(state.preview).toBeNull();
             expect(ports.showPositions).toHaveBeenLastCalledWith(null);
+        });
+
+        it("resizes a small item from a handle pressed inside it: its handles were asked for", () => {
+            // Marcher 3 stands on it; dimmed, the press finds the item
+            const { editor, state } = setup({
+                selected: [2],
+                small: true,
+                dimmed: [3],
+            });
+            // Just inside the south-east corner, where its handle reaches
+            drag(editor, { x: 304, y: 104 }, { x: 314, y: 114 });
+            expect(state.saves).toHaveLength(1);
+            expect(state.drops).toEqual([]);
+        });
+
+        it("still resizes a small item from a handle pressed outside it", () => {
+            const { editor, state } = setup({ selected: [2], small: true });
+            drag(editor, { x: 306, y: 106 }, { x: 316, y: 116 });
+            expect(state.saves).toHaveLength(1);
+            expect(state.drops).toEqual([]);
         });
 
         it("resizes it about its center with from center (Alt), without moving it", () => {
@@ -579,5 +691,36 @@ describe("FieldEditor with items", () => {
             expect(state.drops).toEqual([[{ id: 2, x: 300, y: 140 }]]);
             expect(state.saves).toEqual([]);
         });
+    });
+});
+
+describe("FieldEditor with an item drawn as a model", () => {
+    it("passes a click on its footprint off the silhouette", () => {
+        const { editor, state } = setup({ silhouette: true });
+        click(editor, 340, 115);
+        expect(state.selected).toEqual([]);
+    });
+
+    it("selects it a few screen pixels outside its silhouette, and no farther", () => {
+        // The mouse reaches 5 CSS px: 2.5 field units at zoom 2, not a dot's 6
+        const near = setup({ silhouette: true });
+        click(near.editor, 302, 115);
+        expect(near.state.selected).toEqual([2]);
+        const far = setup({ silhouette: true });
+        click(far.editor, 304, 115);
+        expect(far.state.selected).toEqual([]);
+    });
+
+    it("keeps it from anywhere inside its frame while its handles are shown", () => {
+        const shown = setup({ silhouette: true, selected: [2] });
+        click(shown.editor, 340, 115);
+        expect(shown.state.selected).toEqual([2]);
+        const hidden = setup({
+            silhouette: true,
+            selected: [2],
+            handles: false,
+        });
+        click(hidden.editor, 340, 115);
+        expect(hidden.state.selected).toEqual([]);
     });
 });

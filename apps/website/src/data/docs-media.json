@@ -1,15 +1,33 @@
 {
+    "3d-camera-row-menu": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 816,
+        "height": 816
+    },
+    "3d-camera-settings": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
+    },
     "3d-cameras-panel": {
         "chapter": "3d-view",
         "kind": "still",
-        "width": 752,
-        "height": 836
+        "width": 816,
+        "height": 908
     },
     "3d-controls": {
         "chapter": "3d-view",
         "kind": "still",
         "width": 900,
         "height": 132
+    },
+    "3d-flag-silks": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 270
     },
     "3d-front-ensemble-3d": {
         "chapter": "3d-view",
@@ -21,7 +39,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1412
+        "height": 1356
     },
     "3d-front-ensemble-field": {
         "chapter": "3d-view",
@@ -91,7 +109,13 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1240
+        "height": 1260
+    },
+    "3d-props-flags": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 936,
+        "height": 404
     },
     "3d-props-handles": {
         "chapter": "3d-view",
@@ -110,7 +134,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1412
+        "height": 1356
     },
     "3d-props-imported": {
         "chapter": "3d-view",
@@ -122,7 +146,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1064
+        "height": 1072
     },
     "3d-props-polygon": {
         "chapter": "3d-view",
@@ -135,19 +159,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 752,
-        "height": 1088
-    },
-    "3d-silk-artwork": {
-        "chapter": "3d-view",
-        "kind": "still",
-        "width": 1600,
-        "height": 586
-    },
-    "3d-silk-settings": {
-        "chapter": "3d-view",
-        "kind": "still",
-        "width": 684,
-        "height": 1048
+        "height": 928
     },
     "3d-uniforms": {
         "chapter": "3d-view",
@@ -160,6 +172,18 @@
         "kind": "still",
         "width": 1280,
         "height": 640
+    },
+    "3d-venue-mark-diesel": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1280,
+        "height": 800
+    },
+    "3d-venue-nightpound": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1280,
+        "height": 464
     },
     "3d-window": {
         "chapter": "3d-view",
@@ -229,11 +253,41 @@
         "width": 880,
         "height": 628
     },
+    "figures-guard": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1512,
+        "height": 524
+    },
+    "figures-facing": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 968,
+        "height": 656
+    },
+    "figures-holding-equipment": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 692
+    },
+    "figures-on-field": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 756
+    },
+    "figures-with-dots": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 756
+    },
     "files-export-charts": {
         "chapter": "files",
         "kind": "still",
         "width": 1552,
-        "height": 876
+        "height": 1000
     },
     "files-export-sheets": {
         "chapter": "files",
@@ -270,7 +324,7 @@
         "chapter": "files",
         "kind": "still",
         "width": 1552,
-        "height": 584
+        "height": 708
     },
     "marchers-add-form": {
         "chapter": "marchers",
@@ -296,6 +350,125 @@
         "kind": "still",
         "width": 768,
         "height": 748
+    },
+    "marchers-equipment-drag": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 4.5
+    },
+    "marchers-equipment-edge": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 6.6
+    },
+    "marchers-equipment-icons": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-equipment-icons-everyone": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-equipment-icons-on-dot": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-equipment-icons-on-number": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-equipment-icons-setting": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 920,
+        "height": 1424
+    },
+    "marchers-equipment-lane": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1600,
+        "height": 660
+    },
+    "marchers-equipment-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1468,
+        "height": 1468
+    },
+    "marchers-equipment-show-flags": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-facing-field": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1472,
+        "height": 592
+    },
+    "marchers-facing-keys": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 598,
+        "seconds": 7.1
+    },
+    "marchers-facing-lane": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1600,
+        "height": 456
+    },
+    "marchers-facing-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1104,
+        "height": 1404
+    },
+    "marchers-facing-move-count": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1288,
+        "height": 516
+    },
+    "marchers-facing-part": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 8.3
+    },
+    "marchers-facing-popover": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1600,
+        "height": 396
+    },
+    "marchers-facing-setting": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 920,
+        "height": 652
+    },
+    "marchers-facing-stretch": {
+        "chapter": "marchers",
+        "kind": "clip",
+        "width": 1280,
+        "height": 364,
+        "seconds": 5
     },
     "marchers-inspector": {
         "chapter": "marchers",
@@ -344,6 +517,12 @@
         "height": 720,
         "seconds": 5
     },
+    "marchers-select-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1100,
+        "height": 1328
+    },
     "marchers-select-tab": {
         "chapter": "marchers",
         "kind": "still",
@@ -353,8 +532,8 @@
     "marchers-select-tool": {
         "chapter": "marchers",
         "kind": "still",
-        "width": 920,
-        "height": 368
+        "width": 808,
+        "height": 480
     },
     "marchers-space": {
         "chapter": "marchers",
@@ -597,6 +776,24 @@
         "width": 800,
         "height": 800
     },
+    "shapes-rows-front-to-back": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 760,
+        "height": 600
+    },
+    "shapes-rows-go-arc": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 1600,
+        "height": 732
+    },
+    "shapes-rows-menu": {
+        "chapter": "shapes",
+        "kind": "still",
+        "width": 1600,
+        "height": 708
+    },
     "shapes-snap-button": {
         "chapter": "shapes",
         "kind": "still",
@@ -609,6 +806,20 @@
         "width": 1280,
         "height": 800,
         "seconds": 5.8
+    },
+    "shapes-split-box": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9
+    },
+    "shapes-split-line": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9
     },
     "shapes-tab": {
         "chapter": "shapes",
@@ -668,11 +879,17 @@
         "width": 1600,
         "height": 1000
     },
+    "start-new-show-floor": {
+        "chapter": "start",
+        "kind": "still",
+        "width": 1600,
+        "height": 1250
+    },
     "start-new-show-performers": {
         "chapter": "start",
         "kind": "still",
-        "width": 1280,
-        "height": 1152
+        "width": 1600,
+        "height": 1250
     },
     "start-report-drawer-form": {
         "chapter": "start",
@@ -769,6 +986,12 @@
         "width": 1296,
         "height": 1272
     },
+    "timeline-lanes-menu": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1600,
+        "height": 306
+    },
     "timeline-later-pages": {
         "chapter": "timeline",
         "kind": "clip",
@@ -802,6 +1025,12 @@
         "kind": "still",
         "width": 776,
         "height": 556
+    },
+    "timeline-moves-hidden": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1600,
+        "height": 216
     },
     "timeline-next-paths": {
         "chapter": "timeline",
@@ -890,6 +1119,24 @@
         "width": 1280,
         "height": 296,
         "seconds": 6.9
+    },
+    "venue-camera-on-field": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 886
+    },
+    "venue-on-field": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 886
+    },
+    "venue-on-field-stands": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 924
     },
     "window-command-palette": {
         "chapter": "workspace",

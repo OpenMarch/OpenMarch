@@ -90,6 +90,10 @@ hand:
   look: `bg-fg-2 border border-stroke` when not selected, `border-accent` when
   selected.
 - Keyboard shortcuts always render through `components/ui/Shortcut.tsx`.
+- **Never put a shortcut cap inside a button** (Done, Place, Apply…): the button shows only its
+  name or icon, and its tooltip shows the shortcut (`tip={{ label, action }}` on
+  `EditorButton`, `action` on `IconButton`, `Tip` or `ShortcutTooltip`). Caps belong in
+  tooltips, menus, running text and shortcut lists (owner, 2026-11-30).
 
 ## Colors
 

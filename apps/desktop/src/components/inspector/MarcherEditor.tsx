@@ -12,7 +12,8 @@ import MarcherPositionsMenu from "@/components/toolbar/MarcherPositionsMenu";
 import { Button, getButtonClassName, Input } from "@openmarch/ui";
 import StepSizeWarningBadge from "./StepSizeWarningBadge";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { performersOnly } from "@/global/classes/Marcher";
+import { useUnlockedOnly } from "@/items/lockedItems";
+import { isPerformer } from "@/global/classes/Marcher";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { clsx } from "clsx";
@@ -24,6 +25,10 @@ import { pageEndBeat } from "@/timeline/timelineCanvas";
 import { useTimelineStepSizes } from "@/timeline/useTimelineStepSizes";
 import { useTimingObjects } from "@/hooks";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
+import { openItemEditor } from "@/components/items/openItemEditor";
+import type { ItemWithMarcher } from "@/components/items/ItemRows";
+import { PropListContents } from "@/components/items/PropsModal";
+import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import {
     FlipHorizontalIcon,
     FlipVerticalIcon,
@@ -257,7 +262,6 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
             <div className="flex gap-8">
                 <ActionButton
                     action="alignVertically"
-                    caption={t("inspector.marcher.alignVerticallyCaption")}
                     className={clsx(
                         getButtonClassName({
                             variant: "secondary",
@@ -270,7 +274,6 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
                 </ActionButton>
                 <ActionButton
                     action="alignHorizontally"
-                    caption={t("inspector.marcher.alignHorizontallyCaption")}
                     className={clsx(
                         getButtonClassName({
                             variant: "secondary",
@@ -284,7 +287,6 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
 
                 <ActionButton
                     action="flipHorizontal"
-                    caption={t("inspector.marcher.flipHorizontalCaption")}
                     className={clsx(
                         getButtonClassName({
                             variant: "secondary",
@@ -297,7 +299,6 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
                 </ActionButton>
                 <ActionButton
                     action="flipVertical"
-                    caption={t("inspector.marcher.flipVerticalCaption")}
                     className={clsx(
                         getButtonClassName({
                             variant: "secondary",
@@ -446,23 +447,35 @@ function MarcherEditor() {
     const { t } = useTranslate();
     const { selectedMarchers: selection, setSelectedMarchers } =
         useSelectedMarchers()!;
-    // Performers: items are edited in their panels, not as marchers: props in the Props panel,
-    // equipment, edited from its right-click menu
-    const selectedMarchers = useMemo(
-        () => performersOnly(selection),
-        [selection],
-    );
+    // Marchers and props alike (props epic, fork #1239); a locked item keeps its place and is
+    // edited from its right-click menu
+    const selectedMarchers = useUnlockedOnly(selection);
     const { data: items } = useQuery(allItemsQueryOptions());
-    const selectedEquipmentCount = useMemo(() => {
-        const equipment = new Set(
-            items
-                ?.filter((item) => item.kind === "equipment")
-                .map((item) => item.marcher_id),
-        );
-        return selection.filter((m) => equipment.has(m.id)).length;
-    }, [items, selection]);
-    const selectedPropCount =
-        selection.length - selectedMarchers.length - selectedEquipmentCount;
+    // The notes over the section: where a prop's size and look are edited, and why a locked
+    // item isn't in the section
+    const { selectedPropCount, selectedLockedCount, firstProp } =
+        useMemo(() => {
+            const kinds = new Map(
+                (items ?? []).map((item) => [item.marcher_id, item]),
+            );
+            let props = 0;
+            let locked = 0;
+            let first: ItemWithMarcher | null = null;
+            for (const m of selection) {
+                const item = kinds.get(m.id);
+                if (!item) continue;
+                if (item.locked) locked++;
+                else if (item.kind === "prop") {
+                    props++;
+                    first ??= item;
+                }
+            }
+            return {
+                selectedPropCount: props,
+                selectedLockedCount: locked,
+                firstProp: first,
+            };
+        }, [items, selection]);
     const { selectedPage } = useSelectedPage()!;
     /**
      * Playback (UI-19 review): the section keeps its place and shows a note instead of the
@@ -541,24 +554,33 @@ function MarcherEditor() {
     return (
         <>
             {selectedPropCount > 0 && (
-                <p
-                    className="text-sub text-text/60 px-6"
+                // Opens the one prop's settings, or the Props panel for several
+                <button
+                    type="button"
+                    className="text-sub text-text/60 hover:text-text px-6 text-left underline-offset-2 hover:underline"
                     data-testid="inspector-items-selected"
+                    onClick={() => {
+                        if (selectedPropCount === 1 && firstProp)
+                            openItemEditor(firstProp);
+                        else {
+                            const { setContent, setOpen } =
+                                useSidebarModalStore.getState();
+                            setContent(<PropListContents />, "props");
+                            setOpen(true);
+                        }
+                    }}
                 >
-                    <T
-                        keyName="inspector.marcher.itemsSelected"
-                        params={{ count: selectedPropCount }}
-                    />
-                </p>
+                    <T keyName="inspector.marcher.propsLook" />
+                </button>
             )}
-            {selectedEquipmentCount > 0 && (
+            {selectedLockedCount > 0 && (
                 <p
                     className="text-sub text-text/60 px-6"
-                    data-testid="inspector-equipment-selected"
+                    data-testid="inspector-locked-selected"
                 >
                     <T
-                        keyName="inspector.marcher.equipmentSelected"
-                        params={{ count: selectedEquipmentCount }}
+                        keyName="inspector.marcher.lockedSelected"
+                        params={{ count: selectedLockedCount }}
                     />
                 </p>
             )}
@@ -569,8 +591,17 @@ function MarcherEditor() {
                         <InspectorCollapsible
                             defaultOpen
                             translatableTitle={{
-                                keyName: "inspector.marcher.title",
-                                parameters: { count: selectedMarchers.length },
+                                keyName:
+                                    selectedPropCount > 0
+                                        ? "inspector.marcher.titleWithProps"
+                                        : "inspector.marcher.title",
+                                parameters: {
+                                    count: selectedMarchers.length,
+                                    marchers:
+                                        selectedMarchers.length -
+                                        selectedPropCount,
+                                    props: selectedPropCount,
+                                },
                             }}
                             className="mt-12 flex flex-col gap-16"
                         >
@@ -706,9 +737,14 @@ function MarcherEditor() {
                         <InspectorCollapsible
                             defaultOpen
                             translatableTitle={{
-                                keyName: "inspector.marcher.titleSingle",
+                                keyName: isPerformer(selectedMarchers[0])
+                                    ? "inspector.marcher.titleSingle"
+                                    : "inspector.marcher.titleProp",
                                 parameters: {
                                     drillNumber:
+                                        selectedMarchers[0].drill_number,
+                                    name:
+                                        selectedMarchers[0].name?.trim() ||
                                         selectedMarchers[0].drill_number,
                                 },
                             }}

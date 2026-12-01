@@ -145,6 +145,39 @@
                     "separator": true
                 },
                 {
+                    "label": "Show on field"
+                },
+                {
+                    "label": "Drill numbers"
+                },
+                {
+                    "label": "Equipment icons"
+                },
+                {
+                    "label": "Facing"
+                },
+                {
+                    "label": "Figures"
+                },
+                {
+                    "label": "Shape outlines"
+                },
+                {
+                    "label": "Venue"
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Show or Hide Moves Lane"
+                },
+                {
+                    "label": "Show or Hide Equipment Lane"
+                },
+                {
+                    "separator": true
+                },
+                {
                     "label": "Reload",
                     "keys": [
                         "⌘",
@@ -384,6 +417,39 @@
             "items": [
                 {
                     "label": "Open 3D View"
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Show on field"
+                },
+                {
+                    "label": "Drill numbers"
+                },
+                {
+                    "label": "Equipment icons"
+                },
+                {
+                    "label": "Facing"
+                },
+                {
+                    "label": "Figures"
+                },
+                {
+                    "label": "Shape outlines"
+                },
+                {
+                    "label": "Venue"
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Show or Hide Moves Lane"
+                },
+                {
+                    "label": "Show or Hide Equipment Lane"
                 },
                 {
                     "separator": true

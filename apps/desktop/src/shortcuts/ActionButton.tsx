@@ -23,6 +23,7 @@ import {
     actionDisabledReason,
     isActionEnabled,
     onRefusedPress,
+    reportRefusedAction,
     runAction,
     subscribeToActionHandlers,
 } from "./registry";
@@ -65,8 +66,9 @@ export type ActionButtonProps =
         /** Selects the toggle on/off label for toggle actions */
         toggleState?: "on" | "off";
         /**
-         * A short word or two shown with the icon in touch mode, where the tooltip
-         * can't be seen. Give it to icon-only buttons.
+         * A short word or two shown under the icon in touch mode, for buttons in a panel that
+         * opens like a menu (the timeline's "…" panel), where the words are the entries. Buttons
+         * always on screen go without: a long press names them (#1292).
          */
         caption?: string;
         /**
@@ -253,13 +255,14 @@ export default function ActionButton({
                     // Pressing it shows why instead, as the menus' entries do: a press closes
                     // the tooltip, and a finger has no hover
                     event.preventDefault();
+                    reportRefusedAction(action, "button", reason);
                     openHint();
                     return;
                 }
                 // A caller's onClick can take the click over with preventDefault
                 onClick?.(event);
                 if (event.defaultPrevented) return;
-                runAction(action, args);
+                runAction(action, args, "button");
                 onRun?.();
             }}
             className={twMerge(

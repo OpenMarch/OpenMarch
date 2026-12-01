@@ -8,35 +8,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The demo silk Artwork, painted on the Standard silk's template (fork #973). */
-const SILK_ARTWORK = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "assets",
-    "silk-artwork.png",
-);
-
-/**
- * Opens 3D View settings › Performers, picks the Standard silk and imports
- * the demo Artwork; leaves the panel open and returns it.
- */
-async function paintSilks(view) {
-    await view.getByTestId("view3d-settings-button").click();
-    const panel = view.getByTestId("view3d-settings");
-    await panel.waitFor();
-    await view.getByTestId("view3d-settings-tab-performers").click();
-    await view
-        .getByTestId("view3d-silk-shape-picker")
-        .locator('[data-value="standard"]')
-        .click();
-    await view
-        .getByTestId("view3d-silk-artwork-file")
-        .setInputFiles(SILK_ARTWORK);
-    await view
-        .getByTestId("view3d-silk-artwork-name")
-        .waitFor({ timeout: 20000 });
-    return panel;
-}
+import { addDemoFlags, giveFlag } from "../flags.mjs";
+import { ensureSelected } from "../select.mjs";
 
 /** The nth page box on the timeline ruler, in order. */
 const pageBox = (page, n) => page.locator("[data-timeline-range-page]").nth(n);
@@ -186,6 +159,18 @@ async function propsPanel(page) {
     }
 }
 
+/** The guard's drill numbers (G…) on screen, left to right. */
+async function guardByX(page) {
+    const guard = await page.evaluate(() =>
+        window.fieldTest
+            .marchers()
+            .filter((m) => m.onScreen && /^G\d+$/.test(m.label))
+            .map((m) => ({ label: m.label, x: m.screen.x })),
+    );
+    if (guard.length < 4) throw new Error("the guard isn't on the field");
+    return guard.sort((a, b) => a.x - b.x).map((m) => m.label);
+}
+
 const items = (page) => page.evaluate(() => window.fieldTest.items?.() ?? []);
 
 /** A chair model from the import tests (Khronos glTF sample, CC0) */
@@ -229,9 +214,13 @@ async function importChair(
 }
 
 /** Sets a number field in the Edit Prop panel. */
+/**
+ * Types into a prop's Width, Depth or Height box. A number is meters; text is typed as it is
+ * (`20'`). The boxes show the show's units, and a bare number would be feet or inches there.
+ */
 async function setPropField(page, label, value) {
     const input = page.getByLabel(label, { exact: true }).first();
-    await input.fill(String(value));
+    await input.fill(typeof value === "number" ? `${value} m` : value);
     await input.press("Enter");
     await page.waitForTimeout(600);
 }
@@ -436,6 +425,309 @@ const viewClip = (gesture) => ({
     },
 });
 
+/** In the demo at its start: tubas U1–U3, baritones B1–B4 and trumpets T1–T4 in rows (ids) */
+const LOW_BRASS_AND_BASS = [37, 38, 39, 11, 12, 13, 14, 25, 26, 27, 28];
+
+/** The figures shots: the show's start, Figures on (with dots or not), zoomed on the brass */
+async function figuresShot(ctx, withDots) {
+    const { page } = ctx;
+    await tidy(page);
+    await showFigures(page, ctx.wait, withDots);
+    await page.keyboard.press("Escape");
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 3);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await ctx.wait(800);
+    return { box: await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60) };
+}
+
+/** In the demo at its start: trumpets T1–T4 (ids), in the front row of LOW_BRASS_AND_BASS */
+const TRUMPETS = [25, 26, 27, 28];
+
+/**
+ * The figures shot for Equipment cues (fork #1368): Figures on, then the trumpets handed rifles
+ * from the field menu, zoomed on the brass with nobody selected
+ */
+async function figuresHoldingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    const baked = () =>
+        logs.filter((l) => l.includes("Performer figures: baked")).length;
+    const before = baked();
+    const points = await page.evaluate(
+        (ids) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => ids.includes(m.id))
+                .map((m) => m.screen),
+        TRUMPETS,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await wait(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await wait(400);
+    await page.getByTestId("field-menu-equipmentRifle").click();
+    for (let i = 0; i < 120 && baked() <= before; i++) await wait(250);
+    if (baked() <= before) throw new Error("the rifle figure wasn't baked");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await tidy(page);
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 3);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Equipment lane the cue adds makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
+/** In the demo at its start: tubas U1–U3 (ids), the back row of LOW_BRASS_AND_BASS */
+const TUBAS = [37, 38, 39];
+
+/**
+ * The figures shot for facing (fork #1371): Figures and Show facing on, the tubas turned to side 2
+ * and the trumpets to the back from the field menu, so each figure turns with its caret
+ */
+async function figuresFacingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    await showFigures(page, wait, false);
+    await page.getByTestId("field-display-facing").click();
+    await page.keyboard.press("Escape");
+    for (const [ids, entry] of [
+        [TUBAS, "facingSide2"],
+        [TRUMPETS, "facingBack"],
+    ]) {
+        const points = await page.evaluate(
+            (ids) =>
+                window.fieldTest
+                    .marchers()
+                    .filter((m) => ids.includes(m.id))
+                    .map((m) => m.screen),
+            ids,
+        );
+        await page.mouse.click(points[0].x, points[0].y);
+        await page.keyboard.down("Shift");
+        for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+        await page.keyboard.up("Shift");
+        await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+        await page.getByTestId("field-menu").waitFor();
+        await page.getByTestId("field-menu-facing").hover();
+        await page.getByTestId("field-menu-facing-content").waitFor();
+        await wait(500);
+        await page.getByTestId(`field-menu-${entry}`).click();
+        await wait(1000);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+    }
+    await tidy(page);
+    // a little less than the other figures shots: the trumpets' numbers sit below them now
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 2.6);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Facing lane the cues add makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
+/**
+ * The figures shot for the guard (fork #1367, #1385): at the show's start, the guard's front line
+ * handed the two demo flags from Props › Flags, then a swing flag, a sabre and double swing flags
+ * from the field menu; Figures on, zoomed on the line with nobody selected
+ */
+async function figuresGuardShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    // at the show's start, the guard's front line from left to right
+    const line = GUARD_LINE;
+    await addDemoFlags(page);
+    await giveFlag(page, [line[0]], "Opener silk");
+    await giveFlag(page, [line[1]], "Closer silk");
+    await page.locator("#sidebar-launcher-props").click();
+    await page.keyboard.press("Escape");
+    await wait(400);
+    await giveGuardItem(page, [line[2]], "SwingFlag");
+    await giveGuardItem(page, [line[3]], "Sabre");
+    await giveGuardItem(page, [line[4]], "DoubleSwingFlag");
+    await page.keyboard.press("Escape");
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    // the new figures bake once the looks hold still
+    for (
+        let i = 0;
+        i < 160 && !logs.some((l) => l.includes("Performer figures: baked 5"));
+        i++
+    )
+        await wait(250);
+    await wait(1500);
+    await tidy(page);
+    const ids = await page.evaluate(
+        (labels) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => labels.includes(m.label))
+                .map((m) => m.id),
+        line,
+    );
+    // the Equipment lane the cues add makes the field shorter: bring the line up to its middle
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    for (let i = 0; i < 30; i++) {
+        const y = await page.evaluate(
+            (ids) =>
+                Math.max(
+                    ...window.fieldTest
+                        .marchers()
+                        .filter((m) => ids.includes(m.id))
+                        .map((m) => m.screen.y),
+                ),
+            ids,
+        );
+        if (y < field.y + field.height * 0.55) break;
+        await page.mouse.move(
+            field.x + field.width / 2,
+            field.y + field.height / 2,
+        );
+        await page.mouse.wheel(0, 60);
+        await wait(150);
+    }
+    await zoomOnMarchers(page, ids, 2.2);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // room for the flags to the left of their poles, inside the field
+    const around = await boxAroundMarchers(page, ids, 130);
+    const left = Math.max(around.x, Math.ceil(field.x) + 2);
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: {
+            x: left,
+            y: around.y,
+            width: around.x + around.width - left,
+            height: Math.min(around.height, bottom - around.y),
+        },
+    };
+}
+
+/** In the demo at its start: the guard's front line, left to right (labels) */
+const GUARD_LINE = ["G9", "G6", "G7", "G8", "G10"];
+
+/** Selects the performers `labels` and hands them the Guard item `item` from the field menu. */
+async function giveGuardItem(page, labels, item) {
+    const points = await page.evaluate(
+        (want) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => want.includes(m.label))
+                .map((m) => m.screen),
+        labels,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await ensureSelected(page, labels);
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await page.waitForTimeout(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await page.waitForTimeout(400);
+    await page.getByTestId(`field-menu-equipment${item}`).click();
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+}
+
+/**
+ * Turns on Show on field's Figures (fork #1319), with dots when `withDots`, and waits for the
+ * editor to bake the show's figures; the panel stays open.
+ */
+async function showFigures(page, wait, withDots = false) {
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await page.getByTestId("field-display-overlays").click();
+    await page.getByTestId("field-display-figures-on").click();
+    if (withDots)
+        await page.getByTestId("field-display-figures-withDots").click();
+    for (
+        let i = 0;
+        i < 120 && !logs.some((l) => l.includes("Performer figures: baked"));
+        i++
+    )
+        await wait(250);
+    if (!logs.some((l) => l.includes("Performer figures: baked")))
+        throw new Error("the show's figures weren't baked");
+    await wait(800);
+}
+
+/** Zooms the field by `factor` about the middle of the marchers `ids` (Ctrl + wheel), off camera. */
+async function zoomOnMarchers(page, ids, factor) {
+    const at = await page.evaluate((ids) => {
+        const ms = window.fieldTest
+            .marchers()
+            .filter((m) => ids.includes(m.id));
+        const sum = ms.reduce(
+            (a, m) => ({ x: a.x + m.screen.x, y: a.y + m.screen.y }),
+            { x: 0, y: 0 },
+        );
+        return { x: sum.x / ms.length, y: sum.y / ms.length };
+    }, ids);
+    await page.mouse.move(at.x, at.y);
+    await page.keyboard.down("Control");
+    const total = (2 * Math.log(factor)) / Math.log(0.99);
+    for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, total / 10);
+        await page.waitForTimeout(30);
+    }
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(600);
+}
+
+/** The screen box around the marchers `ids`, `pad` px out, inside the window */
+async function boxAroundMarchers(page, ids, pad) {
+    const pts = await page.evaluate(
+        (ids) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => ids.includes(m.id))
+                .map((m) => m.screen),
+        ids,
+    );
+    const x = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.x)) - pad));
+    const y = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y)) - pad));
+    return {
+        x,
+        y,
+        width:
+            Math.min(1600, Math.ceil(Math.max(...pts.map((p) => p.x)) + pad)) -
+            x,
+        height:
+            Math.min(1000, Math.ceil(Math.max(...pts.map((p) => p.y)) + pad)) -
+            y,
+    };
+}
+
 const shots = [
     {
         id: "3d-window",
@@ -567,6 +859,65 @@ const shots = [
         },
     },
     {
+        id: "3d-camera-row-menu",
+        kind: "still",
+        async setup(ctx) {
+            await seekInPage(ctx.page, 3, 0.5);
+            const { view } = await open3d(ctx);
+            await view.getByTestId("view3d-camera-menu").click();
+            await ctx.wait(400);
+            await view.getByTestId("view3d-camera-edit").click();
+            const panel = view.getByTestId("view3d-cameras-panel");
+            await panel.waitFor();
+            await view.getByTestId("view3d-camera-more").nth(1).click();
+            const menu = view.getByTestId("view3d-camera-menu-items");
+            await menu.waitFor();
+            await ctx.wait(600);
+            return {
+                box: ctx.union(
+                    await ctx.around(panel, 16),
+                    await ctx.around(menu, 16),
+                ),
+                target: view,
+            };
+        },
+    },
+    {
+        id: "3d-camera-settings",
+        kind: "still",
+        async setup(ctx) {
+            await seekInPage(ctx.page, 3, 0.5);
+            const { view } = await open3d(ctx);
+            await view.getByTestId("view3d-camera-menu").click();
+            await ctx.wait(400);
+            await view.getByTestId("view3d-camera-edit").click();
+            await view.getByTestId("view3d-cameras-panel").waitFor();
+            // Front row, with a long lens focused where it looks, wide open
+            await view
+                .getByTestId("view3d-camera-settings-toggle")
+                .nth(1)
+                .click();
+            await view.getByTestId("view3d-camera-settings").waitFor();
+            const set = async (key, value) => {
+                const field = view.getByTestId(`view3d-camera-setting-${key}`);
+                await field.click();
+                await field.fill(String(value));
+                await field.press("Enter");
+                await ctx.wait(600);
+            };
+            await set("focal", 85);
+            await view
+                .getByTestId("view3d-camera-focus-mode")
+                .getByText("Look-at", { exact: true })
+                .click();
+            await ctx.wait(600);
+            await set("fstop", 1.4);
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(1500);
+            return { box: ctx.whole, target: view };
+        },
+    },
+    {
         id: "3d-settings",
         kind: "still",
         async setup(ctx) {
@@ -640,64 +991,122 @@ const shots = [
         },
     },
     {
-        id: "3d-silk-settings",
+        id: "3d-venue-mark-diesel",
         kind: "still",
-        // The flag silk rows of 3D View settings › Performers: the shapes, and imported Artwork
+        // Narrower than the usual 1600 pixels, like the arena: the crowd is busy
+        width: 1280,
+        covers: [
+            "apps/desktop/src/view3d/core/kits/markDiesel.ts",
+            "apps/desktop/src/view3d/core/kits/markDiesel",
+        ],
+        // Mark Diesel Stadium with its roof closed, from its first camera
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
-            const { view } = await open3d(ctx);
-            await paintSilks(view);
-            // the rows, labels and all: the shapes, and the Artwork under them
-            const shapeRow = view
-                .getByTestId("view3d-silk-shape-picker")
-                .locator("xpath=..");
-            const artworkRow = view
-                .getByTestId("view3d-silk-artwork")
-                .locator("xpath=..");
-            // the shapes' row near the top of the panel, clear of its edge
-            await shapeRow.evaluate((el) => {
-                el.scrollIntoView({ block: "start" });
-                let scroller = el.parentElement;
-                while (
-                    scroller &&
-                    !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)
-                )
-                    scroller = scroller.parentElement;
-                if (scroller) scroller.scrollTop -= 24;
-            });
-            await view.mouse.move(4, ctx.window.height / 2);
+            const { view, baked } = await open3d(ctx);
+            await view.getByTestId("view3d-settings-button").click();
+            await view.getByTestId("view3d-settings").waitFor();
+            await view
+                .getByTestId("view3d-venue-picker")
+                .locator('[data-value="markDiesel"]')
+                .click();
+            await baked(2);
             await ctx.wait(1500);
+            // The sample show's Day carries over, and Day opens the roof
+            await view
+                .getByTestId("view3d-lighting-picker")
+                .locator('[data-value="roofClosed"]')
+                .click();
+            await ctx.wait(1500);
+            await view.getByTestId("view3d-settings-button").click();
+            await tidy(view);
+            await view.keyboard.press("Digit1");
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(3000);
+            return { box: ctx.whole, target: view };
+        },
+    },
+    {
+        id: "3d-venue-nightpound",
+        kind: "still",
+        // Narrower than the usual 1600 pixels, like the arena: the crowd is busy
+        width: 1280,
+        covers: [
+            "apps/desktop/src/view3d/core/kits/nightpound.ts",
+            "apps/desktop/src/view3d/core/kits/nightpound",
+        ],
+        // Taydon, OH under Show lights from its Floor camera. Its floor is fixed, so the
+        // sample show's football field is switched to an indoor floor first; the band's spots
+        // stay where they were, off that floor, so the floor is empty
+        async setup(ctx) {
+            const { page } = ctx;
+            await ctx.wait(3000);
+            await tidy(page);
+            await page.locator("#sidebar-launcher-field").click();
+            await page.getByTestId("field-edit-panel").waitFor();
+            await ctx.wait(800);
+            await page.getByTestId("field-template-select").click();
+            await page
+                .getByRole("option", { name: "Indoor 50x90 - 6 to 5 Steps" })
+                .click();
+            await page.getByTestId("field-template-apply").click();
+            await ctx.wait(1500);
+            await page.keyboard.press("Escape");
+            await seekInPage(page, 3, 0.5);
+            const { view, baked } = await open3d(ctx);
+            await view.getByTestId("view3d-settings-button").click();
+            await view.getByTestId("view3d-settings").waitFor();
+            await view
+                .getByTestId("view3d-venue-picker")
+                .locator('[data-value="nightpound"]')
+                .click();
+            await baked(2);
+            await ctx.wait(1500);
+            await view
+                .getByTestId("view3d-lighting-picker")
+                .locator('[data-value="show"]')
+                .click()
+                .catch(() => {});
+            await ctx.wait(1500);
+            await view.getByTestId("view3d-settings-button").click();
+            await tidy(view);
+            // The Floor camera (fifth): no crowd in front of it, unlike the seats
+            await view.keyboard.press("Digit5");
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(3000);
+            // The flags, the stands and the drape, with a strip of the floor, under the camera bar
+            const { width, height } = ctx.window;
             return {
-                // tight below the Artwork, so the next row's control stays out
-                box: ctx.union(
-                    await ctx.around(shapeRow, 10),
-                    await ctx.around(artworkRow, 4),
-                ),
+                box: { x: 0, y: 96, width, height: Math.round(height * 0.58) },
                 target: view,
             };
         },
     },
     {
-        id: "3d-silk-artwork",
+        id: "3d-flag-silks",
         kind: "still",
-        // The guard's flags in the Standard shape, painted with imported Artwork
+        // The guard carrying the show's two flags from Props › Flags, from the front row: the
+        // left of the guard the Opener silk, the right the Closer silk, each with its own design
         async setup(ctx) {
-            await seekInPage(ctx.page, 3, 0.5);
+            const { page } = ctx;
+            await seekInPage(page, 3, 0.5);
+            await addDemoFlags(page);
+            const guard = await guardByX(page);
+            const half = Math.ceil(guard.length / 2);
+            await giveFlag(page, guard.slice(0, half), "Opener silk");
+            await giveFlag(page, guard.slice(half), "Closer silk");
+            // The panel closed and nobody selected, so the 3D View shows no selection
+            if (await page.getByTestId("show-flags").isVisible())
+                await page.locator("#sidebar-launcher-props").click();
+            await page.keyboard.press("Escape");
+            await ctx.wait(400);
             const { view } = await open3d(ctx);
-            await paintSilks(view);
-            await view.getByTestId("view3d-settings-button").click();
-            await ctx.wait(1500);
             // The Front row camera: close to the sideline, at the band's height
             await view.keyboard.press("Digit2");
             await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
             await ctx.wait(3000);
             return {
-                box: {
-                    x: 200,
-                    y: 330,
-                    width: ctx.window.width - 400,
-                    height: 440,
-                },
+                // The band from the stands' edge down to the front sideline
+                box: { x: 0, y: 300, width: ctx.window.width, height: 270 },
                 target: view,
             };
         },
@@ -775,6 +1184,24 @@ const shots = [
             );
             return {
                 box: { ...panel, height: row.y + row.height - panel.y },
+            };
+        },
+    },
+    {
+        id: "3d-props-flags",
+        kind: "still",
+        // Props › Flags with two flags added, "Opener silk" and "Closer silk", and a few of the
+        // guard selected, so the tiles can be selected to hand a flag out
+        async setup(ctx) {
+            const { page } = ctx;
+            await seekInPage(page, 3, 0.5);
+            await addDemoFlags(page);
+            const guard = await guardByX(page);
+            await giveFlag(page, guard.slice(0, 4), "Opener silk");
+            await page.mouse.move(1596, 996);
+            await ctx.wait(800);
+            return {
+                box: await ctx.around(page.getByTestId("show-flags"), 12),
             };
         },
     },
@@ -992,7 +1419,7 @@ const shots = [
     {
         id: "3d-props-edit",
         kind: "still",
-        // The Edit Prop panel for a riser 1.2 m tall
+        // The Edit Prop panel for a riser 20 × 6 ft, 4 ft tall
         async setup(ctx) {
             const { page } = ctx;
             const { index } = await drawRiser(page, {
@@ -1008,8 +1435,9 @@ const shots = [
                 .click();
             await ctx.wait(800);
             // Round sizes, so the picture matches its alt text
-            await setPropField(page, "Width", 6);
-            await setPropField(page, "Depth", 2);
+            await setPropField(page, "Width", "20'");
+            await setPropField(page, "Depth", "6'");
+            await setPropField(page, "Height", "4'");
             // No focus ring left on the last field
             await page.evaluate(() => document.activeElement?.blur());
             await page.mouse.move(1596, 996);
@@ -1031,7 +1459,7 @@ const shots = [
     {
         id: "3d-props-handles",
         kind: "clip",
-        // A selected prop: turn it with the round handle, then resize it from a corner
+        // A prop with its handles shown: turn it with the round handle, then resize it from a corner
         async setup(ctx) {
             const { page } = ctx;
             const { item } = await drawRiser(page, { color: AMBER });
@@ -1041,7 +1469,11 @@ const shots = [
             const before = (await items(page)).find((i) => i.id === item.id);
             await zoomFieldAt(page, before.screen, 3);
             const now = (await items(page)).find((i) => i.id === item.id);
-            await page.mouse.click(now.screen.x, now.screen.y);
+            // Its handles show once asked for: right-click, Resize and turn (props epic step 2)
+            await page.mouse.click(now.screen.x, now.screen.y, {
+                button: "right",
+            });
+            await page.getByTestId("field-menu-resizeSelectedItem").click();
             await ctx.wait(600);
             const handles = await page.evaluate(() =>
                 window.fieldTest.handles(),
@@ -1311,6 +1743,201 @@ const shots = [
                     height: r.y + r.height - panel.y,
                 },
             };
+        },
+    },
+    {
+        id: "venue-on-field",
+        kind: "still",
+        // The editor's field with the venue on it (Faint, Settings › Field's look), and the Show
+        // on field panel open beside the display bar (fork #1207)
+        uiSettings: { fieldVenueLast: "faint", fieldVenueAround: "edge" },
+        covers: [
+            "apps/desktop/src/components/canvas/display/OverlaysButton.tsx",
+            "apps/desktop/src/field/three/venueUnderlay",
+        ],
+        async setup(ctx) {
+            const { page } = ctx;
+            await tidy(page);
+            // Show on field, then Venue on
+            await page.getByTestId("field-display-overlays").click();
+            await page.getByTestId("field-display-venue").click();
+            await page.mouse.move(4, ctx.window.height / 2);
+            await ctx.wait(1500);
+            const menu = page
+                .locator("[data-radix-popper-content-wrapper]")
+                .first();
+            return {
+                box: ctx.union(
+                    await ctx.around(
+                        page.getByTestId("fieldCanvas").first(),
+                        0,
+                    ),
+                    await ctx.around(menu, 12),
+                ),
+            };
+        },
+    },
+    {
+        id: "venue-on-field-stands",
+        kind: "still",
+        // Zoomed out with Soft and Stands (Settings › Field): the stadium around the field, from
+        // above
+        uiSettings: { fieldVenueLast: "soft", fieldVenueAround: "stands" },
+        async setup(ctx) {
+            const { page } = ctx;
+            await tidy(page);
+            await page.getByTestId("field-display-overlays").click();
+            await page.getByTestId("field-display-venue").click();
+            await page.keyboard.press("Escape");
+            // No tooltip on the button the menu closed back to
+            await ctx.wait(400);
+            await page.evaluate(() =>
+                /** @type {HTMLElement | null} */ (
+                    document.activeElement
+                )?.blur(),
+            );
+            const canvas = page.getByTestId("fieldCanvas").first();
+            const c = await canvas.boundingBox();
+            // Out about three times (ctrl-wheel, as a trackpad pinch)
+            await page.evaluate(
+                ([x, y]) => {
+                    const target = document.elementFromPoint(x, y);
+                    for (let i = 0; i < 6; i++)
+                        target.dispatchEvent(
+                            new WheelEvent("wheel", {
+                                deltaY: 100,
+                                ctrlKey: true,
+                                clientX: x,
+                                clientY: y,
+                                bubbles: true,
+                                cancelable: true,
+                            }),
+                        );
+                },
+                [c.x + c.width / 2, c.y + c.height / 2],
+            );
+            await page.mouse.move(4, ctx.window.height / 2);
+            await page.keyboard.press("Escape");
+            await ctx.wait(2000);
+            return { box: await ctx.around(canvas, 0) };
+        },
+    },
+    {
+        id: "venue-camera-on-field",
+        kind: "still",
+        // The 3D View's camera on the 2D field (#1227): the camera chip, its wedge and the ring it
+        // looks at, zoomed out, with the 3D View open on its default camera
+        covers: [
+            "apps/desktop/src/field/three/venueUnderlay/CameraHandle.tsx",
+            "apps/desktop/src/field/three/venueUnderlay/CameraMarkerLayer.tsx",
+        ],
+        // The camera shows on the field (its switch is only in Show on field while the 3D View
+        // is open)
+        uiSettings: {
+            fieldVenueLast: "faint",
+            fieldVenueAround: "edge",
+            view3dCameraOnField: true,
+        },
+        async setup(ctx) {
+            const { page } = ctx;
+            await tidy(page);
+            await page.getByTestId("field-display-overlays").click();
+            await page.getByTestId("field-display-venue").click();
+            await page.keyboard.press("Escape");
+            await open3d(ctx);
+            await page.bringToFront();
+            await page.evaluate(() =>
+                /** @type {HTMLElement | null} */ (
+                    document.activeElement
+                )?.blur(),
+            );
+            const canvas = page.getByTestId("fieldCanvas").first();
+            const c = await canvas.boundingBox();
+            // Out (ctrl-wheel, as a trackpad pinch), so the camera in front of the field shows
+            await page.evaluate(
+                ([x, y]) => {
+                    const target = document.elementFromPoint(x, y);
+                    for (let i = 0; i < 5; i++)
+                        target.dispatchEvent(
+                            new WheelEvent("wheel", {
+                                deltaY: 100,
+                                ctrlKey: true,
+                                clientX: x,
+                                clientY: y,
+                                bubbles: true,
+                                cancelable: true,
+                            }),
+                        );
+                },
+                [c.x + c.width / 2, c.y + c.height / 2],
+            );
+            await page.getByTestId("fieldView3dCameraMove").waitFor();
+            await page.mouse.move(4, ctx.window.height / 2);
+            await ctx.wait(1500);
+            return { box: await ctx.around(canvas, 0) };
+        },
+    },
+    {
+        id: "figures-on-field",
+        kind: "still",
+        // Show on field's Figures (fork #1319): at the show's start, tubas, baritones and trumpets
+        // in rows, as their instruments seen from above, to scale
+        covers: [
+            "apps/desktop/src/components/canvas/display/OverlaysButton.tsx",
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+            "apps/desktop/src/field/three/labelsClearOfFigures.ts",
+        ],
+        async setup(ctx) {
+            return figuresShot(ctx, false);
+        },
+    },
+    {
+        id: "figures-holding-equipment",
+        kind: "still",
+        // Figures follow Equipment cues (fork #1368): the trumpets in front handed rifles, the
+        // baritones and tubas behind them still holding their horns
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/performerChannel.ts",
+        ],
+        async setup(ctx) {
+            return figuresHoldingShot(ctx);
+        },
+    },
+    {
+        id: "figures-guard",
+        kind: "still",
+        // The guard's figures (fork #1367, #1385): two show flags, each with its own design, then
+        // swing flags and sabres, as the 3D View draws them
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/marchers/flagDesigns.ts",
+        ],
+        async setup(ctx) {
+            return figuresGuardShot(ctx);
+        },
+    },
+    {
+        id: "figures-facing",
+        kind: "still",
+        // Figures turn with facing (fork #1371): with Show facing on, the tubas face side 2 and the
+        // trumpets the back, each figure turned the way its caret points
+        covers: [
+            "apps/desktop/src/field/three/figures/figureTurn.ts",
+            "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+        ],
+        async setup(ctx) {
+            return figuresFacingShot(ctx);
+        },
+    },
+    {
+        id: "figures-with-dots",
+        kind: "still",
+        // The same, With dots: each performer's dot on their figure (fork #1319)
+        covers: ["apps/desktop/src/field/three/layers/FiguresLayer.tsx"],
+        async setup(ctx) {
+            return figuresShot(ctx, true);
         },
     },
 ];

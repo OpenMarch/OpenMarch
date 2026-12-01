@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { TimelineBeatRange } from "./TimelineViewModel";
 
 /**
  * Where a timeline's lanes draw (`TimelineBand`), in the surface's own
@@ -11,8 +12,19 @@ export interface TimelineBandGeometry {
     beatCount: number;
     /** The beats a drag pulls to: page lines and downbeats (`snapSeekBeat`). */
     snapBeats: readonly number[];
+    /**
+     * The page lines alone, and the measures' downbeats alone, for a dragged edge's rule
+     * (`snapEdgeBeat`: page lines from 12 px, downbeats from 6 px). Absent: `snapBeats` for both
+     */
+    pageBeats?: readonly number[];
+    downbeats?: readonly number[];
     /** The room left of beat 0 (the home page's column): x -leadingInset is the scroll's left edge */
     leadingInset: number;
+    /**
+     * Selects `[start, end)` as the window (S at its start, the playhead at its end), as a click on
+     * a move's clip does. Absent where the timeline can't select.
+     */
+    onSelectRange?: (range: TimelineBeatRange) => void;
 }
 
 /**
@@ -28,5 +40,34 @@ export interface TimelineBand {
     focus?: boolean;
     /** A row the timeline draws over its transport while the band shows: the band's own header */
     header?: ReactNode;
+    /**
+     * Lanes under the clip rows: something in them takes presses (a cue lane shows), so the
+     * playhead and start flag are grabbed only above them. Without it (only the Lanes button shows),
+     * they're grabbed the whole way down, as with no lanes.
+     */
+    takesPresses?: boolean;
     render(geometry: TimelineBandGeometry): ReactNode;
+    /**
+     * A control the timeline draws in its bottom-left corner, over the viewport, where it stays in
+     * view however the timeline scrolls (the Lanes button). It takes no room in the band; lane
+     * labels stick clear of it (`LANE_LABEL_STICKY_CLASS`).
+     */
+    corner?: ReactNode;
 }
+
+/**
+ * How far in from the viewport's left edge a lane's label (its heading, a row's name) sticks while
+ * the timeline scrolls, so the corner control (`TimelineBand.corner`) doesn't cover it. The shell
+ * sets it as `--lane-label-inset`, beside the corner: 40 px, the home page's column
+ * (`TIMELINE_INITIAL_PAGE_WIDTH`), where labels sit before any scroll, so they never move
+ * sideways as the timeline scrolls. It clears the control as drawn (24 px, 28 px on touch), and
+ * the control widened by a one-digit hidden-lane count. On touch its invisible 44 px target
+ * reaches 8 px further, at most into a label's padding.
+ *
+ * For inline styles (a bar's name pinned past its row's name); 0 outside a timeline shell.
+ */
+export const LANE_LABEL_INSET = "var(--lane-label-inset, 0px)";
+
+/** A lane label that sticks at the visible left edge, `LANE_LABEL_INSET` in */
+export const LANE_LABEL_STICKY_CLASS =
+    "sticky left-[var(--lane-label-inset,0px)]";

@@ -45,6 +45,11 @@ const withCrab: Manifest = {
     ],
 };
 
+/** The crab pack without its smooth reversals: the stop-and-go every reversal played before them. */
+const stopGoOnly: Manifest = {
+    clips: clipList(withCrab).filter((c) => !/^rev\d/.test(c.name)),
+};
+
 /**
  * The winds' manifest without the direction change clips: the fade every
  * other size still plays.
@@ -1124,16 +1129,39 @@ describe("facing", () => {
         expect(clipPerCount(plan)[1]).toBe("8to5");
     });
 
-    it("slides with the upper body held when the travel is across the facing", () => {
-        // facing the backfield, travel toward side 2: to the performer's right
+    it("slides toward the 50 forward when facing the backfield", () => {
+        // facing the backfield at 10 m on side 2, travel toward side 1: to the performer's left
+        const plan = planMarcher(
+            input([...repeat<Count>(4, [-STEP, 0]), "hold"], {
+                heading: BACK,
+                x0: 10,
+            }),
+        );
+        expect(clipPerCount(plan)[1]).toBe("slideL8to5");
+    });
+
+    it("keeps the slide-to-the-50 rule with any facing: away from it, backward (#993)", () => {
+        // facing the backfield, travel toward side 2 (the performer's right), away from the 50:
+        // the legs point at the 50, as when facing front
         const plan = planMarcher(
             input([...repeat<Count>(4, [STEP, 0]), "hold"], {
                 heading: BACK,
                 x0: 10,
             }),
         );
-        // away from the 50, but the 50 rule is for the front facing only
-        expect(clipPerCount(plan)[1]).toBe("slideR8to5");
+        expect(clipPerCount(plan)[1]).toBe("back8to5");
+    });
+
+    it("leaves a slide up the field to the legs' own rule when facing a side", () => {
+        // facing side 2, travel toward the backfield: to the performer's left; the 50 gives no
+        // answer (no sideline-to-sideline travel)
+        const plan = planMarcher(
+            input([...repeat<Count>(4, [0, -STEP]), "hold"], {
+                heading: SIDE2,
+                x0: 10,
+            }),
+        );
+        expect(clipPerCount(plan)[1]).toBe("slideL8to5");
     });
 
     it("lands on the dot facing the backfield", () => {
@@ -1152,7 +1180,7 @@ describe("facing", () => {
         expect(worst).toBeLessThan(0.3);
     });
 
-    it("eases the turn between count boundaries, the short way round", () => {
+    it("turns evenly between count boundaries, by the unwrapped headings (#993)", () => {
         const plan = planMarcher(
             input(repeat(4, "hold" as const), {
                 heading: [0, 0, SIDE2, SIDE2, SIDE2],
@@ -1161,13 +1189,28 @@ describe("facing", () => {
         expect(headingAt(plan, 1)).toBeCloseTo(0, 9);
         expect(headingAt(plan, 1.5)).toBeCloseTo(SIDE2 / 2, 9);
         expect(headingAt(plan, 2)).toBeCloseTo(SIDE2, 9);
-        const wrap = planMarcher(
+        // 170 to 190 degrees passes through 180; 170 to -170 goes the long way, through 0
+        const deg = (d: number) => (d * Math.PI) / 180;
+        const short = planMarcher(
             input(repeat(2, "hold" as const), {
-                heading: [(170 * Math.PI) / 180, (-170 * Math.PI) / 180, 0],
+                heading: [deg(170), deg(190), deg(190)],
             }),
         );
-        // 170 to -170 degrees passes through 180, not through 0
-        expect(Math.abs(headingAt(wrap, 0.5))).toBeCloseTo(Math.PI, 9);
+        expect(headingAt(short, 0.5)).toBeCloseTo(Math.PI, 9);
+        const long = planMarcher(
+            input(repeat(2, "hold" as const), {
+                heading: [deg(170), deg(-170), deg(-170)],
+            }),
+        );
+        expect(headingAt(long, 0.5)).toBeCloseTo(0, 9);
+        // a full spin in one count faces the back halfway through it
+        const spin = planMarcher(
+            input(repeat(2, "hold" as const), {
+                heading: [0, 2 * Math.PI, 2 * Math.PI],
+            }),
+        );
+        expect(headingAt(spin, 0.5)).toBeCloseTo(Math.PI, 9);
+        expect(headingAt(spin, 0.25)).toBeCloseTo(Math.PI / 2, 9);
     });
 
     it("keeps the slide-to-the-50 rule with the front facing", () => {
@@ -1182,9 +1225,9 @@ describe("facing", () => {
 });
 
 describe("the crab step", () => {
-    const crab = (counts: Count[]): PlanInput => ({
+    const crab = (counts: Count[], m: Manifest = withCrab): PlanInput => ({
         ...input(counts),
-        manifest: withCrab,
+        manifest: m,
         crab: true,
     });
     const names = (p: MarcherPlan) => p.events.map((e) => e.clip);
@@ -1231,12 +1274,135 @@ describe("the crab step", () => {
         expect(names(plan)[0]).toMatch(/^stepoff_8to5/);
     });
 
-    const turnAround = (left: number, right: number) =>
-        crab([
-            ...repeat(left, [STEP, 0] as Count),
-            ...repeat(right, [-STEP, 0] as Count),
-            ...repeat(2, "hold" as Count),
+    const turnAround = (left: number, right: number, m = stopGoOnly) =>
+        crab(
+            [
+                ...repeat(left, [STEP, 0] as Count),
+                ...repeat(right, [-STEP, 0] as Count),
+                ...repeat(2, "hold" as Count),
+            ],
+            m,
+        );
+    /** The body's spot at count c, from the plan and the drill. */
+    const bodyAtCount = (i: PlanInput, plan: MarcherPlan, c: number) => {
+        const out = { x: 0, z: 0 };
+        const k = Math.min(Math.floor(c), i.positions.length / 2 - 2);
+        const f = c - k;
+        const lerp = (j: number) =>
+            i.positions[k * 2 + j] +
+            (i.positions[(k + 1) * 2 + j] - i.positions[k * 2 + j]) * f;
+        bodyAt(
+            i.manifest,
+            plan,
+            eventIndexAt(plan, c),
+            c,
+            lerp(0),
+            lerp(1),
+            out,
+        );
+        return out;
+    };
+
+    it("reverses smoothly when it has the clips: a step on every count, no still count", () => {
+        const plan = planMarcher(turnAround(4, 6, withCrab));
+        const at = (n: string) => plan.events.find((e) => e.clip === n);
+        const pair = "crabL090_8to5__crabR090_8to5";
+        expect([0, 1, 2, 3].map((r) => at(`rev${r}_${pair}`)?.count)).toEqual([
+            3, 4, 5, 6,
         ]);
+        expect(plan.events.find((e) => e.count === 7)?.clip).toBe(
+            "crabR090_8to5",
+        );
+        expect(names(plan).some((n) => /^(stop|hold|go)2?_/.test(n))).toBe(
+            false,
+        );
+        expect(plan.events.some((e) => e.kind === "crossfade")).toBe(false);
+    });
+
+    it("reverses smoothly after an odd number of counts, and right into left", () => {
+        expect(names(planMarcher(turnAround(3, 6, withCrab)))).toContain(
+            "rev0b_crabL090_8to5__crabR090_8to5",
+        );
+        const back = planMarcher(
+            crab([
+                ...repeat(4, [-STEP, 0] as Count),
+                ...repeat(6, [STEP, 0] as Count),
+            ]),
+        );
+        expect(names(back)).toContain("rev1_crabR090_8to5__crabL090_8to5");
+    });
+
+    it("keeps the stop-and-go where it has no smooth reversal", () => {
+        // turning: crab left, then crab right on a forward diagonal (135 degrees)
+        const d = STEP * Math.SQRT1_2;
+        const turning = planMarcher(
+            crab([
+                ...repeat(4, [STEP, 0] as Count),
+                ...repeat(6, [-d, d] as Count),
+            ]),
+        );
+        expect(names(turning).some((n) => n.startsWith("rev"))).toBe(false);
+        expect(names(turning).some((n) => n.startsWith("stop_"))).toBe(true);
+        // the new move is too short for the reversal's three steps
+        const short = planMarcher(turnAround(4, 2, withCrab));
+        expect(names(short).some((n) => n.startsWith("rev"))).toBe(false);
+        expect(names(short).some((n) => n.startsWith("stop_"))).toBe(true);
+    });
+
+    it("moves the body smoothly through the reversal and lands on the dot", () => {
+        const i = turnAround(4, 6, withCrab);
+        const plan = planMarcher(i);
+        let prev = bodyAtCount(i, plan, 2);
+        let fastest = 0;
+        for (let c = 2 + 1 / 30; c <= 11; c += 1 / 30) {
+            const b = bodyAtCount(i, plan, c);
+            fastest = Math.max(fastest, Math.hypot(b.x - prev.x, b.z - prev.z));
+            prev = b;
+        }
+        // an 8-to-5 step is 1.9 cm a frame at 30 frames a count: nothing jumps
+        expect(fastest).toBeLessThan(0.035);
+        const end = bodyAtCount(i, plan, 12);
+        expect(end.x).toBeCloseTo(i.positions[24], 2);
+        expect(end.z).toBeCloseTo(i.positions[25], 2);
+    });
+
+    it("catches up with the drill during the go, after the free foot lifts", () => {
+        const sixToFive = (5 * 0.9144) / 6;
+        for (const step of [STEP, sixToFive]) {
+            const i = crab(
+                [
+                    ...repeat(8, [step, 0] as Count),
+                    ...repeat(8, [-step, 0] as Count),
+                    ...repeat(2, "hold" as Count),
+                ],
+                stopGoOnly,
+            );
+            const plan = planMarcher(i);
+            const go = plan.events.find((e) => e.handoff)!;
+            expect(go.count).toBe(9);
+            // still until the free foot lifts
+            const still = bodyAtCount(i, plan, go.count);
+            const lift = bodyAtCount(i, plan, go.fadeStart);
+            expect(lift.x).toBeCloseTo(still.x, 2);
+            // with the drill from the next count: the ankle on the dot,
+            // the body half a step behind
+            for (const c of [10, 11.5, 13]) {
+                const dot =
+                    i.positions[Math.floor(c) * 2] - step * (c - Math.floor(c));
+                expect(bodyAtCount(i, plan, c).x).toBeCloseTo(
+                    dot + step / 2,
+                    3,
+                );
+            }
+            // and nothing jumps on the way
+            let prev = bodyAtCount(i, plan, go.count);
+            for (let c = go.count; c <= go.count + 2; c += 1 / 30) {
+                const b = bodyAtCount(i, plan, c);
+                expect(Math.abs(b.x - prev.x)).toBeLessThan(0.06);
+                prev = b;
+            }
+        }
+    });
 
     it("stops and goes into a new direction: stop, a still count, go", () => {
         const plan = planMarcher(turnAround(4, 6));

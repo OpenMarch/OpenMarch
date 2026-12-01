@@ -46,12 +46,27 @@ function pair(
     };
 }
 
+/** The seat colors in `seatTexture`: the row, seat backs, pans and gaps. */
+export interface SeatColors {
+    base: string;
+    back: string;
+    pan: string;
+    gap: string;
+}
+
+const CHARCOAL_SEATS: SeatColors = {
+    base: "#232a36",
+    back: "#1a2029",
+    pan: "#2d3542",
+    gap: "#12161d",
+};
+
 /**
  * One seating section, one row deep: a concrete walkway at the front of the
  * tread, charcoal seats behind it and a half aisle with a stair nosing at
  * each side. `u` spans one section (`ringSections`), `v` one tread.
  */
-export function seatTexture(): CanvasTexture {
+export function seatTexture(seats: SeatColors = CHARCOAL_SEATS): CanvasTexture {
     return paintCanvasTexture(
         512,
         64,
@@ -60,16 +75,16 @@ export function seatTexture(): CanvasTexture {
             g.fillRect(0, 0, w, h);
             const seatTop = 4;
             const seatBottom = 40;
-            g.fillStyle = "#232a36";
+            g.fillStyle = seats.base;
             g.fillRect(0, seatTop, w, seatBottom - seatTop);
             const seatW = 11;
             for (let x = 0; x < w; x += seatW) {
                 // Seat back (top), seat pan, and a shadow line between seats.
-                g.fillStyle = "#1a2029";
+                g.fillStyle = seats.back;
                 g.fillRect(x, seatTop, seatW - 2, 10);
-                g.fillStyle = "#2d3542";
+                g.fillStyle = seats.pan;
                 g.fillRect(x + 1, seatTop + 12, seatW - 3, seatBottom - 18);
-                g.fillStyle = "#12161d";
+                g.fillStyle = seats.gap;
                 g.fillRect(x + seatW - 2, seatTop, 2, seatBottom - seatTop);
             }
             g.fillStyle = "rgba(0,0,0,0.35)";
@@ -402,10 +417,11 @@ export const ROOF_TILE = 72;
 /**
  * The fixed roof's top, mapped in plan: four 18 m bays that line up with the
  * cross trusses, each a slightly different metal tone with a gutter, faint
- * standing seams, cross joints and weathering, and a row of skylights in
- * every other bay. Long parallel bays read as one roof, not a quilt.
+ * standing seams, cross joints and weathering, and (unless `skylights` is
+ * false) a row of skylights in every other bay. Long parallel bays read as
+ * one roof, not a quilt.
  */
-export function roofDeckTexture(): CanvasTexture {
+export function roofDeckTexture({ skylights = true } = {}): CanvasTexture {
     const rnd = createRng(3);
     const size = 1024;
     const bay = size / 4;
@@ -441,7 +457,7 @@ export function roofDeckTexture(): CanvasTexture {
                 g.fillRect(x, y, w, len);
             }
             // Skylights: glazed strips along every other bay, with curbs.
-            for (const i of [1, 3])
+            for (const i of skylights ? [1, 3] : [])
                 for (let y = 0; y < size; y += bay) {
                     const x = (i + 0.5) * bay - 24;
                     g.fillStyle = "#c2c5c6";
@@ -521,6 +537,11 @@ export interface SiteLayout {
     corner: number;
     /** Plaza depth beyond the wall. */
     plaza: number;
+    /**
+     * Paint under the building, where nothing else covers the ground.
+     * Clear when absent, so the building's own floor shows.
+     */
+    underBuilding?: string;
 }
 
 function roundedRect(
@@ -539,15 +560,14 @@ function roundedRect(
 }
 
 /**
- * The grounds as one plan-view texture on a single plane: a paved plaza, an
- * avenue to each entrance, four parking lots broken up by planted medians,
- * and an alpha fade to nothing so the land layer takes over with no edge.
+ * The grounds as one plan-view texture on a single plane: a paved plaza
+ * round the building and an alpha fade to nothing so the land layer takes
+ * over with no edge. No parking and no avenues: they only led into fields.
  * The hole under the building is transparent. The emissive layer holds the
  * plaza's night lighting, as soft pools that never show a boundary.
  */
 export function siteTextures(site: SiteLayout): TexturePair {
     const { halfSize: S, rx, rz, corner, plaza } = site;
-    const rnd = createRng(41);
     /** Runs `draw` with the context in meters, origin at the field center. */
     const inMeters = (
         g: CanvasRenderingContext2D,
@@ -560,11 +580,6 @@ export function siteTextures(site: SiteLayout): TexturePair {
         draw();
         g.restore();
     };
-    /** The four lots: x0, x1, z0, z1 in the +x +z quadrant, then mirrored. */
-    const lotX0 = 26;
-    const lotX1 = rx + 46;
-    const lotZ0 = rz + plaza + 6;
-    const lotZ1 = lotZ0 + 44;
     const signs = [-1, 1];
     const pool = (
         g: CanvasRenderingContext2D,
@@ -583,33 +598,12 @@ export function siteTextures(site: SiteLayout): TexturePair {
     const size = 2048;
     const map = paintCanvasTexture(size, size, (g) => {
         inMeters(g, size, () => {
-            // Lots first, so the plaza and avenues cross them cleanly.
-            for (const sx of signs)
-                for (const sz of signs) {
-                    const x0 = Math.min(sx * lotX0, sx * lotX1);
-                    const z0 = Math.min(sz * lotZ0, sz * lotZ1);
-                    g.fillStyle = "#3d3f42";
-                    g.fillRect(x0, z0, lotX1 - lotX0, lotZ1 - lotZ0);
-                    // Planted medians with trees: big, even, quiet shapes.
-                    for (let x = lotX0 + 14; x < lotX1 - 6; x += 22) {
-                        const mx = sx * x;
-                        g.fillStyle = "#4b5a3c";
-                        g.fillRect(mx - 2, z0, 4, lotZ1 - lotZ0);
-                        g.fillStyle = "#2e3d2a";
-                        for (let t = 5; t < lotZ1 - lotZ0; t += 11) {
-                            g.beginPath();
-                            g.arc(mx, z0 + t, 3.4 + rnd() * 0.8, 0, 7);
-                            g.fill();
-                        }
-                    }
-                }
-            // Avenues from the four entrances, then the plaza over them.
-            g.fillStyle = "#807d76";
-            g.fillRect(-11, -S, 22, 2 * S);
-            g.fillRect(-S, -11, 2 * S, 22);
             g.fillStyle = "#8a877f";
             roundedRect(g, rx + plaza, rz + plaza, corner + plaza);
             g.fill();
+            // The paving joints, on the plaza only.
+            g.save();
+            g.clip();
             g.strokeStyle = "rgba(40,38,34,0.16)";
             g.lineWidth = 0.28;
             g.beginPath();
@@ -620,6 +614,7 @@ export function siteTextures(site: SiteLayout): TexturePair {
                 g.lineTo(S, m);
             }
             g.stroke();
+            g.restore();
             // A planted strip along the plaza's outer edge.
             g.strokeStyle = "#4a5a3c";
             g.lineWidth = 3.2;
@@ -637,9 +632,11 @@ export function siteTextures(site: SiteLayout): TexturePair {
             fade.addColorStop(1, "rgba(0,0,0,0)");
             g.fillStyle = fade;
             g.fillRect(-S, -S, 2 * S, 2 * S);
-            // Nothing under the building.
-            g.globalCompositeOperation = "destination-out";
-            g.fillStyle = "#000";
+            // Nothing under the building, or a plain dark floor.
+            g.globalCompositeOperation = site.underBuilding
+                ? "source-over"
+                : "destination-out";
+            g.fillStyle = site.underBuilding ?? "#000";
             roundedRect(g, rx - 0.5, rz - 0.5, corner);
             g.fill();
             g.globalCompositeOperation = "source-over";
@@ -658,7 +655,7 @@ export function siteTextures(site: SiteLayout): TexturePair {
                 for (const sz of signs) pool(g, m, sz * hz, 25, 0.26);
             for (let m = -hz; m <= hz; m += 16)
                 for (const sx of signs) pool(g, sx * hx, m, 25, 0.26);
-            // Brighter at the entrances, then down the avenues.
+            // Brighter at the entrances.
             for (const [x, z] of [
                 [0, rz + plaza * 0.5],
                 [0, -rz - plaza * 0.5],
@@ -666,17 +663,13 @@ export function siteTextures(site: SiteLayout): TexturePair {
                 [-rx - plaza * 0.5, 0],
             ])
                 pool(g, x, z, 46, 0.5);
-            for (let m = 34; m < S * 0.42; m += 24) {
-                for (const s of signs) {
-                    pool(g, 0, s * (rz + m), 22, 0.2);
-                    pool(g, s * (rx + m), 0, 22, 0.2);
-                }
+            // No light on a floor painted under the building.
+            if (site.underBuilding) {
+                g.globalCompositeOperation = "source-over";
+                g.fillStyle = "#000";
+                roundedRect(g, rx - 0.5, rz - 0.5, corner);
+                g.fill();
             }
-            // A faint wash over the lots.
-            for (const sx of signs)
-                for (const sz of signs)
-                    for (let x = lotX0 + 14; x < lotX1 - 6; x += 44)
-                        pool(g, sx * x, sz * (lotZ0 + lotZ1) * 0.5, 34, 0.1);
         });
     });
     return { map, emissive };

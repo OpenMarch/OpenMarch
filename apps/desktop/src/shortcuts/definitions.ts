@@ -49,6 +49,8 @@ export interface ActionDefinition {
     labelSuffixKey?: string;
     /** The label names a page state or a hold command, filled from `holdTerms` */
     labelHoldTerms?: true;
+    /** i18n key of the `{item}` the label names, e.g. "cues.item.trumpet" in "Equipment: {item}" */
+    labelItemKey?: string;
     toggleOnKey?: string;
     toggleOffKey?: string;
     category: ActionCategory;
@@ -166,6 +168,129 @@ function buildNudgeActions(): Record<NudgeActionId, ActionDefinition> {
             };
         }
     }
+    return result;
+}
+
+/**
+ * The Equipment catalog's items (core's `equipmentCatalog`, fork #992), by key: `trumpet` is
+ * `builtin:equipment.trumpet`. The definitions test checks they match the catalog.
+ */
+export const EQUIPMENT_ITEM_KEYS = [
+    "flag",
+    "swingFlag",
+    "doubleSwingFlag",
+    "rifle",
+    "sabre",
+    "trumpet",
+    "mellophone",
+    "baritone",
+    "euphonium",
+    "trombone",
+    "bassTrombone",
+    "tuba",
+    "sousaphone",
+    "piccolo",
+    "flute",
+    "clarinet",
+    "bassClarinet",
+    "sopranoSax",
+    "altoSax",
+    "tenorSax",
+    "bariSax",
+    "snare",
+    "tenors",
+    "bassDrum",
+    "cymbals",
+] as const;
+export type EquipmentItemKey = (typeof EQUIPMENT_ITEM_KEYS)[number];
+export const EQUIPMENT_FAMILY_KEYS = [
+    "guard",
+    "brass",
+    "woodwinds",
+    "drums",
+] as const;
+type EquipmentFamilyKey = (typeof EQUIPMENT_FAMILY_KEYS)[number];
+
+const capitalize = <S extends string>(s: S) =>
+    (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<S>;
+
+type EquipmentActionId =
+    | `equipment${Capitalize<EquipmentItemKey>}`
+    | "equipmentUsual"
+    | "equipmentNone"
+    | `selectHolding${Capitalize<EquipmentItemKey>}`
+    | `selectHoldingFamily${Capitalize<EquipmentFamilyKey>}`
+    | "selectHoldingNone";
+
+/** The Equipment action that sets `key` (an item, `usual` or `none`). */
+export const equipmentActionOf = (
+    key: EquipmentItemKey | "usual" | "none",
+): ActionId => `equipment${capitalize(key)}`;
+/** The action that selects who holds `key` (an item or `none`) at the playhead. */
+export const selectHoldingActionOf = (
+    key: EquipmentItemKey | "none",
+): ActionId => `selectHolding${capitalize(key)}`;
+/** The action that selects who holds anything of `family` at the playhead. */
+export const selectFamilyActionOf = (family: EquipmentFamilyKey): ActionId =>
+    `selectHoldingFamily${capitalize(family)}`;
+
+/**
+ * Equipment cues (ADR 0015 D-3, D-6; fork #992): what the selected performers hold from the
+ * paused playhead on, as one lasting cue that stores them (D-4), one action per catalog item, plus
+ * their own instrument (the section default) and nothing. And selecting whoever holds an item, or
+ * anything of a family, at the playhead, whatever their section (D-4, #377's `#rifles`). The field
+ * menu's Equipment submenu runs these. Unbound
+ */
+function buildEquipmentActions(): Record<EquipmentActionId, ActionDefinition> {
+    const set = (args: ActionArgs, extra: Partial<ActionDefinition>) =>
+        ({
+            labelKey: "actions.cues.setEquipment",
+            keywordsKey: "actions.cues.equipmentKeywords",
+            category: "batchEdit",
+            scope: "canvas",
+            defaultBindings: [],
+            args,
+            ...extra,
+        }) satisfies ActionDefinition;
+    const select = (args: ActionArgs, extra: Partial<ActionDefinition>) =>
+        ({
+            labelKey: "actions.cues.selectHolding",
+            keywordsKey: "actions.cues.selectHoldingKeywords",
+            category: "select",
+            scope: "canvas",
+            defaultBindings: [],
+            args,
+            ...extra,
+        }) satisfies ActionDefinition;
+    const result = {
+        equipmentUsual: set(
+            { equipment: "usual" },
+            { labelKey: "actions.cues.equipmentUsual" },
+        ),
+        equipmentNone: set(
+            { equipment: "none" },
+            { labelKey: "actions.cues.equipmentNone" },
+        ),
+        selectHoldingNone: select(
+            { holds: "none" },
+            { labelKey: "actions.cues.selectHoldingNone" },
+        ),
+    } as Record<EquipmentActionId, ActionDefinition>;
+    for (const key of EQUIPMENT_ITEM_KEYS) {
+        result[`equipment${capitalize(key)}`] = set(
+            { equipment: key },
+            { labelItemKey: `cues.item.${key}` },
+        );
+        result[`selectHolding${capitalize(key)}`] = select(
+            { holds: key },
+            { labelItemKey: `cues.plural.${key}` },
+        );
+    }
+    for (const family of EQUIPMENT_FAMILY_KEYS)
+        result[`selectHoldingFamily${capitalize(family)}`] = select(
+            { family },
+            { labelKey: `actions.cues.selectHoldingFamily.${family}` },
+        );
     return result;
 }
 
@@ -517,6 +642,253 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         args: { style: "highMarkTime" },
     },
+    // The picked cue (the Equipment lane), else the one Equipment cue on the playhead's count:
+    // change who it applies to (owner on #991), make it lasting or momentary, delete it. Unbound
+    cueAddSelected: {
+        labelKey: "actions.cues.addSelected",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueRemoveSelected: {
+        labelKey: "actions.cues.removeSelected",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMakeLasting: {
+        labelKey: "actions.cues.makeLasting",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMakeMomentary: {
+        labelKey: "actions.cues.makeMomentary",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "length",
+                labelKey: "actions.cues.params.length",
+                unit: "count",
+                default: 8,
+                range: { min: 1 },
+            },
+        ],
+    },
+    // The touch and keyboard way to move a cue: to the playhead's count (a drag in the lane is
+    // the mouse way)
+    cueMoveToPlayhead: {
+        labelKey: "actions.cues.moveToPlayhead",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueDelete: {
+        labelKey: "actions.cues.delete",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Shows or hides one of the timeline's lanes (`timeline/timelineLanes.ts`), as its entry in
+    // the Lanes menu, the View menu and its eye button do. Unbound
+    toggleMovesLane: {
+        labelKey: "actions.cues.toggleMovesLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // Who shows an equipment icon after their drill number on the field (fork #992): the field
+    // display bar's Equipment icons choice. Unbound
+    equipmentIconsOff: {
+        labelKey: "actions.cues.equipmentIconsOff",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { shown: "off" },
+    },
+    equipmentIconsChanged: {
+        labelKey: "actions.cues.equipmentIconsChanged",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { shown: "changed" },
+    },
+    equipmentIconsEveryone: {
+        labelKey: "actions.cues.equipmentIconsEveryone",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { shown: "everyone" },
+    },
+    // Show on field's Equipment icons switch (fork #1332), back to who it last showed. Unbound
+    toggleEquipmentIcons: {
+        labelKey: "actions.cues.toggleEquipmentIcons",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        toggleOnKey: "actions.cues.showEquipmentIcons",
+        toggleOffKey: "actions.cues.hideEquipmentIcons",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Where those icons go: Settings › Field's Icon place. Unbound
+    equipmentIconsBeside: {
+        labelKey: "actions.cues.equipmentIconsBeside",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { place: "beside" },
+    },
+    equipmentIconsOnDot: {
+        labelKey: "actions.cues.equipmentIconsOnDot",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { place: "dot" },
+    },
+    equipmentIconsOnNumber: {
+        labelKey: "actions.cues.equipmentIconsOnNumber",
+        keywordsKey: "actions.cues.equipmentIconsKeywords",
+        category: "field",
+        scope: "canvas",
+        defaultBindings: [],
+        args: { place: "label" },
+    },
+    // The keyboard and touch way to set where a cue ends (dragging its bar's end is the mouse's)
+    cueEndAtPlayhead: {
+        labelKey: "actions.cues.endAtPlayhead",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    toggleEquipmentLane: {
+        labelKey: "actions.cues.toggleEquipmentLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    toggleFacingLane: {
+        labelKey: "actions.cues.toggleFacingLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // Facing cues (fork #993): where the selected performers face from the paused playhead, one
+    // lasting cue that turns each from their own angle (`cues/facing.ts`). The field menu's Facing
+    // submenu runs these; the sides' labels follow the field's side names (the handlers)
+    facingFront: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.front",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+0"],
+    },
+    facingBack: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.back",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+B"],
+    },
+    facingSide1: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.side1",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+1"],
+    },
+    facingSide2: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.side2",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+2"],
+    },
+    facingTurnLeft: {
+        labelKey: "actions.cues.facingTurnLeft",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+BracketLeft"],
+    },
+    facingTurnRight: {
+        labelKey: "actions.cues.facingTurnRight",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: ["Alt+BracketRight"],
+    },
+    // Angle…: asks the degrees (unwrapped: 360 is a spin, −270 turns the long way to side 2)
+    facingAngle: {
+        labelKey: "actions.cues.facingAngle",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "degrees",
+                labelKey: "actions.cues.params.degrees",
+                unit: "degrees",
+                default: 90,
+            },
+        ],
+    },
+    // The picked Facing cue's turn: its angle and counts, in the turn popover (the lane's
+    // double-click)
+    cueEditTurn: {
+        labelKey: "actions.cues.editTurn",
+        keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // A Facing keyframe (the diamond last focused, clicked or opened in the lane), else the picked
+    // Facing cue, to another count without a drag (fork #1381). Move to count… asks the count in
+    // the lane (Enter on a selected diamond, F2); a count earlier or later is the focused
+    // diamond's Alt+Left and Alt+Right, which the lane runs (the window's Alt+arrows nudge
+    // marchers). Unbound
+    cueMoveToCount: {
+        labelKey: "actions.cues.moveToCount",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveEarlier: {
+        labelKey: "actions.cues.moveEarlier",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveLater: {
+        labelKey: "actions.cues.moveLater",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     setAllMarchersToNextPage: {
         labelKey: "actions.batchEdit.moveAllToNextSpots",
         category: "batchEdit",
@@ -631,6 +1003,66 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["M"],
     },
+    // Show on field's Drill numbers and Shape outlines switches (fork #1332), back to the
+    // choice last shown. Unbound
+    toggleMarcherLabels: {
+        labelKey: "actions.ui.toggleMarcherLabels",
+        keywordsKey: "actions.ui.toggleMarcherLabelsKeywords",
+        toggleOnKey: "actions.ui.showMarcherLabels",
+        toggleOffKey: "actions.ui.hideMarcherLabels",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    toggleShapeOutlines: {
+        labelKey: "actions.ui.toggleShapeOutlines",
+        keywordsKey: "actions.ui.toggleShapeOutlinesKeywords",
+        toggleOnKey: "actions.ui.showShapeOutlines",
+        toggleOffKey: "actions.ui.hideShapeOutlines",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Performers drawn as figures seen from above (fork #1319): Show on field's Figures, back to
+    // the choice last shown (with or without dots). Unbound
+    togglePerformerFigures: {
+        labelKey: "actions.ui.togglePerformerFigures",
+        keywordsKey: "actions.ui.togglePerformerFiguresKeywords",
+        toggleOnKey: "actions.ui.showPerformerFigures",
+        toggleOffKey: "actions.ui.hidePerformerFigures",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Facing carets on the field (fork #1316): Show on field's Facing. Unbound
+    toggleFacingArrows: {
+        labelKey: "actions.ui.toggleFacingArrows",
+        keywordsKey: "actions.ui.toggleFacingArrowsKeywords",
+        toggleOnKey: "actions.ui.showFacingArrows",
+        toggleOffKey: "actions.ui.hideFacingArrows",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // The show's 3D venue under the 2D grid (#1207), back in the look last picked. Unbound: a
+    // view picked now and then, from the display bar's Venue button or the palette
+    toggleFieldVenue: {
+        labelKey: "actions.ui.toggleFieldVenue",
+        keywordsKey: "actions.ui.toggleFieldVenueKeywords",
+        toggleOnKey: "actions.ui.showFieldVenue",
+        toggleOffKey: "actions.ui.hideFieldVenue",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    toggleView3dCameraOnField: {
+        labelKey: "actions.ui.toggleView3dCameraOnField",
+        toggleOnKey: "actions.ui.showView3dCameraOnField",
+        toggleOffKey: "actions.ui.hideView3dCameraOnField",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     // #315: the field's right-click menu, from the keyboard, at the selection. Enabled only with
     // a selection
     openFieldMenu: {
@@ -705,6 +1137,31 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // The one selected item's lock (props epic step 2): a locked item can't be clicked, boxed or
+    // moved on the field; a right-click on it offers Unlock, and an unlocked one's offers Lock
+    unlockSelectedItem: {
+        labelKey: "actions.items.unlock",
+        keywordsKey: "actions.items.lockKeywords",
+        category: "edit",
+        scope: "global",
+        defaultBindings: [],
+    },
+    lockSelectedItem: {
+        labelKey: "actions.items.lock",
+        keywordsKey: "actions.items.lockKeywords",
+        category: "edit",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // Shows the one selected prop's resize and turn handles on the field (props epic step 2):
+    // hidden otherwise, so a click on a prop moves it as it would a marcher
+    resizeSelectedItem: {
+        labelKey: "actions.items.resize",
+        keywordsKey: "actions.items.resizeKeywords",
+        category: "edit",
+        scope: "global",
+        defaultBindings: [],
+    },
     // The Props panel's model import (fork #999): Import… asks for a model's files and shows its
     // review; an Imported tile places that model with a click on the field (args: the show
     // asset's `id` and `versionHash`). From the palette, with no model named, the Props panel
@@ -729,6 +1186,31 @@ const STATIC_ACTIONS = {
         keywordsKey: "actions.ui.openAssetsKeywords",
         category: "ui",
         scope: "global",
+        defaultBindings: [],
+    },
+    // Opens the Props panel's Flags with Add flag open (fork #985): a flag's template and design
+    addFlag: {
+        labelKey: "actions.ui.addFlag",
+        keywordsKey: "actions.ui.addFlagKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // Hands the show's flag `value` (args) to the selection from the paused playhead: an
+    // Equipment cue, as the catalog's items are (fork #985). Without a flag, Props › Flags.
+    equipmentShowFlag: {
+        labelKey: "actions.cues.equipmentShowFlag",
+        keywordsKey: "actions.cues.equipmentKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Selects whoever holds the show's flag `value` (args) at the playhead
+    selectHoldingShowFlag: {
+        labelKey: "actions.cues.selectHoldingShowFlag",
+        keywordsKey: "actions.cues.selectHoldingKeywords",
+        category: "select",
+        scope: "canvas",
         defaultBindings: [],
     },
     // Lists the assets nothing in the show uses and, once confirmed, removes them
@@ -852,6 +1334,14 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["Enter"],
     },
+    // Place without keeping the shape: the marchers go to their spots as a plain move does, and
+    // no shape is saved, as Place then Ungroup would leave them. Shift-click on Place does the same
+    applyShapeLoose: {
+        labelKey: "actions.shape.applyLoose",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: ["Shift+Enter"],
+    },
     // While drawing a line point by point, the last point taken back (owner, option A on #522).
     // Handled only then (shapes/tool/ShapeToolKeys), so the keys do nothing else meanwhile
     shapeRemoveLastPoint: {
@@ -888,6 +1378,15 @@ const STATIC_ACTIONS = {
         category: "edit",
         scope: "canvas",
         defaultBindings: [],
+    },
+    // The prop tool turned off, drawing or placing nothing (#873): the drawing card's Cancel. No
+    // key of its own: Escape already does it (cancelAlignmentUpdates)
+    propCancelDrawing: {
+        labelKey: "actions.prop.cancelDrawing",
+        category: "edit",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
     },
     // A mirrored paste's Mirror choice (Paste mirrored): which ways it mirrors through its point.
     // No keys: the flip keys switch each way
@@ -994,6 +1493,16 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["$mod+Shift+G", "Control+Shift+G"],
         ignoreRepeat: true,
+    },
+
+    // Split here (#1336): the placed Line, Curve or Arc selected whole cut in two where the field's
+    // menu was opened on it, between two marchers. It needs that point, so it isn't in the palette
+    shapeSplitHere: {
+        labelKey: "actions.shape.splitHere",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
     },
 
     // Pathways step 1 (ADR 0016): the Path pen draws a cornered path for one selected marcher's
@@ -1318,6 +1827,52 @@ const STATIC_ACTIONS = {
         category: "select",
         scope: "global",
         defaultBindings: ["$mod+A", "Control+A"],
+    },
+    // Everyone in the selected performers' sections, from one of them (the field menu's Select
+    // submenu). Unbound
+    selectSameSection: {
+        labelKey: "actions.select.sameSection",
+        keywordsKey: "actions.select.sameSectionKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // Everyone holding what the selected performers hold at the playhead (the field menu's Select
+    // submenu, timeline mode; #1382), as Select same section does for sections. Unbound
+    selectSameEquipment: {
+        labelKey: "actions.select.sameEquipment",
+        keywordsKey: "actions.select.sameEquipmentKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // A whole group at once, the one named in `args` (`section`: a section's name, `family`: a
+    // family's name, `tag`: a tag's id); `add` adds it to the selection. The Select tab's lists and
+    // the field menu's Select › Section, Family and Tag run these. Each needs its group, so the
+    // palette lists them as branches with one entry per group (`useSelectByPaletteSource`). Unbound
+    selectSection: {
+        labelKey: "actions.select.section",
+        keywordsKey: "actions.select.sectionKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectFamily: {
+        labelKey: "actions.select.family",
+        keywordsKey: "actions.select.familyKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectTag: {
+        labelKey: "actions.select.tag",
+        keywordsKey: "actions.select.tagKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
     },
     // The field's Select tool (`fieldSelectTool.ts`): a mouse drag from empty field draws a box or
     // a lasso. V, the selection tool's key in Figma and Illustrator (L is Shape › Line)
@@ -1663,6 +2218,7 @@ export const ACTIONS = {
     ...STATIC_ACTIONS,
     ...buildNudgeActions(),
     ...buildFieldLineNudgeActions(),
+    ...buildEquipmentActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;
@@ -1688,4 +2244,43 @@ export const EXPORT_ACTION_IDS = [
 
 export function getActionDefinition(id: ActionId): ActionDefinition {
     return ACTIONS[id];
+}
+
+/** Categories of actions that don't change the show (for usage analytics: what an undo right after can blame). */
+const NON_EDIT_CATEGORIES: ReadonlySet<ActionCategory> = new Set([
+    "file",
+    "navigation",
+    "playback",
+    "ui",
+    "cursor",
+    "select",
+]);
+
+/** Actions in edit categories that still don't change the show: views, modes and copying. */
+const NON_EDIT_ACTIONS: ReadonlySet<string> = new Set([
+    "timelineZoomIn",
+    "timelineZoomOut",
+    "timelineFit",
+    "toggleSnap",
+    "toggleEditorMode",
+    "toggleTempoMode",
+    "copyFormation",
+    "followPreview",
+    "toggleMarcherOrder",
+]);
+
+/**
+ * Whether the action changes the show, judged by its category, less views, modes, copying and
+ * selecting. Unknown ids are not edits.
+ */
+export function isEditAction(id: string): boolean {
+    const action = (
+        ACTIONS as Partial<Record<string, { category: ActionCategory }>>
+    )[id];
+    return (
+        action !== undefined &&
+        !NON_EDIT_CATEGORIES.has(action.category) &&
+        !NON_EDIT_ACTIONS.has(id) &&
+        !id.startsWith("fieldEditSelectAll")
+    );
 }

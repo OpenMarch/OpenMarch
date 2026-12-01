@@ -30,10 +30,6 @@ const RISER = [
 ];
 
 test.use({
-    // The time-stretch worklet (#216) can't load here: Playwright's route,
-    // which serves the renderer from disk, doesn't see AudioWorklet module
-    // requests. Every browser scenario on main logs this; nothing here plays.
-    allowedPageErrors: [/Audio worklet error/],
     seedSql: [
         ...seedShowSql({
             beats: 16,
@@ -108,7 +104,10 @@ test("moves a prop dragged from inside its Outline, and saves where it lands", a
     expect(riser.width).toBe(4);
 });
 
-/** Selects the riser with a click inside its Outline, and returns its handles. */
+/**
+ * Selects the riser with a click inside its Outline, shows its handles with its right-click
+ * menu's Resize and turn (props epic step 2: hidden otherwise), and returns them.
+ */
 async function selectRiser(page: Page) {
     await expect.poll(() => drawnItems(page)).toHaveLength(1);
     const at = await insideRiser(page, 1);
@@ -116,6 +115,8 @@ async function selectRiser(page: Page) {
     await expect
         .poll(() => page.evaluate(() => window.fieldTest!.selection()))
         .toEqual([10]);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.getByTestId("field-menu-resizeSelectedItem").click();
     await expect
         .poll(() => page.evaluate(() => window.fieldTest!.handles()))
         .not.toBeNull();

@@ -1,3 +1,8 @@
+import type { FacingDirection } from "@/cues/facing";
+
+/** A section's default facing: the Facing cue value of one of the four directions. */
+export type DefaultFacing = `builtin:facing.${FacingDirection}`;
+
 class Section {
     private static currentScoreOrder = 0;
     /** The name of the section. E.g. "Baritone" */
@@ -10,23 +15,40 @@ class Section {
     readonly prefix: string;
     /** The translation key for the section name */
     readonly tName: string;
+    /**
+     * Where the section faces before its first Facing cue: one of the four directions
+     * (`builtin:facing.front`, `.back`, `.side1` or `.side2`). A turn or an angle can't be a
+     * default: there is nothing to turn from, and a default has no settings. Omitted, front.
+     */
+    readonly defaultFacing?: DefaultFacing;
+    /**
+     * In the 3D View, the section's heads turn toward the front (the audience) whichever way
+     * their bodies face, as far as a neck turns: bass drums, played turned to a side.
+     */
+    readonly eyesFront: boolean;
 
     constructor({
         name,
         family,
         prefix,
         tName,
+        defaultFacing,
+        eyesFront = false,
     }: {
         name: string;
         family: SectionFamily;
         prefix: string;
         tName: string;
+        defaultFacing?: DefaultFacing;
+        eyesFront?: boolean;
     }) {
         this.name = name;
         this.family = family;
         this.scoreOrder = Section.currentScoreOrder++;
         this.prefix = prefix;
         this.tName = tName;
+        this.defaultFacing = defaultFacing;
+        this.eyesFront = eyesFront;
     }
 
     /**
@@ -217,6 +239,9 @@ export const SECTIONS: { [key: string]: Section } = {
         name: "Bass Drum",
         tName: "section.instrument.bassDrum",
         prefix: "D",
+        // Right side to the front: bass drums are played turned to side 2, looking at the front
+        defaultFacing: "builtin:facing.side2",
+        eyesFront: true,
     }),
     Cymbals: new Section({
         family: FAMILIES.Battery,
@@ -229,6 +254,8 @@ export const SECTIONS: { [key: string]: Section } = {
         name: "Flub Drum",
         tName: "section.instrument.flubDrum",
         prefix: "L",
+        defaultFacing: "builtin:facing.side2",
+        eyesFront: true,
     }),
     ColorGuard: new Section({
         family: FAMILIES.Guard,
@@ -339,9 +366,29 @@ export const SECTIONS: { [key: string]: Section } = {
  * @param name The name of the section to get. E.g. "Bass Drum"
  * @returns
  */
+/**
+ * The sections of props and equipment, which are marchers rows too (props epic, fork #1239). Kept
+ * out of {@link SECTIONS}, the sections a performer can be given; select by section offers them.
+ */
+export const ITEM_SECTIONS: { [key: string]: Section } = {
+    Prop: new Section({
+        family: FAMILIES.Other,
+        name: "Prop",
+        tName: "section.prop",
+        prefix: "PROP",
+    }),
+    Equipment: new Section({
+        family: FAMILIES.Other,
+        name: "Equipment",
+        tName: "section.equipment",
+        prefix: "EQUIP",
+    }),
+};
+
 export function getSectionObjectByName(name: string): Section {
     const section =
         Object.values(SECTIONS).find((section) => section.name === name) ||
+        Object.values(ITEM_SECTIONS).find((section) => section.name === name) ||
         SECTIONS.Other;
     return section;
 }

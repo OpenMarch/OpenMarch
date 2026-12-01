@@ -3,7 +3,9 @@
 <!-- cspell:words shako -->
 
 - Status: accepted by the owner on 2026-11-15, decision by decision, in a
-  design pass (the record is under "Decisions with the owner").
+  design pass (the record is under "Decisions with the owner"). Amended on
+  2026-11-25 for Facing: a cue is its result, and its transition leads into
+  it (see the amendment at the end).
 - Date: 2026-11-15
 - Supersedes in part: [ADR 0004](0004-performer-cues.md) D-1 to D-3 and its
   channels, including those of its 2026-10-11 amendment, and the Feet default
@@ -105,7 +107,9 @@ file on fork main holds cues.
   momentary only.
 - **Transition length:** a cue may say how many counts its change takes
   ("horns down over 2", "turn to the back over 4"). Each value has a default,
-  such as a snap for horns and 2 counts for a facing change.
+  such as a snap for horns and 2 counts for a facing change. Amended
+  2026-11-25: a Facing change is a snap unless given a transition (see the
+  amendment).
 - Before a performer's first cue of a type, the parameter has its
   **default**: a show setting or the section's, never stored as a cue.
 
@@ -119,7 +123,7 @@ Each type is a lane on the timeline (D-6).
 | Equipment | Position  | How it is held           | Horn up, down, trail; sticks playing, in, down; set, port, present; tosses | Up, playing or set     |
 | Equipment | Silk      | A held flag's design     | Plain color; artwork later                                                 | The section's color    |
 | Looks     | Look      | Which uniform look       | A look from #972                                                           | The band or guard look |
-| Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point | Front                  |
+| Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point | Front (bass drums: side 2) |
 | Body      | Posture   | The body's posture       | Neutral, kneel; body visuals later                                         | Neutral                |
 
 - **Lights** is its own on/off type under Looks, added later. Lights are not
@@ -316,3 +320,96 @@ Worked through one at a time on 2026-11-15.
 - End to end: set a rifle for the selection at a count; the 2D field and the
   3D View show it from that count; "Select Rifles" picks those performers
   there and not before.
+
+## Amendment 2026-11-25: a cue is its result, and its transition leads into it
+
+Settled with the owner on 2026-11-25 while building Facing cues (fork #993),
+after trying a turn that started on its cue's count. It confirms D-2's
+transition rule, makes it the rule the cue lanes edit by, and fills in D-3's
+Facing row.
+
+### Decision
+
+- **A cue is its result:** "facing 180° by count 3". Its count is where the
+  value is in place.
+- **The transition is a separate piece in front of the result.** It leads
+  into the cue's count over the cue's transition, counted inclusively as D-2
+  says: a transition of L counts starts on the click of count − L + 1, so it
+  changes over the L − 1 counts before the cue, and 1 (or none, for a value
+  whose default is a snap) is instant. It never starts before the
+  performer's previous cue of the type: it starts there instead, and the
+  compile flags the cut (`transition_cut`). This is the rule Equipment,
+  Position and every other type already compile by (`transitionSegment`), so
+  Facing, Position (#1297) and later types share it.
+- **For Facing, the transition turns at an even speed** per count (linear), in
+  unwrapped degrees. A renderer doesn't ease it.
+- **Editing follows the model.** In a cue lane, the result's bar starts on
+  the cue's count. Dragging its start, or the transition's, to the left
+  grows the transition backwards into the hold before it and leaves the
+  result on its count; dragging it back to the count makes it instant.
+  Moving the bar moves the cue and its transition together. To face back on
+  count 3, turning over the 2 counts before, the cue sits on count 3 with
+  its transition starting on count 1.
+- **Facing** (D-3's row, as built):
+  - A facing is an angle in plain degrees: 0 front, 90 side 2, 180 back, 270
+    (or −90) side 1. Angles aren't wrapped: 360 is a full spin, and −270
+    ends where 90 does after turning the other way. A positive angle turns
+    toward the performer's own left as they face front (side 2 is the
+    audience's right).
+  - Each performer turns from their own angle. Front, Back, Side 1 and Side 2
+    go to the nearest equivalent angle from it (half a turn either way goes
+    left), Turn left 45° and Turn right 45° from it, and an angle exactly.
+  - Facing cues are lasting only, and a snap unless given a transition (the
+    2-count default above no longer holds for Facing).
+  - Before a performer's first Facing cue they face their section's default:
+    front (0°) unless the section gives another. Bass drum and flub drum
+    sections give side 2 (90°, the right side toward the front), set on the
+    section (`Section.defaultFacing`), not stored as a cue (2026-11-26). Parade
+    sections can give their own the same way.
+  - Direction of travel and toward a point stay in the library, not yet
+    offered.
+- **The feet follow the path for any facing.** A facing that differs from
+  the travel is a slide, backmarch or crab step whichever way the body
+  faces, and the 3D View works out which.
+
+### Consequences
+
+- The compiled Facing segments carry each performer's angle (`degrees`, and
+  a turn's `fromDegrees`), and `facingAt` answers the angle at any time.
+- A transition's length as people see it (the counts before the cue) is one
+  less than the stored `transition`, which counts the cue's own count too.
+- Equipment stays an instant swap on its count.
+
+## Amendment 2026-11-25: the show's flags are Equipment
+
+Owner, 2026-11-25: designers import as many flags as the show uses and hand
+them out as equipment ("select those flags as equipment"), with the 2D field
+showing who holds which.
+
+- **A show's flag is an Equipment value.** Each flag is a show asset of kind
+  `flag` (fork #985: a name, a built-in silk shape, its painted Artwork and a
+  small picture). An Equipment cue hands it out by its asset reference,
+  `library:<id>@<version hash>` (ADR 0004), and compile knows it as a value
+  the show adds (`CompileInput.values`): Guard family, holding it counts as
+  holding a flag. Changing silks is therefore an equipment change, as it is
+  on the floor, where a performer picks up another pole.
+- **The Silk type stays for colors.** D-3's Silk row (a plain silk in the
+  section's color) is unchanged; a show's flag carries its own design, so it
+  needs no Silk cue.
+- **Where it shows.** The field menu's Equipment › Guard equipment lists the
+  show's flags after the catalog's, with their pictures; the 2D field's
+  equipment icon for a show's flag is its picture in its own colors; the
+  Equipment lane names it by its name; the 3D View hands its holders the
+  6 ft flag in the flag's shape.
+
+### Consequences
+
+- An Equipment value may now be a show asset reference, so its name comes
+  from the show's assets, not the translations. A build that doesn't know
+  the asset (or a show missing it) treats the cue as an unknown value and
+  ignores it (D-9).
+- A flag nothing hands out is unused and may be removed (Remove unused…),
+  unless an undo or redo step names it.
+- Still to come: each flag's own Artwork on its silks in the 3D View (today
+  they show the guard's one Artwork, or a plain silk), and editing a flag
+  after it's added.

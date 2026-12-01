@@ -30,8 +30,18 @@ export interface WorkerPolicy {
 export const WORKER_POLICIES: readonly WorkerPolicy[] = [
     // Reads files from the internet (fork #998): WebAssembly decoders, nothing else
     { file: "modelImport.worker", csp: MODEL_IMPORT_WORKER_CSP },
+    // Bakes performer figures (ADR 0019): fetches the app's own models, and the pictures inside
+    // them through `blob:` URLs
+    {
+        file: "figureBake.worker",
+        csp: "default-src 'none'; script-src 'self'; connect-src 'self' blob: data:",
+    },
     // Trims and pads decoded music
     { file: "audioOffset.worker", csp: COMPUTE_ONLY },
+    // 3D View: bleeds a composed uniform flats atlas (fork #1255)
+    { file: "flatsBleed.worker", csp: COMPUTE_ONLY },
+    // 3D View: decodes imported uniform flats and a show's uniform pack layers (fork #1257)
+    { file: "uniformPack.worker", csp: COMPUTE_ONLY },
     // Web build: writes a video export into the origin private file system
     { file: "videoFile.worker", csp: COMPUTE_ONLY },
     // Web build: the show's database (SQLite's WebAssembly, fetched from the app's own files)

@@ -32,8 +32,6 @@ const desktop = path.resolve(
 test.use({
     showFile: path.join(desktop, "view3d-web/public/demos/part1-demo.dots"),
     appSettings: { optOutAnalytics: true, editorMode: "expert" },
-    // The time-stretch worklet (#216) can't load in the harness (see props.spec.mts)
-    allowedPageErrors: [/Audio worklet error/],
     // A touch screen, in the touch layout
     touchScreen: true,
     initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
@@ -153,6 +151,17 @@ async function bareRuler(page: Page): Promise<Point> {
     const y = (box.y + box.height + header.y + header.height) / 2;
     expect(header.y + header.height - (box.y + box.height)).toBeGreaterThan(8);
     return { x: box.x + box.width / 2, y };
+}
+
+/** Whether a finger at `at` lands on the timeline, not a layer over it (the Inspector's tab) */
+async function onTimeline(page: Page, at: Point): Promise<boolean> {
+    return page.evaluate(
+        ({ x, y }) =>
+            !!document
+                .elementFromPoint(x, y)
+                ?.closest('[data-testid="timeline-viewport"]'),
+        at,
+    );
 }
 
 /**
@@ -374,14 +383,17 @@ test("a second finger cancels a finger's scrub on the page row and puts the play
     await touch.to(box);
     await touch.drag(box, 120);
     await expect.poll(() => playheadAt(page)).not.toBe(before);
-    // A second finger lands, and the two move a little
-    await touch.to(
-        { x: box.x + 120, y: box.y },
-        { x: box.x + 260, y: box.y + 40 },
-    );
+    // A second finger lands on the timeline, and the two move a little. It lands behind the
+    // first: ahead of it is the timeline's right edge, under the Inspector's tab
+    const second = { x: box.x - 140, y: box.y + 40 };
+    expect(
+        await onTimeline(page, second),
+        "the second finger is on the timeline",
+    ).toBe(true);
+    await touch.to({ x: box.x + 120, y: box.y }, second);
     await touch.to(
         { x: box.x + 110, y: box.y },
-        { x: box.x + 250, y: box.y + 40 },
+        { x: second.x - 10, y: second.y },
     );
     await touch.end();
     await expect.poll(() => playheadAt(page)).toBe(before);
@@ -412,8 +424,7 @@ test("two fingers on the bare ruler over playback don't jump playback", async ({
     const view = (await viewport(page).boundingBox())!;
     const ruler = await bareRuler(page);
     // Near the end of the show: a jump there would put the clock well ahead of where it plays.
-    // (The harness can't load the demo's audio worklet, so the clock may not run at all; what
-    // matters is that it never jumps.)
+    // (What matters is that it never jumps, not how far it plays.)
     const at = { x: view.x + view.width - 120, y: ruler.y };
     // Space plays from the timeline (a focused page box would take it as a click)
     await viewport(page).focus();

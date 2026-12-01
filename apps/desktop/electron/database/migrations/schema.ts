@@ -415,6 +415,43 @@ export const show_assets = sqliteTable(
 );
 
 /**
+ * Performer figures (ADR 0019, fork #1319): each look the show uses, seen from straight above,
+ * as the 2D field draws it. A cache the app bakes from the 3D View's models, kept in the file so
+ * another device draws the figures at once.
+ *
+ * - One row per look: `fingerprint` hashes everything that shapes the figure (carried model and
+ *   options, finish, hold, the bake's body and uniform, the app's model version).
+ * - A row no look uses is ignored, and dropped when the figures are next written; one that can't
+ *   be decoded is ignored and baked again. Nothing else depends on a row.
+ * - Not in the undo history, and writing it isn't an edit (the working copy doesn't publish for
+ *   it alone).
+ */
+export const performer_figures = sqliteTable(
+    "performer_figures",
+    {
+        /** lowercase hex sha256 of the look */
+        fingerprint: text().primaryKey(),
+        /** The picture: WebP, straight above, front of the performer down */
+        image: blob({ mode: "buffer" }).notNull(),
+        /**
+         * JSON object: the picture's size in pixels, pixels per meter, and the performer's spot in
+         * it (`{ w, h, pxPerMeter, cx, cy }`)
+         */
+        layout: text().notNull(),
+        created_at: text()
+            .notNull()
+            .default(sql`(CURRENT_TIMESTAMP)`),
+    },
+    () => [
+        check(
+            "performer_figures_fingerprint_check",
+            isSha256Hex("fingerprint"),
+        ),
+        check("performer_figures_layout_check", isJsonObject("layout")),
+    ],
+);
+
+/**
  * The show's 3D View cameras (ADR 0010 D-5, amended 2026-10-16). A single
  * row with `id = 1` whose `json_data` is validated by `showCamerasSchema` in
  * `src/view3d/core/cameraList.ts`: the show's own camera list for each venue
@@ -514,11 +551,26 @@ export const timeline_routes = sqliteTable(
     "timeline_routes",
     {
         id: integer().primaryKey(),
-        /** JSON geometry `{v, from, to, points}` (spec §5.2, I-R1) */
+        /**
+         * JSON geometry `{v, from, to, points}` (spec §5.2, I-R1). For an exact path, no points
+         * and the path's ends, so a build or reader that doesn't know exact paths sees a plain
+         * own path
+         */
         geometry: text().notNull(),
+        /**
+         * An exact path (ADR 0018 step 3, spec Appendix M): one marcher's walk as fixed shapes
+         * plus timing keys, JSON `{v, from, shapes, keys}` in field units with y down, walked in
+         * place of `geometry` through the route's own lane. NULL for a drawn path. Migration
+         * 0029; a file is written as version 19 with its first one (`fileVersion.ts`).
+         */
+        exact_path: text(),
     },
     (_table) => [
         check("timeline_routes_geometry_check", sql`json_valid(geometry)`),
+        check(
+            "timeline_routes_exact_path_check",
+            sql`exact_path IS NULL OR json_valid(exact_path)`,
+        ),
     ],
 );
 
@@ -937,8 +989,8 @@ export const items = sqliteTable(
          */
         model: text(),
         /**
-         * One position for the whole show: the item has no moves, so dragging it on any page moves
-         * it on every page, and lasso and select-all skip it. Equipment is created locked.
+         * Kept from being selected or moved on the field until it's unlocked (props epic step 2,
+         * fork #1239). It keeps its moves either way. Equipment is created locked.
          */
         locked: integer({ mode: "boolean" }).notNull().default(false),
         /**

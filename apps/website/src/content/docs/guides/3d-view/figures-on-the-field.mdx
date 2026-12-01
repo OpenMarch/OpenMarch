@@ -1,0 +1,95 @@
+---
+title: See instruments to scale on the field
+description: Draw each performer on the 2D field as their instrument seen from above, at real size, instead of a dot, to see how big tubas and bass drums sit in a form.
+type: how-to
+covers:
+  - apps/desktop/src/components/canvas/display/OverlaysButton.tsx
+  - apps/desktop/src/field/three/figures
+  - apps/desktop/src/field/three/layers/FiguresLayer.tsx
+  - apps/desktop/src/field/three/labelsClearOfFigures.ts
+  - action:togglePerformerFigures
+  - i18n:fieldDisplay.figures
+sidebar:
+  order: 5
+---
+
+import Media from "@/components/docs/Media.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select <Ui k="fieldDisplay.overlays" /> on the field's display bar (top right of the field) and turn on <Ui k="fieldDisplay.figures" />.</InShort>
+
+The 2D field can draw each performer as a figure: a small picture of a performer seen from straight above, holding their section's instrument, at its real size on the field. Tubas, bass drums and flags take up the room they do on a real field, so you can see whether a form has space for them. Figures are off until you turn them on, and the choice is kept on this computer, not in the show.
+
+## Show figures instead of dots
+
+<Steps>
+
+1. On the display bar at the top right of the field, select <Ui k="fieldDisplay.overlays" /> (the eye).
+
+2. Turn on <Ui k="fieldDisplay.figures" />.
+
+3. Beside the switch, choose <Ui k="fieldDisplay.figuresAlone" /> for figures only, or <Ui k="fieldDisplay.figuresWithDots" /> to draw each performer's dot on top of their figure.
+
+</Steps>
+
+<Media
+  id="figures-on-field"
+  alt="The 2D field zoomed in on three rows of brass: three tubas with their wide gold bells at the back, baritones in the middle row and trumpets in front, each a figure in the show's uniform seen from above holding its horn, with its drill number above it."
+/>
+
+<Media
+  id="figures-with-dots"
+  alt="The same rows of brass with With dots chosen: each figure has the performer's blue dot drawn over its head."
+/>
+
+Each drill number sits past the edge of its performer's figure, so it never covers their own instrument: above a tuba's bell, for example, or, with drill numbers beside the dot, to the right of a set of tenors. Where the figure doesn't reach that far, the number stays in its usual place. In a tight block a neighbor's horn can still reach under a drill number.
+
+Figures show at every zoom. Zoomed out to the whole field they're small, but you can still tell a tuba from a trumpet; zoom in to see them in detail.
+
+To turn figures on or off without the panel, use View › <Ui k="fieldDisplay.figures" plain /> in the app menu, or <Ui k="actions.ui.showPerformerFigures" /> and <Ui k="actions.ui.hidePerformerFigures" /> in the command palette.
+
+## What the figures show
+
+Each figure is made from the 3D View's own models, so it shows what the 3D View shows for that performer: their section's instrument, held as they stand at attention. It follows the show's 3D View settings ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/#choose-the-horns)):
+
+- <Ui k="view3d.settings.tuba" />: a <Ui k="view3d.tuba.contra" plain /> or a <Ui k="view3d.tuba.sousaphone" plain />, whichever the show uses.
+- <Ui k="view3d.settings.brassFinish" />: brass horns in gold or silver.
+- Bass drums: each bass drum player carries their own drum size, from smallest to largest, as in the 3D View.
+
+Each figure wears the show's uniform, as the 3D View dresses it ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)), and drum shells and flag silks take their section's color. Everyone has the same body, so what you compare between figures is what they carry.
+
+Figures hold what Equipment cues put in performers' hands ([Change what performers hold](/guides/marchers/equipment/)): a trumpet player handed a rifle holds a rifle from that count, and someone with empty hands holds nothing. The figure changes on the cue's count, as in the 3D View; a piece or flag design the show hasn't had before takes a moment to appear, and until then the figure keeps what it showed before, or holds the performer's own piece.
+
+<Media
+  id="figures-holding-equipment"
+  alt="The same rows of brass after an Equipment cue handed the four trumpets in front rifles: their figures hold a rifle across the body, with the rifle's icon beside each drill number, while the other trumpets, the baritones and the tubas still hold their horns."
+/>
+
+Guard figures hold what the 3D View draws: a 6 ft flag, swing flags, double swing flags, a rifle or a sabre, each at its real size. A show's own flags ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)) show their own design on the silk, seen from above as the 3D View paints it.
+
+<Media
+  id="figures-guard"
+  alt="Five guard members in a line seen from above: the first two hold the show's flags, Opener silk in purple with a white star and Closer silk in teal and white with a coral sun, each design painted on its silk; then one with a swing flag's wide curved silk, one with a short sabre, and one with two swing flags spread out like wings. Each has the icon of what they hold beside their drill number."
+/>
+
+## Which way figures face
+
+Each figure turns to the way its performer faces at the playhead, as its facing changes set it ([Set where marchers face](/guides/marchers/facing/)). Through a turn over counts the figure turns with it, at the same even speed as the 3D View, and it turns around the performer's spot, so it stays where their dot would be. With <Ui k="fieldDisplay.facing" plain /> on as well, each figure points the way its caret does.
+
+<Media
+  id="figures-facing"
+  alt="The rows of brass with Facing on: the three tubas at the back turned toward side 2, their bells to the right, the baritones in the middle facing the front, and the four trumpets in front turned to face the back, each figure pointing the way the caret beside it points."
+/>
+
+## When a show's figures are made
+
+OpenMarch makes the figures a show needs in the background, the first time you turn figures on for that show, and again after a setting that changes them, such as <Ui k="view3d.settings.tuba" plain />. Until they're ready, the field shows each performer's dot, as with figures off, and the figures take their place once they're made; you can keep working the whole time. The show keeps its figures, so the next time you open it they're there at once, on this computer or another one.
+
+## Related
+
+- [See the venue on the field](/guides/3d-view/venue-on-the-field/): the 3D View's stadium or gym under the 2D grid.
+- [Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/): the settings the figures follow.
+- [Change what performers hold](/guides/marchers/equipment/): Equipment cues, which the 3D View shows.
+- [Set where marchers face](/guides/marchers/facing/): facing changes, which turn the figures.

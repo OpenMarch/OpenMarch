@@ -36,6 +36,7 @@ import {
     itemSelectionFrame,
     type ItemFrame,
     type ItemSize,
+    insideItemFrame,
 } from "./itemTransform";
 import { PropTool, type PropToolShape, type PropToolStamp } from "./propTool";
 import type { OutlineType } from "@/db-functions/items";
@@ -75,7 +76,17 @@ import { isPanButton } from "./view";
  * inspector's and the timeline's) through {@link FieldEditorPorts.selection}.
  */
 
+/**
+ * The menu a right-click on a locked item opens (props epic step 2): unlock it, or open its edit
+ * view. The item is selected alone first, so both act on it.
+ */
+export const LOCKED_ITEM_MENU: readonly string[] = [
+    "unlockSelectedItem",
+    "editSelectedItem",
+];
+
 /** A point in field units, as the timeline stores positions. */
+
 export type FieldPoint = { x: number; y: number };
 
 /**
@@ -194,12 +205,31 @@ export type FieldEditorPorts = {
      */
     isItem?(id: number): boolean;
     /**
-     * Whether item `id` is locked to one position for the whole show (the pit's equipment): a
-     * marquee and a lasso never take it, a click still selects it.
+     * Whether item `id` is locked (the pit's equipment, a prop locked in the Props panel): no
+     * click, drag, marquee, lasso or Select all takes it, so marchers around it can be selected
+     * and moved. A right-click on it offers to unlock it ({@link LOCKED_ITEM_MENU}).
      */
     isLocked?(id: number): boolean;
-    /** The item whose Outline holds `point`, topmost first, or null. */
-    itemAt?(point: FieldPoint): number | null;
+    /**
+     * The topmost item under `point` among those `accept` takes, or null. `reach` (field units)
+     * is how far outside a model's silhouette a press still lands on it.
+     */
+    itemAt?(
+        point: FieldPoint,
+        accept?: (id: number) => boolean,
+        reach?: number,
+    ): number | null;
+    /**
+     * Whether item `id`'s resize and turn handles are shown: only once asked for (its right-click
+     * menu's Resize and turn), since a prop is usually drawn at its real size and a click on it
+     * is meant to move it (owner, 2026-11-24). Absent, they always are.
+     */
+    itemHandlesShown?(id: number): boolean;
+    /**
+     * A click at `at` on locked item `id`, which passes over it: shows that it's locked, so the
+     * click isn't dead (props epic step 2). Null: a click anywhere else, which puts that away
+     */
+    lockedItemClicked?(id: number | null, at: FieldPoint): void;
     /** Item `id`'s Outline as drawn, or null when it isn't drawn. */
     itemFrame?(id: number): ItemFrame | null;
     /** Draws item `id` at this size and turn while a handle drags it; null draws it as stored. */
@@ -371,6 +401,8 @@ export type FieldModeDrawing = {
     barHandles?: readonly { at: FieldPoint; from: FieldPoint }[];
     /** The outline is open: drawn without joining its last point to its first (a line, #524) */
     openOutline?: boolean;
+    /** The shape's other rows (spec #1190), open lines drawn like its outline */
+    rows?: readonly (readonly FieldPoint[])[];
     /**
      * The outline is a drawn path (pathways): drawn solid and heavier than a shape's outline, so it
      * reads over a group's faint lanes; heaviest while drawn or open (`edited`), a little lighter
@@ -576,6 +608,20 @@ export type FieldModeDrawing = {
         across: string;
         deep: string;
     };
+    /**
+     * While a Line's Rows apart or Slant number is pointed at, focused or dragged (#1190): the gap
+     * at an end of the block, from the drawn row's end spot straight across to the next row
+     * (`corner`), then along it by the slant (`to`), dashed, labeled ("4 steps apart · Slant 1";
+     * no slant leg when `slant` is null) on the `outward` side, a unit vector away from the block
+     */
+    rowsGap?: {
+        from: FieldPoint;
+        corner: FieldPoint;
+        to: FieldPoint;
+        outward: FieldPoint;
+        apart: string;
+        slant: string | null;
+    };
 };
 
 /** What the editor knows of a press it asks a {@link FieldMode} to claim. */
@@ -726,6 +772,8 @@ export class FieldEditor {
     private gestureButton = 0;
     private hover: FieldCursor = "default";
     private hoverHandle: HandleId | null = null;
+    private hoverMarcherId: number | null = null;
+    private readonly hoverMarcherListeners = new Set<() => void>();
     /** The selection box's cover when a rotation started: the box turns with it until the release */
     private rotateCovers: FieldRect | null = null;
     /**
@@ -932,6 +980,7 @@ export class FieldEditor {
         if (this.ignoredButton !== null) return;
         const press = this.press;
         if (!press) {
+            this.setHoverMarcher(this.marcherAt(pointer));
             const modeCursor =
                 this.mode?.cursorAt(pointer, {
                     onDot: () => this.marcherAt(pointer) !== null,
@@ -1073,7 +1122,11 @@ export class FieldEditor {
             if (this.lastClick) this.lastClick.taken = true;
             return;
         }
-        this.click(press, pointer.shift || press.add === true);
+        // Shift down at the press or the release: people let go of it a moment before the mouse
+        this.click(
+            press,
+            pointer.shift || press.start.shift || press.add === true,
+        );
         this.noteClickSelection();
         if (press.double && press.hit !== null)
             this.ports.doubleClickMarcher?.(press.hit);
@@ -1261,6 +1314,7 @@ export class FieldEditor {
     pointerLeave(): void {
         this.mode?.leave?.();
         this.setHoverHandle(null);
+        this.setHoverMarcher(null);
         this.setPivotHover(null);
         if (this.pickAt) {
             this.pickAt = null;
@@ -1269,15 +1323,18 @@ export class FieldEditor {
         this.setHover("default");
     }
 
-    /** Ctrl/Cmd+A: every performer drawn that can be selected; items (C2.2) are left out. */
+    /**
+     * Ctrl/Cmd+A: every marcher and prop drawn that can be selected; locked items (the pit) are
+     * left out (props epic, fork #1239).
+     */
     selectAll(): void {
         const { ids, hidden } = this.ports.marchers();
-        const isItem = this.ports.isItem ?? (() => false);
+        const isLocked = this.ports.isLocked ?? (() => false);
         this.write(
             ids.filter(
                 (id, i) =>
                     !hidden?.[i] &&
-                    !isItem(id) &&
+                    !isLocked(id) &&
                     this.ports.canSelect(id) &&
                     !this.ports.marcherHidden?.(id),
             ),
@@ -1472,6 +1529,23 @@ export class FieldEditor {
      */
     hoveredHandle(): HandleId | null {
         return this.hoverHandle;
+    }
+
+    /**
+     * The marcher the pointer rests on with no button down, or null: the field shows a drill
+     * number an equipment icon stands in for while it's pointed at (#992).
+     */
+    hoveredMarcher(): number | null {
+        return this.hoverMarcherId;
+    }
+
+    /**
+     * Calls `listener` when {@link hoveredMarcher} changes (apart from {@link subscribe}, which a
+     * marcher pointed at doesn't wake). Returns the unsubscribe.
+     */
+    subscribeHoveredMarcher(listener: () => void): () => void {
+        this.hoverMarcherListeners.add(listener);
+        return () => this.hoverMarcherListeners.delete(listener);
     }
 
     /**
@@ -1753,7 +1827,8 @@ export class FieldEditor {
         for (let i = 0; i < drawn.length; i++) {
             const id = drawn[i];
             if (hidden?.[i] || this.ports.marcherHidden?.(id)) continue;
-            if (!this.ports.canSelect(id) || this.ports.isItem?.(id)) continue;
+            if (!this.ports.canSelect(id) || this.ports.isLocked?.(id))
+                continue;
             targets.push({
                 at: { x: positions[i * 2], y: positions[i * 2 + 1] },
                 anchor: { kind: "marcher", id },
@@ -2035,15 +2110,17 @@ export class FieldEditor {
     }
 
     /**
-     * The one item selected and drawn, with its Outline: its handles resize
-     * and turn it (C2.1) instead of scaling or rotating a selection. Null for
-     * any other selection.
+     * The one item selected and drawn, with its Outline, while its handles are
+     * shown (`itemHandlesShown`): they resize and turn it (C2.1) instead of
+     * scaling or rotating a selection. Null for any other selection, a locked
+     * item, or one whose handles weren't asked for.
      */
     private selectedItem(): { id: number; frame: ItemFrame } | null {
         const selection = this.ports.selection.get();
         if (selection.length !== 1) return null;
         const [id] = selection;
-        if (!this.ports.isItem?.(id)) return null;
+        if (!this.ports.isItem?.(id) || this.ports.isLocked?.(id)) return null;
+        if (!(this.ports.itemHandlesShown?.(id) ?? true)) return null;
         const frame = this.ports.itemFrame?.(id) ?? null;
         return frame && { id, frame };
     }
@@ -2274,9 +2351,13 @@ export class FieldEditor {
     private drawnPositions(ids: readonly number[]): MarcherPosition[] {
         const { ids: drawn, positions, hidden } = this.ports.marchers();
         const wanted = new Set(ids);
+        const isLocked = this.ports.isLocked ?? (() => false);
         const starts: MarcherPosition[] = [];
         for (let i = 0; i < drawn.length; i++) {
-            if (!wanted.has(drawn[i]) || hidden?.[i]) continue;
+            // A locked item selected with others (from its menu or the Props panel) isn't moved,
+            // turned or boxed with them: only an unlock lets it move (props epic step 2)
+            if (!wanted.has(drawn[i]) || hidden?.[i] || isLocked(drawn[i]))
+                continue;
             starts.push({
                 id: drawn[i],
                 x: positions[i * 2],
@@ -2446,12 +2527,60 @@ export class FieldEditor {
     private openMenu(pointer: FieldPointer) {
         this.ports.takePress?.();
         const hit = this.handleAt(pointer) ? null : this.marcherAt(pointer);
+        const locked = hit === null ? this.lockedItemAt(pointer) : null;
+        if (locked !== null) {
+            // Selected alone, so the menu's Unlock and Edit name it; nothing moves it while locked
+            this.write([locked]);
+            this.ports.openMenu?.(pointer, locked, LOCKED_ITEM_MENU);
+            return;
+        }
         if (hit !== null && !this.ports.selection.get().includes(hit))
             this.write([hit]);
         this.ports.openMenu?.(pointer, hit);
     }
 
+    /**
+     * Opens locked item `id`'s own menu (Unlock, Edit) at `screen`, with it selected alone, as a
+     * right-click on it does: from the tag a click on it shows (props epic step 2)
+     */
+    openLockedItemMenu(id: number, field: FieldPoint, screen: FieldPoint) {
+        this.write([id]);
+        this.ports.openMenu?.(
+            {
+                field,
+                screen,
+                button: 2,
+                kind: "mouse",
+                shift: false,
+                alt: false,
+                ctrl: false,
+                meta: false,
+            },
+            id,
+            LOCKED_ITEM_MENU,
+        );
+    }
+
+    /** The topmost locked item drawn under `pointer` that can be selected, or null */
+    private lockedItemAt({ field, kind }: FieldPointer): number | null {
+        const isLocked = this.ports.isLocked;
+        if (!isLocked) return null;
+        const item =
+            this.ports.itemAt?.(field, isLocked) ??
+            this.ports.itemAt?.(
+                field,
+                isLocked,
+                itemReach(this.ports.zoom(), kind),
+            ) ??
+            null;
+        return item !== null && this.ports.canSelect(item) ? item : null;
+    }
+
     private click(press: FieldPress, shift: boolean) {
+        this.ports.lockedItemClicked?.(
+            press.hit === null ? this.lockedItemAt(press.start) : null,
+            press.start.field,
+        );
         const chosen =
             press.hit === null
                 ? null
@@ -2486,9 +2615,9 @@ export class FieldEditor {
 
     /**
      * The marcher a press at `point` lands on: a performer's dot, else an
-     * item whose Outline holds it, so a performer on a platform is still
+     * unlocked item whose Outline holds it, so a performer on a platform is still
      * pressed. Every press, drag, menu and hover finds performers here, so
-     * hidden ones (#558) are passed over in this one place.
+     * hidden ones (#558) and locked items are passed over in this one place.
      */
     private marcherAt({ field: point, kind }: FieldPointer) {
         const isItem = this.ports.isItem ?? (() => false);
@@ -2500,7 +2629,20 @@ export class FieldEditor {
             (id) => !isItem(id) && !hidden(id) && this.ports.canSelect(id),
         );
         if (performer !== null) return performer;
-        const item = this.ports.itemAt?.(point) ?? null;
+        const isLocked = this.ports.isLocked ?? (() => false);
+        const unlocked = (id: number) => !isLocked(id);
+        // On an item's silhouette, else inside the frame of the one whose handles are shown,
+        // else near a silhouette
+        const shown = this.selectedItem();
+        const item =
+            this.ports.itemAt?.(point, unlocked) ??
+            (shown && insideItemFrame(shown.frame, point) ? shown.id : null) ??
+            this.ports.itemAt?.(
+                point,
+                unlocked,
+                itemReach(this.ports.zoom(), kind),
+            ) ??
+            null;
         return item !== null && this.ports.canSelect(item) ? item : null;
     }
 
@@ -2521,6 +2663,12 @@ export class FieldEditor {
         this.gesture = null;
         gesture.cancel();
         this.emit();
+    }
+
+    private setHoverMarcher(id: number | null) {
+        if (id === this.hoverMarcherId) return;
+        this.hoverMarcherId = id;
+        for (const listener of this.hoverMarcherListeners) listener();
     }
 
     private setHoverHandle(handle: HandleId | null) {
@@ -2601,3 +2749,12 @@ const sameIds = (a: readonly number[], b: readonly number[]) => {
     const set = new Set(b);
     return a.every((id) => set.has(id));
 };
+
+/**
+ * How far outside a model's silhouette a press by `kind` still lands on its item, in field
+ * units: the pointer's reach on screen, with no dot-sized floor, so the empty corners of the
+ * footprint stay empty when zoomed in.
+ */
+function itemReach(zoom: number, kind: PointerKind): number {
+    return thresholdsFor(kind).hitRadius / zoom;
+}

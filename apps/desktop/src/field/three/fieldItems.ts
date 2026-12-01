@@ -5,6 +5,7 @@ import {
 } from "@openmarch/core";
 import {
     insideOutline,
+    nearOutline,
     outlineShape,
     PIXELS_PER_METER,
     placeOutline,
@@ -42,7 +43,7 @@ export type DrawnItemOutline = {
     readonly center: Pt;
     /** The prop's own color (`items.color`), or null for the theme's line color */
     readonly color: RgbaColor | null;
-    /** Locked to one position for the whole show (`items.locked`): drawn with a lock */
+    /** Locked (`items.locked`): not selected or moved on the field until it's unlocked */
     readonly locked: boolean;
     /** Where a player stands to play it, for a pit instrument (`playingSpotOf`), else null */
     readonly playingSpot: PlayingSpot | null;
@@ -104,7 +105,7 @@ export class FieldItems implements FieldItemSource {
 
     /**
      * The items by marcher id, their Outline changes, those the user hid, the
-     * colors of those that have one, those locked to one position, the models
+     * colors of those that have one, those locked, the models
      * of those that name one, and the show's imported models by `items.model`
      * value.
      */
@@ -144,7 +145,7 @@ export class FieldItems implements FieldItemSource {
         return this.ids.has(id);
     }
 
-    /** Whether item `id` is locked to one position for the whole show. */
+    /** Whether item `id` is locked: not selected or moved on the field until it's unlocked. */
     isLocked(id: number): boolean {
         return this.locked.has(id);
     }
@@ -222,11 +223,25 @@ export class FieldItems implements FieldItemSource {
         return outlines;
     }
 
-    /** The topmost item drawn whose Outline holds `point`, or null. */
-    itemAt(point: Pt): number | null {
+    /**
+     * The topmost item drawn under `point`, or null. An item drawn as a model is hit on the
+     * model's silhouette, not on the rest of its footprint; any other item anywhere inside its
+     * Outline. With a `reach`, an item none holds whose silhouette is that near: so thin parts
+     * stay easy to press, without taking a press that lands on another item.
+     */
+    itemAt(
+        point: Pt,
+        accept: (id: number) => boolean = () => true,
+        reach = 0,
+    ): number | null {
         const outlines = this.outlines();
         for (let i = outlines.length - 1; i >= 0; i--)
-            if (insideOutline(outlines[i].points, point)) return outlines[i].id;
+            if (accept(outlines[i].id) && hits(outlines[i], point, 0))
+                return outlines[i].id;
+        if (reach <= 0) return null;
+        for (let i = outlines.length - 1; i >= 0; i--)
+            if (accept(outlines[i].id) && hits(outlines[i], point, reach))
+                return outlines[i].id;
         return null;
     }
 
@@ -329,4 +344,15 @@ export class FieldItems implements FieldItemSource {
     private emit() {
         for (const listener of this.listeners) listener();
     }
+}
+
+/** Whether `point` lands on `outline`: on its model's silhouette when it's drawn as one. */
+function hits(outline: DrawnItemOutline, point: Pt, reach: number): boolean {
+    const silhouette = outline.plan?.outlines;
+    if (!silhouette?.length) return insideOutline(outline.points, point);
+    return silhouette.some(
+        (ring) =>
+            insideOutline(ring, point) ||
+            (reach > 0 && nearOutline(ring, point, reach)),
+    );
 }
