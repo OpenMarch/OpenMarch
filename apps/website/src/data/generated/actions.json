@@ -1580,6 +1580,11 @@
         "category": "edit",
         "bindings": []
     },
+    "propCancelDrawing": {
+        "label": "Prop: Cancel drawing",
+        "category": "edit",
+        "bindings": []
+    },
     "mirrorSideToSide": {
         "label": "Mirrored paste: Mirror side to side",
         "category": "shape",

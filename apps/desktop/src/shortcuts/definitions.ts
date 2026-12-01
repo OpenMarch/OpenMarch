@@ -1379,6 +1379,15 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // The prop tool turned off, drawing or placing nothing (#873): the drawing card's Cancel. No
+    // key of its own: Escape already does it (cancelAlignmentUpdates)
+    propCancelDrawing: {
+        labelKey: "actions.prop.cancelDrawing",
+        category: "edit",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
     // A mirrored paste's Mirror choice (Paste mirrored): which ways it mirrors through its point.
     // No keys: the flip keys switch each way
     mirrorSideToSide: {
