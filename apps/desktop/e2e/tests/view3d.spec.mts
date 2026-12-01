@@ -262,6 +262,13 @@ async function pickerValue(view3d: Page, testId: string) {
     return active.getAttribute("data-value");
 }
 
+/**
+ * How long a venue or lighting change may take to show in the window. Each change rebuilds the
+ * scene, and with software WebGL (CI) that stalls the window, and the editor with it, for up to
+ * about 5 s: the default 5 s timeout made this spec flaky.
+ */
+const VENUE_SWITCH_TIMEOUT_MS = 20_000;
+
 async function expectVenue(
     view3d: Page,
     kit: string,
@@ -273,16 +280,18 @@ async function expectVenue(
     await expect(venue.locator(`[data-value="${kit}"]`)).toHaveAttribute(
         "data-state",
         "on",
+        { timeout: VENUE_SWITCH_TIMEOUT_MS },
     );
     await expect(light.locator(`[data-value="${lighting}"]`)).toHaveAttribute(
         "data-state",
         "on",
+        { timeout: VENUE_SWITCH_TIMEOUT_MS },
     );
     if (webgl) {
         // The scene reports the kit and lighting it actually built.
         const scene = view3d.getByTestId("view3d-scene");
         await expect(scene).toHaveAttribute("data-kit", kit, {
-            timeout: 20_000,
+            timeout: VENUE_SWITCH_TIMEOUT_MS,
         });
         await expect(scene).toHaveAttribute("data-lighting", lighting);
     }
@@ -487,7 +496,7 @@ test("3D View follows the editor and saves the venue", async ({
         view3d
             .getByTestId("view3d-venue-picker")
             .locator(`[data-value="${kit}"]`),
-    ).toHaveAttribute("data-state", "on");
+    ).toHaveAttribute("data-state", "on", { timeout: VENUE_SWITCH_TIMEOUT_MS });
     const kitLighting = (await pickerValue(view3d, "view3d-lighting-picker"))!;
     // college and bighs both offer day, dusk and night.
     const lighting = kitLighting === "dusk" ? "night" : "dusk";
