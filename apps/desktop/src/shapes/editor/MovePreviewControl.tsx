@@ -1,12 +1,11 @@
 import clsx from "clsx";
-import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
+import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { Slider } from "@openmarch/ui";
 import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
 import {
-    pauseMovePreview,
-    playMovePreview,
     scrubMovePreview,
+    toggleMovePreview,
     useMovePreviewStore,
 } from "../tool/movePreview";
 import { usePickStore } from "../tool/pickByHand";
@@ -50,17 +49,11 @@ export function MovePreviewControl({
                     aria-disabled={refused || undefined}
                     aria-label={
                         playing
-                            ? tolgee.t("shapes.edit.preview.pause", "Pause")
+                            ? tolgee.t("shapes.edit.preview.stop", "Stop")
                             : label
                     }
                     onPointerDown={keepFocus}
-                    onClick={() =>
-                        refused
-                            ? undefined
-                            : playing
-                              ? pauseMovePreview()
-                              : playMovePreview()
-                    }
+                    onClick={() => (refused ? undefined : toggleMovePreview())}
                     className={clsx(
                         "rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2",
                         refused && "opacity-40",
@@ -68,7 +61,7 @@ export function MovePreviewControl({
                     data-testid="shape-move-preview-play"
                 >
                     {playing ? (
-                        <PauseIcon size={14} weight="fill" />
+                        <StopIcon size={14} weight="fill" />
                     ) : (
                         <PlayIcon size={14} weight="fill" />
                     )}

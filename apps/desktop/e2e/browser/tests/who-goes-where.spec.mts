@@ -445,14 +445,18 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     // T1 then T2 where they start, then T2's spot then T1's: they trade
     await page.keyboard.press("w");
     await expect(page.getByTestId("shape-pick-bar")).toBeVisible();
-    // While picking, Space plays the preview instead of the show; again pauses
+    // While picking, Space plays the preview instead of the show; again stops it: the shape
+    // shows as it was, not a frame part way
     const play = page
         .getByTestId("shape-pick-bar")
         .getByTestId("shape-move-preview-play");
+    const walking = page.getByTestId("fieldShapeStartGhost").first();
     await page.keyboard.press("Space");
     await expect(play).toHaveAttribute("aria-pressed", "true");
+    await expect(walking).toHaveAttribute("opacity", "1");
     await page.keyboard.press("Space");
     await expect(play).toHaveAttribute("aria-pressed", "false");
+    await expect(walking).not.toHaveAttribute("opacity", "1");
     await clickAt(page, home(1));
     await clickAt(page, home(2));
     await clickAt(page, at(before, 2));

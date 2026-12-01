@@ -6,7 +6,7 @@ import { useShapeToolStore } from "./shapeToolStore";
  * Previewing the move to the open shape, or to a selected placed one (09-who-goes-where.md, owner):
  * the marchers walk from where they start to their spots, so who goes where can be seen in motion.
  * `t` is how far along the move, 0 to 1, or null with no preview showing. Play runs it through
- * once, quickly; the editor's slider scrubs it. Outside React, like the shape tool's store.
+ * once, quickly, and a second press stops it; the editor's slider scrubs it. Outside React, like the shape tool's store.
  */
 
 /** How long a play takes, start to end, in ms: quick, whatever the move's length */
@@ -54,17 +54,13 @@ export function playMovePreview(): void {
     frame = requestAnimationFrame(step);
 }
 
-/** Pause: it stays where it is, until played again or scrubbed */
-export function pauseMovePreview(): void {
-    cancel();
-    useMovePreviewStore.setState({ playing: false });
-}
-
 /**
- * Space while picking by hand (owner, 2026-11-30): plays the move, or pauses it while it plays
+ * Space while picking by hand (owner, 2026-11-30), and the Preview button: plays the move, or stops
+ * it while it plays. Stopping goes back to the shape as it was, as a DAW's Stop goes back to where
+ * play started (owner, 2026-12-01: pausing part way left no way out); the slider holds it part way
  */
 export function toggleMovePreview(): void {
-    if (useMovePreviewStore.getState().playing) pauseMovePreview();
+    if (useMovePreviewStore.getState().playing) stopMovePreview();
     else playMovePreview();
 }
 
