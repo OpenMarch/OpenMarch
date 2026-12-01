@@ -51,6 +51,7 @@ describe("who goes where's menu", () => {
             "shape-order-inside",
             "shape-order-zipper",
             "shape-order-sections",
+            "shape-order-hand",
         ]);
         // Each row is named by its label
         expect(
@@ -64,6 +65,7 @@ describe("who goes where's menu", () => {
             "Inside out",
             "Zipper",
             "Within sections",
+            "By hand",
         ]);
         expect(screen.queryByRole("button", { pressed: true })).toBeNull();
     });

@@ -1344,7 +1344,10 @@ test.describe("who goes where", () => {
         // (09-who-goes-where.md: every option listed, the ones that don't fit
         // greyed with why)
         await expect(
-            page.getByTestId("shape-order-content").getByRole("menuitemradio"),
+            page
+                .getByTestId("shape-order-content")
+                .getByRole("menuitemradio")
+                .locator("[data-label]"),
         ).toHaveText([
             "Least travel",
             "Keep order",
@@ -1352,6 +1355,7 @@ test.describe("who goes where", () => {
             "Inside out",
             "Zipper",
             "Within sections",
+            "By hand",
         ]);
         await expect(page.getByTestId("shape-order-keep")).toHaveAttribute(
             "aria-disabled",
@@ -1385,7 +1389,10 @@ test.describe("who goes where", () => {
         await expect(order).toHaveAttribute("data-value", "keep");
         await order.click();
         await expect(
-            page.getByTestId("shape-order-content").getByRole("menuitemradio"),
+            page
+                .getByTestId("shape-order-content")
+                .getByRole("menuitemradio")
+                .locator("[data-label]"),
         ).toHaveText([
             "Least travel",
             "Keep order",
@@ -1393,6 +1400,7 @@ test.describe("who goes where", () => {
             "Inside out",
             "Zipper",
             "Within sections",
+            "By hand",
         ]);
         await expect(page.getByTestId("shape-order-keep")).not.toHaveAttribute(
             "aria-disabled",

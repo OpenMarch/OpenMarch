@@ -16,6 +16,7 @@ import { useMovePreviewStore } from "../tool/movePreview";
 import { previewDrawing } from "../tool/movePreviewDrawing";
 import type { XY } from "../types";
 import type { PlacedBox } from "./placedBox";
+import { placedOrderChoice } from "./placedOrder";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 
 /**
@@ -126,6 +127,11 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
         },
         // The show's undo: each pair and swap was saved as one step
         undo: () => void runAction("performUndo"),
+        // Saved By hand with everyone where they stand, one undo step
+        hand() {
+            if (placedOrderChoice(host.box()) !== "hand")
+                host.saveSlots(slotsNow());
+        },
     };
 }
 

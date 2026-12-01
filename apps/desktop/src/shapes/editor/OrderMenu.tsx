@@ -6,15 +6,14 @@ import { TooltipClassName } from "@openmarch/ui";
 import {
     ArrowsLeftRightIcon,
     CaretDownIcon,
-    HandPointingIcon,
     InfoIcon,
     QuestionIcon,
-    XIcon,
 } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { ORDER_CHOICES, type MenuChoice, type OrderChoice } from "../assign";
 import type { OrderWhy, ShapeEditTarget } from "./editTargets";
 import { arrowFocus, useEditorMenu, useMenuFocus } from "./menuFocus";
+import { HandAnimation } from "./HandAnimation";
 import { OrderAnimation } from "./OrderAnimation";
 import { Tip, TIP_DATA } from "@/components/ui/Tip";
 import Shortcut from "@/components/ui/Shortcut";
@@ -77,7 +76,7 @@ function orderDescription(choice: OrderChoice): string {
         case "hand":
             return tolgee.t(
                 "shapes.edit.order.handHint",
-                "Each marcher where you put them with Pick by hand or Swap two",
+                "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back.",
             );
     }
 }
@@ -113,13 +112,18 @@ export function orderWhyText(why: OrderWhy): string {
     }
 }
 
-/** The menu's rows: every choice, with why it's greyed out when it is */
-export function orderOptions(why: (choice: OrderChoice) => OrderWhy | null): {
-    value: MenuChoice;
+/** One of the menu's rows */
+export interface OrderOption {
+    value: OrderChoice;
     label: string;
     hint: string;
     refusal: string | null;
-}[] {
+}
+
+/** The menu's rows: every choice, with why it's greyed out when it is */
+export function orderOptions(
+    why: (choice: OrderChoice) => OrderWhy | null,
+): OrderOption[] {
     return ORDER_CHOICES.map((value) => {
         const refused = why(value);
         return {
@@ -152,12 +156,15 @@ function OrderRow({
     current,
     onPick,
     onClose,
+    action,
 }: {
-    option: ReturnType<typeof orderOptions>[number];
+    option: OrderOption;
     current: boolean;
     onPick: () => void;
     /** Closes the menu: an open tip is the top layer and gets Escape first */
     onClose: () => void;
+    /** The key that chooses it too, shown at the row's end */
+    action?: ActionId;
 }) {
     const tipId = useId();
     const [open, setOpen] = useState(false);
@@ -198,6 +205,11 @@ function OrderRow({
                 >
                     <span data-label>{option.label}</span>
                 </span>
+                {action && (
+                    <span className="ml-auto pl-16">
+                        <Shortcut action={action} />
+                    </span>
+                )}
                 <Tooltip.Provider delayDuration={0} disableHoverableContent>
                     {/* Only the row opens and closes it, so it doesn't close as the pointer
                         crosses the icon */}
@@ -207,7 +219,10 @@ function OrderRow({
                                 aria-hidden="true"
                                 data-testid={`${testId}-tip-icon`}
                                 data-refused={refused || undefined}
-                                className="text-text/60 ml-auto pl-16"
+                                className={clsx(
+                                    "text-text/60",
+                                    action ? "pl-8" : "ml-auto pl-16",
+                                )}
                             >
                                 <Icon size={14} />
                             </span>
@@ -220,10 +235,16 @@ function OrderRow({
                                 data-testid={`${testId}-tip`}
                                 className={`${TooltipClassName} text-body flex max-w-[240px] flex-col gap-4`}
                             >
-                                <OrderAnimation
-                                    choice={option.value}
-                                    testId={`${testId}-animation`}
-                                />
+                                {option.value === "hand" ? (
+                                    <HandAnimation
+                                        testId={`${testId}-animation`}
+                                    />
+                                ) : (
+                                    <OrderAnimation
+                                        choice={option.value}
+                                        testId={`${testId}-animation`}
+                                    />
+                                )}
                                 <span>{option.hint}</span>
                                 {option.refusal && (
                                     <span className="italic">
@@ -245,15 +266,15 @@ function OrderRow({
 }
 
 /**
- * Who goes where on a kind with an order along it (a Line, #528; 09-who-goes-where.md): Least
- * travel, Keep order, Reverse order, Inside out, Zipper or Within sections. A choice that doesn't
- * fit these marchers is greyed out and says why in its tip. Like the kind's own menus, its button names the
- * answer the shape has, and picking another lays the marchers out again as one change. Every row
- * is its name alone, alike (owner, 2026-11-30: three had number pictures and three didn't), and
- * says what it does in its tip, walking. On an open shape a line under the answers says what the
- * current one gives: its biggest step and how many walks cross. Picked or swapped by hand, the
- * button says By hand, and picking an answer leaves it. After the answers, Pick by hand and Swap
- * two; a kind without an order has only those, and Clear hand picks once By hand.
+ * Who goes where (#528; 09-who-goes-where.md): on a kind with an order along it (a Line), Least
+ * travel, Keep order, Reverse order, Inside out, Zipper or Within sections; on one without (a box,
+ * a circle), Least travel; then By hand, an option of its own (owner, 2026-12-01). A choice that
+ * doesn't fit these marchers is greyed out and says why in its tip. Like the kind's own menus, its
+ * button names the answer the shape has, and picking another lays the marchers out again as one
+ * change. Every row is its name alone, alike (owner, 2026-11-30), and says what it does in its tip,
+ * walking. Choosing By hand (or W) sets it, everyone held where they stand, and starts picking.
+ * After the answers, Swap two, which sets By hand at its first swap. On an open shape a line
+ * under it all says what the current answer gives: its biggest step and how many walks cross.
  */
 export function OrderMenu({
     target,
@@ -261,7 +282,7 @@ export function OrderMenu({
 }: {
     target: Pick<ShapeEditTarget, "order" | "byHand">;
     /**
-     * Why Pick by hand and Swap two can't be used here (a placed shape nobody walks into), or null
+     * Why By hand and Swap two can't be used here (a placed shape nobody walks into), or null
      */
     refusal?: string | null;
 }) {
@@ -275,78 +296,55 @@ export function OrderMenu({
     const session = usePickStore((s) => s.session?.kind ?? null);
     const order = target.order;
     const label = tolgee.t("shapes.edit.order.label", "Who goes where");
-    const options = order ? orderOptions(order.why) : [];
-    // Picked or swapped by hand, it says so (owner, 2026-11-30: its own setting, not an option's).
-    // A kind with no options (a box, a circle) still has picking by hand and Swap here
     const byHand = target.byHand !== undefined || order?.current === "hand";
-    const currentLabel = byHand
-        ? orderLabel("hand")
-        : order
-          ? orderLabel(order.current)
-          : label;
+    const current: OrderChoice = byHand
+        ? "hand"
+        : (order?.current ?? "nearest");
+    // A kind with no order along it has Least travel and By hand
+    const options: OrderOption[] = [
+        ...(order
+            ? orderOptions(order.why)
+            : [
+                  {
+                      value: "nearest" as const,
+                      label: orderLabel("nearest"),
+                      hint: orderDescription("nearest"),
+                      refusal: null,
+                  },
+              ]),
+        {
+            value: "hand",
+            label: orderLabel("hand"),
+            hint: orderDescription("hand"),
+            refusal,
+        },
+    ];
     const pick = (value: OrderChoice) => {
-        if (!order || order.why(value)) return;
         setOpen(false);
-        if (value !== order.current) order.pick(value);
+        if (value === "hand") {
+            if (session !== "pick") togglePicking("pick");
+            return;
+        }
+        if (value === current) return;
+        if (order) {
+            if (!order.why(value)) order.pick(value);
+        } else target.byHand?.clear();
     };
     const readout = order?.readout;
-    const byHandRow = (
-        kind: "pick" | "swap",
-        rowLabel: string,
-        hint: string,
-        action: ActionId,
-        Icon: typeof HandPointingIcon,
-        testId: string,
-    ) => (
-        <Tip label={rowLabel} hint={refusal ?? hint} side="right">
-            <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={session === kind}
-                aria-disabled={refusal !== null || undefined}
-                onClick={() => {
-                    if (refusal !== null) return;
-                    setOpen(false);
-                    togglePicking(kind);
-                }}
-                data-testid={testId}
-                className={clsx(
-                    "rounded-4 flex min-h-24 items-center gap-8 px-4 py-2 text-left",
-                    refusal !== null
-                        ? "cursor-not-allowed"
-                        : session === kind
-                          ? "bg-fg-2 text-accent"
-                          : "hover:text-accent",
-                )}
-            >
-                <span
-                    className={clsx(
-                        "flex items-center gap-8",
-                        refusal !== null && "opacity-40",
-                    )}
-                >
-                    <Icon size={14} />
-                    <span>{rowLabel}</span>
-                </span>
-                <span className="ml-auto pl-16">
-                    <Shortcut action={action} />
-                </span>
-            </button>
-        </Tip>
-    );
+    const swapLabel = tolgee.t("shapes.edit.swap.button", "Swap two");
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
             <Tip label={label}>
                 <Popover.Trigger asChild>
                     <button
                         type="button"
-                        aria-label={`${label}: ${currentLabel}`}
+                        aria-label={`${label}: ${orderLabel(current)}`}
                         {...focus.trigger}
                         data-testid="shape-order"
                         data-value={order?.current}
                         className="rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2"
                     >
-                        <span>{currentLabel}</span>
+                        <span>{orderLabel(current)}</span>
                         <CaretDownIcon size={10} />
                     </button>
                 </Popover.Trigger>
@@ -373,80 +371,69 @@ export function OrderMenu({
                             ])
                         }
                     >
-                        {order &&
-                            options.map((option) => (
-                                <OrderRow
-                                    key={option.value}
-                                    option={option}
-                                    current={option.value === order.current}
-                                    onPick={() => pick(option.value)}
-                                    onClose={() => setOpen(false)}
-                                />
-                            ))}
-                        {/* By hand, on top of the option (owner, 2026-11-30: kept in this menu,
-                            not always on the editor's row) */}
-                        {order && (
-                            <div
-                                role="separator"
-                                className="border-stroke my-2 border-t"
+                        {options.map((option) => (
+                            <OrderRow
+                                key={option.value}
+                                option={option}
+                                current={option.value === current}
+                                onPick={() => pick(option.value)}
+                                onClose={() => setOpen(false)}
+                                action={
+                                    option.value === "hand"
+                                        ? "shapePickByHand"
+                                        : undefined
+                                }
                             />
-                        )}
-                        {byHandRow(
-                            "pick",
-                            tolgee.t("shapes.edit.pick.button", "Pick by hand"),
-                            tolgee.t(
-                                "shapes.edit.pick.tip",
-                                "Click or drag through marchers and spots. The 1st marcher you pick takes the 1st spot you pick. Right-click a pair, or press and hold it, to take it back.",
-                            ),
-                            "shapePickByHand",
-                            HandPointingIcon,
-                            "shape-pick-by-hand",
-                        )}
-                        {byHandRow(
-                            "swap",
-                            tolgee.t("shapes.edit.swap.button", "Swap two"),
-                            tolgee.t(
-                                "shapes.edit.swap.tip",
-                                "Click two marchers to trade their spots.",
-                            ),
-                            "shapeSwapTwo",
-                            ArrowsLeftRightIcon,
-                            "shape-swap-two",
-                        )}
-                        {/* By hand on a kind without options: back to Least travel. With options,
-                            picking one does that */}
-                        {target.byHand && !order && session === null && (
-                            <Tip
-                                label={tolgee.t(
-                                    "shapes.edit.pick.clear",
-                                    "Clear hand picks",
+                        ))}
+                        <div
+                            role="separator"
+                            className="border-stroke my-2 border-t"
+                        />
+                        <Tip
+                            label={swapLabel}
+                            hint={
+                                refusal ??
+                                tolgee.t(
+                                    "shapes.edit.swap.tip",
+                                    "Click two marchers to trade their spots.",
+                                )
+                            }
+                            side="right"
+                        >
+                            <button
+                                type="button"
+                                role="menuitemcheckbox"
+                                aria-checked={session === "swap"}
+                                aria-disabled={refusal !== null || undefined}
+                                onClick={() => {
+                                    if (refusal !== null) return;
+                                    setOpen(false);
+                                    togglePicking("swap");
+                                }}
+                                data-testid="shape-swap-two"
+                                className={clsx(
+                                    "rounded-4 flex min-h-24 items-center gap-8 px-4 py-2 text-left",
+                                    refusal !== null
+                                        ? "cursor-not-allowed"
+                                        : session === "swap"
+                                          ? "bg-fg-2 text-accent"
+                                          : "hover:text-accent",
                                 )}
-                                hint={tolgee.t(
-                                    "shapes.edit.pick.clearTip",
-                                    "Who goes where goes back to least travel.",
-                                )}
-                                side="right"
                             >
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                        setOpen(false);
-                                        target.byHand?.clear();
-                                    }}
-                                    data-testid="shape-pick-clear"
-                                    className="rounded-4 hover:text-accent flex min-h-24 items-center gap-8 px-4 py-2 text-left"
+                                <span
+                                    className={clsx(
+                                        "flex items-center gap-8",
+                                        refusal !== null && "opacity-40",
+                                    )}
                                 >
-                                    <XIcon size={14} />
-                                    <span>
-                                        {tolgee.t(
-                                            "shapes.edit.pick.clear",
-                                            "Clear hand picks",
-                                        )}
-                                    </span>
-                                </button>
-                            </Tip>
-                        )}
+                                    <ArrowsLeftRightIcon size={14} />
+                                    <span>{swapLabel}</span>
+                                </span>
+                                <span className="ml-auto pl-16">
+                                    <Shortcut action="shapeSwapTwo" />
+                                </span>
+                            </button>
+                        </Tip>
                     </div>
                     {readout && (
                         <p

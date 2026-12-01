@@ -798,7 +798,7 @@ function ShapeEditorBar({
             )}
             {/* Picking who goes where by hand, in place of the rows above: the option, which
                 shape, what waits, Done (09-who-goes-where.md) */}
-            {picking && <PickBar target={live} />}
+            {picking && <PickBar />}
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
         </animated.div>

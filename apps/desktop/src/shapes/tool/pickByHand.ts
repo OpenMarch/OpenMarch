@@ -132,6 +132,11 @@ export interface PickSubject {
     swap(a: number, b: number): void;
     /** The last pair or swap taken back */
     undo(): void;
+    /**
+     * Who goes where set By hand, everyone held where they stand (owner, 2026-12-01: By hand is an
+     * option of its own, chosen like the others). Nothing when it already is
+     */
+    hand(): void;
 }
 
 /** The open shape in the shape tool */
@@ -161,6 +166,19 @@ const openSubject: PickSubject = {
             updateTool((t) => swapMarchers(t, a, b, shapeContextFor(field)));
     },
     undo: () => updateTool(undo),
+    hand() {
+        const field = currentShapeField();
+        if (field)
+            updateTool((t) =>
+                t.order === "hand" || !t.assignment
+                    ? t
+                    : pinPairs(
+                          t,
+                          t.assignment.map((slot, m) => [m, slot] as const),
+                          shapeContextFor(field),
+                      ),
+            );
+    },
 };
 
 /** The session's subject while one is on */
@@ -243,6 +261,8 @@ export function togglePicking(kind: PickSession["kind"]): void {
         }
     }
     set(fresh(kind));
+    // Picking by hand is choosing By hand: it's the setting from the start, picks or not
+    if (kind === "pick") subject?.hand();
 }
 
 /** Done: picks still waiting for a partner are dropped; the pairs made stay */

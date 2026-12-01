@@ -124,6 +124,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "Inside out",
         "Zipper",
         "Within sections",
+        "By hand",
     ]);
     await expect(page.getByTestId("shape-order-keep")).toHaveAttribute(
         "aria-disabled",
@@ -140,11 +141,21 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await expect(page.getByTestId("shape-order-sections-tip")).toContainText(
         "Everyone here is in one section",
     );
+    // By hand is an option of its own, its tip a pointer dragging through
+    // marchers, then their spots
+    await page.getByTestId("shape-order-hand").hover();
+    await expect(page.getByTestId("shape-order-hand-tip")).toContainText(
+        "Manually defined",
+    );
+    // (the tip's content is there twice: once for screen readers)
+    await expect(
+        page.getByTestId("shape-order-hand-animation-pointer").first(),
+    ).toBeVisible();
     await expect(page.getByTestId("shape-order-readout")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
 
-    // W: picking by hand, from the marchers first
+    // W (By hand's key): picking by hand
     await page.keyboard.press("w");
     await expect(page.getByTestId("shape-pick-bar")).toBeVisible();
     // It shows up where it goes, not swinging over from the editor's place
@@ -153,12 +164,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     expect(await page.getByTestId("shape-pick-bar").boundingBox()).toEqual(
         shownAt,
     );
-    // Its own bar in place of the editor's rows, with the option the rest follow
+    // Its own bar in place of the editor's rows: Preview and Done, no Who goes
+    // where menu, since it's By hand while picking (owner)
     await expect(page.getByTestId("shape-tool-readout-bar")).toBeHidden();
     await expect(page.getByTestId("shape-tool-readout-fill")).toBeHidden();
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
-    ).toContainText("Least travel");
+    ).toHaveCount(0);
     // No words saying what to click (owner): the field shows it. The bar
     // doesn't fade with the pointer away from the shape
     await expect(page.getByTestId("shape-pick-status")).toHaveCount(0);
@@ -262,12 +274,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "hand",
     );
     await expect(page.getByTestId("shape-editor-recalculate")).toBeDisabled();
-    // Pick by hand and Swap two are in the menu; on a line, an option leaves
-    // By hand, so there's no Clear hand picks
+    // By hand is the option checked; Swap two follows the options
     await page.getByTestId("shape-order").click();
-    await expect(page.getByTestId("shape-pick-by-hand")).toBeVisible();
+    await expect(page.getByTestId("shape-order-hand")).toHaveAttribute(
+        "aria-checked",
+        "true",
+    );
     await expect(page.getByTestId("shape-swap-two")).toBeVisible();
-    await expect(page.getByTestId("shape-pick-clear")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
     await page.keyboard.press("Enter");
@@ -408,8 +421,8 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     // At Home nobody walks into the shape: greyed, saying why
     await placeLine(0);
     await selectShape();
-    // Pick by hand is in the Who goes where menu, greyed here
-    const pickButton = page.getByTestId("shape-pick-by-hand");
+    // By hand is in the Who goes where menu, greyed here
+    const pickButton = page.getByTestId("shape-order-hand");
     await page.getByTestId("shape-order").click();
     await expect(pickButton).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Escape");

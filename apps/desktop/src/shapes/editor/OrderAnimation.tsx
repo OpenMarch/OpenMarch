@@ -32,7 +32,7 @@ const SECOND_FILL = "rgb(37, 99, 235)";
  * The show's field theme, so the picture matches the field, or the default one with no show
  * loaded. Read once as the tip opens, not watched: a tip is only open for a moment.
  */
-function useFieldTheme(): FieldTheme {
+export function useFieldTheme(): FieldTheme {
     const client = useContext(QueryClientContext);
     return (
         client?.getQueryData<FieldProperties>(fieldPropertiesKeys.detail())
@@ -59,21 +59,10 @@ export function OrderAnimation({
     const picture = useMemo(() => orderAnimation(choice), [choice]);
     const theme = useFieldTheme();
     const { width, height } = ORDER_ANIMATION_SIZE;
-    const step = ORDER_ANIMATION_STEP;
     const shape = rgbaToString(theme.shape);
     const walk = rgbaToString({ ...theme.shape, a: WALK_ALPHA });
     const fill = (group: 0 | 1) =>
         group ? SECOND_FILL : rgbaToString(theme.defaultMarcher.fill);
-    // Grid lines through the first spot: every step faint, every fourth darker
-    const origin = picture.spots[0]!;
-    const x0 = origin.x % step;
-    const y0 = origin.y % step;
-    const grid = (count: number, offset: number) =>
-        Array.from({ length: count }, (_, i) => offset + i * step);
-    const xs = grid(Math.ceil(width / step), x0);
-    const ys = grid(Math.ceil(height / step), y0);
-    const strong = (v: number, origin: number) =>
-        Math.round((v - origin) / step) % 4 === 0;
     return (
         <svg
             width={width}
@@ -85,41 +74,7 @@ export function OrderAnimation({
             data-testid={testId}
             data-sequence={animationSequence(picture)}
         >
-            <rect
-                width={width}
-                height={height}
-                fill={rgbaToString(theme.background)}
-            />
-            {xs.map((x) => (
-                <line
-                    key={`gx${x}`}
-                    x1={x}
-                    y1={0}
-                    x2={x}
-                    y2={height}
-                    stroke={rgbaToString(
-                        strong(x, origin.x)
-                            ? theme.secondaryStroke
-                            : theme.tertiaryStroke,
-                    )}
-                    strokeWidth={0.5}
-                />
-            ))}
-            {ys.map((y) => (
-                <line
-                    key={`gy${y}`}
-                    x1={0}
-                    y1={y}
-                    x2={width}
-                    y2={y}
-                    stroke={rgbaToString(
-                        strong(y, origin.y)
-                            ? theme.secondaryStroke
-                            : theme.tertiaryStroke,
-                    )}
-                    strokeWidth={0.5}
-                />
-            ))}
+            <PictureGround theme={theme} origin={picture.spots[0]!} />
             {picture.marchers.map(({ from, group }, i) => (
                 <circle
                     key={`ghost-${i}`}
@@ -195,5 +150,61 @@ export function OrderAnimation({
                 </g>
             ))}
         </svg>
+    );
+}
+
+/**
+ * A picture's piece of field: the field's background and its grid through `origin`, every step
+ * faint, every fourth darker
+ */
+export function PictureGround({
+    theme,
+    origin,
+}: {
+    theme: FieldTheme;
+    origin: { x: number; y: number };
+}) {
+    const { width, height } = ORDER_ANIMATION_SIZE;
+    const step = ORDER_ANIMATION_STEP;
+    const grid = (count: number, offset: number) =>
+        Array.from({ length: count }, (_, i) => offset + i * step);
+    const xs = grid(Math.ceil(width / step), origin.x % step);
+    const ys = grid(Math.ceil(height / step), origin.y % step);
+    const stroke = (v: number, from: number) =>
+        rgbaToString(
+            Math.round((v - from) / step) % 4 === 0
+                ? theme.secondaryStroke
+                : theme.tertiaryStroke,
+        );
+    return (
+        <>
+            <rect
+                width={width}
+                height={height}
+                fill={rgbaToString(theme.background)}
+            />
+            {xs.map((x) => (
+                <line
+                    key={`gx${x}`}
+                    x1={x}
+                    y1={0}
+                    x2={x}
+                    y2={height}
+                    stroke={stroke(x, origin.x)}
+                    strokeWidth={0.5}
+                />
+            ))}
+            {ys.map((y) => (
+                <line
+                    key={`gy${y}`}
+                    x1={0}
+                    y1={y}
+                    x2={width}
+                    y2={y}
+                    stroke={stroke(y, origin.y)}
+                    strokeWidth={0.5}
+                />
+            ))}
+        </>
     );
 }
