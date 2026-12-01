@@ -10,6 +10,7 @@ import { onLine } from "../line/lineGeometry";
 import type { XY } from "../types";
 import { toolEnvFor } from "../tool/toolEnv";
 import { useBoxSelectionStore } from "./boxSelectionStore";
+import { isCircleBox } from "./circleSplit";
 import {
     isBoxKind,
     isLineKind,
@@ -44,12 +45,13 @@ export function splitCheckAt(
     const field = currentShapeField();
     if (!field) return null;
     const env = toolEnvFor(field, undefined, { kind });
-    // A box splits between two files or ranks where the menu was opened on it (#1337)
-    if (isBoxKind(box))
+    // A box splits between two files or ranks where the menu was opened on it, a circle straight
+    // across from the gap there (#1337)
+    if (isBoxKind(box) || isCircleBox(box))
         return onShape(box, at, env.stepPx)
             ? splitCheck(box, at, env.hitRadius)
             : null;
-    // A circle is offered it greyed, with why, so it's found and understood (sims, #1336)
+    // A group is offered it greyed, with why, so it's found and understood (sims, #1336)
     if (!isLineKind(box))
         return onShape(box, at, env.stepPx)
             ? { ok: false, reason: notALineReason() }
@@ -61,9 +63,9 @@ export function splitCheckAt(
 
 /**
  * The field menu's **Split here** (`shapeSplitHere`, #1336): offered when the menu is opened on
- * the placed Line, Curve or Arc selected whole, on its line, or on the Box (#1337); it splits it
- * there (`splitShape`), or is greyed with why it can't (a closed line, rows, past its last
- * marcher, a box in Outline or Spread, a circle).
+ * the placed Line, Curve or Arc selected whole, on its line, or on the Box or Circle (#1337); it
+ * splits it there (`splitShape`), or is greyed with why it can't (a closed line, rows, past its
+ * last marcher, a box or circle in Spread, a group).
  * Pointed at, it marks where it would cut. Not offered off the shape, nor from the keyboard, which
  * opens the menu at no place.
  */

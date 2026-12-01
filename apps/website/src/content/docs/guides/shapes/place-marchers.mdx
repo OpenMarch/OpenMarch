@@ -1,6 +1,6 @@
 ---
 title: Change a placed shape
-description: Select a shape you've already placed and change it, split a line or box in two, take one marcher out of it, group marchers into a shape where they stand, or ungroup it.
+description: Select a shape you've already placed and change it, split a line, box or circle in two, take one marcher out of it, group marchers into a shape where they stand, or ungroup it.
 type: how-to
 covers:
   - apps/desktop/src/shapes/placed
@@ -78,7 +78,7 @@ You can also right-click the line between the two marchers and choose <Ui k="act
 
 On a straight line, a line with corners or an arc, nobody moves. A curve's pieces can't always follow it exactly, so on a tight curve its marchers can move a little to stand on the pieces. A piece with only one marcher isn't a line: that marcher leaves the shape.
 
-Closed lines, lines with rows and circles can't be split yet; <Ui k="actions.shape.splitHere" /> is greyed and says why.
+Closed lines and lines with rows can't be split yet; <Ui k="actions.shape.splitHere" /> is greyed and says why.
 
 ## Split a box in two
 
@@ -109,6 +109,27 @@ A box is only split where each piece is a shape you could draw, with its marcher
 - Cut a box in <Ui k="shapes.edit.mode.outline" plain /> and each piece becomes a Line through its marchers, with a corner wherever it turns.
 
 Where no shape fits a piece with everyone where they stand, such as down through a short row whose marchers stand half a step off the files, its marchers leave the shape and stay where they are, as loose marchers. The count beside the scissors says how many go loose before you click. A piece with only one marcher goes loose too. Boxes in <Ui k="shapes.edit.mode.spread" plain /> can't be split.
+
+## Split a circle in two
+
+A circle in <Ui k="shapes.edit.mode.outline" plain /> can be cut straight across, from any gap between two of its marchers to the gap opposite. Each half becomes an Arc through its marchers, nobody moves, and the split is one step you can undo.
+
+<Steps>
+
+1. Click a marcher in the circle to select it.
+
+2. Move the pointer toward the circle from outside it, beside the gap where the cut should start. Small scissors appear a little way off the circle and grow as you come closer. On them, they become a button, with a dashed mark straight across the circle where the cut falls and how many marchers each Arc gets. Move round the circle to reach the next gap.
+
+3. Click the scissors.
+
+</Steps>
+
+<Media
+  id="shapes-split-circle"
+  alt="A placed circle of marchers, selected. The pointer comes toward it from the left, over a gap between two marchers; small scissors appear a little way off the circle and grow, then become a button with a dashed mark straight across the circle and the marchers each half gets beside it. It clicks them and the circle becomes two Arcs, nobody moving. Clicking empty field, then a marcher next to the cut, selects that Arc alone."
+/>
+
+With an odd number of marchers, one Arc gets one marcher more. For pieces of other sizes, split an Arc again. A piece with only one marcher leaves the shape and stays where it is. You can also right-click between two marchers and choose <Ui k="actions.shape.splitHere" />, or on a tablet tap between two marchers to show the scissors. Circles in <Ui k="shapes.edit.mode.spread" plain /> can't be split.
 
 ## Ungroup a shape
 

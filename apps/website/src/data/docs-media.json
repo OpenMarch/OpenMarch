@@ -253,17 +253,17 @@
         "width": 880,
         "height": 628
     },
-    "figures-guard": {
-        "chapter": "3d-view",
-        "kind": "still",
-        "width": 1512,
-        "height": 524
-    },
     "figures-facing": {
         "chapter": "3d-view",
         "kind": "still",
         "width": 968,
         "height": 656
+    },
+    "figures-guard": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1512,
+        "height": 524
     },
     "figures-holding-equipment": {
         "chapter": "3d-view",
@@ -808,6 +808,13 @@
         "seconds": 5.8
     },
     "shapes-split-box": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9
+    },
+    "shapes-split-circle": {
         "chapter": "shapes",
         "kind": "clip",
         "width": 1280,

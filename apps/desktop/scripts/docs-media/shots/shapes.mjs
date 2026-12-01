@@ -1078,6 +1078,115 @@ const shots = [
         },
     },
     {
+        id: "shapes-split-circle",
+        kind: "clip",
+        covers: ["apps/desktop/src/shapes/placed/circleSplit.ts"],
+        // A placed circle, selected: the pointer coming toward it from the left, over a gap, shows
+        // small scissors that grow, then the button past the ring, the cut marked straight across
+        // to the gap opposite, and a click on them splits it into two Arcs, nobody moving; a click
+        // on a marcher of one then selects that Arc alone (#1337)
+        async setup({ page }) {
+            const { area } = await startInArea(page, 210, 210, 120);
+            const c = {
+                x: area.x + area.width / 2,
+                y: area.y + area.height / 2,
+            };
+            await page.keyboard.press("KeyO");
+            await page.waitForTimeout(300);
+            await quickDrag(page, c, { x: c.x + 95, y: c.y });
+            await page.waitForTimeout(600);
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(1500);
+            const rest = { x: area.x - 90, y: c.y + 70 };
+            await page.mouse.move(rest.x, rest.y);
+            await page.waitForTimeout(600);
+            await tidy(page);
+            const ring = (await marchers(page)).filter(
+                (m) => Math.hypot(m.x - c.x, m.y - c.y) <= 120,
+            );
+            if (ring.length < 6)
+                throw new Error(`the circle has ${ring.length} marchers`);
+            const center = {
+                x: ring.reduce((sum, m) => sum + m.x, 0) / ring.length,
+                y: ring.reduce((sum, m) => sum + m.y, 0) / ring.length,
+            };
+            const r = Math.hypot(ring[0].x - center.x, ring[0].y - center.y);
+            const round = ring
+                .map((m) => ({
+                    m,
+                    a: Math.atan2(m.y - center.y, m.x - center.x),
+                }))
+                .sort((p, q) => p.a - q.a);
+            // The gap nearest the left of the ring, clear of the knob above and the editor below
+            const gaps = round.map((p, i) => {
+                const next = round[(i + 1) % round.length];
+                const b = i + 1 < round.length ? next.a : next.a + 2 * Math.PI;
+                return { mid: (p.a + b) / 2, m: p.m };
+            });
+            const left = gaps.reduce((best, g) =>
+                Math.abs(Math.cos(g.mid) + 1) < Math.abs(Math.cos(best.mid) + 1)
+                    ? g
+                    : best,
+            );
+            const out = { x: Math.cos(left.mid), y: Math.sin(left.mid) };
+            // The mark stands two reaches (20 px) off the ring
+            this.toward = {
+                x: center.x + (r + 80) * out.x,
+                y: center.y + (r + 80) * out.y,
+            };
+            this.mark = {
+                x: center.x + (r + 20) * out.x,
+                y: center.y + (r + 20) * out.y,
+            };
+            this.rest = rest;
+            this.first = left.m;
+            return {
+                box: await cropArea(page, area, 110, 40, 640, {
+                    x: area.x - 110,
+                    y: c.y,
+                    width: 1,
+                    height: 1,
+                }),
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const { toward, mark, rest } = this;
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.4);
+            await film.moveTo(page, rest, toward, 0.6);
+            await film.moveTo(page, toward, mark, 1.2);
+            await page.waitForTimeout(300);
+            await film.hold(0.6);
+            const scissors = await page
+                .getByTestId("fieldSplitScissors")
+                .boundingBox();
+            if (!scissors) throw new Error("no scissors at the mark");
+            const at = {
+                x: scissors.x + scissors.width / 2,
+                y: scissors.y + scissors.height / 2,
+            };
+            await film.moveTo(page, mark, at, 0.3);
+            await film.hold(0.4);
+            await page.mouse.click(at.x, at.y);
+            await page.waitForTimeout(800);
+            await film.hold(0.6);
+            // Away and back: a click on a marcher of one Arc selects it alone
+            await film.moveTo(page, at, rest, 0.5);
+            await page.mouse.click(rest.x, rest.y);
+            await page.waitForTimeout(400);
+            await film.hold(0.4);
+            const first = this.first;
+            await film.moveTo(page, rest, first, 0.6);
+            await page.mouse.click(first.x, first.y);
+            await page.waitForTimeout(600);
+            await film.hold(0.6);
+            await film.moveTo(page, first, rest, 0.4);
+            await film.hold(1.2);
+        },
+    },
+    {
         id: "shapes-take-out",
         kind: "clip",
         // A placed box with one marcher dragged out of it: the box is selected and Close up
