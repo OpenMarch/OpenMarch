@@ -148,6 +148,38 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
         );
     });
 
+    it("shows the nudge row with the user's own keys, each direction's first (#1422)", () => {
+        const nudge = (overrides: Parameters<typeof shortcutGroups>[1]) =>
+            shortcutGroups((key) => key, overrides, false)
+                .find((g) => g.title === "Move marchers")!
+                .rows.find((row) => row.label === "Nudge the selected marchers")
+                ?.keys;
+        expect(nudge({})).toBe("ArrowUp / ArrowDown / ArrowLeft / ArrowRight");
+        // W bound first: the row shows it
+        expect(
+            nudge({
+                moveSelectedMarchersUp: ["W"],
+                moveSelectedMarchersLeft: ["A", "ArrowLeft"],
+            }),
+        ).toBe("W / ArrowDown / A / ArrowRight");
+        // Added after the arrow, the arrow is still the first key
+        expect(nudge({ moveSelectedMarchersUp: ["ArrowUp", "W"] })).toBe(
+            "ArrowUp / ArrowDown / ArrowLeft / ArrowRight",
+        );
+        // A direction with no key is left out; with none at all, so is the row
+        expect(nudge({ moveSelectedMarchersDown: [] })).toBe(
+            "ArrowUp / ArrowLeft / ArrowRight",
+        );
+        expect(
+            nudge({
+                moveSelectedMarchersUp: [],
+                moveSelectedMarchersDown: [],
+                moveSelectedMarchersLeft: [],
+                moveSelectedMarchersRight: [],
+            }),
+        ).toBeUndefined();
+    });
+
     it("leaves out Play On and Loop in Basic, where they're off (UI-19)", () => {
         const playback = shortcutGroups((key) => key, {}, false, true)[0]!;
         expect(playback.rows.map((row) => row.keys)).not.toContain("Alt+Space");
