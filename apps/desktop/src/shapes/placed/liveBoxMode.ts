@@ -269,8 +269,12 @@ export const clearLiveBoxSelection = (): boolean =>
 export const armCircleSplit = (check: SplitAt): boolean =>
     activeLive?.armSplit(check) ?? false;
 
-/** Whether the selected shape's scissors are armed (Split from here…): a menu's preview leaves them */
-export const circleSplitArmed = (): boolean => activeLive?.armed() ?? false;
+/**
+ * Whether the selected shape's scissors are held up where a menu's preview mustn't clear them:
+ * armed from the menu (Split from here…) or shown by the keyboard (Split…)
+ */
+export const splitScissorsHeld = (): boolean =>
+    (activeLive?.armed() ?? false) || useKeyboardSplitStore.getState().active;
 
 /**
  * A selected placed shape of any kind, edited in place (07-placed-boxes.md), as a field editor

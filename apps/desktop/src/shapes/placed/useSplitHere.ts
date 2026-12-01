@@ -11,7 +11,7 @@ import type { XY } from "../types";
 import { toolEnvFor } from "../tool/toolEnv";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 import { isCircleBox } from "./circleSplit";
-import { armCircleSplit, circleSplitArmed } from "./liveBoxMode";
+import { armCircleSplit, splitScissorsHeld } from "./liveBoxMode";
 import {
     isBoxKind,
     isLineKind,
@@ -110,7 +110,7 @@ export function useSplitHere(): void {
                 on && check?.ok
                     ? showSplit(check.gap, null, check.mark ?? null)
                     : // Not over scissors armed from the menu, which show their own cut
-                      circleSplitArmed() || showSplit(null),
+                      splitScissorsHeld() || showSplit(null),
         },
     );
     // Split from here… (#1337, owner 2026-12-01): on a circle only, the scissors at the gap there
@@ -143,7 +143,7 @@ export function useSplitHere(): void {
                 on && check?.ok && check.cut.kind === "circle"
                     ? showSplit(check.gap, null, check.mark ?? null)
                     : // Not over scissors armed from the menu, which show their own cut
-                      circleSplitArmed() || showSplit(null),
+                      splitScissorsHeld() || showSplit(null),
         },
     );
 }
