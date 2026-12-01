@@ -19,11 +19,16 @@ import {
 import { arcShape } from "../../arc/arcShape";
 import { isArcParams } from "../../arc/arcGeometry";
 import { lineShape } from "../../line/lineShape";
-import { lineSpots, type LineParams } from "../../line/lineGeometry";
+import { linePath, lineSpots, type LineParams } from "../../line/lineGeometry";
 import { writePlacement } from "../../tool/shapePlacement";
 import type { XY } from "../../types";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
-import { scissorsAt, splitCheck, splitPlacement } from "../splitShape";
+import {
+    scissorsAt,
+    splitCheck,
+    splitMarks,
+    splitPlacement,
+} from "../splitShape";
 
 /**
  * Split here (#1336): where a right-click splits a placed line, what the split saves, and that
@@ -99,7 +104,7 @@ describe("splitCheck", () => {
     const [line] = placed(LINE);
     unitIt("splits in the gap the right-click is in", () => {
         const check = splitCheck(line!, { x: 30, y: 1 });
-        expect(check).toMatchObject({ ok: true, k: 2 });
+        expect(check).toMatchObject({ ok: true, cut: { kind: "line", k: 2 } });
     });
     unitIt("is greyed past the last marcher, with why", () => {
         const check = splitCheck(line!, { x: 130, y: 0 });
@@ -142,7 +147,7 @@ describe("scissorsAt", () => {
     unitIt("shows over a gap, two reaches off the line toward the back", () => {
         // Spots 25 apart: the gap from 25 to 50
         const s = scissorsAt(line!, { x: 33, y: 0.5 }, env);
-        expect(s?.check.k).toBe(2);
+        expect(s?.check.cut).toEqual({ kind: "line", k: 2 });
         expect(s?.at.x).toBeCloseTo(37.5);
         expect(s?.at.y).toBeCloseTo(-6);
     });
@@ -156,11 +161,53 @@ describe("scissorsAt", () => {
             // A finger's reach, 9 here, against a gap of 25
             const finger = { stepPx: 12, hitRadius: 9 };
             const s = scissorsAt(line!, { x: 37.5, y: 0 }, finger);
-            expect(s?.check.k).toBe(2);
+            expect(s?.check.cut).toEqual({ kind: "line", k: 2 });
             // Two reaches off the line, clear of the dots either side
             expect(s?.at.y).toBeCloseTo(-18);
             expect(scissorsAt(line!, { x: 32, y: 0 }, finger)).toBeNull();
             expect(scissorsAt(line!, { x: 43, y: 0 }, finger)).toBeNull();
+        },
+    );
+});
+
+describe("scissors on a curve", () => {
+    // Three marchers on a 120° arc: each gap bends well off the straight line between its spots
+    const ARC = recipe(
+        9,
+        lineShape,
+        arc({ x: 0, y: 0 }, { x: 100, y: 0 }),
+        [1, 2, 3],
+    );
+    const [curve] = placed(ARC);
+    const path = linePath(ARC.params as LineParams);
+    const env = { stepPx: 12, hitRadius: 3 };
+    /** How far `p` is from the arc */
+    const offPath = (p: { x: number; y: number }) => {
+        const on = path.at(path.project(p));
+        return Math.hypot(on.x - p.x, on.y - p.y);
+    };
+    unitIt(
+        "marks each gap where it crosses the curve, two reaches off it",
+        () => {
+            const marks = splitMarks(curve!, env);
+            expect(marks).toHaveLength(4);
+            for (const mark of marks) {
+                expect(offPath(mark.base)).toBeLessThan(0.01);
+                expect(offPath(mark.at)).toBeCloseTo(2 * env.hitRadius, 1);
+            }
+        },
+    );
+    unitIt(
+        "shows over a gap two reaches off the curve, not inside its bend",
+        () => {
+            const spots = lineSpots(ARC.params as LineParams, 3);
+            const mid = path.at((spots[0]!.s! + spots[1]!.s!) / 2);
+            const s = scissorsAt(curve!, mid, env);
+            expect(s?.check.cut).toEqual({ kind: "line", k: 1 });
+            expect(Math.hypot(s!.at.x - mid.x, s!.at.y - mid.y)).toBeCloseTo(
+                2 * env.hitRadius,
+            );
+            expect(offPath(s!.at)).toBeCloseTo(2 * env.hitRadius, 1);
         },
     );
 });
@@ -172,8 +219,8 @@ describe("splitPlacement", () => {
             const [line] = placed(LINE);
             const { first, alongside } = splitPlacement(
                 line as PlacedBox<LineParams>,
-                2,
-            );
+                { kind: "line", k: 2 },
+            )!;
             expect(first.recipe.kind).toBe("line");
             expect(first.members.map((m) => m.marcherId)).toEqual([11, 12]);
             expect(alongside).toHaveLength(1);
@@ -204,8 +251,8 @@ describe("splitPlacement", () => {
         const [line] = placed(LINE);
         const { first, alongside } = splitPlacement(
             line as PlacedBox<LineParams>,
-            4,
-        );
+            { kind: "line", k: 4 },
+        )!;
         expect(first.members).toHaveLength(4);
         expect(alongside).toHaveLength(1);
         expect(alongside[0]!.recipe.kind).toBe("ungrouped");
@@ -223,8 +270,8 @@ describe("splitPlacement", () => {
         );
         const { first, alongside } = splitPlacement(
             a as PlacedBox<LineParams>,
-            3,
-        );
+            { kind: "line", k: 3 },
+        )!;
         expect(first.recipe.kind).toBe("arc");
         const bare = ({ spots: _s, ...p }: LineParams & { spots?: number }) =>
             p;
@@ -305,7 +352,10 @@ describeDbTests("splitting a placed line", (it) => {
                 ),
             ).size;
         const steps = await undoSteps();
-        const { first, alongside } = splitPlacement(box, 2);
+        const { first, alongside } = splitPlacement(box, {
+            kind: "line",
+            k: 2,
+        })!;
         expect(
             await writePlacement(
                 {

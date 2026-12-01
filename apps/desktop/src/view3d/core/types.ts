@@ -202,6 +202,20 @@ export interface FrameContext {
     dt: number;
 }
 
+/**
+ * A straight road that the shared land carries on past a kit's painted
+ * ground, so the kit's own road doesn't stop at the edge of its square.
+ * Meters from the kit's `focus`: a road running along `along` at `at` on the
+ * other axis, from `from` to `to` on its own axis (open-ended when absent).
+ */
+export interface LandRoad {
+    along: "x" | "z";
+    at: number;
+    from?: number;
+    to?: number;
+    width: number;
+}
+
 /** What every venue kit builder returns. The caller owns disposal. */
 export interface KitResult {
     root: Object3D;
@@ -224,6 +238,8 @@ export interface KitResult {
      * the venue at high quality. Defaults to true; the blank venue stays bare.
      */
     surroundings?: boolean;
+    /** Roads the land carries on past the kit's ground (at most four). */
+    landRoads?: LandRoad[];
     lightingPresets: LightingPreset[];
     defaultLighting: LightingPreset;
     /**

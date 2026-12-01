@@ -31,8 +31,27 @@ export const sectionsOf = (marchers: readonly Pick<WithSection, "section">[]) =>
         .map((name) => getSectionObjectByName(name))
         .sort((a, b) => a.compareTo(b));
 
-/** Every family, in score order, whether or not anyone is in it (the Select tab lists them all) */
-export const allFamilies = (): SectionFamily[] => Object.values(FAMILIES);
+/**
+ * The families the performers are in, in score order (each once): only those someone is in, so
+ * no family selects nobody
+ */
+export const familiesOf = (
+    marchers: readonly Pick<WithSection, "section">[],
+): SectionFamily[] => {
+    const inUse = new Set(sectionsOf(marchers).map((s) => s.family.name));
+    return Object.values(FAMILIES).filter((family) => inUse.has(family.name));
+};
+
+/**
+ * The tags someone can be selected by: those with a member among `rows` (the unlocked rows), so
+ * no tag selects nobody
+ */
+export const tagsWithMembers = <T extends { readonly id: number }>(
+    tags: readonly T[],
+    members: ReadonlyMap<number, readonly number[]>,
+    rows: readonly { readonly id: number }[],
+): T[] =>
+    tags.filter((tag) => idsAmong(members.get(tag.id) ?? [], rows).length > 0);
 
 /** The performers in any of `sections` (by name) */
 export const idsInSections = (
@@ -81,10 +100,6 @@ export const idsInSameSections = (
     );
 };
 
-/**
- * The selection after choosing a group: the group's performers in place of the selection, or
- * added to it (Shift, or Add on a tablet), keeping the order they were selected in.
- */
 /** The ids in `ids` that belong to one of `rows`: a tag's members, without its locked items */
 export const idsAmong = (
     ids: readonly number[],
@@ -94,6 +109,10 @@ export const idsAmong = (
     return ids.filter((id) => allowed.has(id));
 };
 
+/**
+ * The selection after choosing a group: the group's performers in place of the selection, or
+ * added to it (Shift, or Add on a tablet), keeping the order they were selected in.
+ */
 export function selectionWith<T extends { readonly id: number }>(
     all: readonly T[],
     current: readonly T[],

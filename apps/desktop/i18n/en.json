@@ -172,7 +172,8 @@
         },
         "prop": {
             "finishDrawing": "Prop: Finish drawing",
-            "removeLastPoint": "Prop: Remove the last corner while drawing"
+            "removeLastPoint": "Prop: Remove the last corner while drawing",
+            "cancelDrawing": "Prop: Cancel drawing"
         },
         "select": {
             "selectAll": "Select all",
@@ -182,7 +183,15 @@
             "toggleLassoKeywords": "lasso box marquee freehand select tool",
             "sameSection": "Select same section",
             "sameSectionKeywords": "select section same instrument group players whole all trumpets",
-            "sameSectionNone": "Select a performer first"
+            "sameSectionNone": "Select a performer first",
+            "sameEquipment": "Select same equipment",
+            "sameEquipmentKeywords": "select same equipment holding holds flags rifles sabres instrument empty hands matching",
+            "section": "Select section",
+            "sectionKeywords": "select section instrument group players whole all",
+            "family": "Select family",
+            "familyKeywords": "select family brass woodwinds battery drums guard pit group",
+            "tag": "Select tag",
+            "tagKeywords": "select tag label group custom"
         },
         "shape": {
             "noMarchersSelected": "No marchers selected",
@@ -283,6 +292,10 @@
             "toggleFacingArrowsKeywords": "facing direction caret arrows field dots turned back side",
             "showFacingArrows": "Show facing",
             "hideFacingArrows": "Hide facing",
+            "togglePerformerFigures": "Show or hide performer figures",
+            "togglePerformerFiguresKeywords": "figures pictures instruments size scale tuba sousaphone bass drum seen from above dots",
+            "showPerformerFigures": "Show performer figures",
+            "hidePerformerFigures": "Hide performer figures",
             "hideFieldVenue": "Hide venue on field",
             "toggleView3dCameraOnField": "Show or hide 3D View camera on field",
             "showView3dCameraOnField": "Show 3D View camera on field",
@@ -361,7 +374,11 @@
             "showEquipmentIcons": "Show equipment icons",
             "hideEquipmentIcons": "Hide equipment icons",
             "equipmentShowFlag": "Equipment: one of the show's flags",
-            "selectHoldingShowFlag": "Select who holds one of the show's flags"
+            "selectHoldingShowFlag": "Select who holds one of the show's flags",
+            "moveToCount": "Move to count…",
+            "moveEarlier": "Move a count earlier",
+            "moveLater": "Move a count later",
+            "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later"
         },
         "path": {
             "pen": "Path pen",
@@ -814,13 +831,14 @@
     "fieldDisplay": {
         "label": "Field display",
         "overlays": "Show on field",
-        "overlaysHint": "Drill numbers, equipment icons, facing, shape outlines and venue",
-        "overlaysChangedLabel": "{label}, some changed",
-        "reset": "Reset",
+        "overlaysHint": "Drill numbers, equipment icons, facing, figures, shape outlines and venue",
         "labels": "Drill numbers",
         "labelsNamesExample": "T12",
         "labelsNumbersExample": "12",
         "facing": "Facing",
+        "figures": "Figures",
+        "figuresAlone": "No dots",
+        "figuresWithDots": "With dots",
         "shapes": "Shape outlines",
         "venueLook": "Look",
         "labelsNames": "Full drill numbers",
@@ -2315,6 +2333,12 @@
                 "label": "Layout",
                 "needs": "{label} needs {count, plural, one {# marcher} other {# marchers}}: {hint}",
                 "needsEither": "{label} needs {a} or {b} marchers: {hint}",
+                "shortAtBack": "Short line at the back",
+                "shortAtFront": "Short line at the front",
+                "shortAtLeft": "Short line at the left",
+                "shortAtRight": "Short line at the right",
+                "shortCentered": "Short line in the middle",
+                "shortLine": "Short line",
                 "showVersions": "Show the {label} versions"
             },
             "pathways": {
@@ -2437,9 +2461,11 @@
             "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
             "splitClosed": "A closed line can't be split yet",
             "splitRows": "A line with rows can't be split yet",
-            "splitNotLine": "Only lines, curves and arcs can be split for now",
+            "splitKind": "Only lines, curves, arcs and boxes can be split for now",
+            "splitSpread": "A box in Spread can't be split yet",
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
+            "splitLoose": "{count} loose",
             "splitIsolated": "Split this shape outside isolation: it comes from an earlier page"
         },
         "command": {
@@ -3621,6 +3647,7 @@
             "noResultsFound": "No results found",
             "noSectionsToSelect": "No sections to select found",
             "noTagsToSelect": "No tags to select found",
+            "noFamiliesToSelect": "No families to select found",
             "recent": "Recent",
             "searchPlaceholder": "Search...",
             "selectBy": {
@@ -4721,7 +4748,7 @@
             "dragEnd": "Drag to change where it ends",
             "hide": "Hide this lane",
             "lanes": "Lanes",
-            "hiddenCount": "· {count} hidden",
+            "lanesLabel": "{count, plural, =0 {Lanes} other {Lanes · # hidden}}",
             "find": "Find a lane…",
             "inThisShow": "In this show",
             "addLane": "Add a lane",
@@ -4739,14 +4766,24 @@
             "dragCue": "Drag to move this facing change",
             "dragToTurn": "Drag to turn over counts",
             "keyShared": "{count, plural, one {# group changes facing here} other {# groups change facing here}}: {names}",
-            "keyHint": "Click to select who changes here, Shift-click to add them. Drag to move.",
+            "keyTip": "Click to select who changes here. <keys></keys> adds them. Drag to move.",
             "keyHintPlaying": "Click to select who changes here. Pause to move it.",
             "keySelectAll": "Select everyone who changes here",
             "keySelectGroup": "Select {name}",
             "partOf": "{part} of {count}",
             "selectAllOf": "Select all {count}",
             "restHint": "The rest of the cue the selection was split from. Click to select them.",
-            "popoverPart": "{name} ({part} of {count})"
+            "popoverPart": "{name} ({part} of {count})",
+            "readoutCount": "Count {count}",
+            "readoutShowStart": "Start of the show",
+            "readoutTurn": "Turn starts {where} · {count, plural, one {# count} other {# counts}}",
+            "readoutInstant": "Instant turn on {where}",
+            "keysLabel": "Facing changes",
+            "keyName": "{where}: {label}",
+            "keyKeysTip": "Keys: <arrows></arrows> next diamond, <enter></enter> selects, <f2></f2> moves to a count, <nudge></nudge> a count earlier or later",
+            "keyMoved": "Moved to {where}",
+            "keyMovedWho": "{name} moved to {where}",
+            "keyPartSelected": "{name} · {names} selected"
         },
         "item": {
             "flag": "Flag",
@@ -4826,7 +4863,9 @@
             "movesBasic": "Moves have bars in Expert only",
             "notFacing": "Pick a turn in the Facing lane first",
             "facingLasting": "Facing cues last until the next one",
-            "pausedFacing": "Pause to change facing"
+            "pausedFacing": "Pause to change facing",
+            "firstCount": "It's on the show's first count already",
+            "lastCount": "It's on the show's last count already"
         },
         "facing": {
             "front": "Front",
@@ -4845,6 +4884,17 @@
             "dial": "Where they end up",
             "dialHint": "Drag the dot to where they end up. Keep going past a full circle to add a spin.",
             "instant": "Instant"
+        },
+        "move": {
+            "title": "Move {name}",
+            "now": "Now on {where}",
+            "label": "To count",
+            "placeholder": "35, 3.2 or +2",
+            "hint": "A count of the show (35), a page and count (3.2), or counts later or earlier (+2, −1)",
+            "lands": "Lands on {where}",
+            "invalid": "No such count in this show",
+            "apply": "Move",
+            "cancel": "Cancel"
         }
     },
     "coordinates": {
@@ -5603,7 +5653,7 @@
             "path": "Path",
             "followTip": "Follow: drag a trail out of an end of the selected line, and where the line stops becomes its next spots",
             "order": "Order",
-            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click them one by one",
+            "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click the leader and move over the rest",
             "reverseOrderTip": "Reverse order: the tail leads",
             "clearOrderTip": "Clear order: forget the order set here, and guess it from where the marchers stand"
         },
@@ -5652,8 +5702,12 @@
             "cancel": "Cancel Set order",
             "done": "Keep this order",
             "doneButton": "Done",
-            "banner": "Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}",
-            "zoomIn": "Zoom in to read the order"
+            "banner": "Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}",
+            "bannerFollowing": "Move over the marchers in order, then click to finish · {picked} of {count}",
+            "bannerStart": "Set order: Done keeps the order shown, or drag or click from the leader to change it",
+            "zoomIn": "Zoom in to read the order",
+            "removeLast": "Remove last pick",
+            "removeLastNone": "Nothing picked yet to remove"
         },
         "corners": {
             "chipLabel": "Turning counts {range} at this corner. Show who turns when.",

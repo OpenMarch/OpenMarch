@@ -6,12 +6,15 @@ import { isPerformer } from "@/global/classes/Marcher";
 import { cueClockAtBeat, writeFacingDirections } from "./fieldFacing";
 import type { EditorCues } from "./useShowCues";
 
-/** Which way each performer faces at a beat, for the 2D field's facing carets (fork #1316). */
+/**
+ * Which way each performer faces at a beat, for the 2D field's facing carets (fork #1316) and its
+ * performer figures (fork #1371).
+ */
 export interface FieldFacing {
     /**
      * Each of `ids`' facing direction at spec beat `beat` (fractional while playing), x, y per id
-     * in field units, 0, 0 for one with no caret. Worked out once per `ids` and beat: the carets
-     * and the labels layers share it each frame. Read it before the next call; don't keep it.
+     * in field units, 0, 0 for one with no caret. Worked out once per `ids` and beat: the carets,
+     * figures and labels layers share it each frame. Read it before the next call; don't keep it.
      */
     directions(ids: readonly number[], beat: number): Float32Array;
     /**
@@ -22,15 +25,18 @@ export interface FieldFacing {
 }
 
 /**
- * The facing the 2D field draws carets for while the field display bar's Show facing is on, or
- * null while it's off. Every performer gets one: before their first Facing cue a performer
- * faces their section's default (the front; side 2 for bass drums).
- * Props and equipment don't face. `show` is the field's one compile (`useShowCues`), which the
- * equipment icons read too.
+ * Which way performers face on the 2D field while `on`, or null while nothing draws it. The
+ * field's facing carets (the display bar's Show facing) and its performer figures, which turn
+ * with it (fork #1371), share this one source, so they never disagree. Every performer gets one:
+ * before their first Facing cue a performer faces their section's default (the front; side 2 for
+ * bass drums). Props and equipment don't face. `show` is the field's one compile
+ * (`useShowCues`), which the equipment icons read too.
  */
-export function useFieldFacing(show: EditorCues | null): FieldFacing | null {
+export function useFieldFacing(
+    show: EditorCues | null,
+    on: boolean,
+): FieldFacing | null {
     const beats = useTimingObjects()?.beats;
-    const on = useUiSettingsStore((s) => s.uiSettings.facingArrows === true);
     return useMemo(() => {
         if (!show || !beats || !on) return null;
         const performers = new Set(

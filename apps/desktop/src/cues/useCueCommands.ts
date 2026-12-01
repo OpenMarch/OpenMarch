@@ -26,6 +26,7 @@ import {
     heldValueAt,
     planAddToCue,
     planCueChange,
+    planCuesMove,
     planEquipmentSet,
     equipmentSetIsEmpty,
     type CueChange,
@@ -85,9 +86,13 @@ export interface CueCommands {
     readonly setEquipment: (choice: EquipmentChoice) => void;
     /** Who holds any of the Equipment `values` at the playhead. */
     readonly holders: (values: readonly string[]) => readonly number[];
-    /** Selects who holds any of the Equipment `values` at the playhead, whatever their section. */
     /** Selects whoever holds one of `values`; with `add`, keeps the selection and adds them */
     readonly selectHolding: (values: readonly string[], add?: boolean) => void;
+    /**
+     * Selects everyone holding what someone selected holds at the playhead (their own instrument,
+     * an item, a show flag or nothing), as Select same section does for sections (#1382)
+     */
+    readonly selectSameHolding: (add?: boolean) => void;
     /** The cue the cue commands act on (`useCueSelectionStore`), or null. */
     readonly cue: DatabaseCue | null;
     /** The cue's performers after adding or removing the selection; null when nothing changes. */
@@ -105,6 +110,17 @@ export interface CueCommands {
      * performers are selected moves only them (`planFacingEdit`).
      */
     readonly moveToPlayhead: () => void;
+    /**
+     * Moves the cue to beat `beatId` (Move to count…, fork #1381), as Move cue to playhead moves
+     * it: one undo step, and a Facing cue only some of whose performers are selected moves only
+     * them.
+     */
+    readonly moveTo: (beatId: number) => void;
+    /**
+     * Moves every cue in `cueIds` to beat `beatId`, each keeping its turn, as one undo step: a
+     * Facing keyframe's cues, as dragging its diamond moves them (`planCuesMove`).
+     */
+    readonly moveCues: (cueIds: readonly number[], beatId: number) => void;
     /**
      * What ending the cue at the playhead's count would do, by the end edge's rule
      * (`endAtCount`): its new length (null: lasting), or why it can't: no count at the playhead,
@@ -209,6 +225,14 @@ export function useCueCommands(): CueCommands {
             show && count !== null
                 ? heldValueAt(show.compiled, id, count)
                 : undefined;
+        const selectHolding = (values: readonly string[], add?: boolean) => {
+            const editor = activeFieldEditor();
+            editor?.select(
+                add
+                    ? [...editor.selected(), ...holders(values)]
+                    : holders(values),
+            );
+        };
         const words: LabelWords = {
             performers: (n) => t("cues.label.performers", { count: n }),
         };
@@ -291,6 +315,16 @@ export function useCueCommands(): CueCommands {
             edit(plan);
         };
 
+        const moveTo = (beatId: number) => {
+            if (!cue || !show) return;
+            if (cue.type === "facing" && partOf(cue, selectedIds)) {
+                facingEdit(cue, { beatId }, undefined, false);
+                return;
+            }
+            const plan = cueChangeEdit(show, cue.id, { beatId }, words);
+            if (plan) edit(plan);
+        };
+
         return {
             show,
             selectedIds,
@@ -328,14 +362,9 @@ export function useCueCommands(): CueCommands {
                 });
             },
             holders,
-            selectHolding: (values, add) => {
-                const editor = activeFieldEditor();
-                editor?.select(
-                    add
-                        ? [...editor.selected(), ...holders(values)]
-                        : holders(values),
-                );
-            },
+            selectHolding,
+            selectSameHolding: (add) =>
+                selectHolding(sameHoldingValues(selectedIds, heldBy), add),
             cue,
             edited,
             editPerformers: (change) => {
@@ -381,18 +410,18 @@ export function useCueCommands(): CueCommands {
                 if (plan) edit(plan);
             },
             moveToPlayhead: () => {
-                if (!cue || !beat || !show) return;
-                if (cue.type === "facing" && partOf(cue, selectedIds)) {
-                    facingEdit(cue, { beatId: beat.id }, undefined, false);
-                    return;
-                }
-                const plan = cueChangeEdit(
-                    show,
-                    cue.id,
-                    { beatId: beat.id },
-                    words,
-                );
-                if (plan) edit(plan);
+                if (beat) moveTo(beat.id);
+            },
+            moveTo,
+            moveCues: (cueIds, beatId) => {
+                if (!show || cueIds.length === 0) return;
+                const plan = planCuesMove({
+                    cues: show.cues,
+                    cueIds,
+                    beatId,
+                    relabelFor: relabelIn(show, words),
+                });
+                if (!equipmentSetIsEmpty(plan)) edit(plan);
             },
             endToPlayhead,
             endAtPlayhead: () => {
@@ -456,4 +485,22 @@ export function useCueCommands(): CueCommands {
             },
         };
     }, [show, idsKey, beats, playheadBeat, pickedId, pickedAt, edit, t]);
+}
+
+/**
+ * What `ids` hold, each value once, from `heldBy` (what one performer holds at the playhead):
+ * the values Select same equipment selects by (#1382)
+ */
+export function sameHoldingValues(
+    ids: readonly number[],
+    heldBy: (id: number) => string | null | undefined,
+): string[] {
+    return [
+        ...new Set(
+            ids.flatMap((id) => {
+                const held = heldBy(id);
+                return held == null ? [] : [held];
+            }),
+        ),
+    ];
 }

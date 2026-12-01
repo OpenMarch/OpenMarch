@@ -27,6 +27,7 @@ import { useTranslate } from "@tolgee/react";
 import {
     KEEP_MENU_EVENTS,
     MenuItemWithReason,
+    SUBMENU_TRIGGER_EVENTS,
     TIMELINE_MENU_CONTENT_CLASS,
     TimelineMenuClose,
 } from "@/components/timeline/TimelineRangeMenu";
@@ -259,11 +260,17 @@ const NOTHING = equipmentActionOf("none");
 const SELECT_NOTHING = selectHoldingActionOf("none");
 /** Select entries that Shift (or Add on the touch pill) adds to the selection, as the Select tab does */
 const ADDS_TO_SELECTION = (id: ActionId) =>
-    id === "selectSameSection" || id.startsWith("selectHolding");
+    id === "selectSameSection" ||
+    id === "selectSameEquipment" ||
+    id.startsWith("selectHolding");
 
-/** The Select submenu's actions: Same section, and Holding's */
+/** The Select submenu's actions: Same section, Section, Family and Tag's lists, and Holding's */
 const SELECT_ACTIONS: readonly ActionId[] = [
     "selectSameSection",
+    "selectSameEquipment",
+    "selectSection",
+    "selectFamily",
+    "selectTag",
     ...FAMILY_MENUS.flatMap((m) => m.select),
     SELECT_NOTHING,
 ];
@@ -725,8 +732,9 @@ export default function FieldContextMenu({
         </>
     );
     /**
-     * Select ›: a group at once. Same section, the Select tab's lists (each mounted only while
-     * open), then who holds what at the playhead in timeline mode
+     * Select ›: a group at once. Same section (and same equipment in timeline mode), the Select
+     * tab's lists (each mounted only while open), then who holds what at the playhead in timeline
+     * mode
      */
     const selectMenu = (
         <SubMenu
@@ -736,6 +744,8 @@ export default function FieldContextMenu({
             checkSlot={false}
         >
             {entry("selectSameSection")}
+            {/* Who holds the same, from one of them (#1382): one level up from Holding › */}
+            {timelineMode && entry("selectSameEquipment")}
             <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
             {(["section", "family", "tag"] as const).map((by) => (
                 <SubMenu
@@ -941,6 +951,7 @@ function SubMenu({
         <DropdownMenu.Sub>
             <DropdownMenu.SubTrigger
                 data-testid={testId}
+                {...SUBMENU_TRIGGER_EVENTS}
                 className={MENU_ITEM_CLASS}
             >
                 {checkSlot && <span className={CHECK_SLOT_CLASS} />}

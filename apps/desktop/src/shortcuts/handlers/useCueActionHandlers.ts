@@ -33,7 +33,25 @@ import {
     useTurnPopoverStore,
 } from "@/cues/turnPopoverStore";
 import { useEffect } from "react";
+import type { DatabaseCue } from "@/db-functions/cues";
+import {
+    cuesToMove,
+    keyTargetIn,
+    nudgedCount,
+    useFacingKeyStore,
+} from "@/cues/facingKeys";
 import { setEquipmentIcons } from "@/field/fieldShow";
+
+/** The Facing cues of the lane's keyframe (`useFacingKeyStore`) still in the show */
+function keyCuesIn(
+    show: CueCommands["show"],
+    cueIds: readonly number[] | null,
+): readonly DatabaseCue[] {
+    if (!show || !cueIds || cueIds.length === 0) return [];
+    return show.cues.filter(
+        (c) => c.type === "facing" && cueIds.includes(c.id),
+    );
+}
 
 /** The Facing quick picks' actions (fork #993), by pick */
 export const FACING_ACTIONS: Readonly<Record<FacingPick, ActionId>> = {
@@ -255,6 +273,21 @@ export function useCueActionHandlers() {
             disabledReason: setReason(commands, isPlaying, true),
         },
     );
+    // Everyone holding what the selection holds (#1382): Select same section's twin, from one of
+    // them; `add` (Shift, or Add on a tablet) adds them to the selection
+    const noneSelected = commands.selectedIds.length === 0;
+    useActionHandler(
+        "selectSameEquipment",
+        (args) => commands.selectSameHolding(args?.add === true),
+        {
+            enabled: !isPlaying && commands.count !== null && !noneSelected,
+            disabledReason:
+                setReason(commands, isPlaying, true) ??
+                (noneSelected
+                    ? tolgee.t("actions.select.sameSectionNone")
+                    : undefined),
+        },
+    );
     const cueWhy = cueReason(commands, isPlaying);
 
     // The show's own flags (fork #985): set or select by the flag the menu names (`args.value`)
@@ -403,6 +436,86 @@ export function useCueActionHandlers() {
                   ? tolgee.t("cues.reason.atPlayhead")
                   : undefined),
     });
+    // A Facing keyframe (the lane's diamond last focused, clicked or opened), else the picked
+    // Facing cue, to another count without a drag (fork #1381). Without a count, Move to count…
+    // asks it in the lane, showing the lane first if it was hidden
+    const keyRefs = useFacingKeyStore((s) => s.refs);
+    const keyIds = keyTargetIn(commands.show?.cues, keyRefs);
+    const facingLaneShown = useLaneShown("facing");
+    const keyCues = keyCuesIn(commands.show, keyIds);
+    const moveFrom = keyCues[0] ?? (facingCue ? commands.cue : null);
+    const fromCount =
+        moveFrom && commands.show
+            ? (commands.show.countOfBeat.get(moveFrom.beatId) ?? null)
+            : null;
+    const lastCount = Math.max(1, (commands.show?.beatIds.length ?? 1) - 1);
+    const moveToCount = (count: number) => {
+        const show = commands.show;
+        const beatId = show?.beatIds[count];
+        if (!show || beatId === undefined || count < 1) return;
+        // The store as it is now: the lane names its diamond just before it runs these
+        // Only the groups selected whole, when some of the diamond's are (#1381)
+        const onKey = cuesToMove(
+            keyCuesIn(
+                show,
+                keyTargetIn(show.cues, useFacingKeyStore.getState().refs),
+            ),
+            new Set(commands.selectedIds),
+        );
+        if (onKey.length > 0)
+            commands.moveCues(
+                onKey.map((c) => c.id),
+                beatId,
+            );
+        else commands.moveTo(beatId);
+    };
+    const canMove = !isPlaying && fromCount !== null;
+    const moveWhy = isPlaying
+        ? tolgee.t("cues.reason.pausedFacing")
+        : tolgee.t("cues.reason.notFacing");
+    useActionHandler(
+        "cueMoveToCount",
+        (args) => {
+            const count = Number(args?.count);
+            const by = Number(args?.by);
+            if (args?.count !== undefined && Number.isInteger(count)) {
+                if (count >= 1 && count <= lastCount) moveToCount(count);
+                return;
+            }
+            if (args?.by !== undefined && Number.isInteger(by)) {
+                if (fromCount !== null)
+                    moveToCount(nudgedCount(fromCount, by, lastCount));
+                return;
+            }
+            if (!facingLaneShown) setLaneShown("facing", true);
+            useFacingKeyStore.getState().openMove();
+        },
+        { enabled: canMove, disabledReason: canMove ? undefined : moveWhy },
+    );
+    useActionHandler(
+        "cueMoveEarlier",
+        () => fromCount !== null && moveToCount(fromCount - 1),
+        {
+            enabled: canMove && fromCount > 1,
+            disabledReason: !canMove
+                ? moveWhy
+                : fromCount > 1
+                  ? undefined
+                  : tolgee.t("cues.reason.firstCount"),
+        },
+    );
+    useActionHandler(
+        "cueMoveLater",
+        () => fromCount !== null && moveToCount(fromCount + 1),
+        {
+            enabled: canMove && fromCount < lastCount,
+            disabledReason: !canMove
+                ? moveWhy
+                : fromCount < lastCount
+                  ? undefined
+                  : tolgee.t("cues.reason.lastCount"),
+        },
+    );
     // The end edge's rule: refused before the start, or past the next cue that would stop it
     const toPlayhead = commands.endToPlayhead();
     const endRefused =

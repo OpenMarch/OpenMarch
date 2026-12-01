@@ -18,6 +18,7 @@ import { TimelinePaneStretchContext } from "./timelinePaneStretch";
 import { flushSync } from "react-dom";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useTimelineFollow, type FollowZoomAnchor } from "./useTimelineFollow";
+import { LANE_LABEL_STICKY_CLASS } from "./TimelineBand";
 import clsx from "clsx";
 import { TimelineGridCanvas, TimelineWaveformCanvas } from "./TimelineCanvas";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -61,6 +62,7 @@ import { holdBarPageAt } from "./TimelineHoldBars";
 import { isTyping, overlayOpen } from "./timelineHotkeys";
 import { useLatestCallback } from "./useLatestCallback";
 import {
+    attachSelectedClipEdgePress,
     attachTimelineGestures,
     TIMELINE_CONTROL_SELECTOR,
     timelineTouchRegion,
@@ -436,7 +438,8 @@ const useTimelineZoom = ({
 /**
  * Fingers on the timeline (tablet 3.1, `timelineGestures.ts`): the ruler and page row scrub, bare
  * track space pans, a control takes its own press, and two fingers pan and pinch. Mouse and pen
- * presses never reach it.
+ * presses never reach it. Also sends a mouse's press on a line to the selected clip's edge under it
+ * (`attachSelectedClipEdgePress`, #593).
  */
 const useTimelineGestures = ({
     viewportRef,
@@ -460,7 +463,8 @@ const useTimelineGestures = ({
     useEffect(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
-        return attachTimelineGestures(viewport, {
+        const detachClipEdges = attachSelectedClipEdgePress(viewport);
+        const detachGestures = attachTimelineGestures(viewport, {
             region: (event) =>
                 timelineTouchRegion({
                     onControl:
@@ -494,6 +498,10 @@ const useTimelineGestures = ({
                 latest.current.seekAt(surface, clientX);
             },
         });
+        return () => {
+            detachGestures();
+            detachClipEdges();
+        };
     }, [viewportRef]);
 };
 
@@ -1197,6 +1205,7 @@ const TimelineSurface = memo(function TimelineSurface({
                     )}
                 </>
             }
+            corner={lanes?.corner}
             transport={
                 showTransport ? (
                     <TimelineTransport
@@ -1336,13 +1345,18 @@ const TimelineSurface = memo(function TimelineSurface({
                             !band &&
                             rows.length > 0 &&
                             props.movesHeader && (
-                                // The Moves lane's heading, at the visible left edge over the first
-                                // row of move tracks
+                                // The Moves lane's heading, at the visible left edge (clear of the
+                                // Lanes button) over the first row of move tracks
                                 <div
                                     className="pointer-events-none absolute left-0 z-[4] h-0"
                                     style={{ top: trackTop, width }}
                                 >
-                                    <div className="pointer-events-auto sticky left-0 w-fit">
+                                    <div
+                                        className={clsx(
+                                            "pointer-events-auto w-fit",
+                                            LANE_LABEL_STICKY_CLASS,
+                                        )}
+                                    >
                                         {props.movesHeader}
                                     </div>
                                 </div>

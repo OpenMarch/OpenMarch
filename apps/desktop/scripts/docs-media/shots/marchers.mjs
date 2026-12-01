@@ -1307,6 +1307,63 @@ const shots = [
         },
     },
     {
+        id: "marchers-facing-part",
+        kind: "clip",
+        // Editing part of a group (#1318, #1384): G6–G10 turn to side 2 over 2 counts at the end of
+        // Page 1, and only G6–G8 are selected, so their row reads "3 of 5". The start of the turn
+        // is dragged two counts left, its tag saying where it starts and how long it is: G6–G8
+        // split off with a 4-count turn, and G9–G10 keep theirs in a dimmed row under it
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setTurnCounts(page, 2, wait);
+            const points = named(await marchers(page), SABRES.slice(0, 3));
+            await page.mouse.click(points[0].x, points[0].y);
+            await shiftSelect(page, points.slice(1), wait);
+            await page.getByTestId("facing-lane-row-part").waitFor();
+            await page.mouse.move(800, 990);
+            await wait(800);
+            await hideToasts(page);
+            return { box: await fieldToTimeline(page, SABRES) };
+        },
+        async perform({ page, film, overlay, wait }) {
+            const two = 2 * (await countWidth(page));
+            await overlay.enable();
+            const name = await page
+                .getByTestId("facing-lane-row-name")
+                .boundingBox();
+            const atName = {
+                x: name.x + name.width / 2,
+                y: name.y + name.height / 2,
+            };
+            await film.moveTo(
+                page,
+                { x: atName.x + 40, y: atName.y - 120 },
+                atName,
+                0.6,
+            );
+            await film.hold(1.2);
+            const grip = await page
+                .getByTestId("facing-lane-turn-start")
+                .first()
+                .boundingBox();
+            const grab = {
+                x: grip.x + grip.width / 2,
+                y: grip.y + grip.height / 2,
+            };
+            await film.moveTo(page, atName, grab, 0.7);
+            await film.hold(0.4);
+            // Held at the end of the drag, so its tag can be read
+            await page.mouse.down();
+            await film.moveTo(page, grab, { x: grab.x - two, y: grab.y }, 1.2);
+            await film.hold(1);
+            await page.mouse.up();
+            await wait(800);
+            await hideToasts(page);
+            await film.hold(2);
+        },
+    },
+    {
         id: "marchers-facing-popover",
         kind: "still",
         // The turn popover for G6–G10's 2-count turn to side 2, opened by double-clicking the turn:
@@ -1323,6 +1380,41 @@ const shots = [
                     await around(page.getByTestId("turn-popover"), 12),
                     await around(page.getByTestId("facing-lane"), 4),
                 ),
+            };
+        },
+    },
+    {
+        id: "marchers-facing-move-count",
+        kind: "still",
+        // Move to count… on a Facing diamond (fork #1381): G6–G10's 2-count turn to side 2 at the
+        // end of Page 1; the top row's diamond focused, F2 opens the Move field, and "2.2" typed
+        // in it says where that lands
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await setFacing(page, SABRES, "facingSide2", wait);
+            await setTurnCounts(page, 2, wait);
+            await page.mouse.move(800, 990);
+            await wait(600);
+            await hideToasts(page);
+            await page.getByTestId("facing-lane-key").first().focus();
+            await page.keyboard.press("F2");
+            await page.getByTestId("facing-move-popover").waitFor();
+            await wait(400);
+            await page.getByTestId("facing-move-input").fill("2.2");
+            await wait(600);
+            // From the lane's names to just past the field, so the text in it reads at page width
+            const pop = await page
+                .getByTestId("facing-move-popover")
+                .boundingBox();
+            const lane = await page.getByTestId("facing-lane").boundingBox();
+            const top = pop.y - 12;
+            return {
+                box: {
+                    x: lane.x,
+                    y: top,
+                    width: pop.x + pop.width + 60 - lane.x,
+                    height: lane.y + lane.height + 4 - top,
+                },
             };
         },
     },

@@ -45,8 +45,19 @@ export type ShapeTarget =
     /** The shape's body */
     | { readonly type: "move" };
 
+/**
+ * How far what a pen or finger pressed stands from the press, kept through the drag so it moves
+ * with the pointer instead of jumping onto it (#873); none for a mouse, which drags it to the
+ * pointer
+ */
+type GrabOffset = { readonly offset?: XY };
+
 export type ShapeGesture =
-    | { readonly type: "handle"; readonly key: string; readonly base: unknown }
+    | ({
+          readonly type: "handle";
+          readonly key: string;
+          readonly base: unknown;
+      } & GrabOffset)
     | {
           readonly type: "rotate";
           readonly from: "knob" | "corner";
@@ -56,8 +67,8 @@ export type ShapeGesture =
           /** The pointer's angle from the pivot at the press */
           readonly startAngle: number;
       }
-    | { readonly type: "center"; readonly base: unknown }
-    | { readonly type: "pivot"; readonly base: unknown }
+    | ({ readonly type: "center"; readonly base: unknown } & GrabOffset)
+    | ({ readonly type: "pivot"; readonly base: unknown } & GrabOffset)
     | { readonly type: "move"; readonly base: unknown; readonly grab: XY };
 
 /** How far the knob stands above the shape's back edge, in a mouse's handle reaches (`stemUnit`) */
@@ -130,11 +141,11 @@ export function shapeTargetAt(
     pivotMoved?: boolean,
 ): ShapeTarget | null {
     const controls = frameControls(kind, params, n, env);
-    let best: { key: string; d: number } | undefined;
+    let best: { key: string; at: XY; d: number } | undefined;
     for (const h of kind.handles(params, n, selected)) {
         const d = Math.hypot(h.at.x - at.x, h.at.y - at.y);
         if (d <= env.hitRadius && (!best || d < best.d))
-            best = { key: h.key, d };
+            best = { key: h.key, at: h.at, d };
     }
     // Drawn over everything, so it wins over a handle on the marcher it sits on; one the kind put
     // there and nobody has moved (a Line's left end, owner on #596, however it's been turned or
@@ -147,7 +158,8 @@ export function shapeTargetAt(
     // straight line's midpoint, #524)
     if (env.reachInside && near(controls.center, at, env.hitRadius))
         return { type: "pivot", pulled: true };
-    if (best) return { type: "handle", key: best.key };
+    if (best && !wideReachGivesWay(kind, params, n, at, env, best))
+        return { type: "handle", key: best.key };
     if (near(controls.knob, at, env.hitRadius))
         return { type: "rotate", from: "knob" };
     if (near(controls.center, at, env.hitRadius))
@@ -167,6 +179,57 @@ export function shapeTargetAt(
         return { type: "rotate", from: "corner" };
     if (kind.contains(params, n, at, env)) return { type: "move" };
     return null;
+}
+
+/**
+ * Whether a pen's or finger's press within a handle's reach moves the shape instead (tablet 1.4),
+ * by the selection box's rule (`wideHandleWins` in `field/editor/groupTransform.ts`). Their reach
+ * is wider than the handle a mouse takes, so on a narrow shape (a short line, a box two marchers
+ * wide) it would cover nearly all of it, and a finger meant to move the shape would grab a handle.
+ * So the handle gives way when:
+ *
+ * - a marcher the press lands on is nearer than the handle, or
+ * - the press is on the shape as drawn (its body by a mouse's reach, within its frame) and beyond
+ *   the handle a mouse takes. Outside the frame, the whole reach is the handle's, as outside the
+ *   selection box: a line's body reaches a step around it, past its ends too, which at a high
+ *   zoom is further than a finger's reach of the end's handle.
+ *
+ * Only a marcher on the shape counts: the faded ones around it can't be picked while it's open.
+ * Nor does the marcher the handle stands on (a line's end, a box's corner), which is the handle
+ * itself: its spot and the handle's are worked out apart and can differ by a rounding error,
+ * which would otherwise take the handle from a press right on it.
+ *
+ * A mouse's press (no `marcherReach`) keeps its own rule: within its reach, the handle wins.
+ */
+function wideReachGivesWay(
+    kind: AnyToolKind,
+    params: unknown,
+    n: number,
+    at: XY,
+    env: ToolEnv,
+    handle: { readonly at: XY; readonly d: number },
+): boolean {
+    const reach = env.marcherReach;
+    if (reach === undefined) return false;
+    const drawn = env.stemUnit ?? env.hitRadius;
+    const onShape = (p: XY) =>
+        kind.contains(params, n, p, { ...env, hitRadius: drawn });
+    // Half a screen pixel: nearer the handle than that, a marcher is the one it stands on
+    const onHandle = 0.5 / (env.zoom ?? 1);
+    for (const m of env.pivotSnaps?.() ?? []) {
+        const d = Math.hypot(m.x - at.x, m.y - at.y);
+        if (d > reach || d >= handle.d) continue;
+        if (Math.hypot(m.x - handle.at.x, m.y - handle.at.y) <= onHandle)
+            continue;
+        if (onShape(m)) return true;
+    }
+    if (handle.d <= drawn) return false;
+    const frame = kind.frameOf(params, n);
+    const local = fieldToFrame(frame, at);
+    const inFrame =
+        Math.abs(local.x) <= frame.halfWidth + drawn &&
+        Math.abs(local.y) <= frame.halfDepth + drawn;
+    return inFrame && onShape(at);
 }
 
 const angleFrom = (pivot: XY, p: XY) =>
@@ -193,13 +256,42 @@ export function startShapeGesture(
         pivotMoved,
     );
     if (!target) return null;
+    // What a pen or finger grabs keeps its offset from the press (#873)
+    const grabbed = (point: XY | undefined): GrabOffset =>
+        env.keepGrab && point
+            ? { offset: { x: point.x - at.x, y: point.y - at.y } }
+            : {};
     switch (target.type) {
         case "handle":
-            return { type: "handle", key: target.key, base: params };
+            return {
+                type: "handle",
+                key: target.key,
+                base: params,
+                ...grabbed(
+                    kind
+                        .handles(params, n, selected)
+                        .find((h) => h.key === target.key)?.at,
+                ),
+            };
         case "center":
-            return { type: "center", base: params };
-        case "pivot":
-            return { type: "pivot", base: params };
+            return {
+                type: "center",
+                base: params,
+                ...grabbed(kind.frameOf(params, n).center),
+            };
+        case "pivot": {
+            const frame = kind.frameOf(params, n);
+            // A pivot pulled out of the center dot starts at the center
+            return {
+                type: "pivot",
+                base: params,
+                ...grabbed(
+                    target.pulled
+                        ? frame.center
+                        : pivotPoint(frame, pivotOf(params)),
+                ),
+            };
+        }
         case "move":
             return { type: "move", base: params, grab: at };
         case "rotate": {
@@ -274,15 +366,23 @@ export function selectionIn(
         : null;
 }
 
-/** The shape as `gesture` has it with the pointer at `at`, its pivot kept */
+/**
+ * The shape as `gesture` has it with the pointer at `pointer`, its pivot kept. A handle, center dot or
+ * pivot a pen or finger grabbed goes where the pointer puts it with the press's offset, and snaps
+ * there (#873).
+ */
 export function dragShape(
     kind: AnyToolKind,
     n: number,
     gesture: ShapeGesture,
-    at: XY,
+    pointer: XY,
     env: ToolEnv,
 ): unknown {
     const base = gesture.base;
+    const offset = "offset" in gesture ? gesture.offset : undefined;
+    const at = offset
+        ? { x: pointer.x + offset.x, y: pointer.y + offset.y }
+        : pointer;
     if (gesture.type === "pivot")
         return withPivot(base, snapPivot(kind.frameOf(base, n), at, env));
     return carryPivot(base, dragged(kind, n, gesture, at, env));

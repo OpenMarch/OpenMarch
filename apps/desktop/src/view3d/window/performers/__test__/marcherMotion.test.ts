@@ -404,6 +404,45 @@ describe("planning from compiled cues", () => {
         expect(first![13]).toBeCloseTo(2 * Math.PI);
     });
 
+    it("faces a Facing turn's angle at each count while paused, as while playing (#1405)", () => {
+        // the same spin: 0 on count 8, a quarter turn a count, 360° on count 12
+        const plans = planShow(
+            ids,
+            lines,
+            [1, 1],
+            clock,
+            fp,
+            manifest,
+            compiled([
+                facing("builtin:facing.angle", {
+                    settings: { degrees: 360 },
+                    transition: 5,
+                    beatId: 62,
+                }),
+            ]),
+        ).plans;
+        const m = new MarcherMotion(plans, manifest, {
+            bake: { rows: {} },
+            setClip() {},
+        } as unknown as MarcherBodies);
+        const paused = new Float32Array(2);
+        for (const [count, angle] of [
+            [8, 0],
+            [9, Math.PI / 2],
+            [10, Math.PI],
+            [11, (3 * Math.PI) / 2],
+            [12, 2 * Math.PI],
+        ]) {
+            m.updateClosed(count, paused);
+            expect(paused[0]).toBeCloseTo(angle, 5);
+            // what playing faces at the same count
+            expect(paused[0]).toBeCloseTo(
+                headingAt(plans[0]!, count + STEP_AHEAD),
+                5,
+            );
+        }
+    });
+
     it("ignores a cue of a type this build doesn't know", () => {
         const plain = headingsOf([]);
         const withUnknown = headingsOf([
@@ -707,11 +746,11 @@ describe("the closed position while paused", () => {
         expect(writes).toHaveLength(1);
     });
 
-    it("faces its heading at the dot's own count, not the plan's lead", () => {
+    it("faces the plan's heading a count on, as playing does (#1405)", () => {
         const { m } = motion();
         const closed = new Float32Array(1);
         m.updateClosed(2.5, closed);
-        expect(closed[0]).toBe(headingAt(plan, 2.5));
+        expect(closed[0]).toBe(headingAt(plan, 2.5 + STEP_AHEAD));
     });
 
     it("plays the step again on the next update", () => {

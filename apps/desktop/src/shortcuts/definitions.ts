@@ -863,6 +863,32 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // A Facing keyframe (the diamond last focused, clicked or opened in the lane), else the picked
+    // Facing cue, to another count without a drag (fork #1381). Move to count… asks the count in
+    // the lane (Enter on a selected diamond, F2); a count earlier or later is the focused
+    // diamond's Alt+Left and Alt+Right, which the lane runs (the window's Alt+arrows nudge
+    // marchers). Unbound
+    cueMoveToCount: {
+        labelKey: "actions.cues.moveToCount",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveEarlier: {
+        labelKey: "actions.cues.moveEarlier",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    cueMoveLater: {
+        labelKey: "actions.cues.moveLater",
+        keywordsKey: "actions.cues.moveKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     setAllMarchersToNextPage: {
         labelKey: "actions.batchEdit.moveAllToNextSpots",
         category: "batchEdit",
@@ -993,6 +1019,17 @@ const STATIC_ACTIONS = {
         keywordsKey: "actions.ui.toggleShapeOutlinesKeywords",
         toggleOnKey: "actions.ui.showShapeOutlines",
         toggleOffKey: "actions.ui.hideShapeOutlines",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Performers drawn as figures seen from above (fork #1319): Show on field's Figures, back to
+    // the choice last shown (with or without dots). Unbound
+    togglePerformerFigures: {
+        labelKey: "actions.ui.togglePerformerFigures",
+        keywordsKey: "actions.ui.togglePerformerFiguresKeywords",
+        toggleOnKey: "actions.ui.showPerformerFigures",
+        toggleOffKey: "actions.ui.hidePerformerFigures",
         category: "ui",
         scope: "canvas",
         defaultBindings: [],
@@ -1341,6 +1378,15 @@ const STATIC_ACTIONS = {
         category: "edit",
         scope: "canvas",
         defaultBindings: [],
+    },
+    // The prop tool turned off, drawing or placing nothing (#873): the drawing card's Cancel. No
+    // key of its own: Escape already does it (cancelAlignmentUpdates)
+    propCancelDrawing: {
+        labelKey: "actions.prop.cancelDrawing",
+        category: "edit",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
     },
     // A mirrored paste's Mirror choice (Paste mirrored): which ways it mirrors through its point.
     // No keys: the flip keys switch each way
@@ -1790,6 +1836,43 @@ const STATIC_ACTIONS = {
         category: "select",
         scope: "global",
         defaultBindings: [],
+    },
+    // Everyone holding what the selected performers hold at the playhead (the field menu's Select
+    // submenu, timeline mode; #1382), as Select same section does for sections. Unbound
+    selectSameEquipment: {
+        labelKey: "actions.select.sameEquipment",
+        keywordsKey: "actions.select.sameEquipmentKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // A whole group at once, the one named in `args` (`section`: a section's name, `family`: a
+    // family's name, `tag`: a tag's id); `add` adds it to the selection. The Select tab's lists and
+    // the field menu's Select › Section, Family and Tag run these. Each needs its group, so the
+    // palette lists them as branches with one entry per group (`useSelectByPaletteSource`). Unbound
+    selectSection: {
+        labelKey: "actions.select.section",
+        keywordsKey: "actions.select.sectionKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectFamily: {
+        labelKey: "actions.select.family",
+        keywordsKey: "actions.select.familyKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    selectTag: {
+        labelKey: "actions.select.tag",
+        keywordsKey: "actions.select.tagKeywords",
+        category: "select",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: true,
     },
     // The field's Select tool (`fieldSelectTool.ts`): a mouse drag from empty field draws a box or
     // a lasso. V, the selection tool's key in Figma and Illustrator (L is Shape › Line)

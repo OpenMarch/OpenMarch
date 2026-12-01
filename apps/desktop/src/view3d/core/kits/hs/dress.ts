@@ -241,6 +241,7 @@ export function schoolDress(
             owned.push(propMat, propMesh);
             return objects;
         },
+        landRoads: site.landRoads,
         setLighting(preset: LightingPreset) {
             const k = glowFor(preset);
             stands.forEach((s) => s.setGlow(k));

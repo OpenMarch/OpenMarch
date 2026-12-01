@@ -52,8 +52,6 @@ test.use({
     // A touch screen, in the touch layout
     touchScreen: true,
     initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
-    // The time-stretch worklet (#216) can't load in the harness (see props.spec.mts)
-    allowedPageErrors: [/Audio worklet error/],
 });
 
 test.beforeEach(async ({ show }) => {
@@ -203,17 +201,19 @@ test("a finger taps a line's points: Undo point takes one back, Finish ends it, 
     expect(Math.abs(end.x - b.x)).toBeLessThan(15);
     expect(Math.abs(end.y - b.y)).toBeLessThan(15);
 
-    // A finger 15 px off the right end still takes it (a mouse reaches 10).
-    // The point goes to the finger, as it goes to the mouse pointer. In Fit it
-    // snaps where the interval comes out to whole steps (`dragPoint`), so the
-    // line's length moves in runs of (marchers - 1) steps: the end lands
-    // within half a run of where the finger lifts
+    // A finger 15 px off the right end, below and right of it, still takes it
+    // (a mouse reaches 10). The point keeps the finger's offset from the
+    // press, moving by the drag rather than jumping onto the finger (#873). In
+    // Fit it snaps where the interval comes out to whole steps (`dragPoint`),
+    // so the line's length moves in runs of (marchers - 1) steps: the end
+    // lands within half a run of where the drag took it, and stays level with
+    // A, where a point on the finger would tilt the line 11 px down
     const grid = await fieldGrid(show);
     const scale = await canvasScale(page);
     const step = grid.pixelsPerStep * scale;
     const by = 4 * step;
     const halfRun = ((drawn.spots.length - 1) * step) / 2;
-    const from = { x: end.x + 15, y: end.y };
+    const from = { x: end.x + 10, y: end.y + 11 };
     const to = { x: from.x + by, y: from.y };
     await touchDrag(page, from, to, { steps: 12 });
     await expect
@@ -222,7 +222,9 @@ test("a finger taps a line's points: Undo point takes one back, Finish ends it, 
                 q.x > p.x ? q : p,
             );
             return (
-                now.x > end.x + step && Math.abs(now.x - to.x) <= halfRun + 1
+                now.x > end.x + step &&
+                Math.abs(now.x - (end.x + by)) <= halfRun + 1 &&
+                Math.abs(now.y - end.y) < 3
             );
         })
         .toBe(true);
@@ -324,4 +326,80 @@ test("a finger draws a polygon prop corner by corner, with Undo point and Finish
         .toEqual([{ outline_type: "polygon" }]);
     // Fingers drew; none moved the view
     expect((await readField(page)).viewport).toEqual(view);
+});
+
+test("a finger on a line, just in from its end, moves the line; on the end's handle, it moves the end (#873)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await selectAll(page);
+    await page.keyboard.press("l");
+    const a = await onField(page, 0.3, 0.6);
+    const b = await onField(page, 0.5, 0.6);
+    await tapPoints(page, [a, b]);
+    await tapOn(page, page.getByTestId("shape-tool-finish"));
+    await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+    const drawn = (await shapeOverlay(page))!;
+    const ends = (o: FieldTestShapeOverlay) => {
+        const sorted = [...o.handles].sort((p, q) => p.x - q.x);
+        return { left: sorted[0]!, right: sorted.at(-1)! };
+    };
+    const before = ends(drawn);
+
+    // On the line, 16 px in from the right end: within a finger's reach of
+    // the end's handle (22 px), past a mouse's (10). The whole line goes down
+    const grid = await fieldGrid(show);
+    const step = grid.pixelsPerStep * (await canvasScale(page));
+    const on = { x: before.right.x - 16, y: before.right.y };
+    await touchDrag(page, on, { x: on.x, y: on.y + 4 * step }, { steps: 12 });
+    await expect
+        .poll(async () => {
+            const now = ends((await shapeOverlay(page))!);
+            return (
+                now.left.y > before.left.y + 2 * step &&
+                now.right.y > before.right.y + 2 * step &&
+                Math.abs(
+                    now.right.x - now.left.x - (before.right.x - before.left.x),
+                ) < 1
+            );
+        })
+        .toBe(true);
+
+    // On the end's handle as drawn: that end alone moves
+    const moved = ends((await shapeOverlay(page))!);
+    const onHandle = { x: moved.right.x + 3, y: moved.right.y };
+    await touchDrag(
+        page,
+        onHandle,
+        { x: onHandle.x + 4 * step, y: onHandle.y },
+        { steps: 12 },
+    );
+    await expect
+        .poll(async () => ends((await shapeOverlay(page))!).right.x)
+        .toBeGreaterThan(moved.right.x + step);
+    expect(
+        Math.abs(ends((await shapeOverlay(page))!).left.x - moved.left.x),
+    ).toBeLessThan(1);
+
+    await tapOn(page, page.getByTestId("shape-editor-discard"));
+});
+
+test("the prop drawing card's Cancel turns the tool off (#873)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.locator("#sidebar-launcher-props").click();
+    await page.getByRole("button", { name: "Polygon" }).click();
+    await expect
+        .poll(() => page.evaluate(() => window.fieldTest!.activeGesture()))
+        .toBe("prop");
+    await tapPoints(page, [await onField(page, 0.3, 0.3)]);
+    const cancel = page.getByTestId("prop-draw-cancel");
+    await expect(cancel).toHaveText("Cancel");
+    await tapOn(page, cancel);
+    await expect(cancel).toBeHidden();
+    await expect
+        .poll(() => page.evaluate(() => window.fieldTest!.activeGesture()))
+        .toBeNull();
+    expect(await show.query("SELECT id FROM item_geometry")).toEqual([]);
 });

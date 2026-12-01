@@ -813,6 +813,21 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "cueMoveToCount": {
+        "label": "Move to count…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveEarlier": {
+        "label": "Move a count earlier",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveLater": {
+        "label": "Move a count later",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "setAllMarchersToNextPage": {
         "label": "Move to next page's spots (all marchers)",
         "category": "batchEdit",
@@ -1144,6 +1159,11 @@
     },
     "toggleShapeOutlines": {
         "label": "Show or hide shape outlines",
+        "category": "ui",
+        "bindings": []
+    },
+    "togglePerformerFigures": {
+        "label": "Show or hide performer figures",
         "category": "ui",
         "bindings": []
     },
@@ -1557,6 +1577,11 @@
     },
     "propRemoveLastPoint": {
         "label": "Prop: Remove the last corner while drawing",
+        "category": "edit",
+        "bindings": []
+    },
+    "propCancelDrawing": {
+        "label": "Prop: Cancel drawing",
         "category": "edit",
         "bindings": []
     },
@@ -2131,6 +2156,26 @@
     },
     "selectSameSection": {
         "label": "Select same section",
+        "category": "select",
+        "bindings": []
+    },
+    "selectSameEquipment": {
+        "label": "Select same equipment",
+        "category": "select",
+        "bindings": []
+    },
+    "selectSection": {
+        "label": "Select section",
+        "category": "select",
+        "bindings": []
+    },
+    "selectFamily": {
+        "label": "Select family",
+        "category": "select",
+        "bindings": []
+    },
+    "selectTag": {
+        "label": "Select tag",
         "category": "select",
         "bindings": []
     },

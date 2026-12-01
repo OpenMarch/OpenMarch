@@ -501,6 +501,7 @@ export const TimelineShell = ({
     className,
     pinnedHeight = 0,
     overlay,
+    corner,
 }: {
     /** A row over the transport (a band's header: tempo mode's) */
     header?: ReactNode;
@@ -512,6 +513,8 @@ export const TimelineShell = ({
     pinnedHeight?: number;
     /** Drawn over the viewport, where it doesn't scroll (the playhead chip) */
     overlay?: ReactNode;
+    /** Drawn in the bottom-left corner over the viewport, where it doesn't scroll (`TimelineBand.corner`) */
+    corner?: ReactNode;
 }) => {
     const { t } = useTranslate();
     return (
@@ -524,7 +527,13 @@ export const TimelineShell = ({
             {header}
             {transport}
             {/* Its own stacking context: nothing on the timeline (+, the playhead) paints over a menu */}
-            <section className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4">
+            <section
+                className={clsx(
+                    "relative isolate flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4",
+                    // Lane labels stick this far in, clear of `corner` (`LANE_LABEL_INSET`)
+                    corner && "[--lane-label-inset:40px]",
+                )}
+            >
                 <div
                     ref={viewportRef}
                     data-testid="timeline-viewport"
@@ -542,6 +551,12 @@ export const TimelineShell = ({
                     {children}
                 </div>
                 {overlay}
+                {corner && (
+                    // Flush with the viewport's left edge, just over its 5 px scrollbar
+                    <div className="absolute bottom-6 left-6 z-[5]">
+                        {corner}
+                    </div>
+                )}
             </section>
         </div>
     );
@@ -2796,6 +2811,8 @@ export const TimelineSelectionRange = memo(function TimelineSelectionRange({
                     })}
                     title={flagTitle(kind, beatIndex)}
                     {...flagHandlers(kind, beatIndex)}
+                    // A line: the selected clip's edge under it takes a press there (#593)
+                    data-timeline-line=""
                     className="focus-visible:ring-accent pointer-events-auto absolute top-0 z-40 w-12 -translate-x-1/2 touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2 enabled:cursor-ew-resize! disabled:cursor-default!"
                     style={{
                         left: x,
@@ -2811,7 +2828,7 @@ export const TimelineSelectionRange = memo(function TimelineSelectionRange({
                         )}
                         style={{ height }}
                     />
-                    {(onCommit || live(kind)) && <TouchHitArea />}
+                    {(onCommit || live(kind)) && <TouchHitArea line />}
                 </button>
                 {/* The pennant is its own handle in the headroom strip (UI-20), above the
                     playhead's (z-50) and the loop's ends (z-58): after Stop the flag is drawn on
@@ -3221,6 +3238,8 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
                 type="button"
                 data-testid="timeline-playhead"
                 data-timeline-scrub="true"
+                // A line: the selected clip's edge under it takes a press there (#593)
+                data-timeline-line=""
                 // A finger's long press opens its menu (tablet 3.4), not the button's hint
                 data-own-long-press={onAddPage || basicPoint ? "" : undefined}
                 aria-label={t("timeline.playhead.label", {
@@ -3276,7 +3295,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
                 >
                     <path d="M0 0 H12 V6 L6 11 L0 6 Z" fill="currentColor" />
                 </svg>
-                {onSeek && <TouchHitArea />}
+                {onSeek && <TouchHitArea line />}
             </button>
         </AddPageFlagMenu>
     );

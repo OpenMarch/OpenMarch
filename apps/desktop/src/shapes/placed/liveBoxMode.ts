@@ -49,11 +49,15 @@ import {
 import { outlineGapAt } from "../distribute/outlineGap";
 import { closeHandleMenu, openHandleMenu } from "../field/handleMenu";
 import {
+    isBoxKind,
+    markNear,
     scissorsAt,
     splitCheck,
+    splitMarks,
     splitSection,
     SPLIT_VALUE,
     type Scissors,
+    type SplitEdgeMark,
 } from "./splitShape";
 import { splitThroughAction } from "./splitAction";
 import {
@@ -61,6 +65,7 @@ import {
     SCISSORS_RING_PX,
     showScissorsHot,
     showSplit,
+    showSplitMark,
 } from "./splitPreview";
 import { groupDrawing } from "../field/groupDrawing";
 import { stepDrawing } from "../field/stepDrawing";
@@ -84,6 +89,16 @@ const OWN_CONTROLS: ReadonlySet<ShapeTarget["type"]> = new Set([
     "handle",
     "rotate",
 ]);
+
+/**
+ * Whether the shape's own control under the pointer keeps a split mark from showing (#1337): a
+ * handle, the knob, the center or the pivot. Its body and the ring past a corner don't.
+ */
+const takesFromMarks = (target: ShapeTarget): boolean =>
+    target.type === "handle" ||
+    target.type === "center" ||
+    target.type === "pivot" ||
+    (target.type === "rotate" && target.from === "knob");
 
 /** An odd-count outline's gap, the spot nobody stands on by design (#390) */
 function gapsOf(kind: AnyToolKind, params: unknown, n: number) {
@@ -258,6 +273,13 @@ export class LiveBoxMode implements FieldMode {
     private gapPress: Scissors | null = null;
     /** The scissors were shown by a tap, not a hover: they stay when the pointer leaves */
     private scissorsTapped = false;
+    /** The places the shape can be split, marked off its edge, for the shape and reach they're of */
+    private marks: {
+        readonly params: unknown;
+        readonly spots: number;
+        readonly reach: number;
+        readonly list: readonly SplitEdgeMark[];
+    } | null = null;
 
     constructor(
         box: PlacedBox,
@@ -341,18 +363,30 @@ export class LiveBoxMode implements FieldMode {
         );
     }
 
-    /** The scissors for where the pointer is: those shown while it's on them, else the gap's */
-    private scissorsFor(pointer: FieldPointer): Scissors | null {
+    /**
+     * The split mark the pointer is near off the shape's edge (#1337, edge marks), and how near:
+     * at 1 it's the scissors a click splits on. Null with none near, and through a gesture.
+     */
+    private markFor(pointer: FieldPointer): ReturnType<typeof markNear> | null {
         const field = currentShapeField();
         if (!field || this.live.gesture) return null;
-        // Kept on the way from the line up to them, so they can be reached
-        if (this.scissors && this.towardScissors(pointer, this.scissors))
-            return this.scissors;
-        return scissorsAt(
-            { ...this.live.box, params: this.live.params },
-            pointer.field,
-            toolEnvFor(field, undefined, { kind: pointer.kind }),
-        );
+        const env = toolEnvFor(field, undefined, { kind: pointer.kind });
+        const box = { ...this.live.box, params: this.live.params };
+        const cached = this.marks;
+        const list =
+            cached &&
+            cached.params === box.params &&
+            cached.spots === box.spots &&
+            cached.reach === env.hitRadius
+                ? cached.list
+                : splitMarks(box, env);
+        this.marks = {
+            params: box.params,
+            spots: box.spots,
+            reach: env.hitRadius,
+            list,
+        };
+        return markNear(list, pointer.field, env.hitRadius);
     }
 
     /** The scissors a tap at `pointer` shows: a finger's or pen's, over a gap of the line */
@@ -367,10 +401,32 @@ export class LiveBoxMode implements FieldMode {
         );
     }
 
+    /**
+     * The mark the pointer hovers near (#1337, edge marks): small and growing as it comes closer,
+     * then the scissors once it's on the button; nothing with none near
+     */
+    private hoverMark(found: ReturnType<typeof markNear> | null): void {
+        if (found === null) {
+            this.showScissors(null);
+            return;
+        }
+        if (found.near >= 1) {
+            this.showScissors(found.mark);
+            return;
+        }
+        if (this.scissors !== null) this.showScissors(null);
+        showSplitMark({ at: found.mark.at, near: found.near });
+    }
+
     private showScissors(scissors: Scissors | null): void {
         this.scissorsTapped = false;
         this.scissors = scissors;
-        showSplit(scissors?.check.gap ?? null, scissors?.at ?? null);
+        showSplit(
+            scissors?.check.gap ?? null,
+            scissors?.at ?? null,
+            scissors?.check.mark ?? null,
+            scissors?.sides ?? null,
+        );
     }
 
     /**
@@ -412,6 +468,8 @@ export class LiveBoxMode implements FieldMode {
             this.scissorsPress = this.scissors;
             return;
         }
+        // A mark the pointer was coming near doesn't show under a press
+        showSplitMark(null);
         // Any other press puts away scissors a tap showed
         if (this.scissorsTapped) this.showScissors(null);
         this.gapPress = this.gapAt(pointer);
@@ -486,7 +544,7 @@ export class LiveBoxMode implements FieldMode {
             if (click && this.scissorsNear(pointer, scissors))
                 splitThroughAction(
                     scissors.check.box,
-                    scissors.check.k,
+                    scissors.check.cut,
                     this.queryClient,
                 );
             this.emit();
@@ -563,6 +621,9 @@ export class LiveBoxMode implements FieldMode {
                     ? this.split(splitAt(this.live.params))
                     : this.pickMenu(key, value),
             (params) => {
+                // A box's handles have no menu of their own: a right-click there is the field
+                // menu's, which offers Split here for the box (`useSplitHere`)
+                if (isBoxKind(this.live.box)) return [];
                 const check = splitAt(params);
                 return check ? [splitSection(check)] : [];
             },
@@ -572,7 +633,8 @@ export class LiveBoxMode implements FieldMode {
     /** Split here picked: the shape split in two where the menu was opened, the menu closed */
     private split(check: ReturnType<typeof splitCheck>): null {
         closeHandleMenu();
-        if (check?.ok) splitThroughAction(check.box, check.k, this.queryClient);
+        if (check?.ok)
+            splitThroughAction(check.box, check.cut, this.queryClient);
         return null;
     }
 
@@ -610,29 +672,6 @@ export class LiveBoxMode implements FieldMode {
         return this.under?.fieldMenuAt?.(pointer) ?? null;
     }
 
-    /** Whether `pointer` is between the gap and `scissors`, a reach and a half either side */
-    private towardScissors(pointer: FieldPointer, scissors: Scissors): boolean {
-        const field = currentShapeField();
-        if (!field) return false;
-        const reach = toolEnvFor(field, undefined, {
-            kind: pointer.kind,
-        }).hitRadius;
-        const { from, to } = scissors.check.gap;
-        const a = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-        const b = scissors.at;
-        const d = { x: b.x - a.x, y: b.y - a.y };
-        const l2 = d.x * d.x + d.y * d.y || 1;
-        const p = pointer.field;
-        const t = Math.max(
-            0,
-            Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / l2),
-        );
-        return (
-            Math.hypot(p.x - (a.x + d.x * t), p.y - (a.y + d.y * t)) <=
-            1.5 * reach
-        );
-    }
-
     /** Whether `pointer` is on `scissors`: on the button as drawn, or within a handle's reach */
     private scissorsNear(pointer: FieldPointer, scissors: Scissors): boolean {
         const field = currentShapeField();
@@ -666,6 +705,7 @@ export class LiveBoxMode implements FieldMode {
     }
 
     leave(): void {
+        showSplitMark(null);
         setShapePointerOver(false);
         showScissorsHot(false);
         if (!this.scissorsPress && !this.scissorsTapped)
@@ -685,14 +725,15 @@ export class LiveBoxMode implements FieldMode {
             this.live.selected,
         );
         // The editor asks for the cursor as the pointer moves, so this is where hovering is seen.
-        // Over a gap of a line (not on a handle), scissors to split there (#1336)
-        const scissors =
-            target === null || target.type !== "handle"
-                ? this.scissorsFor(pointer)
+        // Near a mark off the shape's edge (not on a handle, the knob or the pivot), scissors to
+        // split there (#1337, edge marks)
+        const near =
+            target === null || !takesFromMarks(target)
+                ? this.markFor(pointer)
                 : null;
         // Scissors a tap showed stay until the next press, wherever a pen hovers meanwhile
-        if (!this.scissorsPress && !(this.scissorsTapped && !scissors))
-            this.showScissors(scissors);
+        if (!this.scissorsPress && !(this.scissorsTapped && !near))
+            this.hoverMark(near);
         const onThem = this.scissors !== null && this.onScissors(pointer);
         showScissorsHot(onThem);
         if (onThem) {

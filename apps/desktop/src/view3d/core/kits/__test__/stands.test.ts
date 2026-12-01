@@ -347,6 +347,30 @@ describe("stand kit proportions (meters)", () => {
         kit.dispose();
     });
 
+    it("bighs hands the land its edge roads, moved with the field", () => {
+        const roads = (fp: FieldFootprint) => {
+            const kit = build(buildBighs, fp);
+            const out = kit.landRoads ?? [];
+            kit.dispose();
+            return out;
+        };
+        const full = roads(FOOTBALL);
+        expect(full.map((r) => r.along)).toEqual(["x", "z", "x"]);
+        expect(full[0].at).toBeCloseTo(228, 1);
+        expect(full[1].at).toBeCloseTo(285, 1);
+        expect(full[1].to).toBeCloseTo(228, 1);
+        expect(full[2].at).toBeCloseTo(-290, 1);
+        // On a smaller field the roads come in with the lots that open onto
+        // them: by the change in half depth and half width.
+        const small = roads(SMALL);
+        const dz = (SMALL.maxZ - SMALL.minZ) / 2 - 24.38;
+        const dx = (SMALL.maxX - SMALL.minX) / 2 - 54.86;
+        expect(small[0].at).toBeCloseTo(228 + dz, 1);
+        expect(small[1].at).toBeCloseTo(285 + dx, 1);
+        expect(small[1].to).toBeCloseTo(228 + dz, 1);
+        expect(small[2].at).toBeCloseTo(-290 - dz, 1);
+    });
+
     it("hs and bighs drop the campus on the low path", () => {
         for (const kit of [buildHs, buildBighs]) {
             const high = build(kit);

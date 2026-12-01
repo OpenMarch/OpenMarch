@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { addDemoFlags, giveFlag } from "../flags.mjs";
+import { ensureSelected } from "../select.mjs";
 
 /** The nth page box on the timeline ruler, in order. */
 const pageBox = (page, n) => page.locator("[data-timeline-range-page]").nth(n);
@@ -423,6 +424,309 @@ const viewClip = (gesture) => ({
         });
     },
 });
+
+/** In the demo at its start: tubas U1–U3, baritones B1–B4 and trumpets T1–T4 in rows (ids) */
+const LOW_BRASS_AND_BASS = [37, 38, 39, 11, 12, 13, 14, 25, 26, 27, 28];
+
+/** The figures shots: the show's start, Figures on (with dots or not), zoomed on the brass */
+async function figuresShot(ctx, withDots) {
+    const { page } = ctx;
+    await tidy(page);
+    await showFigures(page, ctx.wait, withDots);
+    await page.keyboard.press("Escape");
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 3);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await ctx.wait(800);
+    return { box: await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60) };
+}
+
+/** In the demo at its start: trumpets T1–T4 (ids), in the front row of LOW_BRASS_AND_BASS */
+const TRUMPETS = [25, 26, 27, 28];
+
+/**
+ * The figures shot for Equipment cues (fork #1368): Figures on, then the trumpets handed rifles
+ * from the field menu, zoomed on the brass with nobody selected
+ */
+async function figuresHoldingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    const baked = () =>
+        logs.filter((l) => l.includes("Performer figures: baked")).length;
+    const before = baked();
+    const points = await page.evaluate(
+        (ids) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => ids.includes(m.id))
+                .map((m) => m.screen),
+        TRUMPETS,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await wait(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await wait(400);
+    await page.getByTestId("field-menu-equipmentRifle").click();
+    for (let i = 0; i < 120 && baked() <= before; i++) await wait(250);
+    if (baked() <= before) throw new Error("the rifle figure wasn't baked");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await tidy(page);
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 3);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Equipment lane the cue adds makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
+/** In the demo at its start: tubas U1–U3 (ids), the back row of LOW_BRASS_AND_BASS */
+const TUBAS = [37, 38, 39];
+
+/**
+ * The figures shot for facing (fork #1371): Figures and Show facing on, the tubas turned to side 2
+ * and the trumpets to the back from the field menu, so each figure turns with its caret
+ */
+async function figuresFacingShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    await showFigures(page, wait, false);
+    await page.getByTestId("field-display-facing").click();
+    await page.keyboard.press("Escape");
+    for (const [ids, entry] of [
+        [TUBAS, "facingSide2"],
+        [TRUMPETS, "facingBack"],
+    ]) {
+        const points = await page.evaluate(
+            (ids) =>
+                window.fieldTest
+                    .marchers()
+                    .filter((m) => ids.includes(m.id))
+                    .map((m) => m.screen),
+            ids,
+        );
+        await page.mouse.click(points[0].x, points[0].y);
+        await page.keyboard.down("Shift");
+        for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+        await page.keyboard.up("Shift");
+        await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+        await page.getByTestId("field-menu").waitFor();
+        await page.getByTestId("field-menu-facing").hover();
+        await page.getByTestId("field-menu-facing-content").waitFor();
+        await wait(500);
+        await page.getByTestId(`field-menu-${entry}`).click();
+        await wait(1000);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+    }
+    await tidy(page);
+    // a little less than the other figures shots: the trumpets' numbers sit below them now
+    await zoomOnMarchers(page, LOW_BRASS_AND_BASS, 2.6);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // the Facing lane the cues add makes the field shorter: keep the crop on the field
+    const box = await boxAroundMarchers(page, LOW_BRASS_AND_BASS, 60);
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: { ...box, height: Math.min(box.height, bottom - box.y) },
+    };
+}
+
+/**
+ * The figures shot for the guard (fork #1367, #1385): at the show's start, the guard's front line
+ * handed the two demo flags from Props › Flags, then a swing flag, a sabre and double swing flags
+ * from the field menu; Figures on, zoomed on the line with nobody selected
+ */
+async function figuresGuardShot(ctx) {
+    const { page, wait } = ctx;
+    await tidy(page);
+    // at the show's start, the guard's front line from left to right
+    const line = GUARD_LINE;
+    await addDemoFlags(page);
+    await giveFlag(page, [line[0]], "Opener silk");
+    await giveFlag(page, [line[1]], "Closer silk");
+    await page.locator("#sidebar-launcher-props").click();
+    await page.keyboard.press("Escape");
+    await wait(400);
+    await giveGuardItem(page, [line[2]], "SwingFlag");
+    await giveGuardItem(page, [line[3]], "Sabre");
+    await giveGuardItem(page, [line[4]], "DoubleSwingFlag");
+    await page.keyboard.press("Escape");
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await showFigures(page, wait, false);
+    await page.keyboard.press("Escape");
+    // the new figures bake once the looks hold still
+    for (
+        let i = 0;
+        i < 160 && !logs.some((l) => l.includes("Performer figures: baked 5"));
+        i++
+    )
+        await wait(250);
+    await wait(1500);
+    await tidy(page);
+    const ids = await page.evaluate(
+        (labels) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => labels.includes(m.label))
+                .map((m) => m.id),
+        line,
+    );
+    // the Equipment lane the cues add makes the field shorter: bring the line up to its middle
+    const field = await page.getByTestId("fieldCanvas").boundingBox();
+    for (let i = 0; i < 30; i++) {
+        const y = await page.evaluate(
+            (ids) =>
+                Math.max(
+                    ...window.fieldTest
+                        .marchers()
+                        .filter((m) => ids.includes(m.id))
+                        .map((m) => m.screen.y),
+                ),
+            ids,
+        );
+        if (y < field.y + field.height * 0.55) break;
+        await page.mouse.move(
+            field.x + field.width / 2,
+            field.y + field.height / 2,
+        );
+        await page.mouse.wheel(0, 60);
+        await wait(150);
+    }
+    await zoomOnMarchers(page, ids, 2.2);
+    await page.mouse.move(4, ctx.window.height / 2);
+    await wait(1000);
+    // room for the flags to the left of their poles, inside the field
+    const around = await boxAroundMarchers(page, ids, 130);
+    const left = Math.max(around.x, Math.ceil(field.x) + 2);
+    const bottom = Math.floor(field.y + field.height) - 2;
+    return {
+        box: {
+            x: left,
+            y: around.y,
+            width: around.x + around.width - left,
+            height: Math.min(around.height, bottom - around.y),
+        },
+    };
+}
+
+/** In the demo at its start: the guard's front line, left to right (labels) */
+const GUARD_LINE = ["G9", "G6", "G7", "G8", "G10"];
+
+/** Selects the performers `labels` and hands them the Guard item `item` from the field menu. */
+async function giveGuardItem(page, labels, item) {
+    const points = await page.evaluate(
+        (want) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => want.includes(m.label))
+                .map((m) => m.screen),
+        labels,
+    );
+    await page.mouse.click(points[0].x, points[0].y);
+    await page.keyboard.down("Shift");
+    for (const p of points.slice(1)) await page.mouse.click(p.x, p.y);
+    await page.keyboard.up("Shift");
+    await ensureSelected(page, labels);
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-equipment").hover();
+    await page.getByTestId("field-menu-equipment-content").waitFor();
+    await page.waitForTimeout(500);
+    await page.getByTestId("field-menu-equipment-guard").hover();
+    await page.getByTestId("field-menu-equipment-guard-content").waitFor();
+    await page.waitForTimeout(400);
+    await page.getByTestId(`field-menu-equipment${item}`).click();
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+}
+
+/**
+ * Turns on Show on field's Figures (fork #1319), with dots when `withDots`, and waits for the
+ * editor to bake the show's figures; the panel stays open.
+ */
+async function showFigures(page, wait, withDots = false) {
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    await page.getByTestId("field-display-overlays").click();
+    await page.getByTestId("field-display-figures-on").click();
+    if (withDots)
+        await page.getByTestId("field-display-figures-withDots").click();
+    for (
+        let i = 0;
+        i < 120 && !logs.some((l) => l.includes("Performer figures: baked"));
+        i++
+    )
+        await wait(250);
+    if (!logs.some((l) => l.includes("Performer figures: baked")))
+        throw new Error("the show's figures weren't baked");
+    await wait(800);
+}
+
+/** Zooms the field by `factor` about the middle of the marchers `ids` (Ctrl + wheel), off camera. */
+async function zoomOnMarchers(page, ids, factor) {
+    const at = await page.evaluate((ids) => {
+        const ms = window.fieldTest
+            .marchers()
+            .filter((m) => ids.includes(m.id));
+        const sum = ms.reduce(
+            (a, m) => ({ x: a.x + m.screen.x, y: a.y + m.screen.y }),
+            { x: 0, y: 0 },
+        );
+        return { x: sum.x / ms.length, y: sum.y / ms.length };
+    }, ids);
+    await page.mouse.move(at.x, at.y);
+    await page.keyboard.down("Control");
+    const total = (2 * Math.log(factor)) / Math.log(0.99);
+    for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, total / 10);
+        await page.waitForTimeout(30);
+    }
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(600);
+}
+
+/** The screen box around the marchers `ids`, `pad` px out, inside the window */
+async function boxAroundMarchers(page, ids, pad) {
+    const pts = await page.evaluate(
+        (ids) =>
+            window.fieldTest
+                .marchers()
+                .filter((m) => ids.includes(m.id))
+                .map((m) => m.screen),
+        ids,
+    );
+    const x = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.x)) - pad));
+    const y = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y)) - pad));
+    return {
+        x,
+        y,
+        width:
+            Math.min(1600, Math.ceil(Math.max(...pts.map((p) => p.x)) + pad)) -
+            x,
+        height:
+            Math.min(1000, Math.ceil(Math.max(...pts.map((p) => p.y)) + pad)) -
+            y,
+    };
+}
 
 const shots = [
     {
@@ -1571,6 +1875,69 @@ const shots = [
             await page.mouse.move(4, ctx.window.height / 2);
             await ctx.wait(1500);
             return { box: await ctx.around(canvas, 0) };
+        },
+    },
+    {
+        id: "figures-on-field",
+        kind: "still",
+        // Show on field's Figures (fork #1319): at the show's start, tubas, baritones and trumpets
+        // in rows, as their instruments seen from above, to scale
+        covers: [
+            "apps/desktop/src/components/canvas/display/OverlaysButton.tsx",
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+            "apps/desktop/src/field/three/labelsClearOfFigures.ts",
+        ],
+        async setup(ctx) {
+            return figuresShot(ctx, false);
+        },
+    },
+    {
+        id: "figures-holding-equipment",
+        kind: "still",
+        // Figures follow Equipment cues (fork #1368): the trumpets in front handed rifles, the
+        // baritones and tubas behind them still holding their horns
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/performerChannel.ts",
+        ],
+        async setup(ctx) {
+            return figuresHoldingShot(ctx);
+        },
+    },
+    {
+        id: "figures-guard",
+        kind: "still",
+        // The guard's figures (fork #1367, #1385): two show flags, each with its own design, then
+        // swing flags and sabres, as the 3D View draws them
+        covers: [
+            "apps/desktop/src/field/three/figures",
+            "apps/desktop/src/view3d/window/performers/marchers/flagDesigns.ts",
+        ],
+        async setup(ctx) {
+            return figuresGuardShot(ctx);
+        },
+    },
+    {
+        id: "figures-facing",
+        kind: "still",
+        // Figures turn with facing (fork #1371): with Show facing on, the tubas face side 2 and the
+        // trumpets the back, each figure turned the way its caret points
+        covers: [
+            "apps/desktop/src/field/three/figures/figureTurn.ts",
+            "apps/desktop/src/field/three/layers/FiguresLayer.tsx",
+        ],
+        async setup(ctx) {
+            return figuresFacingShot(ctx);
+        },
+    },
+    {
+        id: "figures-with-dots",
+        kind: "still",
+        // The same, With dots: each performer's dot on their figure (fork #1319)
+        covers: ["apps/desktop/src/field/three/layers/FiguresLayer.tsx"],
+        async setup(ctx) {
+            return figuresShot(ctx, true);
         },
     },
 ];
