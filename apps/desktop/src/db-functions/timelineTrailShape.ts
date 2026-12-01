@@ -224,13 +224,20 @@ export function curveThroughSpots(
         points.push(corner(spots[spots.length - 1]!));
         along.push(b);
     }
-    // The ends are the line's: they always hold a marcher, and never bend past it
+    // The ends are the line's: they always hold a marcher, and never bend past it. An end beside a
+    // smooth point is Smooth: a path's end leaves a third of the way toward its neighbor (R-14),
+    // which is the Line's Smooth end, so the Curve bends there as the trail did
+    const endTension = (neighbor: LinePoint | undefined) =>
+        neighbor !== undefined && neighbor.tension > 0 ? SMOOTH : 0;
     const first = points[0]!;
     const last = points[points.length - 1]!;
     const { marcher: _f, ...firstRest } = first;
     const { marcher: _l, bend: _b, ellipse: _e, ...lastRest } = last;
-    points[0] = firstRest;
-    points[points.length - 1] = lastRest;
+    points[0] = { ...firstRest, tension: endTension(points[1]) };
+    points[points.length - 1] = {
+        ...lastRest,
+        tension: endTension(points[points.length - 2]),
+    };
     keepSpotsClose(points, along, ends, spots, step);
     return { points, spacing: FIT };
 }
