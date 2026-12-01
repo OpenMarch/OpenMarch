@@ -665,21 +665,23 @@ count) and the browser scenarios in `copy-paste.spec.mts`.
 ## Amendment, 2026-11-15: a Held shape edits where it's held from
 
 Rule 4 of the 2026-10-29 revision (a later page gets its own copy on any edit there) holds only
-where the shape isn't Held. A shape can now be Held over later pages, and is Held whole (ADR 0012,
-amendment of 2026-11-15). There, an edit of the shape goes to the move its hold grows out of, as a
+where the shape isn't Held. A shape's members can now be Held over later pages, one by one (ADR
+0012, amendment of 2026-11-15, revised 2026-12-01: holds are per marcher). There, an edit of the shape goes to the move its hold grows out of, as a
 drag of any Held marcher does: the members' positions are written to that move, and its recipe is
 replaced in place, since the after-write step is called with the move the positions went to.
 
 1. **One move per shape.** A shape's recipe belongs to one move, so a placement or refill whose
    members' positions would go to two moves (some Held, some not) is refused as one edit
-   (`shapePartlyHeld`, `oneMoveForShape`).
+   (`shapePartlyHeld`, `oneMoveForShape`). **Interim:** this follows from a recipe belonging to one
+   move, and goes with the revision of 2026-11-22 (a shape at a count, step 6).
 2. **Leavers leave holes.** Marchers cleared off a move leave its recipes, a shape's as well as an
    ungrouped mark (`dropRecipeLeavers`); a shape that keeps members keeps its spot count.
 3. Nothing else changes: a shape still shows on later pages while its members stand on its spots
    (`boxesAt`), and selecting it there still works. Showing is not holding.
 
-Verification: "A shape is Held whole" in `db-functions/__test__/timelineHoldFromPrevious.test.ts`
-(including shortening, splitting and clearing the hold of part of a shape),
+Verification: "Shape members hold like anyone, one by one" in
+`db-functions/__test__/timelineHoldFromPrevious.test.ts` (including shortening, splitting and
+clearing one member's hold, and an order mark kept by Clear this page),
 `shapes/__test__/oneMoveForShape.test.ts` and `shapes/__test__/heldShapeEdit.test.ts`.
 
 

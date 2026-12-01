@@ -67,7 +67,8 @@ export interface ShapePlacement {
  * the rest to the window's move, calling its after-write step once per move
  * (`TimelineAfterWrite`). Returns, for each call, the members whose positions went there (none:
  * nothing to save there), and throws `shapePartlyHeld` once a second move gets some, so the edit
- * rolls back and says why: a shape is Held whole or not at all.
+ * rolls back and says why. Interim: a recipe belongs to one move until shapes are stored at a
+ * count (ADR 0006, revision of 2026-11-22).
  */
 export function oneMoveForShape(
     memberIds: readonly number[],

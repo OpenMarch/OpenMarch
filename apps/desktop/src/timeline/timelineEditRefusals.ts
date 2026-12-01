@@ -42,9 +42,9 @@ export const CANVAS_EDIT_REFUSALS = {
             "Some of these marchers are in a shape or follow the leader, so they keep their move here.",
     },
     /**
-     * A shape is Held whole or not at all: placing or changing one whose marchers are Held here
-     * and not Held, or Held from different moves, would split it across those moves
-     * (`oneMoveForShape`)
+     * Placing or changing a shape whose marchers are Held here and not Held, or Held from
+     * different moves, would split it across those moves (`oneMoveForShape`). Interim until
+     * shapes are stored at a count (ADR 0006, revision of 2026-11-22)
      */
     shapePartlyHeld: {
         key: "timeline.edit.shapePartlyHeld",

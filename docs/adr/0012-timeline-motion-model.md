@@ -615,7 +615,8 @@ hold and not a cue.
   and a new hold that joins a styled one takes it.
 - Only the 3D View reads it: the styled holds become per-marcher count ranges for the cue compile
   (`CompileInput.holdStyles`), which win over the show setting whether or not the band moves.
-**Amendment (2026-11-15, project owner): a shape can be Held, and is Held whole.** This reverses
+**Amendment (2026-11-15, project owner; revised 2026-12-01): a shape's members can be Held.** This
+reverses
 the owner's decision of 2026-11-01 that a placed shape carried onto later pages is the shape's
 hold. A hold says "these marchers stay the same for this stretch": it links counts, like a link
 across beats, while a shape only arranges marchers. The 2026-11-01 rule drew a carried shape as
@@ -629,20 +630,16 @@ passages of the 2026-10-30 amendment:
   placed shape sets. Only a transition into a stored shape (`dest_shape_id`) and a
   follow-the-leader move are still skipped and named, since the write would rewrite them. Placing
   a shape at the starting spots no longer drops holds from the starting spots.
-- **A shape is Held whole.** Holding some of a placed shape's members holds every other member
-  whose own hold would grow out of the same move (or the starting spots) from the same count, and
-  whose rows in the stretch are only in that shape's own move or in moves the held members share
-  there (a page's ordinary move, in a show with drill on every page); those rows are removed for
-  them as for the held ones. The results list them as `alsoHeld`. A member that walked off since
-  stays as it is, and so does one in a move of its own in the stretch, which the result names
-  (`shapeOwnMove`). (Clarified 2026-11-23, fork #1015: holding one member of a box on a page that
-  had drill of its own held that member alone, leaving the shape partly Held.)
-- **It stops being Held whole too.** Shortening a hold's end, Split hold here and Clear this page
-  change the same hold of the rest of the shape (its other members' marks starting at the same
-  count and growing out of the same move or starting spots) the same way: each past the new end
-  ends there. Lengthening takes those ending where the dragged ones did, and is refused when one
-  of them can't hold that long. The results list them (`alsoChanged`, `alsoSplit`, and Clear this
-  page's cleared marchers), and the app selects them so their holds show.
+- **Holds are per marcher, a shape's members included** (owner, 2026-12-01). Hold from last
+  keyframe, Hold from start flag to playhead, shortening a hold's end, Split hold here and Clear
+  this page change only the marchers asked for. A shape is a way to select and edit several
+  marchers at once, not a unit of holding: to hold a whole shape, select it (a click on a member
+  selects the whole shape) and hold it. Holding some of a shape leaves the rest as they are, their
+  own moves on the page included. This replaces "a shape is Held whole" (2026-11-15, clarified
+  2026-11-23) before either merged: holding one member took every member coming from the same
+  move, deleting their own drill on the page, and shortening one member's hold shortened the rest.
+  It also matches ADR 0006's revision of 2026-11-22 (a shape at a count), where a hold command
+  that takes a member off its spot just takes it out of the shape.
 - **Holding a page with its own copy of the shape** removes the page's moves as before, and the
   copy goes with them. A recipe that keeps members after marchers are cleared off its move keeps
   its spot count (`params.spots`), so the cleared ones leave holes, as when members walk away.
@@ -650,7 +647,9 @@ passages of the 2026-10-30 amendment:
   step (a shape recipe) now runs once per move the edit writes, with the marchers written there,
   so a shape's recipe is saved with the move its members' positions went to. A placement or refill
   whose members would go to two moves (some Held, some not) is refused as a whole
-  (`shapePartlyHeld`).
+  (`shapePartlyHeld`). **This refusal is interim:** a recipe belongs to one move today, so it can't
+  span two. It goes once shapes are stored at a count (ADR 0006, revision of 2026-11-22, step 6),
+  where an edit of a shape is a drag of each member and each follows its own hold.
 - **A shape shown on a later page with no hold is Not defined there**, in the hold bars, the
   field's look and the inspector. Nothing stored changes: "carried" was never stored, so existing
   files simply show those pages as Not defined, which is how edits there always behaved.

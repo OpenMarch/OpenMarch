@@ -79,11 +79,11 @@ const show = async (db: DbConnection) => {
         },
     });
     await timelineResolverSettled();
-    // Selecting one member holds the whole box
+    // The whole box selected and held (holds are per marcher)
     const held = await holdFromPreviousPage({
         db,
         pageBox: PAGE3,
-        marcherIds: [ids[0]!],
+        marcherIds: ids,
     });
     expect(held.held).toEqual([...ids].sort((a, b) => a - b));
     await timelineResolverSettled();

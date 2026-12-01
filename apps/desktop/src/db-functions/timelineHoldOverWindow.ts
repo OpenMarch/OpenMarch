@@ -13,7 +13,6 @@ import {
     type HeldMark,
 } from "./timelineHeldMarks";
 import { HOME_ARRIVAL } from "./timelineHeldArrival";
-import { carriedShapeMates, type HoldSource } from "./timelineShapeHoldMates";
 import { readHoldGrowth, type HoldGrowth } from "./timelineHoldFromPrevious";
 import { readPageGrid } from "./timelineRipple";
 import { showEndBeat, showStartBeat } from "./timelinePageGrid";
@@ -50,12 +49,10 @@ import { joinedHoldStyle } from "@/timeline/holdStyle";
  *   a move crossing `S`: after the cut it is the arrival (`arrivalRowSql`), so it is checked
  *   before anything is cut;
  * - `endsWithoutArriving`: the row the hold would grow out of ends without arriving there (a lower
- *   layer's row, or its part of a move that runs on), so it has nothing to grow out of;
- * - `shapeOwnMove`: the rest of a shape held with the selected marchers, but in a move of its own
- *   in the window (`carriedShapeMates`).
+ *   layer's row, or its part of a move that runs on), so it has nothing to grow out of.
  *
- * A placed shape is Held whole, as by Hold from last keyframe (owner, 2026-11-15): the rest of a
- * shape carried into the window with the selected marchers is Held too (`carriedShapeMates`).
+ * A placed shape's members hold like anyone (owner, 2026-11-15), and only the marchers asked for
+ * are Held: holds are per marcher (owner, 2026-12-01), as by Hold from last keyframe.
  *
  * One undo step; a run that holds nobody opens no edit.
  */
@@ -68,9 +65,7 @@ export type HoldOverWindowSkipReason =
     | "followLeaderOrder"
     | "arrivalShape"
     | "arrivalFollowLeader"
-    | "endsWithoutArriving"
-    /** In a shape held with the selected marchers, but in a move of its own in the window */
-    | "shapeOwnMove";
+    | "endsWithoutArriving";
 
 /** A marcher a hold command left alone, with why. */
 export interface HoldSkip<R extends string> {
@@ -84,8 +79,6 @@ export interface HoldOverWindowResult {
     held: number[];
     /** The others, with why */
     skipped: HoldSkip<HoldOverWindowSkipReason>[];
-    /** Those of `held` that weren't asked for: the rest of a shape held with them */
-    alsoHeld?: number[];
 }
 
 /** **Hold over the window** `window` (`[S, P)`) for `marcherIds` (see the module comment). */
@@ -126,12 +119,6 @@ export async function holdOverWindow({
  */
 type PlannedSource = HoldGrowth["source"] | "cut";
 
-/** A `PlannedSource` and where it starts, as `carriedShapeMates` compares them. */
-interface Planned {
-    readonly source: PlannedSource;
-    readonly hold: HoldSource | null;
-}
-
 /** What `rows`' marcher's hold over `window` would grow out of; `own` are its marks. */
 async function plannedSource(
     tx: DbTransaction,
@@ -140,32 +127,14 @@ async function plannedSource(
     own: readonly HeldMark[],
     window: { start: number; end: number },
     showStart: number,
-): Promise<Planned> {
+): Promise<PlannedSource> {
     const windowStart = window.start;
-    const at = (
-        source: PlannedSource,
-        from: number,
-        timelineId?: number,
-    ): Planned => ({
-        source,
-        hold:
-            timelineId !== undefined
-                ? { timelineId, from }
-                : source === HOME_ARRIVAL
-                  ? { timelineId: null, from }
-                  : typeof source === "object" && source !== null
-                    ? { timelineId: source.timelineId, from }
-                    : null,
-    });
     // Joining a hold: judged by what that hold grows out of, as if new
     const joins = own.find(
         (m) => m.start < windowStart && windowStart <= m.end,
     );
     if (joins)
-        return at(
-            (await readArrival(tx, marcherId, joins.start)) ?? "joined",
-            joins.start,
-        );
+        return (await readArrival(tx, marcherId, joins.start)) ?? "joined";
     const crossing = rows.filter(
         (r) => r.start < windowStart && windowStart < r.end,
     );
@@ -175,12 +144,8 @@ async function plannedSource(
         // the flag wins, and the hold would grow out of it
         const cutLayer = Math.max(...crossing.map((r) => r.layer));
         if (!rows.some((r) => r.end === windowStart && r.layer >= cutLayer))
-            return at(
-                "cut",
-                windowStart,
-                crossing.find((r) => r.layer === cutLayer)!.timelineId,
-            );
-        return at(await readArrival(tx, marcherId, windowStart), windowStart);
+            return "cut";
+        return readArrival(tx, marcherId, windowStart);
     }
     const growth = await readHoldGrowth(tx, {
         marcherId,
@@ -189,7 +154,7 @@ async function plannedSource(
         marks: own,
         showStart,
     });
-    return at(growth.source, growth.from);
+    return growth.source;
 }
 
 /** `holdOverWindow` inside the caller's edit. Refused (E-ARGS) for an empty window. */
@@ -215,41 +180,15 @@ export async function holdOverWindowInTransaction({
     const showStart = showStartBeat(grid);
     const window = holdWindowInShow(asked, showStart, showEndBeat(grid));
     if (!window) return { held: [], skipped: [] };
-    const chosen = [...new Set(marcherIds)].sort((x, y) => x - y);
-    // The rest of a shape carried into the window with them is Held too
-    const { mates, ownMove } = await carriedShapeMates(tx, {
-        selected: chosen,
-        range: window,
-        sourceOf: async (marcherId) =>
-            (
-                await plannedSource(
-                    tx,
-                    marcherId,
-                    await readBasicRows(tx, { marcherIds: [marcherId] }),
-                    await readHeldMarks(tx, [marcherId]),
-                    window,
-                    showStart,
-                )
-            ).hold,
-    });
-    const mateSet = new Set(mates);
-    const ids = [...chosen, ...mates].sort((x, y) => x - y);
+    const ids = [...new Set(marcherIds)].sort((x, y) => x - y);
     const rows = await readBasicRows(tx, { marcherIds: ids });
     const marks = await readHeldMarks(tx, ids);
-    const result: HoldOverWindowResult = {
-        held: [],
-        // The rest of a shape that stays out, on a move of its own there, is named
-        skipped: ownMove.map((marcherId) => ({
-            marcherId,
-            reason: "shapeOwnMove" as const,
-        })),
-    };
+    const result: HoldOverWindowResult = { held: [], skipped: [] };
     const planned = new Map<number, PlannedSource>();
     for (const marcherId of ids) {
         const own = marks.filter((m) => m.marcherId === marcherId);
         if (own.some((m) => m.start <= window.start && window.end <= m.end)) {
-            if (!mateSet.has(marcherId))
-                result.skipped.push({ marcherId, reason: "held" });
+            result.skipped.push({ marcherId, reason: "held" });
             continue;
         }
         const plan = await plannedSource(
@@ -260,12 +199,11 @@ export async function holdOverWindowInTransaction({
             window,
             showStart,
         );
-        planned.set(marcherId, plan.source);
+        planned.set(marcherId, plan);
     }
     const eligible: number[] = [];
     for (const [marcherId, plan] of planned) {
         const reason = startSkipReason(plan);
-        // A shape's member that can't be held is named, so a shape left partly Held says why
         if (reason) result.skipped.push({ marcherId, reason });
         else eligible.push(marcherId);
     }
@@ -316,8 +254,6 @@ export async function holdOverWindowInTransaction({
         );
         result.held.push(marcherId);
     }
-    const alsoHeld = result.held.filter((id) => mateSet.has(id));
-    if (alsoHeld.length > 0) result.alsoHeld = alsoHeld.sort((x, y) => x - y);
     return sorted(result);
 }
 

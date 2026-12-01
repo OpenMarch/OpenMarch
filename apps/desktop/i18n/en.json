@@ -3009,9 +3009,7 @@
             "count": "{count, plural, one {# marcher} other {# marchers}}",
             "crossesFlag": "{names}: a move runs across one of the page's flags",
             "done": "{names} {held} on {page}",
-            "doneWithShape": "{names} and the rest of their shape {held} on {page}",
             "endsWithoutArriving": "{names}: a move ends at {page} without arriving there",
-            "shapeOwnMove": "{names}: in the same shape, but moving on their own on {page}",
             "expertMoves": "{names}: Expert moves on this page",
             "followLeader": "{names}: follows the leader on this page",
             "held": "{names}: already {held} here",
@@ -3474,8 +3472,7 @@
                 "wholePage": "{holdFromPrevious} works on a whole page, not {counts}"
             },
             "holdEdge": {
-                "outside": "The hold can't reach that count: it stops at the marcher's next move, the end of the show, or one count from its other end.",
-                "shapeMate": "The rest of this shape can't hold that long: a shape is held whole, and one of them moves again sooner."
+                "outside": "The hold can't reach that count: it stops at the marcher's next move, the end of the show, or one count from its other end."
             },
             "moveTimeline": {
                 "tooEarly": "the timeline starts at beat {start}, so it can't move {count, plural, one {# beat} other {# beats}} earlier",
@@ -3550,7 +3547,6 @@
             "arrivalShape": "{names}: the hold would start where a shape ends",
             "arrivalFollowLeader": "{names}: the hold would start where a follow-the-leader move ends",
             "endsWithoutArriving": "{names}: the last move before the start flag ends without arriving there",
-            "shapeOwnMove": "{names}: in the same shape, but moving on their own between the start flag and the playhead",
             "count": "{count, plural, one {# marcher} other {# marchers}}",
             "notHeld": "{count, plural, one {# marcher} other {# marchers}} not {heldLower}"
         },

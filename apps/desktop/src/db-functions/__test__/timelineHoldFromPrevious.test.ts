@@ -32,13 +32,13 @@ import {
 import { timelineDisplayVersion } from "../timelineDisplay";
 import { addMarchersToTimeline } from "../timelineMembership";
 import {
+    ORDER_RECIPE_KIND,
     saveShapeRecipeInTransaction,
     UNGROUPED_RECIPE_KIND,
 } from "../shapeRecipes";
 import { readHeldMarks } from "../timelineHeldMarks";
 import { holdFromPreviousPage } from "../timelineHoldFromPrevious";
 import { holdOverWindow } from "../timelineHoldOverWindow";
-import { splitMarchersIntoNewMove } from "../timelineSplitMoves";
 import { setHoldEdge, splitHoldAt } from "../timelineHoldExtent";
 import { setAsShownOnPage } from "../timelineSetAsShown";
 import { unsetMarchersAt } from "../timelineUnset";
@@ -2328,9 +2328,9 @@ const recipesOn = async (db: DbConnection, timelineId: number) => {
 };
 
 describeDbTests(
-    "A shape is Held whole (owner, 2026-11-15: a hold links counts, a shape only arranges)",
+    "Shape members hold like anyone, one by one (owner, 2026-11-15 and 2026-12-01: holds are per marcher)",
     (it) => {
-        it("a box moved on page 2 holds through page 3, the rest of the box coming along", async ({
+        it("the whole box selected holds through page 3", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2344,19 +2344,18 @@ describeDbTests(
             const result = await holdFromPreviousPage({
                 db,
                 pageBox: PAGE3,
-                marcherIds: [a],
+                marcherIds: [a, b],
             });
             expect(result).toEqual({
                 held: [a, b].sort((x, y) => x - y),
                 skipped: [],
-                alsoHeld: [b],
             });
             expect(await marksOf(db, a)).toEqual([PAGE3]);
             expect(await marksOf(db, b)).toEqual([PAGE3]);
             await roundTrip(db, before, await snapshot(db));
         });
 
-        it("then editing it on page 3 edits page 2: members and recipe, in one move", async ({
+        it("one member selected holds alone; the rest of the box is left as it is", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2366,7 +2365,32 @@ describeDbTests(
                 { marcherId: a, xy: UP },
                 { marcherId: b, xy: UP2 },
             ]);
-            await holdFromPreviousPage({ db, pageBox: PAGE3, marcherIds: [a] });
+            expect(
+                await holdFromPreviousPage({
+                    db,
+                    pageBox: PAGE3,
+                    marcherIds: [a],
+                }),
+            ).toEqual({ held: [a], skipped: [] });
+            expect(await marksOf(db, a)).toEqual([PAGE3]);
+            expect(await marksOf(db, b)).toEqual([]);
+        });
+
+        it("then editing the held box on page 3 edits page 2: members and recipe, in one move", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { a, b } = await show(db);
+            const page2 = await moveEndingAt(db, a, PAGE3.start);
+            await boxOn(db, page2, [
+                { marcherId: a, xy: UP },
+                { marcherId: b, xy: UP2 },
+            ]);
+            await holdFromPreviousPage({
+                db,
+                pageBox: PAGE3,
+                marcherIds: [a, b],
+            });
             const moved: XY = [UP[0] + 40, UP[1] + 40];
             const moved2: XY = [UP2[0] + 40, UP2[1] + 40];
             const seen: { timelineId: number | null; ids: number[] }[] = [];
@@ -2428,12 +2452,11 @@ describeDbTests(
             const result = await holdFromPreviousPage({
                 db,
                 pageBox: PAGE3,
-                marcherIds: [a],
+                marcherIds: [a, b],
             });
             expect(result).toEqual({
                 held: [a, b].sort((x, y) => x - y),
                 skipped: [],
-                alsoHeld: [b],
             });
             expect((await atFlags(db, a)).slice(2, 4)).toEqual([UP, UP]);
             expect((await atFlags(db, b)).slice(2, 4)).toEqual([UP2, UP2]);
@@ -2445,7 +2468,7 @@ describeDbTests(
             expect(await recipeTables(db)).toEqual(recipesBefore);
         });
 
-        it("a page with an ordinary move for everyone (a show with drill on every page): one member holds the whole box", async ({
+        it("a show with drill on every page: holding one member keeps the others' drill there (fork #1015 owner report)", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2455,88 +2478,27 @@ describeDbTests(
                 { marcherId: a, xy: UP },
                 { marcherId: b, xy: UP2 },
             ]);
-            // Page 3's own move, no shape in it (fork #1015 owner report)
+            // Page 3's own move, no shape in it
             await move(db, PAGE3, [
                 { marcherId: a, xy: FAR },
                 { marcherId: b, xy: LEFT },
             ]);
-            const before = await snapshot(db);
             const result = await holdFromPreviousPage({
                 db,
                 pageBox: PAGE3,
                 marcherIds: [a],
             });
-            expect(result).toEqual({
-                held: [a, b].sort((x, y) => x - y),
-                skipped: [],
-                alsoHeld: [b],
-            });
+            expect(result).toEqual({ held: [a], skipped: [] });
             expect((await atFlags(db, a)).slice(2, 4)).toEqual([UP, UP]);
-            expect((await atFlags(db, b)).slice(2, 4)).toEqual([UP2, UP2]);
-            for (const id of [a, b])
-                expect(
-                    (await rowsOf(db, id)).filter(
-                        (r) =>
-                            r.start_beat < PAGE3.end &&
-                            r.end_beat > PAGE3.start,
-                    ),
-                ).toEqual([]);
-            await roundTrip(db, before, await snapshot(db));
-
-            // Then a drag on page 3 edits page 2 for the whole box
-            const moved: XY = [UP[0] + 40, UP[1] + 40];
-            const moved2: XY = [UP2[0] + 40, UP2[1] + 40];
-            await edit(db, { kind: "range", ...PAGE3 }, [
-                { marcherId: a, xy: moved },
-                { marcherId: b, xy: moved2 },
-            ]);
-            expect((await atFlags(db, a)).slice(2, 4)).toEqual([moved, moved]);
-            expect((await atFlags(db, b)).slice(2, 4)).toEqual([
-                moved2,
-                moved2,
-            ]);
-        });
-
-        it("a member split into a move of its own on the page keeps it, and is named", async ({
-            db,
-            marchersAndPages: _,
-        }) => {
-            const { a, b } = await show(db);
-            const page2 = await moveEndingAt(db, a, PAGE3.start);
-            await boxOn(db, page2, [
-                { marcherId: a, xy: UP },
-                { marcherId: b, xy: UP2 },
-            ]);
-            await move(db, PAGE3, [
-                { marcherId: a, xy: FAR },
-                { marcherId: b, xy: LEFT },
-            ]);
-            // b walks out alone on page 3, in a move of its own
-            await splitMarchersIntoNewMove({
-                db,
-                timelineId: await moveEndingAt(db, b, PAGE3.end),
-                marcherIds: [b],
-            });
-            await timelineResolverSettled();
-            const result = await holdFromPreviousPage({
-                db,
-                pageBox: PAGE3,
-                marcherIds: [a],
-            });
-            expect(result).toEqual({
-                held: [a],
-                skipped: [{ marcherId: b, reason: "shapeOwnMove" }],
-            });
             expect(await marksOf(db, b)).toEqual([]);
             expect((await atFlags(db, b))[3]).toEqual(LEFT);
         });
 
-        it("a member that walked off since, or that a hold can't take, stays as it is; the page's copy keeps it with holes", async ({
+        it("members not held keep their spots in the page's copy, which keeps its holes", async ({
             db,
             marchersAndPages: _,
         }) => {
             const { a, b, c } = await show(db);
-            // c never moved before page 3: its hold would grow out of its starting spot
             await move(db, PAGE3, [
                 { marcherId: a, xy: FAR },
                 { marcherId: b, xy: LEFT },
@@ -2551,13 +2513,11 @@ describeDbTests(
             const result = await holdFromPreviousPage({
                 db,
                 pageBox: PAGE3,
-                marcherIds: [a],
+                marcherIds: [a, b],
             });
-            // b arrives from page 2's move with a; c doesn't
             expect(result).toEqual({
                 held: [a, b].sort((x, y) => x - y),
                 skipped: [],
-                alsoHeld: [b],
             });
             expect(await marksOf(db, c)).toEqual([]);
             expect((await atFlags(db, c))[3]).toEqual(ELSEWHERE);
@@ -2567,7 +2527,7 @@ describeDbTests(
             ]);
         });
 
-        it("Expert: Hold from start flag to playhead over a page with its own copy holds the whole box from page 2", async ({
+        it("Expert: Hold from start flag to playhead over a page with its own copy holds the box from page 2", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2591,15 +2551,34 @@ describeDbTests(
             const result = await holdOverWindow({
                 db,
                 window: PAGE3,
-                marcherIds: [a],
+                marcherIds: [a, b],
             });
             expect(result).toEqual({
                 held: [a, b].sort((x, y) => x - y),
                 skipped: [],
-                alsoHeld: [b],
             });
             expect((await atFlags(db, a)).slice(2, 4)).toEqual([UP, UP]);
             expect(await recipesOn(db, page3)).toEqual([]);
+        });
+
+        it("Expert: holding one member leaves the rest of the box alone", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { a, b } = await show(db);
+            const page2 = await moveEndingAt(db, a, PAGE3.start);
+            await boxOn(db, page2, [
+                { marcherId: a, xy: UP },
+                { marcherId: b, xy: UP2 },
+            ]);
+            expect(
+                await holdOverWindow({
+                    db,
+                    window: PAGE3,
+                    marcherIds: [a],
+                }),
+            ).toEqual({ held: [a], skipped: [] });
+            expect(await marksOf(db, b)).toEqual([]);
         });
 
         it("Clear this page for part of a box's own copy leaves holes in it, and the rest on their spots", async ({
@@ -2641,7 +2620,53 @@ describeDbTests(
             expect(await recipeTables(db)).toEqual(recipesBefore);
         });
 
-        it("holding the next page for one member carries the whole box on, each joining its hold", async ({
+        it("Clear this page keeps an order mark on the page's move: an order isn't a shape", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const { a, b, c } = await show(db);
+            await move(db, PAGE3, [
+                { marcherId: a, xy: FAR },
+                { marcherId: b, xy: LEFT },
+                { marcherId: c, xy: ELSEWHERE },
+            ]);
+            const page3 = await moveEndingAt(db, a, PAGE3.end);
+            // An order mark from before order marks moved off moves
+            await transactionWithHistory(db, "test", (tx) =>
+                saveShapeRecipeInTransaction({
+                    tx,
+                    timelineId: page3,
+                    recipe: {
+                        kind: ORDER_RECIPE_KIND,
+                        kindVersion: 1,
+                        params: { spots: 3, beat: PAGE3.end },
+                        orderMode: "keep",
+                        reverse: false,
+                    },
+                    members: [a, b, c].map((marcherId, slot) => ({
+                        marcherId,
+                        slot,
+                        x: 0,
+                        y: 0,
+                    })),
+                }),
+            );
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...PAGE3 },
+                moves: [{ marcherId: a, x: UP[0], y: UP[1] }],
+                clearPage: true,
+            });
+            expect(await recipesOn(db, page3)).toEqual([
+                {
+                    kind: ORDER_RECIPE_KIND,
+                    params: { spots: 3, beat: PAGE3.end },
+                    members: [a, b, c].sort((x, y) => x - y),
+                },
+            ]);
+        });
+
+        it("holding the next page for one member carries only that one on", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2651,34 +2676,25 @@ describeDbTests(
                 { marcherId: a, xy: UP },
                 { marcherId: b, xy: UP2 },
             ]);
-            // Holding b on page 3 holds the box there: a too
-            expect(
-                (
-                    await holdFromPreviousPage({
-                        db,
-                        pageBox: PAGE3,
-                        marcherIds: [b],
-                    })
-                ).alsoHeld,
-            ).toEqual([a]);
+            await holdFromPreviousPage({
+                db,
+                pageBox: PAGE3,
+                marcherIds: [a, b],
+            });
             expect(
                 await holdFromPreviousPage({
                     db,
                     pageBox: PAGE4,
                     marcherIds: [a],
                 }),
-            ).toEqual({
-                held: [a, b].sort((x, y) => x - y),
-                skipped: [],
-                alsoHeld: [b],
-            });
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([
-                    { start: PAGE3.start, end: PAGE4.end },
-                ]);
+            ).toEqual({ held: [a], skipped: [] });
+            expect(await marksOf(db, a)).toEqual([
+                { start: PAGE3.start, end: PAGE4.end },
+            ]);
+            expect(await marksOf(db, b)).toEqual([PAGE3]);
         });
 
-        /** A box moved on page 2, Held through pages 3 and 4 */
+        /** A box moved on page 2, Held whole through pages 3 and 4 */
         const heldBox = async (db: DbConnection) => {
             const { a, b, c } = await show(db);
             const page2 = await moveEndingAt(db, a, PAGE3.start);
@@ -2686,12 +2702,21 @@ describeDbTests(
                 { marcherId: a, xy: UP },
                 { marcherId: b, xy: UP2 },
             ]);
-            await holdFromPreviousPage({ db, pageBox: PAGE3, marcherIds: [a] });
-            await holdFromPreviousPage({ db, pageBox: PAGE4, marcherIds: [a] });
+            await holdFromPreviousPage({
+                db,
+                pageBox: PAGE3,
+                marcherIds: [a, b],
+            });
+            await holdFromPreviousPage({
+                db,
+                pageBox: PAGE4,
+                marcherIds: [a, b],
+            });
             return { a, b, c };
         };
+        const wholeHold = { start: PAGE3.start, end: PAGE4.end };
 
-        it("shortening one member's hold shortens the rest of the box's", async ({
+        it("shortening one member's hold leaves the rest of the box's", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2704,98 +2729,25 @@ describeDbTests(
                     from: PAGE4.end,
                     to: PAGE4.start,
                 }),
-            ).toEqual({
-                changed: [a, b].sort((x, y) => x - y),
-                alsoChanged: [b],
-            });
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([PAGE3]);
+            ).toEqual({ changed: [a] });
+            expect(await marksOf(db, a)).toEqual([PAGE3]);
+            expect(await marksOf(db, b)).toEqual([wholeHold]);
             await roundTrip(db, before, await snapshot(db));
         });
 
-        it("shortened past where a mate's hold ends, the mate's ends there too", async ({
+        it("Split hold here on one member splits only that one's hold", async ({
             db,
             marchersAndPages: _,
         }) => {
             const { a, b } = await heldBox(db);
-            // b's hold already ends sooner (a file from before the rule)
-            await db
-                .update(schema.timeline_held_marks)
-                .set({ end_beat: 29 })
-                .where(eqId(schema.timeline_held_marks.marcher_id, b));
-            await setHoldEdge({
-                db,
-                marcherIds: [a],
-                from: PAGE4.end,
-                to: 21,
-            });
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([
-                    { start: PAGE3.start, end: 21 },
-                ]);
-        });
-
-        it("lengthening one member's hold lengthens the box's, refused when a mate moves sooner", async ({
-            db,
-            marchersAndPages: _,
-        }) => {
-            const { a, b } = await show(db);
-            const page2 = await moveEndingAt(db, a, PAGE3.start);
-            await boxOn(db, page2, [
-                { marcherId: a, xy: UP },
-                { marcherId: b, xy: UP2 },
-            ]);
-            await holdFromPreviousPage({ db, pageBox: PAGE3, marcherIds: [a] });
-            expect(
-                (
-                    await setHoldEdge({
-                        db,
-                        marcherIds: [a],
-                        from: PAGE3.end,
-                        to: 29,
-                    })
-                ).alsoChanged,
-            ).toEqual([b]);
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([
-                    { start: PAGE3.start, end: 29 },
-                ]);
-            // b moves on page 4 from count 29: a can't hold past it, as the box
-            await move(db, { start: 29, end: PAGE4.end }, [
-                { marcherId: b, xy: FAR },
-            ]);
-            const rows = await snapshot(db);
-            const refused = await setHoldEdge({
-                db,
-                marcherIds: [a],
-                from: 29,
-                to: PAGE4.end,
-            }).catch((e: unknown) => e);
-            expect(timelineErrorCode(refused)).toBe("E-ARGS");
-            expect(refusalText(refused)).toContain(
-                "The rest of this shape can't hold that long",
-            );
-            expect(await snapshot(db)).toEqual(rows);
-        });
-
-        it("Split hold here on one member splits the box's hold", async ({
-            db,
-            marchersAndPages: _,
-        }) => {
-            const { a, b } = await heldBox(db);
-            const before = await snapshot(db);
             expect(
                 await splitHoldAt({ db, marcherIds: [a], beat: PAGE4.start }),
-            ).toEqual({
-                split: [a, b].sort((x, y) => x - y),
-                alsoSplit: [b],
-            });
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([PAGE3]);
-            await roundTrip(db, before, await snapshot(db));
+            ).toEqual({ split: [a] });
+            expect(await marksOf(db, a)).toEqual([PAGE3]);
+            expect(await marksOf(db, b)).toEqual([wholeHold]);
         });
 
-        it("Clear this page for one member of a box held onto it clears the box's hold there", async ({
+        it("Clear this page for one member of a box held onto it clears only that one's hold there", async ({
             db,
             marchersAndPages: _,
         }) => {
@@ -2807,24 +2759,10 @@ describeDbTests(
                 moves: [{ marcherId: a, x: UP[0], y: UP[1] }],
                 clearPage: true,
             });
-            expect(result.cleared).toEqual([a, b].sort((x, y) => x - y));
-            for (const id of [a, b])
-                expect(await marksOf(db, id)).toEqual([PAGE3]);
+            expect(result.cleared).toEqual([a]);
+            expect(await marksOf(db, a)).toEqual([PAGE3]);
+            expect(await marksOf(db, b)).toEqual([wholeHold]);
             await roundTrip(db, before, await snapshot(db));
-        });
-
-        it("an unrelated marcher's hold is left alone", async ({
-            db,
-            marchersAndPages: _,
-        }) => {
-            const { a, b, c } = await heldBox(db);
-            await holdFromPreviousPage({ db, pageBox: PAGE3, marcherIds: [c] });
-            const cBefore = await marksOf(db, c);
-            await splitHoldAt({ db, marcherIds: [a], beat: 21 });
-            expect(await marksOf(db, b)).toEqual([
-                { start: PAGE3.start, end: 21 },
-            ]);
-            expect(await marksOf(db, c)).toEqual(cBefore);
         });
     },
 );

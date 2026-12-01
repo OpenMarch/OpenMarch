@@ -159,12 +159,7 @@ function mount(ids: number[]) {
         id,
         drill_number: `T${id}`,
     }));
-    // The hold commands read the marchers, to add the rest of a held shape to the selection
-    render(
-        <QueryClientProvider client={new QueryClient()}>
-            <Harness marcherIds={ids} />
-        </QueryClientProvider>,
-    );
+    render(<Harness marcherIds={ids} />);
 }
 
 beforeAll(async () => {

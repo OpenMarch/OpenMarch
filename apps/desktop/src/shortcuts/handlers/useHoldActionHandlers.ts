@@ -83,8 +83,11 @@ export function useHoldActionHandlers() {
     const { pages } = useTimingObjects()!;
     const pageId = useSelectedPage()?.selectedPage?.id;
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
-    const { defineAsShown, holdFromPrevious, entriesOn, selectAlsoHeld } =
-        useHoldCommands(pages, marcherIds, nameOf);
+    const { defineAsShown, holdFromPrevious, entriesOn } = useHoldCommands(
+        pages,
+        marcherIds,
+        nameOf,
+    );
     const entries = entriesOn(pageId);
     // Why a page command is greyed out: playing, else the page box menu's own reason
     const reasonOn = (command: typeof defineAsShown) => () =>
@@ -132,13 +135,7 @@ export function useHoldActionHandlers() {
         "timelineHoldOverWindow",
         () => {
             if (expert.window)
-                void holdOverWindowOn(
-                    expert.window,
-                    marcherIds,
-                    nameOf,
-                    undefined,
-                    selectAlsoHeld,
-                );
+                void holdOverWindowOn(expert.window, marcherIds, nameOf);
         },
         {
             enabled: !isPlaying && expert.window !== null,

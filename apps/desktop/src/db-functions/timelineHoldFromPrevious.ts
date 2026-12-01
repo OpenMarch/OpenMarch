@@ -22,7 +22,6 @@ import {
     type HeldMark,
 } from "./timelineHeldMarks";
 import { HOME_ARRIVAL } from "./timelineHeldArrival";
-import { carriedShapeMates, type HoldSource } from "./timelineShapeHoldMates";
 import { holdReachBack } from "@/timeline/holdExtent";
 import { joinedHoldStyle, type HoldStyle } from "@/timeline/holdStyle";
 import { showStartBeat, type PageGrid } from "./timelinePageGrid";
@@ -54,10 +53,11 @@ import { showStartBeat, type PageGrid } from "./timelinePageGrid";
  *   start of the show for a marcher who never moved. The move it then grows out of is checked as
  *   an arrival is: a stored shape's or follow-the-leader move is skipped (`arrivalShape`,
  *   `arrivalFollowLeader`).
- * - **A shape is Held whole** (owner, 2026-11-15, reversing 2026-11-01): a placed shape's move is
- *   an arrival like any other, and holding some of its members holds the rest of it too where it
- *   is carried there with them (`carriedShapeMates`), listed in `alsoHeld`. The page's own copy of
- *   the shape goes with the page's moves; members it keeps leave holes (`dropRecipeLeavers`).
+ * - **Shape members hold like anyone** (owner, 2026-11-15, reversing 2026-11-01): a placed
+ *   shape's move is an arrival like any other. Holds are per marcher (owner, 2026-12-01): only the
+ *   marchers asked for are Held, so holding some of a shape leaves the rest as they are (select
+ *   the shape to hold all of it). The page's own copy of the shape goes with the page's moves;
+ *   members it keeps leave holes (`dropRecipeLeavers`).
  *
  * Left alone and reported, with why:
  * - `noArrival`: the row the hold would grow out of ends without arriving there (a lower layer's
@@ -85,9 +85,7 @@ export type HoldFromPreviousSkipReason =
     | "shape"
     | "followLeader"
     | "arrivalShape"
-    | "arrivalFollowLeader"
-    /** In a shape held with the selected marchers, but in a move of its own on the page */
-    | "shapeOwnMove";
+    | "arrivalFollowLeader";
 
 /** A marcher Hold from last keyframe left alone, with why. */
 export interface HoldFromPreviousSkip {
@@ -108,11 +106,6 @@ export interface HoldFromPreviousResult {
     skipped: HoldFromPreviousSkip[];
     /** The pages the holds newly cover, first to last, when they reach back beyond the page */
     pagesCovered?: string[];
-    /**
-     * Those of `held` that weren't asked for: the rest of a shape held with the ones that were
-     * (`carriedShapeMates`)
-     */
-    alsoHeld?: number[];
 }
 
 /**
@@ -169,23 +162,7 @@ export async function holdFromPreviousPageInTransaction({
         );
     const asked = [...new Set(marcherIds)].sort((x, y) => x - y);
     const showStart = showStartBeat(grid);
-    // The rest of a shape carried here with them is Held too
-    const { mates, ownMove } = await carriedShapeMates(tx, {
-        selected: asked,
-        range: pageBox,
-        sourceOf: async (marcherId) =>
-            holdSourceOf(
-                await readHoldGrowth(tx, {
-                    marcherId,
-                    box: pageBox,
-                    rows: await readBasicRows(tx, { marcherIds: [marcherId] }),
-                    marks: await readHeldMarks(tx, [marcherId]),
-                    showStart,
-                }),
-            ),
-    });
-    const mateSet = new Set(mates);
-    const ids = [...asked, ...mates].sort((x, y) => x - y);
+    const ids = asked;
     const rows = await readBasicRows(tx, { marcherIds: ids });
     const marks = await readHeldMarks(tx, ids);
     const growths = new Map<number, HoldGrowth>();
@@ -201,14 +178,7 @@ export async function holdFromPreviousPageInTransaction({
             }),
         );
 
-    const result: HoldFromPreviousResult = {
-        held: [],
-        // The rest of a shape that stays out, on a move of its own there, is named
-        skipped: ownMove.map((marcherId) => ({
-            marcherId,
-            reason: "shapeOwnMove" as const,
-        })),
-    };
+    const result: HoldFromPreviousResult = { held: [], skipped: [] };
     const toRemove: number[] = [];
     const replaced: number[] = [];
     const newMarks: {
@@ -237,9 +207,6 @@ export async function holdFromPreviousPageInTransaction({
                       ? "home"
                       : source,
         });
-        // A shape's member Held there already needs nothing; one that can't be held is named,
-        // so a shape left partly Held says why
-        if (reason === "held" && mateSet.has(marcherId)) continue;
         if (reason) {
             const atPage =
                 reason === "noArrival" && growth.from !== pageBox.start
@@ -268,8 +235,6 @@ export async function holdFromPreviousPageInTransaction({
         firstFilled = Math.min(firstFilled, growth.from);
     }
     if (result.held.length === 0) return result;
-    const alsoHeld = result.held.filter((id) => mateSet.has(id));
-    if (alsoHeld.length > 0) result.alsoHeld = alsoHeld;
     if (firstFilled < pageBox.start) {
         const covered = pagesOver(grid, firstFilled, pageBox.end);
         if (covered.length > 1) result.pagesCovered = covered;
@@ -308,14 +273,6 @@ export interface HoldGrowth {
 
 const isHeldArrival = (source: HoldGrowth["source"]): source is HeldArrival =>
     typeof source === "object" && source !== null;
-
-/** What a hold's growth grows out of, as `carriedShapeMates` compares them: a move or the starting spots */
-export const holdSourceOf = (growth: HoldGrowth): HoldSource | null =>
-    isHeldArrival(growth.source)
-        ? { timelineId: growth.source.timelineId, from: growth.from }
-        : growth.source === HOME_ARRIVAL
-          ? { timelineId: null, from: growth.from }
-          : null;
 
 /** What a hold of one marcher over `box` grows out of (see the module comment). */
 export async function readHoldGrowth(

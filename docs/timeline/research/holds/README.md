@@ -92,10 +92,11 @@ Holds never look inside a shape or a path style. Where a rule below mentions sha
 follow-the-leader (decisions 4, 16, R4, R5), it is provisional until the ownership model lands.
 Tickets built from this doc should say the same.
 
-**2026-11-15 (owner):** a placed shape is held like any marchers, and held whole: a hold links
-counts, a shape only arranges marchers (ADR 0012, amendment of 2026-11-15). The rules below that
-skip shape members now apply only to transitions into stored shapes and to follow-the-leader.
-Shortening, splitting or clearing part of a shape's hold changes the rest of it the same way.
+**2026-11-15 (owner):** a placed shape's members are held like any marchers: a hold links counts, a
+shape only arranges marchers (ADR 0012, amendment of 2026-11-15). The rules below that skip shape
+members now apply only to transitions into stored shapes and to follow-the-leader.
+**2026-12-01 (owner):** holds are per marcher. Holding, shortening, splitting or clearing part of a
+shape changes only those marchers; select the whole shape to hold all of it.
 
 ## Vocabulary (owner, 2026-10-28)
 
