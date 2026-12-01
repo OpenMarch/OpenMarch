@@ -50,7 +50,7 @@ interface Row {
     readonly label: string;
     /**
      * Its shortcut as a binding ("Shift+Space", "Mod + Drag", "?"), or alternatives joined by
-     * " / " ("W / A / S / D"); shown as `Shortcut`s for this platform
+     * " / " ("ArrowUp / ArrowDown"); shown as `Shortcut`s for this platform
      */
     readonly keys: string;
 }
@@ -102,7 +102,7 @@ const EXTRA_ROWS: Readonly<Record<string, readonly ExtraRow[]>> = {
         {
             label: "Nudge the selected marchers",
             labelKey: "shortcutsDialog.movement.nudge",
-            keys: "W / A / S / D",
+            keys: "ArrowUp / ArrowDown / ArrowLeft / ArrowRight",
         },
         {
             label: "Fine control while dragging marchers",

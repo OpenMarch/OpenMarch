@@ -109,7 +109,7 @@ numbers) is in [parity-gate-results.md](parity-gate-results.md).
 65. In isolation, drop a marcher → it edits the isolated move's end and the playhead moves to the end (story 41).
 66. Drop where the timeline refuses it (Basic mode, past the last page) → a toast, and the marchers snap back (stories 41, 42).
 67. Drop on a page with later pages → "Move them too" appears and works (story 43).
-68. Arrow keys and WASD with their modifiers → nudges as on Fabric (story 44).
+68. Arrow keys with their modifiers → nudges as on Fabric (story 44); W, A, S and D alone don't nudge (#1417).
 69. Undo a drag → one Ctrl/Cmd+Z undoes it all (story 45).
 70. Start dragging a marcher, then switch windows (Alt+Tab, or Cmd+Tab on a Mac) before letting go → the drag is cancelled and the marcher goes back; nothing is saved, and the next press works. **(change)** Fabric kept the drag going (owner decision 2026-10-15: cancel). The same goes for a box, lasso or handle drag.
 

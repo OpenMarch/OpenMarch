@@ -718,13 +718,13 @@ from it. The spec still wins on the model; this file decides presentation.
     scrub ends, rather than rebuilding on every beat passed (code review).
   - **Keys on the move controls** (_lead default_, round 2, V-50). On a clip, its ⋯ button, the
     Move card and the isolation bar (`data-timeline-own-keys`), Space always plays and presses
-    nothing; Enter activates the focused control; the arrows (and WASD) work the Path radios and
-    do nothing on a focused clip. WASD goes by the physical key (`event.code`), as the app's nudge
-    does, so another keyboard layout can't slip a nudge past. The app's registered shortcuts skip
-    Enter, the arrows and WASD there (`isTimelineOwnKey`), so Enter on the card's Delete move
-    deletes the move instead of creating a shape. The app's nudge also takes Ctrl+WASD; on these
-    controls it skips them too (`skipsAppNudge`), while Ctrl+S still saves and Ctrl+A still
-    selects all. Elsewhere every shortcut works as before. Focused clips show an offset
+    nothing; Enter activates the focused control; the arrows work the Path radios and do nothing
+    on a focused clip. The app's registered shortcuts skip Enter and the arrows there
+    (`isTimelineOwnKey`), so Enter on the card's Delete move deletes the move instead of creating
+    a shape. The app's nudge is off on these controls whatever keys it's bound to
+    (`skipsAppNudge`), so a user's own W/A/S/D nudge can't move marchers unseen either, while
+    Ctrl+S still saves and Ctrl+A still selects all. (W/A/S/D nudged by default until #1417.)
+    Elsewhere every shortcut works as before. Focused clips show an offset
     outline, apart from the selected clip's ring, and the card's controls a focus ring.
   - **A leftover selection** (_lead default_, round 2, V-52). Going to another move (a clip click,
     a double-click, Edit move) clears the marchers the previous move's **Select them** selected,
@@ -929,7 +929,7 @@ from it. The spec still wins on the model; this file decides presentation.
     transport's keys are checked against the action registry by a test.
   - **`?` lists every shortcut**, as GitHub's and Figma's `?` do: a dialog grouped Playback, Pages,
     Timeline and the rest, read from the action registry so it can't go stale, plus the timeline's
-    own keys and gestures (G, Shift+Z, Esc, Ctrl+drag, Ctrl+scroll, Alt+drag) and the WASD nudge. It
+    own keys and gestures (G, Shift+Z, Esc, Ctrl+drag, Ctrl+scroll, Alt+drag) and the arrow-key nudge. It
     is also Help → Keyboard Shortcuts (_lead default_).
   - **App menu items**: a **Playback** menu (Play / Stop, Play from Playhead, Loop On / Off) and Help →
     Keyboard Shortcuts. They show their keys without registering them, so text fields keep Space

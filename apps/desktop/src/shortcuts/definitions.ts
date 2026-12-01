@@ -92,10 +92,10 @@ export interface NudgeArgs {
 }
 
 const NUDGE_KEYS = {
-    Up: { direction: "up", letter: "W", arrow: "ArrowUp" },
-    Down: { direction: "down", letter: "S", arrow: "ArrowDown" },
-    Left: { direction: "left", letter: "A", arrow: "ArrowLeft" },
-    Right: { direction: "right", letter: "D", arrow: "ArrowRight" },
+    Up: { direction: "up", arrow: "ArrowUp" },
+    Down: { direction: "down", arrow: "ArrowDown" },
+    Left: { direction: "left", arrow: "ArrowLeft" },
+    Right: { direction: "right", arrow: "ArrowRight" },
 } as const;
 
 const NUDGE_VARIANTS = {
@@ -103,45 +103,37 @@ const NUDGE_VARIANTS = {
         step: "grid",
         snap: true,
         suffix: undefined,
-        bindings: (l: string, a: string) => [l, a],
+        bindings: (a: string) => [a],
     },
     Free: {
         step: "grid",
         snap: false,
         suffix: "actions.movement.variants.free",
-        bindings: (l: string, a: string) => [`Alt+${l}`, `Alt+${a}`],
+        bindings: (a: string) => [`Alt+${a}`],
     },
     Fine: {
         step: "quarter",
         snap: false,
         suffix: "actions.movement.variants.fine",
-        bindings: (l: string, a: string) => [
-            `Shift+${l}`,
-            `Shift+${a}`,
-            `Alt+Shift+${l}`,
-            `Alt+Shift+${a}`,
-        ],
+        bindings: (a: string) => [`Shift+${a}`, `Alt+Shift+${a}`],
     },
     Coarse: {
         step: "four",
         snap: true,
         suffix: "actions.movement.variants.coarse",
-        bindings: (_l: string, a: string) => [`$mod+${a}`],
+        bindings: (a: string) => [`$mod+${a}`],
     },
     CoarseFree: {
         step: "four",
         snap: false,
         suffix: "actions.movement.variants.coarseFree",
-        bindings: (_l: string, a: string) => [`$mod+Alt+${a}`],
+        bindings: (a: string) => [`$mod+Alt+${a}`],
     },
     Tenth: {
         step: "tenth",
         snap: false,
         suffix: "actions.movement.variants.tenth",
-        bindings: (_l: string, a: string) => [
-            `$mod+Shift+${a}`,
-            `$mod+Alt+Shift+${a}`,
-        ],
+        bindings: (a: string) => [`$mod+Shift+${a}`, `$mod+Alt+Shift+${a}`],
     },
 } as const;
 
@@ -159,7 +151,7 @@ function buildNudgeActions(): Record<NudgeActionId, ActionDefinition> {
                 labelSuffixKey: variant.suffix,
                 category: "movement",
                 scope: "canvas",
-                defaultBindings: variant.bindings(dir.letter, dir.arrow),
+                defaultBindings: variant.bindings(dir.arrow),
                 args: {
                     direction: dir.direction,
                     step: variant.step,

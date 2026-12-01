@@ -98,7 +98,7 @@ test.beforeEach(async ({ show }) => {
     await expectCanvasMatchesShow(show);
 });
 
-test("arrow and WASD nudges, with their modifiers", async ({ show }) => {
+test("arrow nudges, with their modifiers", async ({ show }) => {
     const { page } = show;
     await clickMarcher(page, "T1");
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1"]);
@@ -108,15 +108,19 @@ test("arrow and WASD nudges, with their modifiers", async ({ show }) => {
         await expectAt(show, 1, { x: x0 + x * STEP, y: y0 + y * STEP });
     };
 
-    // A step, snapped to whole steps; WASD as the arrows
+    // A step, snapped to whole steps
     await step("ArrowRight", 1, 0);
-    await step("d", 2, 0);
-    await step("ArrowLeft", 1, 0);
-    await step("a", 0, 0);
+    await step("ArrowLeft", 0, 0);
     await step("ArrowUp", 0, -1);
-    await step("w", 0, -2);
-    await step("s", 0, -1);
     await step("ArrowDown", 0, 0);
+    // W, A, S and D don't nudge (they sat beside Q and E, pages). Each letter alone, then a
+    // real step: the arrow lands one step from where the letter left the marcher. (All four
+    // pressed together would cancel out if they still nudged.)
+    for (const key of ["w", "a", "s", "d"]) {
+        await press(page, key);
+        await step("ArrowRight", 1, 0);
+        await step("ArrowLeft", 0, 0);
+    }
     // Four steps, snapped to fours
     await step("ControlOrMeta+ArrowRight", 4, 0);
     // A free step, a quarter, a tenth and four free steps

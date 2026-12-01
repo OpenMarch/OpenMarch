@@ -120,7 +120,7 @@ import {
     useFacingKeyStore,
 } from "@/cues/facingKeys";
 import {
-    isPlainNudgeKey,
+    isNudgeKey,
     spaceStaysPlay,
 } from "@/components/timeline/timelineHotkeys";
 import { formatShortcutParts } from "@/shortcuts/bindings";
@@ -945,8 +945,8 @@ export function FacingLaneView({
             spaceStaysPlay(e);
             return;
         }
-        // Up, Down and WASD do nothing here: they would nudge the selected marchers unseen
-        if (isPlainNudgeKey(e)) {
+        // Up and Down do nothing here: they would nudge the selected marchers unseen
+        if (isNudgeKey(e)) {
             e.preventDefault();
             e.stopPropagation();
         }

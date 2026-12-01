@@ -103,8 +103,8 @@ describe("ACTIONS", () => {
         expect(ACTIONS.timelineCreateSubsetAtPlayhead.defaultBindings).toEqual([
             "Shift+F",
         ]);
+        // The arrows alone nudge: W, A, S and D sat beside Q and E (pages) and X
         expect(ACTIONS.moveSelectedMarchersUp.defaultBindings).toEqual([
-            "W",
             "ArrowUp",
         ]);
     });

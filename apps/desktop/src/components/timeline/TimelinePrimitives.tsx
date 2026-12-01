@@ -30,11 +30,7 @@ import { TransportTooltipProvider } from "./ShortcutTooltip";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
-import {
-    isPlainNudgeKey,
-    overlayOpen,
-    spaceStaysPlay,
-} from "./timelineHotkeys";
+import { isNudgeKey, overlayOpen, spaceStaysPlay } from "./timelineHotkeys";
 import {
     type CSSProperties,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -1977,7 +1973,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                 data-selected={selected}
                 // A finger on the clip moves it, even inside another target's hit area (3.3)
                 data-touch-keep={`clip:${track.id}`}
-                // UI-14 review: its keys are its own; the app's Enter, arrows and WASD don't run
+                // UI-14 review: its keys are its own; the app's Enter and arrows don't run
                 data-timeline-own-keys={moveMenu ? "true" : undefined}
                 ref={clipRef}
                 {...timelineRangeTargetProps(range, track.id)}
@@ -2024,7 +2020,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                         event.stopPropagation();
                         if (moveMenu.disabledReason == null)
                             moveMenu.onDelete();
-                    } else if (isPlainNudgeKey(event)) {
+                    } else if (isNudgeKey(event)) {
                         // UI-14 review: arrows on a focused clip do nothing; they would nudge
                         // the selected marchers unseen
                         event.preventDefault();

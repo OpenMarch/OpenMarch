@@ -64,7 +64,7 @@ describe("ShortcutDispatcher on a timeline move control", () => {
         expect(play).toHaveBeenCalledTimes(1);
     });
 
-    it("leaves Enter and the plain nudge keys to the control", () => {
+    it("leaves Enter and the arrows to the control", () => {
         const create = handle("applyShape");
         const up = handle("moveSelectedMarchersUp");
         const clip = renderOnMoveControl();
@@ -74,7 +74,6 @@ describe("ShortcutDispatcher on a timeline move control", () => {
         expect(
             fireEvent.keyDown(clip, { key: "ArrowUp", code: "ArrowUp" }),
         ).toBe(true);
-        expect(fireEvent.keyDown(clip, { key: "w", code: "KeyW" })).toBe(true);
         expect(create).not.toHaveBeenCalled();
         expect(up).not.toHaveBeenCalled();
     });
@@ -88,6 +87,31 @@ describe("ShortcutDispatcher on a timeline move control", () => {
             shiftKey: true,
         });
         expect(fine).not.toHaveBeenCalled();
+    });
+
+    it("doesn't nudge on a key a user bound to a nudge either", () => {
+        const up = handle("moveSelectedMarchersUp");
+        const view = render(
+            <>
+                <ShortcutDispatcher
+                    overrides={{ moveSelectedMarchersUp: ["W", "ArrowUp"] }}
+                />
+                <MoveControl />
+                <button type="button" data-testid="elsewhere">
+                    Elsewhere
+                </button>
+            </>,
+        );
+        view.getByTestId("clip").focus();
+        fireEvent.keyDown(view.getByTestId("clip"), { key: "w", code: "KeyW" });
+        expect(up).not.toHaveBeenCalled();
+        // Away from the move controls the user's key nudges
+        view.getByTestId("elsewhere").focus();
+        fireEvent.keyDown(view.getByTestId("elsewhere"), {
+            key: "w",
+            code: "KeyW",
+        });
+        expect(up).toHaveBeenCalledOnce();
     });
 
     it("skips a key press another listener cancelled", () => {

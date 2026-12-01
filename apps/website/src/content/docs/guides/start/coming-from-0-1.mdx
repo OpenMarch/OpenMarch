@@ -10,11 +10,13 @@ covers:
   - apps/desktop/src/timeline/convert
   - apps/desktop/web/worker/index.ts
   - i18n:convertShow
+  - action:moveSelectedMarchersUp
 sidebar:
   order: 4
 ---
 
 import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
 import Ui from "@/components/docs/Ui.astro";
 import Term from "@/components/docs/Term.astro";
 import { Aside } from "@astrojs/starlight/components";
@@ -76,6 +78,10 @@ In 0.1.7, each page was a set and the marchers walked straight to it. In 0.2, th
 - A marcher who stays in place on a page gets no move there, and nothing is decided for it on that page: it's Not defined, and shows where it last stood. If you later change where it stands on an earlier page, it stands there on this page too, instead of walking back to the old spot as it would have in 0.1.7.
 
 A converted show is all pages and page-length moves, so everything in it can be edited in Basic. [Defined, Held, Not defined](/guides/timeline/defined-held-not-defined/) explains the three states a marcher can have on a page.
+
+## Keys that changed
+
+<Kbd keys="W" />, <Kbd keys="A" />, <Kbd keys="S" /> and <Kbd keys="D" /> no longer move the selected marchers; use the arrow keys, which do everything the letters did and more ([Nudge with the keyboard](/guides/marchers/move-marchers/#nudge-with-the-keyboard)). To use the letters again, add them as shortcuts in Settings.
 
 ## Related
 
