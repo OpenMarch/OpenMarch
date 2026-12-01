@@ -19,7 +19,7 @@ import {
 } from "../frame/gestures";
 import { gapPickAt } from "../distribute/outlineGap";
 import type { ShapeContext, Slot, XY } from "../types";
-import type { AnyToolKind, ToolEnv } from "./toolKind";
+import type { AnyToolKind, ClickedPoint, ToolEnv } from "./toolKind";
 import {
     PENCIL_MIN_GAP_STEPS,
     pencilPoints,
@@ -110,7 +110,7 @@ export type Gesture =
      */
     | {
           readonly type: "points";
-          readonly points: readonly XY[];
+          readonly points: readonly ClickedPoint[];
           /** Where a click now would put the next point, landed: the preview's last point */
           readonly next: XY | null;
           /** The shape through `points`; undefined while they aren't one yet */
@@ -136,7 +136,7 @@ export type Gesture =
           readonly bent?: boolean;
           /** The bent stroke's points, after the clicked ones, and whether it closes the line */
           readonly drawnOn?: {
-              readonly points: readonly XY[];
+              readonly points: readonly ClickedPoint[];
               readonly closes: boolean;
           };
           /**
@@ -463,15 +463,16 @@ function pressPoint(
 /**
  * The points a stroke drawn on from clicked points adds (owner, Fable's option 3): the press
  * landed as a click there would be, unless it's on the last point or within a step of it, then
- * the stroke simplified as a path's is (`pencilPoints`), its end landed. Whether it ends back by
- * the first point, closing the line.
+ * the stroke simplified as a path's is (`pencilPoints`), its end landed and a Corner, so a click
+ * after it draws a straight leg as the path pen's does (owner). Whether it ends back by the first
+ * point, closing the line.
  */
 function strokeOn(
     state: ToolState,
     g: PointsGesture,
     stroke: readonly XY[],
     env: ToolEnv,
-): { readonly points: readonly XY[]; readonly closes: boolean } {
+): { readonly points: readonly ClickedPoint[]; readonly closes: boolean } {
     const draw = state.kind.clickPoints!;
     const last = g.points.at(-1)!;
     const gap = PENCIL_MIN_GAP_STEPS * env.stepPx;
@@ -498,7 +499,14 @@ function strokeOn(
             STROKE_CLOSE_STEPS * env.stepPx;
     return closes
         ? { points: [...before, ...drawn.slice(0, -1)], closes }
-        : { points: [...before, ...drawn.slice(0, -1), end], closes };
+        : {
+              points: [
+                  ...before,
+                  ...drawn.slice(0, -1),
+                  { ...end, tension: 0 },
+              ],
+              closes,
+          };
 }
 
 /** The shape through the points clicked and a stroke drawn on from them */

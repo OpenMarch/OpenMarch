@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { curveTool, lineTool } from "../lineTool";
 import { arcTool } from "../../arc/arcTool";
-import { isClosed, lineSpots, SMOOTH, type LineParams } from "../lineGeometry";
+import {
+    isClosed,
+    lineSegments,
+    lineSpots,
+    SMOOTH,
+    type LineParams,
+} from "../lineGeometry";
 import { sketchLine } from "../lineSketch";
 import type { ToolEnv } from "../../tool/toolKind";
 import {
@@ -212,6 +218,20 @@ describe("drawing on from clicked points (Curve)", () => {
         expect(t.gesture).toBeNull();
         expect((t.params as LineParams).points).toHaveLength(after.length + 1);
         expect(t.past.length).toBe(1);
+    });
+
+    it("a stroke ends on a corner, so a click after it draws a straight leg", () => {
+        let t = stroke(clicked(), sCurve({ x: 180, y: 200 }));
+        const n = pointsOf(t).length;
+        t = click(t, { x: 400, y: 300 });
+        const points = (
+            t.gesture?.type === "points" ? t.gesture.drawn : t.params
+        ) as LineParams;
+        // The stroke's bends stay smooth, its end is a Corner, and the click after it is smooth
+        expect(points.points[n - 2]!.tension).toBe(SMOOTH);
+        expect(points.points[n - 1]!.tension).toBe(0);
+        expect(points.points[n]!.tension).toBe(SMOOTH);
+        expect(lineSegments(points)[n - 1]!.type).toBe("line");
     });
 
     it("a drag pressed on the last point carries on from it, no point added at the press", () => {

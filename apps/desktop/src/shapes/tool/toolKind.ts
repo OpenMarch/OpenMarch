@@ -490,6 +490,9 @@ export interface ToolHandleMenu<P> {
  * one, and Enter, a double-click or a click on the last point finishes it; a click on the first
  * closes it, for a kind that can close. Everything is pure.
  */
+/** A point clicked or drawn on (#524), with its own tension where it has one: a stroke's end */
+export type ClickedPoint = XY & { readonly tension?: number };
+
 export interface ToolClickPoints<P> {
     /**
      * Where a point clicked at `at` lands, after `previous` (the points placed so far, landed):
@@ -497,12 +500,20 @@ export interface ToolClickPoints<P> {
      */
     land(previous: readonly XY[], at: XY, env: ToolEnv): XY;
     /** The shape through `points`, in order, or undefined while they aren't one yet */
-    draw(points: readonly XY[], n: number, env: ToolEnv): P | undefined;
+    draw(
+        points: readonly ClickedPoint[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
     /**
      * The shape through `points` closed, its last point joined to its first: what a click on the
      * first point draws once there are three (#529). Absent: that click adds a point as any does.
      */
-    close?(points: readonly XY[], n: number, env: ToolEnv): P | undefined;
+    close?(
+        points: readonly ClickedPoint[],
+        n: number,
+        env: ToolEnv,
+    ): P | undefined;
 }
 
 /** One row in the Rows menu (spec #1190), as it lists them */
