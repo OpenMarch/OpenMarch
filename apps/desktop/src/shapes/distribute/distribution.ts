@@ -70,6 +70,13 @@ export const LAYOUT_LABELS: Readonly<Record<LayoutFamily, string>> = {
     },
 };
 
+/**
+ * Where a Short back box's short line stands along its full width: at the start (the left; turned,
+ * the back) or the end, instead of centered (#1337: a Short back box cut between files leaves its
+ * pieces' short lines at one side)
+ */
+export type ShortAlign = "start" | "end";
+
 export interface FilesLayout {
     readonly family: LayoutFamily;
     /**
@@ -79,6 +86,8 @@ export interface FilesLayout {
     readonly files: number;
     /** Turned: the rows run front to back, as files, instead of side to side */
     readonly byFile: boolean;
+    /** Short back only: the short line at one side; absent, centered */
+    readonly shortAlign?: ShortAlign;
 }
 
 /** Ranks and files at the kind's intervals, every rank offset by the stagger */
@@ -213,6 +222,9 @@ export function storedDistribution(
                     ? layout.files
                     : files,
             byFile: layout?.byFile === true,
+            ...(layout?.shortAlign === "start" || layout?.shortAlign === "end"
+                ? { shortAlign: layout.shortAlign }
+                : {}),
         },
         stagger: readFraction((d as { stagger?: unknown }).stagger),
     };

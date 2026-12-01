@@ -150,9 +150,15 @@ describe("the chip's layout menu", () => {
             [
                 ...within(content)
                     .getByTestId("shape-layout-menu-versions")
-                    .querySelectorAll("button"),
+                    .querySelectorAll(
+                        '[data-testid^="shape-layout-menu-version-"]',
+                    ),
             ].map((b) => b.getAttribute("aria-label"));
         expect(versions()[0]).toMatch(/^Short back /);
+        // A Short back box with a short line also says where that line stands
+        expect(
+            within(content).getByTestId("shape-layout-short-align-middle"),
+        ).toHaveAttribute("aria-pressed", "true");
         fireEvent.pointerEnter(
             within(content).getByTestId("shape-layout-menu-row-stagger"),
         );
@@ -168,6 +174,33 @@ describe("the chip's layout menu", () => {
             "Rounded 9 × 3 straight",
             "Rounded 5 × 5 staggered",
         ]);
+    });
+
+    it("puts a Short back box's short line at the left", () => {
+        const apply = vi.fn();
+        menu(boxOf(23), 23, apply);
+        const content = open();
+        fireEvent.click(
+            within(content).getByTestId("shape-layout-short-align-start"),
+        );
+        const params = apply.mock.calls[0]![0] as BoxParams;
+        expect(boxBlock(params, 23).layout).toMatchObject({
+            family: "shortBack",
+            shortAlign: "start",
+        });
+    });
+
+    it("reads the short line's side through a flip: the left as seen is the stored end", () => {
+        const apply = vi.fn();
+        menu({ ...boxOf(23), flipX: true } as BoxParams, 23, apply);
+        const content = open();
+        fireEvent.click(
+            within(content).getByTestId("shape-layout-short-align-start"),
+        );
+        const params = apply.mock.calls[0]![0] as BoxParams;
+        expect(boxBlock(params, 23).layout).toMatchObject({
+            shortAlign: "end",
+        });
     });
 
     it("lays the box out in a version picked, and closes", () => {

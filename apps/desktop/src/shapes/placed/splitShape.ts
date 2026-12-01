@@ -25,6 +25,7 @@ import {
     type LineParams,
 } from "../line/lineGeometry";
 import { splitCount, splitLine } from "../line/lineSplit";
+import { lineShape } from "../line/lineShape";
 import { lineTool } from "../line/lineTool";
 import { frameControls } from "../frame/gestures";
 import { writePlacement, type ShapePlacement } from "../tool/shapePlacement";
@@ -190,13 +191,6 @@ function boxSplitCheck(
 ): SplitCheck {
     const refused = (reason: string): SplitCheck => ({ ok: false, reason });
     const mode = boxDistribution(box.params).mode;
-    if (mode === "outline")
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitOutline",
-                "A box in Outline can't be split yet",
-            ),
-        );
     if (mode === "spread")
         return refused(
             tolgee.t(
@@ -204,15 +198,9 @@ function boxSplitCheck(
                 "A box in Spread can't be split yet",
             ),
         );
+    // Every cut splits: a piece no shape fits goes loose (`boxPieces`)
     const found = boxCutAt(box, at, reach, false);
-    if (!found) return refused(notBetween());
-    if (!boxPieces(box, found.cut))
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitMoves",
-                "Splitting here would move marchers",
-            ),
-        );
+    if (!found || !boxPieces(box, found.cut)) return refused(notBetween());
     return { ok: true, box, ...found };
 }
 
@@ -228,6 +216,8 @@ export interface Scissors {
 /** One piece a split makes, as the scissors label it: its spots, beside it on its side */
 export interface ScissorsSide {
     readonly count: number;
+    /** The piece goes loose: no shape fits it (a box's, #1337) */
+    readonly loose?: boolean;
     /** A point on this piece's side of the cut, for which side of the scissors its count goes */
     readonly toward: XY;
 }
@@ -267,27 +257,40 @@ export function splitMarks(
         if (Math.hypot(knob.x - at.x, knob.y - at.y) > 2 * reach) return at;
         return { x: knob.x + out.x * 2 * reach, y: knob.y + out.y * 2 * reach };
     };
-    if (isBoxKind(box))
-        return boxCutEnds(box, reach).map((end) => {
-            const pieces = boxPieces(box, end.cut)!;
-            const [a, b] = boxCutSides(box, end.cut);
-            return {
-                check: {
-                    ok: true,
-                    box,
-                    cut: end.cut,
-                    gap: end.gap,
-                    mark: end.mark,
-                },
-                at: off(end.mark.to, end.out),
-                out: end.out,
-                base: end.mark.to,
-                sides: [
-                    { count: pieces[0].spots, toward: a },
-                    { count: pieces[1].spots, toward: b },
-                ],
-            };
-        });
+    if (isBoxKind(box)) {
+        // What each cut makes is worked out only for the mark the pointer comes to, once for both
+        // its ends: trying every layout for every cut of a big box takes a while (review)
+        const sidesByCut = new Map<
+            string,
+            readonly [ScissorsSide, ScissorsSide]
+        >();
+        const sidesOf = (cut: BoxCut) => {
+            const key = `${cut.way}:${cut.at}`;
+            let sides = sidesByCut.get(key);
+            if (!sides) {
+                const pieces = boxPieces(box, cut)!;
+                const [a, b] = boxCutSides(box, cut);
+                sides = [sideOf(pieces[0], a), sideOf(pieces[1], b)];
+                sidesByCut.set(key, sides);
+            }
+            return sides;
+        };
+        return boxCutEnds(box, reach).map((end) => ({
+            check: {
+                ok: true,
+                box,
+                cut: end.cut,
+                gap: end.gap,
+                mark: end.mark,
+            },
+            at: off(end.mark.to, end.out),
+            out: end.out,
+            base: end.mark.to,
+            get sides() {
+                return sidesOf(end.cut);
+            },
+        }));
+    }
     if (!isLineKind(box)) return [];
     const p = box.params;
     if (isClosed(p) || (p.rows !== undefined && p.rows.list.length > 1))
@@ -432,12 +435,16 @@ function boxScissorsAt(
     return {
         check: { ok: true, box, ...found },
         at: scissors,
-        sides: [
-            { count: pieces[0].spots, toward: a },
-            { count: pieces[1].spots, toward: b },
-        ],
+        sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
     };
 }
+
+/** A box piece as the scissors label it: its spots, and whether they go loose */
+const sideOf = (piece: BoxPiece, toward: XY): ScissorsSide =>
+    // Loose, it's the marchers who leave the shape that count, not its empty spots (review)
+    piece.loose
+        ? { count: piece.members.length, toward, loose: true }
+        : { count: piece.spots, toward };
 
 /** Why a placed shape that isn't a line or box can't be split, until a later step of #1335 */
 export const notALineReason = (): string =>
@@ -491,18 +498,29 @@ export function splitPlacement(
     const pieces = boxPieces(box, cut);
     if (!pieces) return null;
     const recipeOf = (piece: BoxPiece): SplitPiece =>
-        piece.params
+        piece.line
             ? {
                   recipe: {
-                      kind: box.recipe.kind,
-                      kindVersion: box.recipe.kindVersion,
-                      params: { ...piece.params, spots: piece.spots },
+                      kind: lineShape.id,
+                      kindVersion: lineShape.version,
+                      params: { ...piece.line, spots: piece.spots },
                       orderMode: box.recipe.orderMode,
                       reverse: box.recipe.reverse,
                   },
                   members: [...piece.members],
               }
-            : { recipe: LOOSE, members: [...piece.members] };
+            : piece.params
+              ? {
+                    recipe: {
+                        kind: box.recipe.kind,
+                        kindVersion: box.recipe.kindVersion,
+                        params: { ...piece.params, spots: piece.spots },
+                        orderMode: box.recipe.orderMode,
+                        reverse: box.recipe.reverse,
+                    },
+                    members: [...piece.members],
+                }
+              : { recipe: LOOSE, members: [...piece.members] };
     const first = recipeOf(pieces[0]);
     const second = recipeOf(pieces[1]);
     return { first, alongside: [second] };
