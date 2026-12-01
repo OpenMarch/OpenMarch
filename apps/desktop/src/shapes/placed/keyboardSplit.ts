@@ -62,9 +62,16 @@ export function splitStops(
     });
 }
 
-/** The stop the keyboard starts on: the middle one, the halves on a line or a box */
-export const firstStop = (stops: readonly Scissors[]): number =>
-    Math.floor((stops.length - 1) / 2);
+/**
+ * The stop the keyboard starts on: the middle one, the halves of a line; on a box, the middle cut
+ * across it (its cuts across come first), or down it when it has none across
+ */
+export function firstStop(stops: readonly Scissors[]): number {
+    const across = stops.filter(
+        (s) => s.check.cut.kind === "box" && s.check.cut.way === "x",
+    ).length;
+    return Math.floor(((across > 0 ? across : stops.length) - 1) / 2);
+}
 
 /** The stop `by` from `index`, round to the other end past either */
 export const nextStop = (

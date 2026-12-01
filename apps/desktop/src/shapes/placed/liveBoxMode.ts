@@ -273,6 +273,12 @@ export const armCircleSplit = (check: SplitAt): boolean =>
  * Whether the selected shape's scissors are held up where a menu's preview mustn't clear them:
  * armed from the menu (Split from here…) or shown by the keyboard (Split…)
  */
+export const redrawHeldScissors = (): void => activeLive?.redrawHeldScissors();
+
+/** The selected shape's keyboard split put away, nothing cut (its keys went elsewhere) */
+export const endActiveKeyboardSplit = (): void =>
+    activeLive?.endKeyboardSplit();
+
 export const splitScissorsHeld = (): boolean =>
     (activeLive?.armed() ?? false) || useKeyboardSplitStore.getState().active;
 
@@ -450,6 +456,21 @@ export class LiveBoxMode implements FieldMode {
         return true;
     }
 
+    /**
+     * The scissors held up again (the keyboard's, or armed from the menu), where a menu's preview
+     * drew over them
+     */
+    redrawHeldScissors(): void {
+        if (this.keySplit) this.showScissors(this.keySplit.shown);
+        else if (this.scissorsArmed)
+            showSplit(
+                (this.scissorsAim ?? this.scissorsArmed).check.gap,
+                this.scissorsArmed.at,
+                (this.scissorsAim ?? this.scissorsArmed).check.mark ?? null,
+                (this.scissorsAim ?? this.scissorsArmed).sides ?? null,
+            );
+    }
+
     /** Puts the keyboard's scissors away, nothing cut */
     endKeyboardSplit(): void {
         if (!this.keySplit) return;
@@ -465,6 +486,7 @@ export class LiveBoxMode implements FieldMode {
      */
     armSplit(check: SplitAt): boolean {
         const field = currentShapeField();
+        this.endKeyboardSplit();
         const { cut } = check;
         if (!field || cut.kind !== "circle" || !isCircleBox(this.live.box))
             return false;
@@ -650,7 +672,16 @@ export class LiveBoxMode implements FieldMode {
         const field = currentShapeField();
         this.endHeld();
         if (!field) return;
-        // A press puts the keyboard's scissors away, and goes on as any press
+        // A press on the keyboard's scissors is theirs, as on the pointer's: let go there, it cuts
+        // what they show. Any other press puts them away, and goes on as any press
+        const keyed = this.keySplit?.shown;
+        if (keyed && this.onScissors(pointer)) {
+            this.endKeyboardSplit();
+            this.showScissors(keyed);
+            this.scissorsPress = keyed;
+            this.scissorsLeft = false;
+            return;
+        }
         this.endKeyboardSplit();
         // Armed scissors (Split from here…): the press is theirs, and its click picks the far end
         // (`release`), so a press that turns into a pinch or a drag cuts nothing

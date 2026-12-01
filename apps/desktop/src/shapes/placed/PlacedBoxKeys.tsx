@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { NUDGE_ACTION_IDS, type NudgeArgs } from "@/shortcuts/definitions";
 import { resolveNudgeDistance } from "@/shortcuts/nudge";
@@ -16,6 +17,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { splitStops } from "./keyboardSplit";
 import {
     clearLiveBoxSelection,
+    endActiveKeyboardSplit,
     finishKeyboardSplit,
     startKeyboardSplit,
     stepKeyboardSplit,
@@ -126,9 +128,18 @@ export function PlacedBoxKeys(): null {
     useActionHandler(
         "applyShape",
         () => void finishKeyboardSplit(),
-        { ignoreRepeat: true },
+        {
+            ignoreRepeat: true,
+            label: () =>
+                tolgee.t(
+                    "actions.shape.splitAtScissors",
+                    "Shape: Split at the scissors",
+                ),
+        },
         splitting,
     );
+    // The keys going elsewhere (the shape put down, a path opened): the keyboard's split ends
+    useEffect(() => () => endActiveKeyboardSplit(), []);
     useActionHandler(
         "shapeUngroup",
         () => {

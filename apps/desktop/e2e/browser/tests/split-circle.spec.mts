@@ -456,14 +456,41 @@ test.describe("a circle, split from the keyboard", () => {
         await splitFromPalette(page);
         await expect(page.getByTestId("fieldSplitScissors")).toBeVisible();
         await expect.poll(countsOf(page)).toEqual([8, 8]);
-        // The next gap round: halves again
+        // The next gap round: the scissors move, halves again
+        const scissors = page.getByTestId("fieldSplitScissors");
+        const was = (await scissors.boundingBox())!;
         await page.keyboard.press("ArrowRight");
+        await expect
+            .poll(async () => {
+                const now = (await scissors.boundingBox())!;
+                return Math.hypot(now.x - was.x, now.y - was.y) > 5;
+            })
+            .toBe(true);
         await expect.poll(countsOf(page)).toEqual([8, 8]);
         // The far end four gaps back round
         for (let i = 0; i < 4; i++)
             await page.keyboard.press("Shift+ArrowLeft");
         await expect.poll(countsOf(page)).toEqual([4, 12]);
         await page.keyboard.press("Enter");
+        await expectArcs(show, before, [4, 12]);
+    });
+
+    test("change: a click on the keyboard's scissors cuts what they show", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        await splitFromPalette(page);
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        for (let i = 0; i < 4; i++)
+            await page.keyboard.press("Shift+ArrowLeft");
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        const box = (await page
+            .getByTestId("fieldSplitScissors")
+            .boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expectArcs(show, before, [4, 12]);
     });
 

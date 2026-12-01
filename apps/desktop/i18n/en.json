@@ -224,6 +224,7 @@
             "splitHere": "Shape: Split here",
             "splitFromHere": "Shape: Split from here…",
             "split": "Shape: Split…",
+            "splitAtScissors": "Shape: Split at the scissors",
             "splitKeywords": "split cut scissors divide break apart separate",
             "ungroupKeywords": "ungroup shape break apart release separate",
             "enterBox": "Select only this marcher",

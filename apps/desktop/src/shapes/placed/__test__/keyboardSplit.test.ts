@@ -97,6 +97,10 @@ describe("Split… from the keyboard", () => {
         ).toBe(true);
         // Each cut once, whichever edge its marks are off
         expect(new Set(cuts.map((c) => JSON.stringify(c))).size).toBe(5);
+        // It starts on the middle cut across: halves
+        const first = stops[firstStop(stops)]!;
+        expect(first.check.cut).toMatchObject({ kind: "box", way: "x" });
+        expect(first.sides?.map((side) => side.count)).toEqual([6, 6]);
     });
 
     it("stops at each gap of a circle, and Shift moves the far end round past its start", () => {
