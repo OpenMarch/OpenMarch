@@ -12,7 +12,9 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // Split here on a circle (#1337, owner 2026-12-01: "cut across in halves"): a
 // circle of 16 placed in the real app has a mark off every gap round it. Each
 // shows scissors saying 8 and 8, and a click cuts straight across to the gap
-// opposite, into two Arcs, with nobody moving.
+// opposite, into two Arcs, with nobody moving. Dragged round the circle
+// instead, the scissors take the far end of the cut to another gap (owner,
+// 2026-12-01: "drag from scissors"); Escape through the drag splits nothing.
 
 const N = 16;
 const HOME: SeedPosition[] = Array.from({ length: N }, (_, i) => [
@@ -168,5 +170,77 @@ test.describe("a circle, cut across from every gap", () => {
             await page.keyboard.press("ControlOrMeta+a");
             await waitForIdle(page);
         }
+    });
+
+    test("change: dragging the scissors round the circle cuts 4 and 12 where let go, and Escape puts the cut away", async ({
+        show,
+    }) => {
+        test.setTimeout(60_000);
+        const { page } = show;
+        await placeCircle(show);
+        const before = byId(await savedPositions(show, 0));
+        const marks = await markSpots(page);
+        const drawn = (await drawnMarchers(page)).map((m) => m.screen);
+        const center = {
+            x: drawn.reduce((sum, p) => sum + p.x, 0) / drawn.length,
+            y: drawn.reduce((sum, p) => sum + p.y, 0) / drawn.length,
+        };
+        const scissors = page.getByTestId("fieldSplitScissors");
+        // A mark on the left of the circle, clear of the knob above and the editor below
+        const start = marks.reduce((best, m) =>
+            m.out.x < best.out.x ? m : best,
+        );
+        await page.mouse.move(5, 5, { steps: 2 });
+        await page.mouse.move(start.x, start.y, { steps: 6 });
+        await expect(scissors).toBeVisible();
+        const angle = Math.atan2(start.out.y, start.out.x);
+        const r = Math.hypot(start.x - center.x, start.y - center.y) + 30;
+        /** Out past the gap `k` gaps round from the start, the way the circle's angles grow */
+        const round = (k: number) => ({
+            x: center.x + r * Math.cos(angle + (k * 2 * Math.PI) / N),
+            y: center.y + r * Math.sin(angle + (k * 2 * Math.PI) / N),
+        });
+        const dragTo = async (k: number) => {
+            const button = (await scissors.boundingBox())!;
+            await page.mouse.move(
+                button.x + button.width / 2,
+                button.y + button.height / 2,
+            );
+            await page.mouse.down();
+            for (let i = 1; i <= k; i++) {
+                const p = round(i);
+                await page.mouse.move(p.x, p.y, { steps: 4 });
+            }
+        };
+        const counts = async () =>
+            (await page.getByTestId("fieldSplitCount").allTextContents())
+                .map(Number)
+                .sort((a, b) => a - b);
+        // Escape through the drag: let go, nothing is split
+        await dragTo(4);
+        await expect.poll(counts).toEqual([4, 12]);
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        await waitForIdle(page);
+        expect((await recipes(show)).map((r) => r.kind)).toEqual(["circle"]);
+        // Again, let go: two Arcs, of 4 and 12, nobody moving
+        await page.mouse.move(5, 5, { steps: 2 });
+        await page.mouse.move(start.x, start.y, { steps: 6 });
+        await expect(scissors).toBeVisible();
+        await dragTo(4);
+        await expect.poll(counts).toEqual([4, 12]);
+        await page.mouse.up();
+        await expect
+            .poll(async () => (await recipes(show)).map((r) => r.kind))
+            .toEqual(["arc", "arc"]);
+        const after = byId(await savedPositions(show, 0));
+        after.forEach((p, i) => {
+            expect(Math.abs(p.x - before[i]!.x)).toBeLessThan(1e-3);
+            expect(Math.abs(p.y - before[i]!.y)).toBeLessThan(1e-3);
+        });
+        const sizes = await show.query<{ n: number }>(
+            "SELECT json_extract(params, '$.spots') AS n FROM timeline_shape_recipes ORDER BY n",
+        );
+        expect(sizes.map((row) => Number(row.n))).toEqual([4, 12]);
     });
 });

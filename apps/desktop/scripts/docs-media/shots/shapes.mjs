@@ -1083,8 +1083,9 @@ const shots = [
         covers: ["apps/desktop/src/shapes/placed/circleSplit.ts"],
         // A placed circle, selected: the pointer coming toward it from the left, over a gap, shows
         // small scissors that grow, then the button past the ring, the cut marked straight across
-        // to the gap opposite, and a click on them splits it into two Arcs, nobody moving; a click
-        // on a marcher of one then selects that Arc alone (#1337)
+        // to the gap opposite. Pressed and dragged round the circle, the cut's far end follows,
+        // gap to gap, and letting go splits it into two Arcs there, nobody moving; a click on a
+        // marcher of one then selects that Arc alone (#1337)
         async setup({ page }) {
             const { area } = await startInArea(page, 210, 210, 120);
             const c = {
@@ -1140,6 +1141,14 @@ const shots = [
             };
             this.rest = rest;
             this.first = left.m;
+            // Round the circle from the mark, out past the ring, a third of the way up over the top
+            this.round = [1, 2, 3, 4].map((k) => {
+                const a = left.mid + (k * Math.PI) / 6;
+                return {
+                    x: center.x + (r + 40) * Math.cos(a),
+                    y: center.y + (r + 40) * Math.sin(a),
+                };
+            });
             return {
                 box: await cropArea(page, area, 110, 40, 640, {
                     x: area.x - 110,
@@ -1168,12 +1177,21 @@ const shots = [
                 y: scissors.y + scissors.height / 2,
             };
             await film.moveTo(page, mark, at, 0.3);
-            await film.hold(0.4);
-            await page.mouse.click(at.x, at.y);
+            await film.hold(0.6);
+            // Pressed and dragged round: the far end of the cut follows
+            await page.mouse.down();
+            let from = at;
+            for (const p of this.round) {
+                await film.moveTo(page, from, p, 0.45);
+                await film.hold(0.25);
+                from = p;
+            }
+            await film.hold(0.6);
+            await page.mouse.up();
             await page.waitForTimeout(800);
             await film.hold(0.6);
             // Away and back: a click on a marcher of one Arc selects it alone
-            await film.moveTo(page, at, rest, 0.5);
+            await film.moveTo(page, from, rest, 0.5);
             await page.mouse.click(rest.x, rest.y);
             await page.waitForTimeout(400);
             await film.hold(0.4);

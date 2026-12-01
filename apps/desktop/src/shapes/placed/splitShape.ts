@@ -48,6 +48,8 @@ import {
 import {
     circleCutAt,
     circleCutEnds,
+    circleCutKey,
+    circleCutToward,
     circleCutSides,
     circlePieces,
     isCircleBox,
@@ -382,14 +384,15 @@ function circleMarks(
     off: MarkPlace,
 ): SplitEdgeMark[] {
     // Worked out for the mark the pointer comes to, once for both ends of an even circle's cut
-    const sidesByGap = new Map<number, readonly [ScissorsSide, ScissorsSide]>();
+    const sidesByGap = new Map<string, readonly [ScissorsSide, ScissorsSide]>();
     const sidesOf = (cut: CircleCut) => {
-        let sides = sidesByGap.get(cut.gap);
+        const key = circleCutKey(cut);
+        let sides = sidesByGap.get(key);
         if (!sides) {
             const pieces = circlePieces(box, cut)!;
             const [a, b] = circleCutSides(box, cut);
             sides = [sideOf(pieces[0], a), sideOf(pieces[1], b)];
-            sidesByGap.set(cut.gap, sides);
+            sidesByGap.set(key, sides);
         }
         return sides;
     };
@@ -564,6 +567,37 @@ function circleScissorsAt(
             x: base.x + found.out.x * 2 * reach,
             y: base.y + found.out.y * 2 * reach,
         },
+        sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
+    };
+}
+
+/**
+ * The scissors pressed on a circle's mark, dragged to field point `at` (#1337, owner 2026-12-01:
+ * "drag from scissors"): the cut from their gap to the gap nearest the pointer round the circle,
+ * with what each piece gets. On the scissors still, the cut in halves they were pressed with.
+ * Null for scissors that aren't a circle's.
+ */
+export function draggedScissors(
+    pressed: Scissors,
+    at: XY,
+    onThem: boolean,
+): Scissors | null {
+    const { box, cut } = pressed.check;
+    if (cut.kind !== "circle" || !isCircleBox(box)) return null;
+    if (onThem) return pressed;
+    const found = circleCutToward(box, cut, at);
+    const pieces = found && circlePieces(box, found.cut);
+    if (!found || !pieces) return null;
+    const [a, b] = circleCutSides(box, found.cut);
+    return {
+        check: {
+            ok: true,
+            box,
+            cut: found.cut,
+            gap: found.gap,
+            mark: found.mark,
+        },
+        at: pressed.at,
         sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
     };
 }

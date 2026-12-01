@@ -11,21 +11,23 @@ import type { BoxPiece } from "./boxSplit";
 import type { PlacedBox } from "./placedBox";
 
 /**
- * **Split here** on a placed Circle (#1337, epic #1335): a straight cut across the circle, from a
- * gap between two marchers to the gap opposite, makes two Arcs of about half each, nobody moving
- * (owner, 2026-12-01: "cut across in halves"; other sizes are a second split, on an Arc). An odd
- * count gives the piece after the cut one marcher fewer. A piece of one marcher goes loose. Only
- * a circle in Outline splits: a Spread circle's pieces would be no shape. Everything here is pure.
+ * **Split here** on a placed Circle (#1337, epic #1335): a straight cut across the circle between
+ * two gaps makes two Arcs, nobody moving. A click on the scissors cuts to the gap opposite, in
+ * halves (owner, 2026-12-01: "cut across in halves"; an odd count gives the piece after the cut
+ * one marcher fewer); a drag from them round the circle takes the far end to any other gap
+ * (owner, 2026-12-01: "drag from scissors"). A piece of one marcher goes loose. Only a circle in
+ * Outline splits: a Spread circle's pieces would be no shape. Everything here is pure.
  */
 
 /**
- * A cut across a circle, from the gap after its `gap`-th marcher round it (from the one at the
- * smallest angle on the field) to the gap opposite. With an even count the cut from either end is
- * the same, stored from the lower gap.
+ * A straight cut across a circle between two of its gaps: gap `g` is the one after its `g`-th
+ * marcher round it, from the one at the smallest angle on the field. The first piece is the
+ * marchers after gap `from` up to gap `to`, round the way the angles grow.
  */
 export interface CircleCut {
     readonly kind: "circle";
-    readonly gap: number;
+    readonly from: number;
+    readonly to: number;
 }
 
 /** How far apart two spots may be and count as the same, in field units (`ON_SPOT`) */
@@ -93,14 +95,16 @@ const onRing = (ring: Ring, angle: number, r = ring.r): XY => ({
 /** The gap opposite gap `g`: half the marchers round */
 const oppositeGap = (n: number, g: number) => (g + Math.floor(n / 2)) % n;
 
-/** The cut from gap `g`, as stored: with an even count, from the lower of its two gaps */
-function cutFrom(n: number, g: number): CircleCut {
-    const other = oppositeGap(n, g);
-    return {
-        kind: "circle",
-        gap: n % 2 === 0 ? Math.min(g, other) : g,
-    };
-}
+/** The cut in halves from gap `g`, to the gap opposite */
+const cutFrom = (n: number, g: number): CircleCut => ({
+    kind: "circle",
+    from: g,
+    to: oppositeGap(n, g),
+});
+
+/** The same cut whichever end it's named from: an even circle's halves from either end are one */
+export const circleCutKey = (cut: CircleCut): string =>
+    `${Math.min(cut.from, cut.to)}:${Math.max(cut.from, cut.to)}`;
 
 /** One end of a cut across a circle: its gap, the cut drawn across to it, and out from the circle */
 export interface CircleCutEnd {
@@ -114,12 +118,13 @@ export interface CircleCutEnd {
 }
 
 /** The end of the cut at gap `g`, the cut drawn across from the gap opposite */
-function endAt(ring: Ring, g: number): CircleCutEnd {
+function endAt(ring: Ring, cut: CircleCut): CircleCutEnd {
     const n = ring.order.length;
+    const g = cut.from;
     const angle = gapAngle(ring, g);
-    const opposite = gapAngle(ring, oppositeGap(n, g));
+    const opposite = gapAngle(ring, cut.to);
     return {
-        cut: cutFrom(n, g),
+        cut,
         gap: {
             from: ring.field[ring.order[g]!]!,
             to: ring.field[ring.order[(g + 1) % n]!]!,
@@ -133,7 +138,8 @@ function endAt(ring: Ring, g: number): CircleCutEnd {
 export function circleCutEnds(box: PlacedBox<CircleParams>): CircleCutEnd[] {
     if (!isCuttableCircle(box)) return [];
     const ring = ringOf(box);
-    return ring.order.map((_, g) => endAt(ring, g));
+    const n = ring.order.length;
+    return ring.order.map((_, g) => endAt(ring, cutFrom(n, g)));
 }
 
 /**
@@ -161,7 +167,31 @@ export function circleCutAt(
         if (ring.angles[k]! <= angle) g = k;
         else break;
     }
-    return endAt(ring, g);
+    return endAt(ring, cutFrom(n, g));
+}
+
+/**
+ * `cut` with its far end at the gap nearest field point `at` round the circle (#1337, a drag from
+ * the scissors): any gap but the one it starts from. Null on a circle that can't be cut.
+ */
+export function circleCutToward(
+    box: PlacedBox<CircleParams>,
+    cut: CircleCut,
+    at: XY,
+): CircleCutEnd | null {
+    if (!isCuttableCircle(box)) return null;
+    const ring = ringOf(box);
+    const n = ring.order.length;
+    if (n < 3) return endAt(ring, cut);
+    const angle = Math.atan2(at.y - ring.center.y, at.x - ring.center.x);
+    const apart = (g: number) => {
+        const d = (((gapAngle(ring, g) - angle) % TAU) + TAU) % TAU;
+        return Math.min(d, TAU - d);
+    };
+    let best = -1;
+    for (let g = 0; g < n; g++)
+        if (g !== cut.from && (best < 0 || apart(g) < apart(best))) best = g;
+    return endAt(ring, { kind: "circle", from: cut.from, to: best });
 }
 
 /** The two sides of `cut`: a point in each piece, the first piece's first, for its count's label */
@@ -190,10 +220,10 @@ function sideIndexes(
     cut: CircleCut,
 ): readonly [readonly number[], readonly number[]] {
     const n = ring.order.length;
-    const half = Math.floor(n / 2);
+    const first = (((cut.to - cut.from) % n) + n) % n;
     const round = (from: number, count: number) =>
         Array.from({ length: count }, (_, k) => ring.order[(from + k) % n]!);
-    return [round(cut.gap + 1, half), round(cut.gap + 1 + half, n - half)];
+    return [round(cut.from + 1, first), round(cut.to + 1, n - first)];
 }
 
 /**
@@ -208,7 +238,8 @@ export function circlePieces(
     if (!isCuttableCircle(box)) return null;
     const ring = ringOf(box);
     const n = ring.order.length;
-    if (!Number.isInteger(cut.gap) || cut.gap < 0 || cut.gap >= n) return null;
+    const gapOk = (g: number) => Number.isInteger(g) && g >= 0 && g < n;
+    if (!gapOk(cut.from) || !gapOk(cut.to) || cut.from === cut.to) return null;
     const [first, second] = sideIndexes(ring, cut);
     return [arcPiece(box, ring, first), arcPiece(box, ring, second)];
 }
