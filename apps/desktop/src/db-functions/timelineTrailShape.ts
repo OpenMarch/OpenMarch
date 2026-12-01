@@ -7,8 +7,10 @@
  * - Anything else: a **Curve**, which the shape tools store as a Line whose points are each a
  *   Corner (tension 0) or Smooth. Its points are the way `P`'s own from the first spot to the
  *   last, so it edits like the trail that was drawn. Its curve is the shape tools' own, close to
- *   the way's but not the same, so a spot on a curved piece of the way can be a little off it
- *   (worst seen about half a step, owner 2026-12-01: an editable shape over an exact one).
+ *   the way's but not the same, so a spot on a curved piece of the way can be a little off it.
+ *   A spot more than {@link OFF_CURVE_STEPS} off gets a point of its own, up to
+ *   {@link MOST_KEEPERS} (owner 2026-12-01: an editable shape over an exact one, within a
+ *   tolerance).
  *
  * The recipe records each member where it was written, so opening it moves nobody; the first
  * change to the shape lays it out as the shape tools always do (DL-14). Pure.
@@ -17,7 +19,12 @@ import type { FtlTrail, XY as CoreXY } from "@openmarch/core";
 import { fitCircle } from "@/shapes/geometry/fit";
 import { arcShape } from "@/shapes/arc/arcShape";
 import { lineShape } from "@/shapes/line/lineShape";
-import type { LineParams, LinePoint } from "@/shapes/line/lineGeometry";
+import {
+    linePath,
+    SMOOTH,
+    type LineParams,
+    type LinePoint,
+} from "@/shapes/line/lineGeometry";
 import type { XY } from "@/shapes/types";
 import type { ShapeRecipeMember, ShapeRecipeRecord } from "./shapeRecipes";
 import type { TrailDragPlan } from "./timelineTrailDrag";
@@ -26,6 +33,10 @@ import type { TrailDragPlan } from "./timelineTrailDrag";
 export const ON_SHAPE = 1e-3;
 /** Two points closer than this are one point of the shape */
 const SAME_POINT = 1e-6;
+/** How far a spot may be off the Curve, in steps, before it gets a point of its own */
+export const OFF_CURVE_STEPS = 1 / 4;
+/** The most points a Curve takes to keep its spots on it, as a split curve's (`lineSplit`) */
+export const MOST_KEEPERS = 3;
 
 export type TrailShapeKind = "line" | "arc" | "curve";
 
@@ -144,17 +155,22 @@ function wayPieces(way: FtlTrail): { piece: WayPiece; endTension: number }[] {
  * vertices in between are its points, Corners or Smooth as on the way, holding no marcher; an arc
  * leg is the bend of the point before it, cut where an end falls inside it. A spot inside a curved
  * piece adds no point: the Line keeps the trail's own points, the same as a Curve drawn with the
- * shape tools, and passes close by it rather than exactly through it.
+ * shape tools, and passes close by it rather than exactly through it. Only a spot more than
+ * {@link OFF_CURVE_STEPS} off it (`step` field units a step) gets a smooth point holding no
+ * marcher, the one furthest off first, up to {@link MOST_KEEPERS}, as a split curve keeps close.
  */
 export function curveThroughSpots(
     way: FtlTrail,
     ends: readonly number[],
     spots: readonly XY[],
+    step: number,
 ): LineParams {
     const a = ends[0]!;
     const b = ends[ends.length - 1]!;
     const points: LinePoint[] = [];
-    const push = (p: LinePoint) => {
+    /** Each point's distance along the way, so a spot's point goes in its place */
+    const along: number[] = [];
+    const push = (p: LinePoint, d: number) => {
         const last = points[points.length - 1];
         if (last && dist(last, p) < SAME_POINT) {
             // The same point twice: a spot keeps its marcher, a vertex its tension
@@ -169,12 +185,13 @@ export function curveThroughSpots(
             return;
         }
         points.push(p);
+        along.push(d);
     };
     const setBend = (bend: number) => {
         const last = points[points.length - 1]!;
         points[points.length - 1] = { ...last, bend };
     };
-    push(corner(spots[0]!));
+    push(corner(spots[0]!), a);
     for (const { piece, endTension } of wayPieces(way)) {
         const s0 = Math.max(a, piece.d0);
         const s1 = Math.min(b, piece.d1);
@@ -192,15 +209,21 @@ export function curveThroughSpots(
             if (turn !== 0 && degrees > 1e-9) setBend(turn * degrees);
         }
         if (s1 < b - SAME_POINT)
-            push({
-                ...xy(way.at(piece.d1)),
-                tension: endTension,
-                marcher: false,
-            });
+            push(
+                {
+                    ...xy(way.at(piece.d1)),
+                    tension: endTension,
+                    marcher: false,
+                },
+                piece.d1,
+            );
     }
-    push(corner(spots[spots.length - 1]!));
+    push(corner(spots[spots.length - 1]!), b);
     // A curve needs two points; spots all at one place can't be (the plan keeps them apart)
-    if (points.length < 2) points.push(corner(spots[spots.length - 1]!));
+    if (points.length < 2) {
+        points.push(corner(spots[spots.length - 1]!));
+        along.push(b);
+    }
     // The ends are the line's: they always hold a marcher, and never bend past it
     const first = points[0]!;
     const last = points[points.length - 1]!;
@@ -208,11 +231,56 @@ export function curveThroughSpots(
     const { marcher: _l, bend: _b, ellipse: _e, ...lastRest } = last;
     points[0] = firstRest;
     points[points.length - 1] = lastRest;
+    keepSpotsClose(points, along, ends, spots, step);
     return { points, spacing: FIT };
 }
 
+/**
+ * While a spot is more than {@link OFF_CURVE_STEPS} off the Curve, a smooth point holding no
+ * marcher on the one furthest off, in its place along the way, up to {@link MOST_KEEPERS}. A spot
+ * on a bent leg is on its arc already, so it never needs one. In place.
+ */
+function keepSpotsClose(
+    points: LinePoint[],
+    along: number[],
+    ends: readonly number[],
+    spots: readonly XY[],
+    step: number,
+): void {
+    const tolerance = OFF_CURVE_STEPS * step;
+    for (let kept = 0; kept < MOST_KEEPERS; kept++) {
+        const path = linePath({ points, spacing: FIT });
+        let worst = -1;
+        let worstOff = tolerance;
+        let worstAt = -1;
+        spots.forEach((spot, q) => {
+            const off = dist(spot, path.at(path.project(spot)));
+            if (!(off > worstOff)) return;
+            const index = along.findIndex((d) => d > ends[q]!);
+            if (index <= 0) return;
+            const before = points[index - 1]!;
+            if (
+                before.bend ||
+                dist(before, spot) < SAME_POINT ||
+                dist(points[index]!, spot) < SAME_POINT
+            )
+                return;
+            worst = q;
+            worstOff = off;
+            worstAt = index;
+        });
+        if (worst < 0) return;
+        points.splice(worstAt, 0, {
+            ...spots[worst]!,
+            tension: SMOOTH,
+            marcher: false,
+        });
+        along.splice(worstAt, 0, ends[worst]!);
+    }
+}
+
 /** The shape the plan's end spots stand in (DL-12) */
-export function trailShapeOf(plan: TrailDragPlan): TrailShape {
+export function trailShapeOf(plan: TrailDragPlan, step: number): TrailShape {
     const spots = plan.spots.map(xy);
     if (straight(spots))
         return {
@@ -241,7 +309,7 @@ export function trailShapeOf(plan: TrailDragPlan): TrailShape {
         };
     return {
         kind: "curve",
-        params: curveThroughSpots(plan.way, plan.ends, spots),
+        params: curveThroughSpots(plan.way, plan.ends, spots, step),
     };
 }
 
@@ -278,12 +346,13 @@ export function reversedLineParams(params: LineParams): LineParams {
 export function trailShapeRecipe(
     plan: TrailDragPlan,
     line: readonly number[],
+    step: number,
 ): {
     shape: TrailShape;
     recipe: ShapeRecipeRecord;
     members: ShapeRecipeMember[];
 } {
-    const tailFirst = trailShapeOf(plan);
+    const tailFirst = trailShapeOf(plan, step);
     const shape = {
         ...tailFirst,
         params: reversedLineParams(tailFirst.params),

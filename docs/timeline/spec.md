@@ -3598,12 +3598,16 @@ built from the way `P` between the first member's end `e_0` and the leader's `e_
 those two spots; the way's vertices between them become its points (the line-up's members'
 starts and the trail's corners as Corners, the trail's smooth points as Smooth with their
 roundness, an arc leg as the bend of the point before it, cut exactly where `e_0` or `e_{m−1}`
-falls inside it). A spot on a straight or arc piece is on the Curve as built. The Line's smooth
-segments are not R-14's cubics (their handles differ), so a spot on a curved piece of the way can
-lie a little off the Curve: in 600 drawn and clicked trails, a twentieth of a step typically and
-about half a step at worst (a hairpin drawn with few points). It adds no point of its own (owner,
-2026-12-01: an editable shape, the same points as the trail, over one through every spot exactly;
-until then each such spot was a Smooth point, often one per marcher). Nobody moves on opening
+falls inside it). A spot on a straight or arc piece is on the Curve as built. A spot on a curved
+piece of the way can lie off the Curve, because the Curve is cut at `e_0`: the points next to the
+cut lose their neighbor before it, and where `e_0` falls inside a curved piece that ends on a
+Corner, the Curve's first leg is straight while the way bends (a stroke ends on a Corner, so this
+is common). Typically a spot is a tenth of a step off; without help the worst seen was over a
+step. **A spot more than a quarter step off gets a Smooth point holding no marcher**, on the spot
+furthest off first, until every spot is within a quarter step or it has three (as a split curve
+keeps close, `lineSplit`). Most Curves take none: in 432 sample trails, 66 took one and 9 took two
+(owner, 2026-12-01: an editable shape, the trail's own points, within a tolerance, over one
+through every spot exactly; until then each such spot was a Smooth point, often one per marcher). Nobody moves on opening
 (DL-14); the first change lays them onto the Curve, the short way. Points that are not spots are marked to hold no marcher (`marcher: false`), so a later layout spaces
 marchers along the Curve rather than pinning them to where the trail turned.
 
@@ -3619,7 +3623,7 @@ Curve's length on its first edit).
 | -------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | QA-DL-10 | QA-DL-1's line, a trail straight on from the leader, Keep spacing         | One `line` v2 recipe with two points; members on their written spots; the placed shape reads back as a Line; one undo removes spots, transition and recipe |
 | QA-DL-11 | A line on an arc, a trail of one arc leg on the same circle, Keep spacing | An `arc` v2 recipe; every spot within 0.01 of its arc                                                                                                      |
-| QA-DL-12 | QA-DL-1 (a corner in the result), and a trail with a smooth point         | A `line` v2 recipe with Corner and Smooth points, the way's own; every spot within half a step of its path; points that aren't spots hold no marcher      |
+| QA-DL-12 | QA-DL-1 (a corner in the result), and a trail with a smooth point         | A `line` v2 recipe with Corner and Smooth points, the way's own; every spot within a quarter step of its path; points that aren't spots hold no marcher |
 | QA-DL-13 | Open the recipe of QA-DL-12 in the shape tools; double-click a point      | Nobody moves on opening; the point turns Smooth (or Corner); the first change lays the shape out evenly; the follow move still resolves to the new spots   |
 | QA-DL-14 | A Curve saved before step 4c                                              | Same params read back, same spots, same outline                                                                                                            |
 | QA-DL-15 | Drawing a trail with points                                               | The drawing's marchers stand at exactly the spots written; ghosts at the starts; ▶ Preview at progress `p` shows `trailDragPreview(plan, p)`               |
