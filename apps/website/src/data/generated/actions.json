@@ -1450,7 +1450,7 @@
         ]
     },
     "shapeCurve": {
-        "label": "Shape: Curve",
+        "label": "Shape: Curve / Draw",
         "category": "shape",
         "bindings": []
     },
