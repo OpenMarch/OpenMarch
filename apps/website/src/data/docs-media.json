@@ -655,6 +655,13 @@
         "height": 800,
         "seconds": 6.6
     },
+    "shapes-draw-curve": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 8.5
+    },
     "shapes-draw-line": {
         "chapter": "shapes",
         "kind": "clip",
