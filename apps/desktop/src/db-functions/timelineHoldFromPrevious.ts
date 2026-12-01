@@ -160,9 +160,8 @@ export async function holdFromPreviousPageInTransaction({
                 counts: countsText(pageBox, grid.pages.slice(1)),
             }),
         );
-    const asked = [...new Set(marcherIds)].sort((x, y) => x - y);
+    const ids = [...new Set(marcherIds)].sort((x, y) => x - y);
     const showStart = showStartBeat(grid);
-    const ids = asked;
     const rows = await readBasicRows(tx, { marcherIds: ids });
     const marks = await readHeldMarks(tx, ids);
     const growths = new Map<number, HoldGrowth>();

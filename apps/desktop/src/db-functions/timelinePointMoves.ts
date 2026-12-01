@@ -466,10 +466,12 @@ const writePlan = async (
                 ),
             )
             .all();
-        // Only marchers cleared off the page leave its Ungroup; a mid-page point only re-cuts
+        // Only marchers cleared off the page leave its Ungroup; a mid-page point only re-cuts.
+        // Its shapes are the box membership step's, which leaves holes and offers to fill them
         await clearOwnPageMoves(tx, removed, {
             tidyShared: true,
             dropLeavers: plan.cleared,
+            shapesKeepLeavers: true,
         });
     }
 

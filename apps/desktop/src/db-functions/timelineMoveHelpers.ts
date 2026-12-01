@@ -67,7 +67,9 @@ export const sampleShape = (
  *
  * An emptied page timeline that a move split off it still shares the range with is kept, empty
  * (UI-25, `oldestOnSharedRange`). The moves' recipes, shapes and ungrouped marks, let go of
- * `dropLeavers`, the marchers the edit clears off them (`dropRecipeLeavers`).
+ * `dropLeavers`, the marchers the edit clears off them (`dropRecipeLeavers`); with
+ * `shapesKeepLeavers`, only the ungrouped marks do, for an edit whose own after-write step takes
+ * them out of its shapes and says so (a Basic point edit's box membership).
  */
 export const clearOwnPageMoves = async (
     tx: DbTransaction,
@@ -75,10 +77,13 @@ export const clearOwnPageMoves = async (
     {
         tidyShared = false,
         dropLeavers = [],
+        shapesKeepLeavers = false,
     }: {
         tidyShared?: boolean;
         /** The marchers cleared off these moves, who leave the moves' recipes (`dropRecipeLeavers`) */
         dropLeavers?: readonly number[];
+        /** Leave the moves' shapes to the edit's own after-write step: only ungrouped marks drop them */
+        shapesKeepLeavers?: boolean;
     } = {},
 ): Promise<void> => {
     if (rows.length === 0) return;
@@ -102,7 +107,9 @@ export const clearOwnPageMoves = async (
         deleteEmptied: tidyShared,
     });
     // A shape or an Ungroup on a page they're cleared off no longer claims them
-    await dropRecipeLeavers(tx, timelineIds, dropLeavers);
+    await dropRecipeLeavers(tx, timelineIds, dropLeavers, {
+        ungroupedOnly: shapesKeepLeavers,
+    });
     const left = new Set(
         (
             await tx

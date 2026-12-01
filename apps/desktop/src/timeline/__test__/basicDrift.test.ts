@@ -312,7 +312,7 @@ describeDbTests("Basic and placed shapes (shape recipes, #363)", (it) => {
 
     // Review finding (2026-11-19), a regression of the bug 1 fix: an Ungroup mark followed its
     // members too and lost one, so that marcher fell back into the earlier shape. Marks keep their
-    // re-cut members where they are (`dropUngroupedLeavers`)
+    // re-cut members where they are (`dropRecipeLeavers`)
     it("mid-page positions leave an Ungroup mark with its members", async ({
         db,
         marchersAndPages: _,

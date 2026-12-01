@@ -21,7 +21,7 @@ Open a demo show. Basic or Expert both work.
 - Go to Page 3. In a demo show, the box's marchers already have their own
   spots there from the show's drill. (On a page with no drill of its own, the
   box shows there with dashed bars, Not defined.)
-- Click the box on the field to select all of it, then right-click Page 3's box
+- On Page 2, click the box to select all of it. Then right-click Page 3's box
   on the timeline and choose **Hold from last keyframe**. The box's Page 3
   drill goes, and it stands as on Page 2.
 - Now change the box on Page 3: drag it, resize it, turn it. Go back to Page 2:
@@ -31,14 +31,15 @@ Open a demo show. Basic or Expert both work.
 **Also try**
 
 - Hold Page 4 as well, then change the box on Page 4: Pages 2–4 all follow.
-- Undo, then hold just **one** marcher of the box on Page 3 (double-click into
-  the box to pick one). Only that marcher is held; the rest keep their Page 3
+- Undo, then hold just **one** marcher of the box on Page 3 (double-click one of
+  its marchers to select only it). Only that marcher is held; the rest keep their Page 3
   drill.
 - With only part of the box held on Page 3, try changing the box there: it's
   refused, with a message saying to hold all of it or none. (This goes away in
   a later build, when a shape can mix held and moving marchers.)
-- With the box held through Page 4, drag the end of one marcher's bar back to
-  the end of Page 3: only that marcher's hold gets shorter.
+- With the box held through Page 4, double-click one marcher to select only it,
+  then drag the end of its Held bar back to the end of Page 3: only that
+  marcher's hold gets shorter.
 
 **Good to know**
 

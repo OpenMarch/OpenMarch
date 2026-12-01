@@ -167,6 +167,44 @@ describeDbTests("Placed box membership", (it) => {
         expect(resolver().positionAt(ids[1]!, PAGE2.end)).toEqual([120, 40]);
     });
 
+    it("Basic: dragging one member back to where it started the page clears its move there, leaves a hole and offers to fill it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await place(db, ids);
+        const [x, y] = resolver().positionAt(ids[1]!, PAGE2.start);
+        const moves = [{ marcherId: ids[1]!, x, y }];
+        const membership = boxMembershipEdit({
+            moves,
+            beat: PAGE2.end,
+            positionOf: (id) => {
+                const [px, py] = resolver().positionAt(id, PAGE2.end);
+                return { x: px, y: py };
+            },
+        });
+        const result = await moveMarchersInTarget({
+            db,
+            target: {
+                kind: "point",
+                beat: PAGE2.end,
+                box: { start: PAGE2.start, end: PAGE2.end },
+            },
+            moves,
+            afterWrite: membership.afterWrite,
+        });
+        await timelineResolverSettled();
+        expect(result.cleared).toEqual([ids[1]]);
+        expect(membership.leaves.map((l) => l.left)).toEqual([[ids[1]]]);
+        const [after] = await readAllShapeRecipes(db);
+        expect(after!.members.map((m) => m.marcherId)).toEqual([
+            ids[0],
+            ids[2],
+            ids[3],
+        ]);
+        expect(after!.params).toMatchObject({ spots: 4 });
+    });
+
     it("an edit on a later page copies the box there and leaves the earlier one", async ({
         db,
         marchersAndPages: _,

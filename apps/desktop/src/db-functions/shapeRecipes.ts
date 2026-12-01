@@ -694,12 +694,14 @@ export const shapeRecipesOnly = () =>
  * would claim a spot it no longer stands on. A shape that keeps members keeps its spots, so the
  * cleared ones leave holes (07-placed-boxes.md), as when members walk away: its spot count is
  * pinned first when it had none. Order marks (`ORDER_MARK_KINDS`) aren't shapes and keep their
- * members: an order is set on marchers, wherever they stand.
+ * members: an order is set on marchers, wherever they stand. With `ungroupedOnly`, only ungrouped
+ * marks lose them, and shapes are left to the caller.
  */
 export async function dropRecipeLeavers(
     tx: DbTransaction,
     timelineIds: readonly number[],
     marcherIds: readonly number[],
+    { ungroupedOnly = false }: { ungroupedOnly?: boolean } = {},
 ): Promise<void> {
     if (
         timelineIds.length === 0 ||
@@ -711,11 +713,13 @@ export async function dropRecipeLeavers(
     const t = schema.timeline_transitions;
     const moves = [...new Set(timelineIds)];
     const cleared = [...new Set(marcherIds)];
-    const notOrder = notInArray(recipes.kind, [...ORDER_MARK_KINDS]);
+    const recipeKinds = ungroupedOnly
+        ? eq(recipes.kind, UNGROUPED_RECIPE_KIND)
+        : notInArray(recipes.kind, [...ORDER_MARK_KINDS]);
     const onMoves = tx
         .select({ id: recipes.id })
         .from(recipes)
-        .where(and(inArray(recipes.timeline_id, moves), notOrder));
+        .where(and(inArray(recipes.timeline_id, moves), recipeKinds));
     const stillInMove = sql`EXISTS (SELECT 1 FROM ${a} INNER JOIN ${t} ON ${t.id} = ${a.transition_id} INNER JOIN ${recipes} r2 ON r2.id = ${members.recipe_id} WHERE ${a.marcher_id} = ${members.marcher_id} AND ${t.timeline_id} = r2.timeline_id)`;
     const leaving = and(
         inArray(members.recipe_id, onMoves),
@@ -743,7 +747,9 @@ export async function dropRecipeLeavers(
     await tx.delete(members).where(leaving).run();
     await tx
         .delete(recipes)
-        .where(and(inArray(recipes.timeline_id, moves), notOrder, noMembers()))
+        .where(
+            and(inArray(recipes.timeline_id, moves), recipeKinds, noMembers()),
+        )
         .run();
 }
 
@@ -898,7 +904,7 @@ export async function snapshotRecipesInTransaction(
         .where(
             and(
                 inArray(recipes.timeline_id, [...new Set(timelineIds)]),
-                // Ungroup and order marks keep their re-cut members (`dropUngroupedLeavers`)
+                // Ungroup and order marks keep their re-cut members (`dropRecipeLeavers`)
                 shapeRecipesOnly(),
             ),
         )

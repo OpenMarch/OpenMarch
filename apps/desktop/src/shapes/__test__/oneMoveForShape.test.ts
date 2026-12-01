@@ -9,7 +9,7 @@ describe("oneMoveForShape: a shape's positions go to one move", () => {
         expect(inThisMove([8])).toEqual([]);
     });
 
-    it("refuses once a second move gets some of them: Held whole or not at all", () => {
+    it("refuses once a second move gets some of them: all Held from one move, or none", () => {
         const inThisMove = oneMoveForShape([1, 2, 3]);
         expect(inThisMove([1, 2])).toEqual([1, 2]);
         expect(() => inThisMove([3])).toThrow(

@@ -12,7 +12,7 @@ import { windowWinsOverHold } from "./heldRules";
  *   it) draws light and dashed.
  * - A placed shape's members are no different (owner, 2026-11-15): a shape only arranges
  *   marchers, so a shape shown on a later page with no Held mark is Not defined there, and an
- *   edit there makes that page's own copy. Holding it makes it Held, the whole shape at once.
+ *   edit there makes that page's own copy. Holding its members makes them Held, one by one.
  * - A **departure** tick marks where the next move takes over.
  *
  * Bars light up where an edit would carry: during a field drag, the stretch the drag moves

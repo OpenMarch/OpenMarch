@@ -415,7 +415,7 @@ async function membersThatStay(
  * whole shape with them (`shapeRecipesOnly`; an ungrouped mark is no shape). Taken into a move of
  * their own, a part of a shape would silently leave it while still standing on its spots
  * (`splitShapeRecipesInTransaction` drops them from it), so they stay, named as in a shape. A whole
- * shape goes, its recipe with it (owner, 2026-11-15: a shape is held, and cleared, whole).
+ * shape goes, its recipe with it (owner, 2026-11-15: a placed shape's members are cleared like anyone).
  */
 async function partOfShapes(
     tx: DbTransaction,

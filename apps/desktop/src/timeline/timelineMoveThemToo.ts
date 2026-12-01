@@ -13,7 +13,7 @@ import {
     type TimelineMarcherMove,
     type TimelineMoveResult,
 } from "@/db-functions/timelineMoves";
-import type { DbConnection, DbTransaction } from "@/db-functions/types";
+import type { DbConnection } from "@/db-functions/types";
 import {
     useTimelineSelectionStore,
     type PageBox,

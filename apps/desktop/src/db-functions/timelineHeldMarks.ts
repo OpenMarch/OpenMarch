@@ -1,7 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { DbTransaction } from "./types";
-import { shapeRecipesOnly } from "./shapeRecipes";
 import type { MoveMemberSkip, MoveMemberSkipReason } from "./timelineMoveCuts";
 import {
     hasHeldMarksTable,
@@ -165,38 +164,6 @@ export function arrivalSkipReason(
     if (arrival.pathStyle === "follow_the_leader") return "followTheLeader";
     if (arrival.shapeId !== null) return "shape";
     return null;
-}
-
-/**
- * For each of `timelineIds` with a placed shape's recipe, the marchers it holds. An ungrouped mark
- * (`shapeRecipesOnly`) holds nobody in a shape.
- */
-export async function marcherRecipeTimelines(
-    tx: DbTransaction,
-    timelineIds: readonly number[],
-): Promise<Map<number, Set<number>>> {
-    const out = new Map<number, Set<number>>();
-    if (timelineIds.length === 0) return out;
-    const r = schema.timeline_shape_recipes;
-    const m = schema.timeline_shape_recipe_marchers;
-    const rows = await tx
-        .select({ timelineId: r.timeline_id, marcherId: m.marcher_id })
-        .from(m)
-        .innerJoin(r, eq(r.id, m.recipe_id))
-        .where(
-            and(
-                inArray(r.timeline_id, [...new Set(timelineIds)]),
-                shapeRecipesOnly(),
-            ),
-        )
-        .all();
-    for (const row of rows) {
-        if (row.timelineId === null) continue;
-        const ids = out.get(row.timelineId) ?? new Set<number>();
-        ids.add(row.marcherId);
-        out.set(row.timelineId, ids);
-    }
-    return out;
 }
 
 /**

@@ -615,9 +615,9 @@ hold and not a cue.
   and a new hold that joins a styled one takes it.
 - Only the 3D View reads it: the styled holds become per-marcher count ranges for the cue compile
   (`CompileInput.holdStyles`), which win over the show setting whether or not the band moves.
+
 **Amendment (2026-11-15, project owner; revised 2026-12-01): a shape's members can be Held.** This
-reverses
-the owner's decision of 2026-11-01 that a placed shape carried onto later pages is the shape's
+reverses the owner's decision of 2026-11-01 that a placed shape carried onto later pages is the shape's
 hold. A hold says "these marchers stay the same for this stretch": it links counts, like a link
 across beats, while a shape only arranges marchers. The 2026-11-01 rule drew a carried shape as
 Held but edited it as Not defined (an edit there made that page's own copy), which is what the
@@ -653,14 +653,18 @@ passages of the 2026-10-30 amendment:
 - **A shape shown on a later page with no hold is Not defined there**, in the hold bars, the
   field's look and the inspector. Nothing stored changes: "carried" was never stored, so existing
   files simply show those pages as Not defined, which is how edits there always behaved.
-
 - **Cut and remove take a placed shape's members like anyone**, so Clear this page, its drag back
   and the Expert window hold no longer skip them. A cut keeps the move's recipe with the piece
   after it, and members removed from the piece holding it leave the recipe with holes. Only part of
   a shape taken into a move of its own (a cut that would change someone else's curved path, Remove
   keyframe on part of a group, the join, Clear keeping the next page) stays and is named as in a
   shape: it would leave the shape while still standing on its spots. Follow-the-leader members
-  keep the 2026-10-30 interim rule until fork #504.
+  keep the 2026-10-30 interim rule until fork #504. Order marks (Set order) aren't shapes and keep
+  their members.
+
+Verification: "Shape members hold like anyone, one by one" in
+`db-functions/__test__/timelineHoldFromPrevious.test.ts`, `shapes/__test__/heldShapeEdit.test.ts`,
+`shapes/__test__/oneMoveForShape.test.ts` and the shape cases in `timelineMoveCuts.test.ts`.
 
 No schema or file format change.
 

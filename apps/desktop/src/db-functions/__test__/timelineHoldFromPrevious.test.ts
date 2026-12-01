@@ -2694,7 +2694,7 @@ describeDbTests(
             expect(await marksOf(db, b)).toEqual([PAGE3]);
         });
 
-        /** A box moved on page 2, Held whole through pages 3 and 4 */
+        /** A box moved on page 2, every member Held through pages 3 and 4 */
         const heldBox = async (db: DbConnection) => {
             const { a, b, c } = await show(db);
             const page2 = await moveEndingAt(db, a, PAGE3.start);
