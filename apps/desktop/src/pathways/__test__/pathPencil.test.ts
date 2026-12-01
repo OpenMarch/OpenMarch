@@ -209,6 +209,17 @@ describe("drawing by hand on the field", () => {
         const end = s.points.at(-1)!.at;
         const want = samples.at(-1)!;
         expect(Math.hypot(end.x - want.x, end.y - want.y)).toBeLessThan(STEP);
+        // A click after it adds a corner there (landed on the grid)
+        const n = s.points.length;
+        const c = { x: X0 + 30 * STEP, y: Y0 - 10 * STEP };
+        pathPenMode.press(at(c.x, c.y), press);
+        pathPenMode.release(at(c.x, c.y), { double: false });
+        expect(session().points).toHaveLength(n + 1);
+        const added = session().points.at(-1)!;
+        expect(added.tension).toBeUndefined();
+        expect(Math.hypot(added.at.x - c.x, added.at.y - c.y)).toBeLessThan(
+            STEP,
+        );
     });
 
     it("a click still places a corner, and a stroke carries on from it", () => {
