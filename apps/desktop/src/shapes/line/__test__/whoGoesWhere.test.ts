@@ -20,7 +20,6 @@ import {
     recalculate,
     release,
     setOrder,
-    swapMarchers,
     takeHandOrder,
     targetsOf,
     undo,
@@ -291,8 +290,9 @@ describe("picking by hand and Swap", () => {
         expect(new Set(after.assignment).size).toBe(3);
     });
 
-    it("trades two marchers' spots with Swap, as one undo step", () => {
-        const t = swapMarchers(open(), 0, 2, ctx);
+    it("trades two marchers' spots when one is picked for the other's spot, as one undo step", () => {
+        const start = open();
+        const t = pinPairs(start, [[0, start.assignment![2]!]], ctx);
         expect(alongShape(t)).toEqual([3, 2, 1, 4, 5]);
         expect(t.order).toBe("hand");
         expect(alongShape(undo(t))).toEqual([1, 2, 3, 4, 5]);

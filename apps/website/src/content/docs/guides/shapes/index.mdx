@@ -12,8 +12,6 @@ covers:
   - action:openShapeRing
   - action:applyShape
   - action:shapePickByHand
-  - action:shapeSwapTwo
-  - action:shapePickSwitchSide
   - i18n:shapes
 sidebar:
   order: 0
@@ -111,11 +109,9 @@ When none of the options is what you want, pick by hand on any open shape:
 
 To see who goes where in motion before you place the shape, select <Ui k="shapes.edit.preview.label" /> in the editor, or press <Kbd action="playPause" /> while you pick: the marchers walk from where they start to their spots, in place of their dots. Press it again to stop, and the shape shows as it was. Drag the slider beside it to hold them part way; clicking the field ends it.
 
-Everyone you don't pick keeps their spot, and the marcher whose spot you gave someone takes the picked marcher's old spot. While who goes where is <Ui k="shapes.edit.order.hand" plain />, the menu's button says so, and <Ui k="shapes.edit.recalculate.label" plain /> and spacing changes keep everyone where you put them. To go back, choose another option in the menu.
+Everyone you don't pick keeps their spot, and the marcher whose spot you gave someone takes the picked marcher's old spot. So to trade two marchers, pick one and then the other's spot. While who goes where is <Ui k="shapes.edit.order.hand" plain />, the menu's button says so, and <Ui k="shapes.edit.recalculate.label" plain /> and spacing changes keep everyone where you put them. To go back, choose another option in the menu.
 
-To trade two marchers' spots, select <Ui k="shapes.edit.swap.button" /> in the same menu, below the options (<Kbd action="shapeSwapTwo" />), and click the two marchers, where they start or on their spots. The first swap makes who goes where <Ui k="shapes.edit.order.hand" plain />.
-
-Picking by hand, Swap and Preview also work on a placed shape: select it and use them in its editor, on a page whose move ends in the shape. There, each pair or swap is saved as you make it, the shape is saved as <Ui k="shapes.edit.order.hand" plain />, and undo takes it back. Everyone keeps their spot when you change a placed shape.
+Picking by hand and Preview also work on a placed shape: select it and use them in its editor, on a page whose move ends in the shape. There, each pair is saved as you make it, the shape is saved as <Ui k="shapes.edit.order.hand" plain />, and undo takes it back. Everyone keeps their spot when you change a placed shape.
 
 <Media
   id="shapes-pathways"

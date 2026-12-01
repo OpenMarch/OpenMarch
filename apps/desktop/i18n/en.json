@@ -214,8 +214,7 @@
             "centerPivotKeywords": "pivot center centre reset turn flip around",
             "arc": "Shape: Arc",
             "discard": "Shape: Discard",
-            "pickByHand": "Shape: Pick who goes where by hand",
-            "swapTwo": "Shape: Swap two marchers' spots"
+            "pickByHand": "Shape: Pick who goes where by hand"
         },
         "swap": {
             "selectTwo": "Select 2 marchers to swap them",
@@ -2356,10 +2355,6 @@
             "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
             "pick": {
                 "done": "Done"
-            },
-            "swap": {
-                "button": "Swap two",
-                "tip": "Click two marchers to trade their spots."
             },
             "preview": {
                 "label": "Preview",

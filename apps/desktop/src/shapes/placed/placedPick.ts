@@ -20,9 +20,9 @@ import { placedOrderChoice } from "./placedOrder";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 
 /**
- * Who goes where by hand, Swap two and Preview on a selected placed shape (09-who-goes-where.md):
+ * Who goes where by hand and Preview on a selected placed shape (09-who-goes-where.md):
  * the marchers come from where they stand at the move's start flag, as Recalculate takes them, and
- * go to their spots in the shape. Each pair or swap is saved when made, one undo step each, as the
+ * go to their spots in the shape. Each pair is saved when made, one undo step each, as the
  * shape's gestures are: the marcher takes the spot and whoever stood there takes the marcher's,
  * so the shape stays full and holes stay holes.
  */
@@ -113,19 +113,7 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
             if ([...slots].some(([id, slot]) => before.get(id) !== slot))
                 host.saveSlots(slots);
         },
-        swap(a, b) {
-            const slots = slotsNow();
-            const ia = ids[a];
-            const ib = ids[b];
-            if (ia === undefined || ib === undefined) return;
-            const sa = slots.get(ia);
-            const sb = slots.get(ib);
-            if (sa === undefined || sb === undefined) return;
-            slots.set(ia, sb);
-            slots.set(ib, sa);
-            host.saveSlots(slots);
-        },
-        // The show's undo: each pair and swap was saved as one step
+        // The show's undo: each pair was saved as one step
         undo: () => void runAction("performUndo"),
         // Saved By hand with everyone where they stand, one undo step
         hand() {

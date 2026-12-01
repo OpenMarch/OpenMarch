@@ -3,12 +3,7 @@ import { useId, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { TooltipClassName } from "@openmarch/ui";
-import {
-    ArrowsLeftRightIcon,
-    CaretDownIcon,
-    InfoIcon,
-    QuestionIcon,
-} from "@phosphor-icons/react";
+import { CaretDownIcon, InfoIcon, QuestionIcon } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { ORDER_CHOICES, type MenuChoice, type OrderChoice } from "../assign";
 import type { OrderWhy, ShapeEditTarget } from "./editTargets";
@@ -273,8 +268,8 @@ function OrderRow({
  * button names the answer the shape has, and picking another lays the marchers out again as one
  * change. Every row is its name alone, alike (owner, 2026-11-30), and says what it does in its tip,
  * walking. Choosing By hand (or W) sets it, everyone held where they stand, and starts picking.
- * After the answers, Swap two, which sets By hand at its first swap. On an open shape a line
- * under it all says what the current answer gives: its biggest step and how many walks cross.
+ * (Swap two, below the answers, was removed by the owner on 2026-12-01: picking a marcher for
+ * another's spot trades them.) On an open shape a line under it all says what the current answer gives: its biggest step and how many walks cross.
  */
 export function OrderMenu({
     target,
@@ -282,7 +277,7 @@ export function OrderMenu({
 }: {
     target: Pick<ShapeEditTarget, "order" | "byHand">;
     /**
-     * Why By hand and Swap two can't be used here (a placed shape nobody walks into), or null
+     * Why By hand can't be used here (a placed shape nobody walks into), or null
      */
     refusal?: string | null;
 }) {
@@ -293,7 +288,7 @@ export function OrderMenu({
                 '[role="menuitemradio"][aria-checked="true"]',
             ) ?? el.querySelector<HTMLElement>('[role^="menuitem"]'),
     );
-    const session = usePickStore((s) => s.session?.kind ?? null);
+    const picking = usePickStore((s) => s.session !== null);
     const order = target.order;
     const label = tolgee.t("shapes.edit.order.label", "Who goes where");
     const byHand = target.byHand !== undefined || order?.current === "hand";
@@ -322,7 +317,7 @@ export function OrderMenu({
     const pick = (value: OrderChoice) => {
         setOpen(false);
         if (value === "hand") {
-            if (session !== "pick") togglePicking("pick");
+            if (!picking) togglePicking();
             return;
         }
         if (value === current) return;
@@ -331,7 +326,6 @@ export function OrderMenu({
         } else target.byHand?.clear();
     };
     const readout = order?.readout;
-    const swapLabel = tolgee.t("shapes.edit.swap.button", "Swap two");
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
             <Tip label={label}>
@@ -385,55 +379,6 @@ export function OrderMenu({
                                 }
                             />
                         ))}
-                        <div
-                            role="separator"
-                            className="border-stroke my-2 border-t"
-                        />
-                        <Tip
-                            label={swapLabel}
-                            hint={
-                                refusal ??
-                                tolgee.t(
-                                    "shapes.edit.swap.tip",
-                                    "Click two marchers to trade their spots.",
-                                )
-                            }
-                            side="right"
-                        >
-                            <button
-                                type="button"
-                                role="menuitemcheckbox"
-                                aria-checked={session === "swap"}
-                                aria-disabled={refusal !== null || undefined}
-                                onClick={() => {
-                                    if (refusal !== null) return;
-                                    setOpen(false);
-                                    togglePicking("swap");
-                                }}
-                                data-testid="shape-swap-two"
-                                className={clsx(
-                                    "rounded-4 flex min-h-24 items-center gap-8 px-4 py-2 text-left",
-                                    refusal !== null
-                                        ? "cursor-not-allowed"
-                                        : session === "swap"
-                                          ? "bg-fg-2 text-accent"
-                                          : "hover:text-accent",
-                                )}
-                            >
-                                <span
-                                    className={clsx(
-                                        "flex items-center gap-8",
-                                        refusal !== null && "opacity-40",
-                                    )}
-                                >
-                                    <ArrowsLeftRightIcon size={14} />
-                                    <span>{swapLabel}</span>
-                                </span>
-                                <span className="ml-auto pl-16">
-                                    <Shortcut action="shapeSwapTwo" />
-                                </span>
-                            </button>
-                        </Tip>
                     </div>
                     {readout && (
                         <p

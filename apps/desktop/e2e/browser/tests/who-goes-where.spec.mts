@@ -14,8 +14,8 @@ import type { FieldTestShapeOverlay } from "../../../src/field/fieldTestApi";
 // Who goes where (docs/timeline/research/shapes/09-who-goes-where.md): the
 // menu lists every option and greys out the ones that don't fit with the
 // reason; W picks by hand, the 1st marcher picked taking the 1st spot picked,
-// with Tab switching between marchers and spots and Backspace taking back a
-// pick; Shift+W swaps two marchers; Enter ends picking and Enter places.
+// with Backspace taking back a pick; picking a marcher for another's spot
+// trades them; Enter ends picking and Enter places.
 
 // Six trumpets in a column, all in view.
 const HOME: SeedPosition[] = [
@@ -84,7 +84,7 @@ const home = (id: number): Point => {
     return { x, y };
 };
 
-test("change: the menu greys out what doesn't fit, W picks by hand back and forth, Shift+W swaps, and Enter places", async ({
+test("change: the menu greys out what doesn't fit, W picks by hand back and forth, a pick trades, and Enter places", async ({
     show,
 }) => {
     const { page } = show;
@@ -255,13 +255,12 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     await page.keyboard.press("Backspace");
     await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(6);
 
-    // Shift+W: T2 and T3 trade spots
-    await page.keyboard.press("Shift+w");
-    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(0);
-    await clickAt(page, home(2));
-    // The first one clicked waits, marked
-    await expect(page.getByTestId("fieldShapePickMark")).toHaveText(["⇄"]);
-    await clickAt(page, home(3));
+    // T4 picked for the spot T4, T5 or T6 holds: whoever held it takes T4's
+    // old one, so everyone still has their own spot (no Swap two: owner,
+    // 2026-12-01; the unit tests check the trade itself)
+    await clickAt(page, home(4));
+    await clickAt(page, spots[2]!);
+    await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(8);
 
     // Enter ends picking, and Enter again places
     await page.keyboard.press("Enter");
@@ -274,13 +273,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "hand",
     );
     await expect(page.getByTestId("shape-editor-recalculate")).toBeDisabled();
-    // By hand is the option checked; Swap two follows the options
+    // By hand is the option checked, the last one; no Swap two
     await page.getByTestId("shape-order").click();
     await expect(page.getByTestId("shape-order-hand")).toHaveAttribute(
         "aria-checked",
         "true",
     );
-    await expect(page.getByTestId("shape-swap-two")).toBeVisible();
+    await expect(page.getByTestId("shape-swap-two")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
     await page.keyboard.press("Enter");
@@ -290,8 +289,13 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     const on = (id: number, spot: Point) =>
         Math.hypot(at(id).x - spot.x, at(id).y - spot.y) < CLOSE;
     expect(on(1, spots[5]!)).toBe(true);
-    expect(on(2, spots[3]!)).toBe(true);
-    expect(on(3, spots[4]!)).toBe(true);
+    expect(on(2, spots[4]!)).toBe(true);
+    expect(on(3, spots[3]!)).toBe(true);
+    expect(on(4, spots[2]!)).toBe(true);
+    expect([5, 6].every((id) => on(id, spots[0]!) || on(id, spots[1]!))).toBe(
+        true,
+    );
+    expect(on(5, spots[0]!)).not.toBe(on(6, spots[0]!));
 });
 
 test("change: a drag through the marchers, then one through the spots, pairs them in order, numbered at both ends", async ({

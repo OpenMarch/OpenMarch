@@ -21,7 +21,7 @@ export type OrderMode =
     | "sections"
     /**
      * By hand (09-who-goes-where.md, owner 2026-11-30): everyone where the writer put them, picked
-     * or swapped; worked out again only to fill spots that aren't the same spots, by least travel
+     * by hand; worked out again only to fill spots that aren't the same spots, by least travel
      */
     | "hand";
 
@@ -38,7 +38,7 @@ export type OrderChoice =
     | "inside"
     | "zipper"
     | "sections"
-    /** Set by Pick by hand or Swap two: not in the menu's list, the button names it */
+    /** Set by picking by hand: the last option in the menu */
     | "hand";
 
 /** The choices the menu lists: every one but By hand, which picking sets */
@@ -364,7 +364,7 @@ function bySections<P>(
 }
 
 /**
- * Hand picks laid over an assignment (who goes where picked by hand, and Swap): each pinned marcher
+ * Hand picks laid over an assignment (who goes where picked by hand): each pinned marcher
  * (by index) takes its pinned slot; everyone else keeps their slot unless a pin took it, and those
  * bumped share the slots left by least travel. Later pins win: a pin on a marcher or slot already
  * pinned replaces the earlier one.

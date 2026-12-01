@@ -107,12 +107,11 @@ usePickStore.subscribe((state, prev) => {
     const now = state.session;
     const was = prev.session;
     if (
-        now?.kind !== was?.kind ||
+        !now !== !was ||
         (now?.drag && !was?.drag) ||
         now?.pairs !== was?.pairs ||
         now?.marchers !== was?.marchers ||
-        now?.spots !== was?.spots ||
-        now?.first !== was?.first
+        now?.spots !== was?.spots
     )
         stopMovePreview();
 });

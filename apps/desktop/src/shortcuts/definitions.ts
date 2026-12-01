@@ -1359,15 +1359,6 @@ const STATIC_ACTIONS = {
         defaultBindings: ["W"],
         ignoreRepeat: true,
     },
-    // Two marchers trade spots on the open shape (09-who-goes-where.md)
-    shapeSwapTwo: {
-        labelKey: "actions.shape.swapTwo",
-        keywordsKey: "actions.shape.keywords",
-        category: "shape",
-        scope: "canvas",
-        defaultBindings: ["Shift+W"],
-        ignoreRepeat: true,
-    },
     // The shape on its own (#558): hold H to hide the marchers, its spots and walks, tap to keep
     // them hidden; the editor's eye button and the palette turn the latch over. Drawing only, but
     // filed with the shape's keys, which Preview turns off: no shape is edited there

@@ -64,7 +64,7 @@ export interface ToolSnapshot {
      */
     readonly order: OrderChoice;
     /**
-     * Who goes where picked by hand, and Swap (09-who-goes-where.md): marcher (by index into
+     * Who goes where picked by hand (09-who-goes-where.md): marcher (by index into
      * `marchers`) and slot pairs, laid over the order picked whenever it's worked out again
      * (`withPins`), later ones winning. A fresh draw or another kind starts without them. Absent
      * when none.
@@ -1105,31 +1105,7 @@ export function pinPairs(
 }
 
 /**
- * Swap (09-who-goes-where.md): two marchers (by index) trade spots, as two hand picks. One undo
- * step; unchanged for the same marcher twice.
- */
-export function swapMarchers(
-    state: ToolState,
-    a: number,
-    b: number,
-    ctx: ShapeContext,
-): ToolState {
-    if (a === b || !state.assignment) return state;
-    const sa = state.assignment[a];
-    const sb = state.assignment[b];
-    if (sa === undefined || sb === undefined) return state;
-    return pinPairs(
-        state,
-        [
-            [a, sb],
-            [b, sa],
-        ],
-        ctx,
-    );
-}
-
-/**
- * Every hand pick and swap dropped: who goes where worked out again by the order picked, as one
+ * Every hand pick dropped: who goes where worked out again by the order picked, as one
  * undo step. Unchanged when there are none.
  */
 export function clearPins(state: ToolState, ctx: ShapeContext): ToolState {

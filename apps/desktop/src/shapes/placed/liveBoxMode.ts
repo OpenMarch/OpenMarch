@@ -317,7 +317,7 @@ export class LiveBoxMode implements FieldMode {
     }
 
     /**
-     * Members' spots set by hand (Pick by hand, Swap two, 09-who-goes-where.md), saved as one
+     * Members' spots set by hand (By hand, 09-who-goes-where.md), saved as one
      * undo step with the shape By hand; the shape shows them at once
      */
     saveSlots(slots: ReadonlyMap<number, number>): void {

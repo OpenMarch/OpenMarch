@@ -181,7 +181,7 @@ export function useShapeMarchersHidden(): ReadonlySet<number> | null {
     const previewing = useMovePreviewStore((s) => s.t !== null);
     // Picking by hand, the start ghosts stand for them, faded once paired: their dots on the
     // same place would cover that (owner, 2026-11-30)
-    const picking = usePickStore((s) => s.session?.kind === "pick");
+    const picking = usePickStore((s) => s.session !== null);
     const hidden = useMarchersHidden() || previewing || picking;
     const open = useShapeToolStore((s) => s.tool?.marchers ?? null);
     const placed = useBoxSelectionStore(

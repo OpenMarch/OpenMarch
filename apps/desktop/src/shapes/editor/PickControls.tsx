@@ -5,7 +5,7 @@ import { Divider, EDITOR_BAR, EditorButton } from "./EditorBarParts";
 import { MovePreviewControl } from "./MovePreviewControl";
 
 /**
- * While picking or swapping, its own bar in place of the floating editor's rows (owner): the move's
+ * While picking by hand, its own bar in place of the floating editor's rows (owner): the move's
  * preview and Done. No Who goes where menu (owner, 2026-12-01: it's By hand while picking), and no
  * words say what to click (owner, 2026-11-30): the field shows what's waiting and what's needed next
  */

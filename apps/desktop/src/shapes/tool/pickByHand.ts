@@ -9,13 +9,12 @@ import {
     pinPairs,
     slotsOf,
     startsOf,
-    swapMarchers,
     undo,
     type ToolState,
 } from "./toolMachine";
 
 /**
- * Picking who goes where by hand, and Swap, on the open shape (09-who-goes-where.md). Outside
+ * Picking who goes where by hand on the open shape (09-who-goes-where.md). Outside
  * React, like the shape tool's store; the open shape's field mode hands presses here while a
  * session is on.
  *
@@ -25,9 +24,9 @@ import {
  * marcher's start and a spot are both in reach, the one needed next wins (`front`): a spot once
  * marchers wait, a marcher once spots wait, else a marcher. That one is drawn in front, the other
  * faint (owner, 2026-11-30: the Source / Destination switch it replaced made no difference
- * elsewhere). A drag picks from one shape: the one it touches first.
- *
- * Swap: click two marchers, at their start ghosts or their spots, to trade spots.
+ * elsewhere). A drag picks from one shape: the one it touches first. Two marchers trade spots by
+ * picking one and then the other's spot: the one bumped takes the first one's old spot (Swap two,
+ * which did that in its own mode, was removed by the owner on 2026-12-01).
  */
 
 export type PickSide = "marchers" | "spots";
@@ -39,7 +38,6 @@ interface Trade {
 }
 
 export interface PickSession {
-    readonly kind: "pick" | "swap";
     /**
      * The shape needed next, drawn in front, and picked where both are under a press: a spot once
      * marchers wait, a marcher once spots wait, else a marcher. Kept in step by `set`
@@ -51,8 +49,6 @@ export interface PickSession {
     readonly spots: readonly number[];
     /** Which was picked when, for Backspace: the waiting picks, last last */
     readonly log: readonly PickSide[];
-    /** Swap: the first marcher clicked, waiting for the second */
-    readonly first: number | null;
     /** Marchers placed by hand in this session, whose walks are drawn heavier */
     readonly placed: readonly number[];
     /**
@@ -116,7 +112,7 @@ const set = (session: PickSession | null) =>
 
 /**
  * What a session is about: the open shape, or a selected placed one (09-who-goes-where.md). Its
- * marchers and spots by index, who stands where, and how pairs, swaps and undo reach the shape.
+ * marchers and spots by index, who stands where, and how pairs and undo reach the shape.
  */
 export interface PickSubject {
     readonly about: "open" | "placed";
@@ -128,9 +124,7 @@ export interface PickSubject {
     ids(): readonly number[];
     /** Marcher and spot pairs laid on the shape, in order */
     pair(pairs: readonly (readonly [number, number])[]): void;
-    /** Two marchers trade spots */
-    swap(a: number, b: number): void;
-    /** The last pair or swap taken back */
+    /** The last pair taken back */
     undo(): void;
     /**
      * Who goes where set By hand, everyone held where they stand (owner, 2026-12-01: By hand is an
@@ -159,11 +153,6 @@ const openSubject: PickSubject = {
                     shapeContextFor(field),
                 ),
             );
-    },
-    swap(a, b) {
-        const field = currentShapeField();
-        if (field)
-            updateTool((t) => swapMarchers(t, a, b, shapeContextFor(field)));
     },
     undo: () => updateTool(undo),
     hand() {
@@ -201,13 +190,11 @@ export function setPlacedPickSubject(
 export const pickSubject = (): PickSubject | null =>
     usePickStore.getState().session ? subject : null;
 
-const fresh = (kind: PickSession["kind"]): PickSession => ({
-    kind,
+const fresh = (): PickSession => ({
     front: "marchers",
     marchers: [],
     spots: [],
     log: [],
-    first: null,
     placed: [],
     pairs: [],
     trades: [],
@@ -234,35 +221,31 @@ useShapeToolStore.subscribe((state) => {
 export const pickLongPress = (): boolean =>
     (usePickStore.getState().session?.refused ?? null) !== null;
 
-/** Whether picking (or Swap) is on */
+/** Whether picking by hand is on */
 export const isPicking = (): boolean =>
     usePickStore.getState().session !== null;
 
 /**
- * Picking by hand (`kind` pick) or Swap turned on, or off when it's already the one on. On the open
- * shape once drawn, with nothing under way, else on the selected placed shape when it has a move
- * to pick for. Switching between the two keeps what the session is about.
+ * Picking by hand turned on, or off when it's on. On the open shape once drawn, with nothing under
+ * way, else on the selected placed shape when it has a move to pick for.
  */
-export function togglePicking(kind: PickSession["kind"]): void {
-    const now = usePickStore.getState().session;
-    if (now?.kind === kind) {
+export function togglePicking(): void {
+    if (usePickStore.getState().session) {
         stopPicking();
         return;
     }
-    if (!now || !subject) {
-        const tool = useShapeToolStore.getState().tool;
-        if (tool) {
-            if (tool.params === null || tool.gesture) return;
-            subject = openSubject;
-        } else {
-            const placed = placedSubject?.() ?? null;
-            if (!placed) return;
-            subject = placed;
-        }
+    const tool = useShapeToolStore.getState().tool;
+    if (tool) {
+        if (tool.params === null || tool.gesture) return;
+        subject = openSubject;
+    } else {
+        const placed = placedSubject?.() ?? null;
+        if (!placed) return;
+        subject = placed;
     }
-    set(fresh(kind));
+    set(fresh());
     // Picking by hand is choosing By hand: it's the setting from the start, picks or not
-    if (kind === "pick") subject?.hand();
+    subject?.hand();
 }
 
 /** Done: picks still waiting for a partner are dropped; the pairs made stay */
@@ -278,10 +261,6 @@ export function stopPicking(): void {
 export function undoPick(): void {
     const s = usePickStore.getState().session;
     if (!s) return;
-    if (s.kind === "swap" && s.first !== null) {
-        set({ ...s, first: null });
-        return;
-    }
     const side = s.log.at(-1);
     if (side) {
         set({
@@ -294,7 +273,7 @@ export function undoPick(): void {
         return;
     }
     // A pair taken back comes back, and the shape with it when it changed
-    if (s.kind === "pick" && s.steps.at(-1) === "takeBack") {
+    if (s.steps.at(-1) === "takeBack") {
         const last = s.takenBack.at(-1)!;
         const pairs = [...s.pairs];
         pairs.splice(last.at, 0, last.pair);
@@ -313,7 +292,7 @@ export function undoPick(): void {
         return;
     }
     // The last pair made goes with the shape's undo, and its numbers with it
-    if (s.kind === "pick" && s.pairs.length > 0)
+    if (s.pairs.length > 0)
         set({
             ...s,
             pairs: s.pairs.slice(0, -1),
@@ -362,7 +341,7 @@ function candidates(
 
 /** The marchers, or the spots, in a pair made this session that still holds */
 function pairedOn(s: PickSession, side: PickSide): Set<number> {
-    if (s.kind !== "pick" || !subject) return new Set();
+    if (!subject) return new Set();
     const made = madePairs(s.pairs, subject.assignment());
     return new Set(made.map(([m, slot]) => (side === "marchers" ? m : slot)));
 }
@@ -376,7 +355,7 @@ function pairAt(
     points: { marchers: XY[]; spots: XY[] },
     at: XY,
 ): readonly [number, number] | null {
-    if (s.kind !== "pick" || !subject) return null;
+    if (!subject) return null;
     const r = reach();
     const made = madePairs(s.pairs, subject.assignment());
     const near = (side: PickSide) =>
@@ -411,7 +390,7 @@ function segment(p: XY, a: XY, b: XY): { d: number; t: number } {
 
 /**
  * What a press at `at` picks: the nearest in reach on the shape in front, else the nearest in reach
- * on the other shape. Swap picks marchers only, at their ghosts or their spots.
+ * on the other shape.
  */
 function pickAt(
     s: PickSession,
@@ -421,20 +400,6 @@ function pickAt(
     const points = on.points();
     if (!points) return null;
     const r = reach();
-    if (s.kind === "swap") {
-        const ghosts = points.marchers.map((p, index) => ({
-            index,
-            d: Math.hypot(p.x - at.x, p.y - at.y),
-        }));
-        const onSpots = on.assignment().map((slot, index) => {
-            const p = points.spots[slot]!;
-            return { index, d: Math.hypot(p.x - at.x, p.y - at.y) };
-        });
-        const best = [...ghosts, ...onSpots]
-            .filter((h) => h.d <= r)
-            .sort((a, b) => a.d - b.d)[0];
-        return best ? { side: "marchers", index: best.index } : null;
-    }
     const near = (side: PickSide) =>
         candidates(s, points, side)
             .map((c) => ({ c, d: Math.hypot(c.at.x - at.x, c.at.y - at.y) }))
@@ -450,7 +415,6 @@ function pickAt(
  * the nearest in reach, on the shape in front first, is paired
  */
 function onPaired(s: PickSession, on: PickSubject, at: XY): boolean {
-    if (s.kind !== "pick") return false;
     const points = on.points();
     if (!points) return false;
     const r = reach();
@@ -480,7 +444,7 @@ function onPaired(s: PickSession, on: PickSubject, at: XY): boolean {
 export function takeBackPairAt(at: XY): boolean {
     const s = usePickStore.getState().session;
     const on = subject;
-    if (!s || !on || s.kind !== "pick") return false;
+    if (!s || !on) return false;
     const points = on.points();
     if (!points) return false;
     const pair = pairAt(s, points, at);
@@ -575,22 +539,6 @@ export function pressPick(at: XY): void {
     const on = subject;
     if (!s || !on) return;
     const hit = pickAt(s, on, at);
-    if (s.kind === "swap") {
-        if (!hit) return;
-        if (s.first === null) {
-            set({ ...s, first: hit.index, hover: null });
-            return;
-        }
-        if (s.first === hit.index) return;
-        on.swap(s.first, hit.index);
-        set({
-            ...s,
-            first: null,
-            placed: [...s.placed, s.first, hit.index],
-            hover: null,
-        });
-        return;
-    }
     // Already paired: not picked again; that pair flashes for a moment
     if (onPaired(s, on, at)) {
         const points = on.points();
@@ -623,7 +571,7 @@ export function pressPick(at: XY): void {
 /** The pointer moved with the button down: a drag picks everything it passes on its shape */
 export function movePick(at: XY): void {
     const s = usePickStore.getState().session;
-    if (!s?.drag || s.kind !== "pick" || !subject) return;
+    if (!s?.drag || !subject) return;
     const points = subject.points();
     if (!points) return;
     const { last } = s.drag;
@@ -710,9 +658,6 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
             at: points.spots[slot]!,
             text: String(made.length + i + 1),
         })),
-        ...(s.first !== null
-            ? [{ at: points.marchers[s.first]!, text: "⇄" }]
-            : []),
     ];
     const hover = s.hover
         ? {
@@ -720,35 +665,27 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
                   s.hover.side === "marchers"
                       ? points.marchers[s.hover.index]!
                       : points.spots[s.hover.index]!,
-              // Picking, the names already show where the marchers start
-              text: s.kind === "swap" ? nameOf(s.hover.index) : "",
+              // The names already show where the marchers start
+              text: "",
           }
         : null;
     return {
-        front: s.kind === "swap" ? "spots" : s.front,
-        // Picking, who's who is read where they start: the spots stay bare (09-who-goes-where.md)
-        names:
-            s.kind === "pick"
-                ? points.marchers.map((at, i) => ({
-                      at,
-                      text: nameOf(i),
-                      done: made.some(([m]) => m === i),
-                  }))
-                : [],
+        front: s.front,
+        // Who's who is read where they start: the spots stay bare (09-who-goes-where.md)
+        names: points.marchers.map((at, i) => ({
+            at,
+            text: nameOf(i),
+            done: made.some(([m]) => m === i),
+        })),
         marks,
         // A press on a pair already made: both its ends, flashing
         flash: s.refused
             ? [points.marchers[s.refused[0]]!, points.spots[s.refused[1]]!]
             : [],
-        paired:
-            s.kind === "pick"
-                ? made.flatMap(([m, slot]) => {
-                      const id = ids[m];
-                      return id === undefined
-                          ? []
-                          : [{ at: points.spots[slot]!, id }];
-                  })
-                : [],
+        paired: made.flatMap(([m, slot]) => {
+            const id = ids[m];
+            return id === undefined ? [] : [{ at: points.spots[slot]!, id }];
+        }),
         hover,
         picked: [...new Set(s.placed)].flatMap((m) => {
             const slot = assignment[m];
@@ -762,7 +699,7 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
 
 /**
  * The pairs made this session that still hold, in the order made: a marcher or spot picked again
- * keeps only its latest pair, and a pair the shape no longer has (undone, swapped) is dropped
+ * keeps only its latest pair, and a pair the shape no longer has (undone, or traded away) is dropped
  */
 function madePairs(
     pairs: readonly (readonly [number, number])[],
@@ -784,8 +721,7 @@ function madePairs(
 /**
  * `drawing` with the session's picks over it, while one is on: its handles and pivot step aside,
  * as presses pick. `named`: few enough marchers to name each where it starts. Picking, the spots
- * are bare (who the option put there doesn't matter yet); Swap keeps their names, since a spot is
- * clicked for the marcher on it.
+ * are bare (who the option put there doesn't matter yet).
  */
 export function pickOverlay<D extends FieldModeDrawing>(
     drawing: D,
@@ -803,7 +739,7 @@ export function pickOverlay<D extends FieldModeDrawing>(
         barHandles: [],
         knob: undefined,
         centerDot: undefined,
-        ...(session.kind === "pick" ? { labels: [] } : {}),
+        labels: [],
         pivotMark: undefined,
         pivotPreview: undefined,
     };

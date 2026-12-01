@@ -1619,8 +1619,8 @@ const FillPill = memo(function FillPill({
             <ChoiceMenus target={target} envFor={env} />
             {/* The marchers split into rows alongside the shape (spec #1190) */}
             <RowsMenu target={target} />
-            {/* Who goes where (#528): a Line's options, and on any shape Pick by hand and Swap two
-                (09-who-goes-where.md). While picking, it's in the pick bar instead */}
+            {/* Who goes where (#528): a Line's options, and on any shape By hand
+                (09-who-goes-where.md). Hidden while picking */}
             {!hidden && <OrderMenu target={target} refusal={refusal} />}
             {/* The move played or scrubbed, on an open shape or a placed one */}
             <MovePreviewControl refusal={refusal} />

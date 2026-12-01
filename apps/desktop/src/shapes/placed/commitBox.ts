@@ -91,7 +91,7 @@ export function commitBox(
     /** Who goes where, picked anew (#528): the recipe's otherwise */
     order: OrderChoice = placedOrderChoice(box),
     /**
-     * Members' spots set by hand (Pick by hand, Swap two, 09-who-goes-where.md): each marcher's
+     * Members' spots set by hand (By hand, 09-who-goes-where.md): each marcher's
      * slot, by id, in place of the one saved; the shape itself stays as it is
      */
     slots?: ReadonlyMap<number, number>,
