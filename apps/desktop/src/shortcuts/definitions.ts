@@ -1497,6 +1497,17 @@ const STATIC_ACTIONS = {
         hiddenFromPalette: true,
     },
 
+    // Split… (#1358): the selected shape's split marks from the keyboard, the scissors on the
+    // middle one; the arrows step through them (Shift and the arrows move a circle's far end),
+    // Enter cuts and Escape cancels (PlacedBoxKeys). In the palette and the keyboard's field menu
+    shapeSplit: {
+        labelKey: "actions.shape.split",
+        keywordsKey: "actions.shape.splitKeywords",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+
     // Split from here… (#1337): on a placed circle, the scissors at the gap where the field's menu
     // was opened armed, the next click choosing where the cut ends: an uneven cut without a drag
     shapeSplitFromHere: {

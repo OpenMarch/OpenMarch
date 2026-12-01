@@ -148,6 +148,38 @@ export type SplitCheck =
     | SplitAt
     | { readonly ok: false; readonly reason: string };
 
+const closedReason = () =>
+    tolgee.t("shapes.placed.splitClosed", "A closed line can't be split yet");
+const rowsReason = () =>
+    tolgee.t("shapes.placed.splitRows", "A line with rows can't be split yet");
+const spreadBoxReason = () =>
+    tolgee.t("shapes.placed.splitSpread", "A box in Spread can't be split yet");
+const spreadCircleReason = () =>
+    tolgee.t(
+        "shapes.placed.splitCircleSpread",
+        "A circle in Spread can't be split yet",
+    );
+
+/**
+ * Why placed shape `box` can't be split anywhere, whatever the place (#1358): a group, a closed
+ * line or one with rows, a box or circle in Spread. Null for a shape that may split somewhere.
+ */
+export function shapeSplitRefusal(box: PlacedBox): string | null {
+    if (isBoxKind(box))
+        return boxDistribution(box.params).mode === "spread"
+            ? spreadBoxReason()
+            : null;
+    if (isCircleBox(box))
+        return circleDistribution(box.params).mode === "spread"
+            ? spreadCircleReason()
+            : null;
+    if (!isLineKind(box)) return notALineReason();
+    if (isClosed(box.params)) return closedReason();
+    if (box.params.rows !== undefined && box.params.rows.list.length > 1)
+        return rowsReason();
+    return null;
+}
+
 /** Why there's no split where the menu was opened: it wasn't between two marchers */
 const notBetween = () =>
     tolgee.t(
@@ -171,20 +203,9 @@ export function splitCheck(
     if (!isLineKind(box)) return null;
     const refused = (reason: string): SplitCheck => ({ ok: false, reason });
     const p = box.params;
-    if (isClosed(p))
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitClosed",
-                "A closed line can't be split yet",
-            ),
-        );
+    if (isClosed(p)) return refused(closedReason());
     if (p.rows !== undefined && p.rows.list.length > 1)
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitRows",
-                "A line with rows can't be split yet",
-            ),
-        );
+        return refused(rowsReason());
     const k = splitCount(p, box.spots, at, reach);
     if (k === null) return refused(notBetween());
     const spots = lineSpots(p, box.spots)
@@ -210,13 +231,7 @@ function boxSplitCheck(
 ): SplitCheck {
     const refused = (reason: string): SplitCheck => ({ ok: false, reason });
     const mode = boxDistribution(box.params).mode;
-    if (mode === "spread")
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitSpread",
-                "A box in Spread can't be split yet",
-            ),
-        );
+    if (mode === "spread") return refused(spreadBoxReason());
     // Every cut splits: a piece no shape fits goes loose (`boxPieces`)
     const found = boxCutAt(box, at, reach, false);
     if (!found || !boxPieces(box, found.cut)) return refused(notBetween());
@@ -233,13 +248,7 @@ function circleSplitCheck(
     reach: number,
 ): SplitCheck {
     if (circleDistribution(box.params).mode === "spread")
-        return {
-            ok: false,
-            reason: tolgee.t(
-                "shapes.placed.splitCircleSpread",
-                "A circle in Spread can't be split yet",
-            ),
-        };
+        return { ok: false, reason: spreadCircleReason() };
     const found = circleCutAt(box, at, reach);
     if (!found) return { ok: false, reason: notBetween() };
     return { ok: true, box, cut: found.cut, gap: found.gap, mark: found.mark };
@@ -605,7 +614,7 @@ export function draggedScissors(
 }
 
 /** A box piece as the scissors label it: its spots, and whether they go loose */
-const sideOf = (piece: BoxPiece, toward: XY): ScissorsSide =>
+export const sideOf = (piece: BoxPiece, toward: XY): ScissorsSide =>
     // Loose, it's the marchers who leave the shape that count, not its empty spots (review)
     piece.loose
         ? { count: piece.members.length, toward, loose: true }

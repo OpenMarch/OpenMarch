@@ -301,6 +301,42 @@ test.describe("with a mouse", () => {
     });
 });
 
+test.describe("from the keyboard", () => {
+    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+
+    test.beforeEach(async ({ show }) => {
+        await expectCanvasMatchesShow(show);
+    });
+
+    test("change: the keyboard's field menu offers Shape: Split…, the arrows move the scissors, and Enter splits the line there (#1358)", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeLine(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        await page.keyboard.press("Shift+F10");
+        const entry = page.getByTestId("field-menu-shapeSplit");
+        await expect(entry).toBeVisible();
+        await expect(entry).toBeEnabled();
+        await entry.click();
+        // The middle gap of twelve: 6 and 6; one on, 7 and 5
+        const counts = async () =>
+            (await page.getByTestId("fieldSplitCount").allTextContents()).map(
+                Number,
+            );
+        await expect.poll(counts).toEqual([6, 6]);
+        await page.keyboard.press("ArrowRight");
+        await expect.poll(counts).toEqual([7, 5]);
+        await page.keyboard.press("Enter");
+        await expectSplit(show, before);
+        const sizes = await show.query<{ n: number }>(
+            "SELECT json_extract(params, '$.spots') AS n FROM timeline_shape_recipes ORDER BY id",
+        );
+        expect(sizes.map((row) => Number(row.n))).toEqual([7, 5]);
+    });
+});
+
 test.describe("with a finger", () => {
     test.use({
         seedSql: SEED,
