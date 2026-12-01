@@ -43,12 +43,13 @@ export const lineShape: ShapeKind<LineParams> = {
 };
 
 /**
- * The Curve's shape kind (#525): the Line's, named Curve for the pickers. Its recipes are Line
- * recipes, so a placed curve reads back as a Line.
+ * The Curve's shape kind (#525): the Line's, named "Curve / Draw" for the pickers, as it's also
+ * the tool that draws freehand (owner). Its recipes are Line recipes, so a placed curve reads
+ * back as a Line.
  */
 export const curveShape: ShapeKind<LineParams> = {
     ...lineShape,
     get label() {
-        return tolgee.t("shapes.kinds.curve.label", "Curve");
+        return tolgee.t("shapes.kinds.curve.toolLabel", "Curve / Draw");
     },
 };

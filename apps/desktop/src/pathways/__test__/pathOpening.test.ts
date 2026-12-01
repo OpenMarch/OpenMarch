@@ -166,6 +166,19 @@ describe("closing it", () => {
     });
 });
 
+/** Each point within half a step of the one wanted: a corner lands on the grid or a field line */
+function expectNear(
+    got: readonly { x: number; y: number }[],
+    want: readonly { x: number; y: number }[],
+) {
+    expect(got).toHaveLength(want.length);
+    got.forEach((p, i) =>
+        expect(Math.hypot(p.x - want[i]!.x, p.y - want[i]!.y)).toBeLessThan(
+            STEP / 2,
+        ),
+    );
+}
+
 describe("finishing a drawing (review of #680)", () => {
     it("a double-click finishes with the points before it: its first click's corner goes (sim round 3)", () => {
         startDrawing(target(null), "T4");
@@ -181,19 +194,35 @@ describe("finishing a drawing (review of #680)", () => {
         expect(points[0]!.at.x).toBeCloseTo(2 * STEP);
     });
 
-    it("a press on the last point that drags past the slop finishes, adding no smooth point", async () => {
+    it("a press on the last point that moves past the slop but under a step finishes", async () => {
+        startDrawing(target(null), "T4");
+        addPoint({ x: 4 * STEP, y: 4 * STEP });
+        pathPenMode.press(at(4 * STEP, 4 * STEP), { isMac: false });
+        pathPenMode.move(at(4.6 * STEP, 4 * STEP));
+        expect(usePathPenStore.getState().session?.points).toHaveLength(1);
+        pathPenMode.release(at(4.6 * STEP, 4 * STEP), null);
+        await new Promise((r) => setTimeout(r, 0));
+        const s = usePathPenStore.getState().session;
+        expect(s?.phase ?? null).not.toBe("drawing");
+        expect(s?.points.length ?? 0).toBeLessThanOrEqual(1);
+    });
+
+    it("a drag from the last point draws on from it, a corner where it's let go", () => {
         startDrawing(target(null), "T4");
         addPoint({ x: 4 * STEP, y: 4 * STEP });
         pathPenMode.press(at(4 * STEP, 4 * STEP), { isMac: false });
         pathPenMode.move(at(5 * STEP, 4 * STEP));
         pathPenMode.move(at(6 * STEP, 4 * STEP));
-        // Still one point while dragging: none was placed under the press
-        expect(usePathPenStore.getState().session?.points).toHaveLength(1);
         pathPenMode.release(at(6 * STEP, 4 * STEP), null);
-        await new Promise((r) => setTimeout(r, 0));
-        const s = usePathPenStore.getState().session;
-        expect(s?.phase ?? null).not.toBe("drawing");
-        expect(s?.points.length ?? 0).toBeLessThanOrEqual(1);
+        const s = usePathPenStore.getState().session!;
+        expect(s.phase).toBe("drawing");
+        expectNear(
+            s.points.map((p) => p.at),
+            [
+                { x: 4 * STEP, y: 4 * STEP },
+                { x: 6 * STEP, y: 4 * STEP },
+            ],
+        );
     });
 
     it("a press on the end spot that drags past the slop finishes too", async () => {
@@ -209,15 +238,24 @@ describe("finishing a drawing (review of #680)", () => {
         );
     });
 
-    it("a press-and-drag elsewhere still places a smooth point", () => {
+    it("a press-and-drag elsewhere draws from where it was pressed, corners at both ends", () => {
         startDrawing(target(null), "T4");
         addPoint({ x: 4 * STEP, y: 4 * STEP });
         pathPenMode.press(at(6 * STEP, 6 * STEP), { isMac: false });
         pathPenMode.move(at(8 * STEP, 6 * STEP));
-        const points = usePathPenStore.getState().session!.points;
-        expect(points).toHaveLength(2);
-        expect(points[1]!.tension ?? 0).toBeGreaterThan(0);
+        // The corner under the press is laid as soon as it's a drag
+        expect(usePathPenStore.getState().session!.points).toHaveLength(2);
         pathPenMode.release(at(8 * STEP, 6 * STEP), null);
+        const points = usePathPenStore.getState().session!.points;
+        expectNear(
+            points.map((p) => p.at),
+            [
+                { x: 4 * STEP, y: 4 * STEP },
+                { x: 6 * STEP, y: 6 * STEP },
+                { x: 8 * STEP, y: 6 * STEP },
+            ],
+        );
+        expect(points.every((p) => !p.tension)).toBe(true);
     });
 });
 

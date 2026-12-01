@@ -22,6 +22,7 @@ import { setMarcherOrder } from "../marcherOrder";
 import type { LineParams } from "@/shapes/line/lineGeometry";
 import { followPlanOf, type FollowDrag } from "@/pathways/followDrag";
 import { followKeepAt, isTrailLineAt } from "@/pathways/followTool";
+import { findTrailRouteTarget } from "@/pathways/pathTarget";
 import { storedPoints, type PathSession } from "@/pathways/pathPenStore";
 import { rememberedOrderAt } from "../rememberedOrder";
 import {
@@ -266,6 +267,34 @@ describeDbTests("Follow by dragging out a trail (AP-T8, AP-T9)", (it) => {
         // Nobody else moves
         expect(others.map((m) => walk(after, m))).toEqual(othersBefore);
         await expectOneUndoStep(db, original);
+    });
+
+    it("shown again, a dragged-out trail runs to its own last point: no leg back to the tail's end spot (owner)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { starts, step } = await line(db);
+        const leader = starts.get(6)!;
+        const corner: XY = [leader[0] + 10 * step, leader[1]];
+        const end: XY = [corner[0], corner[1] - 10 * step];
+        const result = await dragTrail({
+            db,
+            window: WINDOW,
+            marcherIds: [1, 2, 3, 4, 5, 6],
+            leaderId: 6,
+            points: [{ at: corner }, { at: end }],
+            spacing: { kind: "keep" },
+            step,
+            ends: "trail",
+        });
+        const target = await findTrailRouteTarget(
+            db,
+            await resolverOf(db),
+            result.routeId,
+            new Map(),
+        );
+        expect(target!.trail!.along).toBe(true);
+        expect(target!.to).toEqual({ x: end[0], y: end[1] });
     });
 
     it("QA-DL-2: Even 1 step ends 1 step apart from the leader back; past Even's limit it's refused, naming the limit", async ({

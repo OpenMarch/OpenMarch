@@ -13,7 +13,8 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Pathways step 2 (fork #644, spec v0.9 Appendix I.4 and I.5): a path's points are corners or
 // smooth, drawn and edited as the shape tool's Line's points are. With T1 selected on Page 2, the
-// pen's press-and-drag places a smooth point and a click a corner; Enter saves both as one undo
+// pen's press-and-drag that curves draws freehand (a corner where it was pressed, smooth points
+// along it, a corner where it ends) and a click places a corner; Enter saves them as one undo
 // step, and undo and redo bring back the same ids and roundness. On the open path a double-click
 // on a corner makes it smooth, the point's menu turns it back into a corner (Corner | Smooth), and
 // the floating editor's Corner and Smooth buttons do the same, each one undo step.
@@ -87,7 +88,7 @@ const outline = (page: Page) =>
         () => window.fieldTest!.shapeOverlay?.()?.outline ?? [],
     ) as Promise<Point[]>;
 
-test("change: the pen's press-and-drag places a smooth point; a double-click, the point's menu and the editor's buttons swap corner and smooth, each one undo step", async ({
+test("change: the pen's curving drag draws freehand, smooth points ending on a corner; a double-click, the point's menu and the editor's buttons swap corner and smooth, each one undo step", async ({
     show,
 }) => {
     const { page } = show;
@@ -108,16 +109,22 @@ test("change: the pen's press-and-drag places a smooth point; a double-click, th
     const steps = await undoSteps(show);
     await page.keyboard.press("p");
     await expect(page.getByTestId("path-pen-banner")).toContainText(
-        "drag for a smooth point",
+        "drag to draw",
     );
 
-    // A press-and-drag places a smooth point where it was pressed
+    // A drag that curves draws freehand: a corner where it was pressed, then smooth points
     const c1 = onGrid({ x: 600, y: 300 - 8 * S });
     const from = await toScreen(page, c1);
-    const to = await toScreen(page, { x: c1.x + 5 * S, y: c1.y });
     await page.mouse.move(from.x, from.y, { steps: 4 });
     await page.mouse.down();
-    await page.mouse.move(to.x, to.y, { steps: 10 });
+    for (let i = 1; i <= 24; i++) {
+        const a = Math.PI - (Math.PI * i) / 24;
+        const at = await toScreen(page, {
+            x: c1.x + 5 * S + 5 * S * Math.cos(a),
+            y: c1.y - 5 * S * Math.sin(a),
+        });
+        await page.mouse.move(at.x, at.y);
+    }
     await page.mouse.up();
     // A click places a corner (after the double-click time). While drawing, the pen's bar stays
     // pinned just under the marchers, so the corner goes further down, on the field below it,
@@ -132,11 +139,16 @@ test("change: the pen's press-and-drag places a smooth point; a double-click, th
     await waitForIdle(page);
 
     const saved = await pointsOf(show);
-    expect(saved).toHaveLength(2);
+    const last = saved.length - 1;
+    expect(saved.length).toBeGreaterThan(3);
     expect(saved[0]!.at[0]).toBeCloseTo(c1.x, 3);
     expect(saved[0]!.at[1]).toBeCloseTo(c1.y, 3);
-    expect(saved[0]!.tension).toBeGreaterThan(0);
-    expect(saved[1]!.tension).toBeUndefined();
+    expect(saved[0]!.tension).toBeUndefined();
+    expect(saved.slice(1, -2).every((p) => p.tension === 1)).toBe(true);
+    // The stroke ends on a corner, so the click after it draws a straight leg
+    expect(saved[last - 1]!.tension).toBeUndefined();
+    expect(saved[last]!.at[0]).toBeCloseTo(c2.x, 3);
+    expect(saved[last]!.tension).toBeUndefined();
     expect(await undoSteps(show)).toBe(steps + 1);
     // The closed path, shown by a tap of N (the default hides paths), is drawn along its curve
     await page.keyboard.press("n");
@@ -165,37 +177,35 @@ test("change: the pen's press-and-drag places a smooth point; a double-click, th
         "open",
     );
 
-    // A double-click on the corner makes it smooth: one undo step, ids kept
+    // A double-click on the last corner makes it smooth: one undo step, ids kept
     let before = await undoSteps(show);
     const corner = await toScreen(page, {
-        x: saved[1]!.at[0],
-        y: saved[1]!.at[1],
+        x: saved[last]!.at[0],
+        y: saved[last]!.at[1],
     });
     await page.mouse.move(corner.x, corner.y, { steps: 4 });
     await page.mouse.dblclick(corner.x, corner.y);
     await waitForIdle(page);
-    await expect.poll(async () => (await pointsOf(show))[1]?.tension).toBe(1);
+    await expect
+        .poll(async () => (await pointsOf(show))[last]?.tension)
+        .toBe(1);
     expect((await pointsOf(show)).map((p) => p.id)).toEqual(
         saved.map((p) => p.id),
     );
     expect(await undoSteps(show)).toBe(before + 1);
 
-    // The first point's menu: Corner | Smooth; Corner makes it a corner, one undo step
+    // That point's menu: Corner | Smooth; Corner makes it a corner again, one undo step
     await page.waitForTimeout(600);
     before = await undoSteps(show);
-    const first = await toScreen(page, {
-        x: saved[0]!.at[0],
-        y: saved[0]!.at[1],
-    });
-    await page.mouse.move(first.x, first.y, { steps: 4 });
-    await page.mouse.click(first.x, first.y, { button: "right" });
+    await page.mouse.move(corner.x, corner.y, { steps: 4 });
+    await page.mouse.click(corner.x, corner.y, { button: "right" });
     const menu = page.getByTestId("shape-menu");
     await expect(menu).toBeVisible();
     await expect(menu.getByTestId("shape-menu-smooth")).toBeVisible();
     await menu.getByTestId("shape-menu-corner").click();
     await waitForIdle(page);
     await expect
-        .poll(async () => (await pointsOf(show))[0]?.tension)
+        .poll(async () => (await pointsOf(show))[last]?.tension)
         .toBeUndefined();
     expect(await undoSteps(show)).toBe(before + 1);
     // The menu stays open on a Corner | Smooth pick; Escape closes it (and may close the path,
@@ -217,8 +227,12 @@ test("change: the pen's press-and-drag places a smooth point; a double-click, th
         );
     }
 
-    // With a point selected, the floating editor's Smooth button makes it smooth
+    // With the first point selected (a corner), the floating editor's Smooth button makes it smooth
     await page.waitForTimeout(600);
+    const first = await toScreen(page, {
+        x: saved[0]!.at[0],
+        y: saved[0]!.at[1],
+    });
     await page.mouse.click(first.x, first.y);
     await expect(page.getByTestId("path-point-corner")).toHaveAttribute(
         "aria-pressed",

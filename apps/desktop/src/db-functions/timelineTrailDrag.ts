@@ -692,7 +692,7 @@ export async function dragTrailInTransaction(
         along: true,
     });
     // Step 4c (DL-11): the spots as a shape the shape tools open, each member where it was written
-    const { recipe, members } = trailShapeRecipe(plan, line);
+    const { recipe, members } = trailShapeRecipe(plan, line, input.step);
     const recipeId = await saveShapeRecipeInTransaction({
         tx,
         timelineId: move,

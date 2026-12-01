@@ -214,7 +214,8 @@ describe("Ripple in (pathways step 9)", () => {
         const right = starts.get(5)!;
         const far = FORM_SPOTS[4]!;
         pathPenMode.press(at(right.x, right.y), press);
-        pathPenMode.move(at(right.x + 5 * STEP, right.y - 5 * STEP));
+        // A straight drag toward the far end (a curving one draws freehand)
+        pathPenMode.move(at((right.x + far[0]) / 2, (right.y + far[1]) / 2));
         // Over the far end: entered there, no corner added for the pointer
         setPointer({ x: far[0], y: far[1] });
         const shown = rippleDrawnPlanOf(session())!;

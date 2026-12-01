@@ -762,6 +762,61 @@ const shots = [
         },
     },
     {
+        id: "shapes-draw-curve",
+        kind: "clip",
+        // Curve / Draw picked in the Shapes tab; two clicks, a wavy stroke drawn on from the
+        // last, a click after it (a straight leg), Enter, then Place
+        async setup({ page }) {
+            const { area } = await startInArea(page, 380, 140);
+            await page.getByTestId("shapes-tab-curve").click();
+            await page.waitForTimeout(300);
+            const { x, y, width: w, height: h } = area;
+            this.p1 = { x, y: y + h };
+            this.p2 = { x: x + w * 0.2, y: y + h * 0.35 };
+            // The stroke: a wave from p2 to two thirds of the way across
+            this.stroke = Array.from({ length: 31 }, (_, i) => {
+                const t = i / 30;
+                return {
+                    x: this.p2.x + w * 0.5 * t,
+                    y: this.p2.y - h * 0.3 * Math.sin(2 * Math.PI * t),
+                };
+            });
+            this.p4 = { x: x + w, y: y + h };
+            return { box: await cropArea(page, area) };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const { p1, p2, stroke, p4 } = this;
+            const rest = { x: p1.x - 40, y: p1.y + 30 };
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.3);
+            await film.moveTo(page, rest, p1, 0.5);
+            await page.mouse.click(p1.x, p1.y);
+            await film.hold(0.2);
+            await film.moveTo(page, p1, p2, 0.6);
+            await page.mouse.click(p2.x, p2.y);
+            await film.hold(0.5);
+            // Pressed on the last point, the wave is drawn on freehand from it
+            await page.mouse.down();
+            for (const at of stroke.slice(1)) {
+                await page.mouse.move(at.x, at.y);
+                await film.frame();
+            }
+            await page.mouse.up();
+            await film.hold(0.4);
+            const end = stroke.at(-1);
+            await film.moveTo(page, end, p4, 0.7);
+            await page.mouse.click(p4.x, p4.y);
+            await film.hold(0.3);
+            await filmKey(page, film, "Enter", 0.4);
+            await page.waitForTimeout(300);
+            await film.hold(0.6);
+            await filmPlace(page, film, p4);
+            await film.hold(1.2);
+        },
+    },
+    {
         id: "shapes-draw-arc",
         kind: "clip",
         // Arc picked in the Shapes tab; a drag from end to end, then the middle handle pulled out
