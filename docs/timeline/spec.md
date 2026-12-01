@@ -3592,15 +3592,19 @@ will stand, with a looping preview of the walk.
 | DL-16 | While a trail is drawn, the line's **real marchers** are drawn full size at their end spots, and their starts as faint ghosts (the shape tool's start ghosts, #417). The trail stays as drawn. What is shown is what is written.                                                                                                                                                                                                                                                 |
 | DL-17 | **▶ Preview** on the Follow path bar, off by default: on, the marchers loop the walk along the trail (start, walk, a short pause at the end, again) at the positions R-13″ gives them, over a fixed loop; off, they stand at their end spots. With the system's reduced motion on, Preview is off and can't be turned on.                                                                                                                                                        |
 
-**The Curve's shape (DL-12, DL-13).** The Curve passes through every written spot exactly. It is
+**The Curve's shape (DL-12, DL-13).** The Curve keeps the way's own points, so it edits like the
+trail that was drawn, and passes close to every written spot rather than exactly through each. It is
 built from the way `P` between the first member's end `e_0` and the leader's `e_{m−1}`: its ends are
 those two spots; the way's vertices between them become its points (the line-up's members'
 starts and the trail's corners as Corners, the trail's smooth points as Smooth with their
 roundness, an arc leg as the bend of the point before it, cut exactly where `e_0` or `e_{m−1}`
 falls inside it). A spot on a straight or arc piece is on the Curve as built. The Line's smooth
-segments are not R-14's cubics (their handles differ), so a spot on a curved piece of the way is
-added as a Smooth point of its own, which the Curve's interpolation passes through exactly; points
-that are not spots are marked to hold no marcher (`marcher: false`), so a later layout spaces
+segments are not R-14's cubics (their handles differ), so a spot on a curved piece of the way can
+lie a little off the Curve: in 600 drawn and clicked trails, a twentieth of a step typically and
+about half a step at worst (a hairpin drawn with few points). It adds no point of its own (owner,
+2026-12-01: an editable shape, the same points as the trail, over one through every spot exactly;
+until then each such spot was a Smooth point, often one per marcher). Nobody moves on opening
+(DL-14); the first change lays them onto the Curve, the short way. Points that are not spots are marked to hold no marcher (`marcher: false`), so a later layout spaces
 marchers along the Curve rather than pinning them to where the trail turned.
 
 **The recipe and spacing (DL-14).** The shape tools read a placed shape back while each member
@@ -3615,7 +3619,7 @@ Curve's length on its first edit).
 | -------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | QA-DL-10 | QA-DL-1's line, a trail straight on from the leader, Keep spacing         | One `line` v2 recipe with two points; members on their written spots; the placed shape reads back as a Line; one undo removes spots, transition and recipe |
 | QA-DL-11 | A line on an arc, a trail of one arc leg on the same circle, Keep spacing | An `arc` v2 recipe; every spot within 0.01 of its arc                                                                                                      |
-| QA-DL-12 | QA-DL-1 (a corner in the result), and a trail with a smooth point         | A `line` v2 recipe with Corner and Smooth points; every spot within 1e-6 of its path; points that aren't spots hold no marcher                             |
+| QA-DL-12 | QA-DL-1 (a corner in the result), and a trail with a smooth point         | A `line` v2 recipe with Corner and Smooth points, the way's own; every spot within half a step of its path; points that aren't spots hold no marcher      |
 | QA-DL-13 | Open the recipe of QA-DL-12 in the shape tools; double-click a point      | Nobody moves on opening; the point turns Smooth (or Corner); the first change lays the shape out evenly; the follow move still resolves to the new spots   |
 | QA-DL-14 | A Curve saved before step 4c                                              | Same params read back, same spots, same outline                                                                                                            |
 | QA-DL-15 | Drawing a trail with points                                               | The drawing's marchers stand at exactly the spots written; ghosts at the starts; ▶ Preview at progress `p` shows `trailDragPreview(plan, p)`               |

@@ -31,7 +31,7 @@ keepFixturesInPageMode("its tests convert the show themselves");
 
 const WINDOW = { start: 9, end: 17 };
 
-/** How far `p` is from `seg`, exactly for a line or an arc; a cubic only at its ends */
+/** How far `p` is from `seg`, exactly for a line or an arc, a cubic to within its sampling */
 function distanceTo(seg: Segment, p: { x: number; y: number }): number {
     if (seg.type === "line") {
         const dx = seg.b.x - seg.a.x;
@@ -62,11 +62,19 @@ function distanceTo(seg: Segment, p: { x: number; y: number }): number {
             seg.sweep >= 0 ? a <= seg.sweep + 1e-9 : a >= seg.sweep - 1e-9;
         return inside ? off : Infinity;
     }
-    // A cubic's own points aren't checked here: a spot on one must be one of its ends
-    return Math.min(
-        Math.hypot(seg.a.x - p.x, seg.a.y - p.y),
-        Math.hypot(seg.b.x - p.x, seg.b.y - p.y),
-    );
+    // A cubic, sampled finely enough to measure a spot near it
+    let best = Infinity;
+    for (let i = 0; i <= 512; i++) {
+        const t = i / 512;
+        const u = 1 - t;
+        const at = (k: "x" | "y") =>
+            u * u * u * seg.a[k] +
+            3 * u * u * t * seg.c1[k] +
+            3 * u * t * t * seg.c2[k] +
+            t * t * t * seg.b[k];
+        best = Math.min(best, Math.hypot(at("x") - p.x, at("y") - p.y));
+    }
+    return best;
 }
 
 const offShape = (params: LineParams, p: XY) =>
@@ -168,7 +176,7 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
         );
     });
 
-    it("QA-DL-12: smooth points and arc legs in the way; the Curve passes through every spot exactly; points that aren't spots hold no marcher", () => {
+    it("QA-DL-12: smooth points and arc legs in the way; the Curve keeps the way's own points and passes within half a step of every spot; points that aren't spots hold no marcher", () => {
         const lineUp: XY[] = [0, 1, 2, 3, 4, 5].map((i) => [i * 10, 0]);
         for (const points of [
             // a smooth point
@@ -186,8 +194,9 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
                 const shape = trailShapeOf(plan);
                 expect(shape.kind).toBe("curve");
                 expect(lineTool.readable!(shape.params)).toBe(true);
+                // The shape tools' curve, not the way's: close to every spot, not through it (owner)
                 plan.spots.forEach((s) =>
-                    expect(offShape(shape.params, s)).toBeLessThan(1e-6),
+                    expect(offShape(shape.params, s)).toBeLessThan(5 / 2),
                 );
                 // Its ends are the first and last spots
                 const ps = shape.params.points;
@@ -218,6 +227,10 @@ describeDbTests("The dragged-out result as a shape (step 4c)", (it) => {
             ),
         );
         expect(smooth.params.points.some((p) => p.tension > 0)).toBe(true);
+        // …and no spot on its curve becomes a point of its own: only the way's points, as drawn
+        expect(
+            smooth.params.points.slice(1, -1).every((p) => p.marcher === false),
+        ).toBe(true);
     });
 
     it("QA-DL-13: a double-click on a Curve point turns it Smooth, and a Corner again, as on a Path pen point", () => {

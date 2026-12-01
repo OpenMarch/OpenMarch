@@ -5,8 +5,10 @@
  * - Spots on one straight line: a **Line** (`line` v2), its two ends.
  * - Spots on one circle, in order round it: an **Arc** (`arc` v2), its two ends, the first bent.
  * - Anything else: a **Curve**, which the shape tools store as a Line whose points are each a
- *   Corner (tension 0) or Smooth. It is the way `P` from the first spot to the last, and passes
- *   through every spot exactly.
+ *   Corner (tension 0) or Smooth. Its points are the way `P`'s own from the first spot to the
+ *   last, so it edits like the trail that was drawn. Its curve is the shape tools' own, close to
+ *   the way's but not the same, so a spot on a curved piece of the way can be a little off it
+ *   (worst seen about half a step, owner 2026-12-01: an editable shape over an exact one).
  *
  * The recipe records each member where it was written, so opening it moves nobody; the first
  * change to the shape lays it out as the shape tools always do (DL-14). Pure.
@@ -15,11 +17,7 @@ import type { FtlTrail, XY as CoreXY } from "@openmarch/core";
 import { fitCircle } from "@/shapes/geometry/fit";
 import { arcShape } from "@/shapes/arc/arcShape";
 import { lineShape } from "@/shapes/line/lineShape";
-import {
-    SMOOTH,
-    type LineParams,
-    type LinePoint,
-} from "@/shapes/line/lineGeometry";
+import type { LineParams, LinePoint } from "@/shapes/line/lineGeometry";
 import type { XY } from "@/shapes/types";
 import type { ShapeRecipeMember, ShapeRecipeRecord } from "./shapeRecipes";
 import type { TrailDragPlan } from "./timelineTrailDrag";
@@ -144,8 +142,9 @@ function wayPieces(way: FtlTrail): { piece: WayPiece; endTension: number }[] {
 /**
  * The Curve (DL-12, DL-13): the way from `ends[0]` to the last end as a Line's points. The way's
  * vertices in between are its points, Corners or Smooth as on the way, holding no marcher; an arc
- * leg is the bend of the point before it, cut where an end falls inside it; a spot on a curved
- * piece is a Smooth point of its own, so the Line passes through it exactly.
+ * leg is the bend of the point before it, cut where an end falls inside it. A spot inside a curved
+ * piece adds no point: the Line keeps the trail's own points, the same as a Curve drawn with the
+ * shape tools, and passes close by it rather than exactly through it.
  */
 export function curveThroughSpots(
     way: FtlTrail,
@@ -191,13 +190,6 @@ export function curveThroughSpots(
             const to = xy(way.at(s1));
             const turn = Math.sign(cross(from, mid, to));
             if (turn !== 0 && degrees > 1e-9) setBend(turn * degrees);
-        }
-        if (piece.kind === "cubic") {
-            // The Line's curve isn't R-14's: a spot inside a curved piece is a point of its own
-            ends.forEach((e, q) => {
-                if (e > s0 + SAME_POINT && e < s1 - SAME_POINT)
-                    push({ ...spots[q]!, tension: SMOOTH });
-            });
         }
         if (s1 < b - SAME_POINT)
             push({
