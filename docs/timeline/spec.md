@@ -3602,14 +3602,17 @@ falls inside it). A spot on a straight or arc piece is on the Curve as built. An
 Smooth point is Smooth, which leaves a third of the way toward its neighbor as R-14's ends do, so
 the Line's smooth segments through the way's points are R-14's cubics exactly (the same
 centripetal handles, scaled by tension; a freehand Curve's ends follow the same rule, so a stroke
-from a path's start to its end draws one curve with either tool). Only the cut is not: the Curve
-starts at `e_0`, so the points next to it lose their neighbor before it, and where `e_0` falls
-inside a curved piece that ends on a Corner, the Curve's first leg is straight while the way bends
-(a stroke ends on a Corner, so this is common). Typically a spot is a tenth of a step off; without
+from a path's start to its end draws one curve with either tool). Two places are not exact. The
+cut: the Curve starts at `e_0`, so the points next to it lose their neighbor before it, and where
+`e_0` falls inside a curved piece that ends on a Corner, the Curve's first leg is straight while the
+way bends (a stroke ends on a Corner, so this is common). And the leader's start, where the line-up
+meets the trail: the way treats it as the drawn part's end (a third of the way toward its
+neighbor), the Curve as a Corner between two of its points. Typically a spot is a tenth of a step off; without
 help the worst seen was over a step. **A spot more than a quarter step off gets a Smooth point
 holding no marcher**, on the spot furthest off first, until every spot is within a quarter step or
-it has three (as a split curve keeps close, `lineSplit`). Most Curves take none: in 432 sample
-trails, 66 took one and 9 took two (owner, 2026-12-01: an editable shape, the trail's own points,
+it has three (as a split curve keeps close, `lineSplit`); an end beside one turns Smooth, as beside
+any smooth point. Most Curves take none: in 432 sample
+trails, 69 took one and 5 took two (owner, 2026-12-01: an editable shape, the trail's own points,
 within a tolerance, over one through every spot exactly; until then each such spot was a Smooth
 point, often one per marcher). Nobody moves on opening
 (DL-14); the first change lays them onto the Curve, the short way. Points that are not spots are marked to hold no marcher (`marcher: false`), so a later layout spaces
