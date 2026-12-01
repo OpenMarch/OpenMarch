@@ -36,10 +36,10 @@ import {
     useSyncExternalStore,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CheckIcon, XIcon } from "@phosphor-icons/react";
+import { BackspaceIcon, XIcon } from "@phosphor-icons/react";
 import { T } from "@tolgee/react";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
-import Shortcut from "@/components/ui/Shortcut";
 import { useUnlockedOnly } from "@/items/lockedItems";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -75,6 +75,7 @@ import {
 import {
     followOrderForms,
     formsCover,
+    showJustSet,
     shownOrderOf,
     useMarcherOrderStore,
     withOwnOrder,
@@ -530,8 +531,15 @@ export default function MarcherOrderOverlay({
     const clear = !isPlaying && !shapeOpen && !followOpen;
     // Alt peeks at the selection's order (with its numbers) whatever the display bar says
     const alt = useAltHeld(clear && (always || ids.length >= 2));
+    // Just kept by Set order: shown while they stay the selection (fork #1189)
+    const key = ids.join(",");
+    const justSet = useMarcherOrderStore((s) => s.justSet);
+    const afterSet = justSet !== null && justSet === key;
+    useEffect(() => {
+        if (justSet !== null && justSet !== key) showJustSet(null);
+    }, [justSet, key]);
     // Shown for a moment, not by the display bar: the selection's order only
-    const peek = ids.length >= 2 && (orderHover !== null || alt);
+    const peek = ids.length >= 2 && (orderHover !== null || alt || afterSet);
     // The display bar's choice, which the selection box stands clear of (step 4j)
     const atRest = setting !== "off" && (always || ids.length >= 2);
     // Set order on has the field, so it shows over either (opening it closes them)
@@ -549,7 +557,6 @@ export default function MarcherOrderOverlay({
     );
 
     // The forms, read while anything shows the order: the selection's, or everyone's for Always
-    const key = ids.join(",");
     useEffect(
         () => (showing ? followOrderForms(always ? "all" : ids) : undefined),
         // `key` is `ids`
@@ -699,6 +706,30 @@ export default function MarcherOrderOverlay({
             }
         }
         if (sweep) {
+            // Nothing picked yet: the order it starts from, remembered or guessed (dashed), which
+            // Done keeps as it is (fork #1189)
+            const start = sweep.picked.length === 0 ? sweep.before : null;
+            if (start) {
+                const points = start.flatMap((id) => {
+                    const p = sweep.at.get(id);
+                    return p ? [onScreen(p)] : [];
+                });
+                return [
+                    drawLine({
+                        points,
+                        marchers: points.length,
+                        // At full strength even when guessed: it's the order Done keeps
+                        guessed: false,
+                        numbered: true,
+                        halfWidth: laneHalfWidth(dotRadius, reach, true),
+                        dotRadius,
+                        busy: busyOf(sweep.ids, sweep.at),
+                        dots: everyone,
+                        floorAt,
+                        labels: allLabels,
+                    }),
+                ];
+            }
             const points = sweep.picked.flatMap((id) => {
                 const p = sweep.at.get(id);
                 return p ? [onScreen(p)] : [];
@@ -872,7 +903,9 @@ export default function MarcherOrderOverlay({
     const haloIds = useMemo(
         () =>
             sweep
-                ? sweep.picked
+                ? sweep.picked.length === 0
+                    ? (sweep.before ?? [])
+                    : sweep.picked
                 : // A guess is only a hollow dashed outline: no halos
                   lines.filter((l) => !l.guessed).flatMap((l) => l.order),
         [sweep, lines],
@@ -1096,6 +1129,8 @@ export default function MarcherOrderOverlay({
                 <OrderSweepBar
                     picked={sweep.picked.length}
                     of={sweep.ids.length}
+                    following={sweep.following}
+                    shown={sweep.picked.length === 0 && sweep.before !== null}
                 />
             )}
         </>
@@ -1473,20 +1508,72 @@ function ZoomNote({ box }: { box: Box }) {
  * Set order's bar, over the field's top: how to go on, how many are picked, and Cancel and Done,
  * which touch reaches without Escape or Enter
  */
-function OrderSweepBar({ picked, of }: { picked: number; of: number }) {
+function OrderSweepBar({
+    picked,
+    of,
+    following,
+    shown,
+}: {
+    picked: number;
+    of: number;
+    /** Following the pointer with no button held (fork #1189) */
+    following: boolean;
+    /** Nothing picked yet, and the order it starts from is on the field */
+    shown: boolean;
+}) {
     return (
         <div
             className={`${EDITOR_BAR} text-body text-text pointer-events-auto absolute top-12 left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
             data-testid="order-sweep-bar"
         >
             <span className="px-4">
-                <T
-                    keyName="pathways.order.banner"
-                    defaultValue="Set order: drag through the marchers from the leader, or click them one by one · {picked} of {count}"
-                    params={{ picked, count: of }}
-                />
+                {following ? (
+                    <T
+                        keyName="pathways.order.bannerFollowing"
+                        defaultValue="Move over the marchers in order, then click to finish · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                ) : shown ? (
+                    <T
+                        keyName="pathways.order.bannerStart"
+                        defaultValue="Set order: Done keeps the order shown, or drag or click from the leader to change it"
+                    />
+                ) : (
+                    <T
+                        keyName="pathways.order.banner"
+                        defaultValue="Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}"
+                        params={{ picked, count: of }}
+                    />
+                )}
             </span>
             <Divider />
+            <IconButton
+                label={
+                    picked > 0
+                        ? tolgee.t(
+                              "pathways.order.removeLast",
+                              "Remove last pick",
+                          )
+                        : tolgee.t(
+                              "pathways.order.removeLastNone",
+                              "Nothing picked yet to remove",
+                          )
+                }
+                action="shapeRemoveLastPoint"
+                disabled={picked === 0}
+                onClick={() => runAction("shapeRemoveLastPoint")}
+                onDisabledClick={() =>
+                    toast(
+                        tolgee.t(
+                            "pathways.order.removeLastNone",
+                            "Nothing picked yet to remove",
+                        ),
+                    )
+                }
+                testId="order-sweep-remove-last"
+            >
+                <BackspaceIcon size={14} />
+            </IconButton>
             <IconButton
                 label={tolgee.t("pathways.order.cancel", "Cancel Set order")}
                 action="cancelAlignmentUpdates"
@@ -1498,10 +1585,12 @@ function OrderSweepBar({ picked, of }: { picked: number; of: number }) {
             <EditorButton
                 onClick={() => runAction("applyShape")}
                 testId="order-sweep-done"
+                tip={{
+                    label: tolgee.t("pathways.order.done", "Keep this order"),
+                    action: "applyShape",
+                }}
             >
-                <CheckIcon size={14} />
                 {tolgee.t("pathways.order.doneButton", "Done")}
-                <Shortcut action="applyShape" />
             </EditorButton>
         </div>
     );
