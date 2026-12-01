@@ -2450,6 +2450,7 @@
             "splitMoves": "Splitting here would move marchers",
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
+            "splitLoose": "{count} loose",
             "splitIsolated": "Split this shape outside isolation: it comes from an earlier page"
         },
         "command": {

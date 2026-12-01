@@ -174,6 +174,8 @@ export interface Scissors {
 /** One piece a split makes, as the scissors label it: its spots, beside it on its side */
 export interface ScissorsSide {
     readonly count: number;
+    /** The piece goes loose: no shape fits it (a box's, #1337) */
+    readonly loose?: boolean;
     /** A point on this piece's side of the cut, for which side of the scissors its count goes */
     readonly toward: XY;
 }
@@ -228,10 +230,7 @@ export function splitMarks(
                 at: off(end.mark.to, end.out),
                 out: end.out,
                 base: end.mark.to,
-                sides: [
-                    { count: pieces[0].spots, toward: a },
-                    { count: pieces[1].spots, toward: b },
-                ],
+                sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
             };
         });
     if (!isLineKind(box)) return [];
@@ -381,12 +380,16 @@ function boxScissorsAt(
     return {
         check: { ok: true, box, ...found },
         at: scissors,
-        sides: [
-            { count: pieces[0].spots, toward: a },
-            { count: pieces[1].spots, toward: b },
-        ],
+        sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
     };
 }
+
+/** A box piece as the scissors label it: its spots, and whether they go loose */
+const sideOf = (piece: BoxPiece, toward: XY): ScissorsSide => ({
+    count: piece.spots,
+    toward,
+    ...(piece.loose ? { loose: true } : {}),
+});
 
 /** Why a placed shape that isn't a line or box can't be split, until a later step of #1335 */
 export const notALineReason = (): string =>

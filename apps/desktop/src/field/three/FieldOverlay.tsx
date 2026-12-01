@@ -1,3 +1,4 @@
+import tolgee from "@/global/singletons/Tolgee";
 import {
     memo,
     useCallback,
@@ -921,7 +922,13 @@ function SplitMark() {
                             strokeWidth={3}
                             paintOrder="stroke"
                         >
-                            {side.count}
+                            {side.loose
+                                ? tolgee.t(
+                                      "shapes.placed.splitLoose",
+                                      "{count} loose",
+                                      { count: side.count },
+                                  )
+                                : side.count}
                         </text>
                     );
                 })}

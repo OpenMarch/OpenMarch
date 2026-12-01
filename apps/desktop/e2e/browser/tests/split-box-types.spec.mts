@@ -11,10 +11,10 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Split here on every kind of box (#1337): each layout placed in the real app,
 // then the mark off every cut tried, off the back edge for the cuts between
-// files and off the left edge for the cuts between ranks. Where scissors show,
-// a click splits it with nobody moving, into the pieces the box tool makes;
-// where they don't, no piece would keep its marchers where they stand. The
-// counts of cuts offered each way are the split model's (boxSplitSweep.test.ts).
+// files and off the left edge for the cuts between ranks. Every cut shows
+// scissors, and a click splits it with nobody moving: into the pieces the box
+// tool makes, or, for a piece no shape fits, loose marchers, the scissors
+// saying so beside them (owner, 2026-12-01).
 
 const N = 16;
 const HOME: SeedPosition[] = Array.from({ length: N }, (_, i) => [
@@ -63,12 +63,11 @@ interface BoxType {
     readonly name: string;
     /** Sets the open box's layout or fill before it's placed */
     readonly set: (page: Page) => Promise<void>;
-    /** Cuts offered between files (off the back) and between ranks (off the left) */
-    readonly files: number;
-    readonly ranks: number;
-    /** How many between files there are, offered or not */
+    /** How many cuts there are between files and between ranks; -1: as the Outline lays out */
     readonly fileGaps: number;
     readonly rankGaps: number;
+    /** Whether some cut between files leaves a piece no shape fits, going loose */
+    readonly looseAcross?: boolean;
 }
 
 /** Picks the version named `name` ("Stagger 6 × 3") of layout `family` from the Layout menu */
@@ -91,16 +90,14 @@ const TYPES: BoxType[] = [
     {
         name: "Stagger 5/6/5",
         set: layout("stagger", /^Stagger 6 × 3/),
-        files: 10,
-        ranks: 2,
+        // The outer cuts leave one marcher on their own
+        looseAcross: true,
         fileGaps: 10,
         rankGaps: 2,
     },
     {
         name: "Short back 4/6/6",
         set: layout("shortBack", /^Short back 6 × 3/),
-        files: 5,
-        ranks: 2,
         fileGaps: 5,
         rankGaps: 2,
     },
@@ -112,24 +109,20 @@ const TYPES: BoxType[] = [
             await page.getByTestId("shape-layout-short-align-start").click();
             await page.keyboard.press("Escape");
         }),
-        files: 5,
-        ranks: 2,
         fileGaps: 5,
         rankGaps: 2,
     },
     {
         name: "Rounded 3/5/5/3",
         set: layout("rounded", /^Rounded 5 × 4/),
-        files: 0,
-        ranks: 3,
+        looseAcross: true,
         fileGaps: 4,
         rankGaps: 3,
     },
     {
         name: "Notched 6/4/6",
         set: layout("notched", /^Notched 6 × 3/),
-        files: 0,
-        ranks: 2,
+        looseAcross: true,
         fileGaps: 5,
         rankGaps: 2,
     },
@@ -142,8 +135,6 @@ const TYPES: BoxType[] = [
                 page.getByTestId("shape-mode-menu-content"),
             ).toBeHidden();
         },
-        files: -1,
-        ranks: -1,
         fileGaps: -1,
         rankGaps: -1,
     },
@@ -199,7 +190,7 @@ async function tryMark(
     show: Show,
     at: Point,
     before: readonly Position[],
-): Promise<boolean> {
+): Promise<string[] | null> {
     const { page } = show;
     const scissors = page.getByTestId("fieldSplitScissors");
     const showsAt = async (p: Point) => {
@@ -214,7 +205,8 @@ async function tryMark(
     };
     // The middle cut's mark off the back stands past the rotate knob, 2.4 reaches further
     if (!(await showsAt(at)) && !(await showsAt({ x: at.x, y: at.y - 24 })))
-        return false;
+        return null;
+    const labels = await page.getByTestId("fieldSplitCount").allTextContents();
     const box = (await scissors.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect.poll(async () => (await recipes(show)).length).toBe(2);
@@ -230,7 +222,7 @@ async function tryMark(
     await waitForIdle(page);
     await page.keyboard.press("ControlOrMeta+a");
     await waitForIdle(page);
-    return true;
+    return labels;
 }
 
 test.describe("every kind of box, cut every way", () => {
@@ -249,22 +241,24 @@ test.describe("every kind of box, cut every way", () => {
             await placeBox(show, type);
             const before = byId(await savedPositions(show, 0));
             const marks = await markSpots(page);
-            const offered = { files: 0, ranks: 0 };
-            for (const at of marks.files)
-                if (await tryMark(show, at, before)) offered.files++;
-            for (const at of marks.ranks)
-                if (await tryMark(show, at, before)) offered.ranks++;
-            if (type.files < 0) {
-                // An even Outline: every cut, into two Lines
-                expect(offered.files).toBe(marks.files.length);
-                expect(offered.ranks).toBe(marks.ranks.length);
-            } else {
+            if (type.fileGaps >= 0) {
                 expect(marks.files).toHaveLength(type.fileGaps);
                 expect(marks.ranks).toHaveLength(type.rankGaps);
-                expect(offered).toEqual({
-                    files: type.files,
-                    ranks: type.ranks,
-                });
             }
+            const across: string[][] = [];
+            for (const at of marks.files) {
+                const labels = await tryMark(show, at, before);
+                expect(labels, `cut at x ${at.x}`).not.toBeNull();
+                across.push(labels!);
+            }
+            for (const at of marks.ranks)
+                expect(
+                    await tryMark(show, at, before),
+                    `cut at y ${at.y}`,
+                ).not.toBeNull();
+            // A piece no shape fits says it goes loose
+            expect(across.some((l) => l.some((t) => t.includes("loose")))).toBe(
+                type.looseAcross === true,
+            );
         });
 });

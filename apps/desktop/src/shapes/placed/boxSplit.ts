@@ -47,6 +47,11 @@ export interface BoxPiece {
     readonly params: BoxParams | null;
     /** An Outline box's piece: the open Line through its marchers, `params` null */
     readonly line?: LineParams;
+    /**
+     * No shape fits it with its marchers where they stand (or it's a single spot): its marchers
+     * go loose, nobody moving (owner, 2026-12-01). `params` null.
+     */
+    readonly loose?: boolean;
     readonly spots: number;
     readonly members: readonly ShapeRecipeMember[];
 }
@@ -108,8 +113,8 @@ export function boxSpotsOf(box: PlacedBox<BoxParams>): {
 /**
  * The two pieces cut `cut` makes of grid box `box`, the one before the cut first: each a box of
  * the same fill, spacing, turn and flips, with as many files as its spots stand in, centered on
- * them, and its members on its own spots where they stand. Null where a piece laid out that way
- * would put a spot anywhere but where one is: nobody moves.
+ * them, and its members on its own spots where they stand. A piece no shape lays out where its
+ * marchers stand goes loose: nobody moves. Null only where a side of the cut has no spots.
  */
 export function boxPieces(
     box: PlacedBox<BoxParams>,
@@ -123,9 +128,27 @@ export function boxPieces(
     const after: number[] = [];
     local.forEach((d, i) => (side(d) ? before : after).push(i));
     if (before.length === 0 || after.length === 0) return null;
-    const a = piece(box, before, local);
-    const b = a && piece(box, after, local);
-    return a && b ? [a, b] : null;
+    // A piece no shape fits goes loose (owner, 2026-12-01): nobody moves either way
+    return [
+        piece(box, before, local) ?? loosePiece(box, before),
+        piece(box, after, local) ?? loosePiece(box, after),
+    ];
+}
+
+/** Spots `indexes` of `box` as loose marchers, where they stand, in no shape */
+function loosePiece(
+    box: PlacedBox<BoxParams>,
+    indexes: readonly number[],
+): BoxPiece {
+    return {
+        params: null,
+        loose: true,
+        spots: indexes.length,
+        members: box.recipe.members.flatMap((m) => {
+            const at = indexes.indexOf(m.slot);
+            return at < 0 ? [] : [{ ...m, slot: at }];
+        }),
+    };
 }
 
 /** The box spots `indexes` of `box` make on their own, or null if it wouldn't be where they are */
@@ -144,7 +167,12 @@ function piece(
         });
     // A single spot is no box: its marcher, if it has one, goes loose
     if (indexes.length === 1)
-        return { params: null, spots: 1, members: membersOn(() => 0) };
+        return {
+            params: null,
+            loose: true,
+            spots: 1,
+            members: membersOn(() => 0),
+        };
     const middle = middleOf(own);
     // Its settings, not what the whole box remembered across mode switches (its frame's)
     const { modes: _modes, ...rest } = box.params;
@@ -337,7 +365,7 @@ function fitPiece(
  * The two Lines cut `cut` makes of Outline box `box` (#1337): its marchers stand round its edge in
  * order, so a straight cut leaves two runs of them, each an open Line through its marchers, corner
  * to corner, with their intervals (a side's own, or the odd gap); the run before the cut first.
- * Null where a Line wouldn't put every marcher where they stand.
+ * A run no Line lays out where its marchers stand (it holds the odd gap) goes loose.
  */
 function outlinePieces(
     box: PlacedBox<BoxParams>,
@@ -358,9 +386,10 @@ function outlinePieces(
     };
     const runs = [run(starts[0]!, starts[1]!), run(starts[1]!, starts[0]!)];
     const [first, second] = before[runs[0]![0]!] ? runs : [runs[1]!, runs[0]!];
-    const a = linePiece(box, first!, field);
-    const b = a && linePiece(box, second!, field);
-    return a && b ? [a, b] : null;
+    return [
+        linePiece(box, first!, field) ?? loosePiece(box, first!),
+        linePiece(box, second!, field) ?? loosePiece(box, second!),
+    ];
 }
 
 /** Two field points the same, within {@link SAME} */
@@ -384,7 +413,12 @@ function linePiece(
             return spot < 0 ? [] : [{ ...m, slot: slotOf(spot) }];
         });
     if (at.length === 1)
-        return { params: null, spots: 1, members: membersOn(() => 0) };
+        return {
+            params: null,
+            loose: true,
+            spots: 1,
+            members: membersOn(() => 0),
+        };
     const turns = at.filter((p, i) => {
         if (i === 0 || i === at.length - 1) return true;
         const a = at[i - 1]!;
