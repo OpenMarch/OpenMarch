@@ -11,6 +11,7 @@ import type { XY } from "../types";
 import { toolEnvFor } from "../tool/toolEnv";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 import { isCircleBox } from "./circleSplit";
+import { armCircleSplit } from "./liveBoxMode";
 import {
     isBoxKind,
     isLineKind,
@@ -107,6 +108,34 @@ export function useSplitHere(): void {
             // Pointed at in the menu, the cut is marked where it falls
             preview: (on) =>
                 on && check?.ok
+                    ? showSplit(check.gap, null, check.mark ?? null)
+                    : showSplit(null),
+        },
+    );
+    // Split from here… (#1337, owner 2026-12-01): on a circle only, the scissors at the gap there
+    // armed, the next click picking where the cut ends. Greyed with why on a circle that can't be
+    // cut there; not offered on other shapes
+    const onCircle = box !== null && box !== undefined && isCircleBox(box);
+    const canArm = check?.ok === true && check.cut.kind === "circle";
+    const armRef = useRef(canArm);
+    useLayoutEffect(() => {
+        if (armRef.current === canArm) return;
+        armRef.current = canArm;
+        notifyActionHandlersChanged();
+    }, [canArm]);
+    const armEnabled = useCallback(() => armRef.current, []);
+    useActionHandler(
+        "shapeSplitFromHere",
+        () => {
+            if (check?.ok && check.cut.kind === "circle") armCircleSplit(check);
+        },
+        {
+            enabled: armEnabled,
+            ignoreRepeat: true,
+            disabledReason:
+                onCircle && check && !check.ok ? check.reason : undefined,
+            preview: (on) =>
+                on && check?.ok && check.cut.kind === "circle"
                     ? showSplit(check.gap, null, check.mark ?? null)
                     : showSplit(null),
         },

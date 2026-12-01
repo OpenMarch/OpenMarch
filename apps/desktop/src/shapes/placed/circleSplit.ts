@@ -172,27 +172,36 @@ export function circleCutAt(
 
 /**
  * `cut` with its far end at the gap nearest field point `at` round the circle (#1337, a drag from
- * the scissors): any gap but the one it starts from. Null on a circle that can't be cut.
+ * the scissors). Null where the pointer picks no other gap: nearer the gap the cut starts from than
+ * any other (a slip off the scissors cuts nothing), inside the circle's inner half, or further out
+ * than `reach` × {@link FAR_REACHES} past the ring (dragged away, as off a line's scissors). Null
+ * too on a circle that can't be cut.
  */
 export function circleCutToward(
     box: PlacedBox<CircleParams>,
     cut: CircleCut,
     at: XY,
+    reach: number,
 ): CircleCutEnd | null {
     if (!isCuttableCircle(box)) return null;
     const ring = ringOf(box);
     const n = ring.order.length;
-    if (n < 3) return endAt(ring, cut);
+    if (n < 3) return null;
+    const d = Math.hypot(at.x - ring.center.x, at.y - ring.center.y);
+    if (d < ring.r / 2 || d > ring.r + FAR_REACHES * reach) return null;
     const angle = Math.atan2(at.y - ring.center.y, at.x - ring.center.x);
     const apart = (g: number) => {
-        const d = (((gapAngle(ring, g) - angle) % TAU) + TAU) % TAU;
-        return Math.min(d, TAU - d);
+        const a = (((gapAngle(ring, g) - angle) % TAU) + TAU) % TAU;
+        return Math.min(a, TAU - a);
     };
-    let best = -1;
-    for (let g = 0; g < n; g++)
-        if (g !== cut.from && (best < 0 || apart(g) < apart(best))) best = g;
+    let best = 0;
+    for (let g = 1; g < n; g++) if (apart(g) < apart(best)) best = g;
+    if (best === cut.from) return null;
     return endAt(ring, { kind: "circle", from: cut.from, to: best });
 }
+
+/** How far past the ring, in reaches, a dragged far end still follows the pointer */
+export const FAR_REACHES = 8;
 
 /** The two sides of `cut`: a point in each piece, the first piece's first, for its count's label */
 export function circleCutSides(

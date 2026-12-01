@@ -572,22 +572,24 @@ function circleScissorsAt(
 }
 
 /**
- * The scissors pressed on a circle's mark, dragged to field point `at` (#1337, owner 2026-12-01:
- * "drag from scissors"): the cut from their gap to the gap nearest the pointer round the circle,
- * with what each piece gets. On the scissors still, the cut in halves they were pressed with.
+ * The scissors pressed on a circle's mark, with the pointer at field point `at` (#1337, owner
+ * 2026-12-01: "drag from scissors"): the cut from their gap to the gap nearest the pointer round
+ * the circle, with what each piece gets. On the scissors still, the cut in halves they were pressed
+ * with. `"none"` where the pointer picks no gap (`circleCutToward`): let go there, nothing is cut.
  * Null for scissors that aren't a circle's.
  */
 export function draggedScissors(
     pressed: Scissors,
     at: XY,
     onThem: boolean,
-): Scissors | null {
+    reach: number,
+): Scissors | "none" | null {
     const { box, cut } = pressed.check;
     if (cut.kind !== "circle" || !isCircleBox(box)) return null;
     if (onThem) return pressed;
-    const found = circleCutToward(box, cut, at);
+    const found = circleCutToward(box, cut, at, reach);
     const pieces = found && circlePieces(box, found.cut);
-    if (!found || !pieces) return null;
+    if (!found || !pieces) return "none";
     const [a, b] = circleCutSides(box, found.cut);
     return {
         check: {

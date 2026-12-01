@@ -203,7 +203,13 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
     ],
     // The selection's own: Select › (a group at once), and everyone
     [SELECT_MENU, "selectAllMarchers"],
-    ["shapeGroup", "shapeUngroup", "shapeEnterBox", "shapeSplitHere"],
+    [
+        "shapeGroup",
+        "shapeUngroup",
+        "shapeEnterBox",
+        "shapeSplitHere",
+        "shapeSplitFromHere",
+    ],
     PATH,
     PATH_END,
     STATE_GROUP,
@@ -354,7 +360,10 @@ const WHILE_AVAILABLE: ReadonlySet<ActionId> = new Set([
  * Entries about the place the menu was opened at (a placed line's Split here, #1336): shown when
  * they can run there, or greyed with why; not at all where they don't apply
  */
-const AT_A_PLACE: ReadonlySet<ActionId> = new Set(["shapeSplitHere"]);
+const AT_A_PLACE: ReadonlySet<ActionId> = new Set([
+    "shapeSplitHere",
+    "shapeSplitFromHere",
+]);
 
 /** Entries about the marcher the menu was opened on: shown only when it was opened on one */
 const ON_A_MARCHER: ReadonlySet<ActionId> = new Set(["shapeEnterBox"]);

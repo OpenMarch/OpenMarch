@@ -184,40 +184,63 @@ describe("splitting a circle straight across", () => {
 
     it("takes the far end to the gap nearest the pointer as the scissors are dragged", () => {
         const box = placed(outline(), 12);
-        const [end] = circleCutEnds(box);
-        const env = { stepPx: 10, hitRadius: 3, stemUnit: 10 };
-        const mark = splitMarks(box, env).find(
-            (m) =>
-                circleCutKey(m.check.cut as CircleCut) ===
-                circleCutKey(end!.cut),
-        )!;
-        // The pointer far out past the marcher four gaps round from the start
+        const reach = 3;
+        const env = { stepPx: 10, hitRadius: reach, stemUnit: 10 };
+        const mark = splitMarks(box, env)[0]!;
+        const cut = mark.check.cut as CircleCut;
         const c = box.params.center;
-        const fourth = circleCutToward(box, end!.cut, {
-            x:
-                c.x +
-                1000 *
-                    Math.cos(
-                        Math.atan2(end!.out.y, end!.out.x) +
-                            (4 * 2 * Math.PI) / 12,
-                    ),
-            y:
-                c.y +
-                1000 *
-                    Math.sin(
-                        Math.atan2(end!.out.y, end!.out.x) +
-                            (4 * 2 * Math.PI) / 12,
-                    ),
-        })!;
-        expect(fourth.cut.from).toBe(end!.cut.from);
-        expect((fourth.cut.to - end!.cut.from + 12) % 12).toBe(4);
-        const dragged = draggedScissors(mark, fourth.mark.from, false)!;
-        expect(dragged.check.cut).toEqual(fourth.cut);
-        expect(dragged.sides?.map((s) => s.count)).toEqual([4, 8]);
-        expect(dragged.at).toEqual(mark.at);
-        // Back on the scissors, the halves they were pressed with
-        expect(draggedScissors(mark, mark.at, true)).toBe(mark);
+        const r = Math.hypot(mark.base.x - c.x, mark.base.y - c.y);
+        const start = Math.atan2(mark.out.y, mark.out.x);
+        /** `d` from the middle, `gaps` gaps round from where the scissors are */
+        const round = (gaps: number, d = r + 2 * reach): XY => ({
+            x: c.x + d * Math.cos(start + (gaps * 2 * Math.PI) / 12),
+            y: c.y + d * Math.sin(start + (gaps * 2 * Math.PI) / 12),
+        });
+        const fourth = circleCutToward(box, cut, round(4), reach)!;
+        expect(fourth.cut.from).toBe(cut.from);
+        expect((fourth.cut.to - cut.from + 12) % 12).toBe(4);
+        const dragged = draggedScissors(mark, round(4), false, reach);
+        expect(dragged).not.toBe("none");
+        const aimed = dragged as Exclude<typeof dragged, "none" | null>;
+        expect(aimed.check.cut).toEqual(fourth.cut);
+        expect(aimed.sides?.map((s) => s.count)).toEqual([4, 8]);
+        expect(aimed.at).toEqual(mark.at);
         expectNobodyMoved(box, fourth.cut);
+        // Back on the scissors, the halves they were pressed with
+        expect(draggedScissors(mark, mark.at, true, reach)).toBe(mark);
+    });
+
+    it("cuts nothing for a slip off the scissors, a drag far away or into the middle", () => {
+        const box = placed(outline(), 12);
+        const reach = 3;
+        const mark = splitMarks(box, {
+            stepPx: 10,
+            hitRadius: reach,
+            stemUnit: 10,
+        })[0]!;
+        const c = box.params.center;
+        const r = Math.hypot(mark.base.x - c.x, mark.base.y - c.y);
+        const start = Math.atan2(mark.out.y, mark.out.x);
+        const at = (gaps: number, d: number): XY => ({
+            x: c.x + d * Math.cos(start + (gaps * 2 * Math.PI) / 12),
+            y: c.y + d * Math.sin(start + (gaps * 2 * Math.PI) / 12),
+        });
+        // Straight out from the scissors, or a little round: still nearest its own gap
+        for (const slip of [
+            at(0, r + 3 * reach),
+            at(0.3, r + 2 * reach),
+            at(-0.4, r + reach),
+        ])
+            expect(draggedScissors(mark, slip, false, reach)).toBe("none");
+        // Past half a gap round, the next gap
+        expect(
+            draggedScissors(mark, at(0.6, r + 2 * reach), false, reach),
+        ).not.toBe("none");
+        // Dragged far away, or into the middle of the circle
+        expect(draggedScissors(mark, at(4, r + 20 * reach), false, reach)).toBe(
+            "none",
+        );
+        expect(draggedScissors(mark, at(4, r / 4), false, reach)).toBe("none");
     });
 
     it("marks every gap a little way off the ring, with what each piece gets", () => {

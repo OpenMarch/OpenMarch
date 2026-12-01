@@ -221,6 +221,7 @@
             "groupKeywords": "group shape freeze as is keep together combine",
             "ungroup": "Shape: Ungroup",
             "splitHere": "Shape: Split here",
+            "splitFromHere": "Shape: Split from here…",
             "ungroupKeywords": "ungroup shape break apart release separate",
             "enterBox": "Select only this marcher",
             "centerPivot": "Shape: Move the pivot back to the center",

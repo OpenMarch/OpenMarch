@@ -1505,6 +1505,16 @@ const STATIC_ACTIONS = {
         hiddenFromPalette: true,
     },
 
+    // Split from here… (#1337): on a placed circle, the scissors at the gap where the field's menu
+    // was opened armed, the next click choosing where the cut ends: an uneven cut without a drag
+    shapeSplitFromHere: {
+        labelKey: "actions.shape.splitFromHere",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+
     // Pathways step 1 (ADR 0016): the Path pen draws a cornered path for one selected marcher's
     // move at the playhead. P as in design tools' pen. While it draws, Enter (applyShape) finishes,
     // Backspace (shapeRemoveLastPoint) takes the last corner back and Escape
