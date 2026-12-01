@@ -4,8 +4,11 @@ import {
     subscribeActiveFieldEditor,
 } from "@/field/editor/activeFieldEditor";
 
-/** The field gestures that change where the selected marchers are */
-const EDIT_GESTURES = new Set(["move", "scale", "rotate"]);
+/**
+ * The field gestures that change where the selected marchers are: the selection's own, and a
+ * placed shape's handles or a drag inside it (`LiveBoxMode`, "box"), which write the same edit
+ */
+const EDIT_GESTURES = new Set(["move", "scale", "rotate", "box"]);
 
 const fieldEditing = () =>
     EDIT_GESTURES.has(activeFieldEditor()?.activeGesture() ?? "");
