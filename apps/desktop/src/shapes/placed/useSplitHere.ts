@@ -117,7 +117,11 @@ export function useSplitHere(): void {
     // armed, the next click picking where the cut ends. Greyed with why on a circle that can't be
     // cut there; not offered on other shapes
     const onCircle = box !== null && box !== undefined && isCircleBox(box);
-    const canArm = check?.ok === true && check.cut.kind === "circle";
+    // A circle of two has no other gap to end at
+    const canArm =
+        check?.ok === true &&
+        check.cut.kind === "circle" &&
+        check.box.spots > 2;
     const armRef = useRef(canArm);
     useLayoutEffect(() => {
         if (armRef.current === canArm) return;

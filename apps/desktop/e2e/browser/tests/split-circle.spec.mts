@@ -300,29 +300,45 @@ test.describe("a circle, cut unevenly with a mouse", () => {
         await expectCanvasMatchesShow(show);
     });
 
-    test("change: a slip off the pressed scissors shows no cut, and letting go cuts nothing", async ({
+    test("change: a slip off the pressed scissors, or a drag back onto them, shows no cut, and letting go cuts nothing", async ({
         show,
     }) => {
         const { page } = show;
         await placeCircle(show);
-        const { start } = await ringOf(page);
+        const { start, round } = await ringOf(page);
         const scissors = page.getByTestId("fieldSplitScissors");
-        await page.mouse.move(5, 5, { steps: 2 });
-        await page.mouse.move(start.x, start.y, { steps: 6 });
-        await expect(scissors).toBeVisible();
-        const button = (await scissors.boundingBox())!;
-        const at = {
-            x: button.x + button.width / 2,
-            y: button.y + button.height / 2,
+        const pressScissors = async () => {
+            await page.mouse.move(5, 5, { steps: 2 });
+            await page.mouse.move(start.x, start.y, { steps: 6 });
+            await expect(scissors).toBeVisible();
+            const button = (await scissors.boundingBox())!;
+            const at = {
+                x: button.x + button.width / 2,
+                y: button.y + button.height / 2,
+            };
+            await page.mouse.move(at.x, at.y);
+            await page.mouse.down();
+            return at;
         };
-        await page.mouse.move(at.x, at.y);
-        await page.mouse.down();
         // Straight out, past the scissors: still nearest the gap it started from
+        let at = await pressScissors();
         await page.mouse.move(
             at.x + start.out.x * 30,
             at.y + start.out.y * 30,
             { steps: 4 },
         );
+        await expect(page.getByTestId("fieldSplitCount")).toHaveCount(0);
+        await page.mouse.up();
+        await waitForIdle(page);
+        expect((await recipes(show)).map((r) => r.kind)).toEqual(["circle"]);
+        // Four gaps round, then back onto the scissors: no cut shown, and none made
+        at = await pressScissors();
+        for (let i = 1; i <= 4; i++) {
+            const p = round(i);
+            await page.mouse.move(p.x, p.y, { steps: 4 });
+        }
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        await page.mouse.move(at.x, at.y, { steps: 10 });
         await expect(page.getByTestId("fieldSplitCount")).toHaveCount(0);
         await page.mouse.up();
         await waitForIdle(page);

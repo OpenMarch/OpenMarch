@@ -294,6 +294,8 @@ export class LiveBoxMode implements FieldMode {
     private scissorsArmed: Scissors | null = null;
     /** The press that ended armed scissors: its move and release are its own */
     private armedPress = false;
+    /** A press on a circle's scissors has left them: back on them, letting go cuts nothing */
+    private scissorsLeft = false;
     /**
      * A finger's or pen's press on a gap of the line (#1336): with no hover to show the scissors,
      * a tap there shows them, and they stay until the next press
@@ -342,6 +344,7 @@ export class LiveBoxMode implements FieldMode {
                 box.spots !== this.live.box.spots)
         ) {
             this.scissorsArmed = null;
+            this.scissorsAim = null;
             this.showScissors(null);
         }
         const saved = this.saved;
@@ -424,6 +427,8 @@ export class LiveBoxMode implements FieldMode {
         if (this.scissorsPress) {
             this.scissorsPress = null;
             this.scissorsDrag = null;
+            this.scissorsAim = null;
+            this.scissorsLeft = false;
             this.showScissors(null);
             this.emit();
             return true;
@@ -553,25 +558,16 @@ export class LiveBoxMode implements FieldMode {
         const field = currentShapeField();
         this.endHeld();
         if (!field) return;
-        // Armed scissors (Split from here…): the press picks the far end where it is and cuts,
-        // or cuts nothing where it picks no gap
-        const armed = this.scissorsArmed;
-        if (armed) {
-            this.followScissors(armed, pointer);
-            const aim = this.scissorsAim;
+        // Armed scissors (Split from here…): the press is theirs, and its click picks the far end
+        // (`release`), so a press that turns into a pinch or a drag cuts nothing
+        if (this.scissorsArmed) {
             this.armedPress = true;
-            this.disarm();
-            if (aim)
-                splitThroughAction(
-                    aim.check.box,
-                    aim.check.cut,
-                    this.queryClient,
-                );
             return;
         }
         // On the scissors, the press is theirs: let go there, it splits (#1336)
         if (this.onScissors(pointer)) {
             this.scissorsPress = this.scissors;
+            this.scissorsLeft = false;
             return;
         }
         // A mark the pointer was coming near doesn't show under a press
@@ -634,6 +630,16 @@ export class LiveBoxMode implements FieldMode {
     private dragScissors(pointer: FieldPointer): void {
         const pressed = this.scissorsPress;
         if (!pressed) return;
+        if (!this.scissorsNear(pointer, pressed)) this.scissorsLeft = true;
+        // Back where it started after leaving: no cut shown, and letting go cuts nothing
+        if (this.scissorsLeft && this.scissorsNear(pointer, pressed)) {
+            if (pressed.check.cut.kind !== "circle") return;
+            this.scissorsDrag = null;
+            this.scissorsAim = null;
+            this.scissors = pressed;
+            showSplit(null, pressed.at, null, null);
+            return;
+        }
         this.followScissors(pressed, pointer);
         this.scissorsDrag = this.scissors === pressed ? null : this.scissorsAim;
     }
@@ -687,14 +693,31 @@ export class LiveBoxMode implements FieldMode {
         this.endHeld();
         if (this.armedPress) {
             this.armedPress = false;
+            // A click picks the far end where it is and cuts, or cuts nothing where it picks no
+            // gap; either way the scissors are put away. A drag leaves them armed.
+            const armed = this.scissorsArmed;
+            if (armed && click) {
+                this.followScissors(armed, pointer);
+                const aim = this.scissorsAim;
+                this.disarm();
+                if (aim)
+                    splitThroughAction(
+                        aim.check.box,
+                        aim.check.cut,
+                        this.queryClient,
+                    );
+            }
             this.emit();
             return;
         }
         const scissors = this.scissorsPress;
         if (scissors) {
             const dragged = this.scissorsDrag;
+            const left = this.scissorsLeft;
             this.scissorsPress = null;
             this.scissorsDrag = null;
+            this.scissorsAim = null;
+            this.scissorsLeft = false;
             this.showScissors(null);
             // A circle's scissors dragged round it: the cut where the pointer took its far end
             if (dragged)
@@ -703,10 +726,10 @@ export class LiveBoxMode implements FieldMode {
                     dragged.check.cut,
                     this.queryClient,
                 );
-            // Let go off them (dragged away), it does nothing; a circle's dragged back onto them
-            // cuts in halves, as they show
+            // Let go off them (dragged away), or back on them after leaving, it does nothing; a
+            // circle's let go on them unmoved past the click's slop still cuts in halves
             else if (
-                (click || scissors.check.cut.kind === "circle") &&
+                (click || (scissors.check.cut.kind === "circle" && !left)) &&
                 this.scissorsNear(pointer, scissors)
             )
                 splitThroughAction(
@@ -863,6 +886,7 @@ export class LiveBoxMode implements FieldMode {
         this.scissorsAim = null;
         this.scissorsPress = null;
         this.scissorsDrag = null;
+        this.scissorsLeft = false;
         this.gapPress = null;
         this.showScissors(null);
         this.endHeld();
