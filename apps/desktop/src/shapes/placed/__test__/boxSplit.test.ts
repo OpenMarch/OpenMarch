@@ -5,7 +5,9 @@ import type { BoxParams } from "../../box/boxGeometry";
 import {
     DEFAULT_ODD_GAP,
     filesDistribution,
+    spreadDistribution,
 } from "../../distribute/distribution";
+import { lineSpots, type LineParams } from "../../line/lineGeometry";
 import type { XY } from "../../types";
 import { boxCutAt, boxCutEnds, boxPieces, type BoxCut } from "../boxSplit";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "../placedBox";
@@ -76,7 +78,13 @@ function expectNobodyMoved(
     const seen = new Set<number>();
     for (const piece of pieces) {
         const params = piece.recipe.params as BoxParams & { spots: number };
-        const spots = boxShape.generate(params, params.spots, CTX);
+        const spots =
+            piece.recipe.kind === "line"
+                ? lineSpots(
+                      piece.recipe.params as unknown as LineParams,
+                      params.spots,
+                  )
+                : boxShape.generate(params, params.spots, CTX);
         for (const m of piece.members) {
             seen.add(m.marcherId);
             const before = was.get(m.marcherId)!;
@@ -133,12 +141,29 @@ describe("a box split between two files or ranks", () => {
         expect(a).toMatchObject({ files: 2, rotation: 0.6, flipX: true });
     });
 
-    it("splits a short back rank off, but not down through it where it would move", () => {
+    it("splits a short back rank off, and down through it with the pieces' short ranks at a side", () => {
         // 4 across, 10: two full ranks and two at the back, centered
         const short = placed(grid(), 10);
         expectNobodyMoved(short, { kind: "box", way: "y", at: -10 });
-        // Down the middle, each piece's back marcher would stand in its middle, not where it is
-        expect(boxPieces(short, { kind: "box", way: "x", at: 0 })).toBeNull();
+        // Down the middle, each piece's back marcher stands at the side of the cut
+        const [a, b] = expectNobodyMoved(short, {
+            kind: "box",
+            way: "x",
+            at: 0,
+        });
+        expect(a!.distribution).toMatchObject({
+            layout: { family: "shortBack", files: 2, shortAlign: "end" },
+        });
+        expect(b!.distribution).toMatchObject({
+            layout: { family: "shortBack", files: 2, shortAlign: "start" },
+        });
+    });
+
+    it("not down past a short back rank a half step in, where no box lays it", () => {
+        // 4 across, 9: the back marcher stands between the middle two files
+        const odd = placed(grid(), 9);
+        expect(boxPieces(odd, { kind: "box", way: "x", at: -5 })).toBeNull();
+        expect(boxPieces(odd, { kind: "box", way: "x", at: 5 })).toBeNull();
     });
 
     it("forgets what the whole box remembered across mode switches", () => {
@@ -240,7 +265,7 @@ describe("a Stagger box split between files", () => {
         expectNobodyMoved(turned, { kind: "box", way: "x", at: -15 });
     });
 
-    it("marks every cut between files but the outer ones, and the one rank cut that leaves a Short back", () => {
+    it("marks every cut between files but the outer ones, and the rank cuts, which leave a Short back", () => {
         const ends = boxCutEnds(box, 2);
         // Of the 8 gaps across, all but the two outer ones (a lone file with a hole in it)
         expect(
@@ -248,7 +273,7 @@ describe("a Stagger box split between files", () => {
         ).toEqual([-25, -25, -15, -15, -5, -5, 5, 5, 15, 15, 25, 25]);
         expect(
             ends.filter((e) => e.cut.way === "y").map((e) => e.cut.at),
-        ).toEqual([-10, -10]);
+        ).toEqual([-10, -10, 10, 10]);
         const [a, b] = expectNobodyMoved(box, {
             kind: "box",
             way: "y",
@@ -260,6 +285,63 @@ describe("a Stagger box split between files", () => {
         expect(b!.distribution).toMatchObject({
             layout: { family: "shortBack", files: 5 },
         });
+    });
+});
+
+describe("an Outline box split", () => {
+    const outline = (over: Partial<BoxParams> = {}, n = 16) =>
+        placed(
+            grid({
+                files: 5,
+                distribution: { mode: "outline", oddGap: DEFAULT_ODD_GAP },
+                ...over,
+            }),
+            n,
+        );
+
+    it("between files: a straight Line down one side and a Line round the other three", () => {
+        // 5 × 5 round its edge, 20 apart: files at 60…140
+        const box = outline();
+        const split = splitPlacement(box, { kind: "box", way: "x", at: -30 })!;
+        expect(split.first.recipe.kind).toBe("line");
+        expect(split.alongside[0]!.recipe.kind).toBe("line");
+        const [a, b] = expectNobodyMoved(box, {
+            kind: "box",
+            way: "x",
+            at: -30,
+        }) as unknown as LineParams[];
+        expect(a!.points).toHaveLength(2);
+        // The far side's run turns at its two corners
+        expect(b!.points).toHaveLength(4);
+    });
+
+    it("between ranks, through the middle: two Lines, each turning twice", () => {
+        const box = outline();
+        const [a, b] = expectNobodyMoved(box, {
+            kind: "box",
+            way: "y",
+            at: 10,
+        }) as unknown as LineParams[];
+        expect(a!.points).toHaveLength(4);
+        expect(b!.points).toHaveLength(4);
+    });
+
+    it("keeps each side's own interval, and the odd gap", () => {
+        const wide = outline({ across: 22, deep: 18 });
+        for (const at of [-33, -11, 11, 33])
+            expectNobodyMoved(wide, { kind: "box", way: "x", at });
+        for (const at of [-27, -9, 9, 27])
+            expectNobodyMoved(wide, { kind: "box", way: "y", at });
+        // 15: the back's three gaps a third wider
+        const odd = outline({}, 15);
+        for (const end of boxCutEnds(odd, 2)) expectNobodyMoved(odd, end.cut);
+        expect(boxCutEnds(odd, 2).length).toBeGreaterThan(8);
+    });
+
+    it("works turned and flipped", () => {
+        const turned = outline({ rotation: 0.6, flipX: true });
+        for (const end of boxCutEnds(turned, 2))
+            expectNobodyMoved(turned, end.cut);
     });
 });
 
@@ -305,7 +387,7 @@ describe("where a box is cut", () => {
         expect(boxCutAt(box, { x: 100, y: 91 }, reach, true)).toBeNull();
     });
 
-    it("shows the scissors past the back of the box, past the rotate knob on the middle cut, and refuses Outline and Spread", () => {
+    it("shows the scissors past the back of the box, past the rotate knob on the middle cut, and refuses Spread", () => {
         const env = { stepPx: 10, hitRadius: reach };
         const side = scissorsAt(box, { x: 80, y: 100.5 }, env);
         expect(side?.check.cut).toEqual({ kind: "box", way: "x", at: -20 });
@@ -315,13 +397,13 @@ describe("where a box is cut", () => {
         expect(middle?.check.cut).toEqual({ kind: "box", way: "x", at: 0 });
         expect(middle?.at.x).toBeCloseTo(100);
         expect(middle?.at.y).toBeCloseTo(80 - 2.4 * reach - 2 * reach);
-        const outline = placed(
+        const spread = placed(
             grid({
-                distribution: { mode: "outline", oddGap: DEFAULT_ODD_GAP },
+                distribution: spreadDistribution(1, 12),
             }),
             12,
         );
-        const check = splitCheck(outline, { x: 100, y: 100 }, reach);
+        const check = splitCheck(spread, { x: 100, y: 100 }, reach);
         expect(check).toMatchObject({ ok: false });
         const ok = splitCheck(box, { x: 100, y: 100 }, reach) as SplitAt;
         expect(ok.ok).toBe(true);
@@ -356,14 +438,14 @@ describe("marks off a box's edges, where it can be split", () => {
     });
 
     it("no mark for a cut that would move marchers", () => {
-        const short = placed(grid(), 10);
-        // Down the middle would move the short back rank's marchers
+        // 4 across, 9: down either side of the back marcher would move them
+        const odd = placed(grid(), 9);
         expect(
-            splitMarks(short, env).some(
+            splitMarks(odd, env).some(
                 (m) =>
                     m.check.cut.kind === "box" &&
                     m.check.cut.way === "x" &&
-                    m.check.cut.at === 0,
+                    Math.abs(m.check.cut.at) === 5,
             ),
         ).toBe(false);
     });
@@ -381,13 +463,14 @@ describe("marks off a box's edges, where it can be split", () => {
         expect(markNear(marks, { x: 80, y: 40 }, reach)).toBeNull();
     });
 
-    it("none on a box in Outline", () => {
+    it("on a box in Outline, at both ends of every cut", () => {
+        // 4 × 4 round its edge: 3 cuts each way
         const outline = placed(
             grid({
                 distribution: { mode: "outline", oddGap: DEFAULT_ODD_GAP },
             }),
             12,
         );
-        expect(splitMarks(outline, env)).toHaveLength(0);
+        expect(splitMarks(outline, env)).toHaveLength(12);
     });
 });

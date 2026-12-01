@@ -4,8 +4,19 @@ import {
     withFileCount,
     type BoxParams,
 } from "../box/boxGeometry";
-import { NO_STAGGER } from "../distribute/distribution";
+import {
+    NO_STAGGER,
+    type FilesDistribution,
+    type LayoutFamily,
+    type ShortAlign,
+} from "../distribute/distribution";
 import { resolveLayout } from "../distribute/layouts";
+import {
+    lineSpots,
+    type LineGroup,
+    type LineParams,
+    type LineSpacing,
+} from "../line/lineGeometry";
 import type { ShapeContext, XY } from "../types";
 import type { PlacedBox } from "./placedBox";
 
@@ -28,9 +39,14 @@ export interface BoxCut {
     readonly at: number;
 }
 
-/** One side of a cut: the box it makes (none for a single spot) and its members on it */
+/**
+ * One side of a cut: the box it makes (none for a single spot), or the line (an Outline box's
+ * piece), and its members on it
+ */
 export interface BoxPiece {
     readonly params: BoxParams | null;
+    /** An Outline box's piece: the open Line through its marchers, `params` null */
+    readonly line?: LineParams;
     readonly spots: number;
     readonly members: readonly ShapeRecipeMember[];
 }
@@ -72,6 +88,14 @@ export function distinct(values: readonly number[]): number[] {
 export const isGridBox = (box: PlacedBox<BoxParams>): boolean =>
     boxDistribution(box.params).mode === "files";
 
+/** Whether the box is an Outline, which a straight cut makes two Lines of */
+export const isOutlineBox = (box: PlacedBox<BoxParams>): boolean =>
+    boxDistribution(box.params).mode === "outline";
+
+/** Whether a straight cut can split the box: a grid or an Outline, not a Spread */
+export const isCuttableBox = (box: PlacedBox<BoxParams>): boolean =>
+    isGridBox(box) || isOutlineBox(box);
+
 /** The box's spots, holes included, on the field and in its own axes */
 export function boxSpotsOf(box: PlacedBox<BoxParams>): {
     readonly field: readonly XY[];
@@ -91,6 +115,7 @@ export function boxPieces(
     box: PlacedBox<BoxParams>,
     cut: BoxCut,
 ): readonly [BoxPiece, BoxPiece] | null {
+    if (isOutlineBox(box)) return outlinePieces(box, cut);
     if (!isGridBox(box)) return null;
     const { local } = boxSpotsOf(box);
     const side = (d: XY) => (cut.way === "x" ? d.x : d.y) < cut.at;
@@ -161,11 +186,13 @@ function mostAlike(values: readonly number[]): number {
 }
 
 /**
- * The settings a piece standing on `own` might have, likeliest first: the box's own with as many
- * across as the piece needs, then the ones a staggered box's pieces take. A cut between files of
- * a Stagger box (5/4/5) leaves one piece Stagger and the other with even lines a half step apart,
- * which is Full with a ½ stagger; a Full box with a ½ stagger cuts the same way back. Only one
- * that lays out where every marcher stands is kept ({@link fitPiece}).
+ * The settings a piece standing on `own` might have, likeliest first, each one the box tool makes:
+ * the box's own with as many across as the piece needs, then Short back, then the ones a staggered
+ * box's pieces take, each also flipped either way. A cut between files of a Stagger box (5/4/5)
+ * leaves one piece Stagger and the other with even lines a half step apart, which is Full with a
+ * ½ stagger; a Full box with a ½ stagger cuts the same way back. A rank cut off the front of a
+ * 5/6/5 Stagger box leaves 6/5, a Short back box flipped front to back. Only one that lays out
+ * where every marcher stands is kept ({@link fitPiece}).
  */
 function pieceSettings(
     rest: BoxParams,
@@ -178,15 +205,17 @@ function pieceSettings(
         ...new Set([distinct(xs).length, mostAlike(ys), mostAlike(xs)]),
     ];
     const d = boxDistribution(rest);
-    const out: BoxParams[] = [];
-    for (const files of counts) {
+    const sizedAs = (files: number): BoxParams => {
         const sized = withFileCount(rest, files);
-        out.push({ ...sized, distribution: boxDistribution(sized) });
-    }
-    if (d.mode !== "files") return out.map((p) => asLaidOut(p, own.length));
-    const staggered = (
-        family: "stagger" | "full",
-        stagger: readonly [number, number],
+        return { ...sized, distribution: boxDistribution(sized) };
+    };
+    if (d.mode !== "files")
+        return counts.map((files) => asLaidOut(sizedAs(files), own.length));
+    const out: BoxParams[] = [];
+    const as = (
+        family: LayoutFamily,
+        stagger: FilesDistribution["stagger"],
+        align?: ShortAlign,
     ) =>
         counts.map((files): BoxParams => {
             const sized = withFileCount(rest, files);
@@ -194,17 +223,47 @@ function pieceSettings(
                 ...sized,
                 distribution: {
                     mode: "files",
-                    layout: { family, files, byFile: d.layout.byFile },
+                    layout: {
+                        family,
+                        files,
+                        byFile: d.layout.byFile,
+                        ...(align ? { shortAlign: align } : {}),
+                    },
                     stagger,
                 },
             };
         });
-    out.push(
-        ...staggered("stagger", NO_STAGGER),
-        ...staggered("full", [1, 2]),
-        ...staggered("full", [-1, 2]),
-    );
-    return out.map((p) => asLaidOut(p, own.length));
+    const tries: BoxParams[] = [
+        ...counts.map(sizedAs),
+        ...as("shortBack", d.stagger),
+        ...as("shortBack", d.stagger, "start"),
+        ...as("shortBack", d.stagger, "end"),
+        ...as("stagger", NO_STAGGER),
+        ...as("full", [1, 2]),
+        ...as("full", [-1, 2]),
+    ];
+    // Each as it is first: a flip only where nothing else lays it out
+    for (const [fx, fy] of [
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true],
+    ] as const)
+        for (const p of tries) {
+            const flipX = (p.flipX === true) !== fx;
+            const flipY = (p.flipY === true) !== fy;
+            out.push(
+                asLaidOut(
+                    {
+                        ...p,
+                        flipX: flipX || undefined,
+                        flipY: flipY || undefined,
+                    },
+                    own.length,
+                ),
+            );
+        }
+    return out;
 }
 
 /**
@@ -274,6 +333,131 @@ function fitPiece(
     };
 }
 
+/**
+ * The two Lines cut `cut` makes of Outline box `box` (#1337): its marchers stand round its edge in
+ * order, so a straight cut leaves two runs of them, each an open Line through its marchers, corner
+ * to corner, with their intervals (a side's own, or the odd gap); the run before the cut first.
+ * Null where a Line wouldn't put every marcher where they stand.
+ */
+function outlinePieces(
+    box: PlacedBox<BoxParams>,
+    cut: BoxCut,
+): readonly [BoxPiece, BoxPiece] | null {
+    const { field, local } = boxSpotsOf(box);
+    const n = local.length;
+    const before = local.map((d) => (cut.way === "x" ? d.x : d.y) < cut.at);
+    // Where the runs start, going round: a straight cut through the box makes two
+    const starts = before.flatMap((b, i) =>
+        b !== before[(i - 1 + n) % n] ? [i] : [],
+    );
+    if (starts.length !== 2) return null;
+    const run = (from: number, to: number) => {
+        const out: number[] = [];
+        for (let i = from; i !== to; i = (i + 1) % n) out.push(i);
+        return out;
+    };
+    const runs = [run(starts[0]!, starts[1]!), run(starts[1]!, starts[0]!)];
+    const [first, second] = before[runs[0]![0]!] ? runs : [runs[1]!, runs[0]!];
+    const a = linePiece(box, first!, field);
+    const b = a && linePiece(box, second!, field);
+    return a && b ? [a, b] : null;
+}
+
+/** Two field points the same, within {@link SAME} */
+const same = (a: XY, b: XY) =>
+    Math.abs(a.x - b.x) <= SAME && Math.abs(a.y - b.y) <= SAME;
+
+/**
+ * The open Line through spots `indexes` of `box`, in that order: a point on each end marcher and
+ * a corner on each marcher where it turns, spaced as they stand; null unless it lays every one of
+ * them where they are. A single spot goes loose.
+ */
+function linePiece(
+    box: PlacedBox<BoxParams>,
+    indexes: readonly number[],
+    field: readonly XY[],
+): BoxPiece | null {
+    const at = indexes.map((i) => field[i]!);
+    const membersOn = (slotOf: (spot: number) => number) =>
+        box.recipe.members.flatMap((m) => {
+            const spot = indexes.indexOf(m.slot);
+            return spot < 0 ? [] : [{ ...m, slot: slotOf(spot) }];
+        });
+    if (at.length === 1)
+        return { params: null, spots: 1, members: membersOn(() => 0) };
+    const turns = at.filter((p, i) => {
+        if (i === 0 || i === at.length - 1) return true;
+        const a = at[i - 1]!;
+        const b = at[i + 1]!;
+        const cross = (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x);
+        return (
+            Math.abs(cross) >
+            1e-6 *
+                Math.hypot(p.x - a.x, p.y - a.y) *
+                Math.hypot(b.x - p.x, b.y - p.y)
+        );
+    });
+    const points = turns.map((p) => ({ x: p.x, y: p.y, tension: 0 }));
+    const gaps = at
+        .slice(1)
+        .map((p, i) => Math.hypot(p.x - at[i]!.x, p.y - at[i]!.y));
+    const groups = intervalGroups(gaps);
+    const tries: LineSpacing[] = [
+        { mode: "fit" },
+        { mode: "keep", groups },
+        { mode: "path", groups, anchor: "start" },
+    ];
+    for (const spacing of tries) {
+        const line: LineParams = { points, spacing };
+        const laid = lineSpots(line, at.length);
+        if (laid.length !== at.length) continue;
+        const taken = new Set<number>();
+        const slots: number[] = [];
+        for (const p of at) {
+            const slot = laid.findIndex((l, i) => !taken.has(i) && same(l, p));
+            if (slot < 0) break;
+            taken.add(slot);
+            slots.push(slot);
+        }
+        if (slots.length !== at.length) continue;
+        return {
+            params: null,
+            line,
+            spots: at.length,
+            members: membersOn((spot) => slots[spot]!).map((m) => ({
+                ...m,
+                x: laid[m.slot]!.x,
+                y: laid[m.slot]!.y,
+            })),
+        };
+    }
+    return null;
+}
+
+/**
+ * Gaps `gaps` along a run of marchers as a Line's interval groups: a group to each run of one
+ * interval, the gap where two meet the larger's, as the Line lays a seam (`groupGaps`)
+ */
+function intervalGroups(gaps: readonly number[]): LineGroup[] {
+    const near = (a: number, b: number) => Math.abs(a - b) <= SAME;
+    // The marcher each group starts on
+    const starts: number[] = [0];
+    const intervals: number[] = [gaps[0]!];
+    for (let t = 1; t < gaps.length; t++) {
+        const was = gaps[t - 1]!;
+        const now = gaps[t]!;
+        if (near(was, now)) continue;
+        // The seam is the larger gap: this one when it grows, the one before when it shrinks
+        starts.push(now > was ? t + 1 : t);
+        intervals.push(now);
+    }
+    return intervals.map((interval, i) =>
+        i === intervals.length - 1
+            ? { interval }
+            : { interval, count: starts[i + 1]! - starts[i]! },
+    );
+}
+
 /** A cut on a box at a point: the cut, the two spots either side of it there, and its whole length */
 export interface BoxCutAt {
     readonly cut: BoxCut;
@@ -297,7 +481,7 @@ export function boxCutAt(
     reach: number,
     strict: boolean,
 ): BoxCutAt | null {
-    if (!isGridBox(box)) return null;
+    if (!isCuttableBox(box)) return null;
     const { field, local } = boxSpotsOf(box);
     const xs = distinct(local.map((d) => d.x));
     const ys = distinct(local.map((d) => d.y));
@@ -434,7 +618,7 @@ export function boxCutEnds(
     box: PlacedBox<BoxParams>,
     reach: number,
 ): BoxCutEnd[] {
-    if (!isGridBox(box)) return [];
+    if (!isCuttableBox(box)) return [];
     const { field, local } = boxSpotsOf(box);
     const xs = distinct(local.map((d) => d.x));
     const ys = distinct(local.map((d) => d.y));

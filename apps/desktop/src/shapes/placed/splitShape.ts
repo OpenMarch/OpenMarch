@@ -23,6 +23,7 @@ import {
     type LineParams,
 } from "../line/lineGeometry";
 import { splitCount, splitLine } from "../line/lineSplit";
+import { lineShape } from "../line/lineShape";
 import { lineTool } from "../line/lineTool";
 import { frameControls } from "../frame/gestures";
 import { writePlacement, type ShapePlacement } from "../tool/shapePlacement";
@@ -142,13 +143,6 @@ function boxSplitCheck(
 ): SplitCheck {
     const refused = (reason: string): SplitCheck => ({ ok: false, reason });
     const mode = boxDistribution(box.params).mode;
-    if (mode === "outline")
-        return refused(
-            tolgee.t(
-                "shapes.placed.splitOutline",
-                "A box in Outline can't be split yet",
-            ),
-        );
     if (mode === "spread")
         return refused(
             tolgee.t(
@@ -446,18 +440,29 @@ export function splitPlacement(
     const pieces = boxPieces(box, cut);
     if (!pieces) return null;
     const recipeOf = (piece: BoxPiece): SplitPiece =>
-        piece.params
+        piece.line
             ? {
                   recipe: {
-                      kind: box.recipe.kind,
-                      kindVersion: box.recipe.kindVersion,
-                      params: { ...piece.params, spots: piece.spots },
+                      kind: lineShape.id,
+                      kindVersion: lineShape.version,
+                      params: { ...piece.line, spots: piece.spots },
                       orderMode: box.recipe.orderMode,
                       reverse: box.recipe.reverse,
                   },
                   members: [...piece.members],
               }
-            : { recipe: LOOSE, members: [...piece.members] };
+            : piece.params
+              ? {
+                    recipe: {
+                        kind: box.recipe.kind,
+                        kindVersion: box.recipe.kindVersion,
+                        params: { ...piece.params, spots: piece.spots },
+                        orderMode: box.recipe.orderMode,
+                        reverse: box.recipe.reverse,
+                    },
+                    members: [...piece.members],
+                }
+              : { recipe: LOOSE, members: [...piece.members] };
     const first = recipeOf(pieces[0]);
     const second = recipeOf(pieces[1]);
     return { first, alongside: [second] };
