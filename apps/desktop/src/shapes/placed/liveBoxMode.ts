@@ -49,7 +49,7 @@ import {
 } from "./boxSelectionStore";
 import { outlineGapAt } from "../distribute/outlineGap";
 import { closeHandleMenu, openHandleMenu } from "../field/handleMenu";
-import { isCircleBox } from "./circleSplit";
+import { isRingBox } from "./ringSplit";
 import { firstStop, movedFarEnd, nextStop, splitStops } from "./keyboardSplit";
 import {
     type SplitAt,
@@ -431,7 +431,7 @@ export class LiveBoxMode implements FieldMode {
     stepKeyboardSplit(by: -1 | 1, far: boolean): boolean {
         const split = this.keySplit;
         if (!split) return false;
-        if (far && split.shown.check.cut.kind === "circle") {
+        if (far && split.shown.check.cut.kind === "ring") {
             const moved = movedFarEnd(split.shown, by);
             if (moved) split.shown = moved;
         } else {
@@ -488,7 +488,7 @@ export class LiveBoxMode implements FieldMode {
         const field = currentShapeField();
         this.endKeyboardSplit();
         const { cut } = check;
-        if (!field || cut.kind !== "circle" || !isCircleBox(this.live.box))
+        if (!field || cut.kind !== "ring" || !isRingBox(this.live.box))
             return false;
         if (check.box.recipe.id !== this.live.box.recipe.id) return false;
         const env = toolEnvFor(field);
@@ -496,8 +496,7 @@ export class LiveBoxMode implements FieldMode {
             { ...this.live.box, params: this.live.params },
             env,
         ).find(
-            (m) =>
-                m.check.cut.kind === "circle" && m.check.cut.from === cut.from,
+            (m) => m.check.cut.kind === "ring" && m.check.cut.from === cut.from,
         );
         if (!mark) return false;
         const armed: Scissors = {
@@ -758,7 +757,7 @@ export class LiveBoxMode implements FieldMode {
         if (!this.scissorsNear(pointer, pressed)) this.scissorsLeft = true;
         // Back where it started after leaving: no cut shown, and letting go cuts nothing
         if (this.scissorsLeft && this.scissorsNear(pointer, pressed)) {
-            if (pressed.check.cut.kind !== "circle") return;
+            if (pressed.check.cut.kind !== "ring") return;
             this.scissorsDrag = null;
             this.scissorsAim = null;
             this.scissors = pressed;
@@ -854,7 +853,7 @@ export class LiveBoxMode implements FieldMode {
             // Let go off them (dragged away), or back on them after leaving, it does nothing; a
             // circle's let go on them unmoved past the click's slop still cuts in halves
             else if (
-                (click || (scissors.check.cut.kind === "circle" && !left)) &&
+                (click || (scissors.check.cut.kind === "ring" && !left)) &&
                 this.scissorsNear(pointer, scissors)
             )
                 splitThroughAction(
@@ -936,9 +935,9 @@ export class LiveBoxMode implements FieldMode {
                     ? this.split(splitAt(this.live.params))
                     : this.pickMenu(key, value),
             (params) => {
-                // A box's or circle's handles have no menu of their own: a right-click there is
-                // the field menu's, which offers Split here for the shape (`useSplitHere`)
-                if (isBoxKind(this.live.box) || isCircleBox(this.live.box))
+                // A box's or loop's handles offer no Split here of their own: a right-click in a
+                // gap is the field menu's, which offers it and Split from here… (`useSplitHere`)
+                if (isBoxKind(this.live.box) || isRingBox(this.live.box))
                     return [];
                 const check = splitAt(params);
                 return check ? [splitSection(check)] : [];
