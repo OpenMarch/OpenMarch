@@ -1,4 +1,4 @@
-// cspell:ignore superframe superframes
+// cspell:ignore superframe superframes hfov
 import { Group, type Vector3Tuple } from "three";
 import { createSharedMaterials } from "../environment";
 import type {
@@ -141,6 +141,7 @@ export const buildMarkDiesel: KitBuilder = ({
         focus: toWorld([0, 0, 0]),
         cameras: dieselCameras(frame).map((seat) => ({
             ...seat,
+            look: DIESEL_CAMERA_LOOK[seat.id],
             position: toWorld(seat.position),
             target: toWorld(seat.target),
         })),
@@ -160,6 +161,7 @@ export const buildMarkDiesel: KitBuilder = ({
             fill: (x, y, z) => fill(x - CENTER.x, y, z - CENTER.z),
             shade: (x, y, z) => shade(x - CENTER.x, y, z - CENTER.z),
         },
+        seatView: DIESEL_SEAT_VIEW,
         lightingPresets: [...DIESEL_PRESETS],
         defaultLighting,
         lightingVenue: DIESEL_VENUE,
@@ -181,6 +183,25 @@ export const buildMarkDiesel: KitBuilder = ({
             root.clear();
         },
     };
+};
+
+/**
+ * Seat view's lens here (`KitResult.seatView`). The bowl is far bigger than
+ * the usual stadium, so the field is a smaller part of the default 105° view
+ * and sits well below the eye, where the default lens bows its sidelines.
+ * 95° makes the field bigger, and more vertical compression (0.5) keeps the
+ * sidelines and the end lines straight.
+ */
+export const DIESEL_SEAT_VIEW = { hfovDeg: 95, s: 0.5 };
+
+/**
+ * How far the head turns at the enclosed seats (`CameraSeat.look`). The
+ * press box's side walls stand about 90° either way: a head turned past 40°
+ * in a 95° Seat view would see mostly wall. Up, past 25° there is only roof
+ * steel.
+ */
+export const DIESEL_CAMERA_LOOK: Record<string, CameraSeat["look"]> = {
+    pressBox: { yawDeg: 40, upDeg: 25 },
 };
 
 /**

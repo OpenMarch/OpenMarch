@@ -10,8 +10,10 @@
  *   follow a performer, position and aim, lens.
  * - "Add current view" saves where the view is now (following whoever the
  *   view follows); "Reset to defaults" puts the venue's own cameras back.
- * - "Export…" saves the venue's cameras as a JSON file; "Import…" replaces
- *   them with a file's (asking first, with Undo after).
+ * - "Export…" saves the venue's cameras as a JSON file, lens types and eye
+ *   widths included; "Import…" replaces them with a file's (asking first,
+ *   with Undo after), and the venue's own cameras in it come back as
+ *   themselves.
  *
  * Camera edits are saved with the show but aren't undoable from the editor,
  * so anything that would throw away a list not saved anywhere else asks
@@ -71,6 +73,7 @@ import {
     camerasFile,
     camerasFileName,
     parseCamerasFile,
+    restoreVenueCameras,
 } from "@/view3d/core/cameraSettings";
 import { SEAT_FOV_DEG, seatAim } from "../camera/rigMath";
 import { CameraSettings } from "./CameraSettings";
@@ -186,7 +189,7 @@ export function CamerasPanel({
             list.cameras.map((camera) => ({ ...camera, ...seatAim(camera) })),
             list.kitId,
             list.label,
-            SEAT_FOV_DEG,
+            { fovDeg: SEAT_FOV_DEG, eyeWidthDeg: list.eyeWidthDefault },
         );
         downloadJson(JSON.stringify(file, null, 2), camerasFileName(undefined));
     };
@@ -209,6 +212,14 @@ export function CamerasPanel({
             );
             return;
         }
+        // The venue's own cameras come back as themselves, each with the
+        // lens type and eye width it had.
+        const imported = restoreVenueCameras(
+            result.cameras,
+            list.kitCameras.map((seat) => ({ ...seat, ...seatAim(seat) })),
+            list.label,
+            { fovDeg: SEAT_FOV_DEG, eyeWidthDeg: list.eyeWidthDefault },
+        );
         const replace = (cameras: SavedCamera[]) => {
             setRemoved({
                 message: t("view3d.cameras.imported", {
@@ -223,12 +234,12 @@ export function CamerasPanel({
         if (list.customized)
             setPending({
                 message: t("view3d.cameras.importConfirm", {
-                    count: result.cameras.length,
+                    count: imported.length,
                 }),
                 confirm: t("view3d.cameras.replace"),
-                run: () => replace(result.cameras),
+                run: () => replace(imported),
             });
-        else replace(result.cameras);
+        else replace(imported);
     };
 
     return (

@@ -24,6 +24,17 @@
  * - in pick-a-seat mode, raycasts the kit's `pickTargets`, snaps to the
  *   nearest seat row and flies to a seated eye looking at the focus; Esc
  *   cancels;
+ * - draws through the Human eye lens (`../SeatView.tsx`) when the camera
+ *   chosen has that lens type, or at a picked seat, at the camera's eye
+ *   width; free moves keep the lens, and `seatLens.ts` gives the ray each
+ *   pixel shows, so picking matches the wide picture. How drags work is
+ *   separate: only at a person's eye (a seat or floor camera, or a picked
+ *   seat) with Human eye is the eye held still, where a drag, or a trackpad
+ *   scroll, turns the head, the wheel or a pinch narrows or widens the eye
+ *   (and, at a listed camera, saves that width to it), and a double-click
+ *   turns the head to face that spot. Elsewhere Human eye only changes the
+ *   picture: orbit, pan and zoom work as usual. Choosing another camera
+ *   leaves the seat;
  * - clears the crowd within `CROWD_CLEAR_RADIUS` of the camera on arrival;
  * - in pick-a-performer mode (`followStore.ts`, key P), follows the clicked
  *   performer: from behind (third person), or out of their eyes (point of
@@ -40,7 +51,7 @@
  *
  * Camera state the overlay reads lives in `cameraStore.ts`.
  */
-// cspell:ignore raycaster
+// cspell:ignore raycaster hfov
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
@@ -52,11 +63,29 @@ import {
     type Vector3Tuple,
 } from "three";
 import type { CameraSeat, KitResult } from "@/view3d/core/types";
+import {
+    cameraLens,
+    clampEyeWidth,
+    isAtPersonEye,
+} from "@/view3d/core/cameraList";
 import { CROWD_CLEAR_RADIUS, useView3dSceneStore } from "../sceneStore";
 import { useCameraStore } from "./cameraStore";
 import { RigController } from "./rigController";
 import { canHold, groundHit, levelHit, wheelPixels } from "./inputMath";
+import {
+    projectToScreen,
+    radiansPerPixel,
+    seatLens,
+    setRayFromScreen,
+} from "./seatLens";
 import { dragAction, wheelAction } from "./controlScheme";
+import {
+    povEyeZooms,
+    seatZoomEcho,
+    seatZoomSaved,
+    seatZoomStarted,
+    type SeatZoomSaves,
+} from "./seatZoom";
 import { requestDraw } from "../drawWake";
 import { pickAlong } from "../scenePick";
 import {
@@ -67,7 +96,10 @@ import {
     SEAT_FOV_DEG,
     SEATED_EYE,
     seatAim,
+    lookLimits,
+    ZOOM_PER_WHEEL,
 } from "./rigMath";
+import { seatViewLook } from "@/view3d/core/post/seatViewSource";
 import { snapToSeatRows } from "./seatSnap";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
@@ -107,6 +139,8 @@ const PINCH_MAX_STEP = 0.3;
 const MAX_GRAB_DISTANCE = 250;
 /** A wheel event at the same pointer position within this long (ms) zooms toward the same point. */
 const ZOOM_POINT_REUSE_MS = 300;
+/** A seat zoom saves the camera's eye width once the wheel or pinch has rested this long (ms). */
+const EYE_WIDTH_SAVE_MS = 400;
 
 function prefersReducedMotion(): boolean {
     return (
@@ -152,7 +186,7 @@ export function pickSeatEye(
 ): Vector3Tuple | null {
     if (kit.pickTargets.length === 0 || kit.seatRows.length === 0) return null;
     kit.root.updateMatrixWorld(true);
-    raycaster.setFromCamera(ndc, camera);
+    setRayFromScreen(raycaster, ndc, camera);
     const hit = raycaster.intersectObjects(kit.pickTargets, true)[0];
     if (!hit) return null;
     const local = kit.root.worldToLocal(hit.point.clone());
@@ -170,6 +204,24 @@ export function pickSeatEye(
     raycaster.far = Infinity;
     const treadY = tread ? tread.point.y : seat.y;
     return [seat.x, treadY + SEATED_EYE, seat.z];
+}
+
+/**
+ * The Human eye lens at a camera: how wide the eye sees (the camera's own
+ * width, else the venue's, `KitResult.seatView`) and how far the head turns
+ * there (`CameraSeat.look`). A picked seat has neither of its own.
+ */
+function sitOptions(seat?: CameraSeat): {
+    widthDeg: number;
+    limits: ReturnType<typeof lookLimits>;
+} {
+    const kit = useView3dSceneStore.getState().kit;
+    return {
+        widthDeg: clampEyeWidth(
+            seat?.eyeWidthDeg ?? seatViewLook(kit?.seatView).hfovDeg,
+        ),
+        limits: lookLimits(seat?.look),
+    };
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -236,6 +288,12 @@ export default function CameraRig() {
     /** True while a camera starts following, so the follow doesn't clear the active camera. */
     const cameraFollowRef = useRef(false);
     const flyToSeat = (seat: CameraSeat) => {
+        // The picture's lens is the camera's type, wherever it is. It blends
+        // in over the flight, so the flag and the width are set now.
+        const eye = cameraLens(seat) === "eye";
+        const sitAt = sitOptions(seat);
+        useCameraStore.getState()._setEyeLens(eye);
+        if (eye) seatLens.hfovDeg = sitAt.widthDeg;
         if (seat.follow) {
             cameraFollowRef.current = true;
             try {
@@ -262,16 +320,43 @@ export default function CameraRig() {
         if (seat.follow) useCameraStore.getState()._setActive(seat.id);
         useCameraStore.getState()._setFocus(seat.focus ?? null);
         const aim = seatAim(seat);
+        // Only at a person's eye does a drag turn the head from the seat.
+        const person = eye && isAtPersonEye(seat);
         rig.flyTo(aim.position, aim.target, {
             nowMs: performance.now(),
             instant: prefersReducedMotion(),
             fovDeg: seat.fovDeg ?? SEAT_FOV_DEG,
             rollDeg: seat.rollDeg,
-            onArrive: clearCrowdAround,
+            onArrive: (position) => {
+                clearCrowdAround(position);
+                // A width typed, scrubbed or saved during the flight was
+                // drawn there (`setEyeWidth`): the head keeps it.
+                if (person)
+                    rig.sit(aim.position, aim.target, {
+                        ...sitAt,
+                        widthDeg: seatLens.hfovDeg,
+                    });
+            },
         });
     };
     const flyToSeatRef = useRef(flyToSeat);
     flyToSeatRef.current = flyToSeat;
+    /** Puts the Human eye lens at `widthDeg`: the head eases there at a seat; elsewhere it is drawn so. */
+    const setEyeWidth = (widthDeg: number) => {
+        const width = clampEyeWidth(widthDeg);
+        if (!rig.setSeatFov(width)) seatLens.hfovDeg = width;
+        requestDraw(INPUT_WAKE_MS);
+    };
+    const setEyeWidthRef = useRef(setEyeWidth);
+    setEyeWidthRef.current = setEyeWidth;
+    /**
+     * Seat zooms at a listed camera not yet back from the show: the camera,
+     * whether the wheel or pinch is still going (the save waits for it to
+     * rest), and the widths saved, oldest first. The list's copy of a saved
+     * width arrives after the eye may have moved on, so it mustn't pull the
+     * eye back (`seatZoomEcho`).
+     */
+    const seatZoomRef = useRef<SeatZoomSaves | null>(null);
 
     // A new venue opens on its default camera with a fly-in.
     useEffect(() => {
@@ -315,13 +400,48 @@ export default function CameraRig() {
                 if (state.cameras === prev.cameras || state.kit !== prev.kit)
                     return;
                 const store = useCameraStore.getState();
-                if (
-                    store.activeCameraId &&
-                    !state.cameras.some((c) => c.id === store.activeCameraId)
-                )
+                if (!store.activeCameraId) return;
+                const seat = state.cameras.find(
+                    (c) => c.id === store.activeCameraId,
+                );
+                if (!seat) {
                     store._setActive(null);
+                    return;
+                }
+                // A new lens type for the camera in view: choose it again,
+                // so the view turns into the new lens.
+                const before = prev.cameras.find((c) => c.id === seat.id);
+                if (before && cameraLens(before) !== cameraLens(seat)) {
+                    flyToSeatRef.current(seat);
+                    return;
+                }
+                // The camera in view became something else where the view
+                // is (Set to current view made a seat a saved view, or Add
+                // current view saved a picked seat): the view becomes it too.
+                const eye = cameraLens(seat) === "eye";
+                if (store.eyeLens !== eye) {
+                    store._setEyeLens(eye);
+                    if (eye) setEyeWidthRef.current(sitOptions(seat).widthDeg);
+                }
+                if (rig.seated && !(eye && isAtPersonEye(seat))) {
+                    rig.standUp();
+                    requestDraw(INPUT_WAKE_MS);
+                }
+                // A new eye width: the eye eases to it where it is, unless
+                // it is a seat zoom's own save coming back.
+                if (
+                    before &&
+                    eye &&
+                    before.eyeWidthDeg !== seat.eyeWidthDeg &&
+                    !seatZoomEcho(
+                        seatZoomRef.current,
+                        seat.id,
+                        sitOptions(seat).widthDeg,
+                    )
+                )
+                    setEyeWidthRef.current(sitOptions(seat).widthDeg);
             }),
-        [],
+        [rig],
     );
 
     // Where the view is, for saving it as a camera.
@@ -406,10 +526,12 @@ export default function CameraRig() {
                 const cameraStore = useCameraStore.getState();
                 if (state.follow) {
                     useDirectorStore.getState().setDirecting(false);
-                    // Following from a camera keeps it the active camera and its focus.
+                    // Following from a camera keeps it the active camera,
+                    // its focus and its lens type; P picks a plain camera.
                     if (!cameraFollowRef.current) {
                         cameraStore._setActive(null);
                         cameraStore._setFocus(null);
+                        cameraStore._setEyeLens(false);
                     }
                 } else if (cameraStore.activeCameraId !== null) {
                     // Stopping a follow camera leaves a free view.
@@ -479,6 +601,27 @@ export default function CameraRig() {
         [rig],
     );
 
+    // showEyeWidth() from the overlay: a typed or scrubbed eye width, shown
+    // at its camera.
+    useEffect(
+        () =>
+            useCameraStore.subscribe((state, prev) => {
+                const shown = state._eyeShown;
+                if (!shown || shown === prev._eyeShown) return;
+                const seat = useView3dSceneStore
+                    .getState()
+                    .cameras.find((c) => c.id === shown.id);
+                if (!seat) return;
+                if (state.activeCameraId === seat.id && state.eyeLens) {
+                    setEyeWidthRef.current(shown.widthDeg);
+                    return;
+                }
+                useCameraStore.getState()._setActive(seat.id);
+                flyToSeatRef.current({ ...seat, eyeWidthDeg: shown.widthDeg });
+            }),
+        [],
+    );
+
     // selectCamera() from the overlay.
     useEffect(
         () =>
@@ -514,9 +657,66 @@ export default function CameraRig() {
             // The camera is already where the Director had it, so the move
             // carries on from there.
             useDirectorStore.getState().setDirecting(false);
+            // A free view keeps the lens it had.
             const store = useCameraStore.getState();
             if (store.activeCameraId !== null) store._setActive(null);
         };
+        /** True while drags turn the head: the view is at a person's eye with the Human eye lens. */
+        const seatLook = () =>
+            rig.seated &&
+            !follow.active &&
+            useCameraStore.getState().eyeLensShown();
+        /** A head turn or a seat zoom: the view stays at its camera. */
+        const lookMove = () => requestDraw(INPUT_WAKE_MS);
+        /**
+         * After a seat zoom: once the wheel or pinch rests, the listed
+         * camera in view keeps the eye's new width (the same number as its
+         * settings' Field of view). A picked seat isn't a camera.
+         */
+        let saveTimer: ReturnType<typeof setTimeout> | null = null;
+        const seatZoomed = () => {
+            lookMove();
+            const id = useCameraStore.getState().activeCameraId;
+            if (id === null) return;
+            seatZoomRef.current = seatZoomStarted(seatZoomRef.current, id);
+            if (saveTimer) clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                saveTimer = null;
+                const store = useCameraStore.getState();
+                const width = rig.seatGoalFovDeg;
+                if (store.activeCameraId !== id || width === null) {
+                    seatZoomRef.current = null;
+                    return;
+                }
+                const saved = clampEyeWidth(width);
+                seatZoomRef.current = seatZoomSaved(
+                    seatZoomRef.current,
+                    id,
+                    saved,
+                );
+                store._eyeWidthZoomed(id, saved);
+            }, EYE_WIDTH_SAVE_MS);
+        };
+        /**
+         * Out of a performer's eyes with Human eye, scroll and pinch narrow
+         * or widen the eye. From behind them they move the camera in and
+         * out as usual.
+         */
+        const povEyeZoom = (ratio: number): boolean => {
+            if (
+                !povEyeZooms(
+                    useFollowStore.getState().follow?.mode,
+                    useCameraStore.getState().eyeLensShown(),
+                )
+            )
+                return false;
+            seatLens.hfovDeg = clampEyeWidth(seatLens.hfovDeg * ratio);
+            requestDraw(INPUT_WAKE_MS);
+            return true;
+        };
+        /** Radians a pixel of drag turns the head: the scene follows the pointer. */
+        const lookPerPx = () =>
+            radiansPerPixel(el.getBoundingClientRect().width, camera);
         const focus = () => useView3dSceneStore.getState().focus;
         const scheme = () => useView3dSceneStore.getState().controlScheme;
 
@@ -531,7 +731,7 @@ export default function CameraRig() {
                 -((clientY - rect.top) / rect.height) * 2 + 1,
             );
             rig.sync();
-            raycaster.setFromCamera(ndc, camera);
+            setRayFromScreen(raycaster, ndc, camera);
             const { origin, direction } = raycaster.ray;
             return {
                 o: [origin.x, origin.y, origin.z],
@@ -591,9 +791,10 @@ export default function CameraRig() {
         ): boolean => {
             rig.sync();
             const rect = el.getBoundingClientRect();
-            const v = new Vector3(...point).project(camera);
-            const x = rect.left + ((v.x + 1) / 2) * rect.width;
-            const y = rect.top + ((1 - v.y) / 2) * rect.height;
+            const v = projectToScreen(point, camera);
+            if (!v) return false;
+            const x = rect.left + ((v[0] + 1) / 2) * rect.width;
+            const y = rect.top + ((1 - v[1]) / 2) * rect.height;
             return Math.hypot(x - clientX, y - clientY) <= 1;
         };
         /**
@@ -676,6 +877,7 @@ export default function CameraRig() {
             grab =
                 dragAction(scheme(), e) === "pan" &&
                 !rig.flying &&
+                !seatLook() &&
                 !follow.active
                     ? grabAt(e.clientX, e.clientY)
                     : null;
@@ -700,10 +902,28 @@ export default function CameraRig() {
                 if (pointers.size >= 2) {
                     const [a, b] = [...pointers.values()];
                     const d = Math.hypot(a.x - b.x, a.y - b.y);
-                    changed = pinch > 0 && d > 0 && follow.zoomRatio(pinch / d);
+                    changed =
+                        pinch > 0 &&
+                        d > 0 &&
+                        (povEyeZoom(pinch / d) || follow.zoomRatio(pinch / d));
                     pinch = d;
                 } else changed = follow.lookDrag(dx, dy);
                 if (changed) requestDraw(INPUT_WAKE_MS);
+                return;
+            }
+            if (seatLook()) {
+                // At a seat every drag turns the head, and a pinch zooms the eye.
+                if (pointers.size >= 2) {
+                    const [a, b] = [...pointers.values()];
+                    const d = Math.hypot(a.x - b.x, a.y - b.y);
+                    const zoomed =
+                        pinch > 0 && d > 0 && rig.seatZoom(pinch / d);
+                    pinch = d;
+                    if (zoomed) seatZoomed();
+                    return;
+                }
+                const k = lookPerPx();
+                if (rig.lookBy(dx * k, dy * k)) lookMove();
                 return;
             }
             if (pointers.size >= 2) {
@@ -760,16 +980,29 @@ export default function CameraRig() {
                 ((e.clientX - rect.left) / rect.width) * 2 - 1,
                 -((e.clientY - rect.top) / rect.height) * 2 + 1,
             );
+            rig.sync();
             const eye = pickSeatEye(current, camera, ndc, raycaster);
             if (!eye) return;
             endFollowRef.current();
             store.setPickMode(false);
             store._setActive(null);
+            // A picked seat always uses Human eye.
+            store._setEyeLens(true);
             useDirectorStore.getState().setDirecting(false);
-            rig.flyTo(eye, [...current.focus], {
+            // A picked seat is open: the venue's lens, the usual limits.
+            const pickedAt = sitOptions();
+            seatLens.hfovDeg = pickedAt.widthDeg;
+            const focusAt: Vector3Tuple = [...current.focus];
+            rig.flyTo(eye, focusAt, {
                 nowMs: performance.now(),
                 instant: prefersReducedMotion(),
-                onArrive: clearCrowdAround,
+                onArrive: (position) => {
+                    clearCrowdAround(position);
+                    rig.sit(eye, focusAt, {
+                        ...pickedAt,
+                        widthDeg: seatLens.hfovDeg,
+                    });
+                },
             });
         };
         const onPointerCancel = (e: PointerEvent) => {
@@ -787,24 +1020,51 @@ export default function CameraRig() {
                 if (action === "pinch") {
                     const step =
                         wheelPixels(e.deltaY, e.deltaMode) * PINCH_ZOOM;
-                    changed = follow.zoomRatio(
-                        Math.exp(
-                            Math.max(
-                                -PINCH_MAX_STEP,
-                                Math.min(PINCH_MAX_STEP, step),
-                            ),
+                    const ratio = Math.exp(
+                        Math.max(
+                            -PINCH_MAX_STEP,
+                            Math.min(PINCH_MAX_STEP, step),
                         ),
                     );
-                } else if (action === "zoom")
-                    changed = follow.zoomWheel(
-                        wheelPixels(e.deltaY, e.deltaMode),
-                    );
-                else
+                    changed = povEyeZoom(ratio) || follow.zoomRatio(ratio);
+                } else if (action === "zoom") {
+                    const pixels = wheelPixels(e.deltaY, e.deltaMode);
+                    changed =
+                        povEyeZoom(Math.exp(pixels * ZOOM_PER_WHEEL)) ||
+                        follow.zoomWheel(pixels);
+                } else
                     changed = follow.lookDrag(
                         -wheelPixels(e.deltaX, e.deltaMode),
                         -wheelPixels(e.deltaY, e.deltaMode),
                     );
                 if (changed) requestDraw(INPUT_WAKE_MS);
+                return;
+            }
+            if (seatLook()) {
+                lastZoom = null;
+                if (action === "pinch" || action === "zoom") {
+                    const step =
+                        action === "pinch"
+                            ? Math.max(
+                                  -PINCH_MAX_STEP,
+                                  Math.min(
+                                      PINCH_MAX_STEP,
+                                      wheelPixels(e.deltaY, e.deltaMode) *
+                                          PINCH_ZOOM,
+                                  ),
+                              )
+                            : wheelPixels(e.deltaY, e.deltaMode) *
+                              ZOOM_PER_WHEEL;
+                    if (rig.seatZoom(Math.exp(step))) seatZoomed();
+                    return;
+                }
+                // A trackpad scroll turns the head as a drag would.
+                const k = lookPerPx();
+                changed = rig.lookBy(
+                    -wheelPixels(e.deltaX, e.deltaMode) * k,
+                    -wheelPixels(e.deltaY, e.deltaMode) * k,
+                );
+                if (changed) lookMove();
                 return;
             }
             // Following, zoom closes in on the performer, not the cursor.
@@ -851,6 +1111,11 @@ export default function CameraRig() {
             if (!hit || rig.flying) return;
             // A new center ends following.
             endFollowRef.current();
+            // At a seat, look at the spot instead of moving there.
+            if (seatLook()) {
+                if (rig.turnHeadTo(hit)) lookMove();
+                return;
+            }
             // The spot itself becomes the center, at its own height (a seat
             // up in the stands too), and the camera shifts with it, keeping
             // its angle and distance, above the ground.
@@ -932,6 +1197,7 @@ export default function CameraRig() {
             el.removeEventListener("contextmenu", onContextMenu);
             el.removeEventListener("dblclick", onDoubleClick);
             window.removeEventListener("keydown", onKeyDown);
+            if (saveTimer) clearTimeout(saveTimer);
         };
     }, [gl, camera, rig, follow]);
 
@@ -946,10 +1212,12 @@ export default function CameraRig() {
         if (pose) {
             // Also ends a fly-to or a coast the Director interrupted.
             rig.jumpTo(pose.position, pose.target, pose.fovDeg);
+            useCameraStore.getState()._setEyeLens(false);
             return;
         }
         follow.apply(now);
         rig.update(now);
+        if (rig.seated) seatLens.hfovDeg = rig.seatFovDeg;
         if (rig.moving || follow.easing) requestDraw(100);
     }, -1);
 
@@ -959,6 +1227,7 @@ export default function CameraRig() {
             const store = useCameraStore.getState();
             store._setActive(null);
             store.setPickMode(false);
+            store._setEyeLens(false);
             useDirectorStore.getState().setDirecting(false);
             const followStore = useFollowStore.getState();
             followStore.setPicking(false);

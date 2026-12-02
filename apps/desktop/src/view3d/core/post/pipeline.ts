@@ -1,16 +1,19 @@
-// cspell:ignore tonemapping Jimenez prefilter prefiltered Cineon CINEON OETF Reinhard REINHARD AGX multisampling highp fract
+// cspell:ignore tonemapping Jimenez prefilter prefiltered Cineon CINEON OETF Reinhard REINHARD AGX multisampling highp fract Panini
 /**
  * The 3D View's post pass: bloom and lens ghosts for venues whose lighting
- * asks for them (`LightingValues.bloom`), at high quality only, and depth of
- * field for a camera that focuses. Framework-free three.js (ADR 0010 D-1);
- * the window mounts it (`window/PostFx.tsx`).
+ * asks for them (`LightingValues.bloom`), at high quality only, depth of
+ * field for a camera that focuses, and the Human eye lens (docs/3d/ui.md
+ * UI-3, `seatViewSource.ts`) at any venue and quality. Framework-free
+ * three.js (ADR 0010 D-1); the window mounts it (`window/PostFx.tsx`).
  *
- * A venue without bloom, seen through a camera that doesn't focus, never
- * builds this, so its frame costs what it always did. With it, a frame is:
+ * A venue without bloom, seen through a camera that doesn't focus or use the
+ * Human eye lens, never builds this, so its frame costs what it always did.
+ * With it, a frame is:
  *
  * 1. the scene, drawn in linear light into a half-float target with 4x
  *    multisampling, so a lamp keeps its real brightness instead of clipping
- *    at white;
+ *    at white. With the Human eye lens it is drawn by the lens's wide source
+ *    camera, at the source's size;
  *    1b. with focus, the depth of field: each pixel gathers the pixels
  *    around it whose blur circle reaches it (a thin lens's circle of
  *    confusion from the depth buffer), along a golden-angle spiral, in
@@ -20,10 +23,16 @@
  * 2. a bright pass at half resolution: what is over the threshold after
  *    exposure, with a soft knee;
  * 3. a mip chain down (13 taps a step) and back up (a 3x3 tent a step),
- *    which is a wide blur for about a third of a full-screen pass in pixels;
+ *    which is a wide blur for about a third of a full-screen pass in pixels.
+ *    Steps 1b, 2 and 3 work on whatever step 1 drew, the wide source
+ *    included;
  * 4. one composite to the canvas: scene plus bloom plus ghosts, then the
  *    renderer's own tone mapping and color space, then a little dither so
- *    the dark hall doesn't band.
+ *    the dark hall doesn't band. With the Human eye lens each pixel samples
+ *    the scene and the bloom at the source coordinate the lens shows there
+ *    (`PANINI_GLSL`), and the scene's shadows are lifted before the tone
+ *    curve (`EYE_LIFT_GLSL`). Lens ghosts are placed in the picture, as a
+ *    camera's are, then looked up through the lens.
  *
  * Nothing here keeps state between frames, so a paused show with a still
  * camera still draws nothing (`drawPolicy.ts`).
@@ -58,6 +67,7 @@ import {
     type WebGLRenderer,
 } from "three";
 import { blurScalePx } from "../cameraSettings";
+import { EYE_LIFT_GLSL, PANINI_GLSL } from "./panini";
 
 /** How a venue's lamps bloom. Every field can change between frames. */
 export interface BloomSettings {
@@ -96,6 +106,47 @@ export interface FocusFrame {
     maxRadiusPx?: number;
 }
 
+/**
+ * The Human eye lens for one frame (`seatViewSource.ts`): the scene is drawn
+ * by `camera` at `width` by `height`, and the composite remaps it.
+ */
+export interface PostLens {
+    /** The wide rectilinear camera the scene is drawn with. */
+    camera: Camera;
+    /** The source's size, in pixels. */
+    width: number;
+    height: number;
+    /** The lens per picture column (`paniniColumnTable`), for the canvas's width. */
+    columns: Texture;
+    /** Shadow lift: deep shadows are brightened by 1 + lift. */
+    lift: number;
+    /** Exposed luminance where the lift has halved. */
+    liftKnee: number;
+    /**
+     * The source camera's own focal length (mm, full frame), for depth of
+     * field: the scene is drawn with its lens, not the view camera's.
+     */
+    focalMm: number;
+    /**
+     * Source pixels that lens's full-frame height spans. The source may be
+     * allocated bigger than its lens needs (`seatViewSource.ts`
+     * `allocateSource`), seeing more round the edges at the same pixels per
+     * degree, so a blur is sized from this rather than the target's height.
+     */
+    frameHeight: number;
+}
+
+/** What a frame adds to the plain view: depth of field, the Human eye lens, or both. */
+export interface PostFrame {
+    focus?: FocusFrame | null;
+    lens?: PostLens | null;
+    /**
+     * Multisampling for the scene (4 when left out). Low quality draws the
+     * Human eye lens's big source without it.
+     */
+    samples?: number;
+}
+
 export interface PostPipeline {
     /** Live: change a field and the next frame uses it. */
     settings: BloomSettings;
@@ -105,8 +156,12 @@ export interface PostPipeline {
      * a target than for the canvas.
      */
     readonly sceneTarget: WebGLRenderTarget;
-    /** Draws one frame to the canvas, with depth of field when `focus` is given. */
-    render(scene: Scene, camera: Camera, focus?: FocusFrame | null): void;
+    /**
+     * Draws one frame to the canvas: `camera`'s view, with depth of field
+     * when `frame.focus` is given, or with `frame.lens`, what the lens shows
+     * from `camera`'s eye.
+     */
+    render(scene: Scene, camera: Camera, frame?: PostFrame | null): void;
     dispose(): void;
 }
 
@@ -217,7 +272,6 @@ void main() {
 }
 `;
 
-/** Scene plus bloom plus ghosts, then tone mapping and the color space. */
 /** The most gather taps a pixel takes (the spiral stops at the widest blur first). */
 const DOF_MAX_TAPS = 192;
 /** The widest blur, as a share of the picture's height, and at most this many pixels. */
@@ -299,6 +353,10 @@ void main() {
 }
 `;
 
+/**
+ * Scene plus bloom plus ghosts, then tone mapping and the color space. With
+ * PANINI, through the Human eye lens and with its shadow lift.
+ */
 const COMPOSITE = /* glsl */ `
 precision highp float;
 uniform sampler2D tScene;
@@ -310,6 +368,12 @@ uniform vec3 uGhostTint;
 uniform float uInverseExposure;
 varying vec2 vUv;
 
+#ifdef PANINI
+uniform vec2 uSourceTexel;
+${PANINI_GLSL}
+${EYE_LIFT_GLSL}
+#endif
+
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 
@@ -317,16 +381,58 @@ float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+/** The scene texture's coordinate the picture shows at uv. */
+vec2 sourceAt(vec2 uv) {
+#ifdef PANINI
+    vec4 unused;
+    return paniniSample(uv, unused);
+#else
+    return uv;
+#endif
+}
+
 void main() {
-    vec3 color = texture2D(tScene, vUv).rgb;
-    // The blur is of exposed light; the scene is not exposed yet.
-    vec3 glow = texture2D(tBloom, vUv).rgb * uStrength;
+#ifdef PANINI
+    vec4 fp;
+    vec2 c = paniniSample(vUv, fp);
+    // The pixel's footprint in the source, in texels.
+    vec2 dx = fp.xy;
+    vec2 dy = fp.zw;
+    float footprint = max(length(dx / uSourceTexel), length(dy / uSourceTexel));
+    // One tap where a pixel covers a texel or less; past that, where the
+    // sides compress, four taps on a rotated grid across the footprint so
+    // the stands don't shimmer. The target has no mipmaps, so sampling
+    // inside the branch is safe.
+    float spread = clamp(footprint - 1.0, 0.0, 1.0);
+    vec3 color;
+    if (spread <= 0.0) {
+        color = texture2D(tScene, c).rgb;
+    } else {
+        vec2 o1 = (0.375 * dx + 0.125 * dy) * spread;
+        vec2 o2 = (-0.125 * dx + 0.375 * dy) * spread;
+        color = 0.25 * (
+            texture2D(tScene, c + o1).rgb + texture2D(tScene, c - o1).rgb +
+            texture2D(tScene, c + o2).rgb + texture2D(tScene, c - o2).rgb);
+    }
+    // The adapted eye's shadow lift, on the scene's own light only: the
+    // glow is added after, so a halo in the dark isn't lifted with it.
+    color = eyeLift(color, toneMappingExposure);
+#else
+    vec2 c = vUv;
+    vec3 color = texture2D(tScene, c).rgb;
+#endif
+    vec3 glow = vec3(0.0);
+#ifdef BLOOM
+    // The blur is of exposed light; the scene is not exposed yet. It was
+    // blurred from the same source, so it is read at the same coordinate.
+    glow = texture2D(tBloom, c).rgb * uStrength;
+#endif
 #ifdef LENS_GHOSTS
-    // A lamp's ghost lands a little farther from the middle than the lamp,
-    // and a fainter, larger one farther still.
+    // A lamp's ghost lands a little farther from the middle of the picture
+    // than the lamp, and a fainter, larger one farther still.
     vec2 fromCenter = vUv - 0.5;
-    float near = texture2D(tGhost, 0.5 + fromCenter / 1.055).a;
-    float far = texture2D(tGhost, 0.5 + fromCenter / 1.16).a;
+    float near = texture2D(tGhost, sourceAt(0.5 + fromCenter / 1.055)).a;
+    float far = texture2D(tGhost, sourceAt(0.5 + fromCenter / 1.16)).a;
     glow += uGhostTint * uGhost * (near + 0.15 * far);
 #endif
     gl_FragColor = vec4(color + glow * uInverseExposure, 1.0);
@@ -432,14 +538,19 @@ export function createPostPipeline(
     let down: WebGLRenderTarget[] = [];
     let up: WebGLRenderTarget[] = [];
     let sizes: [number, number][] = [];
+    // The Human eye lens's source changes size in steps (`allocateSource`
+    // in `seatViewSource.ts`); the targets are resized in place where the
+    // chain keeps its length. Each new size reallocates them.
     const resize = (width: number, height: number) => {
         sceneTarget.setSize(width, height);
         focusTarget?.setSize(width, height);
         focusBlurTarget?.setSize(...halfSize(width, height));
         sizes = bloomLevelSizes(width, height);
-        [...down, ...up].forEach((t) => t.dispose());
-        down = sizes.map(blurTarget);
-        up = sizes.slice(0, -1).map(blurTarget);
+        if (down.length !== sizes.length) {
+            [...down, ...up].forEach((t) => t.dispose());
+            down = sizes.map(blurTarget);
+            up = sizes.slice(0, -1).map(blurTarget);
+        }
         down.forEach((t, i) => t.setSize(...sizes[i]));
         up.forEach((t, i) => t.setSize(...sizes[i]));
     };
@@ -494,6 +605,12 @@ export function createPostPipeline(
         uGhost: 0,
         uGhostTint: new Color(),
         uInverseExposure: 1,
+        toneMappingExposure: 1,
+        // The Human eye lens (`PANINI`).
+        uSourceTexel: new Vector2(1, 1),
+        uPictureTexel: new Vector2(1, 1),
+        tPaniniColumns: null,
+        uEyeLift: new Vector2(),
     });
     const quad = new Mesh(geometry, prefilter);
     quad.frustumCulled = false;
@@ -507,8 +624,16 @@ export function createPostPipeline(
         gl.render(quad, camera);
     };
 
-    /** Draws the scene with depth of field; returns it, or the plain scene when nothing blurs. */
-    const applyFocus = (sceneCamera: Camera, focus: FocusFrame): Texture => {
+    /**
+     * Draws the scene with depth of field; returns it, or the plain scene
+     * when nothing blurs. `frameHeight` is the pixels the lens's full-frame
+     * height spans (the target's height but for the Human eye lens's source).
+     */
+    const applyFocus = (
+        sceneCamera: Camera,
+        focus: FocusFrame,
+        frameHeight: number,
+    ): Texture => {
         if (!(sceneCamera instanceof PerspectiveCamera))
             return sceneTarget.texture;
         const width = sceneTarget.width;
@@ -517,7 +642,7 @@ export function createPostPipeline(
             focus.focalMm,
             focus.fStop,
             focus.focusM,
-            height,
+            frameHeight,
         );
         if (scale <= 0.05) return sceneTarget.texture;
         const target = () =>
@@ -539,7 +664,7 @@ export function createPostPipeline(
         const maxRadius = Math.min(
             focus.maxRadiusPx ?? DOF_MAX_PX,
             DOF_MAX_PX,
-            height * DOF_MAX_SHARE,
+            frameHeight * DOF_MAX_SHARE,
         );
         for (const material of [depthOfField, depthOfFieldMix]) {
             const u = material.uniforms;
@@ -559,90 +684,106 @@ export function createPostPipeline(
         return focusTarget.texture;
     };
 
-    let toneMapping: ToneMapping | null = null;
-    let colorSpace: string | null = null;
-    let ghosts: boolean | null = null;
+    // 2 and 3: the bloom chain, on whatever the scene was drawn into.
+    const blur = (s: BloomSettings, source: Texture, exposure: number) => {
+        // 2. The bright pass.
+        const u = prefilter.uniforms;
+        u.tSource.value = source;
+        u.uTexel.value.set(1 / sceneTarget.width, 1 / sceneTarget.height);
+        u.uExposure.value = exposure;
+        u.uThreshold.value = s.threshold;
+        u.uKnee.value = s.knee;
+        u.uGhostThreshold.value = s.ghostThreshold;
+        draw(prefilter, down[0]);
+        // 3. Down, then back up.
+        for (let i = 1; i < down.length; i++) {
+            downsample.uniforms.tSource.value = down[i - 1].texture;
+            downsample.uniforms.uTexel.value.set(
+                1 / sizes[i - 1][0],
+                1 / sizes[i - 1][1],
+            );
+            draw(downsample, down[i]);
+        }
+        upsample.uniforms.uSpread.value = s.radius;
+        for (let i = up.length - 1; i >= 0; i--) {
+            const wider = i === up.length - 1 ? down[i + 1] : up[i + 1];
+            upsample.uniforms.tSource.value = down[i].texture;
+            upsample.uniforms.tWider.value = wider.texture;
+            upsample.uniforms.uTexel.value.set(
+                1 / sizes[i + 1][0],
+                1 / sizes[i + 1][1],
+            );
+            draw(upsample, up[i]);
+        }
+    };
+
+    let compositeKey = "";
     const bufferSize = new Vector2();
 
     const pipeline: PostPipeline = {
         settings,
         sceneTarget,
-        render(scene, sceneCamera, focus) {
+        render(scene, sceneCamera, frame) {
             const s = pipeline.settings;
+            const focus = frame?.focus ?? null;
+            const lens = frame?.lens ?? null;
             gl.getDrawingBufferSize(bufferSize);
-            if (
-                bufferSize.x !== sceneTarget.width ||
-                bufferSize.y !== sceneTarget.height
-            )
-                resize(bufferSize.x, bufferSize.y);
+            const width = Math.max(1, bufferSize.x);
+            const height = Math.max(1, bufferSize.y);
+            // With the Human eye lens, the scene is drawn at the source's size.
+            const sw = lens ? lens.width : width;
+            const sh = lens ? lens.height : height;
+            if (sw !== sceneTarget.width || sh !== sceneTarget.height)
+                resize(sw, sh);
+            const samples = frame?.samples ?? 4;
+            if (sceneTarget.samples !== samples) {
+                // Rebuilt at the next draw into it.
+                sceneTarget.samples = samples;
+                sceneTarget.dispose();
+            }
 
             // 1. The scene, in linear light. Rendering to a target, three
             // leaves tone mapping and the color space to the composite.
+            const drawnBy = lens ? lens.camera : sceneCamera;
             gl.setRenderTarget(sceneTarget);
-            gl.render(scene, sceneCamera);
+            gl.render(scene, drawnBy);
 
-            // 1b. Depth of field.
+            // 1b. Depth of field, on whatever step 1 drew.
             const source = focus
-                ? applyFocus(sceneCamera, focus)
+                ? applyFocus(drawnBy, focus, lens ? lens.frameHeight : sh)
                 : sceneTarget.texture;
 
             const exposure = gl.toneMappingExposure;
             const glowing = s.strength > 0 || s.ghost > 0;
-            if (glowing) {
-                // 2. The bright pass.
-                const u = prefilter.uniforms;
-                u.tSource.value = source;
-                u.uTexel.value.set(
-                    1 / sceneTarget.width,
-                    1 / sceneTarget.height,
-                );
-                u.uExposure.value = exposure;
-                u.uThreshold.value = s.threshold;
-                u.uKnee.value = s.knee;
-                u.uGhostThreshold.value = s.ghostThreshold;
-                draw(prefilter, down[0]);
-                // 3. Down, then back up.
-                for (let i = 1; i < down.length; i++) {
-                    downsample.uniforms.tSource.value = down[i - 1].texture;
-                    downsample.uniforms.uTexel.value.set(
-                        1 / sizes[i - 1][0],
-                        1 / sizes[i - 1][1],
-                    );
-                    draw(downsample, down[i]);
-                }
-                upsample.uniforms.uSpread.value = s.radius;
-                for (let i = up.length - 1; i >= 0; i--) {
-                    const wider = i === up.length - 1 ? down[i + 1] : up[i + 1];
-                    upsample.uniforms.tSource.value = down[i].texture;
-                    upsample.uniforms.tWider.value = wider.texture;
-                    upsample.uniforms.uTexel.value.set(
-                        1 / sizes[i + 1][0],
-                        1 / sizes[i + 1][1],
-                    );
-                    draw(upsample, up[i]);
-                }
-            }
+            if (glowing) blur(s, source, exposure);
 
             // 4. The composite, with the renderer's tone mapping.
             const withGhosts = glowing && s.ghost > 0;
-            if (
-                toneMapping !== gl.toneMapping ||
-                colorSpace !== gl.outputColorSpace ||
-                ghosts !== withGhosts
-            ) {
-                toneMapping = gl.toneMapping;
-                colorSpace = gl.outputColorSpace;
-                ghosts = withGhosts;
+            const key = `${gl.toneMapping} ${gl.outputColorSpace} ${glowing} ${withGhosts} ${!!lens}`;
+            if (key !== compositeKey) {
+                compositeKey = key;
                 const defines: Record<string, string> = {};
-                if (ColorManagement.getTransfer(colorSpace) === SRGBTransfer)
+                if (
+                    ColorManagement.getTransfer(gl.outputColorSpace) ===
+                    SRGBTransfer
+                )
                     defines.SRGB_TRANSFER = "";
-                const tone = TONE_DEFINES[toneMapping];
-                if (tone && toneMapping !== NoToneMapping) defines[tone] = "";
+                const tone = TONE_DEFINES[gl.toneMapping];
+                if (tone && gl.toneMapping !== NoToneMapping)
+                    defines[tone] = "";
+                if (glowing) defines.BLOOM = "";
                 if (withGhosts) defines.LENS_GHOSTS = "";
+                if (lens) defines.PANINI = "";
                 composite.defines = defines;
                 composite.needsUpdate = true;
             }
             const c = composite.uniforms;
+            if (lens) {
+                c.uSourceTexel.value.set(1 / sw, 1 / sh);
+                c.uPictureTexel.value.set(1 / width, 1 / height);
+                c.tPaniniColumns.value = lens.columns;
+                c.uEyeLift.value.set(lens.lift, lens.liftKnee);
+            }
             const bloom = up[0] ?? down[0];
             // The ghost is a soft disc: the hot light four blur steps down.
             const ghost = down[Math.min(3, down.length - 1)];
@@ -656,6 +797,7 @@ export function createPostPipeline(
             c.uGhost.value = s.ghost;
             c.uGhostTint.value.setHex(s.ghostTint);
             c.uInverseExposure.value = 1 / Math.max(exposure, 1e-4);
+            c.toneMappingExposure.value = exposure;
             draw(composite, null);
         },
         dispose() {

@@ -59,6 +59,13 @@
         "width": 996,
         "height": 280
     },
+    "3d-lens-type": {
+        "chapter": "3d-view",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 8.2
+    },
     "3d-marchers": {
         "chapter": "3d-view",
         "kind": "still",
@@ -1138,7 +1145,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 886
+        "height": 924
     },
     "venue-on-field": {
         "chapter": "3d-view",

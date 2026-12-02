@@ -1,3 +1,4 @@
+// cspell:ignore Panini
 /**
  * The show's own camera lists (ADR 0010 D-5).
  *
@@ -19,12 +20,21 @@
  *   position and look-at point are only where it was saved. A view can
  *   also focus (`focus`): what is sharp, and the lens's f-number, which
  *   sets how soft everything nearer and farther gets.
+ * - Either kind may carry a lens type, `lens`: "eye" (Human eye: wide, like
+ *   a person's own eyes, through a Panini lens) or "camera" (the
+ *   photo-matched framing). It is stored only when the user picks one;
+ *   without it the type is automatic (`cameraLens`): Human eye at a
+ *   person's eye (a seat or floor camera), Camera elsewhere. Any camera may
+ *   use either. With Human eye, `eyeWidthDeg` is how wide the eye sees, side
+ *   to side; stored only when the user changes it, else the venue's own
+ *   (`KitResult.seatView`). A seat or floor camera that becomes a view
+ *   (moved or edited) keeps the type it showed.
  *
  * Plain TypeScript and zod only, like the rest of `view3d/core/`.
  */
 import * as z from "zod";
 import type { Vector3Tuple } from "three";
-import type { CameraSeat, VenueKitId } from "./types";
+import type { CameraSeat, CameraSeatKind, VenueKitId } from "./types";
 
 /** More than enough for a show; keeps the menu usable. */
 export const MAX_CAMERAS = 30;
@@ -95,6 +105,50 @@ export const cameraFocusSchema = z.object({
 });
 export type CameraFocus = z.infer<typeof cameraFocusSchema>;
 
+/** A camera's lens type: Human eye (wide, like a person's eyes) or Camera (photo-matched). */
+export const cameraLensSchema = z.enum(["eye", "camera"]);
+export type CameraLens = z.infer<typeof cameraLensSchema>;
+
+/**
+ * How wide the Human eye lens may see, side to side, in degrees. Below 45°
+ * the Panini lens is all but a plain camera and the picture is magnified
+ * past what an eye does (the Camera type's focal length is for that). Past
+ * 140° the flat source the lens remaps needs about twice the pixels it does
+ * at 105° and grows without bound toward 180°, so the sides go soft; 140°
+ * already takes in more than both eyes share (about 120°).
+ */
+export const EYE_WIDTH_MIN_DEG = 45;
+export const EYE_WIDTH_MAX_DEG = 140;
+
+/** An eye width as stored: clamped to the limits, to a tenth of a degree. */
+export function clampEyeWidth(widthDeg: number): number {
+    return clampRound(widthDeg, EYE_WIDTH_MIN_DEG, EYE_WIDTH_MAX_DEG, 10);
+}
+
+/**
+ * True where a person sits or stands (a seat or floor camera, the press box
+ * included). Their lens type is Human eye unless the show picks another,
+ * and with Human eye a drag turns the head from the fixed seat.
+ */
+export function isAtPersonEye(seat: { kind: CameraSeatKind }): boolean {
+    return seat.kind === "seat" || seat.kind === "floor";
+}
+
+/** The lens type a camera of `kind` has until the show picks one. */
+export function automaticLens(kind: CameraSeatKind): CameraLens {
+    return isAtPersonEye({ kind }) ? "eye" : "camera";
+}
+
+/** The lens type a camera shows through: the one the show picked, or automatic. */
+export function cameraLens(seat: {
+    kind: CameraSeatKind;
+    lens?: CameraLens;
+}): CameraLens {
+    return seat.lens ?? automaticLens(seat.kind);
+}
+
+const eyeWidthSchema = z.number().min(EYE_WIDTH_MIN_DEG).max(EYE_WIDTH_MAX_DEG);
+
 export const savedCameraSchema = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("kit"),
@@ -102,6 +156,10 @@ export const savedCameraSchema = z.discriminatedUnion("kind", [
         id: z.string().min(1),
         /** Replaces the kit's label when set. */
         name: z.string().min(1).max(CAMERA_NAME_MAX).optional(),
+        /** The lens type the user picked; automatic when omitted. */
+        lens: cameraLensSchema.optional(),
+        /** Human eye's width the user set (degrees, side to side); the venue's when omitted. */
+        eyeWidthDeg: eyeWidthSchema.optional(),
     }),
     z.object({
         kind: z.literal("view"),
@@ -116,6 +174,10 @@ export const savedCameraSchema = z.discriminatedUnion("kind", [
         follow: cameraFollowSchema.optional(),
         /** Focuses, softening what is nearer and farther. Everything sharp when omitted. */
         focus: cameraFocusSchema.optional(),
+        /** The lens type the user picked; automatic when omitted. */
+        lens: cameraLensSchema.optional(),
+        /** Human eye's width the user set (degrees, side to side); the venue's when omitted. */
+        eyeWidthDeg: eyeWidthSchema.optional(),
     }),
 ]);
 
@@ -167,7 +229,15 @@ export function resolveCameras(
         if (entry.kind === "kit") {
             const seat = kitCameras.find((camera) => camera.id === entry.id);
             if (seat)
-                cameras.push(entry.name ? { ...seat, name: entry.name } : seat);
+                cameras.push(
+                    entry.name || entry.lens || entry.eyeWidthDeg
+                        ? {
+                              ...seat,
+                              ...(entry.name ? { name: entry.name } : {}),
+                              ...lensFields(entry),
+                          }
+                        : seat,
+                );
         } else {
             cameras.push({
                 id: entry.id,
@@ -180,10 +250,22 @@ export function resolveCameras(
                 ...(entry.rollDeg ? { rollDeg: entry.rollDeg } : {}),
                 ...(entry.follow ? { follow: { ...entry.follow } } : {}),
                 ...(entry.focus ? { focus: structuredClone(entry.focus) } : {}),
+                ...lensFields(entry),
             });
         }
     }
     return cameras;
+}
+
+/** A camera's stored lens type and eye width, as fields to spread. */
+export function lensFields(camera: {
+    lens?: CameraLens;
+    eyeWidthDeg?: number;
+}): { lens?: CameraLens; eyeWidthDeg?: number } {
+    return {
+        ...(camera.lens ? { lens: camera.lens } : {}),
+        ...(camera.eyeWidthDeg ? { eyeWidthDeg: camera.eyeWidthDeg } : {}),
+    };
 }
 
 /** An id no camera in `list` uses. */
@@ -314,8 +396,16 @@ export type CameraListEdit =
           pose: ViewPose;
           /** Puts the new camera right after this one (a duplicate); last when omitted. */
           after?: string;
+          /** The lens type it shows through, as the view or the camera copied does. Camera when omitted. */
+          lens?: CameraLens;
+          /** Human eye's width, when not the venue's. */
+          eyeWidthDeg?: number;
       } & ViewExtras)
     | { kind: "rename"; id: string; name: string }
+    /** Picks the camera's lens type, or `null` for automatic again. */
+    | { kind: "setLens"; id: string; lens: CameraLens | null }
+    /** Sets how wide Human eye sees (degrees), or `null` for the venue's again. */
+    | { kind: "setEyeWidth"; id: string; widthDeg: number | null }
     /**
      * Sets the camera's pose, following and focus (none when omitted): "Set
      * to current view" and the exact settings both use it.
@@ -327,15 +417,60 @@ export type CameraListEdit =
     | { kind: "remove"; id: string };
 
 /**
+ * The lens type and eye width a camera keeps as a view: the type it shows
+ * now (picked, else automatic for its kind), stored only where a view
+ * wouldn't have it anyway.
+ */
+function lensAsView(
+    camera: SavedCamera,
+    kindOf: (camera: SavedCamera) => CameraSeatKind | undefined,
+): { lens?: CameraLens; eyeWidthDeg?: number } {
+    const kind = camera.kind === "view" ? "saved" : kindOf(camera);
+    const lens = camera.lens ?? (kind ? automaticLens(kind) : undefined);
+    return {
+        lens: lens === automaticLens("saved") ? undefined : lens,
+        eyeWidthDeg: camera.eyeWidthDeg,
+    };
+}
+
+/** A camera renamed; an empty name puts a kit camera's own label back. */
+function renamed(camera: SavedCamera, newName: string): SavedCamera {
+    const name = newName.trim().slice(0, CAMERA_NAME_MAX);
+    if (camera.kind === "view") return { ...camera, name: name || camera.name };
+    if (name) return { ...camera, name };
+    return { kind: "kit", id: camera.id, ...lensFields(camera) };
+}
+
+/** A camera with its lens type or eye width set, or removed for `null`; its kind stays. */
+function withLensEdit(
+    camera: SavedCamera,
+    edit: Extract<CameraListEdit, { kind: "setLens" | "setEyeWidth" }>,
+): SavedCamera {
+    if (edit.kind === "setLens") {
+        const { lens: _old, ...rest } = camera;
+        return edit.lens ? { ...rest, lens: edit.lens } : rest;
+    }
+    const { eyeWidthDeg: _old, ...rest } = camera;
+    return edit.widthDeg !== null && Number.isFinite(edit.widthDeg)
+        ? { ...rest, eyeWidthDeg: clampEyeWidth(edit.widthDeg) }
+        : rest;
+}
+
+/**
  * Applies one edit. `rename` to an empty name puts a kit camera's own label
  * back and leaves a saved view's name alone. `setView` on a kit camera turns
- * it into a saved view with its current label as the name (`label`).
+ * it into a saved view with its current label as the name (`label`), and
+ * keeps the lens type it showed: one the user picked, else the automatic
+ * one for its kind (`kindOf`), so a seat camera that is moved stays Human
+ * eye.
  */
 export function editCameraList(
     list: readonly SavedCamera[],
     edit: CameraListEdit,
     label: (camera: SavedCamera) => string = (camera) =>
         camera.kind === "view" ? camera.name : (camera.name ?? camera.id),
+    kindOf: (camera: SavedCamera) => CameraSeatKind | undefined = () =>
+        undefined,
 ): SavedCamera[] {
     const index = list.findIndex((camera) => camera.id === edit.id);
     switch (edit.kind) {
@@ -346,6 +481,13 @@ export function editCameraList(
                 id: edit.id,
                 name: edit.name.trim().slice(0, CAMERA_NAME_MAX),
                 ...viewFields(edit.pose, edit),
+                ...lensFields({
+                    lens: edit.lens === "eye" ? "eye" : undefined,
+                    eyeWidthDeg:
+                        edit.eyeWidthDeg === undefined
+                            ? undefined
+                            : clampEyeWidth(edit.eyeWidthDeg),
+                }),
             };
             const after = list.findIndex((camera) => camera.id === edit.after);
             if (after < 0) return [...list, added];
@@ -355,16 +497,14 @@ export function editCameraList(
                 ...list.slice(after + 1),
             ];
         }
-        case "rename": {
+        case "rename":
+        case "setLens":
+        case "setEyeWidth": {
             if (index < 0) return [...list];
-            const name = edit.name.trim().slice(0, CAMERA_NAME_MAX);
-            const camera = list[index];
-            const next: SavedCamera =
-                camera.kind === "view"
-                    ? { ...camera, name: name || camera.name }
-                    : name
-                      ? { ...camera, name }
-                      : { kind: "kit", id: camera.id };
+            const next =
+                edit.kind === "rename"
+                    ? renamed(list[index], edit.name)
+                    : withLensEdit(list[index], edit);
             return list.map((c, i) => (i === index ? next : c));
         }
         case "setView": {
@@ -375,6 +515,7 @@ export function editCameraList(
                 id: camera.id,
                 name: camera.kind === "view" ? camera.name : label(camera),
                 ...viewFields(edit.pose, edit),
+                ...lensFields(lensAsView(camera, kindOf)),
             };
             return list.map((c, i) => (i === index ? next : c));
         }

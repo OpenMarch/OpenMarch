@@ -2,7 +2,11 @@
 import { describe, expect, it } from "vitest";
 import type { CameraSeat } from "../types";
 import {
+    cameraLens,
     cameraListSchema,
+    EYE_WIDTH_MAX_DEG,
+    EYE_WIDTH_MIN_DEG,
+    isAtPersonEye,
     followFields,
     normalizeRoll,
     defaultCameraList,
@@ -393,5 +397,288 @@ describe("followFields", () => {
             followFields({ marcherId: 3, mode: "third", angleDeg: -180 })
                 .angleDeg,
         ).toBe(180);
+    });
+});
+
+describe("camera lens", () => {
+    const at = (kind: CameraSeat["kind"]): CameraSeat => ({
+        ...seat(kind),
+        kind,
+    });
+
+    it("is Human eye at a seat or floor camera and Camera elsewhere, by default", () => {
+        expect(isAtPersonEye(at("seat"))).toBe(true);
+        expect(isAtPersonEye(at("topDown"))).toBe(false);
+        expect(cameraLens(at("seat"))).toBe("eye");
+        expect(cameraLens(at("floor"))).toBe("eye");
+        expect(cameraLens(at("topDown"))).toBe("camera");
+        expect(cameraLens(at("aerial"))).toBe("camera");
+        expect(cameraLens(at("saved"))).toBe("camera");
+    });
+
+    it("uses a picked type on every camera, top-down and saved views included", () => {
+        expect(cameraLens({ kind: "seat", lens: "camera" })).toBe("camera");
+        expect(cameraLens({ kind: "floor", lens: "eye" })).toBe("eye");
+        expect(cameraLens({ kind: "topDown", lens: "eye" })).toBe("eye");
+        expect(cameraLens({ kind: "aerial", lens: "eye" })).toBe("eye");
+        expect(cameraLens({ kind: "saved", lens: "eye" })).toBe("eye");
+    });
+
+    it("lets a top-down camera store Human eye and keep it a venue camera", () => {
+        const picked = editCameraList(defaultCameraList(kitCameras), {
+            kind: "setLens",
+            id: "topDown",
+            lens: "eye",
+        });
+        expect(picked[2]).toEqual({ kind: "kit", id: "topDown", lens: "eye" });
+        const overhead = { ...seat("topDown"), kind: "topDown" as const };
+        const [shown] = resolveCameras([overhead], picked.slice(2));
+        expect(shown.kind).toBe("topDown");
+        expect(cameraLens(shown)).toBe("eye");
+    });
+
+    it("stores a picked lens, and picking automatic again removes it", () => {
+        const list = defaultCameraList(kitCameras);
+        const picked = editCameraList(list, {
+            kind: "setLens",
+            id: "frontRow",
+            lens: "camera",
+        });
+        expect(picked[1]).toEqual({
+            kind: "kit",
+            id: "frontRow",
+            lens: "camera",
+        });
+        expect(picked[0]).toEqual({ kind: "kit", id: "pressBox" });
+        const cleared = editCameraList(picked, {
+            kind: "setLens",
+            id: "frontRow",
+            lens: null,
+        });
+        expect(cleared[1]).toEqual({ kind: "kit", id: "frontRow" });
+        expect("lens" in cleared[1]).toBe(false);
+    });
+
+    it("keeps the lens through a rename back to the default name", () => {
+        const list: SavedCamera[] = [
+            { kind: "kit", id: "frontRow", name: "Judges", lens: "camera" },
+        ];
+        expect(
+            editCameraList(list, { kind: "rename", id: "frontRow", name: "" }),
+        ).toEqual([{ kind: "kit", id: "frontRow", lens: "camera" }]);
+    });
+
+    it("round-trips a stored lens through the show's JSON, on kit and view entries", () => {
+        const show = withVenueCameras(EMPTY_SHOW_CAMERAS, "hs", {
+            list: [
+                { kind: "kit", id: "frontRow", lens: "camera" },
+                {
+                    kind: "view",
+                    id: "view1",
+                    name: "Up high",
+                    position: [1, 2, 3],
+                    target: [4, 5, 6],
+                    fovDeg: 40,
+                    lens: "eye",
+                },
+            ],
+        });
+        const back = parseShowCamerasJson(JSON.stringify(show));
+        expect(back).toEqual(show);
+        const cameras = resolveCameras(kitCameras, back!.venues.hs!.list);
+        expect(cameras[0].lens).toBe("camera");
+        expect(cameraLens(cameras[0])).toBe("camera");
+        expect(cameras[1].lens).toBe("eye");
+        expect(cameraLens(cameras[1])).toBe("eye");
+    });
+
+    it("reads older lists without the field, and they stay automatic", () => {
+        const older = JSON.stringify({
+            version: 1,
+            venues: {
+                hs: {
+                    list: [
+                        { kind: "kit", id: "frontRow", name: "Judges" },
+                        { kind: "kit", id: "topDown" },
+                    ],
+                },
+            },
+        });
+        const show = parseShowCamerasJson(older);
+        expect(show).toBeDefined();
+        const cameras = resolveCameras(kitCameras, show!.venues.hs!.list);
+        expect(cameras.map((c) => c.lens)).toEqual([undefined, undefined]);
+        expect(cameras.map(cameraLens)).toEqual(["eye", "eye"]);
+        // No lens is written for cameras the user didn't touch.
+        expect(JSON.stringify(show)).not.toContain("lens");
+    });
+
+    it("rejects a lens it doesn't know", () => {
+        expect(
+            cameraListSchema.safeParse([
+                { kind: "kit", id: "frontRow", lens: "fisheye" },
+            ]).success,
+        ).toBe(false);
+    });
+});
+
+describe("Human eye width", () => {
+    it("is stored only once set, kept within the limits, and cleared by null", () => {
+        const list = defaultCameraList(kitCameras);
+        const set = editCameraList(list, {
+            kind: "setEyeWidth",
+            id: "frontRow",
+            widthDeg: 88.04,
+        });
+        // A seat stays a venue camera.
+        expect(set[1]).toEqual({
+            kind: "kit",
+            id: "frontRow",
+            eyeWidthDeg: 88,
+        });
+        expect(set[0]).toEqual({ kind: "kit", id: "pressBox" });
+        expect(
+            editCameraList(list, {
+                kind: "setEyeWidth",
+                id: "frontRow",
+                widthDeg: 400,
+            })[1],
+        ).toEqual({
+            kind: "kit",
+            id: "frontRow",
+            eyeWidthDeg: EYE_WIDTH_MAX_DEG,
+        });
+        expect(
+            editCameraList(list, {
+                kind: "setEyeWidth",
+                id: "frontRow",
+                widthDeg: 1,
+            })[1],
+        ).toEqual({
+            kind: "kit",
+            id: "frontRow",
+            eyeWidthDeg: EYE_WIDTH_MIN_DEG,
+        });
+        const cleared = editCameraList(set, {
+            kind: "setEyeWidth",
+            id: "frontRow",
+            widthDeg: null,
+        });
+        expect(cleared[1]).toEqual({ kind: "kit", id: "frontRow" });
+    });
+
+    it("round-trips through the show's JSON and reaches the shown camera", () => {
+        const show = withVenueCameras(EMPTY_SHOW_CAMERAS, "hs", {
+            list: [
+                { kind: "kit", id: "frontRow", eyeWidthDeg: 120 },
+                {
+                    kind: "view",
+                    id: "view1",
+                    name: "Up high",
+                    position: [1, 2, 3],
+                    target: [4, 5, 6],
+                    fovDeg: 40,
+                    lens: "eye",
+                    eyeWidthDeg: 70.5,
+                },
+            ],
+        });
+        const back = parseShowCamerasJson(JSON.stringify(show));
+        expect(back).toEqual(show);
+        const cameras = resolveCameras(kitCameras, back!.venues.hs!.list);
+        expect(cameras.map((c) => c.eyeWidthDeg)).toEqual([120, 70.5]);
+    });
+
+    it("rejects a width past the limits", () => {
+        expect(
+            cameraListSchema.safeParse([
+                { kind: "kit", id: "frontRow", eyeWidthDeg: 179 },
+            ]).success,
+        ).toBe(false);
+    });
+});
+
+describe("a seat camera that becomes a view", () => {
+    const kindOf = (camera: SavedCamera) =>
+        camera.id === "topDown" ? ("topDown" as const) : ("seat" as const);
+
+    it("keeps Human eye, the seat's automatic type, with its width", () => {
+        const list: SavedCamera[] = [
+            { kind: "kit", id: "frontRow", eyeWidthDeg: 90 },
+        ];
+        const [moved] = editCameraList(
+            list,
+            { kind: "setView", id: "frontRow", pose },
+            () => "Front row",
+            kindOf,
+        );
+        expect(moved).toMatchObject({
+            kind: "view",
+            name: "Front row",
+            lens: "eye",
+            eyeWidthDeg: 90,
+        });
+        expect(cameraLens(resolveCameras(kitCameras, [moved])[0])).toBe("eye");
+    });
+
+    it("keeps a picked Camera type, which a view has anyway", () => {
+        const [moved] = editCameraList(
+            [{ kind: "kit", id: "frontRow", lens: "camera" }],
+            { kind: "setView", id: "frontRow", pose },
+            () => "Front row",
+            kindOf,
+        );
+        expect(moved.lens).toBeUndefined();
+        expect(cameraLens(resolveCameras(kitCameras, [moved])[0])).toBe(
+            "camera",
+        );
+    });
+
+    it("stays Camera from a camera whose automatic type is Camera", () => {
+        const [moved] = editCameraList(
+            [{ kind: "kit", id: "topDown" }],
+            { kind: "setView", id: "topDown", pose },
+            () => "Top",
+            kindOf,
+        );
+        expect(moved.lens).toBeUndefined();
+    });
+
+    it("keeps a view's picked type when it moves again", () => {
+        const view: SavedCamera = {
+            kind: "view",
+            id: "view1",
+            name: "Mine",
+            ...pose,
+            lens: "eye",
+        };
+        const [moved] = editCameraList([view], {
+            kind: "setView",
+            id: "view1",
+            pose: { ...pose, fovDeg: 30 },
+        });
+        expect(moved).toMatchObject({ lens: "eye", fovDeg: 30 });
+    });
+});
+
+describe("adding a camera", () => {
+    it("keeps the Human eye the view shows through, and drops Camera as the default", () => {
+        const added = editCameraList([], {
+            kind: "add",
+            id: "view1",
+            name: "Seat",
+            pose,
+            lens: "eye",
+            eyeWidthDeg: 101.23,
+        });
+        expect(added[0]).toMatchObject({ lens: "eye", eyeWidthDeg: 101.2 });
+        const plain = editCameraList([], {
+            kind: "add",
+            id: "view1",
+            name: "Plain",
+            pose,
+            lens: "camera",
+        });
+        expect("lens" in plain[0]).toBe(false);
     });
 });

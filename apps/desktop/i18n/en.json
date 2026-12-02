@@ -3866,7 +3866,9 @@
             "zoom": "Zoom",
             "pausedPose": "Paused: show the actual step or the closed position",
             "followPerformer": "Pick a performer to follow",
-            "pointOfView": "Following: switch to their point of view and back"
+            "pointOfView": "Following: switch to their point of view and back",
+            "lookAround": "Human eye at a seat: look around from it",
+            "seatZoom": "Human eye at a seat: narrow or widen what you see"
         },
         "keyNames": {
             "pair": "<first></first> / <second></second>"
@@ -4003,6 +4005,13 @@
             "focalLengthTooltip": "As on a full-frame camera. Higher zooms in. Drag to change.",
             "fieldOfView": "Field of view",
             "fieldOfViewTooltip": "How much the camera takes in, top to bottom. Smaller zooms in. Drag to change.",
+            "lensType": "Type",
+            "lensEye": "Human eye",
+            "lensEyeTooltip": "Wide, as your own eyes see from here. At a seat, drag to look around.",
+            "lensCamera": "Camera",
+            "lensCameraTooltip": "Narrower, like a phone photo from here.",
+            "lensEyeUnavailable": "Human eye needs graphics acceleration, so this computer shows Camera.",
+            "eyeWidthTooltip": "How much your eyes take in, side to side. Smaller narrows the view. Drag to change.",
             "mm": "mm",
             "focus": "Focus",
             "focusOff": "Off",

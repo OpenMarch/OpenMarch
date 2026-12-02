@@ -12,14 +12,22 @@
  * - The cameras file: a venue's cameras as JSON, for keeping, sharing and
  *   editing outside the app. Every camera is written as a full view, the
  *   venue's own defaults included, so the file says exactly where each one
- *   is.
+ *   is and what it shows through: its lens type (`lens`) and, for Human
+ *   eye, how wide it sees (`eyeWidthDeg`). On import, a view that is still
+ *   exactly one of the venue's own cameras (same id, same spot) comes back
+ *   as that camera, so a seat stays a seat (`restoreVenueCameras`), and a
+ *   type or width that is only the automatic one isn't stored. Files
+ *   written before lens types have neither field and import as before.
  *
  * World units are meters: +X toward side 2, +Y up, +Z toward the audience,
  * origin at the center of the front sideline. Plain TypeScript and zod only.
  */
 import * as z from "zod";
 import type { Vector3Tuple } from "three";
+import type { CameraSeat } from "./types";
 import {
+    automaticLens,
+    cameraLens,
     cameraListSchema,
     MAX_FOV_DEG,
     MIN_FOV_DEG,
@@ -135,7 +143,7 @@ export const CAMERAS_FILE_FORMAT = "openmarch.cameras";
 export const CAMERAS_FILE_VERSION = 1;
 /** Written into the file so a person reading it knows what the numbers mean. */
 export const CAMERAS_FILE_AXES =
-    "Meters. x: toward side 2, y: up, z: toward the audience. 0,0,0 is the center of the front sideline. fovDeg is the vertical field of view.";
+    "Meters. x: toward side 2, y: up, z: toward the audience. 0,0,0 is the center of the front sideline. fovDeg is the vertical field of view. lens is eye (Human eye) or camera; eyeWidthDeg is how wide Human eye sees, side to side.";
 
 export const camerasFileSchema = z.object({
     format: z.literal(CAMERAS_FILE_FORMAT),
@@ -147,37 +155,126 @@ export const camerasFileSchema = z.object({
 });
 export type CamerasFile = z.infer<typeof camerasFileSchema>;
 
+/** What a camera without its own field of view or eye width uses (the window's and the venue's). */
+export interface CameraDefaults {
+    /** Vertical field of view, degrees. */
+    fovDeg: number;
+    /** Human eye's width, side to side, degrees. */
+    eyeWidthDeg: number;
+}
+
+/**
+ * A shown camera as the file writes it: a full view with its shown name,
+ * its lens type, and its eye width where it has one or shows Human eye.
+ */
+function fileView(
+    camera: CameraSeat,
+    name: string,
+    defaults: CameraDefaults,
+): SavedView {
+    const view: SavedView = {
+        kind: "view",
+        id: camera.id,
+        name,
+        position: [...camera.position],
+        target: [...camera.target],
+        fovDeg: camera.fovDeg ?? defaults.fovDeg,
+    };
+    if (camera.rollDeg) view.rollDeg = camera.rollDeg;
+    if (camera.follow) view.follow = { ...camera.follow };
+    if (camera.focus) view.focus = structuredClone(camera.focus);
+    view.lens = cameraLens(camera);
+    const width =
+        camera.eyeWidthDeg ??
+        (view.lens === "eye" ? defaults.eyeWidthDeg : undefined);
+    if (width !== undefined) view.eyeWidthDeg = width;
+    return view;
+}
+
 /**
  * The shown cameras as a file. A venue default becomes a full view with its
- * shown name; `defaultFovDeg` stands in for a default without its own field
- * of view.
+ * shown name; `defaults` stand in for what a camera doesn't set itself.
+ * Every camera says its lens type.
  */
 export function camerasFile(
     cameras: readonly ViewCamera[],
     venue: string,
     label: (camera: ViewCamera) => string,
-    defaultFovDeg: number,
+    defaults: CameraDefaults,
 ): CamerasFile {
     return {
         format: CAMERAS_FILE_FORMAT,
         version: CAMERAS_FILE_VERSION,
         venue,
         axes: CAMERAS_FILE_AXES,
-        cameras: cameras.map((camera): SavedView => {
-            const view: SavedView = {
-                kind: "view",
-                id: camera.id,
-                name: label(camera),
-                position: [...camera.position],
-                target: [...camera.target],
-                fovDeg: camera.fovDeg ?? defaultFovDeg,
-            };
-            if (camera.rollDeg) view.rollDeg = camera.rollDeg;
-            if (camera.follow) view.follow = { ...camera.follow };
-            if (camera.focus) view.focus = structuredClone(camera.focus);
-            return view;
-        }),
+        cameras: cameras.map((camera) =>
+            fileView(camera, label(camera), defaults),
+        ),
     };
+}
+
+/** Within a millimeter and a hundredth of a degree, as the file may round them. */
+const SAME_M = 0.001;
+const SAME_DEG = 0.01;
+
+function closePoints(a: readonly number[], b: readonly number[]): boolean {
+    return a.every((v, i) => Math.abs(v - b[i]) <= SAME_M);
+}
+
+/** True when two views show the same shot: spot, aim, lens width, roll, following and focus. */
+function sameShot(a: SavedView, b: SavedView): boolean {
+    return (
+        closePoints(a.position, b.position) &&
+        closePoints(a.target, b.target) &&
+        Math.abs(a.fovDeg - b.fovDeg) <= SAME_DEG &&
+        Math.abs((a.rollDeg ?? 0) - (b.rollDeg ?? 0)) <= SAME_DEG &&
+        JSON.stringify(a.follow ?? null) === JSON.stringify(b.follow ?? null) &&
+        JSON.stringify(a.focus ?? null) === JSON.stringify(b.focus ?? null)
+    );
+}
+
+/**
+ * An imported list with the venue's own cameras put back: a view with the id
+ * of one of `venueCameras` (as the view shows them, the way the file writes
+ * them) and exactly its shot becomes that camera again, keeping its name
+ * unless that is the camera's own label. So a seat or floor camera stays
+ * one, and keeps following the venue when the field's size changes.
+ * Anything else, including a venue camera moved in the file, stays a view.
+ *
+ * Each camera keeps its lens type and eye width, except where they are what
+ * it would have anyway (its kind's automatic type, the venue's width), so
+ * only what the user chose is stored.
+ */
+export function restoreVenueCameras(
+    cameras: readonly SavedCamera[],
+    venueCameras: readonly CameraSeat[],
+    label: (camera: CameraSeat) => string,
+    defaults: CameraDefaults,
+): SavedCamera[] {
+    return cameras.map((camera) => {
+        if (camera.kind !== "view") return camera;
+        const seat = venueCameras.find((c) => c.id === camera.id);
+        const own = seat ? label(seat) : "";
+        const restored: SavedCamera =
+            seat && sameShot(camera, fileView(seat, own, defaults))
+                ? {
+                      kind: "kit",
+                      id: seat.id,
+                      ...(camera.name !== own ? { name: camera.name } : {}),
+                  }
+                : { ...camera };
+        delete restored.lens;
+        delete restored.eyeWidthDeg;
+        const kind = restored.kind === "kit" ? seat!.kind : "saved";
+        if (camera.lens && camera.lens !== automaticLens(kind))
+            restored.lens = camera.lens;
+        if (
+            camera.eyeWidthDeg !== undefined &&
+            Math.abs(camera.eyeWidthDeg - defaults.eyeWidthDeg) > SAME_DEG
+        )
+            restored.eyeWidthDeg = camera.eyeWidthDeg;
+        return restored;
+    });
 }
 
 export type CamerasFileResult =

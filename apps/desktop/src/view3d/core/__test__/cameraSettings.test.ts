@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { Vector3Tuple } from "three";
-import type { ViewCamera } from "../cameraList";
+import {
+    resolveCameras,
+    type SavedCamera,
+    type ViewCamera,
+} from "../cameraList";
+import type { CameraSeat } from "../types";
 import {
     aimOf,
     blurScalePx,
@@ -11,6 +16,7 @@ import {
     focalLengthFromFov,
     fovFromFocalLength,
     parseCamerasFile,
+    restoreVenueCameras,
     targetFromAim,
 } from "../cameraSettings";
 
@@ -66,6 +72,9 @@ describe("focus", () => {
     });
 });
 
+/** The window's field of view and the venue's eye width, for cameras without their own. */
+const DEFAULTS = { fovDeg: 45, eyeWidthDeg: 105 };
+
 describe("cameras file", () => {
     const cameras: ViewCamera[] = [
         {
@@ -93,8 +102,9 @@ describe("cameras file", () => {
             cameras,
             "hs",
             (c) => c.name ?? "Press box",
-            45,
+            DEFAULTS,
         );
+        // Each says what it shows through: a seat Human eye at the venue's width.
         expect(file.cameras[0]).toEqual({
             kind: "view",
             id: "pressBox",
@@ -102,9 +112,224 @@ describe("cameras file", () => {
             position: [0, 15, 40],
             target: [0, 0, -25],
             fovDeg: 45,
+            lens: "eye",
+            eyeWidthDeg: 105,
         });
+        expect(file.cameras[1]).toMatchObject({ lens: "camera" });
+        expect(file.cameras[1]).not.toHaveProperty("eyeWidthDeg");
         const read = parseCamerasFile(JSON.stringify(file));
         expect(read).toEqual({ ok: true, cameras: file.cameras, venue: "hs" });
+    });
+
+    describe("lenses and the venue's own cameras", () => {
+        const venue: CameraSeat[] = [
+            {
+                id: "pressBox",
+                labelKey: "view3d.camera.pressBox",
+                kind: "seat",
+                position: [0, 15, 40],
+                target: [0, 0, -25],
+            },
+            {
+                id: "floor",
+                labelKey: "view3d.camera.floor",
+                kind: "floor",
+                position: [10, 1.7, 5],
+                target: [0, 1, -20],
+            },
+            {
+                id: "topDown",
+                labelKey: "view3d.camera.topDown",
+                kind: "topDown",
+                position: [0, 80, -25],
+                target: [0, 0, -25],
+            },
+        ];
+        const own: Record<string, string> = {
+            pressBox: "Press box",
+            floor: "Floor",
+            topDown: "Top down",
+        };
+        const label = (c: ViewCamera) => c.name ?? own[c.id] ?? c.id;
+        const roundTrip = (saved: SavedCamera[]) => {
+            const file = camerasFile(
+                resolveCameras(venue, saved),
+                "hs",
+                label,
+                DEFAULTS,
+            );
+            const read = parseCamerasFile(JSON.stringify(file));
+            if (!read.ok) throw new Error(read.reason);
+            return {
+                file,
+                restored: restoreVenueCameras(
+                    read.cameras,
+                    venue,
+                    label,
+                    DEFAULTS,
+                ),
+            };
+        };
+
+        it("exports each lens type and eye width and imports them back onto the same cameras", () => {
+            const saved: SavedCamera[] = [
+                { kind: "kit", id: "pressBox", lens: "camera" },
+                {
+                    kind: "kit",
+                    id: "floor",
+                    name: "Drum major",
+                    eyeWidthDeg: 120,
+                },
+                { kind: "kit", id: "topDown", lens: "eye", eyeWidthDeg: 80 },
+                {
+                    kind: "view",
+                    id: "view1",
+                    name: "Corner",
+                    position: [1, 2, 3],
+                    target: [4, 5, 6],
+                    fovDeg: 30,
+                    lens: "eye",
+                    eyeWidthDeg: 60,
+                },
+            ];
+            const { file, restored } = roundTrip(saved);
+            expect(file.cameras.map((c) => c.kind)).toEqual([
+                "view",
+                "view",
+                "view",
+                "view",
+            ]);
+            expect(file.cameras.map((c) => c.lens)).toEqual([
+                "camera",
+                "eye",
+                "eye",
+                "eye",
+            ]);
+            expect(file.cameras.map((c) => c.eyeWidthDeg)).toEqual([
+                undefined,
+                120,
+                80,
+                60,
+            ]);
+            expect(restored).toEqual(saved);
+        });
+
+        it("brings an automatic type and the venue's width back as automatic", () => {
+            const saved: SavedCamera[] = [
+                { kind: "kit", id: "pressBox" },
+                { kind: "kit", id: "topDown" },
+            ];
+            const { file, restored } = roundTrip(saved);
+            expect(file.cameras[0]).toMatchObject({
+                lens: "eye",
+                eyeWidthDeg: 105,
+            });
+            expect(file.cameras[1]).toMatchObject({ lens: "camera" });
+            expect(restored).toEqual(saved);
+        });
+
+        it("keeps a venue camera moved in the file as a view, with its type", () => {
+            const { file } = roundTrip([
+                { kind: "kit", id: "pressBox", lens: "camera" },
+            ]);
+            const moved = {
+                ...file,
+                cameras: [{ ...file.cameras[0], position: [0, 16, 40] }],
+            };
+            const read = parseCamerasFile(JSON.stringify(moved));
+            if (!read.ok) throw new Error(read.reason);
+            expect(
+                restoreVenueCameras(read.cameras, venue, label, DEFAULTS),
+            ).toEqual([
+                {
+                    kind: "view",
+                    id: "pressBox",
+                    name: "Press box",
+                    position: [0, 16, 40],
+                    target: [0, 0, -25],
+                    fovDeg: 45,
+                    // Camera, which a view has anyway, isn't stored.
+                },
+            ]);
+        });
+
+        it("keeps Human eye on a seat moved in the file, as a view", () => {
+            const { file } = roundTrip([{ kind: "kit", id: "pressBox" }]);
+            const read = parseCamerasFile(
+                JSON.stringify({
+                    ...file,
+                    cameras: [{ ...file.cameras[0], position: [0, 16, 40] }],
+                }),
+            );
+            if (!read.ok) throw new Error(read.reason);
+            const [moved] = restoreVenueCameras(
+                read.cameras,
+                venue,
+                label,
+                DEFAULTS,
+            );
+            expect(moved).toMatchObject({ kind: "view", lens: "eye" });
+            // The venue's width isn't stored as the camera's own.
+            expect(moved).not.toHaveProperty("eyeWidthDeg");
+        });
+
+        it("reads a file from before lenses", () => {
+            // As an export wrote it before cameras had a lens.
+            const old = {
+                format: "openmarch.cameras",
+                version: 1,
+                venue: "hs",
+                axes: "Meters.",
+                cameras: [
+                    {
+                        kind: "view",
+                        id: "pressBox",
+                        name: "Press box",
+                        position: [0, 15, 40],
+                        target: [0, 0, -25],
+                        fovDeg: 45,
+                    },
+                    {
+                        kind: "view",
+                        id: "view1",
+                        name: "Corner",
+                        position: [1, 2, 3],
+                        target: [4, 5, 6],
+                        fovDeg: 30,
+                    },
+                ],
+            };
+            const read = parseCamerasFile(JSON.stringify(old));
+            if (!read.ok) throw new Error(read.reason);
+            expect(read.cameras.every((c) => !("lens" in c))).toBe(true);
+            expect(
+                restoreVenueCameras(read.cameras, venue, label, DEFAULTS),
+            ).toEqual([{ kind: "kit", id: "pressBox" }, old.cameras[1]]);
+        });
+
+        it("rejects a width past the limits", () => {
+            const { file } = roundTrip([{ kind: "kit", id: "pressBox" }]);
+            const bad = {
+                ...file,
+                cameras: [{ ...file.cameras[0], eyeWidthDeg: 200 }],
+            };
+            expect(parseCamerasFile(JSON.stringify(bad))).toEqual({
+                ok: false,
+                reason: "invalid",
+            });
+        });
+
+        it("rejects a lens it doesn't know", () => {
+            const { file } = roundTrip([{ kind: "kit", id: "pressBox" }]);
+            const bad = {
+                ...file,
+                cameras: [{ ...file.cameras[0], lens: "fisheye" }],
+            };
+            expect(parseCamerasFile(JSON.stringify(bad))).toEqual({
+                ok: false,
+                reason: "invalid",
+            });
+        });
     });
 
     it("says why a file can't be imported", () => {

@@ -1,5 +1,7 @@
 # 3D View UI
 
+<!-- cspell:words Panini -->
+
 The 3D View window's look and behavior. It matches the editor: the same
 tokens, primitives, icons and Tolgee strings. The reference demo's overlay
 ([ref/venue-demo.html](ref/venue-demo.html)) is the approved layout. Rebuild it
@@ -75,12 +77,84 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     clipped;
   - double-click to move the orbit center to the clicked spot.
 
+  At a seat with the Human eye lens, these give way to looking around (below).
+
   The camera can't go below ground level. Moving manually deselects the camera
   chip.
 
 - **Pick a seat:** shows a crosshair, then clicking a stand moves the camera
   to that seat at a seated eye height (1.2 m above the tread), looking at the
   field center. The mode ends after one pick, or with Esc.
+- **Lens type: Human eye or Camera** (owner, 2026-11-17: "a person in this
+  building, not a camera"; per camera since 2026-12-01, fork #1137, moved
+  into Camera settings the same day, #1420): the Human eye lens shows what
+  someone's eyes would see from the camera instead of what a phone photo
+  from there shows. Each camera picks its type in its Camera settings, in
+  the Lens section: "Type", "Human eye" ("Wide, as your own eyes see from
+  here. At a seat, drag to look around.") or "Camera" ("Narrower, like a
+  phone photo from here."). Every camera may use either: seat, floor,
+  top-down, blimp, high cameras, saved views and cameras that follow a
+  performer. Untouched, the type is automatic: Human eye at a seat or floor
+  camera (the press box included), Camera elsewhere. The show stores a type
+  only for a camera whose type the user picked (`lens` on its camera list
+  entry, ADR 0010 D-5); picking the automatic one again clears it. Picking a
+  type goes to that camera. Camera shows the photo-matched framing, which
+  is how venues are checked against reference photos. "Pick a seat" isn't a
+  saved camera and always uses Human eye. The Director always shows the
+  plain camera. Changing the type of the camera in view turns the view into
+  the new lens.
+  - **Field of view shows the width seen.** With Camera, the Lens section
+    is as before: focal length and the vertical field of view, one setting.
+    With Human eye, it shows only "Field of view": how wide the eye sees,
+    side to side, from 45° to 140°. It starts at the venue's width (105°,
+    Mark Diesel 95°) and is stored per camera only once changed
+    (`eyeWidthDeg`). No focal length is shown: a Panini picture has no
+    rectilinear focal length to match. Below 45° the Panini lens is all
+    but a plain camera and the picture is magnified past what an eye does
+    (Camera's focal length is for that); past 140° the flat source the lens
+    remaps needs about twice the pixels it does at 105° and grows without
+    bound toward 180°, so the sides go soft.
+  - **How drags work is separate from the lens.** Only at a person's eye (a
+    seat or floor camera, or a picked seat) with Human eye does a drag turn
+    the head from the fixed seat (below). Elsewhere Human eye only changes
+    the picture: top-down, the blimp and saved views keep their orbit, pan
+    and zoom, and out of a performer's eyes the scroll and pinch narrow or
+    widen the eye instead of the follow camera's zoom. A free move keeps
+    the lens it had until another camera is chosen; following a performer
+    with P shows the plain camera.
+  - A seat or floor camera that is moved or edited (Set to current view,
+    or its position settings) becomes a saved view and keeps the type it
+    showed: one the user picked, else the automatic one at that moment. The
+    type and the eye width alone don't make a venue camera the show's own.
+  - By default the picture is 105° wide (about what both eyes take in, against a
+    phone's 60-70°) through a Panini lens (`d` 1, vertical compression
+    0.25, as in Unreal's and Unity's): verticals stay straight, the middle
+    keeps its scale and the sides compress gently, where a wide rectilinear
+    camera would stretch them. A tall window narrows it so the middle
+    never sees more than 85° top to bottom. A venue may set its own lens:
+    Mark Diesel Stadium, a far bigger bowl, uses 95° and vertical
+    compression 0.5, so the field, small and well below the eye, is larger
+    and its sidelines stay straight.
+  - Shadows are lifted a little, as an adapted eye sees them: the darkest
+    parts by up to 45%, the lit field by under 5%, so roof steel and the
+    upper decks read.
+  - At a seat, the eye stays put. A drag (or a trackpad scroll) turns the
+    head, up to 100° either way from the seat's facing and from 60° down to
+    45° up, easing there. An enclosed seat declares less, so the view stops
+    before it is the booth's walls (Mark Diesel's press box: 40° either way,
+    25° up); the scroll wheel or a pinch narrows or widens the eye within
+    the eye width's limits, and at a listed camera saves that width as its
+    Field of view once the wheel rests (0.4 s); a double-click turns the
+    head to face that spot. Choosing the camera again faces forward.
+    Choosing another camera, or a seat, leaves.
+  - Going in or out blends over 0.9 s (a jump under reduced motion), along
+    the fly-to.
+  - Clicks pick what the picture shows: the window inverts the lens for
+    every ray (pick-a-seat, zoom and pan targets, double-click).
+  - It draws through the same post pipeline as a venue's bloom: the scene
+    is drawn by the lens's wide source camera, bloom works on that, and
+    the final pass reads both through the lens, so lamps bloom with the
+    Human eye lens too. Lens ghosts stay where a camera puts them in the picture.
 - **When the camera lands**, the crowd within 4.9 m of it is cleared, so a
   seat view isn't blocked by the nearest people.
 - **Top-down** matches the 2D canvas orientation: front at the bottom, side 1
