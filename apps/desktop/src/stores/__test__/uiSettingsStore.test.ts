@@ -313,6 +313,16 @@ describe("Show facing setting (fork #1316)", () => {
     });
 });
 
+describe("Follow-the-leader switch, removed", () => {
+    it("drops a saved followTheLeader, on or off", () => {
+        for (const followTheLeader of [true, false])
+            expect(
+                "followTheLeader" in
+                    parseSettings(JSON.stringify({ followTheLeader })),
+            ).toBe(false);
+    });
+});
+
 describe("Show on field's drill numbers (fork #1332)", () => {
     const from = (stored: object) => parseSettings(JSON.stringify(stored));
 

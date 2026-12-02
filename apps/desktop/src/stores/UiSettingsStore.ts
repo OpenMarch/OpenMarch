@@ -139,12 +139,6 @@ export interface UiSettings {
      */
     shapeWalks?: boolean;
     /**
-     * Follow-the-leader (preview, pathways M2, #1095): Follow, Set order, the order lane, Ripple in
-     * and corner counts. Off by default: with it off nobody makes or edits a trail, and a file
-     * that has one still plays it as before (`pathways/followTheLeader.ts`)
-     */
-    followTheLeader?: boolean;
-    /**
      * The show's 3D venue under the 2D grid (fork #1207): off (the plain field), or a look. Off by
      * default; `fieldVenueLast` is the look turning it back on picks
      */
@@ -266,7 +260,6 @@ export const defaultSettings: UiSettings = {
     performerFigures: "off",
     facingArrows: false,
     shapeWalks: false,
-    followTheLeader: false,
     fieldVenue: "off",
     fieldVenueLast: "faint",
     fieldVenueAround: "edge",
@@ -298,10 +291,18 @@ const stringList = (value: unknown): string[] =>
         ? value.filter((v): v is string => typeof v === "string")
         : [];
 
+/** Settings older builds saved that `parseSettings` drops, or carries over to a new one */
+type DroppedSetting =
+    | "previousPaths"
+    | "focussedComponent"
+    | "followTheLeader"
+    | "marcherOrder"
+    | "facingMarks";
+
 // Throws on bad JSON or invalid structure. Exported for tests
 export const parseSettings = (raw: string): UiSettings => {
-    // Dropped: `previousPaths` (Previous paths) gave way to start flag positions (#331),
-    // `focussedComponent` went with the old timeline focus (beat editor), and `marcherOrder`
+    // Dropped: `previousPaths` gave way to start flag positions (#331), `focussedComponent` went
+    // with the old timeline focus, and `followTheLeader` with its switch (#1095). `marcherOrder`
     // became `lineOrder` with Off for its default (an Always picked before carries over).
     // `facingMarks` (fork #1316's first Not front / Everyone / Off) became the `facingArrows`
     // toggle: only Everyone turns it on. Not front was that build's default, so it says nothing
@@ -309,15 +310,12 @@ export const parseSettings = (raw: string): UiSettings => {
     const {
         previousPaths: _previousPaths,
         focussedComponent: _focussedComponent,
+        followTheLeader: _followTheLeader,
         marcherOrder,
         facingMarks,
         ...parsed
-    } = JSON.parse(raw) as UiSettings & {
-        previousPaths?: unknown;
-        focussedComponent?: unknown;
-        marcherOrder?: unknown;
-        facingMarks?: unknown;
-    };
+    } = JSON.parse(raw) as UiSettings &
+        Partial<Record<DroppedSetting, unknown>>;
     if (marcherOrder === "always" && parsed.lineOrder === undefined)
         parsed.lineOrder = "always";
     if (parsed.facingArrows === undefined && facingMarks !== undefined)

@@ -166,6 +166,9 @@
                     "label": "Shape outlines"
                 },
                 {
+                    "label": "Line order"
+                },
+                {
                     "label": "Venue"
                 },
                 {
@@ -444,6 +447,9 @@
                 },
                 {
                     "label": "Shape outlines"
+                },
+                {
+                    "label": "Line order"
                 },
                 {
                     "label": "Venue"

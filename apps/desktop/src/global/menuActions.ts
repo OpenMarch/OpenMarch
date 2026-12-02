@@ -89,6 +89,7 @@ export const SHOW_ON_FIELD_MENU_ACTIONS: readonly MenuAction[] = [
     { action: "toggleFacingArrows", labelKey: "fieldDisplay.facing" },
     { action: "togglePerformerFigures", labelKey: "fieldDisplay.figures" },
     { action: "toggleShapeOutlines", labelKey: "fieldDisplay.shapes" },
+    { action: "toggleMarcherOrder", labelKey: "fieldDisplay.lineOrder" },
     { action: "toggleFieldVenue", labelKey: "toolbar.view.venue" },
 ];
 

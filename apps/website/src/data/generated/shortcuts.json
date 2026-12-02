@@ -1159,6 +1159,82 @@
                             ]
                         }
                     ]
+                },
+                {
+                    "label": "Follow",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "L"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "L"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Reverse leader",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "L"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "L"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show order",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "O"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Set order",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "O"
+                            ]
+                        }
+                    ]
                 }
             ]
         },
@@ -3030,6 +3106,82 @@
                         {
                             "keys": [
                                 "P"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Follow",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "L"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "L"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Reverse leader",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "L"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "L"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show order",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "O"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Set order",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "O"
                             ]
                         }
                     ]
