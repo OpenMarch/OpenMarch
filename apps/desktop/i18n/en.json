@@ -2463,7 +2463,7 @@
                 "one": "{name} left the {shape, select, block {box} circle {circle} other {shape}}"
             },
             "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
-            "splitClosed": "A closed line can't be split yet",
+            "splitFilled": "A filled closed line can't be split yet",
             "splitRows": "A line with rows can't be split yet",
             "splitGroup": "A group can't be split",
             "splitNowhere": "This shape has nowhere to split: it needs two marchers or more",

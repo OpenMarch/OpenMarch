@@ -7,6 +7,7 @@ import type { CircleParams } from "../../circle/circleGeometry";
 import {
     DEFAULT_ODD_GAP,
     filesDistribution,
+    spreadDistribution,
 } from "../../distribute/distribution";
 import { lineShape } from "../../line/lineShape";
 import type { LineParams } from "../../line/lineGeometry";
@@ -122,7 +123,7 @@ describe("Split… from the keyboard", () => {
         for (let i = 0; i < 12; i++) {
             round = movedFarEnd(round, 1)!;
             const cut = round.check.cut;
-            if (cut.kind === "circle") {
+            if (cut.kind === "ring") {
                 expect(cut.to).not.toBe(cut.from);
                 seen.add(cut.to);
             }
@@ -136,18 +137,25 @@ describe("Split… from the keyboard", () => {
     it("has no stops on a single marcher, and says why a shape can't be split at all", () => {
         expect(splitStops(placed(lineShape, LINE, 1), ENV)).toEqual([]);
         expect(shapeSplitRefusal(placed(lineShape, LINE, 5))).toBeNull();
+        // A closed line splits round, a filled one can't
+        const loop: LineParams = {
+            ...LINE,
+            closed: true,
+            points: [...LINE.points, { x: 50, y: 50, tension: 0 }],
+        };
+        expect(shapeSplitRefusal(placed(lineShape, loop, 6))).toBeNull();
+        expect(splitStops(placed(lineShape, loop, 6), ENV)).toHaveLength(6);
         expect(
             shapeSplitRefusal(
                 placed(
                     lineShape,
                     {
-                        ...LINE,
-                        closed: true,
-                        points: [...LINE.points, { x: 50, y: 50, tension: 0 }],
+                        ...loop,
+                        distribution: spreadDistribution(1, 6),
                     },
                     6,
                 ),
             ),
-        ).toMatch(/closed/);
+        ).toMatch(/filled/);
     });
 });

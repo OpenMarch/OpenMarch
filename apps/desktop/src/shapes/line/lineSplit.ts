@@ -334,7 +334,7 @@ const MOST_KEEPERS = 3;
  * point holding no marcher on the spot that strays most, up to {@link MOST_KEEPERS}. A piece with
  * no curve is exact already and comes back as it is.
  */
-function keptClose(
+export function keptClose(
     piece: LineParams,
     want: readonly XY[],
     along: (q: XY) => number,

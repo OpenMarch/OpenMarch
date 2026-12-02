@@ -1,10 +1,5 @@
 import type { ToolEnv } from "../tool/toolKind";
-import {
-    circleCutEnd,
-    circleCutSides,
-    circlePieces,
-    isCircleBox,
-} from "./circleSplit";
+import { isRingBox, ringCutEnd, ringCutSides, ringPieces } from "./ringSplit";
 import { sideOf, splitMarks, type Scissors, type SplitCut } from "./splitShape";
 import type { PlacedBox } from "./placedBox";
 
@@ -21,7 +16,7 @@ function stopKey(cut: SplitCut): string {
             return `line:${cut.k}`;
         case "box":
             return `box:${cut.way}:${cut.at}`;
-        case "circle":
+        case "ring":
             return `circle:${cut.from}`;
     }
 }
@@ -33,7 +28,7 @@ function stopOrder(cut: SplitCut): readonly number[] {
             return [cut.k];
         case "box":
             return [cut.way === "x" ? 0 : 1, cut.at];
-        case "circle":
+        case "ring":
             return [cut.from];
     }
 }
@@ -87,16 +82,16 @@ export const nextStop = (
  */
 export function movedFarEnd(scissors: Scissors, by: -1 | 1): Scissors | null {
     const { box, cut } = scissors.check;
-    if (cut.kind !== "circle" || !isCircleBox(box)) return null;
+    if (cut.kind !== "ring" || !isRingBox(box)) return null;
     const n = box.spots;
     if (n < 3) return null;
     let to = (cut.to + by + n) % n;
     if (to === cut.from) to = (to + by + n) % n;
-    const next = { kind: "circle", from: cut.from, to } as const;
-    const end = circleCutEnd(box, next);
-    const pieces = end && circlePieces(box, next);
+    const next = { kind: "ring", from: cut.from, to } as const;
+    const end = ringCutEnd(box, next);
+    const pieces = end && ringPieces(box, next);
     if (!end || !pieces) return null;
-    const [a, b] = circleCutSides(box, next);
+    const [a, b] = ringCutSides(box, next);
     return {
         check: { ok: true, box, cut: next, gap: end.gap, mark: end.mark },
         at: scissors.at,
