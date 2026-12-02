@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import tolgee from "@/global/singletons/Tolgee";
-import { stopPicking, usePickStore } from "../tool/pickByHand";
+import { runAction } from "@/shortcuts/registry";
+import { usePickStore } from "../tool/pickByHand";
 import { Divider, EDITOR_BAR, EditorButton } from "./EditorBarParts";
 import { MovePreviewControl } from "./MovePreviewControl";
 
@@ -17,7 +18,8 @@ export function PickBar() {
             <MovePreviewControl />
             <Divider />
             <EditorButton
-                onClick={stopPicking}
+                // Done is the Enter action while picking (it ends picking)
+                onClick={() => runAction("applyShape")}
                 testId="shape-pick-done"
                 tip={{
                     label: tolgee.t("shapes.edit.pick.done", "Done"),

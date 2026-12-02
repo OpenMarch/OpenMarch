@@ -1462,6 +1462,17 @@ const STATIC_ACTIONS = {
         defaultBindings: ["W"],
         ignoreRepeat: true,
     },
+    // Preview the move into the open or selected placed shape (09-who-goes-where.md): the
+    // marchers walk from where they start to their spots, again to stop. The editor's Preview
+    // button runs it; Space does while picking by hand (playPause), no key of its own
+    shapePreviewMove: {
+        labelKey: "actions.shape.previewMove",
+        keywordsKey: "actions.shape.previewMoveKeywords",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
     // The shape on its own (#558): hold H to hide the marchers, its spots and walks, tap to keep
     // them hidden; the editor's eye button and the palette turn the latch over. Drawing only, but
     // filed with the shape's keys, which Preview turns off: no shape is edited there

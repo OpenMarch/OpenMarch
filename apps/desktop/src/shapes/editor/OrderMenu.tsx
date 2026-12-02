@@ -228,7 +228,7 @@ function OrderRow({
                                 sideOffset={8}
                                 onEscapeKeyDown={onClose}
                                 data-testid={`${testId}-tip`}
-                                className={`${TooltipClassName} text-body flex max-w-[240px] flex-col gap-4`}
+                                className={`${TooltipClassName} text-body flex max-w-240 flex-col gap-4`}
                             >
                                 {option.value === "hand" ? (
                                     <HandAnimation

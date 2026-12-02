@@ -22,7 +22,12 @@ import {
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
 import { cancelShapeGesture, removeLastShapePoint } from "./shapeToolMode";
 import { toggleMovePreview } from "./movePreview";
-import { stopPicking, togglePicking, undoPick } from "./pickByHand";
+import {
+    stopPicking,
+    togglePicking,
+    undoPick,
+    undoPickOrShape,
+} from "./pickByHand";
 
 const NUDGE_DIRECTIONS = {
     up: { x: 0, y: -1 },
@@ -92,6 +97,9 @@ export function ShapeToolKeys(): null {
     });
     useActionHandler("performRedo", () => updateTool(redo));
     useActionHandler("shapePickByHand", togglePicking);
+    useActionHandler("shapePreviewMove", toggleMovePreview, {
+        enabled: () => useShapeToolStore.getState().tool?.params != null,
+    });
     useActionHandlerGroup(NUDGE_ACTION_IDS, (_id, args) => {
         const field = currentShapeField();
         if (!field) return;
@@ -132,7 +140,7 @@ export function ShapePickKeys(): null {
     useActionHandler("cancelAlignmentUpdates", stopPicking);
     useActionHandler("applyShape", stopPicking);
     useActionHandler("shapeRemoveLastPoint", undoPick);
-    useActionHandler("performUndo", undoPick);
+    useActionHandler("performUndo", undoPickOrShape);
     useActionHandler("performRedo", () => updateTool(redo));
     // Space plays the move's preview, or pauses it, instead of the show
     useActionHandler("playPause", toggleMovePreview);

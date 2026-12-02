@@ -228,7 +228,7 @@ describe("an order set by hand", () => {
     });
 });
 
-describe("picking by hand and Swap", () => {
+describe("picking by hand", () => {
     const ids = [1, 2, 3, 4, 5];
     const line = placedLine(1, ids, 100);
     const open = () =>
@@ -249,6 +249,16 @@ describe("picking by hand and Swap", () => {
         const back = undo(next);
         expect(alongShape(back)).toEqual([1, 2, 3, 4, 5]);
         expect(back.order).toBe("keep");
+    });
+
+    it("makes no undo step for a pair already standing that way, once By hand", () => {
+        const t = pinPairs(open(), [[0, 4]], ctx);
+        expect(pinPairs(t, [[0, 4]], ctx)).toBe(t);
+        // The first pick goes By hand even when it changes no spot: that's one step
+        const first = open();
+        const kept = pinPairs(first, [[0, first.assignment![0]!]], ctx);
+        expect(kept.order).toBe("hand");
+        expect(kept).not.toBe(first);
     });
 
     it("leaves By hand when an option is picked: who goes where is the option's again", () => {

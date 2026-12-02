@@ -633,7 +633,7 @@ export class LiveBoxMode implements FieldMode {
 
     press(pointer: FieldPointer, { isMac }: FieldModePress): void {
         if (this.picking()) {
-            pressPick(pointer.field);
+            pressPick(pointer.field, pointer.kind);
             return;
         }
         const field = currentShapeField();
@@ -874,7 +874,7 @@ export class LiveBoxMode implements FieldMode {
     openMenu(pointer: FieldPointer): boolean {
         // Picking by hand: takes back the pair under it (09-who-goes-where.md)
         if (this.picking()) {
-            takeBackPairAt(pointer.field);
+            takeBackPairAt(pointer.field, pointer.kind);
             return true;
         }
         const field = currentShapeField();
@@ -1009,7 +1009,7 @@ export class LiveBoxMode implements FieldMode {
 
     cursorAt(pointer: FieldPointer, hover?: FieldModeHover) {
         if (this.picking()) {
-            hoverPick(pointer.field);
+            hoverPick(pointer.field, pointer.kind);
             return "crosshair";
         }
         const field = currentShapeField();

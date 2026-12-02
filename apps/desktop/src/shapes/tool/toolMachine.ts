@@ -1267,6 +1267,12 @@ export function pinPairs(
             slot < state.spots,
     );
     if (fresh.length === 0) return state;
+    // Pairs already standing that way, already By hand: nothing changes, so no empty undo step
+    if (
+        state.order === "hand" &&
+        fresh.every(([m, slot]) => state.assignment![m] === slot)
+    )
+        return state;
     const { assignment } = withPins(
         state.assignment,
         fresh,

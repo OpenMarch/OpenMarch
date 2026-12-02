@@ -105,6 +105,10 @@ export function PlacedBoxKeys(): null {
         enabled: canPick,
         disabledReason: pickRefusal,
     });
+    useActionHandler("shapePreviewMove", toggleMovePreview, {
+        enabled: canPick,
+        disabledReason: pickRefusal,
+    });
     useActionHandler(
         "shapeUngroup",
         () => {

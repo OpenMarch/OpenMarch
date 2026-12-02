@@ -514,7 +514,7 @@ export type FieldModeDrawing = {
     /** Who will stand on each spot */
     labels?: readonly { at: FieldPoint; text: string }[];
     /**
-     * Picking who goes where by hand, or Swap (09-who-goes-where.md): which shape is in front (the
+     * Picking who goes where by hand (09-who-goes-where.md): which shape is in front (the
      * marchers' start ghosts or the spots; the other is drawn faint), the picks waiting for a
      * partner, numbered in the order picked, what a press would pick, the walks of marchers placed
      * by hand (drawn heavier, in the shape's color), and the drag's trail

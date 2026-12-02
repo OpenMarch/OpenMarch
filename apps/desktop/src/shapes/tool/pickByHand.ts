@@ -4,6 +4,7 @@ import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { drillNumbers } from "../field/fieldModeBase";
 import type { XY } from "../types";
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
+import type { PointerKind } from "@/field/editor/pointerThresholds";
 import { toolEnvFor } from "./toolEnv";
 import {
     pinPairs,
@@ -265,9 +266,18 @@ export function stopPicking(): void {
 
 /**
  * Backspace: the last pick waiting for a partner taken back, or, with none waiting, the last pair
- * (the shape's undo)
+ * (the shape's undo). With nothing picked or paired this session, nothing: Backspace never undoes
+ * an earlier edit
  */
 export function undoPick(): void {
+    const s = usePickStore.getState().session;
+    if (!s) return;
+    if (s.log.length === 0 && s.steps.length === 0) return;
+    undoPickOrShape();
+}
+
+/** Undo while picking: as Backspace, and with nothing picked this session, the shape's undo */
+export function undoPickOrShape(): void {
     const s = usePickStore.getState().session;
     if (!s) return;
     const side = s.log.at(-1);
@@ -326,10 +336,15 @@ function pointsOf(tool: ToolState): { marchers: XY[]; spots: XY[] } | null {
     };
 }
 
-/** How far from a ghost or spot a press still picks it, in field units */
+/** What the last press or hover came from: a finger reaches further than the mouse */
+let pointerKind: PointerKind = "mouse";
+
+/** How far from a ghost or spot a press still picks it, in field units, for the pointer in use */
 function reach(): number {
     const field = currentShapeField();
-    return field ? toolEnvFor(field).hitRadius : 0;
+    return field
+        ? toolEnvFor(field, undefined, { kind: pointerKind }).hitRadius
+        : 0;
 }
 
 interface Candidate {
@@ -453,7 +468,8 @@ function onPaired(s: PickSession, on: PickSubject, at: XY): boolean {
  * there (By hand: there's no option's spot to give back). As one step; Backspace or undo puts it
  * back. Whether one was taken back.
  */
-export function takeBackPairAt(at: XY): boolean {
+export function takeBackPairAt(at: XY, kind: PointerKind = "mouse"): boolean {
+    pointerKind = kind;
     const s = usePickStore.getState().session;
     const on = subject;
     if (!s || !on) return false;
@@ -549,7 +565,8 @@ const FLASH_MS = 900;
 let flashTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** A press on the field while a session is on */
-export function pressPick(at: XY): void {
+export function pressPick(at: XY, kind: PointerKind = "mouse"): void {
+    pointerKind = kind;
     const s = usePickStore.getState().session;
     const on = subject;
     if (!s || !on) return;
@@ -636,7 +653,8 @@ export function releasePick(): void {
 }
 
 /** The pointer moved with no button down: what a press would pick */
-export function hoverPick(at: XY | null): void {
+export function hoverPick(at: XY | null, kind: PointerKind = "mouse"): void {
+    if (at) pointerKind = kind;
     const s = usePickStore.getState().session;
     if (!s || !subject) return;
     // A paired one isn't picked again: no hover there, not even on what's near it

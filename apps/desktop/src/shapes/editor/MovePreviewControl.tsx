@@ -3,11 +3,8 @@ import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { Slider } from "@openmarch/ui";
 import tolgee from "@/global/singletons/Tolgee";
 import { Tip } from "@/components/ui/Tip";
-import {
-    scrubMovePreview,
-    toggleMovePreview,
-    useMovePreviewStore,
-} from "../tool/movePreview";
+import { runAction } from "@/shortcuts/registry";
+import { scrubMovePreview, useMovePreviewStore } from "../tool/movePreview";
 import { usePickStore } from "../tool/pickByHand";
 import { keepFocus } from "./keepFocus";
 
@@ -41,19 +38,16 @@ export function MovePreviewControl({
             <Tip
                 label={label}
                 hint={refusal ?? tip}
-                action={picking ? "playPause" : undefined}
+                action={picking ? "playPause" : "shapePreviewMove"}
             >
                 <button
                     type="button"
                     aria-pressed={playing}
                     aria-disabled={refused || undefined}
-                    aria-label={
-                        playing
-                            ? tolgee.t("shapes.edit.preview.stop", "Stop")
-                            : label
-                    }
                     onPointerDown={keepFocus}
-                    onClick={() => (refused ? undefined : toggleMovePreview())}
+                    onClick={() =>
+                        refused ? undefined : runAction("shapePreviewMove")
+                    }
                     className={clsx(
                         "rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2",
                         refused && "opacity-40",
@@ -65,7 +59,11 @@ export function MovePreviewControl({
                     ) : (
                         <PlayIcon size={14} weight="fill" />
                     )}
-                    <span>{label}</span>
+                    <span>
+                        {playing
+                            ? tolgee.t("shapes.edit.preview.stop", "Stop")
+                            : label}
+                    </span>
                 </button>
             </Tip>
             <Slider
@@ -73,7 +71,7 @@ export function MovePreviewControl({
                     "shapes.edit.preview.scrub",
                     "How far along the move",
                 )}
-                className={clsx("w-[88px]", refused && "opacity-40")}
+                className={clsx("w-88", refused && "opacity-40")}
                 disabled={refused}
                 min={0}
                 max={1}

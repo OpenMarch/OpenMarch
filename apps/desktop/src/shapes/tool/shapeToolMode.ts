@@ -551,9 +551,9 @@ let lastPick: {
 export const shapeToolMode: FieldMode = {
     claims: () => useShapeToolStore.getState().tool !== null,
     press(pointer, { isMac }) {
-        // Picking who goes where by hand, or Swap (09-who-goes-where.md), takes every press
+        // Picking who goes where by hand (09-who-goes-where.md) takes every press
         if (isPicking()) {
-            pressPick(pointer.field);
+            pressPick(pointer.field, pointer.kind);
             return;
         }
         const field = currentShapeField();
@@ -619,7 +619,7 @@ export const shapeToolMode: FieldMode = {
     openMenu(pointer) {
         // Picking by hand: takes back the pair under it (09-who-goes-where.md)
         if (isPicking()) {
-            takeBackPairAt(pointer.field);
+            takeBackPairAt(pointer.field, pointer.kind);
             return true;
         }
         if (removeLastShapePoint()) return true;
@@ -672,7 +672,7 @@ export const shapeToolMode: FieldMode = {
     },
     cursorAt(pointer) {
         if (isPicking()) {
-            hoverPick(pointer.field);
+            hoverPick(pointer.field, pointer.kind);
             return "crosshair";
         }
         const tool = useShapeToolStore.getState().tool;

@@ -227,6 +227,8 @@
             "arc": "Shape: Arc",
             "discard": "Shape: Discard",
             "pickByHand": "Shape: Pick who goes where by hand",
+            "previewMove": "Shape: Preview the move",
+            "previewMoveKeywords": "preview play watch walk move stop",
             "curveDraw": "Shape: Curve / Draw",
             "splitHere": "Shape: Split here",
             "splitFromHere": "Shape: Split from here…"

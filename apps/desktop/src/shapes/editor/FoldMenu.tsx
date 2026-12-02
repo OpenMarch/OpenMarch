@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { CaretDownIcon } from "@phosphor-icons/react";
+import { twMerge } from "tailwind-merge";
+import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
 import { EditorMenuNested, useEditorMenu, useMenuFocus } from "./menuFocus";
 
@@ -64,7 +66,8 @@ export function FoldMenu({
                     sideOffset={offset}
                     {...focus.content}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="rounded-6 border-stroke bg-bg-1 bg-modal text-sub text-text shadow-modal z-50 border p-8"
+                    // The app's popover surface; its controls are the editor's own, at the bar's size
+                    className={twMerge(POPOVER_CLASS, "z-50 p-8")}
                     data-testid={`${testId}-content`}
                 >
                     <EditorMenuNested.Provider value>
