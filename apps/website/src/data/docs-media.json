@@ -681,7 +681,7 @@
         "chapter": "shapes",
         "kind": "clip",
         "width": 1280,
-        "height": 800,
+        "height": 784,
         "seconds": 7.3
     },
     "shapes-draw-box": {
@@ -702,7 +702,7 @@
         "chapter": "shapes",
         "kind": "clip",
         "width": 1280,
-        "height": 800,
+        "height": 792,
         "seconds": 8.5
     },
     "shapes-draw-line": {

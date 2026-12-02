@@ -380,6 +380,22 @@ async function cropArea(
     );
 }
 
+/**
+ * Where the floating editor stands for a shape drawn by `draw`, measured and then thrown away
+ * (Escape), so a clip's crop can hold the whole editor. A line's editor is one long row, wider
+ * than any guess from the shape's size.
+ */
+async function editorRoom(page, draw) {
+    await draw();
+    await page.waitForTimeout(600);
+    const bar = await editorBar(page).boundingBox();
+    if (!bar) throw new Error("no floating editor to measure");
+    await page.keyboard.press("Escape");
+    await editorBar(page).waitFor({ state: "detached" });
+    await page.waitForTimeout(400);
+    return grow(bar, 16);
+}
+
 /** A key held long enough to read in the clip's key cap. */
 async function filmKey(page, film, key, seconds = 0.6) {
     await page.keyboard.down(key);
@@ -737,7 +753,12 @@ const shots = [
                 { x: x + w * 0.4, y },
                 { x: x + w, y },
             ];
-            return { box: await cropArea(page, area) };
+            const editor = await editorRoom(page, async () => {
+                await page.keyboard.press("KeyL");
+                await page.waitForTimeout(300);
+                await clickPoints(page, this.points);
+            });
+            return { box: await cropArea(page, area, 130, 40, 640, editor) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -782,7 +803,24 @@ const shots = [
                 };
             });
             this.p4 = { x: x + w, y: y + h };
-            return { box: await cropArea(page, area) };
+            const editor = await editorRoom(page, () =>
+                clickPoints(page, [
+                    this.p1,
+                    this.p2,
+                    this.stroke.at(-1),
+                    this.p4,
+                ]),
+            );
+            await page.getByTestId("shapes-tab-curve").click();
+            await page.waitForTimeout(300);
+            // The drawn wave and its straight leg end with a longer editor than the clicked
+            // curve measured (a range of intervals, a corners menu), and it grows to the left
+            const grown = {
+                ...editor,
+                x: editor.x - 220,
+                width: editor.width + 220,
+            };
+            return { box: await cropArea(page, area, 130, 40, 640, grown) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -828,8 +866,13 @@ const shots = [
                 { x: area.x, y: area.y + area.height },
                 { x: area.x + area.width, y: area.y + area.height },
             ];
-            // Wide enough for the whole floating editor, its degrees box at the left end
-            return { box: await cropArea(page, area, 130, 40, 880) };
+            // Wide enough for the whole floating editor, measured on the same arc
+            const editor = await editorRoom(page, () =>
+                quickDrag(page, ...this.ends),
+            );
+            await page.getByTestId("shapes-tab-arc").click();
+            await page.waitForTimeout(300);
+            return { box: await cropArea(page, area, 130, 40, 640, editor) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -1011,7 +1054,28 @@ const shots = [
             // Coming from above the gap, to its mark two reaches (20 px) off the line
             this.toward = { x: this.gap.x, y: this.gap.y - 80 };
             this.mark = { x: this.gap.x, y: this.gap.y - 20 };
-            return { box: await cropArea(page, area, 40) };
+            // The placed line's editor whole, and the first piece's after the cut: as wide,
+            // under the piece's middle
+            const placed = await page
+                .getByTestId("placed-box-readout")
+                .boundingBox();
+            if (!placed) throw new Error("no editor on the placed line");
+            const pieceMiddle = (a.x + this.gap.x) / 2;
+            const piece = {
+                ...placed,
+                x: pieceMiddle - placed.width / 2,
+            };
+            return {
+                box: await cropArea(
+                    page,
+                    area,
+                    40,
+                    40,
+                    640,
+                    grow(placed, 16),
+                    grow(piece, 16),
+                ),
+            };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -1480,7 +1544,8 @@ const shots = [
             await clickPoints(page, this.points);
             await page.mouse.move(x + w * 0.5, y + h + 40);
             await page.waitForTimeout(600);
-            return { box: await cropArea(page, area) };
+            const editor = grow(await editorBar(page).boundingBox(), 16);
+            return { box: await cropArea(page, area, 130, 40, 640, editor) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
