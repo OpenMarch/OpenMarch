@@ -3,8 +3,10 @@ import { test, expect } from "../fixtures.mjs";
 import {
     drawnMarchers,
     expectCanvasMatchesShow,
+    longPress,
     readField,
     selectPage,
+    tap,
     waitForIdle,
 } from "../app.mjs";
 import { fieldGrid, savedPositions } from "../positions.mjs";
@@ -67,10 +69,10 @@ async function shapeOverlay(page: Page): Promise<FieldTestShapeOverlay> {
     return (await page.evaluate(() => window.fieldTest!.shapeOverlay!()))!;
 }
 
-async function drag(page: Page, from: Point, to: Point) {
+async function drag(page: Page, from: Point, to: Point, steps = 12) {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(to.x, to.y, { steps: 12 });
+    await page.mouse.move(to.x, to.y, { steps });
     await page.mouse.up();
 }
 
@@ -353,20 +355,22 @@ test("change: a drag through the marchers, then one through the spots, pairs the
         "2",
         "3",
     ]);
+    // In one jump, so the 2nd and 3rd spots pair in the same pointer move
     await drag(
         page,
         await toScreen(page, spots[0]!),
         await toScreen(page, spots[2]!),
+        1,
     );
     // Each spot paired once, with the next marcher: nothing left waiting
-    await expect(page.getByTestId("fieldShapePickMark")).toHaveText([
-        "1",
-        "1",
-        "2",
-        "2",
-        "3",
-        "3",
-    ]);
+    const marks = page.getByTestId("fieldShapePickMark");
+    await expect(marks).toHaveText(["1", "1", "2", "2", "3", "3"]);
+    // Backspace takes back one pair, not every pair the same move made
+    await page.keyboard.press("Backspace");
+    await expect(marks).toHaveText(["1", "1", "2", "2"]);
+    await clickAt(page, home(3));
+    await clickAt(page, spots[2]!);
+    await expect(marks).toHaveText(["1", "1", "2", "2", "3", "3"]);
 
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
@@ -525,4 +529,53 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
     await page.mouse.click(paired.x, paired.y, { button: "right" });
     await expect(page.getByTestId("fieldShapePickMark")).toHaveCount(0);
     await expect.poll(() => savedPositions(show, 2)).toEqual(before);
+});
+
+test.describe("with a finger", () => {
+    test.use({
+        // A touch screen, in the touch layout; the line is drawn with the mouse
+        touchScreen: true,
+        initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
+    });
+
+    test("change: taps pick by hand, and a press and hold on a pair takes it back", async ({
+        show,
+    }) => {
+        const { page } = show;
+        const grid = await fieldGrid(show);
+        const S = grid.pixelsPerStep;
+        const cf = grid.centerFront;
+
+        await page.keyboard.press("ControlOrMeta+a");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await page.keyboard.press("l");
+        const y = cf.y - 10 * S;
+        await drag(
+            page,
+            await toScreen(page, { x: cf.x - 12 * S, y }),
+            await toScreen(page, { x: cf.x - 2 * S, y }),
+        );
+        const spots = [...(await shapeOverlay(page)).spots].sort(
+            (a, b) => a.x - b.x,
+        );
+
+        await page.keyboard.press("w");
+        const marks = page.getByTestId("fieldShapePickMark");
+        await tap(page, await toScreen(page, home(1)));
+        await tap(page, await toScreen(page, spots[0]!));
+        await tap(page, await toScreen(page, home(2)));
+        await tap(page, await toScreen(page, spots[1]!));
+        await expect(marks).toHaveText(["1", "1", "2", "2"]);
+
+        // A press and hold on the first pair's spot takes that pair back, the rest renumbered
+        await longPress(page, await toScreen(page, spots[0]!));
+        await expect(marks).toHaveText(["1", "1"]);
+        await expect(page.getByTestId("fieldShapePickedLook")).toHaveCount(1);
+        // and the spot is free to pick again
+        await tap(page, await toScreen(page, home(1)));
+        await tap(page, await toScreen(page, spots[0]!));
+        await expect(marks).toHaveText(["1", "1", "2", "2"]);
+    });
 });

@@ -110,8 +110,10 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
                 slots.set(id, slot);
             }
             // A pair already standing that way saves nothing, so leaves no empty undo step
-            if ([...slots].some(([id, slot]) => before.get(id) !== slot))
-                host.saveSlots(slots);
+            if (![...slots].some(([id, slot]) => before.get(id) !== slot))
+                return false;
+            host.saveSlots(slots);
+            return true;
         },
         // The show's undo: each pair was saved as one step
         undo: () => void runAction("performUndo"),

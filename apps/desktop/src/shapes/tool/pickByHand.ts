@@ -31,10 +31,14 @@ import {
 
 export type PickSide = "marchers" | "spots";
 
-/** What a pair moved: the marcher's spot before it, and who stood on the spot it took */
+/**
+ * What a pair moved: the marcher's spot before it, who stood on the spot it took, and whether it
+ * made an undo step (a pair already standing that way saves nothing)
+ */
 interface Trade {
     readonly from: number;
     readonly bumped: number | null;
+    readonly saved: boolean;
 }
 
 export interface PickSession {
@@ -122,8 +126,11 @@ export interface PickSubject {
     assignment(): readonly number[];
     /** Each marcher's id, by index */
     ids(): readonly number[];
-    /** Marcher and spot pairs laid on the shape, in order */
-    pair(pairs: readonly (readonly [number, number])[]): void;
+    /**
+     * Marcher and spot pairs laid on the shape, in order, as one undo step. Whether it made one
+     * (pairs already standing that way change nothing)
+     */
+    pair(pairs: readonly (readonly [number, number])[]): boolean;
     /** The last pair taken back */
     undo(): void;
     /**
@@ -145,6 +152,7 @@ const openSubject: PickSubject = {
         useShapeToolStore.getState().tool?.marchers.map((m) => m.id) ?? [],
     pair(pairs) {
         const field = currentShapeField();
+        const before = useShapeToolStore.getState().tool;
         if (field)
             updateTool((t) =>
                 pinPairs(
@@ -153,6 +161,7 @@ const openSubject: PickSubject = {
                     shapeContextFor(field),
                 ),
             );
+        return useShapeToolStore.getState().tool !== before;
     },
     undo: () => updateTool(undo),
     hand() {
@@ -291,17 +300,20 @@ export function undoPick(): void {
         if (last.changed) subject?.undo();
         return;
     }
-    // The last pair made goes with the shape's undo, and its numbers with it
-    if (s.pairs.length > 0)
-        set({
-            ...s,
-            pairs: s.pairs.slice(0, -1),
-            trades: s.trades.slice(0, -1),
-            placed: s.placed.slice(0, -1),
-            steps: s.steps.slice(0, -1),
-            refused: null,
-        });
-    subject?.undo();
+    // The last pair made goes with the shape's undo (its own step), and its numbers with it
+    if (s.pairs.length === 0) {
+        subject?.undo();
+        return;
+    }
+    set({
+        ...s,
+        pairs: s.pairs.slice(0, -1),
+        trades: s.trades.slice(0, -1),
+        placed: s.placed.slice(0, -1),
+        steps: s.steps.slice(0, -1),
+        refused: null,
+    });
+    if (s.trades.at(-1)?.saved !== false) subject?.undo();
 }
 
 /** Where the marchers start (their ghosts) and the shape's spots, on the field */
@@ -451,10 +463,11 @@ export function takeBackPairAt(at: XY): boolean {
     if (!pair) return false;
     const [m, slot] = pair;
     const at_ = s.pairs.findLastIndex((p) => p[0] === m && p[1] === slot);
-    const trade = s.trades[at_] ?? { from: slot, bumped: null };
+    const trade = s.trades[at_] ?? { from: slot, bumped: null, saved: false };
     const now = on.assignment();
-    const changed = trade.from !== slot && now[m] === slot;
-    if (changed)
+    const changed =
+        trade.from !== slot &&
+        now[m] === slot &&
         on.pair(
             trade.bumped !== null && now[trade.bumped] === trade.from
                 ? [
@@ -499,17 +512,19 @@ function take(
     const pairs: [number, number][] = [];
     while (marchers.length > 0 && spots.length > 0)
         pairs.push([marchers.shift()!, spots.shift()!]);
-    // What each pair moves, for taking it back
-    const before = subject?.assignment() ?? [];
+    // Each pair laid on the shape as its own undo step, so Backspace and undo take back one pair
+    // however many a drag made at once; and what it moved, for taking it back
     const trades: Trade[] = pairs.map(([m, slot]) => {
+        const before = subject?.assignment() ?? [];
         const bumped = before.findIndex((at, i) => at === slot && i !== m);
-        return { from: before[m] ?? slot, bumped: bumped < 0 ? null : bumped };
+        return {
+            from: before[m] ?? slot,
+            bumped: bumped < 0 ? null : bumped,
+            saved: subject?.pair([[m, slot]]) ?? false,
+        };
     });
-    if (pairs.length > 0) {
-        // The pairs made leave the log: Backspace then takes back the pair through undo
-        log = rebuildLog(marchers.length, spots.length);
-        subject?.pair(pairs);
-    }
+    // The pairs made leave the log: Backspace then takes back the pair through undo
+    if (pairs.length > 0) log = rebuildLog(marchers.length, spots.length);
     return {
         ...s,
         marchers,
