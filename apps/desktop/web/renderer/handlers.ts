@@ -565,6 +565,15 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             new Uint8Array(await file.arrayBuffer()),
         );
     });
+    // A drill from another app: the renderer reads it (@openmarch/drill-interop)
+    handleInPage("newShow:chooseDrillFile", async () => {
+        const file = await pickFile(".drl,.3dz");
+        if (!file) return null;
+        return {
+            path: file.name,
+            bytes: new Uint8Array(await file.arrayBuffer()),
+        };
+    });
     // The wizard needs a location to be valid; the worker names the show
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");

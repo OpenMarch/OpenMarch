@@ -1,5 +1,10 @@
+import AddDrillDialog from "@/drillImport/AddDrillDialog";
 import { threeZoomControls } from "@/field/three/fieldNavigation";
 import { reportWindowLoaded } from "@/analytics/usageEvents";
+import {
+    reportExtras,
+    takeDrillImportReportOnLoad,
+} from "@/drillImport/importReport";
 import Toolbar, { PreviewToolbar } from "@/components/toolbar/Toolbar";
 import Inspector from "@/components/inspector/Inspector";
 import SidebarModal from "@/components/sidebar/SidebarModal";
@@ -112,6 +117,8 @@ configureModelImportSession(appModelImportDeps(queryClient));
 function App() {
     useLoadFileErrorHandler();
     const [databaseIsReady, setDatabaseIsReady] = useState(false);
+    /** Whether a show was open as this window loaded, rather than opened in it since */
+    const [showOpenAtLoad, setShowOpenAtLoad] = useState(false);
     const editorModeLoaded = useEditorModeStore((s) => s.loaded);
     const editorMode = useEditorModeStore((s) => s.mode);
     const analyticsQuestion = useAnalyticsQuestionStore((s) => s.status);
@@ -168,6 +175,7 @@ function App() {
         // Check if database is ready
         void window.electron.databaseIsReady().then((result: boolean) => {
             setDatabaseIsReady(result);
+            setShowOpenAtLoad(result);
             // Only here, as the window loads: opening, creating or closing a show reloads it,
             // and the page being left must not report the show it hands over
             reportWindowLoaded(result);
@@ -195,6 +203,27 @@ function App() {
     useEffect(() => {
         fetchUiSettings();
     }, [fetchUiSettings]);
+
+    // A show just made from another app's drill: say once which pages to check, in the window
+    // the show loads in (the wizard's own window reloads once the show is saved)
+    useEffect(() => {
+        const report = takeDrillImportReportOnLoad(showOpenAtLoad);
+        if (!report) return;
+        const shown = report.pages.slice(0, 12);
+        const lead =
+            report.notices > 0
+                ? tolgee.t("app.drillImported", {
+                      count: report.notices,
+                      pages:
+                          shown.join(", ") +
+                          (report.pages.length > shown.length ? ", …" : ""),
+                  })
+                : tolgee.t("app.drillImportedClean");
+        const extras = reportExtras(report, (key, params) =>
+            tolgee.t(key, params as Record<string, string | number>),
+        );
+        toast.info([lead, ...extras].join(" "), { duration: 20_000 });
+    }, [showOpenAtLoad]);
 
     // A forgotten Snap toggle doesn't carry into the file just opened or made
     useSnapOnWhenFileOpens(databaseIsReady);
@@ -294,6 +323,7 @@ function App() {
                     <CommandPalette />
                     <ShortcutsDialog />
                     <HelpDialog />
+                    {databaseIsReady && <AddDrillDialog />}
                     <MusicXmlChecksDialog />
                     <LongPressGuard />
                     <WindowTooSmallNotice size={windowSize} />

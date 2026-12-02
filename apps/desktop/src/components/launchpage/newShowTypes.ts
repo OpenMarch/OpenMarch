@@ -1,3 +1,4 @@
+import type { DrillShow } from "@openmarch/drill-interop";
 import { activityHasFrontEnsemble } from "@/global/classes/Activities";
 import type { FieldProperties } from "@openmarch/core";
 import type { NewMarcherArgs, NewSectionAppearanceArgs } from "@/db-functions";
@@ -26,7 +27,8 @@ export const NEW_SHOW_STEPS: NewShowStepId[] = [
 
 /**
  * The steps a new show goes through: fewer for a previous show's file, none about a pit without
- * one. A blank show picks its activity on the Field step, beside the field it decides.
+ * one. A blank show picks its activity on the Field step, beside the field it decides. A drill
+ * brings its cast and counts, but is placed on the field (and activity) picked there.
  */
 export function getWizardSteps(state: NewShowWizardState): NewShowStepId[] {
     if (state.start?.mode === "importPrevious") {
@@ -34,6 +36,16 @@ export function getWizardSteps(state: NewShowWizardState): NewShowStepId[] {
     }
     // Winter Guard has no front ensemble, so it isn't asked about one
     const hasPit = activityHasFrontEnsemble(state.ensemble?.activity);
+    if (state.start?.mode === "importDrill") {
+        const drillSteps: NewShowStepId[] = [
+            "start",
+            "project",
+            "field",
+            "frontEnsemble",
+            "audio",
+        ];
+        return drillSteps.filter((step) => hasPit || step !== "frontEnsemble");
+    }
     return NEW_SHOW_STEPS.filter(
         (step) => step !== "ensemble" && (hasPit || step !== "frontEnsemble"),
     );
@@ -46,7 +58,13 @@ export interface NewShowProjectData {
     client?: string;
 }
 
-export type NewShowSetupMode = "blank" | "importPrevious";
+export type NewShowSetupMode = "blank" | "importPrevious" | "importDrill";
+
+/** A drill read from another app's file, imported whole when the show is created */
+export interface DrillImportData {
+    sourcePath: string;
+    show: DrillShow;
+}
 
 export interface NewShowStartData {
     mode: NewShowSetupMode;
@@ -160,6 +178,7 @@ export interface NewShowWizardState {
     tempo: NewShowTempoData | null;
     draftFilePath?: string;
     previousDotsImport?: PreviousDotsImportData;
+    drillImport?: DrillImportData;
 }
 
 export const DEFAULT_NEW_SHOW_WIZARD_STATE: NewShowWizardState = {
@@ -190,6 +209,7 @@ export type NewShowFormState = {
     tempo?: NewShowTempoData | null;
     draftFilePath?: string;
     previousDotsImport?: PreviousDotsImportData;
+    drillImport?: DrillImportData;
 };
 
 export function wizardStateToFormState(
@@ -221,6 +241,7 @@ export function wizardStateToFormState(
         tempo: state.tempo,
         draftFilePath: state.draftFilePath,
         previousDotsImport: state.previousDotsImport,
+        drillImport: state.drillImport,
     };
 }
 

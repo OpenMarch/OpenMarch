@@ -35,6 +35,7 @@ const FILE_ACTIONS: ActionId[] = [
     "launchNewFileDialogue",
     "launchLoadFileDialogue",
     "launchSaveFileDialogue",
+    "importDrillIntoShow",
     "closeFile",
     "openSettings",
     "openHelp",
@@ -89,6 +90,7 @@ export default function WebFileMenu() {
                 {item("launchNewFileDialogue")}
                 {item("launchLoadFileDialogue")}
                 {item("launchSaveFileDialogue", t("web.backUp"))}
+                {item("importDrillIntoShow")}
                 {openId && (
                     <DropdownMenuItem
                         className={itemClass}

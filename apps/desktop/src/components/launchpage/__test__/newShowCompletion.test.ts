@@ -23,6 +23,8 @@ import { getPagesInOrder } from "@/db-functions/page";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
 import { getMarcherTags, getTags } from "@/db-functions/tag";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
+import type { DrillShow } from "@openmarch/drill-interop";
+import { takeDrillImportReport } from "@/drillImport/importReport";
 
 describe("newShowCompletion helpers", () => {
     it("sanitizeFilename removes invalid characters", () => {
@@ -753,5 +755,201 @@ describeDbTests("completeNewShow", (it) => {
                 queryClient,
             ),
         ).rejects.toThrow(/Failed to save show/);
+    });
+
+    it("a drill from another app brings its cast, pages, page numbering and music lead-in", async ({
+        task,
+        db,
+    }) => {
+        const field = {
+            template:
+                FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+            isCustom: false,
+        };
+        const show: DrillShow = {
+            title: "Drill",
+            performers: [
+                {
+                    id: "1",
+                    label: "T1",
+                    drill_prefix: "T",
+                    drill_order: 1,
+                    section: "Trumpet",
+                },
+                {
+                    id: "2",
+                    label: "T2",
+                    drill_prefix: "T",
+                    drill_order: 2,
+                    section: "Trumpet",
+                },
+            ],
+            props: [],
+            supplemental: [],
+            sets: [
+                {
+                    name: "50",
+                    startCount: 0,
+                    counts: 0,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 0 }, "2": { x: 1, y: 0 } },
+                },
+                {
+                    name: "51",
+                    startCount: 4,
+                    counts: 4,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 1 }, "2": { x: 1, y: 1 } },
+                },
+            ],
+            field: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
+            grid: {
+                border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
+                stepsPerUnitX: 120 / 22.5,
+                stepsPerUnitY: 120 / 22.5,
+                sidelinesY: [-8, 8],
+                hashesY: [],
+                yardLinesX: [],
+                measurementSystem: "imperial",
+            },
+            totalCounts: 4,
+            // count 0 is 1.5 s into the music, then 0.5 s a count
+            audioSync: { path: "music.mp3", timestamps: [1.5, 2, 2.5, 3, 3.5] },
+        };
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "importDrill" },
+                project: {
+                    projectName: "Drill Import",
+                    fileLocation: `/tmp/drill-import-${task.id}.dots`,
+                },
+                ensemble: { activity: "Marching Band" },
+                field,
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: { method: "skip" },
+                draftFilePath: "/tmp/draft.dots",
+                drillImport: { sourcePath: "/tmp/show.drl", show },
+            }),
+            queryClient,
+        );
+
+        const marchers = await getMarchers({ db });
+        expect(
+            marchers.map((m) => `${m.drill_prefix}${m.drill_order}`).sort(),
+        ).toEqual(["T1", "T2"]);
+        expect(await getPagesInOrder({ tx: db })).toHaveLength(2);
+        const settings = await getWorkspaceSettingsParsed({ db });
+        // Page 0 is named by the offset itself: set 50 stays page 50
+        expect(settings.pageNumberOffset).toBe(50);
+        // The music starts 1.5 s before count 0, so it is trimmed by that much
+        expect(settings.audioOffsetSeconds).toBeCloseTo(-1.5, 9);
+    });
+
+    /** A new show from a drill with one move it can't keep exactly */
+    const completeDrillImport = async (taskId: string) => {
+        const field = {
+            template:
+                FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+            isCustom: false,
+        };
+        const grid = {
+            border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
+            stepsPerUnitX: 120 / 22.5,
+            stepsPerUnitY: 120 / 22.5,
+            sidelinesY: [-8, 8],
+            hashesY: [],
+            yardLinesX: [],
+            measurementSystem: "imperial" as const,
+        };
+        const show: DrillShow = {
+            performers: [
+                {
+                    id: "1",
+                    label: "T1",
+                    drill_prefix: "T",
+                    drill_order: 1,
+                    section: "Trumpet",
+                },
+            ],
+            props: [],
+            supplemental: [],
+            sets: [
+                {
+                    name: "1",
+                    startCount: 0,
+                    counts: 0,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 0 } },
+                },
+                {
+                    name: "2",
+                    startCount: 8,
+                    counts: 8,
+                    isSubset: false,
+                    coordinates: { "1": { x: 2, y: 0 } },
+                    // walks, stands for 4 counts, walks again
+                    paths: {
+                        "1": {
+                            from: { x: 0, y: 0 },
+                            segments: [
+                                { kind: "line", to: { x: 1, y: 0 }, at: 0.25 },
+                                { kind: "line", to: { x: 1, y: 0 }, at: 0.75 },
+                                { kind: "line", to: { x: 2, y: 0 }, at: 1 },
+                            ],
+                        },
+                    },
+                },
+            ],
+            field: grid.border,
+            grid,
+            totalCounts: 8,
+        };
+        takeDrillImportReport(); // nothing left from another test
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "importDrill" },
+                project: {
+                    projectName: "Drill",
+                    fileLocation: `/tmp/drill-report-${taskId}.dots`,
+                },
+                ensemble: { activity: "Marching Band" },
+                field,
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: { method: "skip" },
+                draftFilePath: "/tmp/draft.dots",
+                drillImport: { sourcePath: "/tmp/show.drl", show },
+            }),
+            queryClient,
+        );
+    };
+
+    it("a drill import leaves the reopened show a report of what it couldn't keep exactly", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        await completeDrillImport(task.id);
+        expect(takeDrillImportReport()).toEqual({
+            notices: 1,
+            pages: ["2"],
+            animations: [],
+            equipment: [],
+        });
+        expect(takeDrillImportReport()).toBeNull();
+    });
+
+    it("leaves no drill import report when the show was saved but didn't open", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.finalizeNewShowDraft = vi
+            .fn()
+            .mockResolvedValue(OPEN_STOPPED_STATUS);
+        await completeDrillImport(task.id);
+        // Otherwise the next show opened in this window would say it
+        expect(takeDrillImportReport()).toBeNull();
     });
 });

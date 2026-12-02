@@ -1,0 +1,308 @@
+/**
+ * Adds a third-party drill after an existing show's last page, as one undo step.
+ *
+ * - The drill's first set becomes a new page after the show's last one: everyone in the drill
+ *   moves from where the show leaves them to the drill's first spots over `leadInCounts` counts.
+ *   Every later set follows, as in a new show.
+ * - Marchers are matched by drill number, and props by name. A performer the show doesn't have
+ *   is created, standing on the drill's first spot from the start; a marcher the drill doesn't
+ *   have holds. Each of these is a notice. A prop the show doesn't have is created the same way.
+ * - The new counts are inserted straight after the show's last page; counts already stored past
+ *   it move later, with nothing on them.
+ * - The drill's cues come too. Its performers' state at the first set (facing, equipment) is cued
+ *   on the lead-in's first count, since the show may leave them otherwise.
+ *
+ * Refused, before anything is written, when a move runs past the show's last page (new counts
+ * would cut it) or when a drill number the drill uses names two marchers in the show.
+ */
+import { asc } from "drizzle-orm";
+import { createResolver, generatePageNames } from "@openmarch/core";
+import type { DrillShow } from "@openmarch/drill-interop";
+import { schema } from "@/global/database/db";
+import { createBeatsInTransaction } from "@/db-functions/beat";
+import {
+    createPagesInTransaction,
+    updateLastPageCounts,
+} from "@/db-functions/page";
+import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
+import {
+    pageNumberOffsetInTransaction,
+    readPageGrid,
+    withTimelinePageRipple,
+} from "@/db-functions/timelineRipple";
+import { showEndBeat } from "@/db-functions/timelinePageGrid";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
+import { readTimelineTables } from "@/timeline/timelineRows";
+import {
+    planDrillImport,
+    type DrillImportNotice,
+    type DrillImportPlan,
+    type PlannedPage,
+    type XY,
+} from "./planDrillImport";
+import {
+    writeCastInTransaction,
+    writeCuesInTransaction,
+    writeMovesInTransaction,
+    type DrillImportResult,
+} from "./writeDrillImport";
+
+export interface DrillAppendOptions {
+    /** Counts to walk from the show's last page to the drill's first set */
+    leadInCounts: number;
+}
+
+export interface DrillAppendPlan {
+    /** The drill's pages where they land in the show: its first set first */
+    plan: DrillImportPlan;
+    /** Source performer or prop id -> the show's marcher with that drill number, or prop by name */
+    matched: Map<string, number>;
+    notices: DrillImportNotice[];
+    /** Why the drill can't be added; nothing is written while there are any */
+    refusals: string[];
+    /** The name of the new page the drill's first set lands on */
+    firstPage: string;
+}
+
+const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
+
+/** Plans adding `show` after the last page of the show in `tx`. Reads only. */
+export async function planDrillAppendInTransaction(
+    tx: DbConnection | DbTransaction,
+    show: DrillShow,
+    { leadInCounts }: DrillAppendOptions,
+): Promise<DrillAppendPlan> {
+    if (!Number.isInteger(leadInCounts) || leadInCounts < 1)
+        throw new Error("The drill needs at least one count to walk in");
+    const t = tx as DbTransaction;
+    const field = await getFieldPropertiesInTransaction({ tx: t });
+    const grid = await readPageGrid(t);
+    const pageRows = await t
+        .select({ id: schema.pages.id, isSubset: schema.pages.is_subset })
+        .from(schema.pages)
+        .all();
+    const subsetOf = new Map(pageRows.map((p) => [p.id, !!p.isSubset]));
+    const end = showEndBeat(grid);
+    const pagesBefore = grid.pages.map((p) => subsetOf.get(p.id) ?? false);
+    const offset = await pageNumberOffsetInTransaction(t);
+    const pageName =
+        generatePageNames([...pagesBefore, false], offset)[
+            pagesBefore.length
+        ] ?? "";
+    const drill = planDrillImport(show, {
+        centerFront: [
+            field.centerFrontPoint.xPixels,
+            field.centerFrontPoint.yPixels,
+        ],
+        pixelsPerStep: field.pixelsPerStep,
+        stepSizeInches: field.stepSizeInches,
+        pageNumberOffset: offset,
+        pagesBefore,
+    });
+    const plan = landAfter(drill, end, leadInCounts);
+
+    const { matched, notices, refusals } = await matchByDrillNumber(
+        t,
+        drill,
+        pageName,
+    );
+    const late = await t
+        .select({ endBeat: schema.timelines.end_beat })
+        .from(schema.timelines)
+        .all();
+    if (late.some((l) => l.endBeat > end)) {
+        refusals.push(
+            "A move runs past the show's last page; shorten it or add a page for it first",
+        );
+    }
+    return { plan, matched, notices, refusals, firstPage: pageName };
+}
+
+/**
+ * The show's marcher for each of the drill's performers, by drill number, and notices for who's
+ * new and who isn't in the drill. Props' own marchers aren't performers.
+ */
+async function matchByDrillNumber(
+    t: DbTransaction,
+    drill: DrillImportPlan,
+    pageName: string,
+): Promise<Pick<DrillAppendPlan, "matched" | "notices" | "refusals">> {
+    const items = await t
+        .select({
+            marcherId: schema.items.marcher_id,
+            kind: schema.items.kind,
+            locked: schema.items.locked,
+        })
+        .from(schema.items)
+        .all();
+    const itemMarchers = new Set(items.map((i) => i.marcherId));
+    const everyone = await t.select().from(schema.marchers).all();
+    const marchers = everyone.filter((m) => !itemMarchers.has(m.id));
+    const byNumber = new Map<string, typeof marchers>();
+    for (const m of marchers) {
+        const k = drillNumber(m.drill_prefix, m.drill_order);
+        byNumber.set(k, [...(byNumber.get(k) ?? []), m]);
+    }
+    const refusals: string[] = [];
+    const matched = new Map<string, number>();
+    const notices = [...drill.notices];
+    for (const m of drill.marchers) {
+        const k = drillNumber(m.drill_prefix, m.drill_order);
+        const same = byNumber.get(k) ?? [];
+        if (same.length > 1) {
+            refusals.push(
+                `Two marchers in this show are ${k}, so the drill's ${k} can't be matched`,
+            );
+        } else if (same.length === 1) {
+            matched.set(m.key, same[0]!.id);
+        } else {
+            notices.push({
+                kind: "added",
+                page: pageName,
+                label: k,
+                amount: 0,
+            });
+        }
+    }
+    // Props by name, where the name is the show's and the drill's only one of it
+    const nameOf = new Map(everyone.map((m) => [m.id, m.name]));
+    const propsNamed = new Map<string, number[]>();
+    for (const i of items) {
+        const name = nameOf.get(i.marcherId);
+        if (i.kind !== "prop" || i.locked || !name) continue;
+        propsNamed.set(name, [...(propsNamed.get(name) ?? []), i.marcherId]);
+    }
+    const drillNames = drill.items.map((i) => i.name);
+    for (const item of drill.items) {
+        const same = propsNamed.get(item.name) ?? [];
+        if (
+            same.length === 1 &&
+            drillNames.filter((n) => n === item.name).length === 1
+        )
+            matched.set(item.key, same[0]!);
+    }
+    const inDrill = new Set(
+        drill.marchers.map((m) => drillNumber(m.drill_prefix, m.drill_order)),
+    );
+    for (const m of marchers) {
+        const k = drillNumber(m.drill_prefix, m.drill_order);
+        if (!inDrill.has(k))
+            notices.push({
+                kind: "absent",
+                page: pageName,
+                label: k,
+                amount: 0,
+            });
+    }
+
+    return { matched, notices, refusals };
+}
+
+/** The drill's pages moved to start at `end`, after a new page for its first set. */
+function landAfter(
+    drill: DrillImportPlan,
+    end: number,
+    leadInCounts: number,
+): DrillImportPlan {
+    const shift = end + leadInCounts - 1;
+    const first: PlannedPage = {
+        setIndex: 0,
+        name: drill.firstPageName,
+        startBeat: end,
+        endBeat: end + leadInCounts,
+        isSubset: false,
+        notes: drill.firstPageNotes,
+        spots: new Map<string, XY>([
+            ...drill.marchers.map((m) => [m.key, m.home] as const),
+            ...drill.items.map((m) => [m.key, m.home] as const),
+        ]),
+    };
+    const later = <T extends { pageIndex: number }>(rows: T[]) =>
+        rows.map((r) => ({ ...r, pageIndex: r.pageIndex + 1 }));
+    return {
+        ...drill,
+        beatDurations: [
+            ...Array<number>(leadInCounts).fill(drill.beatDurations[0] ?? 0.5),
+            ...drill.beatDurations,
+        ],
+        pages: [
+            first,
+            ...drill.pages.map((p) => ({
+                ...p,
+                startBeat: p.startBeat + shift,
+                endBeat: p.endBeat + shift,
+            })),
+        ],
+        routes: later(drill.routes),
+        trails: later(drill.trails),
+        exactPaths: later(drill.exactPaths),
+        // The state at the first set from the lead-in's start, so performers turn as they walk in
+        cues: drill.cues.map((c) => ({
+            ...c,
+            beat: c.beat === 0 ? end : c.beat + shift,
+        })),
+    };
+}
+
+/**
+ * Adds `show` after the last page of the show in `tx`. Call it inside a `transactionWithHistory`.
+ * Throws with every refusal, before writing anything, when the drill can't be added.
+ */
+export async function appendDrillInTransaction(
+    tx: DbTransaction,
+    show: DrillShow,
+    options: DrillAppendOptions,
+): Promise<DrillImportResult & DrillAppendPlan> {
+    const append = await planDrillAppendInTransaction(tx, show, options);
+    if (append.refusals.length > 0) throw new Error(append.refusals.join("\n"));
+    const { plan, matched } = append;
+    const end = plan.pages[0]!.startBeat;
+
+    // Where everyone stands when the show's last page ends
+    const resolver = createResolver((await readTimelineTables(tx)).snapshot);
+    const start = new Map<string, XY>();
+    for (const [key, id] of matched) {
+        const at = resolver.positionAt(id, end);
+        start.set(key, [at[0], at[1]]);
+    }
+
+    await withTimelinePageRipple(tx, async () => {
+        const beats = await tx
+            .select({ position: schema.beats.position })
+            .from(schema.beats)
+            .orderBy(asc(schema.beats.position), asc(schema.beats.id))
+            .all();
+        await createBeatsInTransaction({
+            tx,
+            newBeats: plan.beatDurations.map((duration) => ({
+                duration,
+                include_in_measure: true,
+            })),
+            startingPosition: beats[end - 1]!.position,
+        });
+        const ordered = await tx
+            .select({ id: schema.beats.id })
+            .from(schema.beats)
+            .orderBy(asc(schema.beats.position), asc(schema.beats.id))
+            .all();
+        await createPagesInTransaction({
+            tx,
+            newPages: plan.pages.map((p) => ({
+                start_beat: ordered[p.startBeat]!.id,
+                is_subset: p.isSubset,
+                notes: p.notes,
+            })),
+        });
+        await updateLastPageCounts({ tx, lastPageCounts: plan.lastPageCounts });
+    });
+
+    // New performers stand on the drill's first spots from the start, so they don't move into it
+    const marcherIds = new Map(matched);
+    const fresh = plan.marchers.filter((m) => !matched.has(m.key));
+    const freshItems = plan.items.filter((i) => !matched.has(i.key));
+    await writeCastInTransaction(tx, fresh, freshItems, marcherIds);
+    for (const m of [...fresh, ...freshItems]) start.set(m.key, m.home);
+    const moves = await writeMovesInTransaction(tx, plan, start, marcherIds);
+    const cueCount = await writeCuesInTransaction(tx, plan.cues, marcherIds);
+    return { ...append, marcherIds, ...moves, cueCount };
+}

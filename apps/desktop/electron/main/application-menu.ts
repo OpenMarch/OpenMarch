@@ -5,6 +5,7 @@ import { app, dialog, Menu, shell } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import {
     CHECK_FOR_UPDATES_MENU_ACTION,
+    FILE_MENU_ACTIONS,
     HELP_MENU_ACTIONS,
     PLAYBACK_MENU_ACTIONS,
     SHOW_ON_FIELD_MENU_ACTIONS,
@@ -158,6 +159,7 @@ export function applicationMenuTemplate({
                         void mainProcess.requestNewShowFromMenu();
                     },
                 },
+                ...FILE_MENU_ACTIONS.map(rendererActionItem(isMacOS)),
                 // Working-copy saves publish a few seconds after editing stops; this publishes
                 // now (ADR 0018). Without them every edit is already in the file.
                 ...(saveNow

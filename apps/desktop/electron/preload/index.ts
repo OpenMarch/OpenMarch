@@ -569,6 +569,12 @@ const APP_API = {
         ipcRenderer.invoke(
             "newShow:choosePreviousDotsFile",
         ) as Promise<PreviousDotsImportResult | null>,
+    /** Asks for a drill file from another app and returns its bytes */
+    chooseDrillFile: () =>
+        ipcRenderer.invoke("newShow:chooseDrillFile") as Promise<{
+            path: string;
+            bytes: Uint8Array;
+        } | null>,
 
     export: {
         pdf: (params: {

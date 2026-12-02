@@ -60,6 +60,11 @@ export const CHECK_FOR_UPDATES_MENU_ACTION = {
     labelKey: "menu.checkForUpdates",
 } as const;
 
+/** File menu items the renderer runs: they need the open show */
+export const FILE_MENU_ACTIONS: readonly MenuAction[] = [
+    { action: "importDrillIntoShow", labelKey: "menu.file.importDrill" },
+];
+
 /**
  * The View menu's timeline lanes (fork #992, `timeline/timelineLanes.ts`): each shows or hides one
  * lane, as its tick in the timeline's Lanes menu does. Unbound by default.
@@ -121,6 +126,7 @@ export const isMenuAction = (action: unknown): action is string =>
     typeof action === "string" &&
     [
         ...PLAYBACK_MENU_ACTIONS,
+        ...FILE_MENU_ACTIONS,
         ...VIEW_MENU_ACTIONS,
         ...SHOW_ON_FIELD_MENU_ACTIONS,
         ...HELP_MENU_ACTIONS,

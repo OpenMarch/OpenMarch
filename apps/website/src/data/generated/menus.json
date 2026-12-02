@@ -69,6 +69,9 @@
                     ]
                 },
                 {
+                    "label": "Add a Drill from Another App…"
+                },
+                {
                     "label": "Save As Copy"
                 },
                 {
@@ -364,6 +367,9 @@
                         "Ctrl",
                         "N"
                     ]
+                },
+                {
+                    "label": "Add a Drill from Another App…"
                 },
                 {
                     "label": "Save As Copy"

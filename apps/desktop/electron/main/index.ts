@@ -814,6 +814,26 @@ function initDatabaseIpcHandlers() {
     ipcMain.handle("newShow:choosePreviousDotsFile", async () =>
         choosePreviousDotsFile(win, showFileDialogFilters()),
     );
+    // A drill from another drill-design app: the renderer reads it (@openmarch/drill-interop)
+    ipcMain.handle("newShow:chooseDrillFile", async () => {
+        if (!win) return null;
+        const result = await dialog.showOpenDialog(win, {
+            filters: [
+                {
+                    name: t("fileDialog.filters.drillFile"),
+                    extensions: ["drl", "3dz"],
+                },
+                { name: t("fileDialog.filters.allFiles"), extensions: ["*"] },
+            ],
+            properties: ["openFile"],
+        });
+        const filePath = result.filePaths[0];
+        if (result.canceled || !filePath) return null;
+        return {
+            path: filePath,
+            bytes: new Uint8Array(await fs.promises.readFile(filePath)),
+        };
+    });
     ipcMain.handle("database:repair", async (_, dbPath: string) => {
         try {
             // Repair reads the show file, so it must hold the latest changes (ADR 0018).

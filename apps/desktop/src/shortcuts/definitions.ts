@@ -345,6 +345,13 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // Adds a drill from another app after the open show's last page (drillImport/AddDrillDialog)
+    importDrillIntoShow: {
+        labelKey: "actions.file.importDrill",
+        category: "file",
+        scope: "global",
+        defaultBindings: [],
+    },
     launchInsertAudioFileDialogue: {
         labelKey: "actions.file.insertAudio",
         category: "file",

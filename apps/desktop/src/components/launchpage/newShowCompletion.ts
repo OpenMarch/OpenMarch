@@ -1,3 +1,10 @@
+import type { DrillImportNotice } from "@/drillImport/planDrillImport";
+import {
+    rememberDrillImportReport,
+    takeDrillImportReport,
+} from "@/drillImport/importReport";
+import { audioOffsetSecondsFromSync } from "@openmarch/drill-interop";
+import { importDrillShow, pageNumberOffsetOf } from "@/drillImport/importDrill";
 import { db } from "@/global/database/db";
 import { forgetNewShow, rememberNewShow } from "@/analytics/usageEvents";
 import { schema } from "@/global/database/db";
@@ -192,6 +199,15 @@ async function applyProjectSettings(form: NewShowFormState): Promise<void> {
         activity: form.ensemble?.activity,
         ...(form.previousDotsImport != null
             ? { pageNumberOffset: form.previousDotsImport.pageNumberOffset }
+            : {}),
+        ...(form.drillImport != null
+            ? {
+                  pageNumberOffset: pageNumberOffsetOf(form.drillImport.show),
+                  // Trims the music's lead-in so count 0 plays with the drill's first count
+                  audioOffsetSeconds: audioOffsetSecondsFromSync(
+                      form.drillImport.show.audioSync?.timestamps,
+                  ),
+              }
             : {}),
     });
     await updateWorkspaceSettingsParsed({ db, settings: updatedSettings });
@@ -748,6 +764,37 @@ async function createTempoOnlyBeatsMeasuresAndPages(
 }
 
 /**
+ * The drill's counts, pages and cast. Returns what the import couldn't keep exactly.
+ */
+async function applyDrillShow(
+    form: NewShowFormState,
+    queryClient: QueryClient,
+): Promise<DrillImportNotice[]> {
+    if (!form.drillImport) return [];
+    const { notices } = await importDrillShow(form.drillImport.show);
+    await queryClient.invalidateQueries();
+    return notices;
+}
+
+/**
+ * Writes the show's beats, pages and performers: from the imported drill when there is one,
+ * otherwise from the tempo and performers steps. Returns the drill's notices, if it had one.
+ */
+async function applyTimingAndPerformers(
+    form: NewShowFormState,
+    queryClient: QueryClient,
+): Promise<DrillImportNotice[] | undefined> {
+    if (form.drillImport) return applyDrillShow(form, queryClient);
+    if (form.tempo?.method === "tempo_only") {
+        await createTempoOnlyBeatsMeasuresAndPages(form, queryClient);
+    } else {
+        await createBeatsAndPages(queryClient);
+    }
+    await applyPerformersSettings(form.performers, queryClient);
+    return undefined;
+}
+
+/**
  * Applies wizard data to the open draft DB, then moves the file to the user's path.
  */
 export async function completeNewShow(
@@ -775,23 +822,22 @@ export async function completeNewShow(
     await applyMusicSettings(form.audio, form.tempo);
     await updateFieldProperties(form.fieldTemplate);
     await applyFieldImage(form, queryClient);
-    if (form.tempo?.method === "tempo_only") {
-        await createTempoOnlyBeatsMeasuresAndPages(form, queryClient);
-    } else {
-        await createBeatsAndPages(queryClient);
-    }
-    await applyPerformersSettings(form.performers, queryClient);
+    const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);
     await applyPreviousDotsSectionAppearances(form, queryClient);
     await applyPreviousDotsMarcherTags(form, queryClient);
     await applyFrontEnsemble(form, queryClient);
 
+    // For the reloaded window, only once nothing else can fail before saving
+    if (drillNotices) rememberDrillImportReport(drillNotices);
     // Sent by the reloaded window once the show has opened (saving it reloads this one)
     rememberNewShow({
         tempo: form.tempo?.method ?? "skip",
         audio: form.audio?.method ?? "skip",
         marchers: form.performers?.marchers.length ?? 0,
-        fromPreviousShow: form.previousDotsImport !== undefined,
+        fromPreviousShow:
+            form.previousDotsImport !== undefined ||
+            form.drillImport !== undefined,
     });
     let finalizeResult: number;
     try {
@@ -801,13 +847,19 @@ export async function completeNewShow(
         );
     } catch (error) {
         forgetNewShow();
+        takeDrillImportReport();
         throw error;
     }
     // OPEN_STOPPED_STATUS: the show was saved, but a main-process dialog already explained why
     // it didn't open (convert on open), and the window is reloading.
-    if (finalizeResult === OPEN_STOPPED_STATUS) return;
+    // No show opens, so no window says the report: drop it rather than have a later one say it.
+    if (finalizeResult === OPEN_STOPPED_STATUS) {
+        takeDrillImportReport();
+        return;
+    }
     if (finalizeResult !== 200) {
         forgetNewShow();
+        takeDrillImportReport();
         throw new NewShowError(
             tolgee.t(
                 "launchpage.newShow.errors.saveFailed",

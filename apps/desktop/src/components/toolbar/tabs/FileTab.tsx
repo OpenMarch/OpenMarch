@@ -6,6 +6,7 @@ import {
     SignOutIcon,
     ArrowSquareOutIcon,
     GearSixIcon,
+    FilePlusIcon,
 } from "@phosphor-icons/react";
 import ActionButton from "@/shortcuts/ActionButton";
 import { T } from "@tolgee/react";
@@ -35,6 +36,13 @@ export function FileTab() {
                 >
                     <FloppyDiskIcon size={24} />
                     <T keyName="fileTab.saveFile" />
+                </ActionButton>
+                <ActionButton
+                    action="importDrillIntoShow"
+                    className="hover:text-accent flex items-center gap-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:opacity-50"
+                >
+                    <FilePlusIcon size={24} />
+                    <T keyName="fileTab.importDrill" />
                 </ActionButton>
             </ToolbarSection>
             <ToolbarSection>

@@ -131,7 +131,8 @@
             "saveDialogue": "Save a copy…",
             "saveNow": "Save now",
             "removeUnusedAssets": "Remove unused assets…",
-            "removeUnusedAssetsKeywords": "remove delete clean unused assets models imported size smaller"
+            "removeUnusedAssetsKeywords": "remove delete clean unused assets models imported size smaller",
+            "importDrill": "Add a drill from another app…"
         },
         "labelWithVariant": "{label} ({variant})",
         "movement": {
@@ -441,7 +442,9 @@
     "app": {
         "codegenBanner": "🎭 PLAYWRIGHT CODEGEN MODE - Recording test actions",
         "releaseNotes": "Release notes",
-        "updated": "OpenMarch updated to v{version}"
+        "updated": "OpenMarch updated to v{version}",
+        "drillImported": "Drill imported. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "drillImportedClean": "Drill imported."
     },
     "audio": {
         "beats": {
@@ -1050,7 +1053,8 @@
             "errorWithDetails": "Unable to save copy. Error {error}",
             "noFileOpen": "No file is open. Create or open a show first.",
             "success": "Copy saved"
-        }
+        },
+        "importDrill": "Add drill"
     },
     "formButtons": {
         "discardChanges": "Discard Changes",
@@ -1228,6 +1232,7 @@
                 "databaseNotReady": "Database is not ready. Complete the project step first.",
                 "filePathRequired": "File path is required",
                 "importFailed": "Couldn't import the .dots file",
+                "drillImportFailed": "Couldn't read that drill file",
                 "saveFailed": "Failed to save show at {path}",
                 "xmlNotImported": "MusicXML may not have been imported. You can import it later in the editor."
             },
@@ -1281,6 +1286,9 @@
                     "blankDescription": "Choose field and performers in the next steps.",
                     "description": "Choose how to start this show.",
                     "importPrevious": "Import previous .dots file",
+                    "importDrill": "Import a drill from another app",
+                    "importDrillDescription": "Bring in a .drl or .3dz drill: performers, props, sets, counts, drawn paths and follow-the-leader moves.",
+                    "importDrillSummary": "{fileName}: {performers} performers, {sets} sets",
                     "importPreviousDescription": "Reuse performers, field setup, and the last set coordinates from an existing show.",
                     "importSummary": "Selected {fileName}. {count, plural, one {# performer} other {# performers}} will be imported.",
                     "title": "Start setup"
@@ -4638,7 +4646,8 @@
                 "title": "Cannot Save or Export",
                 "message": "There is currently no active document to save or export."
             },
-            "saveNow": "Save Now"
+            "saveNow": "Save Now",
+            "importDrill": "Add a Drill from Another App…"
         },
         "view": {
             "title": "View",
@@ -4683,6 +4692,7 @@
     "fileDialog": {
         "filters": {
             "openMarchFile": "OpenMarch File",
+            "drillFile": "Drill File",
             "allFiles": "All Files",
             "audioFile": "Audio File",
             "video": "Video"
@@ -5900,5 +5910,28 @@
                 "add": "Couldn't add the flag"
             }
         }
+    },
+    "addDrill": {
+        "title": "Add a drill to this show",
+        "summary": "{fileName}: {performers} performers, {props} props, {sets} sets.",
+        "where": "Its first set becomes page {page}, after the show's last page.",
+        "leadIn": "Counts to walk into its first set",
+        "matched": "{count, plural, one {# marcher matches} other {# marchers match}} by drill number.",
+        "added": "{count, plural, one {# performer is new to this show and will be added} other {# performers are new to this show and will be added}}: {labels}",
+        "absent": "{count, plural, one {# marcher isn't in the drill and will hold} other {# marchers aren't in the drill and will hold}}: {labels}",
+        "refused": "This drill can't be added yet:",
+        "add": "Add drill",
+        "cancel": "Cancel",
+        "done": "Drill added from page {page}.",
+        "doneCheck": "Drill added from page {page}. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "failed": "Couldn't add the drill: {error}",
+        "readFailed": "Couldn't read {fileName}: {error}"
+    },
+    "drillImport": {
+        "preview": "Preview",
+        "previewNote": "Drill import is in preview. If something doesn't come in right, tell us on <discord>Discord</discord> or at {email}.",
+        "previewHelp": "Drill import is in preview; tell us on Discord or at {email}.",
+        "skippedAnimations": "{count, plural, one {One animation has} other {# animations have}} no cue in OpenMarch yet, so {count, plural, one {it wasn't} other {they weren't}} brought in: {names}.",
+        "skippedEquipment": "The other app's equipment {ids} isn't known yet, so switches to it weren't brought in."
     }
 }
