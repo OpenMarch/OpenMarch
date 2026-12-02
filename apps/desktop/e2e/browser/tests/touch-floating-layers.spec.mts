@@ -802,3 +802,46 @@ test("portrait 820 × 1180: no Help in the title bar, so the Shapes tab fits (#1
     await expect(page.getByTestId("titlebar-help")).toHaveCount(0);
     await openPanel(page);
 });
+
+test("1024 × 768: a line with a corner keeps the editor on two rows, its menus in one Line button and its turn in one ↻ button, Place in view (owner, 2026-12-01)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expectCanvasMatchesShow(show);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("l");
+    await tapPoints(page, [
+        await onField(page, 0.3, 0.45),
+        await onField(page, 0.5, 0.3),
+        await onField(page, 0.75, 0.45),
+    ]);
+    await reachAndTap(page, page.getByTestId("shape-tool-finish"));
+    const bar = page.getByTestId("shape-tool-readout-bar");
+    await expect(bar).toHaveAttribute("data-fold", "2");
+    // Two rows: the shape's, then the move's with Place
+    const shapeRow = page.getByTestId("shape-tool-readout-shape");
+    const moveRow = page.getByTestId("shape-tool-readout-move");
+    const rowBox = async (l: Locator) => (await l.boundingBox())!;
+    expect((await rowBox(moveRow)).y).toBeGreaterThan(
+        (await rowBox(shapeRow)).y,
+    );
+    expect((await rowBox(shapeRow)).height).toBeLessThan(40);
+    await expect(moveRow.getByTestId("shape-editor-place")).toBeInViewport({
+        ratio: 1,
+    });
+    // The Line button's panel names each of the line's menus, and Place stays in view
+    await reachAndTap(page, page.getByTestId("shape-editor-kind-fold"));
+    const panel = page.getByTestId("shape-editor-kind-fold-content");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("shape-choice-spacing")).toBeVisible();
+    await expect(page.getByTestId("shape-editor-place")).toBeInViewport({
+        ratio: 1,
+    });
+    await page.keyboard.press("Escape");
+    // The turn's panel holds Turn 90°, the flips, Shrink and Expand
+    await reachAndTap(page, page.getByTestId("shape-editor-turn-fold"));
+    const turn = page.getByTestId("shape-editor-turn-fold-content");
+    await expect(turn.getByTestId("shape-editor-quarter-turn")).toBeVisible();
+    await expect(turn.getByTestId("shape-editor-expand")).toBeVisible();
+});

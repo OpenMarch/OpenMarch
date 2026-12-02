@@ -2461,7 +2461,16 @@
             "removePointEnterHintClick": "Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "pointsDrawHintTouch": "Tap to add points or drag to draw on · Double-tap or Finish to end",
             "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
-            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
+            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "fold": {
+                "turnTip": "Turn, flip and resize",
+                "turn": "Turn",
+                "pivot": "Pivot",
+                "flip": "Flip",
+                "resize": "Resize",
+                "kindTip": "{kind}: its menus",
+                "fill": "Fill"
+            }
         },
         "placed": {
             "label": "{name} · {count, plural, one {{interval} step} other {{interval} steps}}",

@@ -64,19 +64,23 @@ The <Term id="floating-editor">floating editor</Term> under the box holds its nu
   alt="The floating editor of an open box. First row: minus, 4 × 3, plus; the side-to-side spacing 9 and front-to-back spacing 7½ steps with a chain button; a turn button, 0°, and the pivot menu; two flip buttons, Shrink, Expand and Recalculate; an eye, a magnet and a pathways button; and Place. Second row: Fill set to Grid and Layout set to Full."
 />
 
-From left to right, the first row has:
+The first row is the box itself. From left to right it has:
 
 - The size, such as 4 × 3: how many across and how many deep. − and + give one fewer or one more across. Drag the number sideways to change how many across, or up and down for how many deep.
 - The side-to-side and front-to-back spacing, in steps. The chain button locks the two together, so changing one changes the other in proportion.
+- The <Ui k="shapes.edit.mode.label" plain /> menu and what that fill has, such as its layout (see below).
 - ↻ turns the box 90° clockwise (<Kbd action="shapeQuarterTurn" />), and the degrees beside it turn it to any angle. The pivot menu picks the point it turns and flips around: a corner, the middle of a side or the center.
 - The two flip buttons mirror it side to side (<Kbd action="flipHorizontal" />) or front to back (<Kbd action="flipVertical" />).
 - Shrink and Expand make the box smaller or bigger a half step at a time, keeping its proportions. Hold either to repeat it.
-- <Ui k="shapes.edit.recalculate.label" /> works out [who goes where](/guides/shapes/#who-goes-where) again (<Kbd action="shapeRecalculate" />).
-- The eye hides the marchers and spots, so you see the outline (<Kbd action="shapeHideMarchers" />). The magnet turns [snapping](/guides/shapes/snapping-and-modifier-keys/#turn-snapping-off) off. The last button shows each marcher's path to their spot.
+- The eye hides the marchers and spots, so you see the outline (<Kbd action="shapeHideMarchers" />). The magnet turns [snapping](/guides/shapes/snapping-and-modifier-keys/#turn-snapping-off) off.
+
+The second row is the move into the box: the <Ui k="shapes.edit.order.label" plain /> menu and <Ui k="shapes.edit.recalculate.label" />, which works out [who goes where](/guides/shapes/#who-goes-where) again (<Kbd action="shapeRecalculate" />); Preview and the button that shows each marcher's path to their spot; then <Ui k="shapes.edit.place" plain />.
+
+On a narrow screen, such as a tablet, the editor stays on two rows: the turn, flips, Shrink and Expand fold into one ↻ button, and the fill menus into one button named for the shape. Each opens a panel with the same controls.
 
 ## Choose how the box is filled
 
-The <Ui k="shapes.edit.mode.label" /> menu on the editor's second row has three choices:
+The <Ui k="shapes.edit.mode.label" /> menu on the editor's first row has three choices:
 
 <Media
   id="shapes-fills"
