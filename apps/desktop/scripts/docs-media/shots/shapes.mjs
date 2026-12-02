@@ -1448,12 +1448,16 @@ const shots = [
             const lock = await page
                 .getByTestId("shape-editor-interval-lock")
                 .boundingBox();
+            // Down to the first row's foot, so none of the second row shows
+            const row = await page
+                .getByTestId("shape-tool-readout-shape")
+                .boundingBox();
             return {
                 box: {
                     x: bar.x - 4,
-                    y: lock.y - 16,
+                    y: bar.y - 4,
                     width: lock.x + lock.width + 14 - (bar.x - 4),
-                    height: lock.height + 32,
+                    height: row.y + row.height + 2 - (bar.y - 4),
                 },
             };
         },

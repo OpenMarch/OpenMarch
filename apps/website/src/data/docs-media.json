@@ -650,19 +650,19 @@
         "chapter": "shapes",
         "kind": "still",
         "width": 1600,
-        "height": 1000
+        "height": 920
     },
     "shapes-arc-editor": {
         "chapter": "shapes",
         "kind": "still",
         "width": 664,
-        "height": 112
+        "height": 72
     },
     "shapes-box-editor": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1280,
-        "height": 188
+        "width": 1340,
+        "height": 176
     },
     "shapes-clipboard-card": {
         "chapter": "shapes",
@@ -736,14 +736,14 @@
     "shapes-layout-menu": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1300,
-        "height": 688
+        "width": 1356,
+        "height": 612
     },
     "shapes-line-editor": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1320,
-        "height": 200
+        "width": 1600,
+        "height": 146
     },
     "shapes-modifier-keys": {
         "chapter": "shapes",
@@ -755,8 +755,8 @@
     "shapes-open-box": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1424,
-        "height": 892
+        "width": 1488,
+        "height": 928
     },
     "shapes-paste": {
         "chapter": "shapes",
@@ -774,8 +774,8 @@
     "shapes-pathways": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1424,
-        "height": 892
+        "width": 1488,
+        "height": 928
     },
     "shapes-ring": {
         "chapter": "shapes",
@@ -792,14 +792,14 @@
     "shapes-rows-go-arc": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1600,
-        "height": 732
+        "width": 1336,
+        "height": 892
     },
     "shapes-rows-menu": {
         "chapter": "shapes",
         "kind": "still",
         "width": 1600,
-        "height": 708
+        "height": 606
     },
     "shapes-snap-button": {
         "chapter": "shapes",
