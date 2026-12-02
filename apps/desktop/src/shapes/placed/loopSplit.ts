@@ -1,5 +1,6 @@
 import { arcTool } from "../arc/arcTool";
-import { makePath } from "../geometry/path";
+import { makePath, type Segment } from "../geometry/path";
+import { sameEllipse } from "../arc/arcGeometry";
 import { isFilled } from "../line/lineFill";
 import {
     isClosed,
@@ -40,11 +41,12 @@ export const isClosedLineBox = (box: PlacedBox): box is PlacedBox<LineParams> =>
 /** Whether point `p` is inside the polygon `poly` (even-odd) */
 function inside(poly: readonly XY[], p: XY): boolean {
     let isIn = false;
+    const isAbove = (q: XY) => q.y > p.y;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
         const a = poly[i]!;
         const b = poly[j]!;
         if (
-            a.y > p.y !== b.y > p.y &&
+            isAbove(a) !== isAbove(b) &&
             p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
         )
             isIn = !isIn;
@@ -109,12 +111,22 @@ export function loopRing(box: PlacedBox<LineParams>): Ring | null {
         order,
         gapPoint: (g) => path.at(gapMiddle(g)),
         gapOut,
+        offLoop(at) {
+            const on = path.at(path.project(at));
+            return Math.hypot(at.x - on.x, at.y - on.y);
+        },
         gapAt(at, reach) {
             const s = path.project(at);
             const on = path.at(s);
             const g = gapOfAlong(s);
-            const room = Math.max(reach, gapSpan(g).length / 2);
-            return Math.hypot(at.x - on.x, at.y - on.y) <= room ? g : null;
+            // Outside, up to a reach and half a gap off it; inside, only a reach in, as a
+            // circle's inside is no gap's
+            const room = inside(outline, at)
+                ? reach
+                : reach + gapSpan(g).length / 2;
+            return Math.hypot(at.x - on.x, at.y - on.y) <= room + SAME
+                ? g
+                : null;
         },
         aimAt(at, from, reach) {
             const s = path.project(at);
@@ -248,8 +260,33 @@ function loopPiece(
     return { line, slots: at.map((_, i) => i), laid };
 }
 
+/** How far round an arc or ellipse segment turns; nothing for any other */
+const sweepOf = (seg: Segment): number => ("sweep" in seg ? seg.sweep : 0);
+
+/** Whether `a` and then `b` run on the same circle or ellipse, turning the same way */
+function oneArc(a: Segment, b: Segment): boolean {
+    const near = (x: number, y: number) =>
+        Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(x));
+    const sameCenter = (p: XY, q: XY) =>
+        Math.hypot(p.x - q.x, p.y - q.y) <= 1e-6;
+    if (a.type === "arc" && b.type === "arc")
+        return (
+            Math.sign(a.sweep) === Math.sign(b.sweep) &&
+            sameCenter(a.center, b.center) &&
+            near(a.r, b.r)
+        );
+    if (a.type === "ellipse" && b.type === "ellipse")
+        return (
+            Math.sign(a.sweep) === Math.sign(b.sweep) &&
+            sameCenter(a.center, b.center) &&
+            near(a.rx, b.rx) &&
+            near(a.ry, b.ry)
+        );
+    return false;
+}
+
 /**
- * `line` with each run of arcs on one circle, turning one way and holding no marcher between them,
+ * `line` with each run of arcs on one circle or ellipse, turning one way and holding no marcher between them,
  * as one arc: a piece of an Arc closed round to a whole circle is then an Arc again
  */
 function joinedArcs(line: LineParams): LineParams {
@@ -260,13 +297,11 @@ function joinedArcs(line: LineParams): LineParams {
         const b = segments[i];
         const q = points[i]!;
         if (
-            a?.type !== "arc" ||
-            b?.type !== "arc" ||
+            !a ||
+            !b ||
             q.marcher === true ||
-            Math.sign(a.sweep) !== Math.sign(b.sweep) ||
-            Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) >
-                1e-6 ||
-            Math.abs(a.r - b.r) > 1e-6 * Math.max(1, a.r)
+            !oneArc(a, b) ||
+            !sameEllipse(points[i - 1]!.ellipse, q.ellipse)
         )
             continue;
         const bend = (points[i - 1]!.bend ?? 0) + (q.bend ?? 0);
@@ -275,8 +310,8 @@ function joinedArcs(line: LineParams): LineParams {
         points.splice(i, 1);
         segments.splice(i - 1, 2, {
             ...a,
-            sweep: a.sweep + b.sweep,
-        });
+            sweep: sweepOf(a) + sweepOf(b),
+        } as Segment);
     }
     return points.length === line.points.length ? line : { ...line, points };
 }

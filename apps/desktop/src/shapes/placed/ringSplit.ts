@@ -46,6 +46,8 @@ export interface Ring {
     gapPoint(g: number): XY;
     /** A unit step out of the loop at gap `g` */
     gapOut(g: number): XY;
+    /** How far field point `at` is from the loop */
+    offLoop(at: XY): number;
     /**
      * The gap field point `at` is in, on or near the loop (a right-click, a tap): within `reach`
      * of a marcher, the gap after them. Null away from it.
@@ -127,6 +129,11 @@ export function ringCutEnds(box: PlacedBox): RingCutEnd[] {
     if (!ring) return [];
     const n = ring.order.length;
     return ring.order.map((_, g) => endAt(ring, cutFrom(n, g)));
+}
+
+/** How far field point `at` is from `box`'s loop; Infinity where it has none to cut */
+export function ringDistance(box: PlacedBox, at: XY): number {
+    return ringOf(box)?.offLoop(at) ?? Infinity;
 }
 
 /** The cut in halves whose end is at the gap field point `at` is in, on or near the loop */

@@ -49,7 +49,6 @@ import {
 } from "./boxSelectionStore";
 import { outlineGapAt } from "../distribute/outlineGap";
 import { closeHandleMenu, openHandleMenu } from "../field/handleMenu";
-import { isCircleBox } from "./circleSplit";
 import { isRingBox } from "./ringSplit";
 import { firstStop, movedFarEnd, nextStop, splitStops } from "./keyboardSplit";
 import {
@@ -936,9 +935,9 @@ export class LiveBoxMode implements FieldMode {
                     ? this.split(splitAt(this.live.params))
                     : this.pickMenu(key, value),
             (params) => {
-                // A box's or circle's handles have no menu of their own: a right-click there is
-                // the field menu's, which offers Split here for the shape (`useSplitHere`)
-                if (isBoxKind(this.live.box) || isCircleBox(this.live.box))
+                // A box's or loop's handles offer no Split here of their own: a right-click in a
+                // gap is the field menu's, which offers it and Split from here… (`useSplitHere`)
+                if (isBoxKind(this.live.box) || isRingBox(this.live.box))
                     return [];
                 const check = splitAt(params);
                 return check ? [splitSection(check)] : [];

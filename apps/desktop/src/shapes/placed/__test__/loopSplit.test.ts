@@ -12,7 +12,12 @@ import {
     type PlacedRecipe,
 } from "../placedBox";
 import { ringCutEnds, ringPieces, type RingCut } from "../ringSplit";
-import { splitMarks, splitPlacement } from "../splitShape";
+import {
+    scissorsAt,
+    splitCheck,
+    splitMarks,
+    splitPlacement,
+} from "../splitShape";
 
 /**
  * Split here on a closed Line or Arc (#1337): a cut straight across between any two gaps makes two
@@ -87,6 +92,20 @@ const ARC: LineParams = {
     ],
     spacing: { mode: "fit" },
 };
+/** An Arc on an ellipse, half as deep as wide and turned */
+const ELLIPSE: LineParams = {
+    points: [
+        {
+            x: 0,
+            y: 0,
+            tension: 0,
+            bend: 200,
+            ellipse: { ratio: 0.5, axis: 20 },
+        },
+        { x: 100, y: 0, tension: 0 },
+    ],
+    spacing: { mode: "fit" },
+};
 const BLOB = closed([
     { x: 0, y: 0, tension: 1 },
     { x: 100, y: -10, tension: 1 },
@@ -155,6 +174,26 @@ describe("splitting a closed line straight across", () => {
         expect(ringCutEnds(box)[0]!.cut).toMatchObject({ from: 0, to: 4 });
     });
 
+    it("shows the scissors for a tap on the loop in a gap, not one inside it", () => {
+        // Three marchers round a square: long gaps, bowing round its corners
+        const box = placed(lineShape, SQUARE, 3);
+        const onLoop = { x: 100, y: 40 };
+        expect(scissorsAt(box, onLoop, ENV)).not.toBeNull();
+        for (const off of [
+            { x: 60, y: 40 },
+            { x: 50, y: 50 },
+            { x: 100 - 2 * ENV.hitRadius, y: 40 },
+        ])
+            expect(scissorsAt(box, off, ENV)).toBeNull();
+        // A right-click deep inside is in no gap; a little way outside, it is
+        expect(splitCheck(box, { x: 50, y: 50 }, ENV.hitRadius)?.ok).not.toBe(
+            true,
+        );
+        expect(splitCheck(box, { x: 110, y: 40 }, ENV.hitRadius)?.ok).toBe(
+            true,
+        );
+    });
+
     for (const [name, shape] of [
         ["triangle", TRIANGLE],
         ["square", SQUARE],
@@ -178,6 +217,22 @@ describe("splitting a closed line straight across", () => {
         const box = placed(arcShape, withEnds(ARC, "circle"), 10);
         const pieces = ringPieces(box, { kind: "ring", from: 0, to: 5 })!;
         for (const piece of pieces) expect(isArcParams(piece.line!)).toBe(true);
+    });
+
+    it("splits an Arc on an ellipse, closed by its chord or round to the whole ellipse, nobody moving", () => {
+        for (const ends of ["chord", "circle"] as const)
+            for (const n of [3, 4, 5, 7, 10]) {
+                const box = placed(arcShape, withEnds(ELLIPSE, ends), n);
+                for (const cut of everyCut(box)) expectSplit(box, cut, 0.01);
+            }
+        // Round the whole ellipse, each piece of more than one is an Arc on it
+        const box = placed(arcShape, withEnds(ELLIPSE, "circle"), 7);
+        for (const cut of everyCut(box))
+            for (const piece of ringPieces(box, cut)!)
+                if (piece.spots > 1) {
+                    expect(piece.loose).toBeFalsy();
+                    expect(isArcParams(piece.line!)).toBe(true);
+                }
     });
 
     it("splits a closed curve, nobody moving: each piece's curve through its marchers", () => {

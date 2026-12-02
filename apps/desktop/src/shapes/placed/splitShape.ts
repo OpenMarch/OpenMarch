@@ -52,6 +52,7 @@ import {
     ringCutKey,
     ringCutToward,
     ringCutSides,
+    ringDistance,
     ringPieces,
     type RingCut,
 } from "./ringSplit";
@@ -551,11 +552,9 @@ function ringScissorsAt(
         )
     )
         return null;
-    // On the loop: within a reach of the gap between the two marchers, as it bows
+    // On the loop: no further in or out than a reach
+    if (ringDistance(box, at) > reach) return null;
     const base = found.mark.to;
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-    const bow = Math.hypot(base.x - middle.x, base.y - middle.y);
-    if (toSegment(at, from, to) > reach + bow) return null;
     const pieces = ringPieces(box, found.cut);
     if (!pieces) return null;
     const [a, b] = ringCutSides(box, found.cut);
@@ -606,21 +605,6 @@ export function draggedScissors(
         at: pressed.at,
         sides: [sideOf(pieces[0], a), sideOf(pieces[1], b)],
     };
-}
-
-/** How far `p` is from the segment from `a` to `b` */
-function toSegment(p: XY, a: XY, b: XY): number {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length2 = dx * dx + dy * dy;
-    const t =
-        length2 > 0
-            ? Math.max(
-                  0,
-                  Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2),
-              )
-            : 0;
-    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
 /** A box piece as the scissors label it: its spots, and whether they go loose */

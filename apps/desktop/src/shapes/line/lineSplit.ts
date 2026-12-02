@@ -94,9 +94,11 @@ function sweptTo(seg: Segment, at: XY, along: number, length: number): number {
         const turn = 2 * Math.PI;
         const angle = Math.sign(seg.sweep) * (Math.atan2(v, u) - seg.start);
         const round = ((angle % turn) + turn) % turn;
-        // Its end, a whole turn round from its start, reads as its end
+        // Past its sweep, the point is one of its ends read a whole turn round (float noise at
+        // its start reads as nearly a turn): the end it is nearer along it
         const f = round / Math.abs(seg.sweep);
-        return f > 1 + 1e-9 && along >= length - SAME_SPOT ? 1 : Math.min(1, f);
+        if (f > 1 + 1e-9) return along >= length / 2 ? 1 : 0;
+        return f;
     }
     return length > 0 ? along / length : 0;
 }

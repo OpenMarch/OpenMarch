@@ -64,6 +64,8 @@ export function circleRing(box: PlacedBox<CircleParams>): Ring | null {
         order,
         gapPoint: (g) => onCircle(gapAngle(g)),
         gapOut: (g) => ({ x: Math.cos(gapAngle(g)), y: Math.sin(gapAngle(g)) }),
+        offLoop: (at) =>
+            Math.abs(Math.hypot(at.x - center.x, at.y - center.y) - r),
         gapAt(at, reach) {
             // In its outer half, no further out than a reach past the ring and half a gap
             const d = Math.hypot(at.x - center.x, at.y - center.y);

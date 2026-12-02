@@ -286,6 +286,27 @@ describe("splitting a circle straight across", () => {
         expect(splitCheck(box, box.params.center, 3)?.ok).toBe(false);
     });
 
+    it("shows the scissors for a tap only within a reach of the ring, however few marchers", () => {
+        const box = placed(outline(), 3);
+        const env = { stepPx: 10, hitRadius: 3, stemUnit: 10 };
+        const c = box.params.center;
+        const r = Math.hypot(
+            box.recipe.members[0]!.x - c.x,
+            box.recipe.members[0]!.y - c.y,
+        );
+        // Halfway between the first two marchers, on the ring, then in and out of it
+        const [a, b] = [box.recipe.members[0]!, box.recipe.members[1]!];
+        const mid = Math.atan2((a.y + b.y) / 2 - c.y, (a.x + b.x) / 2 - c.x);
+        const at = (d: number): XY => ({
+            x: c.x + d * Math.cos(mid),
+            y: c.y + d * Math.sin(mid),
+        });
+        expect(scissorsAt(box, at(r), env)).not.toBeNull();
+        expect(scissorsAt(box, at(r - 2), env)).not.toBeNull();
+        expect(scissorsAt(box, at(r - 6), env)).toBeNull();
+        expect(scissorsAt(box, at(0.6 * r), env)).toBeNull();
+    });
+
     it("says a circle in Spread can't be split", () => {
         const box = placed(
             outline({ distribution: spreadDistribution(1, 12) }),
