@@ -406,11 +406,11 @@ describe("camera lens", () => {
         kind,
     });
 
-    it("is Human eye at a seat or floor camera and Camera elsewhere, by default", () => {
+    it("is Camera on every camera by default; Human eye is opt-in", () => {
         expect(isAtPersonEye(at("seat"))).toBe(true);
         expect(isAtPersonEye(at("topDown"))).toBe(false);
-        expect(cameraLens(at("seat"))).toBe("eye");
-        expect(cameraLens(at("floor"))).toBe("eye");
+        expect(cameraLens(at("seat"))).toBe("camera");
+        expect(cameraLens(at("floor"))).toBe("camera");
         expect(cameraLens(at("topDown"))).toBe("camera");
         expect(cameraLens(at("aerial"))).toBe("camera");
         expect(cameraLens(at("saved"))).toBe("camera");
@@ -508,7 +508,7 @@ describe("camera lens", () => {
         expect(show).toBeDefined();
         const cameras = resolveCameras(kitCameras, show!.venues.hs!.list);
         expect(cameras.map((c) => c.lens)).toEqual([undefined, undefined]);
-        expect(cameras.map(cameraLens)).toEqual(["eye", "eye"]);
+        expect(cameras.map(cameraLens)).toEqual(["camera", "camera"]);
         // No lens is written for cameras the user didn't touch.
         expect(JSON.stringify(show)).not.toContain("lens");
     });
@@ -602,9 +602,9 @@ describe("a seat camera that becomes a view", () => {
     const kindOf = (camera: SavedCamera) =>
         camera.id === "topDown" ? ("topDown" as const) : ("seat" as const);
 
-    it("keeps Human eye, the seat's automatic type, with its width", () => {
+    it("keeps a picked Human eye, with its width", () => {
         const list: SavedCamera[] = [
-            { kind: "kit", id: "frontRow", eyeWidthDeg: 90 },
+            { kind: "kit", id: "frontRow", lens: "eye", eyeWidthDeg: 90 },
         ];
         const [moved] = editCameraList(
             list,

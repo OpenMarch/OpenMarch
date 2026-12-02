@@ -27,12 +27,12 @@
  * - `currentPose()`: the view right now (eye, look-at point, field of
  *   view, roll), for saving it as a camera. Null before the rig mounts.
  * - `eyeLens`: the picture is drawn through the Human eye lens
- *   (`../SeatView.tsx`): the camera chosen last has that lens type
- *   (`cameraLens`), or the view is at a picked seat. Moving the view freely
- *   keeps it; choosing a camera, following a performer with P or the
- *   Director sets it again. How drags work is separate: they turn the head
- *   only at a person's eye (a seat or floor camera, or a picked seat), and
- *   elsewhere orbit and pan as usual (`CameraRig.tsx`).
+ *   (`../SeatView.tsx`). Choosing a camera sets it to the camera's lens type
+ *   (`cameraLens`); the eye button at the top left flips it for the view at
+ *   hand (`setEyeLens`). Moving the view freely keeps it; following a
+ *   performer with P turns it off. It only changes the picture: drags
+ *   orbit, pan and zoom as usual, except at a camera whose type is Human
+ *   eye, where the eye stays put and drags turn the head (`CameraRig.tsx`).
  * - `eyeLensDrawable`: false where the lens can't be drawn: no half-float
  *   targets, or WebGL drawn in software (always low quality, where the
  *   lens's big source would be slower still). The view then shows the
@@ -43,7 +43,7 @@
  *   scrubbed camera settings).
  * - `_setEyeWidthSink(sink)`: the overlay saves a camera's eye width with
  *   this; the rig calls `_eyeWidthZoomed` when a scroll or pinch at a
- *   listed seat camera narrows or widens it.
+ *   Human eye camera narrows or widens it.
  *
  * Fields starting with `_` are for the rig only.
  */
@@ -76,6 +76,8 @@ export interface CameraState {
     eyeLens: boolean;
     /** Rig only. */
     _setEyeLens: (on: boolean) => void;
+    /** The eye button: Human eye on or off for the view at hand. */
+    setEyeLens: (on: boolean) => void;
     eyeLensDrawable: boolean;
     /** Seat view only. */
     _setEyeLensDrawable: (drawable: boolean) => void;
@@ -134,6 +136,9 @@ export const useCameraStore = create<CameraState>()((set, get) => ({
     currentPose: () => poseSource?.() ?? null,
     eyeLens: false,
     _setEyeLens: (on) => {
+        if (get().eyeLens !== on) set({ eyeLens: on });
+    },
+    setEyeLens: (on) => {
         if (get().eyeLens !== on) set({ eyeLens: on });
     },
     eyeLensDrawable: true,

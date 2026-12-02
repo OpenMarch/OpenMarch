@@ -63,8 +63,6 @@ When you pan, the spot you pressed stays under the pointer, whether it's the fie
   caption="Scroll: zoom toward the pointer."
 />
 
-At a seat or floor camera with the <Ui k="view3d.cameraSettings.lensEye" plain /> lens, dragging and scrolling look around from the seat instead ([See a seat as a person there does](#see-a-seat-as-a-person-there-does)).
-
 The camera never goes below the ground. As soon as you move the view, the camera menu reads <Ui k="view3d.overlay.freeCamera" plain />; choose a camera to go back to a set position.
 
 To drag to pan instead, open <Ui k="view3d.settings.panelTitle" /> (the gear) in the 3D View, go to the <Ui k="view3d.settings.tabs.preferences" plain /> tab and choose <Ui k="settings.view3d.controls.map" plain />, or <Ui k="settings.view3d.controls.trackpad" plain /> if you use a trackpad. [Settings](/guides/reference/settings/#3d-view) says what each one does. The choice is kept on this computer, not in the show.
@@ -95,22 +93,24 @@ In a venue with stands, you can watch from any seat.
 
 1. Select <Ui k="view3d.overlay.pickSeat" /> (the armchair next to the camera menu).
 
-2. Click a seat in the stands. The view flies there and shows the field as a person sitting in that seat sees it, with the <Ui k="view3d.cameraSettings.lensEye" plain /> lens ([See a seat as a person there does](#see-a-seat-as-a-person-there-does)).
+2. Click a seat in the stands. The view flies there and shows the field from that seat. To see it as wide as a person sitting there does, turn on <Ui k="view3d.overlay.humanEye" /> ([See a seat as a person there does](#see-a-seat-as-a-person-there-does)).
 
 </Steps>
 
 <Media
   id="3d-pick-seat"
-  alt="Pick a seat is selected next to the camera menu, the pointer moves to a seat near the top of the visitors' stands across the field, and a click flies the view there, which widens to the Human eye view over the field, the band and the home stands with the press box above them."
+  alt="Pick a seat is selected next to the camera menu, the pointer moves to a seat in the visitors' stands across the field, and a click flies the view there, looking over the field at the band and the home stands with the press box above them. Then Human eye at the top left is selected, and the view widens to take in the whole field and the stands on both sides."
 />
 
-Press <Kbd keys="Escape" /> to stop picking without moving. Spectators around your seat step aside so they don't block the view. Drag to look around from the seat, and choose a camera or another seat to leave it.
+Press <Kbd keys="Escape" /> to stop picking without moving. Spectators around your seat step aside so they don't block the view. Drag, scroll and pan as anywhere else.
 
 ## See a seat as a person there does
 
-Seat and floor cameras, such as the press box and the front row, show the field the way a person sitting or standing there sees it. This is the <Ui k="view3d.cameraSettings.lensEye" plain /> lens: a wide view, like your own eyes, where upright things stay straight and the middle of the picture keeps its size. Every other camera, such as the view from straight above, the blimp and cameras you save yourself, starts with the <Ui k="view3d.cameraSettings.lensCamera" plain /> lens: the narrower view a phone photo from that spot would show.
+Every camera starts with the <Ui k="view3d.cameraSettings.lensCamera" plain /> lens: the narrower view a phone photo from that spot would show. The <Ui k="view3d.cameraSettings.lensEye" plain /> lens shows the view as wide as your own eyes take it in, where upright things stay straight and the middle of the picture keeps its size.
 
-Any camera can use either lens:
+To see the view you're in with <Ui k="view3d.cameraSettings.lensEye" plain />, select <Ui k="view3d.overlay.humanEye" /> (the glasses, next to the camera menu at the top left). Select it again to go back to <Ui k="view3d.cameraSettings.lensCamera" plain />. You can still orbit, pan and zoom as usual. Choosing a camera switches to that camera's own lens.
+
+To make a camera always open with <Ui k="view3d.cameraSettings.lensEye" plain />:
 
 <Steps>
 
@@ -124,30 +124,23 @@ Any camera can use either lens:
 
 The view goes to the camera and changes to the new lens. Your choice is saved with the show, for that camera only.
 
+At a camera set to <Ui k="view3d.cameraSettings.lensEye" plain />, the view stays at the camera's spot, as if you sat there:
+
+- Drag, or scroll on a trackpad, to look around.
+- Scroll the mouse wheel, or pinch, to narrow or widen what you see. The camera keeps the new width.
+- Double-click a spot to turn and face it.
+
+To move around freely again, turn off <Ui k="view3d.overlay.humanEye" plain /> at the top left, or choose another camera.
+
 <Media
   id="3d-lens-type"
-  alt="The press box camera's settings are open next to the 3D View. With Human eye, the view takes in the whole field, the stands across it and the seats below the press box. Selecting Camera narrows it to the band in the middle of the field, and selecting Human eye again widens it back."
-  caption="The press box with Human eye, then Camera, then Human eye again."
+  alt="The press box camera's settings are open next to the 3D View, which shows the band in the middle of the field with the Camera lens. Selecting Human eye widens the view to the whole field and the stands across it. A drag across the view then turns it toward the end zone and back, without leaving the press box."
+  caption="The press box set to Human eye, then a drag to look around from it."
 />
 
-With <Ui k="view3d.cameraSettings.lensEye" plain />, <Ui k="view3d.cameraSettings.fieldOfView" plain /> is how wide your eyes take in the view, side to side. It starts at the venue's own width (105° in most venues) and goes from 45° to 140°.
+With <Ui k="view3d.cameraSettings.lensEye" plain />, a camera's <Ui k="view3d.cameraSettings.fieldOfView" plain /> is how wide your eyes take in the view, side to side. It starts at the venue's own width (105° in most venues) and goes from 45° to 140°.
 
-At a seat or floor camera with <Ui k="view3d.cameraSettings.lensEye" plain />, you stay in the seat:
-
-| Do this                          | To                            |
-| -------------------------------- | ----------------------------- |
-| Drag                             | Turn your head to look around |
-| Scroll the mouse wheel, or pinch | Narrow or widen what you see  |
-| Double-click a spot              | Turn your head to face it     |
-| Choose the camera again          | Face forward again            |
-
-Narrowing or widening changes the camera's <Ui k="view3d.cameraSettings.fieldOfView" plain />, so it keeps that width. At a seat you picked yourself, it changes only the view.
-
-You can only turn your head as far as a person in that seat could. In some enclosed seats, such as Mark Diesel Stadium's press box, the view stops before it shows the booth's own walls and ceiling.
-
-On other cameras, such as the view from straight above, <Ui k="view3d.cameraSettings.lensEye" plain /> only changes the picture: you still pan, orbit and zoom as usual. Moving the view keeps the lens until you choose another camera.
-
-A seat camera you move or change in its settings becomes one of your own cameras and keeps the lens it had. <Ui k="view3d.overlay.pickSeat" plain /> always uses <Ui k="view3d.cameraSettings.lensEye" plain />.
+A camera you move or change in its settings becomes one of your own cameras and keeps the lens it had.
 
 ## Follow a performer
 

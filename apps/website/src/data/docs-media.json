@@ -64,7 +64,7 @@
         "kind": "clip",
         "width": 1280,
         "height": 800,
-        "seconds": 8.2
+        "seconds": 9.6
     },
     "3d-marchers": {
         "chapter": "3d-view",
@@ -91,7 +91,7 @@
         "kind": "clip",
         "width": 1280,
         "height": 768,
-        "seconds": 7.7
+        "seconds": 10.1
     },
     "3d-props-assets": {
         "chapter": "3d-view",
@@ -165,7 +165,7 @@
     "3d-settings": {
         "chapter": "3d-view",
         "kind": "still",
-        "width": 752,
+        "width": 768,
         "height": 928
     },
     "3d-uniforms": {

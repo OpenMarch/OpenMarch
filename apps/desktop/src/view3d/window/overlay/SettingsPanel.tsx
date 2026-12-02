@@ -553,7 +553,7 @@ const MOVE_SHORTCUTS: Record<ControlScheme, ShortcutRows> = {
 };
 
 /**
- * At a seat or floor camera with the Human eye lens (ui.md UI-3), the drag
+ * At a camera whose type is Human eye (ui.md UI-3), the drag
  * and the wheel turn and zoom the eyes instead, whatever the scheme.
  */
 const SEAT_SHORTCUTS: ShortcutRows = [

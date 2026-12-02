@@ -77,7 +77,9 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     clipped;
   - double-click to move the orbit center to the clicked spot.
 
-  At a seat with the Human eye lens, these give way to looking around (below).
+  These work the same with either lens and at every camera, except at a
+  camera whose type is Human eye, where drags look around from its spot
+  (see the lens bullets below; 2026-12-02).
 
   The camera can't go below ground level. Moving manually deselects the camera
   chip.
@@ -90,19 +92,24 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
   into Camera settings the same day, #1420): the Human eye lens shows what
   someone's eyes would see from the camera instead of what a phone photo
   from there shows. Each camera picks its type in its Camera settings, in
-  the Lens section: "Type", "Human eye" ("Wide, as your own eyes see from
-  here. At a seat, drag to look around.") or "Camera" ("Narrower, like a
-  phone photo from here."). Every camera may use either: seat, floor,
-  top-down, blimp, high cameras, saved views and cameras that follow a
-  performer. Untouched, the type is automatic: Human eye at a seat or floor
-  camera (the press box included), Camera elsewhere. The show stores a type
+  the Lens section: "Type", "Human eye" or "Camera". Every camera may use
+  either: seat, floor, top-down, blimp, high cameras, saved views and
+  cameras that follow a performer. Untouched, the type is automatic: Camera
+  for every camera (owner, 2026-12-02: "some people want it, just not by
+  default"). The show stores a type
   only for a camera whose type the user picked (`lens` on its camera list
   entry, ADR 0010 D-5); picking the automatic one again clears it. Picking a
   type goes to that camera. Camera shows the photo-matched framing, which
   is how venues are checked against reference photos. "Pick a seat" isn't a
-  saved camera and always uses Human eye. The Director always shows the
+  saved camera and keeps the lens the view had. The Director always shows the
   plain camera. Changing the type of the camera in view turns the view into
   the new lens.
+  - **Human eye button** (owner, 2026-12-02: "a toggle on the top left"):
+    a toggle with glasses in the camera bar, after the camera menu, flips
+    Human eye for the view at hand without changing any camera. Choosing a
+    camera sets it to that camera's type; moving freely keeps it;
+    following a performer with P turns it off. Greyed, with the reason as
+    its tooltip, where the lens can't be drawn.
   - **Field of view shows the width seen.** With Camera, the Lens section
     is as before: focal length and the vertical field of view, one setting.
     With Human eye, it shows only "Field of view": how wide the eye sees,
@@ -114,14 +121,17 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     (Camera's focal length is for that); past 140° the flat source the lens
     remaps needs about twice the pixels it does at 105° and grows without
     bound toward 180°, so the sides go soft.
-  - **How drags work is separate from the lens.** Only at a person's eye (a
-    seat or floor camera, or a picked seat) with Human eye does a drag turn
-    the head from the fixed seat (below). Elsewhere Human eye only changes
-    the picture: top-down, the blimp and saved views keep their orbit, pan
-    and zoom, and out of a performer's eyes the scroll and pinch narrow or
-    widen the eye instead of the follow camera's zoom. A free move keeps
-    the lens it had until another camera is chosen; following a performer
-    with P shows the plain camera.
+  - **Looking around at a Human eye camera** (owner, 2026-12-02: "if a
+    camera is set to human eye, change the controls to be like the
+    head-moving thing"): choosing a camera whose type is Human eye holds
+    the eye at its spot. A drag, or a trackpad scroll, turns the head; the
+    wheel or a pinch narrows or widens the eye and saves that width to the
+    camera; a double-click turns the head to face the spot. Turning the eye
+    button off, or choosing another camera, leaves the spot, and drags
+    orbit, pan and zoom from where the head looked. Human eye turned on
+    with the button, or at a picked seat, only changes the picture. Out of
+    a performer's eyes, scroll and pinch narrow or widen the eye instead of
+    the follow camera's zoom.
   - A seat or floor camera that is moved or edited (Set to current view,
     or its position settings) becomes a saved view and keeps the type it
     showed: one the user picked, else the automatic one at that moment. The
@@ -138,15 +148,6 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
   - Shadows are lifted a little, as an adapted eye sees them: the darkest
     parts by up to 45%, the lit field by under 5%, so roof steel and the
     upper decks read.
-  - At a seat, the eye stays put. A drag (or a trackpad scroll) turns the
-    head, up to 100° either way from the seat's facing and from 60° down to
-    45° up, easing there. An enclosed seat declares less, so the view stops
-    before it is the booth's walls (Mark Diesel's press box: 40° either way,
-    25° up); the scroll wheel or a pinch narrows or widens the eye within
-    the eye width's limits, and at a listed camera saves that width as its
-    Field of view once the wheel rests (0.4 s); a double-click turns the
-    head to face that spot. Choosing the camera again faces forward.
-    Choosing another camera, or a seat, leaves.
   - Going in or out blends over 0.9 s (a jump under reduced motion), along
     the fly-to.
   - Clicks pick what the picture shows: the window inverts the lens for

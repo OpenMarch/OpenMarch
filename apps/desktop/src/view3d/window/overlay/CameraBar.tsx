@@ -20,6 +20,7 @@ import {
     CaretDownIcon,
     CheckIcon,
     EyeIcon,
+    EyeglassesIcon,
     FilmSlateIcon,
     PencilSimpleIcon,
     PersonSimpleWalkIcon,
@@ -65,7 +66,7 @@ export function CameraBar({
     const follow = useFollowStore((s) => s.follow);
     const toggleFollowMode = useFollowStore((s) => s.toggleMode);
     const stopFollowing = useFollowStore((s) => s.stop);
-    // A seat zoom at a listed camera saves its eye width (`CameraRig.tsx`).
+    // A seat zoom at a Human eye camera saves its eye width (`CameraRig.tsx`).
     const setEyeWidthRef = useRef(list.setEyeWidth);
     setEyeWidthRef.current = list.setEyeWidth;
     useEffect(() => {
@@ -75,6 +76,9 @@ export function CameraBar({
         );
         return () => store._setEyeWidthSink(null);
     }, []);
+    const eyeLens = useCameraStore((s) => s.eyeLens);
+    const eyeDrawable = useCameraStore((s) => s.eyeLensDrawable);
+    const setEyeLens = useCameraStore((s) => s.setEyeLens);
     const { data: marchers } = useQuery(allMarchersQueryOptions());
     const followed = follow
         ? marchers?.find((m) => m.id === follow.marcherId)
@@ -219,9 +223,23 @@ export function CameraBar({
                     </DropdownMenu.Content>
                 </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            <PanelSeparator />
+            <ToggleButton
+                pressed={eyeLens && eyeDrawable}
+                onClick={() => setEyeLens(!eyeLens)}
+                icon={<EyeglassesIcon size={16} />}
+                label={t("view3d.overlay.humanEye")}
+                tooltip={t("view3d.overlay.humanEyeTooltip")}
+                unavailable={
+                    eyeDrawable
+                        ? undefined
+                        : t("view3d.overlay.humanEyeUnavailable")
+                }
+                iconOnly
+                testId="view3d-human-eye"
+            />
             {canPick && (
                 <>
-                    <PanelSeparator />
                     <ToggleButton
                         pressed={pickMode}
                         onClick={() => setPickMode(!pickMode)}
@@ -235,7 +253,6 @@ export function CameraBar({
             )}
             {canFollow && (
                 <>
-                    {!canPick && <PanelSeparator />}
                     <ToggleButton
                         pressed={pickingPerformer}
                         onClick={() => setPickingPerformer(!pickingPerformer)}

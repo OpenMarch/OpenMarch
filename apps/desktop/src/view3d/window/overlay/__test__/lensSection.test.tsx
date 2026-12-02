@@ -51,8 +51,8 @@ afterEach(() => {
 
 describe("LensSection", () => {
     it.each([
-        ["seat", "eye"],
-        ["floor", "eye"],
+        ["seat", "camera"],
+        ["floor", "camera"],
         ["topDown", "camera"],
         ["aerial", "camera"],
         ["saved", "camera"],
@@ -69,18 +69,16 @@ describe("LensSection", () => {
 
     it("stores a picked type, and stores none when the automatic one is picked", () => {
         const first = show(camera("floor"));
-        fireEvent.click(first.option("camera"));
+        fireEvent.click(first.option("eye"));
         expect(first.edit).toHaveBeenCalledWith({
             kind: "setLens",
             id: "cam",
-            lens: "camera",
+            lens: "eye",
         });
         cleanup();
-        const second = show(camera("floor", { lens: "camera" }));
-        expect(second.option("camera").getAttribute("aria-checked")).toBe(
-            "true",
-        );
-        fireEvent.click(second.option("eye"));
+        const second = show(camera("floor", { lens: "eye" }));
+        expect(second.option("eye").getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(second.option("camera"));
         expect(second.edit).toHaveBeenCalledWith({
             kind: "setLens",
             id: "cam",
@@ -104,7 +102,7 @@ describe("LensSection", () => {
     });
 
     it("shows the eye's width for Human eye: the venue's, else the camera's own", () => {
-        show(camera("seat"));
+        show(camera("seat", { lens: "eye" }));
         const field = screen.getByTestId(
             "view3d-camera-setting-eye-width",
         ) as HTMLInputElement;
@@ -113,7 +111,7 @@ describe("LensSection", () => {
         expect(screen.queryByTestId("field-focal")).toBeNull();
         expect(screen.queryByTestId("field-fov")).toBeNull();
         cleanup();
-        show(camera("seat", { eyeWidthDeg: 120 }));
+        show(camera("seat", { lens: "eye", eyeWidthDeg: 120 }));
         expect(
             (
                 screen.getByTestId(
@@ -124,7 +122,7 @@ describe("LensSection", () => {
     });
 
     it("saves a typed width", () => {
-        const { setEyeWidth } = show(camera("seat"));
+        const { setEyeWidth } = show(camera("seat", { lens: "eye" }));
         const field = screen.getByTestId("view3d-camera-setting-eye-width");
         fireEvent.focus(field);
         fireEvent.change(field, { target: { value: "80" } });

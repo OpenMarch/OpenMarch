@@ -42,7 +42,9 @@ export function PanelSeparator() {
 /**
  * A button in a panel, like Pick a seat or Play. With `pressed` it is an
  * on/off toggle, and pressed shows a soft accent fill. With `iconOnly`, the
- * label is only the accessible name.
+ * label is only the accessible name. With `unavailable`, it can't be used
+ * now: it shows dimmed with the reason as its tooltip, still takes focus,
+ * hover and taps so the reason can be read, and a click does nothing.
  */
 export function ToggleButton({
     pressed,
@@ -54,6 +56,7 @@ export function ToggleButton({
     tooltipSide = "bottom",
     iconOnly = false,
     disabled,
+    unavailable,
     testId,
 }: {
     /** Undefined for a plain action button that has no on/off state. */
@@ -67,8 +70,11 @@ export function ToggleButton({
     tooltipSide?: "top" | "bottom" | "left" | "right";
     iconOnly?: boolean;
     disabled?: boolean;
+    /** Why the button can't be used now; shown as its tooltip. */
+    unavailable?: string;
     testId?: string;
 }) {
+    const tip = unavailable ?? tooltip;
     const button = (
         <Button
             variant="ghost"
@@ -77,13 +83,17 @@ export function ToggleButton({
             aria-pressed={pressed}
             aria-label={label}
             // A tooltip with a shortcut is the app's own (`Tip`), which can show it as a key
-            tooltipText={shortcut === undefined ? tooltip : undefined}
+            tooltipText={shortcut === undefined ? tip : undefined}
             tooltipSide={tooltipSide}
             disabled={disabled}
-            onClick={onClick}
+            // Not `disabled`, so the tooltip still says why
+            aria-disabled={unavailable ? true : undefined}
+            onClick={() => {
+                if (!unavailable) onClick();
+            }}
             data-testid={testId}
             className={clsx(
-                "rounded-4 text-text enabled:hover:bg-text/10 h-28 shrink-0 gap-6 border border-transparent whitespace-nowrap",
+                "rounded-4 text-text enabled:hover:bg-text/10 aria-disabled:text-text/40 h-28 shrink-0 gap-6 border border-transparent whitespace-nowrap aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent",
                 iconOnly ? "size-28 p-0" : "px-10",
                 pressed &&
                     "bg-accent/15 text-accent border-accent enabled:hover:bg-accent/20",
@@ -96,7 +106,7 @@ export function ToggleButton({
     return shortcut === undefined ? (
         button
     ) : (
-        <Tip label={tooltip} shortcut={shortcut} side={tooltipSide}>
+        <Tip label={tip} shortcut={shortcut} side={tooltipSide}>
             {button}
         </Tip>
     );

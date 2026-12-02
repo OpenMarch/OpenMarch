@@ -23,9 +23,8 @@
  * - Either kind may carry a lens type, `lens`: "eye" (Human eye: wide, like
  *   a person's own eyes, through a Panini lens) or "camera" (the
  *   photo-matched framing). It is stored only when the user picks one;
- *   without it the type is automatic (`cameraLens`): Human eye at a
- *   person's eye (a seat or floor camera), Camera elsewhere. Any camera may
- *   use either. With Human eye, `eyeWidthDeg` is how wide the eye sees, side
+ *   without it the type is automatic (`cameraLens`): Camera, for every
+ *   kind of camera. Any camera may use either. With Human eye, `eyeWidthDeg` is how wide the eye sees, side
  *   to side; stored only when the user changes it, else the venue's own
  *   (`KitResult.seatView`). A seat or floor camera that becomes a view
  *   (moved or edited) keeps the type it showed.
@@ -125,18 +124,31 @@ export function clampEyeWidth(widthDeg: number): number {
     return clampRound(widthDeg, EYE_WIDTH_MIN_DEG, EYE_WIDTH_MAX_DEG, 10);
 }
 
-/**
- * True where a person sits or stands (a seat or floor camera, the press box
- * included). Their lens type is Human eye unless the show picks another,
- * and with Human eye a drag turns the head from the fixed seat.
- */
+/** True where a person sits or stands (a seat or floor camera, the press box included). */
 export function isAtPersonEye(seat: { kind: CameraSeatKind }): boolean {
     return seat.kind === "seat" || seat.kind === "floor";
 }
 
-/** The lens type a camera of `kind` has until the show picks one. */
-export function automaticLens(kind: CameraSeatKind): CameraLens {
-    return isAtPersonEye({ kind }) ? "eye" : "camera";
+/**
+ * The lens type a camera of `kind` has until the show picks one: Camera
+ * for every kind. Human eye is opt-in, per camera in Camera settings or for
+ * the view at hand with the eye button.
+ */
+export function automaticLens(_kind: CameraSeatKind): CameraLens {
+    return "camera";
+}
+
+/**
+ * True when camera `after` isn't the same as `before`: new to the list
+ * (`before` missing), or any of its fields changed. An edit to another
+ * camera leaves the one in view the same, so the view keeps what the user
+ * did there (the Human eye button, a head turn).
+ */
+export function cameraChanged(
+    before: CameraSeat | undefined,
+    after: CameraSeat,
+): boolean {
+    return !before || JSON.stringify(before) !== JSON.stringify(after);
 }
 
 /** The lens type a camera shows through: the one the show picked, or automatic. */
@@ -461,8 +473,7 @@ function withLensEdit(
  * back and leaves a saved view's name alone. `setView` on a kit camera turns
  * it into a saved view with its current label as the name (`label`), and
  * keeps the lens type it showed: one the user picked, else the automatic
- * one for its kind (`kindOf`), so a seat camera that is moved stays Human
- * eye.
+ * one for its kind (`kindOf`).
  */
 export function editCameraList(
     list: readonly SavedCamera[],

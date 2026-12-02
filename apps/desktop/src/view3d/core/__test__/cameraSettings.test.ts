@@ -104,7 +104,7 @@ describe("cameras file", () => {
             (c) => c.name ?? "Press box",
             DEFAULTS,
         );
-        // Each says what it shows through: a seat Human eye at the venue's width.
+        // Each says what it shows through: a seat is Camera unless picked.
         expect(file.cameras[0]).toEqual({
             kind: "view",
             id: "pressBox",
@@ -112,8 +112,7 @@ describe("cameras file", () => {
             position: [0, 15, 40],
             target: [0, 0, -25],
             fovDeg: 45,
-            lens: "eye",
-            eyeWidthDeg: 105,
+            lens: "camera",
         });
         expect(file.cameras[1]).toMatchObject({ lens: "camera" });
         expect(file.cameras[1]).not.toHaveProperty("eyeWidthDeg");
@@ -173,11 +172,12 @@ describe("cameras file", () => {
 
         it("exports each lens type and eye width and imports them back onto the same cameras", () => {
             const saved: SavedCamera[] = [
-                { kind: "kit", id: "pressBox", lens: "camera" },
+                { kind: "kit", id: "pressBox" },
                 {
                     kind: "kit",
                     id: "floor",
                     name: "Drum major",
+                    lens: "eye",
                     eyeWidthDeg: 120,
                 },
                 { kind: "kit", id: "topDown", lens: "eye", eyeWidthDeg: 80 },
@@ -220,10 +220,8 @@ describe("cameras file", () => {
                 { kind: "kit", id: "topDown" },
             ];
             const { file, restored } = roundTrip(saved);
-            expect(file.cameras[0]).toMatchObject({
-                lens: "eye",
-                eyeWidthDeg: 105,
-            });
+            expect(file.cameras[0]).toMatchObject({ lens: "camera" });
+            expect(file.cameras[0]).not.toHaveProperty("eyeWidthDeg");
             expect(file.cameras[1]).toMatchObject({ lens: "camera" });
             expect(restored).toEqual(saved);
         });
@@ -253,8 +251,10 @@ describe("cameras file", () => {
             ]);
         });
 
-        it("keeps Human eye on a seat moved in the file, as a view", () => {
-            const { file } = roundTrip([{ kind: "kit", id: "pressBox" }]);
+        it("keeps a picked Human eye on a seat moved in the file, as a view", () => {
+            const { file } = roundTrip([
+                { kind: "kit", id: "pressBox", lens: "eye" },
+            ]);
             const read = parseCamerasFile(
                 JSON.stringify({
                     ...file,
