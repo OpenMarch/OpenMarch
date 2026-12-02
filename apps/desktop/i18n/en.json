@@ -567,6 +567,8 @@
         "roundToQuarter": "Round {axis} to nearest quarter step",
         "roundToHalf": "Round {axis} to nearest half step",
         "roundToSteps": "{steps, plural, one {Round {axis} to nearest # step} other {Round {axis} to nearest # steps}}",
+        "lines": "Lines",
+        "roundToLines": "Round {axis} to the nearest line or half line on the field",
         "xStepValue": "X: {value}",
         "yStepValue": "Y: {value}",
         "aboutSteps": "About the rounding steps",

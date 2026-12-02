@@ -1,14 +1,13 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { NUDGE_ACTION_IDS, type NudgeArgs } from "@/shortcuts/definitions";
-import { resolveNudgeDistance } from "@/shortcuts/nudge";
 import {
     useActionHandler,
     useActionHandlerGroup,
 } from "@/shortcuts/useActionHandler";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { currentShapeField } from "../field/shapeFieldContext";
-import { nudgeEnvFor, toolEnvFor } from "../tool/toolEnv";
+import { shapeNudge, toolEnvFor } from "../tool/toolEnv";
 import type { AnyToolKind } from "../tool/toolKind";
 import { useBoxSelectionStore } from "./boxSelectionStore";
 import { commitBox } from "./commitBox";
@@ -25,13 +24,6 @@ import {
 } from "./liveBoxMode";
 import { shapeSplitRefusal } from "./splitShape";
 import { ungroupShape } from "./ungroupShape";
-
-const DIRECTIONS = {
-    up: { x: 0, y: -1 },
-    down: { x: 0, y: 1 },
-    left: { x: -1, y: 0 },
-    right: { x: 1, y: 0 },
-} as const;
 
 /** The number a kind's − and + step (a box's count across), if it has one */
 export const steppedParam = (kind: AnyToolKind) =>
@@ -90,15 +82,13 @@ export function PlacedBoxKeys(): null {
                 stepKeyboardSplit(back ? -1 : 1, nudge.step === "quarter");
                 return;
             }
-            const steps = resolveNudgeDistance(nudge, rounding);
-            const d = DIRECTIONS[nudge.direction];
-            const px = steps * field.fieldProperties.pixelsPerStep;
-            const params = box.kind.move(
-                box.params,
-                box.spots,
-                { x: d.x * px, y: d.y * px },
-                nudgeEnvFor(field, nudge),
+            const { delta, env } = shapeNudge(
+                field,
+                nudge,
+                rounding,
+                box.kind.snapPoints?.(box.params, box.spots) ?? [],
             );
+            const params = box.kind.move(box.params, box.spots, delta, env);
             void commitBox(box, params, queryClient);
         },
         { enabled: selected },

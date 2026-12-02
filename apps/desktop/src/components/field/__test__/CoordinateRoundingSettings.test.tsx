@@ -3,6 +3,7 @@ import { TolgeeProvider } from "@tolgee/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { useInputModeStore } from "@/stores/InputModeStore";
+import { defaultSettings, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import CoordinateRoundingSettings from "../CoordinateRoundingSettings";
 
 const setMode = (preference: "touch" | "mouse") =>
@@ -52,6 +53,44 @@ describe("CoordinateRoundingSettings step chips", () => {
         act(() => tip.click());
         expect(screen.getByTestId("info-tip-content").textContent).toMatch(
             /^Tap X or Y/,
+        );
+    });
+
+    it("step through the step sizes to the field's lines, then back to None", () => {
+        useUiSettingsStore.setState({ uiSettings: { ...defaultSettings } });
+        show();
+        const [x] = chips();
+        const seen: string[] = [];
+        for (let i = 0; i < 6; i++) {
+            act(() => x.click());
+            seen.push(x.textContent ?? "");
+        }
+        expect(seen).toEqual([
+            "X: ¼",
+            "X: ½",
+            "X: 1",
+            "X: 2",
+            "X: Lines",
+            "X: None",
+        ]);
+    });
+
+    it("rounding to lines turns the axis's step size off, and a step size turns lines off", () => {
+        useUiSettingsStore.setState({ uiSettings: { ...defaultSettings } });
+        show();
+        const [x] = chips();
+        for (let i = 0; i < 5; i++) act(() => x.click());
+        expect(
+            useUiSettingsStore.getState().uiSettings.coordinateRounding,
+        ).toMatchObject({ toLinesX: true, nearestXSteps: 0 });
+        act(() => x.click());
+        act(() => x.click());
+        const rounding =
+            useUiSettingsStore.getState().uiSettings.coordinateRounding;
+        expect(rounding).toMatchObject({ nearestXSteps: 0.25 });
+        // Left out of what's saved, as by default, so stored settings compare equal (#1436)
+        expect(JSON.parse(JSON.stringify(rounding))).not.toHaveProperty(
+            "toLinesX",
         );
     });
 });

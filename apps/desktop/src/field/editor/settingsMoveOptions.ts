@@ -24,12 +24,22 @@ export function settingsMoveOptions(
         if (!now) return null;
         const reach = LINE_PULL_PX / (now.zoom || 1);
         const { coordinateRounding } = useUiSettingsStore.getState().uiSettings;
-        const free = (steps: number | undefined) => (steps ? 0 : reach);
+        // Rounded to a step size or to the lines, the rounding decides that axis
+        const free = (
+            steps: number | undefined,
+            toLines: boolean | undefined,
+        ) => (steps || toLines ? 0 : reach);
         return {
             lines: fieldLinesOf(now.properties),
             radius: {
-                x: free(coordinateRounding?.nearestXSteps),
-                y: free(coordinateRounding?.nearestYSteps),
+                x: free(
+                    coordinateRounding?.nearestXSteps,
+                    coordinateRounding?.toLinesX,
+                ),
+                y: free(
+                    coordinateRounding?.nearestYSteps,
+                    coordinateRounding?.toLinesY,
+                ),
             },
         };
     };

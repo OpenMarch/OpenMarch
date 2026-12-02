@@ -1,4 +1,9 @@
-import { getRoundCoordinates2 } from "@/utilities/CoordinateActions";
+import {
+    getRoundCoordinates2,
+    roundingLinesOf,
+} from "@/utilities/CoordinateActions";
+import { nudgeToNextLine, resolveNudgeDistance } from "@/shortcuts/nudge";
+import type { UiSettings } from "@/stores/UiSettingsStore";
 import type { ShapeField } from "../field/shapeField";
 import { useShapeEditorStore } from "../frame/shapeEditorStore";
 import type { XY } from "../types";
@@ -135,4 +140,44 @@ export function nudgeEnvFor(
         { ...NO_ROLES, fine },
         { snapOn: isSnapOn() && (nudge.snap || fine) },
     );
+}
+
+const NUDGE_DIRECTIONS = {
+    up: { x: 0, y: -1 },
+    down: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+    right: { x: 1, y: 0 },
+} as const;
+
+/**
+ * How a keyboard nudge moves a shape: by how much, in field units, and the env to move it with.
+ * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
+ * next line or half line, the first that one of `points` (the shape's corners and center, its
+ * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
+ * nudge's steps ({@link nudgeEnvFor}).
+ */
+export function shapeNudge(
+    field: ShapeField,
+    nudge: NudgeArgs,
+    rounding: UiSettings["coordinateRounding"],
+    points: readonly XY[],
+): { delta: XY; env: ToolEnv } {
+    const { fieldProperties } = field;
+    const env = nudgeEnvFor(field, nudge);
+    const toLine = nudgeToNextLine(
+        { ...nudge, snap: nudge.snap && isSnapOn() },
+        rounding,
+        points,
+        roundingLinesOf(fieldProperties),
+        fieldProperties.pixelsPerStep,
+    );
+    const px =
+        (toLine ?? resolveNudgeDistance(nudge, rounding)) *
+        fieldProperties.pixelsPerStep;
+    const d = NUDGE_DIRECTIONS[nudge.direction];
+    return {
+        delta: { x: d.x * px, y: d.y * px },
+        // On a line exactly: the half-step grid would round it off one that isn't on it (a hash)
+        env: toLine === null ? env : { ...env, snap: false },
+    };
 }

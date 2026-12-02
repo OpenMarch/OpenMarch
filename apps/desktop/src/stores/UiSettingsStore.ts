@@ -82,6 +82,16 @@ export interface UiSettings {
         nearestYSteps?: number;
         /** In steps, the offset from the center-front point to round to on the Y-axis */
         referencePointY?: number;
+        /**
+         * Round X onto the field's lines instead of a step size: the yard lines and the half lines
+         * between them (`fieldRoundingLinesOf`). Wins over `nearestXSteps`.
+         */
+        toLinesX?: boolean;
+        /**
+         * Round Y onto the field's lines instead of a step size: the sidelines, hashes and the half
+         * lines front to back. Wins over `nearestYSteps`.
+         */
+        toLinesY?: boolean;
     };
     /**
      * Marcher labels on the field (Show on field's Drill numbers): full drill numbers ("T12"),
