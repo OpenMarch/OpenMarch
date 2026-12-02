@@ -404,7 +404,11 @@ export function usePlacedEditTarget(): ShapeEditTarget | null {
     return target;
 }
 
-/** Close up (#392): the members left laid out again by least travel, whatever order it was laid out in (spec #385) */
+/**
+ * Close up (#392): the members left laid out again by least travel from where they stand, whatever
+ * order it was laid out in (spec #385). A shape set By hand stays By hand (owner, 2026-12-02): the
+ * marchers whose spots are still there keep them, and the rest fill the spots left
+ */
 const closeUpPlaced = (
     box: PlacedBox,
     queryClient: ReturnType<typeof useQueryClient>,
@@ -419,7 +423,14 @@ const closeUpPlaced = (
     );
     if (params !== null)
         write(() =>
-            commitBox(box, params, queryClient, true, undefined, "nearest"),
+            commitBox(
+                box,
+                params,
+                queryClient,
+                true,
+                undefined,
+                placedOrderChoice(box) === "hand" ? "hand" : "nearest",
+            ),
         );
 };
 

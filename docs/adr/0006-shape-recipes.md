@@ -673,10 +673,10 @@ check constraint, so no migration is needed.
   slot, as Keep order does (`liveTargets`), and the placed shape's menu greys the three out.
 - **By hand is saved as `hand`** (owner, 2026-12-01; replaces "hand picks aren't saved as such").
   Picking by hand makes who goes where an answer of its own, saved in `order_mode` as `hand`, with
-  the members' slots holding who stands where. Recalculate keeps every member's slot; a new count
-  across fills only the new slots by least travel; Close up lays everyone out again by least travel
-  and saves `nearest`. Another answer picked leaves By hand. Swap two was removed (a pick onto a
-  held slot trades the two).
+  the members' slots holding who stands where. Recalculate keeps every member's slot. A new count
+  across or Close up keeps `hand` (owner, 2026-12-02): whoever's slot is still there keeps it, and
+  the rest fill the slots left by least travel from where they stand. Another answer picked leaves
+  By hand. Swap two was removed (a pick onto a held slot trades the two).
 - **Older builds** read an unknown `order_mode` as Least travel (`orderChoiceOf`) the next time they
   work the shape out; until then every member keeps its saved slot.
 

@@ -296,9 +296,11 @@ export function liveTargets(
     // Inside out, Zipper and Within sections are worked out from where the marchers came from when
     // the shape was open; once placed, its members keep that order along it, as Keep order does
     const picked = orderOn(box.kind, order);
-    // By hand (09-who-goes-where.md): Recalculate keeps everyone where they were put; new spots
-    // (another count across, Close up's) go by least travel
-    if (picked === "hand" && sameSpots) return onSlots((m) => m.slot);
+    // By hand (09-who-goes-where.md): Recalculate (the same params) keeps everyone where they
+    // were put; new spots (another count across, Close up's, even on the same lattice) go by
+    // least travel from where they stand, so whoever's spot is still there keeps it
+    if (picked === "hand" && sameSpots && params === box.params)
+        return onSlots((m) => m.slot);
     const choice: OrderChoice =
         picked === "inside" || picked === "zipper" || picked === "sections"
             ? "keep"
