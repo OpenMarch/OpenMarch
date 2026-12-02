@@ -2951,6 +2951,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} is in a shape} other {{shapeNames} are in a shape}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, and }}}}{leaderCount, plural, =0 {} one {{leaderNames} follows the leader} other {{leaderNames} follow the leader}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, and }}} other {, and }}}}{orderCount, plural, =0 {} one {{orderNames} shares a curved move with a follow-the-leader order} other {{orderNames} share a curved move with a follow-the-leader order}}, so {count, plural, one {it keeps its} other {they keep their}} move here.",
+            "shapePartlyHeld": "These marchers aren't all Held from the same keyframe here. Hold all of them from one keyframe, or none, to place or change a shape.",
             "passThrough": {
                 "catchUp": "Now catches up to the set at the end of {caughtUp}",
                 "stopAtEnd": {
@@ -3014,7 +3015,6 @@
         },
         "heldBar": {
             "detail": "{held} of {total} selected",
-            "shape": "Its shape carries on here",
             "title": "{held} · Page {page}",
             "titleRange": "{held} · Pages {first}–{last}",
             "titleWithDetail": "{title}. {detail}"
@@ -3029,7 +3029,6 @@
             "expertMoves": "{names}: Expert moves on this page",
             "followLeader": "{names}: follows the leader on this page",
             "held": "{names}: already {held} here",
-            "homeShape": "{names}: a shape sets the starting spot. Ungroup it at the start of the show to hold them one by one",
             "none": "Nobody {held} on {page}",
             "notHeldReasons": "Not {heldLower}: {reasons}",
             "shape": "{names}: in a shape on this page",
@@ -3563,7 +3562,6 @@
             "followLeaderOrder": "{names}: shares a curved move with a follow-the-leader order",
             "arrivalShape": "{names}: the hold would start where a shape ends",
             "arrivalFollowLeader": "{names}: the hold would start where a follow-the-leader move ends",
-            "homeShape": "{names}: a shape sets the starting spot. Ungroup it at the start of the show to hold them one by one",
             "endsWithoutArriving": "{names}: the last move before the start flag ends without arriving there",
             "count": "{count, plural, one {# marcher} other {# marchers}}",
             "notHeld": "{count, plural, one {# marcher} other {# marchers}} not {heldLower}"

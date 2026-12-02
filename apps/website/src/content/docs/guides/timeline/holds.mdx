@@ -52,7 +52,9 @@ While you point at the command, before you select it, the timeline shows the hol
 
 A marcher that had its own move on the page loses it and stays still for the page. When the pages before it are Not defined for the marcher, the hold reaches back over them to its last keyframe, or to the start of the show, so it's one hold over all those pages, and a message says who is now Held and on which pages. A hold that touches another hold of the same marcher joins it.
 
-Some marchers can't be held, such as marchers placed in a shape on the page (the shape already holds them on the pages after; see [Defined, Held, Not defined](/guides/timeline/defined-held-not-defined/#the-three-states)) or in the middle of a move that runs past a page's flag; a message names them with the reason.
+Marchers in a shape are held like any others, and only the ones you select are held. To hold a whole shape, click it to select all of its marchers first. Once a shape is held, changing it on the Held page changes it on the page the hold grows out of. A shape that's only partly held on a page can't be changed there yet: hold the rest of it, or none of it, first.
+
+Some marchers can't be held, such as marchers following the leader on the page, or in the middle of a move that runs past a page's flag; a message names them with the reason.
 
 ## Hold from the start flag to the playhead
 
@@ -81,7 +83,7 @@ A hold's end can move: marchers can hold longer, or leave earlier. Its start can
 
 While you drag, a label says where the hold will end, such as <Ui k="timeline.holdEdge.readoutEnd" values={{ held: "Held", page: 4, count: 2 }} plain />, and what stops it: a hold can't run past the marchers' next move or the end of the show, and lasts at least one count. Hold <Kbd keys="Alt" gesture="drag" /> to put the end on any count, and press <Kbd keys="Escape" /> to put it back.
 
-Each selected marcher's hold changes, so you can select one marcher and shorten only its hold.
+Each selected marcher's hold changes, so you can select one marcher and shorten only its hold. Marchers in a shape work the same way: only the selected ones' holds change. The same goes for ending a hold at a count and clearing the page.
 
 ## End a hold at a count
 
