@@ -36,6 +36,7 @@ import {
 } from "@om-electron/database/__test__/buildConvertWorker";
 import {
     backupsIn,
+    createNewTimelineShow,
     createPageShow,
     migrationsFolder,
     sha256,
@@ -540,6 +541,55 @@ describe("opening a show with convert on open", () => {
                 (await open(newPath, { dialogs: again.dialogs })).status,
             ).toBe(200);
             expect(again.calls).toEqual([]);
+        });
+    });
+
+    describe("a raised version backs the file up first (#1099)", () => {
+        /** Opens `filePath` with `beforeMigrations` recorded, as setActiveDb backs up. */
+        async function openRecordingBackup(filePath: string) {
+            const backedUp: string[] = [];
+            const result = await openShowFile(filePath, false, {
+                migrationsFolder,
+                dialogs: () => fakeDialogs().dialogs,
+                beforeMigrations: (p) => backedUp.push(p),
+            });
+            result.db?.close();
+            if (result.sqlSuspension !== undefined)
+                DatabaseServices.resumeSqlProxy(result.sqlSuspension);
+            return { result, backedUp };
+        }
+
+        it("an up-to-date file at 8 with an order mark saved before #1099 is backed up, then written as 21", async () => {
+            const markedPath = path.join(tempDir, "marked.dots");
+            await createNewTimelineShow(markedPath);
+            withDb(markedPath, (db) =>
+                db
+                    .prepare(
+                        "INSERT INTO timeline_shape_recipes (timeline_id, kind, kind_version, params, order_mode) VALUES (NULL, 'order', 1, '{}', 'keep')",
+                    )
+                    .run(),
+            );
+
+            const { result, backedUp } = await openRecordingBackup(markedPath);
+
+            expect(result.status).toBe(200);
+            expect(backedUp).toEqual([markedPath]);
+            expect(stateOf(markedPath).userVersion).toBe(21);
+            // Opened again: nothing to raise, no backup
+            expect((await openRecordingBackup(markedPath)).backedUp).toEqual(
+                [],
+            );
+        });
+
+        it("an up-to-date file with nothing to raise isn't backed up", async () => {
+            const plainPath = path.join(tempDir, "plain.dots");
+            await createNewTimelineShow(plainPath);
+
+            const { result, backedUp } = await openRecordingBackup(plainPath);
+
+            expect(result.status).toBe(200);
+            expect(backedUp).toEqual([]);
+            expect(stateOf(plainPath).userVersion).toBe(8);
         });
     });
 

@@ -148,6 +148,38 @@ describe("opening files by format version", () => {
         expect(userVersionOf(filePath)).toBe(8);
     });
 
+    describe("a file holding an order mark saved before #1099", () => {
+        /** A show file at `version` with an order mark (Set order) in no move. */
+        async function showWithOrderMark(version: number) {
+            const filePath = path.join(tempDir, `order-${version}.dots`);
+            await createShowFile(filePath, version);
+            const db = new DatabaseSync(filePath);
+            try {
+                db.prepare(
+                    "INSERT INTO timeline_shape_recipes (timeline_id, kind, kind_version, params, order_mode) VALUES (NULL, 'order', 1, '{}', 'keep')",
+                ).run();
+            } finally {
+                db.close();
+            }
+            return filePath;
+        }
+
+        it("opens at 8 and is written as 21, so 0.2.0-beta.5 and older refuse it", async () => {
+            const filePath = await showWithOrderMark(8);
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(21);
+            // And opens again at 21
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(21);
+        });
+
+        it("opens at 14 and keeps 14, which 0.2.0-beta.6 and beta.7 still open", async () => {
+            const filePath = await showWithOrderMark(14);
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(14);
+        });
+    });
+
     describe("migration service", () => {
         it.each([7, 8])(
             "runs migrations on a file at %i without changing its version",
