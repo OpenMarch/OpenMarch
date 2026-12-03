@@ -9,7 +9,7 @@ covers:
   - apps/desktop/src/shapes/field/rowsGapDrawing.ts
   - i18n:shapes.rows
 sidebar:
-  order: 5
+  order: 6
 ---
 
 import Media from "@/components/docs/Media.astro";
@@ -17,7 +17,7 @@ import Ui from "@/components/docs/Ui.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>While a line, curve or arc is open, select <Ui k="shapes.rows.label" /> on the editor's second row, then select <Ui k="shapes.rows.addBehind" /> or <Ui k="shapes.rows.addFront" />, or one of the <Ui k="shapes.rows.picks" />.</InShort>
+<InShort>While a line, curve or arc is open, select <Ui k="shapes.rows.label" /> on the editor's first row, then select <Ui k="shapes.rows.addBehind" /> or <Ui k="shapes.rows.addFront" />, or one of the <Ui k="shapes.rows.picks" />.</InShort>
 
 Rows split the marchers on a line into several rows that run alongside it, like ranks behind a front line, lanes along a curve, or rings round an arc. The line you drew is one of the rows. Rows never add marchers: the ones you selected are shared out among the rows.
 
@@ -27,7 +27,7 @@ Rows split the marchers on a line into several rows that run alongside it, like 
 
 <Steps>
 
-1. Select <Ui k="shapes.rows.label" /> on the editor's second row. The menu lists the line you drew as the one row, <Ui k="shapes.rows.drawn" plain />, and says that rows split your marchers and add none.
+1. Select <Ui k="shapes.rows.label" /> on the editor's first row. The menu lists the line you drew as the one row, <Ui k="shapes.rows.drawn" plain />, and says that rows split your marchers and add none.
 
 2. Select <Ui k="shapes.rows.addBehind" /> or <Ui k="shapes.rows.addFront" /> to add a row on that side. Each time, the marchers are shared out evenly again. The rows start 2 steps apart.
 

@@ -186,6 +186,32 @@ describe("Close up, a box in Files", () => {
         expect(live.members).toHaveLength(22);
     });
 
+    it("keeps a By hand shape By hand: who still has a spot keeps it, the rest fill the spots left", () => {
+        // 5 × 4 Short back set By hand; one leaves the front rank
+        const placed = placedWithout(
+            drawn(boxTool, 20, { x: 0, y: 0 }, { x: 80, y: 60 }),
+            [20],
+        );
+        const box: PlacedBox = {
+            ...placed,
+            recipe: { ...placed.recipe, orderMode: "hand", reverse: false },
+        };
+        const params = closedUpParams(box, 19, env);
+        const live = liveTargets(box, params, ctx, true, undefined, "hand");
+        // Least travel from where they stand, as Close up lays any shape out
+        const out = closeUp(placed, membersOf(placed), env, ctx)!;
+        expect(live.members.map((m) => m.slot)).toEqual(
+            out.members.map((m) => m.slot),
+        );
+        const moved = live.members.filter((m) => {
+            const was = box.recipe.members.find(
+                (r) => r.marcherId === m.marcherId,
+            )!;
+            return dist(was, m) > 1e-9;
+        });
+        expect(moved.length).toBeLessThanOrEqual(5);
+    });
+
     it("is least travel when asked for, even on a kind with an order saved as Reverse", () => {
         const ordered: AnyToolKind = { ...boxTool, ordered: true };
         const placed = placedWithout(full(), [1, 2], [ordered]);

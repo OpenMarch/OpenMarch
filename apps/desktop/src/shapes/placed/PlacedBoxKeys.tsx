@@ -24,6 +24,9 @@ import {
 } from "./liveBoxMode";
 import { shapeSplitRefusal } from "./splitShape";
 import { ungroupShape } from "./ungroupShape";
+import { placedPickRefusal } from "./placedPick";
+import { toggleMovePreview } from "../tool/movePreview";
+import { stopPicking, togglePicking, undoPick } from "../tool/pickByHand";
 
 /** The number a kind's − and + step (a box's count across), if it has one */
 export const steppedParam = (kind: AnyToolKind) =>
@@ -104,6 +107,21 @@ export function PlacedBoxKeys(): null {
         },
         { enabled: inside || selected },
     );
+    // Who goes where by hand on the shape selected whole (09-who-goes-where.md):
+    // greyed, saying why, where nobody walks into it
+    const pickRefusal = () => {
+        const box = useBoxSelectionStore.getState().selected;
+        return box ? (placedPickRefusal(box) ?? undefined) : undefined;
+    };
+    const canPick = () => selected && !inside && pickRefusal() === undefined;
+    useActionHandler("shapePickByHand", togglePicking, {
+        enabled: canPick,
+        disabledReason: pickRefusal,
+    });
+    useActionHandler("shapePreviewMove", toggleMovePreview, {
+        enabled: canPick,
+        disabledReason: pickRefusal,
+    });
     useActionHandler(
         "shapeSplit",
         () => void startKeyboardSplit(),
@@ -138,6 +156,23 @@ export function PlacedBoxKeys(): null {
         },
         { enabled: selected, ignoreRepeat: true },
     );
+    return null;
+}
+
+/**
+ * The keys while picking who goes where by hand on the selected placed shape
+ * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Backspace or Delete takes back the last pick waiting for a partner (or, with none, the
+ * last pair, through the show's undo), W ends picking, and
+ * Space plays or pauses the move's preview instead of the show.
+ * Undo and redo stay the show's: each pair was saved as one step.
+ */
+export function PlacedPickKeys(): null {
+    useActionHandler("cancelAlignmentUpdates", stopPicking);
+    useActionHandler("applyShape", stopPicking);
+    useActionHandler("shapeRemoveLastPoint", undoPick);
+    // Space plays the move's preview, or pauses it, instead of the show
+    useActionHandler("playPause", toggleMovePreview);
+    useActionHandler("shapePickByHand", togglePicking);
     return null;
 }
 

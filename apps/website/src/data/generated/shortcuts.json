@@ -1025,6 +1025,23 @@
                     ]
                 },
                 {
+                    "label": "Shape: Pick who goes where by hand",
+                    "other": [
+                        {
+                            "keys": [
+                                "W"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "W"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Shape: Hide the marchers (hold to peek, tap to keep hidden)",
                     "other": [
                         {
@@ -2970,6 +2987,23 @@
                             "keys": [
                                 "⇧",
                                 "R"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Shape: Pick who goes where by hand",
+                    "other": [
+                        {
+                            "keys": [
+                                "W"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "W"
                             ]
                         }
                     ]

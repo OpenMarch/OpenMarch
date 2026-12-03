@@ -81,6 +81,21 @@ import type { XY } from "../types";
 import type { Roles } from "@/input/modifierRoles";
 import type { PointerKind } from "@/field/editor/pointerThresholds";
 import {
+    hoverPick,
+    movePick,
+    pickSubject,
+    pickLongPress,
+    pressPick,
+    releasePick,
+    setPlacedPickSubject,
+    stopPicking,
+    takeBackPairAt,
+    usePickStore,
+} from "../tool/pickByHand";
+import { stopMovePreview, useMovePreviewStore } from "../tool/movePreview";
+import { useShapeToolStore } from "../tool/shapeToolStore";
+import { placedPickDrawing, placedPickSubject } from "./placedPick";
+import {
     setShapeDragging,
     setShapePointerOver,
     shapeCalm,
@@ -232,6 +247,35 @@ export const useKeyboardSplitStore = create<{ readonly active: boolean }>(
 export const setActiveLiveBox = (mode: LiveBoxMode | null): void => {
     if (activeLive !== mode) activeLive?.endKeyboardSplit();
     activeLive = mode;
+    // Picking who goes where by hand on it (09-who-goes-where.md) goes through the mode selected
+    // at the time: a save read back as a new mode for the same marchers keeps the session
+    setPlacedPickSubject(
+        mode
+            ? () =>
+                  placedPickSubject({
+                      box: () => (activeLive ?? mode).pickBox(),
+                      saveSlots: (slots) =>
+                          (activeLive ?? mode).saveSlots(slots),
+                  })
+            : null,
+    );
+    // Checked once the selection settles (a mode replaced is set to null first): a session or a
+    // preview on a shape no longer selected ends
+    queueMicrotask(() => {
+        const on = pickSubject();
+        if (on?.about === "placed") {
+            const ids = activeLive
+                ?.pickBox()
+                .recipe.members.map((m) => m.marcherId);
+            const same =
+                ids !== undefined &&
+                ids.length === on.ids().length &&
+                on.ids().every((id) => ids.includes(id));
+            if (!same) stopPicking();
+        }
+        if (!activeLive && !useShapeToolStore.getState().tool)
+            stopMovePreview();
+    });
 };
 
 /** **Shape: Split…** (#1358): the scissors on the selected shape's middle mark. Whether it could. */
@@ -395,6 +439,38 @@ export class LiveBoxMode implements FieldMode {
         this.emit();
     }
 
+    /** The shape as it is now, a save on its way included (picking by hand reads it) */
+    pickBox(): PlacedBox {
+        return this.live.box;
+    }
+
+    /**
+     * Members' spots set by hand (By hand, 09-who-goes-where.md), saved as one
+     * undo step with the shape By hand; the shape shows them at once
+     */
+    saveSlots(slots: ReadonlyMap<number, number>): void {
+        const box = this.live.box;
+        this.saved = box.params;
+        void commitBox(
+            box,
+            box.params,
+            this.queryClient,
+            false,
+            undefined,
+            // By hand from now on: Recalculate keeps these spots (owner, 2026-11-30)
+            "hand",
+            slots,
+        );
+        const saving = useSavingBoxStore.getState().box;
+        if (saving) this.live = openLive(saving, this.live.selected);
+        this.emit();
+    }
+
+    /** A pick session is on for this shape: it takes every press, as on the open shape */
+    private picking(): boolean {
+        return activeLive === this && pickSubject()?.about === "placed";
+    }
+
     /** Whether a gesture is under way on `box`'s marchers, at the moment it was pressed */
     holds(box: PlacedBox): boolean {
         if (!this.live.gesture) return false;
@@ -553,6 +629,7 @@ export class LiveBoxMode implements FieldMode {
     }
 
     claims(pointer: FieldPointer, press: FieldModePress): boolean {
+        if (this.picking()) return true;
         // Armed scissors take the next press, wherever it is: it picks the cut's far end, or ends
         if (this.scissorsArmed) return true;
         if (this.onScissors(pointer)) return true;
@@ -668,6 +745,10 @@ export class LiveBoxMode implements FieldMode {
     }
 
     press(pointer: FieldPointer, { isMac }: FieldModePress): void {
+        if (this.picking()) {
+            pressPick(pointer.field, pointer.kind);
+            return;
+        }
         const field = currentShapeField();
         this.endHeld();
         if (!field) return;
@@ -733,6 +814,10 @@ export class LiveBoxMode implements FieldMode {
     }
 
     move(pointer: FieldPointer): void {
+        if (this.picking()) {
+            movePick(pointer.field);
+            return;
+        }
         const field = currentShapeField();
         if (!field || this.armedPress) return;
         if (this.scissorsPress) {
@@ -814,6 +899,10 @@ export class LiveBoxMode implements FieldMode {
     }
 
     release(pointer: FieldPointer, click: LiveClick | null): void {
+        if (this.picking()) {
+            releasePick();
+            return;
+        }
         this.endHeld();
         if (this.armedPress) {
             this.armedPress = false;
@@ -902,11 +991,16 @@ export class LiveBoxMode implements FieldMode {
      * nothing.
      */
     longPress(): boolean {
-        return true;
+        return this.picking() ? pickLongPress() : true;
     }
 
     /** A right-click on a handle with a menu (a Line's point or segment, #569) opens it */
     openMenu(pointer: FieldPointer): boolean {
+        // Picking by hand: takes back the pair under it (09-who-goes-where.md)
+        if (this.picking()) {
+            takeBackPairAt(pointer.field, pointer.kind);
+            return true;
+        }
         const field = currentShapeField();
         if (!field || this.live.gesture) return false;
         const { kind, spots } = this.live.box;
@@ -1014,6 +1108,10 @@ export class LiveBoxMode implements FieldMode {
         this.scissorsLeft = false;
         this.gapPress = null;
         this.showScissors(null);
+        if (this.picking()) {
+            releasePick();
+            return;
+        }
         this.endHeld();
         this.live = openLive(this.live.box, this.live.selected);
         this.catchUp();
@@ -1026,6 +1124,7 @@ export class LiveBoxMode implements FieldMode {
     }
 
     leave(): void {
+        if (this.picking()) hoverPick(null);
         showSplitMark(null);
         setShapePointerOver(false);
         showScissorsHot(false);
@@ -1039,6 +1138,10 @@ export class LiveBoxMode implements FieldMode {
     }
 
     cursorAt(pointer: FieldPointer, hover?: FieldModeHover) {
+        if (this.picking()) {
+            hoverPick(pointer.field, pointer.kind);
+            return "crosshair";
+        }
         const field = currentShapeField();
         if (!field) return null;
         // Armed scissors: the cut's far end follows the pointer round the circle
@@ -1114,17 +1217,25 @@ export class LiveBoxMode implements FieldMode {
                 stepShown,
                 rowsGapShown,
             };
-        return drawingOf(this.shown);
+        const drawing = drawingOf(this.shown);
+        // Picking by hand on it, or its move previewed (09-who-goes-where.md)
+        return drawing && activeLive === this
+            ? placedPickDrawing(drawing, this.live.box)
+            : drawing;
     }
 
     subscribe(listener: () => void): () => void {
         this.listeners.add(listener);
         const unsubscribe = usePlacedBoxPreviewStore.subscribe(listener);
         const offPointer = useShapePointerStore.subscribe(listener);
+        const offPick = usePickStore.subscribe(listener);
+        const offPreview = useMovePreviewStore.subscribe(listener);
         return () => {
             this.listeners.delete(listener);
             unsubscribe();
             offPointer();
+            offPick();
+            offPreview();
         };
     }
 

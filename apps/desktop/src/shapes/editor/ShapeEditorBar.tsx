@@ -36,6 +36,8 @@ import { useMenuOffShape } from "./useMenuOffShape";
 import { keepInView } from "./keepInView";
 import { glideTo, isGliding } from "@/field/three/fieldNavigation";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
+import { pickSubject, usePickStore } from "../tool/pickByHand";
+import { usePlacedPickRefusal } from "../placed/placedPick";
 import {
     engageRowsGap,
     engageStep,
@@ -44,7 +46,6 @@ import {
 } from "../field/shapePointer";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { runAction } from "@/shortcuts/registry";
-import type { OrderChoice } from "../assign";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { keepFocus } from "./keepFocus";
 import { RichTips } from "@/components/ui/Tip";
@@ -153,10 +154,13 @@ import { ReshuffleButton } from "./ReshuffleButton";
 import { EdgeToggle } from "./EdgeToggle";
 import { ModeMenu } from "./ModeMenu";
 import { ChoiceMenu, ChoiceMenus, GuidesMenu } from "./ChoiceMenu";
+import { FoldMenu, FoldRow } from "./FoldMenu";
 import { GroupChips } from "./GroupChips";
 import { GROUP_MENU_ATTRIBUTE, GroupMenu } from "./GroupMenu";
 import { useFocusCarry } from "./focusCarry";
 import { OrderMenu } from "./OrderMenu";
+import { MovePreviewControl } from "./MovePreviewControl";
+import { PickBar } from "./PickControls";
 import { OutlineGap } from "./OutlineGap";
 import { PivotMenu } from "./PivotGrid";
 import { CloseUpButton } from "./CloseUpButton";
@@ -166,6 +170,7 @@ import {
     distributionOf,
     edgeSplitOf,
     layoutOf,
+    switchModes,
 } from "../distribute/modes";
 import { outlineGapOf } from "../distribute/outlineGap";
 import type { XY } from "../types";
@@ -605,9 +610,20 @@ function ShapeEditorBar({
         (el) => el.closest(`[${GROUP_MENU_ATTRIBUTE}]`) !== null,
     );
 
-    const whatRow = useRef<HTMLSpanElement>(null);
-    const doRow = useRef<HTMLSpanElement>(null);
-    const twoRows = useTwoRows(whatRow, doRow, place.rowRoom, place.held);
+    // Two rows at every width (owner, 2026-12-01, Fable's idea 1): the shape's row folds the turn,
+    // then a kind's menus, into one button each where the field is too narrow for it
+    const shapeRow = useRef<HTMLSpanElement>(null);
+    const room = Number.isFinite(place.rowRoom)
+        ? place.rowRoom - 2 * FIELD_MARGIN_PX
+        : Infinity;
+    const fold = useFoldLevel(shapeRow, room, place.held);
+    // Picking who goes where by hand, only its own bar shows (owner, 09-who-goes-where.md): the
+    // shape isn't being changed, and a small bar finds room between the spots being picked
+    const sessionOn = usePickStore((s) => s.session !== null);
+    const picking =
+        sessionOn &&
+        pickSubject()?.about ===
+            (target.place !== undefined ? "open" : "placed");
 
     return (
         <animated.div
@@ -616,7 +632,8 @@ function ShapeEditorBar({
             // spot clear of the tab, the bar covers the tab rather than the tab covering Place
             className="shape-editor-surface text-sub text-text touch:z-[31] pointer-events-none absolute z-10 flex flex-col items-center gap-4 whitespace-nowrap *:pointer-events-auto"
             style={place.style}
-            data-over={overShape}
+            // Picking by hand, its bar is the only guide to what to click: never faded
+            data-over={overShape || picking}
             {...place.hold}
             data-testid={testId}
             data-shape-editor
@@ -631,209 +648,242 @@ function ShapeEditorBar({
             <div
                 className={clsx(
                     EDITOR_BAR,
-                    twoRows ? "flex-col gap-4" : "gap-6",
+                    target.mirror ? "gap-6" : "flex-col items-start gap-4",
+                    picking && "hidden",
                 )}
                 data-testid={`${testId}-bar`}
-                data-rows={twoRows ? 2 : 1}
+                data-fold={fold}
+                data-editor-surface
             >
-                {/* A mirrored paste only mirrors (owner): which way, Recalculate, then Place */}
                 {target.mirror ? (
-                    <span
-                        ref={whatRow}
-                        className="flex shrink-0 items-center gap-6"
-                        data-editor-row
-                    >
-                        <MirrorControls axes={target.mirror} />
-                        {kind.asIs !== true && (
-                            <MirrorRecalculate
-                                live={live}
-                                canRecalculate={target.recalculate !== null}
-                            />
-                        )}
-                    </span>
-                ) : (
-                    <span
-                        ref={whatRow}
-                        className="flex shrink-0 items-center gap-6"
-                        data-editor-row
-                    >
+                    <>
                         <span
-                            className="flex items-center gap-2"
-                            data-testid={`${testId}-text`}
+                            className="flex shrink-0 items-center gap-6"
+                            data-editor-row
                         >
-                            {layout.values.map((x) => (
-                                <Fragment key={x.param.key}>
-                                    <NumberChip
-                                        param={x.param}
-                                        display={x.display}
-                                        note={x.note}
-                                        before={x.before}
-                                        after={x.after}
-                                        canLess={x.less !== null}
-                                        canMore={x.more !== null}
-                                        glyph={null}
-                                        actions={numbers}
-                                    />
-                                    {layout.ratioLock &&
-                                        x.param.ratioLockAfter === true && (
-                                            <RatioLockButton sizes />
-                                        )}
-                                </Fragment>
-                            ))}
-                            {target.empty > 0 && (
-                                <span className="text-text/60">
-                                    ·{" "}
-                                    {tolgee.t(
-                                        "shapes.edit.empty",
-                                        "{count} empty",
-                                        {
-                                            count: target.empty,
-                                        },
-                                    )}
-                                </span>
+                            <MirrorControls axes={target.mirror} />
+                            {kind.asIs !== true && (
+                                <MirrorRecalculate
+                                    live={live}
+                                    canRecalculate={target.recalculate !== null}
+                                    byHand={target.byHand !== undefined}
+                                />
                             )}
                         </span>
-                        <span className="contents" {...intervalsCarry}>
-                            {layout.groups && layout.groups.length > 1 && (
-                                <>
-                                    <Divider />
-                                    <GroupMenu
-                                        target={live}
-                                        groups={layout.groups}
-                                        envFor={envFor}
-                                        onScrubbing={setShapeScrubbing}
-                                    />
-                                    {layout.lock !== null && (
-                                        <IntervalLockButton
-                                            live={live}
-                                            locked={layout.lock}
-                                        />
-                                    )}
-                                </>
+                        <Divider />
+                        <EndControls
+                            live={live}
+                            canPlace={target.place !== undefined}
+                        />
+                    </>
+                ) : (
+                    <>
+                        {/* The shape: its numbers, how it's filled, its turn, and how the
+                            field shows it */}
+                        <span
+                            ref={shapeRow}
+                            className={clsx(
+                                "flex items-center gap-6",
+                                fold === MAX_FOLD && "flex-wrap",
                             )}
-                            {layout.groups?.length === 1 && (
-                                <>
-                                    <Divider />
-                                    <GroupChips
-                                        target={live}
-                                        groups={layout.groups}
-                                        envFor={envFor}
-                                        onScrubbing={setShapeScrubbing}
-                                    />
-                                    <span className="text-text/60">
-                                        {tolgee.t("shapes.edit.steps", "steps")}
-                                    </span>
-                                    {layout.lock !== null && (
-                                        <IntervalLockButton
-                                            live={live}
-                                            locked={layout.lock}
+                            style={
+                                fold === MAX_FOLD && Number.isFinite(room)
+                                    ? { maxWidth: room }
+                                    : undefined
+                            }
+                            data-testid={`${testId}-shape`}
+                            data-editor-row
+                        >
+                            <span
+                                className="flex items-center gap-2"
+                                data-testid={`${testId}-text`}
+                            >
+                                {layout.values.map((x) => (
+                                    <Fragment key={x.param.key}>
+                                        <NumberChip
+                                            param={x.param}
+                                            display={x.display}
+                                            note={x.note}
+                                            before={x.before}
+                                            after={x.after}
+                                            canLess={x.less !== null}
+                                            canMore={x.more !== null}
+                                            glyph={null}
+                                            actions={numbers}
                                         />
-                                    )}
-                                </>
-                            )}
-                            {layout.intervals.length > 0 && (
-                                <>
-                                    <Divider />
-                                    <span className="flex items-center gap-2">
-                                        {layout.intervals.map((x) => (
-                                            <NumberChip
-                                                key={x.param.key}
-                                                param={x.param}
-                                                display={x.display}
-                                                note={null}
-                                                canLess={false}
-                                                canMore={false}
-                                                glyph={paramGlyph(
-                                                    x.param,
-                                                    params,
-                                                    spots,
-                                                )}
-                                                glyphAfter={
-                                                    x.param.glyphAfter === true
-                                                }
-                                                derived={x.derived}
-                                                actions={numbers}
-                                            />
-                                        ))}
-                                        <span className="text-text/60">
-                                            {tolgee.t(
-                                                "shapes.edit.steps",
-                                                "steps",
-                                            )}
-                                        </span>
                                         {layout.ratioLock &&
-                                            layout.intervals.length > 1 && (
-                                                <RatioLockButton />
+                                            x.param.ratioLockAfter === true && (
+                                                <RatioLockButton sizes />
                                             )}
+                                    </Fragment>
+                                ))}
+                                {target.empty > 0 && (
+                                    <span className="text-text/60">
+                                        ·{" "}
+                                        {tolgee.t(
+                                            "shapes.edit.empty",
+                                            "{count} empty",
+                                            {
+                                                count: target.empty,
+                                            },
+                                        )}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="contents" {...intervalsCarry}>
+                                {layout.groups && layout.groups.length > 1 && (
+                                    <>
+                                        <Divider />
+                                        <GroupMenu
+                                            target={live}
+                                            groups={layout.groups}
+                                            envFor={envFor}
+                                            onScrubbing={setShapeScrubbing}
+                                        />
                                         {layout.lock !== null && (
                                             <IntervalLockButton
                                                 live={live}
                                                 locked={layout.lock}
                                             />
                                         )}
-                                    </span>
-                                </>
-                            )}
-                        </span>
-                        {target.drawnOn && (
-                            <span className="text-text/50">
-                                {tolgee.t(
-                                    "shapes.edit.drawnOn",
-                                    "from {page}",
-                                    {
-                                        page: target.drawnOn,
-                                    },
+                                    </>
+                                )}
+                                {layout.groups?.length === 1 && (
+                                    <>
+                                        <Divider />
+                                        <GroupChips
+                                            target={live}
+                                            groups={layout.groups}
+                                            envFor={envFor}
+                                            onScrubbing={setShapeScrubbing}
+                                        />
+                                        <span className="text-text/60">
+                                            {tolgee.t(
+                                                "shapes.edit.steps",
+                                                "steps",
+                                            )}
+                                        </span>
+                                        {layout.lock !== null && (
+                                            <IntervalLockButton
+                                                live={live}
+                                                locked={layout.lock}
+                                            />
+                                        )}
+                                    </>
+                                )}
+                                {layout.intervals.length > 0 && (
+                                    <>
+                                        <Divider />
+                                        <span className="flex items-center gap-2">
+                                            {layout.intervals.map((x) => (
+                                                <NumberChip
+                                                    key={x.param.key}
+                                                    param={x.param}
+                                                    display={x.display}
+                                                    note={null}
+                                                    canLess={false}
+                                                    canMore={false}
+                                                    glyph={paramGlyph(
+                                                        x.param,
+                                                        params,
+                                                        spots,
+                                                    )}
+                                                    glyphAfter={
+                                                        x.param.glyphAfter ===
+                                                        true
+                                                    }
+                                                    derived={x.derived}
+                                                    actions={numbers}
+                                                />
+                                            ))}
+                                            <span className="text-text/60">
+                                                {tolgee.t(
+                                                    "shapes.edit.steps",
+                                                    "steps",
+                                                )}
+                                            </span>
+                                            {layout.ratioLock &&
+                                                layout.intervals.length > 1 && (
+                                                    <RatioLockButton />
+                                                )}
+                                            {layout.lock !== null && (
+                                                <IntervalLockButton
+                                                    live={live}
+                                                    locked={layout.lock}
+                                                />
+                                            )}
+                                        </span>
+                                    </>
                                 )}
                             </span>
-                        )}
-                    </span>
-                )}
-                {!twoRows && <Divider />}
-                <span
-                    ref={doRow}
-                    className="flex shrink-0 items-center gap-6"
-                    data-editor-row
-                >
-                    {!target.mirror && (
-                        <TurnControls
-                            live={live}
-                            degrees={rotationDegrees(
-                                shapeTurn(kind, params, spots),
+                            {target.drawnOn && (
+                                <span className="text-text/50">
+                                    {tolgee.t(
+                                        "shapes.edit.drawnOn",
+                                        "from {page}",
+                                        {
+                                            page: target.drawnOn,
+                                        },
+                                    )}
+                                </span>
                             )}
-                            rotation={frame.rotation}
-                            pivot={pivotOf(params)}
-                            canRecalculate={target.recalculate !== null}
-                            inOrder={
-                                target.order !== undefined &&
-                                target.order.current !== "nearest"
-                            }
-                            empty={target.empty}
-                            canCloseUp={target.closeUp !== undefined}
-                            evenState={evenState}
-                            canShrink={canShrink}
-                            canExpand={canExpand}
-                            asIs={kind.asIs === true}
-                        />
-                    )}
-                    {/* What doesn't change the shape itself, at the end (owner): its pathways */}
-                    {!target.mirror && <Divider />}
-                    <EndControls
-                        live={live}
-                        canPlace={target.place !== undefined}
-                    />
-                </span>
+                            <SpacingFixes
+                                live={live}
+                                evenState={evenState}
+                                empty={target.empty}
+                                canCloseUp={target.closeUp !== undefined}
+                            />
+                            <FillPill
+                                live={live}
+                                kind={kind}
+                                shown={fillShown(kind, params, spots)}
+                                canPlace={target.place !== undefined}
+                                testId={testId}
+                                foldKind={fold >= 2}
+                            />
+                            <span className="border-stroke flex items-center gap-6 border-l pl-6">
+                                <TurnControls
+                                    live={live}
+                                    degrees={rotationDegrees(
+                                        shapeTurn(kind, params, spots),
+                                    )}
+                                    rotation={frame.rotation}
+                                    pivot={pivotOf(params)}
+                                    canShrink={canShrink}
+                                    canExpand={canExpand}
+                                    folded={fold >= 1}
+                                />
+                                <ViewControls target={live} />
+                            </span>
+                        </span>
+                        {/* The move into it, ending in Place */}
+                        <span
+                            className="flex items-center gap-6 self-stretch"
+                            data-testid={`${testId}-move`}
+                            data-editor-row
+                        >
+                            <MoveControls
+                                live={live}
+                                canPlace={target.place !== undefined}
+                                order={target.order?.key}
+                                canRecalculate={target.recalculate !== null}
+                                byHand={target.byHand !== undefined}
+                                inOrder={
+                                    target.order !== undefined &&
+                                    target.order.current !== "nearest" &&
+                                    target.order.current !== "hand"
+                                }
+                                empty={target.empty}
+                                asIs={kind.asIs === true}
+                                hidden={picking}
+                            />
+                        </span>
+                    </>
+                )}
             </div>
-            {!target.mirror && (
-                <FillPill
-                    live={live}
-                    kind={kind}
-                    shown={fillShown(kind, params, spots)}
-                    canPlace={target.place !== undefined}
-                    order={target.order?.current}
-                    keepOffered={target.order?.keepOffered}
-                    testId={testId}
-                />
-            )}
+            {/* Picking who goes where by hand, in place of the rows above: the option, which
+                shape, what waits, Done (09-who-goes-where.md) */}
+            {picking && <PickBar />}
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
         </animated.div>
@@ -1253,9 +1303,12 @@ const RatioLockButton = memo(function RatioLockButton({
 const MirrorRecalculate = memo(function MirrorRecalculate({
     live: target,
     canRecalculate,
+    byHand,
 }: {
     live: ShapeEditTarget;
     canRecalculate: boolean;
+    /** Who goes where is By hand: Recalculate keeps it, and says so */
+    byHand: boolean;
 }) {
     const look = useActionLook(canRecalculate);
     return (
@@ -1266,10 +1319,15 @@ const MirrorRecalculate = memo(function MirrorRecalculate({
                           "shapes.edit.recalculate.title",
                           "Recalculate who goes where, by least travel",
                       )
-                    : tolgee.t(
-                          "shapes.edit.recalculate.already",
-                          "Who goes where is already least travel",
-                      )
+                    : byHand
+                      ? tolgee.t(
+                            "shapes.edit.recalculate.byHand",
+                            "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
+                        )
+                      : tolgee.t(
+                            "shapes.edit.recalculate.already",
+                            "Who goes where is already least travel",
+                        )
             }
             disabled={!canRecalculate}
             action="shapeRecalculate"
@@ -1282,101 +1340,89 @@ const MirrorRecalculate = memo(function MirrorRecalculate({
     );
 });
 
-/** The turn, its pivot, the flips, Shrink and Expand, Recalculate and Close up */
+/**
+ * The turn, its pivot, the flips, Shrink and Expand: on the shape's row, or, where the field is too
+ * narrow, folded into one "↻ 0°" button whose panel names each (owner, 2026-12-01: two rows at
+ * every width, Fable's idea 1)
+ */
 const TurnControls = memo(function TurnControls({
     live: target,
     degrees,
     rotation,
     pivot,
-    canRecalculate,
-    inOrder,
-    empty,
-    evenState,
     canShrink,
     canExpand,
-    asIs,
+    folded,
 }: {
     live: ShapeEditTarget;
     degrees: number;
     rotation: number;
     pivot: Pivot;
-    canRecalculate: boolean;
-    /** Who goes where follows a Line's order (Keep order or Reverse, #528), not least travel */
-    inOrder: boolean;
-    empty: number;
-    /** Whether "Even out" applies, and whether there's anything to even (#459) */
-    evenState: EvenState;
     /** Whether Shrink and Expand can take a step (#489) */
     canShrink: boolean;
     canExpand: boolean;
-    /** Only redraws it */
-    canCloseUp: boolean;
-    /** Who stands where is part of the shape (a group, #603): no Recalculate */
-    asIs: boolean;
+    folded: boolean;
 }) {
     const base = useRef<unknown>(null);
-    const recalculateLook = useActionLook(canRecalculate);
-    const evenLook = useActionLook(evenState === "uneven");
     const flip = (axis: "across" | "deep") =>
         updateWith(target, (now, env) =>
             flipShape(target.kind, now, target.spots, axis, pivotOf(now), env),
         );
-    return (
-        <span className="flex items-center gap-2">
-            {/* The turn: ↻ adds a quarter, and the degrees beside it can be typed or
-                dragged (owner) */}
-            <IconButton
-                label={tolgee.t(
-                    "shapes.edit.quarterTurn",
-                    "Turn 90° clockwise",
-                )}
-                action="shapeQuarterTurn"
-                onClick={() => turnQuarter(target)}
-                testId="shape-editor-quarter-turn"
-            >
-                <ArrowClockwiseIcon size={14} />
-            </IconButton>
-            <ScrubNumber
-                display={`${degrees}°`}
-                editText={String(degrees)}
-                axis="x"
-                label={tolgee.t(
-                    "shapes.edit.turn",
-                    "Turn, in degrees clockwise",
-                )}
-                testId="shape-editor-rotation"
-                {...scrubWith(target, base, (b, m, env) =>
-                    scrubTurn(
+    // The turn: ↻ adds a quarter, and the degrees beside it can be typed or dragged (owner)
+    const quarter = (
+        <IconButton
+            label={tolgee.t("shapes.edit.quarterTurn", "Turn 90° clockwise")}
+            action="shapeQuarterTurn"
+            onClick={() => turnQuarter(target)}
+            testId="shape-editor-quarter-turn"
+        >
+            <ArrowClockwiseIcon size={14} />
+        </IconButton>
+    );
+    const scrub = (
+        <ScrubNumber
+            display={`${degrees}°`}
+            editText={String(degrees)}
+            axis="x"
+            label={tolgee.t("shapes.edit.turn", "Turn, in degrees clockwise")}
+            testId="shape-editor-rotation"
+            {...scrubWith(target, base, (b, m, env) =>
+                scrubTurn(
+                    target.kind,
+                    b,
+                    target.spots,
+                    scrubDistance("x", m.dx, m.dy),
+                    pivotOf(b),
+                    env,
+                ),
+            )}
+            onType={(text) => {
+                const typed = parseDegrees(text);
+                if (typed === null) return false;
+                applyWith(target, (env) =>
+                    turnShape(
                         target.kind,
-                        b,
+                        target.params,
                         target.spots,
-                        scrubDistance("x", m.dx, m.dy),
-                        pivotOf(b),
+                        typed * DEGREE,
+                        pivotOf(target.params),
                         env,
                     ),
-                )}
-                onType={(text) => {
-                    const typed = parseDegrees(text);
-                    if (typed === null) return false;
-                    applyWith(target, (env) =>
-                        turnShape(
-                            target.kind,
-                            target.params,
-                            target.spots,
-                            typed * DEGREE,
-                            pivotOf(target.params),
-                            env,
-                        ),
-                    );
-                    return true;
-                }}
-            />
-            <PivotMenu
-                pivot={pivot}
-                rotation={rotation}
-                onPick={(key) => pickPivotOf(target, key)}
-                testId="shape-editor-pivot"
-            />
+                );
+                return true;
+            }}
+        />
+    );
+    const pivotMenu = (
+        <PivotMenu
+            pivot={pivot}
+            rotation={rotation}
+            onPick={(key) => pickPivotOf(target, key)}
+            testId="shape-editor-pivot"
+        />
+    );
+    const flips = (
+        <>
             <IconButton
                 label={tolgee.t("shapes.edit.flipAcross", "Flip side to side")}
                 action="flipHorizontal"
@@ -1393,51 +1439,138 @@ const TurnControls = memo(function TurnControls({
             >
                 <FlipVerticalIcon size={14} />
             </IconButton>
-            <ScaleButtons
-                live={target}
-                envFor={envFor}
-                canShrink={canShrink}
-                canExpand={canExpand}
-            />
-            {!asIs && (
-                <IconButton
-                    label={
-                        canRecalculate
-                            ? inOrder
-                                ? tolgee.t(
-                                      "shapes.edit.recalculate.titleInOrder",
-                                      "Recalculate who goes where, in order along the line",
-                                  )
-                                : tolgee.t(
-                                      "shapes.edit.recalculate.title",
-                                      "Recalculate who goes where, by least travel",
-                                  )
-                            : empty > 0
-                              ? tolgee.t(
-                                    "shapes.edit.recalculate.closeUpFirst",
-                                    "Recalculate who goes where: close up the empty spots first",
-                                )
-                              : inOrder
-                                ? tolgee.t(
-                                      "shapes.edit.recalculate.alreadyInOrder",
-                                      "Who goes where is already in order along the line",
-                                  )
-                                : tolgee.t(
-                                      "shapes.edit.recalculate.already",
-                                      "Who goes where is already least travel",
-                                  )
-                    }
-                    disabled={!canRecalculate}
-                    action="shapeRecalculate"
-                    className="relative"
-                    onClick={() => target.recalculate?.()}
-                    testId="shape-editor-recalculate"
-                >
-                    {/* The word only when it can do something: greyed out, it's the widest
-                    thing on the bar for nothing (owner, review round r429) */}
-                    <RecalculateFace look={recalculateLook} />
-                </IconButton>
+        </>
+    );
+    const scale = (
+        <ScaleButtons
+            live={target}
+            envFor={envFor}
+            canShrink={canShrink}
+            canExpand={canExpand}
+        />
+    );
+    if (!folded)
+        return (
+            <span className="flex items-center gap-2">
+                {quarter}
+                {scrub}
+                {pivotMenu}
+                {flips}
+                {scale}
+            </span>
+        );
+    return (
+        <FoldMenu
+            label={tolgee.t(
+                "shapes.edit.fold.turnTip",
+                "Turn, flip and resize",
             )}
+            face={
+                <>
+                    <ArrowClockwiseIcon size={14} />
+                    <span>{`${degrees}°`}</span>
+                </>
+            }
+            testId="shape-editor-turn-fold"
+        >
+            <FoldRow label={tolgee.t("shapes.edit.fold.turn", "Turn")}>
+                {quarter}
+                {scrub}
+            </FoldRow>
+            <FoldRow label={tolgee.t("shapes.edit.fold.pivot", "Pivot")}>
+                {pivotMenu}
+            </FoldRow>
+            <FoldRow label={tolgee.t("shapes.edit.fold.flip", "Flip")}>
+                {flips}
+            </FoldRow>
+            <FoldRow label={tolgee.t("shapes.edit.fold.resize", "Resize")}>
+                {scale}
+            </FoldRow>
+        </FoldMenu>
+    );
+});
+
+/**
+ * Recalculate, on the move's row beside Who goes where, the menu it recalculates (owner,
+ * 2026-12-01). None where who stands where is part of the shape (a group, #603)
+ */
+const RecalculateControl = memo(function RecalculateControl({
+    live: target,
+    canRecalculate,
+    byHand,
+    inOrder,
+    empty,
+}: {
+    live: ShapeEditTarget;
+    canRecalculate: boolean;
+    /** Who goes where is By hand: Recalculate keeps it, and says so */
+    byHand: boolean;
+    /** Who goes where follows a Line's order (Keep order or Reverse, #528), not least travel */
+    inOrder: boolean;
+    empty: number;
+}) {
+    const recalculateLook = useActionLook(canRecalculate);
+    return (
+        <IconButton
+            label={
+                canRecalculate
+                    ? inOrder
+                        ? tolgee.t(
+                              "shapes.edit.recalculate.titleInOrder",
+                              "Recalculate who goes where, in order along the line",
+                          )
+                        : tolgee.t(
+                              "shapes.edit.recalculate.title",
+                              "Recalculate who goes where, by least travel",
+                          )
+                    : byHand
+                      ? tolgee.t(
+                            "shapes.edit.recalculate.byHand",
+                            "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
+                        )
+                      : empty > 0
+                        ? tolgee.t(
+                              "shapes.edit.recalculate.closeUpFirst",
+                              "Recalculate who goes where: close up the empty spots first",
+                          )
+                        : inOrder
+                          ? tolgee.t(
+                                "shapes.edit.recalculate.alreadyInOrder",
+                                "Who goes where is already in order along the line",
+                            )
+                          : tolgee.t(
+                                "shapes.edit.recalculate.already",
+                                "Who goes where is already least travel",
+                            )
+            }
+            disabled={!canRecalculate}
+            action="shapeRecalculate"
+            className="relative"
+            onClick={() => target.recalculate?.()}
+            testId="shape-editor-recalculate"
+        >
+            {/* The word only when it can do something: greyed out, it's the widest
+                    thing on the bar for nothing (owner, review round r429) */}
+            <RecalculateFace look={recalculateLook} />
+        </IconButton>
+    );
+});
+
+/** Even out (an outline, #459) and Close up, after the shape's numbers: both about its spacing */
+const SpacingFixes = memo(function SpacingFixes({
+    live: target,
+    evenState,
+}: {
+    live: ShapeEditTarget;
+    /** Whether "Even out" applies, and whether there's anything to even (#459) */
+    evenState: EvenState;
+    /** Only redraw it */
+    empty: number;
+    canCloseUp: boolean;
+}) {
+    const evenLook = useActionLook(evenState === "uneven");
+    return (
+        <span className="flex items-center gap-2 empty:hidden">
             {evenState !== "none" && (
                 <IconButton
                     label={
@@ -1493,10 +1626,21 @@ function PlaceLooseHint() {
     );
 }
 
-/**
- * The eye, Guides (#634), Snap and Pathways, then Place for a new shape or Ungroup for a placed one
- */
-const EndControls = memo(function EndControls({
+/** The eye, Guides (#634) and Snap: how the field shows while the shape is open */
+function ViewControls({ target }: { target: ShapeEditTarget }) {
+    return (
+        <span className="flex items-center gap-2">
+            <HideMarchersButton />
+            {/* Which guides a shape draws, beside the other view controls: an Arc's circle
+                and angle lines (#634) */}
+            <GuidesMenu target={target} />
+            <SnapButton />
+        </span>
+    );
+}
+
+/** Discard (on a tablet) and Place for a new shape, or Ungroup for a placed one */
+const CommitControls = memo(function CommitControls({
     live: target,
     canPlace,
 }: {
@@ -1505,68 +1649,74 @@ const EndControls = memo(function EndControls({
 }) {
     // No Escape on a tablet: the open shape's way out, beside Place (tablet 1.4)
     const touch = useIsTouchMode();
+    if (!canPlace)
+        return (
+            <IconButton
+                label={tolgee.t(
+                    "shapes.edit.ungroup",
+                    "Ungroup: the marchers stay where they are",
+                )}
+                action="shapeUngroup"
+                onClick={() => runAction("shapeUngroup")}
+                testId="shape-editor-ungroup"
+            >
+                <SelectionSlashIcon size={14} />
+            </IconButton>
+        );
+    return (
+        <>
+            {touch && (
+                <ActionButton
+                    action="shapeDiscard"
+                    className={`${getButtonClassName({
+                        variant: "secondary",
+                        size: "compact",
+                    })} text-body`}
+                    onPointerDown={keepFocus}
+                    data-testid="shape-editor-discard"
+                >
+                    {tolgee.t("shapes.edit.discard", "Discard")}
+                </ActionButton>
+            )}
+            <EditorButton
+                // Shift-click is Shift+Enter: the marchers placed, no shape kept
+                onClick={(e) =>
+                    e.shiftKey ? target.placeLoose?.() : target.place?.()
+                }
+                testId="shape-editor-place"
+                tip={{
+                    label: tolgee.t("shapes.edit.place", "Place"),
+                    action: "applyShape",
+                    hint: <PlaceLooseHint />,
+                    hintText: tolgee.t("actions.shape.applyLoose"),
+                    oneLine: true,
+                }}
+            >
+                {tolgee.t("shapes.edit.place", "Place")}
+            </EditorButton>
+        </>
+    );
+});
+
+/**
+ * A mirrored paste's end of the row: the view controls and Pathways, then Place (one row, as
+ * before the two rows)
+ */
+const EndControls = memo(function EndControls({
+    live: target,
+    canPlace,
+}: {
+    live: ShapeEditTarget;
+    canPlace: boolean;
+}) {
     return (
         <>
             <span className="flex items-center gap-2">
-                <HideMarchersButton />
-                {/* Which guides a shape draws, beside the other view controls: an Arc's circle
-                    and angle lines (#634) */}
-                <GuidesMenu target={target} />
-                <SnapButton />
+                <ViewControls target={target} />
                 {canPlace && <PathwaysButton />}
             </span>
-            {canPlace && (
-                <>
-                    <Divider />
-                    {touch && (
-                        <ActionButton
-                            action="shapeDiscard"
-                            className={`${getButtonClassName({
-                                variant: "secondary",
-                                size: "compact",
-                            })} text-body`}
-                            onPointerDown={keepFocus}
-                            data-testid="shape-editor-discard"
-                        >
-                            {tolgee.t("shapes.edit.discard", "Discard")}
-                        </ActionButton>
-                    )}
-                    <EditorButton
-                        // Shift-click is Shift+Enter: the marchers placed, no shape kept
-                        onClick={(e) =>
-                            e.shiftKey
-                                ? target.placeLoose?.()
-                                : target.place?.()
-                        }
-                        testId="shape-editor-place"
-                        tip={{
-                            label: tolgee.t("shapes.edit.place", "Place"),
-                            action: "applyShape",
-                            hint: <PlaceLooseHint />,
-                            hintText: tolgee.t("actions.shape.applyLoose"),
-                            oneLine: true,
-                        }}
-                    >
-                        {tolgee.t("shapes.edit.place", "Place")}
-                    </EditorButton>
-                </>
-            )}
-            {!canPlace && (
-                <>
-                    <Divider />
-                    <IconButton
-                        label={tolgee.t(
-                            "shapes.edit.ungroup",
-                            "Ungroup: the marchers stay where they are",
-                        )}
-                        action="shapeUngroup"
-                        onClick={() => runAction("shapeUngroup")}
-                        testId="shape-editor-ungroup"
-                    >
-                        <SelectionSlashIcon size={14} />
-                    </IconButton>
-                </>
-            )}
+            <Divider />
+            <CommitControls live={target} canPlace={canPlace} />
         </>
     );
 });
@@ -1601,65 +1751,168 @@ const fillShown = (kind: AnyToolKind, params: unknown, spots: number) => {
 };
 
 /**
- * How it's filled: a pill of its own under the editor (owner, #435), the kind's own menus (a
- * Line's spacing, #523), who goes where on a Line (#528) and the mode switch first, then what that mode has (a box's layout in Grid, the gap in Outline, Reshuffle and Edge in Spread). Hidden
- * when the kind has none of them. Only the bar and the pill take the pointer, not the empty
- * space beside the pill
+ * How it's filled, on the shape's row after its numbers (owner, #435; two rows, 2026-12-01): the
+ * kind's own menus (a Line's spacing, #523; folded into one button named for the kind where the
+ * field is too narrow and there are more than two), the Rows menu and the mode switch, then what
+ * that mode has (a box's layout in Grid, the gap in Outline, Reshuffle and Edge in Spread). Its
+ * own line before it; nothing, and no line, when the kind has none of them
  */
 const FillPill = memo(function FillPill({
     live: target,
     canPlace,
     testId,
+    foldKind,
 }: {
     live: ShapeEditTarget;
     /** Only redraw it */
     kind: AnyToolKind;
     shown: string;
     canPlace: boolean;
-    /** Only redraw it: who goes where, and whether Keep order is offered */
-    order: OrderChoice | undefined;
-    keepOffered: boolean | undefined;
     testId: string;
+    /** The field is too narrow: a kind's menus, more than two, fold into one button */
+    foldKind: boolean;
 }) {
     const env = () => envFor();
+    const choices = (target.kind.choices ?? []).filter(
+        (choice) => choice.shown?.(target.params, target.spots) ?? true,
+    );
+    const modes =
+        switchModes(target.kind, { params: target.params, n: target.spots })
+            .length > 0;
+    // Folded only when that saves room: two menus or more go into the one button (a fill is its
+    // mode and what the mode has)
+    const folds = foldKind && choices.length + (modes ? 2 : 0) >= 2;
+    // What the mode has, after a divider (owner); nothing, and no divider, when it has none
+    const extras = (
+        <span
+            className="border-stroke flex items-center gap-6 border-l pl-6 empty:hidden"
+            data-testid={`${testId}-mode-extras`}
+        >
+            <LayoutMenu target={target} envFor={env} />
+            <OutlineGap target={target} envFor={env} clickToMove={canPlace} />
+            <ReshuffleButton
+                target={target}
+                envFor={env}
+                className="rounded-4 hover:text-accent hover:bg-text/10 min-h-24 px-4 py-2"
+                testId="shape-editor-reshuffle"
+            />
+            <EdgeToggle
+                target={target}
+                envFor={env}
+                className="rounded-4 hover:text-accent hover:bg-text/10 min-h-24 px-4 py-2"
+                testId="shape-editor-edge"
+            />
+        </span>
+    );
     return (
-        <div
-            className="rounded-6 border-stroke bg-bg-1 bg-modal shadow-modal flex items-center gap-6 border px-6 py-2 empty:hidden"
+        <span
+            className="border-stroke flex items-center gap-6 border-l pl-6 empty:hidden"
             data-testid={`${testId}-fill`}
         >
-            {/* The kind's own menus (a Line's spacing, #523) */}
-            <ChoiceMenus target={target} envFor={env} />
-            {/* The marchers split into rows alongside the shape (spec #1190) */}
-            <RowsMenu target={target} />
-            {/* Who goes where on a Line (#528) */}
-            <OrderMenu target={target} />
-            <ModeMenu target={target} envFor={env} />
-            {/* What the mode has, after a divider (owner); nothing, and no divider, when it
-                has none */}
-            <span
-                className="border-stroke flex items-center gap-6 border-l pl-6 empty:hidden"
-                data-testid={`${testId}-mode-extras`}
-            >
-                <LayoutMenu target={target} envFor={env} />
-                <OutlineGap
-                    target={target}
-                    envFor={env}
-                    clickToMove={canPlace}
-                />
-                <ReshuffleButton
-                    target={target}
-                    envFor={env}
-                    className="rounded-4 hover:text-accent hover:bg-text/10 min-h-24 px-4 py-2"
-                    testId="shape-editor-reshuffle"
-                />
-                <EdgeToggle
-                    target={target}
-                    envFor={env}
-                    className="rounded-4 hover:text-accent hover:bg-text/10 min-h-24 px-4 py-2"
-                    testId="shape-editor-edge"
-                />
+            {folds ? (
+                <>
+                    <FoldMenu
+                        label={tolgee.t(
+                            "shapes.edit.fold.kindTip",
+                            "{kind}: its menus",
+                            { kind: target.kind.shape.label },
+                        )}
+                        face={<span>{target.kind.shape.label}</span>}
+                        testId="shape-editor-kind-fold"
+                    >
+                        {choices.map((choice) => (
+                            <FoldRow key={choice.key} label={choice.label}>
+                                <ChoiceMenu
+                                    choice={choice}
+                                    target={target}
+                                    envFor={env}
+                                    nested
+                                />
+                            </FoldRow>
+                        ))}
+                        {modes && (
+                            <FoldRow
+                                label={tolgee.t(
+                                    "shapes.edit.fold.fill",
+                                    "Fill",
+                                )}
+                            >
+                                <ModeMenu target={target} envFor={env} />
+                                {extras}
+                            </FoldRow>
+                        )}
+                    </FoldMenu>
+                    {/* The marchers split into rows alongside the shape (spec #1190) */}
+                    <RowsMenu target={target} />
+                </>
+            ) : (
+                <>
+                    {/* The kind's own menus (a Line's spacing, #523) */}
+                    <ChoiceMenus target={target} envFor={env} />
+                    {/* The marchers split into rows alongside the shape (spec #1190) */}
+                    <RowsMenu target={target} />
+                    <ModeMenu target={target} envFor={env} />
+                    {extras}
+                </>
+            )}
+        </span>
+    );
+});
+
+/**
+ * The move into the shape, the editor's second row (owner, 2026-12-01: two rows, Fable's idea 1):
+ * Who goes where (#528; a Line's options, and on any shape By hand, 09-who-goes-where.md) and
+ * Recalculate beside it, the move played or scrubbed and the pathways beside that, then Place at
+ * the end, where it is for every shape. Gone while picking, when the pick bar takes its place.
+ */
+const MoveControls = memo(function MoveControls({
+    live: target,
+    canPlace,
+    canRecalculate,
+    byHand,
+    inOrder,
+    empty,
+    asIs,
+    hidden,
+}: {
+    live: ShapeEditTarget;
+    canPlace: boolean;
+    /** Only redraw it: what the Who goes where menu shows */
+    order: string | undefined;
+    canRecalculate: boolean;
+    byHand: boolean;
+    inOrder: boolean;
+    empty: number;
+    /** Who stands where is part of the shape (a group, #603): no Recalculate */
+    asIs: boolean;
+    hidden: boolean;
+}) {
+    // A placed shape nobody walks into here has nothing to pick or preview
+    const refusal = usePlacedPickRefusal(canPlace);
+    if (hidden) return null;
+    return (
+        <>
+            <span className="flex items-center gap-2">
+                <OrderMenu target={target} refusal={refusal} />
+                {!asIs && (
+                    <RecalculateControl
+                        live={target}
+                        canRecalculate={canRecalculate}
+                        byHand={byHand}
+                        inOrder={inOrder}
+                        empty={empty}
+                    />
+                )}
             </span>
-        </div>
+            <Divider />
+            <span className="flex items-center gap-2">
+                <MovePreviewControl refusal={refusal} />
+                {canPlace && <PathwaysButton />}
+            </span>
+            <span className="ml-auto flex items-center gap-6 pl-12">
+                <CommitControls live={target} canPlace={canPlace} />
+            </span>
+        </>
     );
 });
 
@@ -2393,6 +2646,20 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                   },
               ]
             : [];
+        // Picking by hand (09-who-goes-where.md), the marchers where they start are clicked too:
+        // kept clear like the shape
+        const clearOfStarts =
+            tool && usePickStore.getState().session
+                ? tool.marchers.map(({ at }) => {
+                      const p = fieldToElement(view, at.x, at.y);
+                      return {
+                          left: p.x - PICK_START_CLEAR_PX,
+                          top: p.y - PICK_START_CLEAR_PX,
+                          width: 2 * PICK_START_CLEAR_PX,
+                          height: 2 * PICK_START_CLEAR_PX,
+                      };
+                  })
+                : [];
         const mark =
             splitMarkX !== null && splitMarkY !== null
                 ? fieldToElement(view, splitMarkX, splitMarkY)
@@ -2415,22 +2682,29 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                     .handles(params, spots, null)
                     .map(({ at }) => fieldToElement(view, at.x, at.y)),
                 // #933, touch layout: its slots as the field draws them, which it keeps off when it
-                // can only sit on the shape
-                spots: touch
-                    ? (activeFieldEditor()?.modeDrawing()?.spots ?? []).map(
-                          (p) => fieldToElement(view, p.x, p.y),
-                      )
-                    : [],
+                // can only sit on the shape. Picking by hand too: they're what's clicked
+                spots:
+                    touch || usePickStore.getState().session
+                        ? (activeFieldEditor()?.modeDrawing()?.spots ?? []).map(
+                              (p) => fieldToElement(view, p.x, p.y),
+                          )
+                        : [],
                 width: room.width,
                 height: room.height,
                 fieldWidth: room.fieldWidth,
                 fieldHeight: room.fieldHeight,
             },
-            [...obstacles.current.all, ...clearOfPoint, ...clearOfMark],
+            [
+                ...obstacles.current.all,
+                ...clearOfPoint,
+                ...clearOfStarts,
+                ...clearOfMark,
+            ],
             obstacles.current.covers,
             // #936, touch layout: never off the field or under the toolbar panel, so Place and
-            // Discard can always be tapped
-            touch && Number.isFinite(room.fieldWidth)
+            // Discard can always be tapped. Picking by hand too, so Done stays in view
+            (touch || usePickStore.getState().session) &&
+                Number.isFinite(room.fieldWidth)
                 ? visibleField(
                       room.fieldWidth,
                       room.fieldHeight,
@@ -2568,6 +2842,8 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         held: false,
     });
     /** Springs, or jumps, the editor to where it goes in `view` */
+    /** Until when it jumps rather than springs (picking by hand starting or ending) */
+    const snapUntil = useRef(0);
     const follow = (view: FieldView) => {
         const gliding = isGliding(glide.current);
         if (held || room.width === 0) {
@@ -2579,7 +2855,12 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         // A pan or zoom, the first placing and reduced motion jump; the shape's changes spring,
         // and so do the editor's own glide, to its end, and the end of a hold, which a view glide
         // after a click on the editor outlasts (review)
+        // Picking by hand starting or ending swaps its rows for the pick bar and back: it shows up
+        // where it goes at once rather than swinging over from where the other bar was (owner).
+        // Its new size and the spots it keeps off arrive over the next frames: those jump too
+        const snapping = performance.now() < snapUntil.current;
         const jump =
+            snapping ||
             !shown.current.placed ||
             (shown.current.view !== view &&
                 !gliding &&
@@ -2615,12 +2896,47 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
             }, NOTE_SETTLED_MS);
         });
     };
+    // Picking by hand or not: the marchers where they start are kept clear only while picking
+    const picking = usePickStore((s) => s.session !== null);
+    const wasPicking = useRef(picking);
     useLayoutEffect(() => {
+        if (wasPicking.current !== picking) {
+            wasPicking.current = picking;
+            snapUntil.current = performance.now() + PICK_SNAP_MS;
+            // A press on Pick by hand or Done held it still: that control is gone, so it goes now
+            if (release.current) clearTimeout(release.current);
+            pressed.current = null;
+            setPressing(false);
+            // Placed at its new size, measured now rather than a frame later, so it doesn't
+            // show for a frame where the other bar's size put it
+            const el = ref.current;
+            if (
+                el &&
+                (el.offsetWidth !== room.width ||
+                    el.offsetHeight !== room.height)
+            ) {
+                setRoom((r) => ({
+                    ...r,
+                    width: el.offsetWidth,
+                    height: el.offsetHeight,
+                }));
+                return;
+            }
+        }
         measureObstacles();
         follow(useFieldViewStore.getState());
         // `follow` reads only these
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [api, held, room, outline, measureObstacles, splitMarkX, splitMarkY]);
+    }, [
+        api,
+        held,
+        room,
+        outline,
+        measureObstacles,
+        picking,
+        splitMarkX,
+        splitMarkY,
+    ]);
     // A control or cover appearing, going or moving (the toolbar panel opening): placed again
     useLayoutEffect(
         () =>
@@ -2754,51 +3070,59 @@ function notedTarget(
     };
 }
 
-/**
- * The bar's padding, border and the divider with its gaps between the rows laid side by side, in
- * px: the bar's `px-6`, `border` and `gap-6`, and `Divider`'s `w-px`. Change them together.
- */
-const ONE_ROW_EXTRA_PX = 2 * 6 + 2 + 2 * 6 + 1;
+/** The editor's padding and border side to side, in px: its `px-6` and `border` */
+const SURFACE_EXTRA_PX = 2 * 6 + 2;
+/** Picking by hand, the editor keeps this far off each marcher where it starts, its name and pick
+ * number included */
+const PICK_START_CLEAR_PX = 16;
+/** How long after picking by hand starts or ends the editor jumps to where it goes, in ms */
+const PICK_SNAP_MS = 300;
+
 /** The editor stays this far inside the field side to side (`editorPlacement`) */
 const FIELD_MARGIN_PX = 4;
 
+/** The most the shape's row folds: the turn, then a kind's menus */
+const MAX_FOLD = 2;
+
 /**
- * Whether the editor's two rows, what the shape is and what's done to it, go one above the other:
- * only when side by side they'd be wider than the field (owner: one row whenever it fits, and
- * every control visible in a narrow window). `room` is the field's width, less its edge tabs in the
- * touch layout (`oneRowRoom`, #936). Measured from the rows themselves, which keep their width
- * either way, so it doesn't flip back and forth.
+ * How far the shape's row folds to fit the field (owner, 2026-12-01: two rows at every width,
+ * Fable's idea 1): 0, every control on the row; 1, the turn, flips and Shrink and Expand in one
+ * "↻ 0°" button; 2, a kind's menus in one button too. Past that the row wraps. `room` is the
+ * field's width, less its edge tabs in the touch layout (`oneRowRoom`, #936) and its margins.
+ * Each level's width is remembered when it's seen, so it unfolds only when the wider row fits again
+ * and doesn't flip back and forth.
  */
-function useTwoRows(
-    what: RefObject<HTMLElement | null>,
-    act: RefObject<HTMLElement | null>,
+function useFoldLevel(
+    row: RefObject<HTMLElement | null>,
     room: number,
+    // Held after a press, it keeps its folds: a − or + that crosses the line would otherwise
+    // rearrange it under the pointer and send it a long way once let go (review of #493)
     held: boolean,
 ) {
-    const [wanted, setWanted] = useState(false);
+    const [fold, setFold] = useState(0);
+    const widths = useRef<number[]>([]);
     useLayoutEffect(() => {
-        const a = what.current;
-        const b = act.current;
-        if (!a || !b) return;
-        const measure = () =>
-            setWanted(
-                a.offsetWidth + b.offsetWidth + ONE_ROW_EXTRA_PX >
-                    room - 2 * FIELD_MARGIN_PX,
-            );
+        const el = row.current;
+        if (!el) return;
+        const limit = room - SURFACE_EXTRA_PX;
+        const measure = () => {
+            const width = el.scrollWidth;
+            widths.current[fold] = width;
+            if (held) return;
+            if (width > limit && fold < MAX_FOLD) setFold(fold + 1);
+            else if (
+                fold > 0 &&
+                (widths.current[fold - 1] ?? Infinity) <= limit
+            )
+                setFold(fold - 1);
+        };
         measure();
-        // Its numbers redraw on their own, so it's the rows' size that's watched
+        // Its numbers redraw on their own, so it's the row's size that's watched
         const observer = new ResizeObserver(measure);
-        observer.observe(a);
-        observer.observe(b);
+        observer.observe(el);
         return () => observer.disconnect();
-    }, [what, act, room]);
-    // Held after a press, it keeps its rows: a − or + that crosses the line would otherwise
-    // rearrange it under the pointer and send it a long way once let go (review of #493)
-    const [twoRows, setTwoRows] = useState(wanted);
-    useLayoutEffect(() => {
-        if (!held) setTwoRows(wanted);
-    }, [held, wanted]);
-    return twoRows;
+    }, [row, room, fold, held]);
+    return fold;
 }
 
 /**

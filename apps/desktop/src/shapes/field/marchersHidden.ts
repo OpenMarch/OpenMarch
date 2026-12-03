@@ -9,6 +9,8 @@ import {
     useShapeAway,
     useShapeToolStore,
 } from "../tool/shapeToolStore";
+import { useMovePreviewStore } from "../tool/movePreview";
+import { usePickStore } from "../tool/pickByHand";
 
 /** A release of the key sooner than this after its press is a tap, which latches (#558) */
 export const HIDE_MARCHERS_TAP_MS = 250;
@@ -170,10 +172,17 @@ export function shapeMarcherIds(
 
 /**
  * The marchers the field hides now (#558): the edited shape's ({@link shapeMarcherIds}) while
- * {@link useMarchersHidden}, else null. Everyone else is drawn as usual.
+ * {@link useMarchersHidden}, or while the move is previewed or picked by hand
+ * (09-who-goes-where.md, owner 2026-11-30: their dots stayed where they start, under the ones
+ * walking and the faded ghosts of those paired), else null. Everyone
+ * else is drawn as usual.
  */
 export function useShapeMarchersHidden(): ReadonlySet<number> | null {
-    const hidden = useMarchersHidden();
+    const previewing = useMovePreviewStore((s) => s.t !== null);
+    // Picking by hand, the start ghosts stand for them, faded once paired: their dots on the
+    // same place would cover that (owner, 2026-11-30)
+    const picking = usePickStore((s) => s.session !== null);
+    const hidden = useMarchersHidden() || previewing || picking;
     const open = useShapeToolStore((s) => s.tool?.marchers ?? null);
     const placed = useBoxSelectionStore(
         (s) => s.selected?.recipe.members ?? null,

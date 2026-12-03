@@ -19,7 +19,7 @@ covers:
   - i18n:shapes.box.left
   - i18n:shapes.edit
 sidebar:
-  order: 6
+  order: 7
 ---
 
 import Media from "@/components/docs/Media.astro";
@@ -43,6 +43,8 @@ Selecting a placed shape brings back its outline, handles and <Term id="floating
 />
 
 Drag inside the shape, or press the arrow keys, to move it. Its handles and numbers work as they did before you placed it; see [Draw a box](/guides/shapes/draw-a-box/#change-the-boxs-numbers) and the other draw pages.
+
+The editor's second row has <Ui k="shapes.edit.order.label" plain />, <Ui k="shapes.edit.recalculate.label" plain /> and <Ui k="shapes.edit.preview.label" plain />, as it had before you placed it. On a placed line, <Ui k="shapes.edit.order.inside" plain />, <Ui k="shapes.edit.order.zipper" plain /> and <Ui k="shapes.edit.order.sections" plain /> are greyed out, because they work from where the marchers came from: choose them before you place the line. To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/#on-a-placed-shape).
 
 ## Select one marcher in a shape
 
@@ -149,7 +151,7 @@ To stop treating the marchers as a shape, select it and press <Kbd action="shape
 
 ## Make a shape from where marchers stand
 
-Select the marchers, right-click one of them and choose <Ui k="actions.shape.group" /> (<Kbd action="shapeGroup" />). Nobody moves. From then on, clicking any of them selects them all, and you can move, turn, flip and scale them together with the shape's handles and floating editor.
+Select the marchers, right-click one of them and choose <Ui k="actions.shape.group" /> (<Kbd action="shapeGroup" />). Nobody moves. From then on, clicking any of them selects them all, and you can move, turn, flip and scale them together with the shape's handles and floating editor. On a page whose move ends in the group, its editor also has <Ui k="shapes.edit.order.label" plain /> and <Ui k="shapes.edit.preview.label" plain />, so you can [pick who stands where by hand](/guides/shapes/pick-who-goes-where/) and watch the move.
 
 ## Shapes on later pages
 

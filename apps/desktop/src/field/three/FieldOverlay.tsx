@@ -716,6 +716,17 @@ const PULL_ARROW = {
 
 /** How see-through a start ghost is (#417; the owner picked ghosts over rings in the lab) */
 const GHOST_OPACITY = 0.35;
+/** Picking by hand: the start ghosts while they're the shape picked from */
+const PICK_FRONT_GHOST_OPACITY = 0.85;
+/** Picking by hand: the shape not picked from, drawn behind the other */
+const PICK_BEHIND_OPACITY = 0.4;
+/**
+ * Picking by hand: the start ghost of a marcher already paired, faded so the ones not yet given a
+ * spot stand out (owner, 2026-11-30)
+ */
+const PICK_PAIRED_GHOST_OPACITY = 0.15;
+/** Picking by hand: a marcher's walk placed by hand, heavier than the others */
+const PICKED_WALK_WIDTH = 2;
 
 /**
  * Where an open shape's marchers start (#346, #417): a faint, see-through dot in each marcher's
@@ -759,21 +770,41 @@ const StartMarks = memo(function StartMarks({
     }, [ringKey, theme, marchers, looks, ids]);
     const shape = rgbaToString(theme.shape);
     const r = DOT_RADIUS * scale;
+    // Picking by hand (09-who-goes-where.md): the ghosts are what's picked while they're in front,
+    // and step back behind the spots otherwise
+    // Previewing the move, they're the marchers walking: solid
+    const ghostOpacity = drawing.movePreview
+        ? 1
+        : drawing.pick
+          ? drawing.pick.front === "marchers"
+              ? PICK_FRONT_GHOST_OPACITY
+              : PICK_BEHIND_OPACITY
+          : GHOST_OPACITY;
+    const paired = new Set(drawing.pick?.paired.map((p) => p.id));
     return (
         <>
-            {drawing.rings?.map((point, i) => (
-                // In the marcher's own shape, as where it stands now is
-                <MarkerSvg
-                    key={i}
-                    shape={ghosts[i]?.shape ?? "circle"}
-                    x={point.x}
-                    y={point.y}
-                    r={r}
-                    fill={ghosts[i]?.color ?? shape}
-                    opacity={GHOST_OPACITY}
-                    data-testid="fieldShapeStartGhost"
-                />
-            ))}
+            {drawing.rings?.map((point, i) => {
+                const done =
+                    !drawing.movePreview &&
+                    ringIds?.[i] !== undefined &&
+                    paired.has(ringIds[i]!);
+                return (
+                    // In the marcher's own shape, as where it stands now is
+                    <MarkerSvg
+                        key={i}
+                        shape={ghosts[i]?.shape ?? "circle"}
+                        x={point.x}
+                        y={point.y}
+                        r={r}
+                        fill={ghosts[i]?.color ?? shape}
+                        opacity={
+                            done ? PICK_PAIRED_GHOST_OPACITY : ghostOpacity
+                        }
+                        data-paired={done || undefined}
+                        data-testid="fieldShapeStartGhost"
+                    />
+                );
+            })}
         </>
     );
 });
@@ -1611,23 +1642,160 @@ const ShapeBody = memo(function ShapeBody({
                     />
                 );
             })}
-            {/* The real marchers stand on them instead (pathways step 4c) */}
-            {(drawing.marchersAt ? [] : drawing.spots).map((p, i) => {
+            {drawing.pick?.picked.map(({ from: a, to: b }, i) => (
+                <line
+                    key={`picked${i}`}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    stroke={shape}
+                    strokeWidth={PICKED_WALK_WIDTH}
+                    vectorEffect="non-scaling-stroke"
+                    data-testid="fieldShapePickedWalk"
+                />
+            ))}
+            {drawing.pick?.trail && drawing.pick.trail.length > 1 && (
+                <polyline
+                    points={drawing.pick.trail
+                        .map((p) => `${p.x},${p.y}`)
+                        .join(" ")}
+                    fill="none"
+                    stroke={shape}
+                    strokeOpacity={0.3}
+                    strokeWidth={DOT_RADIUS * scale * 2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    data-testid="fieldShapePickTrail"
+                />
+            )}
+            {drawing.pick?.hover && (
+                <circle
+                    cx={drawing.pick.hover.at.x}
+                    cy={drawing.pick.hover.at.y}
+                    r={DOT_RADIUS * scale * 1.9}
+                    fill="none"
+                    stroke={shape}
+                    strokeWidth={1.5}
+                    strokeDasharray="3 2"
+                    vectorEffect="non-scaling-stroke"
+                    data-testid="fieldShapePickHover"
+                />
+            )}
+            {/* A press on a pair already made: both its ends flash twice, so the click isn't dead
+                and shows what it's paired with (09-who-goes-where.md) */}
+            {drawing.pick?.flash.map((p, i) => (
+                <circle
+                    key={`flash${i}-${p.x},${p.y}`}
+                    cx={p.x}
+                    cy={p.y}
+                    r={DOT_RADIUS * scale * 2.1}
+                    fill="none"
+                    stroke={shape}
+                    strokeWidth={3}
+                    vectorEffect="non-scaling-stroke"
+                    data-testid="fieldShapePickFlash"
+                >
+                    <animate
+                        attributeName="opacity"
+                        values="1;0.15;1;0.15;1"
+                        dur="0.8s"
+                        fill="freeze"
+                    />
+                </circle>
+            ))}
+            {/* The real marchers stand on them instead (pathways step 4c). Picking by hand, they
+                step back while the marchers are picked from */}
+            <g
+                opacity={
+                    drawing.pick?.front === "marchers"
+                        ? PICK_BEHIND_OPACITY
+                        : undefined
+                }
+            >
+                {(drawing.marchersAt ? [] : drawing.spots).map((p, i) => {
+                    return (
+                        // In the marchers' shape, so a spot under a square marcher doesn't read as a
+                        // round mark on it
+                        <MarkerSvg
+                            key={i}
+                            shape={spotShape}
+                            x={p.x}
+                            y={p.y}
+                            r={SPOT_RADIUS}
+                            // Solid while drawn and once open (#403): the spots are where everyone will
+                            // stand, unlike the hollow start rings
+                            fill={dots || open ? shape : "none"}
+                            stroke={dots || open ? "white" : shape}
+                            strokeWidth={SPOT_WIDTH}
+                            data-testid="fieldShapeSpot"
+                        />
+                    );
+                })}
+            </g>
+            <PickedSpotLooks
+                paired={drawing.pick?.paired}
+                theme={theme}
+                marchers={marchers}
+                looks={looks}
+                r={DOT_RADIUS * scale}
+            />
+        </>
+    );
+});
+
+/**
+ * Picking by hand (09-who-goes-where.md): each spot paired, the marcher going there on it in their
+ * own shape and color, solid, as where they stand now, so a section's look shows who went where
+ * (owner, 2026-11-30: in place of drill numbers, which took too much room)
+ */
+const PickedSpotLooks = memo(function PickedSpotLooks({
+    paired,
+    theme,
+    marchers,
+    looks,
+    r,
+}: {
+    paired: NonNullable<FieldModeDrawing["pick"]>["paired"] | undefined;
+    theme: FieldTheme;
+    marchers: FieldMarchers;
+    /** The marchers' appearance version */
+    looks: number;
+    r: number;
+}) {
+    const { ids } = marchers;
+    const byId = useMemo(() => {
+        const index = new Map(marchers.ids.map((id, i) => [id, i]));
+        return (id: number) => {
+            const row = index.get(id);
+            if (row === undefined) return null;
+            const look = resolveMarcherLook(marchers.stacks[row] ?? [], theme);
+            return {
+                color: rgbaToString(
+                    look.shape === "cross" ? look.crossColor : look.fill,
+                ),
+                shape: markerShapeOf(look.shape),
+            };
+        };
+        // marchers by their versions
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [theme, marchers, looks, ids]);
+    if (!paired?.length) return null;
+    return (
+        <>
+            {paired.map(({ at: point, id }, i) => {
+                const look = byId(id);
+                if (!look) return null;
                 return (
-                    // In the marchers' shape, so a spot under a square marcher doesn't read as a
-                    // round mark on it
                     <MarkerSvg
                         key={i}
-                        shape={spotShape}
-                        x={p.x}
-                        y={p.y}
-                        r={SPOT_RADIUS}
-                        // Solid while drawn and once open (#403): the spots are where everyone will
-                        // stand, unlike the hollow start rings
-                        fill={dots || open ? shape : "none"}
-                        stroke={dots || open ? "white" : shape}
-                        strokeWidth={SPOT_WIDTH}
-                        data-testid="fieldShapeSpot"
+                        shape={look.shape}
+                        x={point.x}
+                        y={point.y}
+                        r={r}
+                        fill={look.color}
+                        data-testid="fieldShapePickedLook"
+                        data-marcher={id}
                     />
                 );
             })}
@@ -2112,12 +2280,92 @@ function ModeDrawing({
                         className="font-sans"
                         textAnchor="middle"
                         fill={shape}
+                        // Picking by hand, the names step back with the spots
+                        opacity={
+                            drawing.pick?.front === "marchers"
+                                ? 0.35
+                                : undefined
+                        }
                         data-testid="fieldShapeSpotLabel"
                     >
                         {text}
                     </text>
                 );
             })}
+            {/* Picking by hand (09-who-goes-where.md): each marcher's name where it starts, the
+                spots left bare; they step back with the marchers */}
+            {drawing.pick?.names.map(({ at: point, text, done }, i) => {
+                const p = at(point);
+                return (
+                    <text
+                        key={`name${i}`}
+                        x={p.x}
+                        y={p.y - (DOT_RADIUS + 3) * z}
+                        fontSize={SPOT_LABEL_PX}
+                        className="font-sans"
+                        textAnchor="middle"
+                        fill={shape}
+                        stroke="white"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                        opacity={
+                            done
+                                ? PICK_PAIRED_GHOST_OPACITY
+                                : drawing.pick?.front === "spots"
+                                  ? 0.35
+                                  : undefined
+                        }
+                        data-testid="fieldShapePickName"
+                    >
+                        {text}
+                    </text>
+                );
+            })}
+            {/* Picking by hand (09-who-goes-where.md): each pair made, numbered at both ends in
+                the order picked, then each pick waiting for a partner, and the name of what a
+                press would pick */}
+            {drawing.pick?.marks.map(({ at: point, text }, i) => {
+                const p = at(point);
+                return (
+                    <text
+                        key={`pick${i}`}
+                        x={p.x - (DOT_RADIUS + 3) * z}
+                        y={p.y + 4}
+                        fontSize={SPOT_LABEL_PX + 2}
+                        fontWeight={700}
+                        className="font-sans"
+                        textAnchor="end"
+                        fill={shape}
+                        stroke="white"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                        data-testid="fieldShapePickMark"
+                    >
+                        {text}
+                    </text>
+                );
+            })}
+            {drawing.pick?.hover &&
+                (() => {
+                    const p = at(drawing.pick.hover.at);
+                    return (
+                        <text
+                            x={p.x}
+                            y={p.y + (DOT_RADIUS * 2 + 2) * z + SPOT_LABEL_PX}
+                            fontSize={SPOT_LABEL_PX}
+                            fontWeight={600}
+                            className="font-sans"
+                            textAnchor="middle"
+                            fill={shape}
+                            stroke="white"
+                            strokeWidth={3}
+                            paintOrder="stroke"
+                            data-testid="fieldShapePickHoverLabel"
+                        >
+                            {drawing.pick.hover.text}
+                        </text>
+                    );
+                })()}
             {drawing.knob &&
                 (() => {
                     const a = at(drawing.knob.stem);

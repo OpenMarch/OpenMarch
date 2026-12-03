@@ -9,11 +9,14 @@ import { twMerge } from "tailwind-merge";
  */
 export function Slider({
     "aria-label": ariaLabel,
+    "aria-valuetext": ariaValueText,
     className,
     thumbClassName,
     ...props
 }: Omit<SliderProps, "aria-label"> & {
     "aria-label": string;
+    /** Read out instead of the bare number, e.g. "40% of the move" (APG slider pattern) */
+    "aria-valuetext"?: string;
     thumbClassName?: string;
 }) {
     return (
@@ -33,6 +36,7 @@ export function Slider({
                     thumbClassName,
                 )}
                 aria-label={ariaLabel}
+                aria-valuetext={ariaValueText}
             />
         </RadixSlider.Root>
     );

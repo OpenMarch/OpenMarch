@@ -20,6 +20,13 @@ import {
 } from "./toolMachine";
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
 import { cancelShapeGesture, removeLastShapePoint } from "./shapeToolMode";
+import { toggleMovePreview } from "./movePreview";
+import {
+    stopPicking,
+    togglePicking,
+    undoPick,
+    undoPickOrShape,
+} from "./pickByHand";
 
 /**
  * The keys the open shape tool takes over. Mounted only while it's open, after the editor's own
@@ -81,6 +88,10 @@ export function ShapeToolKeys(): null {
         if (!removeLastShapePoint()) undoOpenShape();
     });
     useActionHandler("performRedo", () => updateTool(redo));
+    useActionHandler("shapePickByHand", togglePicking);
+    useActionHandler("shapePreviewMove", toggleMovePreview, {
+        enabled: () => useShapeToolStore.getState().tool?.params != null,
+    });
     useActionHandlerGroup(NUDGE_ACTION_IDS, (_id, args) => {
         const field = currentShapeField();
         if (!field) return;
@@ -105,6 +116,24 @@ export function ShapeToolKeys(): null {
             return edit(tool, params, shapeContextFor(field));
         });
     });
+    return null;
+}
+
+/**
+ * The keys while picking who goes where by hand is on (09-who-goes-where.md), instead of
+ * the open shape's: Escape and Enter are Done (the pairs made stay), Backspace or Delete and undo take back the last pick (or, with none waiting, the last
+ * pair), redo puts a pair back, W ends picking,
+ * and Space plays or pauses the move's preview instead of the show.
+ */
+export function ShapePickKeys(): null {
+    useActionHandler("cancelAlignmentUpdates", stopPicking);
+    useActionHandler("applyShape", stopPicking);
+    useActionHandler("shapeRemoveLastPoint", undoPick);
+    useActionHandler("performUndo", undoPickOrShape);
+    useActionHandler("performRedo", () => updateTool(redo));
+    // Space plays the move's preview, or pauses it, instead of the show
+    useActionHandler("playPause", toggleMovePreview);
+    useActionHandler("shapePickByHand", togglePicking);
     return null;
 }
 

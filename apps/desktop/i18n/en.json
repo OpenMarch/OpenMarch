@@ -232,7 +232,10 @@
             "centerPivot": "Shape: Move the pivot back to the center",
             "centerPivotKeywords": "pivot center centre reset turn flip around",
             "arc": "Shape: Arc",
-            "discard": "Shape: Discard"
+            "discard": "Shape: Discard",
+            "pickByHand": "Shape: Pick who goes where by hand",
+            "previewMove": "Shape: Preview the move",
+            "previewMoveKeywords": "preview play watch walk move stop"
         },
         "swap": {
             "selectTwo": "Select 2 marchers to swap them",
@@ -2407,7 +2410,8 @@
                 "label": "Recalculate",
                 "title": "Recalculate who goes where, by least travel",
                 "titleInOrder": "Recalculate who goes where, in order along the line",
-                "alreadyInOrder": "Who goes where is already in order along the line"
+                "alreadyInOrder": "Who goes where is already in order along the line",
+                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu."
             },
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
@@ -2428,7 +2432,27 @@
                 "nearest": "Least travel",
                 "keep": "Keep order",
                 "reverse": "Reverse order",
-                "label": "Who goes where"
+                "label": "Who goes where",
+                "inside": "Inside out",
+                "zipper": "Zipper",
+                "sections": "Within sections",
+                "nearestHint": "Each marcher takes a spot that keeps everyone's walk short",
+                "keepHint": "The marchers' order runs along the shape, the first marcher on the first spot",
+                "reverseHint": "The marchers' order runs back along the shape, the last marcher on the first spot",
+                "insideHint": "The middle of the line goes to the ends of the shape",
+                "zipperHint": "Two lines merge into one, taking turns",
+                "sectionsHint": "Each section stays together, least travel inside it",
+                "why": {
+                    "noOrder": "These marchers have no order yet (drill numbers aren't one). Use Set order on them first, or pick by hand.",
+                    "notTwoLines": "Needs marchers from two lines, each with an order.",
+                    "oneSection": "Everyone here is in one section.",
+                    "placed": "Choose this while drawing the shape, before you place it.",
+                    "twoLines": "These marchers come from two lines. Use Zipper, or set one order on them first."
+                },
+                "readout": "Biggest step {biggest} · {crossings, plural, =0 {no paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
+                "readoutNoSteps": "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
+                "hand": "By hand",
+                "handHint": "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back."
             },
             "drawHintFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}} · <keys></keys> to cancel",
             "drawPointsHintFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or click point after point · <keys></keys> to cancel",
@@ -2440,7 +2464,26 @@
             "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
             "pointsDrawHintTouch": "Tap to add points or drag to draw on · Double-tap or Finish to end",
             "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
-            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel"
+            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "pick": {
+                "done": "Done"
+            },
+            "preview": {
+                "label": "Preview",
+                "tip": "Watch the marchers walk from where they start to their spots",
+                "scrub": "How far along the move",
+                "scrubValue": "{percent}% of the move",
+                "stop": "Stop"
+            },
+            "fold": {
+                "turnTip": "Turn, flip and resize",
+                "turn": "Turn",
+                "pivot": "Pivot",
+                "flip": "Flip",
+                "resize": "Resize",
+                "kindTip": "{kind}: its menus",
+                "fill": "Fill"
+            }
         },
         "placed": {
             "label": "{name} · {count, plural, one {{interval} step} other {{interval} steps}}",
@@ -2479,7 +2522,10 @@
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
             "splitLoose": "{count} loose",
-            "splitIsolated": "Split this shape outside isolation: it comes from an earlier page"
+            "splitIsolated": "Split this shape outside isolation: it comes from an earlier page",
+            "pick": {
+                "noMove": "Nobody walks into this shape here. Go to a page that moves into it."
+            }
         },
         "command": {
             "fill": "Fill: {modes}",

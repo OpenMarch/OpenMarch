@@ -66,7 +66,9 @@ export const recipeOrderFields = (
     box: PlacedBox,
     order: OrderChoice,
 ): { orderMode: OrderMode; reverse?: boolean } =>
-    box.kind.ordered ? orderFields(order) : { orderMode: "nearest" };
+    box.kind.ordered || order === "hand"
+        ? orderFields(order)
+        : { orderMode: "nearest" };
 
 /**
  * Saves a selected placed shape drawn with `params` through `writePlacement`: its members move to
@@ -94,11 +96,16 @@ export function commitBox(
     origins?: ReadonlyMap<number, XY>,
     /** Who goes where, picked anew (#528): the recipe's otherwise */
     order: OrderChoice = placedOrderChoice(box),
+    /**
+     * Members' spots set by hand (By hand, 09-who-goes-where.md): each marcher's
+     * slot, by id, in place of the one saved; the shape itself stays as it is
+     */
+    slots?: ReadonlyMap<number, number>,
 ): Promise<void> {
     const field = currentShapeField();
     if (!field) return Promise.resolve();
     const shown = liveTargets(
-        box,
+        withSlots(box, slots),
         params,
         shapeContextFor(field),
         layOutAgain,
@@ -121,7 +128,7 @@ export function commitBox(
     }
     useSavingBoxStore.setState({
         // As it's stored now: a kept drag's box may be from before this page got its own copy
-        box: savedAs(storedBox(box, at.beat), params, shown),
+        box: savedAs(withSlots(storedBox(box, at.beat), slots), params, shown),
         // Isolation takes the playhead to the edit's end as it writes, so it's shown there too
         beats: at.plan.ok ? [at.beat, at.plan.beat] : [at.beat],
     });
@@ -134,7 +141,7 @@ export function commitBox(
             // Ungrouped meanwhile (or every member taken by another shape): nothing to edit
             if (!shownStill(box, at.beat)) return;
             await saveBox(
-                storedBox(box, at.beat),
+                withSlots(storedBox(box, at.beat), slots),
                 params,
                 at,
                 queryClient,
@@ -151,6 +158,24 @@ export function commitBox(
                 useSavingBoxStore.setState({ box: null, beats: [] });
         }
     }, undefined);
+}
+
+/** `box` with its members on `slots` (by marcher id) where it gives one */
+function withSlots(
+    box: PlacedBox,
+    slots: ReadonlyMap<number, number> | undefined,
+): PlacedBox {
+    if (!slots) return box;
+    return {
+        ...box,
+        recipe: {
+            ...box.recipe,
+            members: box.recipe.members.map((m) => ({
+                ...m,
+                slot: slots.get(m.marcherId) ?? m.slot,
+            })),
+        },
+    };
 }
 
 /** Where a save goes: the edit window and beat it was made at */

@@ -688,6 +688,25 @@ Verification: "Shape members hold like anyone, one by one" in
 clearing one member's hold, and an order mark kept by Clear this page),
 `shapes/__test__/oneMoveForShape.test.ts` and `shapes/__test__/heldShapeEdit.test.ts`.
 
+## Amendment, 2026-11-25: more ways to say who goes where
+
+[09-who-goes-where.md](../timeline/research/shapes/09-who-goes-where.md) adds three answers (and By hand, below) to the
+floating editor's Who goes where on a kind with an order along it (a Line, an Arc, a Curve):
+Inside out, Zipper and Within sections. They are saved the way Least travel, Keep order and Reverse
+are, in `order_mode`, as `inside`, `zipper` and `sections` (`reverse` false). `order_mode` has no
+check constraint, so no migration is needed.
+
+- **Placed shapes keep their members' order.** The three answers are worked out from where the
+  marchers come from while the shape is open. Once placed, reshaping the shape keeps everyone's
+  slot, as Keep order does (`liveTargets`), and the placed shape's menu greys the three out.
+- **By hand is saved as `hand`** (owner, 2026-12-01; replaces "hand picks aren't saved as such").
+  Picking by hand makes who goes where an answer of its own, saved in `order_mode` as `hand`, with
+  the members' slots holding who stands where. Recalculate keeps every member's slot. A new count
+  across or Close up keeps `hand` (owner, 2026-12-02): whoever's slot is still there keeps it, and
+  the rest fill the slots left by least travel from where they stand. Another answer picked leaves
+  By hand. Swap two was removed (a pick onto a held slot trades the two).
+- **Older builds** read an unknown `order_mode` as Least travel (`orderChoiceOf`) the next time they
+  work the shape out; until then every member keeps its saved slot.
 
 ## Revision, 2026-11-22 (accepted 2026-11-25): a shape is a formation at a count
 
