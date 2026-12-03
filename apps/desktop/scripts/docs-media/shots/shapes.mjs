@@ -543,6 +543,68 @@ const shots = [
         },
     },
     {
+        id: "shapes-pick-by-hand",
+        kind: "clip",
+        // An open box: W picks by hand, two marchers where they start are paired with two
+        // spots at the far end of the box, then Done
+        async setup({ page }) {
+            const { area, bounds } = await startInArea(page, ...BOX);
+            await openBoxIn(page, area);
+            const bar = await editorBar(page).boundingBox();
+            this.area = area;
+            return {
+                box: await cropArea(page, area, 20, 30, 600, bar, bounds),
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const rest = {
+                x: this.area.x + this.area.width + 40,
+                y: this.area.y + this.area.height / 2,
+            };
+            // Where the marchers start (the rings) and the spots, in field units, on screen through
+            // any marcher's dot; read before picking, which draws them differently
+            const { starts, spots: all } = await page.evaluate(() => {
+                const t = window.fieldTest;
+                const m = t.marchers().find((d) => d.onScreen);
+                const { zoom } = t.viewport();
+                const at = (p) => ({
+                    x: m.screen.x + (p.x - m.x) * zoom,
+                    y: m.screen.y + (p.y - m.y) * zoom,
+                });
+                const o = t.shapeOverlay();
+                return { starts: o.rings.map(at), spots: o.spots.map(at) };
+            });
+            if (starts.length < 2 || all.length < 2)
+                throw new Error("no starts or spots to pick from");
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.4);
+            await filmKey(page, film, "KeyW");
+            await page.waitForTimeout(400);
+            await film.hold(0.6);
+            // The two marchers starting furthest left, sent to the two spots furthest right
+            const byStart = [...starts].sort((a, b) => a.x - b.x);
+            const spots = [...all].sort((a, b) => b.x - a.x || b.y - a.y);
+            let at = rest;
+            for (const [i, m] of byStart.slice(0, 2).entries()) {
+                for (const p of [m, spots[i]]) {
+                    await film.moveTo(page, at, p, 0.6);
+                    await page.mouse.click(p.x, p.y);
+                    await page.waitForTimeout(200);
+                    await film.hold(0.4);
+                    at = p;
+                }
+            }
+            await film.hold(0.6);
+            const done = await centerOf(page.getByTestId("shape-pick-done"));
+            await film.moveTo(page, at, done, 0.6);
+            await page.mouse.click(done.x, done.y);
+            await page.waitForTimeout(500);
+            await film.hold(1.4);
+        },
+    },
+    {
         id: "shapes-draw-box",
         kind: "clip",
         // B, a drag corner to corner on empty field, then Place
@@ -924,8 +986,20 @@ const shots = [
             const menu = await page
                 .getByTestId("shape-choice-ends-content")
                 .boundingBox();
-            const bar = await editorBar(page).boundingBox();
-            return { box: await cropArea(page, area, 20, 30, 600, menu, bar) };
+            const ends = await page
+                .getByTestId("shape-choice-ends")
+                .boundingBox();
+            // The arc and its menu only, so the menu's words stay readable on the page
+            return {
+                box: grow(
+                    unionOf(
+                        { ...area, y: area.y - 20, height: area.height + 20 },
+                        menu,
+                        ends,
+                    ),
+                    24,
+                ),
+            };
         },
     },
     {
@@ -1472,7 +1546,8 @@ const shots = [
     {
         id: "shapes-line-editor",
         kind: "still",
-        // An open line with a corner: its floating editor, both rows
+        // An open line with a corner: its floating editor's two rows, up to the Rows menu, so
+        // the words stay readable on the page
         async setup({ page }) {
             const { area } = await startInArea(page, 380, 140);
             const { x, y, width: w, height: h } = area;
@@ -1485,7 +1560,11 @@ const shots = [
             ]);
             await page.mouse.move(x + w * 0.4, y + 10);
             await page.waitForTimeout(900);
-            return { box: grow(await editorBar(page).boundingBox(), 12) };
+            const bar = grow(await editorBar(page).boundingBox(), 12);
+            const rows = await page.getByTestId("shape-rows").boundingBox();
+            return {
+                box: { ...bar, width: rows.x + rows.width + 14 - bar.x },
+            };
         },
     },
     {

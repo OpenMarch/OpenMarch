@@ -116,10 +116,10 @@ Every point of a line is a handle, and so is the middle of each part between two
 
 <Media
   id="shapes-line-editor"
-  alt="The floating editor of an open line with a corner. First row: the interval, about 3½ to 3.68 steps, with a lock beside it; Open, Fit, Along the path, Marcher on every corner and Rows; then the turn, pivot, flip, Shrink and Expand buttons, an eye and a magnet. Second row: Who goes where set to Least travel, a greyed Recalculate button, Preview with its slider and a pathways button, and Place at the right end."
+  alt="The left part of an open line's floating editor. First row: the interval, about 3½ to 3.68 steps, with a lock beside it; then the menus Open, Fit, Along the path, Marcher on every corner and Rows. Second row: Who goes where set to Least travel, a greyed Recalculate icon, and Preview with its slider and a pathways button."
 />
 
-On a line with corners, each stretch between corners is spaced on its own, so the interval can show as a range, such as ≈ 3½–3.68: the smallest and the largest. After the interval, the first row's menus are, in order, the line's ends, its spacing, what the interval measures, its corners and its rows. <Ui k="shapes.edit.order.label" plain />, <Ui k="shapes.edit.recalculate.label" plain /> and <Ui k="shapes.edit.preview.label" plain /> are on the second row, with <Ui k="shapes.edit.place" plain /> at its end. On a narrow screen the line's four menus fold into one button named Line.
+On a line with corners, each stretch between corners is spaced on its own, so the interval can show as a range, such as ≈ 3½–3.68: the smallest and the largest. After the interval, the first row's menus are, in order, the line's ends, its spacing, what the interval measures, its corners and its rows. <Ui k="shapes.edit.order.label" plain />, <Ui k="shapes.edit.recalculate.label" plain /> and <Ui k="shapes.edit.preview.label" plain /> are on the second row, with <Ui k="shapes.edit.place" plain /> at its end. Where the field is too narrow for the whole row, the first four of those menus fold into one button named Line; <Ui k="shapes.rows.label" plain /> stays on the row.
 
 A new line is drawn to fit: you choose where its ends go, and the floating editor shows the interval that spaces the marchers between them. Typing an interval there makes the line longer or shorter to match. Dragging an end changes the interval, in whole steps, or half steps when you're zoomed in far.
 
@@ -139,7 +139,7 @@ In the editor's interval box, type a list instead of one interval to space group
 
 ## Who goes where
 
-Marchers take their spots by least travel. To reverse the order along the line, or keep the order of a line they came from, use the <Ui k="shapes.edit.order.label" /> menu on the editor's second row; see [Who goes where](/guides/shapes/#who-goes-where).
+Marchers take their spots by least travel, or in order along the line when they all come from one placed line or have a set order. The <Ui k="shapes.edit.order.label" /> menu on the editor's second row has the other ways to choose: reverse the order, inside out, a zipper of two lines, or each section together. See [Choose how marchers are matched to spots](/guides/shapes/#choose-how-marchers-are-matched-to-spots). To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/).
 
 ## Split the line into rows
 

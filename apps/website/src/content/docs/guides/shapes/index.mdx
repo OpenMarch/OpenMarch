@@ -81,42 +81,38 @@ A box or circle is filled: its spots fill an area, in rows, round the edge, or s
 
 OpenMarch gives each marcher a spot by least travel, so the walks are as short and as even as they can be, measured from where each marcher starts: at the <Term id="start-flag">start flag</Term> in Expert, at the start of the page in Basic. Paths don't cross, and a line that moves into another line stays in order. If the spots look crossed, check where the start flag is.
 
+A new line, curve or arc starts on <Ui k="shapes.edit.order.keep" plain /> instead when its marchers have an order: they all come from one placed line, or you chose <Ui k="actions.path.setOrder" plain /> for them in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab.
+
 Who goes where is worked out when you draw the shape, and again when its spots are laid out differently, such as a different number across or deep. Moving, turning, stretching or flipping the shape keeps each marcher on their own spot, so a flipped form is the same form mirrored.
 
-- To work it out again by least travel after a change, select <Ui k="shapes.edit.recalculate.label" /> in the floating editor (<Kbd action="shapeRecalculate" />). It's greyed out when nothing would change.
-- On a line, curve or arc, the <Ui k="shapes.edit.order.label" /> menu on the editor's second row has more ways to choose (see below). Point at an option, or tap its (i), to see what it does: a short picture of marchers walking to their spots, and a line saying what happens. One that doesn't fit the marchers you selected is greyed out with a ? at its end, and its tip also says why. Under the options, a line gives the biggest step and how many paths cross, so you can compare.
-- To check the walks before you place the shape, select the pathways button, beside <Ui k="shapes.edit.preview.label" plain /> on the editor's second row (its tip reads <Ui k="shapes.edit.pathways.show" plain />). It draws a line from where each marcher starts to their spot.
+To work it out again after a change, select <Ui k="shapes.edit.recalculate.label" /> in the floating editor (<Kbd action="shapeRecalculate" />). It follows the option chosen in the <Ui k="shapes.edit.order.label" plain /> menu. It's greyed out when nothing would change, and while who goes where is <Ui k="shapes.edit.order.hand" plain />.
 
-### Ways to choose on a line, curve or arc
-
-| Option | Who goes where |
-| --- | --- |
-| <Ui k="shapes.edit.order.nearest" plain /> | Each marcher by the shortest walk. |
-| <Ui k="shapes.edit.order.keep" plain /> | The first marcher takes the line's first spot, and so on. Needs an order: the marchers all come from one placed line, or you used Set order on them. |
-| <Ui k="shapes.edit.order.reverse" plain /> | The first marcher takes the line's last spot. |
-| <Ui k="shapes.edit.order.inside" plain /> | The middle of the line goes to the ends of the new one, and the ends meet in the middle. Needs an order, as Keep order does. |
-| <Ui k="shapes.edit.order.zipper" plain /> | Two lines merge into one, taking turns. Needs marchers from exactly two placed lines. |
-| <Ui k="shapes.edit.order.sections" plain /> | Each section stays together on a run of spots, by least travel inside it. Needs two sections or more. |
-
-### Pick who goes where by hand
-
-When none of the options is what you want, pick by hand on any open shape:
-
-1. Open the <Ui k="shapes.edit.order.label" plain /> menu on the editor's second row and choose <Ui k="shapes.edit.order.hand" /> (<Kbd action="shapePickByHand" />), the last option. Shapes without the other options, such as boxes and groups, have <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain />. Who goes where is now <Ui k="shapes.edit.order.hand" plain />, with everyone where they stand until you pick. While you pick, the shape's handles and the editor's rows go away, a smaller bar with <Ui k="shapes.edit.preview.label" plain /> and <Ui k="shapes.edit.pick.done" plain /> takes their place, and the marchers' dots give way to their faint start dots, with the drill numbers moved from the shape's spots to there.
-2. Click or drag through the marchers, where they start, and the shape's spots, in any back-and-forth order. The first marcher you pick takes the first spot you pick, the second the second, and so on. Each pair is numbered at both ends, so you can read the order you picked. Each spot you pick shows the marcher going there in their own shape and color, and that marcher fades where they start, so anyone you haven't paired yet stands out. A drag picks from whichever one it touches first, marchers or spots.
-3. Where a marcher stands on a spot, a click picks the one you need next: the spot after you've picked a marcher, the marcher after you've picked a spot. The other one fades.
-4. A marcher or spot you've already paired can't be picked again: clicking one flashes its pair. To take a pair back, right-click either end (on a tablet, press and hold): the two marchers it moved trade back. Press <Kbd action="shapeRemoveLastPoint" /> to take back a pick still waiting for a partner, or the last pair or take-back. Select <Ui k="shapes.edit.pick.done" plain /> or press <Kbd action="applyShape" /> when you're done.
-
-To see who goes where in motion before you place the shape, select <Ui k="shapes.edit.preview.label" /> in the editor, or press <Kbd action="playPause" /> while you pick: the marchers walk from where they start to their spots, in place of their dots. The button turns to <Ui k="shapes.edit.preview.stop" plain />; select it, or press the key again, to stop, and the shape shows as it was. Drag the slider beside it to hold them part way; clicking the field ends it.
-
-Everyone you don't pick keeps their spot, and the marcher whose spot you gave someone takes the picked marcher's old spot. So to trade two marchers, pick one and then the other's spot. While who goes where is <Ui k="shapes.edit.order.hand" plain />, the menu's button says so, and <Ui k="shapes.edit.recalculate.label" plain /> and spacing changes keep everyone where you put them. To go back, choose another option in the menu.
-
-Picking by hand and Preview also work on a placed shape: select it and use them in its editor, on a page whose move ends in the shape. There, each pair is saved as you make it, the shape is saved as <Ui k="shapes.edit.order.hand" plain />, and undo takes it back. <Ui k="shapes.edit.recalculate.label" plain /> and spacing changes keep everyone where you put them. A new count across, or <Ui k="shapes.box.left.closeUp" plain />, keeps it <Ui k="shapes.edit.order.hand" plain />: whoever's spot is still there keeps it, and the rest fill the spots left by least travel.
+To check the walks before you place the shape, select the pathways button, beside <Ui k="shapes.edit.preview.label" plain /> on the editor's second row (its tip reads <Ui k="shapes.edit.pathways.show" plain />). It draws a line from where each marcher starts to their spot.
 
 <Media
   id="shapes-pathways"
   alt="An open 4 × 3 box with the pathways button on, looking pressed: a line runs from where each trumpet starts, in a row below, to its spot in the box, and none of the lines cross."
 />
+
+To watch the walks, select <Ui k="shapes.edit.preview.label" />. The marchers walk from where they start to their spots once, then the shape shows as it was. Drag the slider beside it to hold them part way.
+
+### Choose how marchers are matched to spots
+
+The <Ui k="shapes.edit.order.label" plain /> menu on the editor's second row says how OpenMarch chooses. Point at an option to see what it does: a short picture of marchers walking to their spots, and a line saying what happens. On a tablet, press and hold the option. One that doesn't fit the marchers you selected is greyed out with a ? at its end, and its tip also says why. Under the options, a line, curve or arc gives the biggest step and how many paths cross, so you can compare.
+
+A box, circle or group has <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain />. A line, curve or arc has all of these:
+
+| Option | Who goes where |
+| --- | --- |
+| <Ui k="shapes.edit.order.nearest" plain /> | Each marcher by the shortest walk. |
+| <Ui k="shapes.edit.order.keep" plain /> | The first marcher takes the line's first spot, and so on. Needs an order, as above. |
+| <Ui k="shapes.edit.order.reverse" plain /> | The first marcher takes the line's last spot. |
+| <Ui k="shapes.edit.order.inside" plain /> | The middle of the line goes to the ends of the new one, and the ends meet in the middle. Needs an order, as Keep order does. |
+| <Ui k="shapes.edit.order.zipper" plain /> | Two lines merge into one, taking turns. Needs marchers from exactly two placed lines. |
+| <Ui k="shapes.edit.order.sections" plain /> | Each section stays together on a run of spots, by least travel inside it. Needs two sections or more. |
+| <Ui k="shapes.edit.order.hand" plain /> | You pick each marcher's spot yourself. See [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/). |
+
+<Ui k="shapes.edit.order.inside" plain />, <Ui k="shapes.edit.order.zipper" plain /> and <Ui k="shapes.edit.order.sections" plain /> work from where the marchers come from, so choose them while the line is open. On a placed line they're greyed out.
 
 ## Placed shapes
 
@@ -126,6 +122,7 @@ A placed shape remembers its kind and numbers: click any of its marchers to sele
 
 - [Draw a box](/guides/shapes/draw-a-box/): the most common shape, step by step.
 - [Draw a circle](/guides/shapes/draw-a-circle/), [Draw a line or curve](/guides/shapes/draw-a-line/) and [Draw an arc](/guides/shapes/draw-an-arc/): the other kinds.
+- [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/): choose each marcher's spot yourself.
 - [Split a line into rows](/guides/shapes/split-into-rows/): ranks behind a line, lanes along a curve, rings round an arc.
 - [Change a placed shape](/guides/shapes/place-marchers/): edit, group and ungroup shapes, and shapes on later pages.
 - [Copy a formation onto other marchers](/guides/shapes/copy-and-paste/): reuse a shape or a group's places with other marchers.

@@ -656,8 +656,8 @@
     "shapes-arc-closed": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1600,
-        "height": 920
+        "width": 1464,
+        "height": 720
     },
     "shapes-arc-editor": {
         "chapter": "shapes",
@@ -749,8 +749,8 @@
     "shapes-line-editor": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1600,
-        "height": 146
+        "width": 1416,
+        "height": 176
     },
     "shapes-modifier-keys": {
         "chapter": "shapes",
@@ -783,6 +783,13 @@
         "kind": "still",
         "width": 1488,
         "height": 928
+    },
+    "shapes-pick-by-hand": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 798,
+        "seconds": 9.4
     },
     "shapes-ring": {
         "chapter": "shapes",
