@@ -406,6 +406,25 @@ describe("turning and flipping", () => {
 });
 
 describe("closing it", () => {
+    it("stretches the whole circle when stretched after closing round", () => {
+        for (const bend of [90, 120, 180, 240]) {
+            const closed = withEnds(withBend(arc(90), bend), "circle");
+            const stretched = withStretch(closed, 0.5);
+            expect(isArcParams(stretched), `${bend}°`).toBe(true);
+            expect(arcEnds(stretched)).toBe("circle");
+            expect(arcStretch(stretched)).toBeCloseTo(0.5, 6);
+            const [a, b] = stretched.points;
+            expect(b!.ellipse, `${bend}°`).toEqual(a!.ellipse);
+            // And back to a circle, neither point keeps an ellipse
+            const round = withStretch(stretched, 1);
+            expect(
+                round.points.every((q) => !q.ellipse),
+                `${bend}°`,
+            ).toBe(true);
+            expect(isArcParams(round)).toBe(true);
+        }
+    });
+
     it("closes by its chord, filling as a closed Line, and opens again as it was", () => {
         const p = arc(180);
         const chord = withEnds(p, "chord");
