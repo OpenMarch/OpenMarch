@@ -13,6 +13,7 @@ import { canSendReports, openReport } from "@/feedback/openReport";
 import { useActionHandler } from "../useActionHandler";
 import { MY_REPORTS_URL } from "@/feedback/reportsApi";
 import { workingCopyIsActive } from "@/hooks/useWorkingCopyStatus";
+import { chooseDrillToAdd } from "@/drillImport/AddDrillDialog";
 
 // eslint-disable-next-line max-lines-per-function
 export function useFileActionHandlers() {
@@ -137,6 +138,16 @@ export function useFileActionHandlers() {
 
     useActionHandler("launchNewFileDialogue", () => {
         void requestOpenNewShowDialog();
+    });
+
+    useActionHandler("importDrillIntoShow", () => {
+        void window.electron.databaseIsReady().then((dbReady) => {
+            if (!dbReady) {
+                toast.error(t("fileTab.toasts.noFileOpen"));
+                return;
+            }
+            return chooseDrillToAdd();
+        });
     });
 
     useActionHandler("launchInsertAudioFileDialogue", () => {

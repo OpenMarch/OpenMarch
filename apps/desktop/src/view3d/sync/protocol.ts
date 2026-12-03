@@ -354,7 +354,10 @@ export interface View3dCameraPose {
     position: [number, number, number];
     /** Unit view direction, in the same axes. */
     direction: [number, number, number];
-    /** Vertical field of view, in degrees. */
+    /**
+     * Vertical field of view, in degrees. With the Human eye lens, that of a
+     * plain camera as wide, side to side, as the picture.
+     */
     fov: number;
     /** Width over height of the view. */
     aspect: number;

@@ -23,7 +23,6 @@ import {
 } from "../pathPenStore";
 import type { AdjustProfile } from "@openmarch/core";
 import type { PathTarget } from "../pathTarget";
-import { setFollowTheLeader } from "../followTheLeader";
 
 /**
  * The path's floating editor (owner lab feedback on fork #674): the shape editor's bar, opaque,
@@ -448,7 +447,7 @@ describe("the path's floating editor", () => {
     });
 });
 
-describe("a stored trail's marks with Follow-the-leader off (#1095)", () => {
+describe("a stored trail's marks", () => {
     /** Three marchers in a row, tail to leader, ending in a column to the right */
     const members = [1, 2, 3].map((id, i) => ({
         marcherId: id,
@@ -470,21 +469,10 @@ describe("a stored trail's marks with Follow-the-leader off (#1095)", () => {
         group: null,
         trail: { members, leaderId: 3, reverse: false },
     };
-    afterEach(() => act(() => setFollowTheLeader(false)));
-
-    it("off: no leader's mark, corner counts or Reverse leader; Edit path greyed, saying why. On: back at once", () => {
+    it("shows the leader's mark and Reverse leader, with Edit path ready", () => {
         act(() => showPath(trail, "3"));
         render(<PathEditor fieldProperties={fieldProperties} />);
         expect(bar().dataset.phase).toBe("closed");
-        expect(screen.queryByTestId("trail-leader")).toBeNull();
-        expect(screen.queryByTestId("trail-corner-count")).toBeNull();
-        expect(screen.queryByTestId("path-reverse")).toBeNull();
-        const edit = screen.getByTestId("path-edit");
-        expect(edit.getAttribute("aria-disabled")).toBe("true");
-        expect(edit.getAttribute("aria-label")).toMatch(
-            /Follow-the-leader \(preview\)/,
-        );
-        act(() => setFollowTheLeader(true));
         expect(screen.getByTestId("trail-leader")).toBeInTheDocument();
         expect(screen.getByTestId("path-reverse")).toBeInTheDocument();
         expect(

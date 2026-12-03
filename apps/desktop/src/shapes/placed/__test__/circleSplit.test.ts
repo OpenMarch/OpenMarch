@@ -11,12 +11,12 @@ import {
 import { lineSpots, type LineParams } from "../../line/lineGeometry";
 import type { XY } from "../../types";
 import {
-    circleCutAt,
-    circleCutEnds,
-    circleCutKey,
-    circleCutToward,
-    type CircleCut,
-} from "../circleSplit";
+    ringCutAt,
+    ringCutEnds,
+    ringCutKey,
+    ringCutToward,
+    type RingCut,
+} from "../ringSplit";
 import {
     boxesAt,
     UNGROUPED_KIND,
@@ -78,7 +78,7 @@ const close = (a: XY, b: XY) =>
     Math.abs(a.x - b.x) <= 0.01 && Math.abs(a.y - b.y) <= 0.01;
 
 /** The pieces `cut` saves, after checking every marcher stays on its own spot of its piece */
-function expectNobodyMoved(box: PlacedBox<CircleParams>, cut: CircleCut) {
+function expectNobodyMoved(box: PlacedBox<CircleParams>, cut: RingCut) {
     const split = splitPlacement(box, cut);
     expect(split).not.toBeNull();
     const pieces = [split!.first, ...split!.alongside];
@@ -114,25 +114,25 @@ function expectNobodyMoved(box: PlacedBox<CircleParams>, cut: CircleCut) {
 describe("splitting a circle straight across", () => {
     it("cuts twelve into two Arcs of six, nobody moving", () => {
         const box = placed(outline(), 12);
-        const ends = circleCutEnds(box);
+        const ends = ringCutEnds(box);
         expect(ends).toHaveLength(12);
         // An even circle's cut is the same from either end
-        expect(new Set(ends.map((e) => circleCutKey(e.cut))).size).toBe(6);
+        expect(new Set(ends.map((e) => ringCutKey(e.cut))).size).toBe(6);
         const pieces = expectNobodyMoved(box, ends[0]!.cut);
         expect(pieces.map((p) => p.members.length)).toEqual([6, 6]);
     });
 
     it("gives an odd count one fewer after the cut", () => {
         const box = placed(outline(), 11);
-        const ends = circleCutEnds(box);
-        expect(new Set(ends.map((e) => circleCutKey(e.cut))).size).toBe(11);
+        const ends = ringCutEnds(box);
+        expect(new Set(ends.map((e) => ringCutKey(e.cut))).size).toBe(11);
         const pieces = expectNobodyMoved(box, ends[3]!.cut);
         expect(pieces.map((p) => p.members.length)).toEqual([5, 6]);
     });
 
     it("lets a single marcher go loose", () => {
         const box = placed(outline(), 3);
-        const pieces = expectNobodyMoved(box, circleCutEnds(box)[0]!.cut);
+        const pieces = expectNobodyMoved(box, ringCutEnds(box)[0]!.cut);
         expect(pieces.map((p) => p.recipe.kind)).toEqual([
             UNGROUPED_KIND,
             arcShape.id,
@@ -149,7 +149,7 @@ describe("splitting a circle straight across", () => {
                             outline({ rotation, flipX, flipY, interval: 15 }),
                             n,
                         );
-                        const ends = circleCutEnds(box);
+                        const ends = ringCutEnds(box);
                         expect(ends).toHaveLength(n);
                         for (const end of ends) {
                             expectNobodyMoved(box, end.cut);
@@ -168,7 +168,7 @@ describe("splitting a circle straight across", () => {
                     for (let to = 0; to < n; to++) {
                         if (to === from) continue;
                         const pieces = expectNobodyMoved(box, {
-                            kind: "circle",
+                            kind: "ring",
                             from,
                             to,
                         });
@@ -187,7 +187,7 @@ describe("splitting a circle straight across", () => {
         const reach = 3;
         const env = { stepPx: 10, hitRadius: reach, stemUnit: 10 };
         const mark = splitMarks(box, env)[0]!;
-        const cut = mark.check.cut as CircleCut;
+        const cut = mark.check.cut as RingCut;
         const c = box.params.center;
         const r = Math.hypot(mark.base.x - c.x, mark.base.y - c.y);
         const start = Math.atan2(mark.out.y, mark.out.x);
@@ -196,7 +196,7 @@ describe("splitting a circle straight across", () => {
             x: c.x + d * Math.cos(start + (gaps * 2 * Math.PI) / 12),
             y: c.y + d * Math.sin(start + (gaps * 2 * Math.PI) / 12),
         });
-        const fourth = circleCutToward(box, cut, round(4), reach)!;
+        const fourth = ringCutToward(box, cut, round(4), reach)!;
         expect(fourth.cut.from).toBe(cut.from);
         expect((fourth.cut.to - cut.from + 12) % 12).toBe(4);
         const dragged = draggedScissors(mark, round(4), false, reach);
@@ -271,7 +271,7 @@ describe("splitting a circle straight across", () => {
         const between = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const check = splitCheck(box, between, 3);
         expect(check?.ok).toBe(true);
-        const found = circleCutAt(box, between, 3)!;
+        const found = ringCutAt(box, between, 3)!;
         expect(close(found.gap.from, a) || close(found.gap.to, a)).toBe(true);
         const scissors = scissorsAt(box, between, {
             stepPx: 10,
@@ -286,12 +286,33 @@ describe("splitting a circle straight across", () => {
         expect(splitCheck(box, box.params.center, 3)?.ok).toBe(false);
     });
 
+    it("shows the scissors for a tap only within a reach of the ring, however few marchers", () => {
+        const box = placed(outline(), 3);
+        const env = { stepPx: 10, hitRadius: 3, stemUnit: 10 };
+        const c = box.params.center;
+        const r = Math.hypot(
+            box.recipe.members[0]!.x - c.x,
+            box.recipe.members[0]!.y - c.y,
+        );
+        // Halfway between the first two marchers, on the ring, then in and out of it
+        const [a, b] = [box.recipe.members[0]!, box.recipe.members[1]!];
+        const mid = Math.atan2((a.y + b.y) / 2 - c.y, (a.x + b.x) / 2 - c.x);
+        const at = (d: number): XY => ({
+            x: c.x + d * Math.cos(mid),
+            y: c.y + d * Math.sin(mid),
+        });
+        expect(scissorsAt(box, at(r), env)).not.toBeNull();
+        expect(scissorsAt(box, at(r - 2), env)).not.toBeNull();
+        expect(scissorsAt(box, at(r - 6), env)).toBeNull();
+        expect(scissorsAt(box, at(0.6 * r), env)).toBeNull();
+    });
+
     it("says a circle in Spread can't be split", () => {
         const box = placed(
             outline({ distribution: spreadDistribution(1, 12) }),
             12,
         );
-        expect(circleCutEnds(box)).toEqual([]);
+        expect(ringCutEnds(box)).toEqual([]);
         const check = splitCheck(box, { x: 0, y: 0 }, 3);
         expect(check?.ok).toBe(false);
     });

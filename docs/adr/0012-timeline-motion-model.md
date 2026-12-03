@@ -436,7 +436,8 @@ holds to the resolver (spec R-6), so the mark is app data:
   crossing one of the box's flags, Expert moves in the box, a shape or placed shape's recipe on
   the page, following the leader on the page, or an arrival that is a shape's move or a
   follow-the-leader move, which a drag inside the hold would rewrite (shape and follow-the-leader
-  members are skipped and named until fork #504).
+  members are skipped and named until fork #504). _Superseded for placed shapes by the 2026-11-15
+  amendment below: only stored shapes and follow-the-leader are still skipped._
 - **Holds from the starting spots** (owner, 2026-11-01, fork #619). This amends "where a move of
   the marcher must end" above: a marcher with no row starting before the box's start (Page 1, or a
   later page it reaches only by standing on its starting spot) is Held from its starting spot
@@ -452,6 +453,8 @@ holds to the resolver (spec R-6), so the mark is app data:
   carried on is its hold, so
   the way to hold its marchers one by one is to ungroup it at the start of the show (Ungroup on a
   later page only marks that page's move). No schema change: the arrival follows from the rows.
+  _Superseded by the 2026-11-15 amendment below: a placed shape's starting spots can be Held, and
+  placing one no longer drops holds._
 - **A drag on a count inside a Held hold** (a range edit whose end, or a Basic point edit whose
   count, is inside it) sets the marcher's ending in the move that arrives at the hold's start, as
   an edit of that move's timeline would. The arrival and the whole hold move together; earlier and
@@ -463,7 +466,8 @@ holds to the resolver (spec R-6), so the mark is app data:
   Held marchers were dragged, and `keepUnchanged` applies to Held marchers too. When everyone
   dragged is Held from the starting spot, it gets the homes (`null`), so a shape placed there is
   stored at the starting spots, and in the same edit those marchers' holds from the starting spot
-  go: a starting spot a shape sets can't be held.
+  go: a starting spot a shape sets can't be held. _Superseded by the 2026-11-15 amendment below: a
+  placed shape's move is an arrival like any other._
 - **An Expert window over a hold** (decision 6, review R2; fork #476). The rule above applies to a
   window that starts at or before the hold's start and ends inside it. A window that starts
   **inside** a hold wins: the marcher's edit becomes the window's move, and the hold ends at the
@@ -611,6 +615,58 @@ hold and not a cue.
   and a new hold that joins a styled one takes it.
 - Only the 3D View reads it: the styled holds become per-marcher count ranges for the cue compile
   (`CompileInput.holdStyles`), which win over the show setting whether or not the band moves.
+
+**Amendment (2026-11-15, project owner; revised 2026-12-01): a shape's members can be Held.** This
+reverses the owner's decision of 2026-11-01 that a placed shape carried onto later pages is the shape's
+hold. A hold says "these marchers stay the same for this stretch": it links counts, like a link
+across beats, while a shape only arranges marchers. The 2026-11-01 rule drew a carried shape as
+Held but edited it as Not defined (an edit there made that page's own copy), which is what the
+owner found confusing. So, amending the Held-holds, starting-spots and drag-inside-a-hold
+passages of the 2026-10-30 amendment:
+
+- **A placed shape's move is an arrival like any other.** Hold from last keyframe, Hold from start
+  flag to playhead and a drag inside a hold no longer skip a marcher whose arrival is a placed
+  shape's move (a recipe in `timeline_shape_recipes` on that move), or whose starting spot a
+  placed shape sets. Only a transition into a stored shape (`dest_shape_id`) and a
+  follow-the-leader move are still skipped and named, since the write would rewrite them. Placing
+  a shape at the starting spots no longer drops holds from the starting spots.
+- **Holds are per marcher, a shape's members included** (owner, 2026-12-01). Hold from last
+  keyframe, Hold from start flag to playhead, shortening a hold's end, Split hold here and Clear
+  this page change only the marchers asked for. A shape is a way to select and edit several
+  marchers at once, not a unit of holding: to hold a whole shape, select it (a click on a member
+  selects the whole shape) and hold it. Holding some of a shape leaves the rest as they are, their
+  own moves on the page included. This replaces "a shape is Held whole" (2026-11-15, clarified
+  2026-11-23) before either merged: holding one member took every member coming from the same
+  move, deleting their own drill on the page, and shortening one member's hold shortened the rest.
+  It also matches ADR 0006's revision of 2026-11-22 (a shape at a count), where a hold command
+  that takes a member off its spot just takes it out of the shape.
+- **Holding a page with its own copy of the shape** removes the page's moves as before, and the
+  copy goes with them. A recipe that keeps members after marchers are cleared off its move keeps
+  its spot count (`params.spots`), so the cleared ones leave holes, as when members walk away.
+- **A drag inside the hold edits the move it grows out of**, shape and all: an edit's after-write
+  step (a shape recipe) now runs once per move the edit writes, with the marchers written there,
+  so a shape's recipe is saved with the move its members' positions went to. A placement or refill
+  whose members would go to two moves (some Held, some not) is refused as a whole
+  (`shapePartlyHeld`). **This refusal is interim:** a recipe belongs to one move today, so it can't
+  span two. It goes once shapes are stored at a count (ADR 0006, revision of 2026-11-22, step 6),
+  where an edit of a shape is a drag of each member and each follows its own hold.
+- **A shape shown on a later page with no hold is Not defined there**, in the hold bars, the
+  field's look and the inspector. Nothing stored changes: "carried" was never stored, so existing
+  files simply show those pages as Not defined, which is how edits there always behaved.
+- **Cut and remove take a placed shape's members like anyone**, so Clear this page, its drag back
+  and the Expert window hold no longer skip them. A cut keeps the move's recipe with the piece
+  after it, and members removed from the piece holding it leave the recipe with holes. Only part of
+  a shape taken into a move of its own (a cut that would change someone else's curved path, Remove
+  keyframe on part of a group, the join, Clear keeping the next page) stays and is named as in a
+  shape: it would leave the shape while still standing on its spots. Follow-the-leader members
+  keep the 2026-10-30 interim rule until fork #504. Order marks (Set order) aren't shapes and keep
+  their members.
+
+Verification: "Shape members hold like anyone, one by one" in
+`db-functions/__test__/timelineHoldFromPrevious.test.ts`, `shapes/__test__/heldShapeEdit.test.ts`,
+`shapes/__test__/oneMoveForShape.test.ts` and the shape cases in `timelineMoveCuts.test.ts`.
+
+No schema or file format change.
 
 ### 3. Undo and redo compatibility (C-1, C-2, C-6)
 

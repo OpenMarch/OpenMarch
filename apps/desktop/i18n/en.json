@@ -131,7 +131,8 @@
             "saveDialogue": "Save a copy…",
             "saveNow": "Save now",
             "removeUnusedAssets": "Remove unused assets…",
-            "removeUnusedAssetsKeywords": "remove delete clean unused assets models imported size smaller"
+            "removeUnusedAssetsKeywords": "remove delete clean unused assets models imported size smaller",
+            "importDrill": "Add a drill from another app…"
         },
         "labelWithVariant": "{label} ({variant})",
         "movement": {
@@ -217,9 +218,15 @@
             "keywords": "shape form formation set place",
             "line": "Shape: Line",
             "curve": "Shape: Curve",
+            "curveDraw": "Shape: Curve / Draw",
             "group": "Group selection",
             "groupKeywords": "group shape freeze as is keep together combine",
             "ungroup": "Shape: Ungroup",
+            "splitHere": "Shape: Split here",
+            "splitFromHere": "Shape: Split from here…",
+            "split": "Shape: Split…",
+            "splitAtScissors": "Shape: Split at the scissors",
+            "splitKeywords": "split cut scissors divide break apart separate",
             "ungroupKeywords": "ungroup shape break apart release separate",
             "enterBox": "Select only this marcher",
             "centerPivot": "Shape: Move the pivot back to the center",
@@ -228,10 +235,7 @@
             "discard": "Shape: Discard",
             "pickByHand": "Shape: Pick who goes where by hand",
             "previewMove": "Shape: Preview the move",
-            "previewMoveKeywords": "preview play watch walk move stop",
-            "curveDraw": "Shape: Curve / Draw",
-            "splitHere": "Shape: Split here",
-            "splitFromHere": "Shape: Split from here…"
+            "previewMoveKeywords": "preview play watch walk move stop"
         },
         "swap": {
             "selectTwo": "Select 2 marchers to swap them",
@@ -292,10 +296,6 @@
             "toggleFieldVenue": "Show or hide venue on field",
             "toggleFieldVenueKeywords": "stadium turf 3d background underlay logo end zone",
             "showFieldVenue": "Show venue on field",
-            "hideFieldVenue": "Hide venue on field",
-            "toggleView3dCameraOnField": "Show or hide 3D View camera on field",
-            "showView3dCameraOnField": "Show 3D View camera on field",
-            "hideView3dCameraOnField": "Hide 3D View camera on field",
             "toggleFacingArrows": "Show or hide which way performers face",
             "toggleFacingArrowsKeywords": "facing direction caret arrows field dots turned back side",
             "showFacingArrows": "Show facing",
@@ -304,6 +304,10 @@
             "togglePerformerFiguresKeywords": "figures pictures instruments size scale tuba sousaphone bass drum seen from above dots",
             "showPerformerFigures": "Show performer figures",
             "hidePerformerFigures": "Hide performer figures",
+            "hideFieldVenue": "Hide venue on field",
+            "toggleView3dCameraOnField": "Show or hide 3D View camera on field",
+            "showView3dCameraOnField": "Show 3D View camera on field",
+            "hideView3dCameraOnField": "Hide 3D View camera on field",
             "toggleMarcherLabels": "Show or hide drill numbers",
             "toggleMarcherLabelsKeywords": "labels names numbers text dots drill clutter field",
             "showMarcherLabels": "Show drill numbers",
@@ -441,7 +445,9 @@
     "app": {
         "codegenBanner": "🎭 PLAYWRIGHT CODEGEN MODE - Recording test actions",
         "releaseNotes": "Release notes",
-        "updated": "OpenMarch updated to v{version}"
+        "updated": "OpenMarch updated to v{version}",
+        "drillImported": "Drill imported. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "drillImportedClean": "Drill imported."
     },
     "audio": {
         "beats": {
@@ -564,6 +570,8 @@
         "roundToQuarter": "Round {axis} to nearest quarter step",
         "roundToHalf": "Round {axis} to nearest half step",
         "roundToSteps": "{steps, plural, one {Round {axis} to nearest # step} other {Round {axis} to nearest # steps}}",
+        "lines": "Lines",
+        "roundToLines": "Round {axis} to the nearest line or half line on the field",
         "xStepValue": "X: {value}",
         "yStepValue": "Y: {value}",
         "aboutSteps": "About the rounding steps",
@@ -818,9 +826,9 @@
         },
         "menu": {
             "equipment": "Equipment",
-            "facing": "Facing",
             "select": "Select",
-            "holding": "Holding"
+            "holding": "Holding",
+            "facing": "Facing"
         },
         "view3dCamera": {
             "name": "3D View camera",
@@ -860,7 +868,6 @@
         "selected": "Selected",
         "all": "All",
         "lineOrder": "Line order",
-        "whileFollow": "While Follow-the-leader is on",
         "while3d": "While the 3D View is open",
         "footer": "Sizes, icon place and venue look:",
         "footerLink": "Settings › Field"
@@ -1050,7 +1057,8 @@
             "errorWithDetails": "Unable to save copy. Error {error}",
             "noFileOpen": "No file is open. Create or open a show first.",
             "success": "Copy saved"
-        }
+        },
+        "importDrill": "Add drill"
     },
     "formButtons": {
         "discardChanges": "Discard Changes",
@@ -1228,6 +1236,7 @@
                 "databaseNotReady": "Database is not ready. Complete the project step first.",
                 "filePathRequired": "File path is required",
                 "importFailed": "Couldn't import the .dots file",
+                "drillImportFailed": "Couldn't read that drill file",
                 "saveFailed": "Failed to save show at {path}",
                 "xmlNotImported": "MusicXML may not have been imported. You can import it later in the editor."
             },
@@ -1281,6 +1290,9 @@
                     "blankDescription": "Choose field and performers in the next steps.",
                     "description": "Choose how to start this show.",
                     "importPrevious": "Import previous .dots file",
+                    "importDrill": "Import a drill from another app",
+                    "importDrillDescription": "Bring in a .drl or .3dz drill: performers, props, sets, counts, drawn paths and follow-the-leader moves.",
+                    "importDrillSummary": "{fileName}: {performers} performers, {sets} sets",
                     "importPreviousDescription": "Reuse performers, field setup, and the last set coordinates from an existing show.",
                     "importSummary": "Selected {fileName}. {count, plural, one {# performer} other {# performers}} will be imported.",
                     "title": "Start setup"
@@ -2077,8 +2089,6 @@
         "field.labelSize.small": "Small",
         "field.stepSizeWarnings": "Step size warnings",
         "field.stepSizeWarnings.description": "Mark moves with steps too large to march, and always show their paths.",
-        "field.followTheLeader": "Follow-the-leader (preview)",
-        "field.followTheLeader.description": "Adds Follow, Set order and Ripple in, for lines that follow a leader along a trail. Still being tested. Turned off, a show that has trails still plays them.",
         "general": "General",
         "general.appearance": "Appearance",
         "general.appearance.dark": "Dark",
@@ -2307,6 +2317,8 @@
                 "goBack": "Go back",
                 "text": "Shape open at {moment}"
             },
+            "removePointEnterHint": "Right-click or <keys></keys> removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "removePointEnterHintClick": "Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "drawnOn": "from {page}",
             "edge": {
                 "label": "Edge",
@@ -2335,13 +2347,13 @@
                 "label": "Layout",
                 "needs": "{label} needs {count, plural, one {# marcher} other {# marchers}}: {hint}",
                 "needsEither": "{label} needs {a} or {b} marchers: {hint}",
-                "showVersions": "Show the {label} versions",
                 "shortAtBack": "Short line at the back",
                 "shortAtFront": "Short line at the front",
                 "shortAtLeft": "Short line at the left",
                 "shortAtRight": "Short line at the right",
                 "shortCentered": "Short line in the middle",
-                "shortLine": "Short line"
+                "shortLine": "Short line",
+                "showVersions": "Show the {label} versions"
             },
             "pathways": {
                 "hide": "Hide the pathways from the start flag",
@@ -2450,6 +2462,9 @@
             "drawHintTouchFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}}",
             "drawPointsHintTouchFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or tap point after point",
             "pointsHintTouch": "Tap to add points · Double-tap or Finish to end",
+            "pointsDrawHintTouch": "Tap to add points or drag to draw on · Double-tap or Finish to end",
+            "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
+            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "pick": {
                 "done": "Done"
             },
@@ -2459,11 +2474,6 @@
                 "scrub": "How far along the move",
                 "stop": "Stop"
             },
-            "removePointEnterHint": "Right-click or <keys></keys> removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
-            "removePointEnterHintClick": "Right-click removes the last point · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
-            "pointsDrawHintTouch": "Tap to add points or drag to draw on · Double-tap or Finish to end",
-            "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
-            "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "fold": {
                 "turnTip": "Turn, flip and resize",
                 "turn": "Turn",
@@ -2502,18 +2512,19 @@
                 "one": "{name} left the {shape, select, block {box} circle {circle} other {shape}}"
             },
             "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
-            "pick": {
-                "noMove": "Nobody walks into this shape here. Go to a page that moves into it."
-            },
-            "splitClosed": "A closed line can't be split yet",
+            "splitFilled": "A filled closed line can't be split yet",
             "splitRows": "A line with rows can't be split yet",
+            "splitGroup": "A group can't be split",
+            "splitNowhere": "This shape has nowhere to split: it needs two marchers or more",
             "splitSpread": "A box in Spread can't be split yet",
+            "splitCircleSpread": "A circle in Spread can't be split yet",
             "splitEnd": "Open this menu between two marchers to split there",
             "splitError": "Couldn't split the shape",
             "splitLoose": "{count} loose",
             "splitIsolated": "Split this shape outside isolation: it comes from an earlier page",
-            "splitGroup": "A group can't be split",
-            "splitCircleSpread": "A circle in Spread can't be split yet"
+            "pick": {
+                "noMove": "Nobody walks into this shape here. Go to a page that moves into it."
+            }
         },
         "command": {
             "fill": "Fill: {modes}",
@@ -2645,10 +2656,10 @@
                     "point": "Point (double-click it to remove)"
                 },
                 "label": "Curve",
+                "toolLabel": "Curve / Draw",
                 "validate": {
                     "points": "The curve needs at least 2 different points"
-                },
-                "toolLabel": "Curve / Draw"
+                }
             },
             "fill": {
                 "edgeField": "Edge (0 = auto)",
@@ -2905,6 +2916,7 @@
             "headingEmpty": "{count} marchers in {rows} rows · {empty, plural, one {# empty spot} other {# empty spots}}",
             "label": "Rows",
             "leaveEmpty": "Leave this spot empty",
+            "lensHint": "Point along a row to see its spots up close. Press a dot to leave that spot empty",
             "leftN": "Left {count}",
             "pickTip": "{perRow} in a row, {rows} rows",
             "pickTipLast": "{perRow} in a row, {rows} rows, the last row {last}",
@@ -2927,14 +2939,13 @@
             "slantMark": "Slant {steps}",
             "spacing": "Spacing",
             "splits": "Splits your {count} marchers. Adds none.",
-            "summary": "Rows · {count}",
-            "tip": "Split these marchers into rows alongside the line",
-            "lensHint": "Point along a row to see its spots up close. Press a dot to leave that spot empty",
             "spotAcross": "{name}, spot {spot} of {count}: {left} to the left, {right} to the right",
             "spotCount": "{left} left · {right} right",
             "spotCountUpDown": "{left} front · {right} back",
             "spotUpDown": "{name}, spot {spot} of {count}: {left} toward the front, {right} toward the back",
             "spotsLabel": "{name}: its spots. Arrow keys move along them, Space leaves one empty or fills it",
+            "summary": "Rows · {count}",
+            "tip": "Split these marchers into rows alongside the line",
             "go": "Rows go",
             "goBack": "Front to back",
             "goBackDetail": "Straight back on the grid",
@@ -2992,6 +3003,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} one {{shapeNames} is in a shape} other {{shapeNames} are in a shape}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {, and }}}}{leaderCount, plural, =0 {} one {{leaderNames} follows the leader} other {{leaderNames} follow the leader}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {, and }}} other {, and }}}}{orderCount, plural, =0 {} one {{orderNames} shares a curved move with a follow-the-leader order} other {{orderNames} share a curved move with a follow-the-leader order}}, so {count, plural, one {it keeps its} other {they keep their}} move here.",
+            "shapePartlyHeld": "These marchers aren't all Held from the same keyframe here. Hold all of them from one keyframe, or none, to place or change a shape.",
             "passThrough": {
                 "catchUp": "Now catches up to the set at the end of {caughtUp}",
                 "stopAtEnd": {
@@ -3055,7 +3067,6 @@
         },
         "heldBar": {
             "detail": "{held} of {total} selected",
-            "shape": "Its shape carries on here",
             "title": "{held} · Page {page}",
             "titleRange": "{held} · Pages {first}–{last}",
             "titleWithDetail": "{title}. {detail}"
@@ -3070,7 +3081,6 @@
             "expertMoves": "{names}: Expert moves on this page",
             "followLeader": "{names}: follows the leader on this page",
             "held": "{names}: already {held} here",
-            "homeShape": "{names}: a shape sets the starting spot. Ungroup it at the start of the show to hold them one by one",
             "none": "Nobody {held} on {page}",
             "notHeldReasons": "Not {heldLower}: {reasons}",
             "shape": "{names}: in a shape on this page",
@@ -3604,7 +3614,6 @@
             "followLeaderOrder": "{names}: shares a curved move with a follow-the-leader order",
             "arrivalShape": "{names}: the hold would start where a shape ends",
             "arrivalFollowLeader": "{names}: the hold would start where a follow-the-leader move ends",
-            "homeShape": "{names}: a shape sets the starting spot. Ungroup it at the start of the show to hold them one by one",
             "endsWithoutArriving": "{names}: the last move before the start flag ends without arriving there",
             "count": "{count, plural, one {# marcher} other {# marchers}}",
             "notHeld": "{count, plural, one {# marcher} other {# marchers}} not {heldLower}"
@@ -3694,6 +3703,7 @@
             "noResultsFound": "No results found",
             "noSectionsToSelect": "No sections to select found",
             "noTagsToSelect": "No tags to select found",
+            "noFamiliesToSelect": "No families to select found",
             "recent": "Recent",
             "searchPlaceholder": "Search...",
             "selectBy": {
@@ -3704,8 +3714,7 @@
             },
             "selectByText": "Select by",
             "familiesLabel": "Select families",
-            "loading": "Loading...",
-            "noFamiliesToSelect": "No families to select found"
+            "loading": "Loading..."
         },
         "settings": "App Settings",
         "view": {
@@ -3821,6 +3830,9 @@
             "lighting": "Lighting",
             "pickSeat": "Pick a seat",
             "pickSeatTooltip": "Pick a seat: click a seat in the stands to sit there",
+            "humanEye": "Human eye",
+            "humanEyeTooltip": "Human eye: see as wide as your own eyes do, without stretching the edges",
+            "humanEyeUnavailable": "Human eye needs graphics acceleration, which this computer doesn't have",
             "venue": "Venue",
             "freeCamera": "Free view",
             "director": "Director",
@@ -3909,7 +3921,9 @@
             "zoom": "Zoom",
             "pausedPose": "Paused: show the actual step or the closed position",
             "followPerformer": "Pick a performer to follow",
-            "pointOfView": "Following: switch to their point of view and back"
+            "pointOfView": "Following: switch to their point of view and back",
+            "lookAround": "At a Human eye camera: look around from it",
+            "seatZoom": "At a Human eye camera: narrow or widen what you see"
         },
         "keyNames": {
             "pair": "<first></first> / <second></second>"
@@ -3924,13 +3938,13 @@
         },
         "uniformPreset": {
             "fade": "Ultraviolet Fade",
+            "flatsSample": "Sample flats (preview)",
             "military": "Night Watch",
             "plastron": "Lilac Plastron",
             "prism": "Prism Split",
             "sash": "Royal Sash",
             "signature": "Signature",
-            "westPoint": "West Point",
-            "flatsSample": "Sample flats (preview)"
+            "westPoint": "West Point"
         },
         "cameras": {
             "title": "Cameras",
@@ -4046,6 +4060,13 @@
             "focalLengthTooltip": "As on a full-frame camera. Higher zooms in. Drag to change.",
             "fieldOfView": "Field of view",
             "fieldOfViewTooltip": "How much the camera takes in, top to bottom. Smaller zooms in. Drag to change.",
+            "lensType": "Type",
+            "lensEye": "Human eye",
+            "lensEyeTooltip": "Wide, as your own eyes see from here. Dragging looks around without leaving this spot.",
+            "lensCamera": "Camera",
+            "lensCameraTooltip": "Narrower, like a phone photo from here. The eye button at the top left still switches the view to Human eye.",
+            "lensEyeUnavailable": "Human eye needs graphics acceleration, so this computer shows Camera.",
+            "eyeWidthTooltip": "How much your eyes take in, side to side. Smaller narrows the view. Drag to change.",
             "mm": "mm",
             "focus": "Focus",
             "focusOff": "Off",
@@ -4672,7 +4693,8 @@
                 "title": "Cannot Save or Export",
                 "message": "There is currently no active document to save or export."
             },
-            "saveNow": "Save Now"
+            "saveNow": "Save Now",
+            "importDrill": "Add a Drill from Another App…"
         },
         "view": {
             "title": "View",
@@ -4717,6 +4739,7 @@
     "fileDialog": {
         "filters": {
             "openMarchFile": "OpenMarch File",
+            "drillFile": "Drill File",
             "allFiles": "All Files",
             "audioFile": "Audio File",
             "video": "Video"
@@ -4795,6 +4818,7 @@
             "dragEnd": "Drag to change where it ends",
             "hide": "Hide this lane",
             "lanes": "Lanes",
+            "lanesLabel": "{count, plural, =0 {Lanes} other {Lanes · # hidden}}",
             "find": "Find a lane…",
             "inThisShow": "In this show",
             "addLane": "Add a lane",
@@ -4811,7 +4835,6 @@
             "turnLabelShort": "{icon} {amount}",
             "dragCue": "Drag to move this facing change",
             "dragToTurn": "Drag to turn over counts",
-            "lanesLabel": "{count, plural, =0 {Lanes} other {Lanes · # hidden}}",
             "keyShared": "{count, plural, one {# group changes facing here} other {# groups change facing here}}: {names}",
             "keyTip": "Click to select who changes here. <keys></keys> adds them. Drag to move.",
             "keyHintPlaying": "Click to select who changes here. Pause to move it.",
@@ -5363,6 +5386,7 @@
         "record.hint": "Records only OpenMarch's own windows, following the one in front, for up to 5 minutes. The report steps aside while you record: show us the problem while you talk us through it.",
         "record.recording": "Recording {time}",
         "record.stop": "Stop",
+        "record.minimized": "OpenMarch is minimized",
         "record.done": "Recording ready ({time})",
         "record.discard": "Discard",
         "record.failed.denied": "Recording didn't start. Check that OpenMarch may use the screen and microphone in your system settings.",
@@ -5406,8 +5430,7 @@
         "error.details": "Details: {message}",
         "error.refused": "Your report couldn't be sent. Try again, and if it keeps happening, tell us on Discord.",
         "record.failed.microphone": "OpenMarch may not use the microphone. Turn off With microphone to record without sound, or allow the microphone in your system settings.",
-        "record.failed.webMicrophone": "Your browser didn't allow the microphone. Turn off With microphone to record without sound, or allow the microphone for this site.",
-        "record.minimized": "OpenMarch is minimized"
+        "record.failed.webMicrophone": "Your browser didn't allow the microphone. Turn off With microphone to record without sound, or allow the microphone for this site."
     },
     "fieldEdits": {
         "issues": {
@@ -5685,8 +5708,7 @@
             "selectOne": "Select a marcher to draw a path for",
             "twoMoves": "These marchers are in different moves at the playhead: select marchers of one move to draw a group path",
             "followTwo": "Select the marchers of a line (two or more) to follow a trail",
-            "followTwoMoves": "These marchers are in different moves at the playhead: select marchers of one move to follow a trail",
-            "followTheLeaderOff": "This line follows a trail. Turn on Follow-the-leader (preview) in Settings › Field to edit it"
+            "followTwoMoves": "These marchers are in different moves at the playhead: select marchers of one move to follow a trail"
         },
         "banner": {
             "drawingPoints": "{marcher}'s path: click for a corner, drag to draw · Right-click or <keys></keys> removes the last · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
@@ -5750,9 +5772,9 @@
             "done": "Keep this order",
             "doneButton": "Done",
             "banner": "Set order: drag through the marchers from the leader, or click the leader and move over the rest · {picked} of {count}",
-            "zoomIn": "Zoom in to read the order",
             "bannerFollowing": "Move over the marchers in order, then click to finish · {picked} of {count}",
             "bannerStart": "Set order: Done keeps the order shown, or drag or click from the leader to change it",
+            "zoomIn": "Zoom in to read the order",
             "removeLast": "Remove last pick",
             "removeLastNone": "Nothing picked yet to remove"
         },
@@ -5880,9 +5902,9 @@
             "title": "{count, plural, one {Remove # unused asset?} other {Remove # unused assets?}}",
             "description": "Nothing in the show uses these. Removing them makes the show {size} smaller. Undo doesn't bring them back.",
             "none": "Every asset is in use, so there's nothing to remove.",
+            "checking": "Checking what nothing uses…",
             "cancel": "Cancel",
             "confirm": "{count, plural, one {Remove # asset} other {Remove # assets}}",
-            "checking": "Checking what nothing uses…",
             "olderVersions": "{count, plural, one {An older version of {name}} other {# older versions of {name}}}",
             "versions": "{count, plural, one {{name} (# version)} other {{name} (# versions)}}",
             "otherVersions": "{count, plural, one {Another version of {name}} other {# other versions of {name}}}",
@@ -5896,6 +5918,7 @@
         },
         "uses": "{count, plural, one {Used once} other {Used # times}}",
         "unused": "Not used",
+        "uniformCreditsFixed": "An imported uniform's credits come from its file. Change them in the file and import it again.",
         "shareNote": "Unknown license: you may not have the right to share it",
         "size": {
             "bytes": "{value} bytes",
@@ -5907,7 +5930,6 @@
             "remove": "Couldn't remove the unused assets",
             "credits": "Couldn't save the credits"
         },
-        "uniformCreditsFixed": "An imported uniform's credits come from its file. Change them in the file and import it again.",
         "olderVersions": "{count, plural, one {# older version} other {# older versions}}, {size}",
         "otherVersions": "{count, plural, one {# other version} other {# other versions}}, {size}",
         "tryAgain": "Try again",
@@ -5934,5 +5956,28 @@
                 "add": "Couldn't add the flag"
             }
         }
+    },
+    "addDrill": {
+        "title": "Add a drill to this show",
+        "summary": "{fileName}: {performers} performers, {props} props, {sets} sets.",
+        "where": "Its first set becomes page {page}, after the show's last page.",
+        "leadIn": "Counts to walk into its first set",
+        "matched": "{count, plural, one {# marcher matches} other {# marchers match}} by drill number.",
+        "added": "{count, plural, one {# performer is new to this show and will be added} other {# performers are new to this show and will be added}}: {labels}",
+        "absent": "{count, plural, one {# marcher isn't in the drill and will hold} other {# marchers aren't in the drill and will hold}}: {labels}",
+        "refused": "This drill can't be added yet:",
+        "add": "Add drill",
+        "cancel": "Cancel",
+        "done": "Drill added from page {page}.",
+        "doneCheck": "Drill added from page {page}. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "failed": "Couldn't add the drill: {error}",
+        "readFailed": "Couldn't read {fileName}: {error}"
+    },
+    "drillImport": {
+        "preview": "Preview",
+        "previewNote": "Drill import is in preview. If something doesn't come in right, tell us on <discord>Discord</discord> or at {email}.",
+        "previewHelp": "Drill import is in preview; tell us on Discord or at {email}.",
+        "skippedAnimations": "{count, plural, one {One animation has} other {# animations have}} no cue in OpenMarch yet, so {count, plural, one {it wasn't} other {they weren't}} brought in: {names}.",
+        "skippedEquipment": "The other app's equipment {ids} isn't known yet, so switches to it weren't brought in."
     }
 }

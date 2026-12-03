@@ -620,6 +620,87 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   (`frameCapped(onBattery, playing)`); the quality fallback can then measure
   playback on battery too.
 
+### 2026-11-28 · trevor (3d/perf-harness) · GPU bench harness and baseline (fork #1267)
+
+<!-- cspell:ignore readPixels renderbuffers multisampled -->
+
+- Change measured: none; this is the baseline for #1267's shadow, texture and
+  lighting work, taken with the new harness `view3d-web/bench`
+  (`pnpm run view3d-bench`; `--compare <ref or worktree>` runs base and
+  branch alternately in one lock hold). Results:
+  `view3d-web/bench/results/baseline-2026-11-28-336a2375/` (`summary.md`,
+  `results.json`, `sheet.jpg`).
+- Method: the web preview's bench page, production build, headless Chromium
+  156 on ANGLE Metal (the run fails on a software renderer). The demo's band
+  repeated to 300 performers, paused halfway through page 6's move with the
+  actual step pose. Canvas 1920 × 1080 CSS px at 1x and 2x. Three fresh-page
+  rounds; per camera 1.5 s of warm-up frames, then 5 batches of each timing,
+  alternating; frames drawn with React Three Fiber's `advance`. Two timings,
+  as in the 2026-10-10 spike but extended:
+  - _back to back_: 60 frames, one 1-pixel `readPixels` at the end
+    (throughput, the spike's method). CPU submit was 0.10–0.22 ms against
+    2–19 ms of wall time, so the wall time is GPU time.
+  - _synced_: a `readPixels` after every frame (30 frames), so frames never
+    overlap. It adds a round trip per frame: at low quality, 1x, synced reads 0.8–1.0 ms above back to back.
+  - _still_ leaves the shadow map alone (a paused show with a moving camera);
+    _playing_ redraws it every frame, as playback does.
+- Machine and commit: Apple M1 Pro (14-core GPU), macOS 26.6.2, on AC power,
+  load average 2.8 at start (10 CPUs). Branch `3d/perf-harness` `336a2375`
+  on `timeline/main` `dd500d2c`. **Intel Iris Xe and a base M1 (8-core GPU)
+  were not measured: no such machines here.**
+- GPU ms per frame, high, still, synced (back to back in brackets; median of
+  3 rounds):
+
+  | Venue, camera          | 1x          | 2x            | Draws | Triangles |
+  | ---------------------- | ----------- | ------------- | ----: | --------: |
+  | hs night, press box    | 6.58 (5.63) | 13.99 (13.62) |    69 |     1.13M |
+  | hs night, field level  | 7.57 (6.79) | 15.17 (15.14) |    73 |     2.86M |
+  | hs night, wide         | 6.00 (4.99) | 13.64 (13.34) |    70 |     1.13M |
+  | college day, press box | 6.07 (5.36) | 11.10 (11.91) |    62 |     1.31M |
+  | college day, field     | 7.13 (7.41) | 11.93 (14.31) |    67 |     3.04M |
+  | college day, wide      | 5.73 (5.16) | 10.69 (11.88) |    62 |     1.31M |
+  | pro dome, press box    | 8.46 (7.90) | 16.36 (17.29) |    70 |     1.42M |
+  | pro dome, field        | 9.29 (9.22) | 17.42 (19.44) |    77 |     3.15M |
+  | pro dome, wide         | 8.02 (7.34) | 15.85 (16.66) |    72 |     1.42M |
+
+  Low, still, synced, 1x: hs 3.94–4.02, college 2.98–3.15, pro 5.02–5.39 ms
+  (39–44 draws, 0.73–0.90M triangles). Low draws at 1x whatever the pixel
+  ratio, so its 2x rows equal its 1x rows.
+
+- Playing against still: synced, college by day pays 0.16–0.25 ms for the
+  shadow pass; hs and pro are within 0.1 ms. Only college by day casts sun
+  shadows (+8 draws in the shadow pass); hs at night and the closed dome cast
+  none. **Back to back, college's playing frame reads 28–46% below its still
+  frame** (press box 3.87 against 5.36 ms at 1x), where synced it is above, as
+  it should be. The GPU overlaps one frame's shadow pass with the previous
+  frame's main pass when nothing waits between them. So back-to-back numbers
+  can reward adding a pass, and a shadow cache (#1267 item 2) must be judged
+  on the synced timing.
+- Stability: every scenario's rounds within 4% (most within 1%), and the
+  first full run (before the wide camera moved inside the bowl) matched this
+  one within 1% on every unchanged scenario. No warm-up or frame-count
+  increase was needed.
+- Memory (WebGL allocations counted from the calls, an estimate): textures
+  252–277 MB at high and 196–218 MB at low; buffers 22–28 MB high, 5–11 MB
+  low; the canvas's 4× multisampled framebuffer about 71 MB at 1x and 285 MB
+  at 2x. Not broken down by texture yet.
+- Load: first frame with the venue and performers 1.6–2.0 s after navigation
+  at high (1.1–1.2 s low); that frame's CPU time 142–152 ms; every frame that
+  compiled shaders together 238–301 ms at high; 70–85 programs at high.
+- Idle: 0 render calls in 3 s with the show paused and the camera still, in
+  every venue, quality, pixel ratio and round: frame on demand holds.
+- Unverified: Iris Xe and base M1 machines; package power (not read, needs
+  `powermetrics` with sudo); a 60 Hz presented frame (headless draws
+  offscreen, so the synced timing is the closest stand-in); the
+  memory estimate against the driver's own numbers.
+- Found on the way: `view3d-web:build` failed on `timeline/main` (the model
+  import worker's Draco decoder, fork #998, wasn't in the preview's config;
+  fixed here), and the bundled demo can't open in the preview: its
+  `__drizzle_migrations` stops before `0017_timeline_model` though it has the
+  timeline tables, so the preview reruns 0017 and fails. The bench migrates
+  its own copy statement by statement, skipping what already exists; the
+  demo file itself is unchanged.
+
 ## Packaging
 
 ### 2026-10-11 · 3d-worker (3d/c1-sharp) · C1.5 sharp, macOS arm64

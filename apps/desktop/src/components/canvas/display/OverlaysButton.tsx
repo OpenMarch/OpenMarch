@@ -41,27 +41,18 @@ import {
     type EquipmentWho,
     type FieldShowChoiceKey,
 } from "@/field/fieldShow";
-import { useFollowTheLeader } from "@/pathways/followTheLeader";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { openSettingsAt } from "@/settings/openSettingsAt";
 import { DISPLAY_BUTTON_CLASS } from "./displayButton";
 
-/** Where Show on field is: which mode rows apply */
-function useFieldShowContext() {
-    const followTheLeader = useFollowTheLeader();
-    const view3dOpen = useView3dWindowStore((s) => s.open);
-    return { followTheLeader, view3dOpen };
-}
-
 /**
  * Show on field (fork #1332, redesigned with the owner on 2026-11-25 after "an unorganized
  * parameter dump"): one button on the field's display bar, an eye, that opens one panel of what
  * the field draws. One row per thing you can see, with one column of switches on the right; a
- * row's choice shows beside its switch only while it's on. Rows that only matter in a mode (Line
- * order with Follow the leader, the 3D View's camera while it's open) appear under a plain "While
- * …" line. Set-once looks (sizes, where icons go, the venue's look) are in Settings › Field,
+ * row's choice shows beside its switch only while it's on. A row that only matters in a mode (the
+ * 3D View's camera while it's open) appears under a plain "While …" line. Set-once looks (sizes, where icons go, the venue's look) are in Settings › Field,
  * linked from the footer. Precedents: Blender's viewport Overlays popover, Figma's View menu.
  *
  * Every switch runs its action, which the View menu and the palette run too
@@ -70,7 +61,6 @@ function useFieldShowContext() {
  */
 export default function OverlaysButton() {
     const { t } = useTranslate();
-    const context = useFieldShowContext();
     const label = t("fieldDisplay.overlays");
     return (
         <Popover.Root>
@@ -109,7 +99,7 @@ export default function OverlaysButton() {
                         <h2 className="text-body font-medium">{label}</h2>
                     </div>
                     <MainRows />
-                    <ModeRows context={context} />
+                    <ModeRows />
                     <div className="border-stroke mt-4 border-t pt-8">
                         <p className="text-sub text-text-subtitle flex flex-wrap items-center gap-x-4">
                             <GearSixIcon size={16} aria-hidden />
@@ -276,7 +266,10 @@ const onValue = (s: UiSettings, key: FieldShowChoiceKey) => {
     return value === "off" ? null : value;
 };
 
-/** The rows always there: drill numbers, equipment icons, facing, figures, shape outlines, venue */
+/**
+ * The rows always there: drill numbers, equipment icons, facing, figures, shape outlines, line
+ * order, venue
+ */
 function MainRows() {
     const { t } = useTranslate();
     const s = useUiSettingsStore(
@@ -286,6 +279,7 @@ function MainRows() {
             facing: state.uiSettings.facingArrows === true,
             figures: onValue(state.uiSettings, "performerFigures"),
             shapes: onValue(state.uiSettings, "shapes"),
+            order: onValue(state.uiSettings, "lineOrder"),
             venue: (state.uiSettings.fieldVenue ?? "off") !== "off",
         })),
     );
@@ -383,6 +377,31 @@ function MainRows() {
                     testId="field-display-shapes-on"
                 />
             </Row>
+            {/* A line's order (pathways step 4g) */}
+            <Row
+                name={t("fieldDisplay.lineOrder")}
+                shortcut="toggleMarcherOrder"
+                choice={
+                    s.order && (
+                        <Choices
+                            name={t("fieldDisplay.lineOrder")}
+                            choices={SELECTED_OR_ALL}
+                            value={s.order as "selected" | "always"}
+                            onChange={(value) =>
+                                setFieldChoice("lineOrder", value)
+                            }
+                            testId="field-display-order"
+                        />
+                    )
+                }
+            >
+                <OnOff
+                    name={t("fieldDisplay.lineOrder")}
+                    checked={s.order !== null}
+                    action="toggleMarcherOrder"
+                    testId="field-display-order-on"
+                />
+            </Row>
             {/* The show's 3D venue under the grid (#1207), in the look Settings › Field picks */}
             <Row
                 name={t("toolbar.view.venue")}
@@ -401,65 +420,25 @@ function MainRows() {
 }
 
 /** The rows that only show in a mode, each under a plain "While …" line */
-function ModeRows({
-    context,
-}: {
-    context: { followTheLeader: boolean; view3dOpen: boolean };
-}) {
+function ModeRows() {
     const { t } = useTranslate();
-    const s = useUiSettingsStore(
-        useShallow((state) => ({
-            order: onValue(state.uiSettings, "lineOrder"),
-            camera: state.uiSettings.view3dCameraOnField === true,
-        })),
+    const view3dOpen = useView3dWindowStore((s) => s.open);
+    const camera = useUiSettingsStore(
+        (state) => state.uiSettings.view3dCameraOnField === true,
     );
-    if (!context.followTheLeader && !context.view3dOpen) return null;
+    if (!view3dOpen) return null;
     return (
         <div className="border-stroke mt-4 flex flex-col gap-4 border-t pt-4">
-            {/* A line's order (pathways step 4g): only with Follow-the-leader on (#1095) */}
-            {context.followTheLeader && (
-                <>
-                    <ModeHeading>{t("fieldDisplay.whileFollow")}</ModeHeading>
-                    <Row
-                        name={t("fieldDisplay.lineOrder")}
-                        shortcut="toggleMarcherOrder"
-                        choice={
-                            s.order && (
-                                <Choices
-                                    name={t("fieldDisplay.lineOrder")}
-                                    choices={SELECTED_OR_ALL}
-                                    value={s.order as "selected" | "always"}
-                                    onChange={(value) =>
-                                        setFieldChoice("lineOrder", value)
-                                    }
-                                    testId="field-display-order"
-                                />
-                            )
-                        }
-                    >
-                        <OnOff
-                            name={t("fieldDisplay.lineOrder")}
-                            checked={s.order !== null}
-                            action="toggleMarcherOrder"
-                            testId="field-display-order-on"
-                        />
-                    </Row>
-                </>
-            )}
             {/* Where the 3D View looks (#1207), with the venue on or off */}
-            {context.view3dOpen && (
-                <>
-                    <ModeHeading>{t("fieldDisplay.while3d")}</ModeHeading>
-                    <Row name={t("toolbar.view.venueCamera")}>
-                        <OnOff
-                            name={t("toolbar.view.venueCamera")}
-                            checked={s.camera}
-                            action="toggleView3dCameraOnField"
-                            testId="field-display-venue-camera"
-                        />
-                    </Row>
-                </>
-            )}
+            <ModeHeading>{t("fieldDisplay.while3d")}</ModeHeading>
+            <Row name={t("toolbar.view.venueCamera")}>
+                <OnOff
+                    name={t("toolbar.view.venueCamera")}
+                    checked={camera}
+                    action="toggleView3dCameraOnField"
+                    testId="field-display-venue-camera"
+                />
+            </Row>
         </div>
     );
 }

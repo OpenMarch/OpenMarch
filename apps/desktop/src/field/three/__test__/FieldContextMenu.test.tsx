@@ -6,13 +6,13 @@ import {
     renderHook,
     screen,
 } from "@testing-library/react";
+import { useFieldMenuPointStore } from "../fieldMenuPoint";
 import { TolgeeProvider } from "@tolgee/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import type { ActionId } from "@/shortcuts/definitions";
 import { registerActionHandler } from "@/shortcuts/registry";
-import { setFollowTheLeader } from "@/pathways/followTheLeader";
 import {
     allMarchersQueryOptions,
     allMarcherRowsQueryOptions,
@@ -143,7 +143,6 @@ describe("FieldContextMenu", () => {
     afterEach(() => {
         cleanup();
         handlers.splice(0).forEach((off) => off());
-        setFollowTheLeader(false);
     });
 
     it("shows nothing until it's opened at a point", () => {
@@ -392,12 +391,26 @@ describe("FieldContextMenu", () => {
         ).toBeNull();
     });
 
+    it("offers Split… in a menu opened from the keyboard, not at a place (#1358)", () => {
+        handle("shapeSplit");
+        useFieldMenuPointStore.setState({ at: null });
+        open();
+        expect(screen.getByTestId("field-menu-shapeSplit")).toBeTruthy();
+        cleanup();
+        handle("shapeSplit");
+        useFieldMenuPointStore.setState({ at: { x: 10, y: 10 } });
+        open();
+        expect(screen.queryByTestId("field-menu-shapeSplit")).toBeNull();
+        useFieldMenuPointStore.setState({ at: null });
+    });
+
     it("lists the actions in groups, with the page state commands together", () => {
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         handle("shapeGroup", { enabled: false, reason: null });
         handle("shapeUngroup", { enabled: false, reason: null });
         handle("shapeSplitHere", { enabled: false, reason: null });
         handle("shapeSplitFromHere", { enabled: false, reason: null });
+        handle("shapeSplit", { enabled: false, reason: null });
         // The Path group shows only what applies: here Edit path, Edit <name>'s line, then after a
         // line Detach, Detach all and Remove path
         for (const id of [
@@ -407,9 +420,7 @@ describe("FieldContextMenu", () => {
             "refitPath",
         ] as const)
             handle(id, { enabled: false, reason: null });
-        // Two selected, so Swap can run, and with Follow-the-leader on a line's order shows
-        // (with it off the order group is gone: followTheLeaderSwitch.test.tsx)
-        setFollowTheLeader(true);
+        // Two selected, so Swap can run, and a line's order shows
         open({ selectedCount: 2 });
         const content = screen.getByTestId("field-menu");
         const groups: string[][] = [[]];

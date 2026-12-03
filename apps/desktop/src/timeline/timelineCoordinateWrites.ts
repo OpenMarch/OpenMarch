@@ -1,9 +1,11 @@
 import {
+    type TimelineAfterWrite,
     type TimelineEditTarget,
     type TimelineMarcherMove,
     type TimelineMovePage,
+    type TimelineMoveResult,
 } from "@/db-functions/timelineMoves";
-import type { DbConnection, DbTransaction } from "@/db-functions/types";
+import type { DbConnection } from "@/db-functions/types";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import {
     useTimelineSelectionStore,
@@ -272,6 +274,7 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
     setUnmoved = false,
     setAll = false,
     keepPlayhead = false,
+    onWritten,
 }: {
     db: DbConnection;
     marcherIds: readonly number[];
@@ -282,11 +285,8 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
      * for an edit written to an earlier plan after the playhead moved on (a shape placed on a scrub)
      */
     keepPlayhead?: boolean;
-    /** App data written in the same edit, such as a shape recipe (ADR 0006) */
-    afterWrite?: (
-        tx: DbTransaction,
-        timelineId: number | null,
-    ) => Promise<void | boolean>;
+    /** App data written in the same edit, such as a shape recipe (ADR 0006), once per move written */
+    afterWrite?: TimelineAfterWrite;
     /** `afterWrite` saves shape recipes itself, so placed boxes aren't kept up to date around it */
     writesShapes?: boolean;
     /**
@@ -297,6 +297,8 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
     setUnmoved?: boolean;
     /** With `setUnmoved`, write them even when the edit moves nobody (`moveMarchersAndOfferFollowUp`) */
     setAll?: boolean;
+    /** Given what the edit wrote, once it's written (who it left alone, say) */
+    onWritten?: (result: TimelineMoveResult) => void;
 }): Promise<R[]> {
     if (!plan.ok) throw plan.error;
     if (!keepPlayhead) snapIsolatedPlayheadToEnd();
@@ -304,7 +306,7 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
     const next = transform(current);
     const moves = toTimelineMoves(next);
     // Basic's locked marchers are dropped there (UI-19)
-    await moveMarchersAndOfferFollowUp({
+    const result = await moveMarchersAndOfferFollowUp({
         database: db,
         target: plan.target,
         moves,
@@ -315,6 +317,7 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
             setAll,
         }),
     });
+    onWritten?.(result);
     return next;
 }
 

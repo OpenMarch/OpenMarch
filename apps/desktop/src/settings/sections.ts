@@ -26,7 +26,6 @@ import DeveloperSettings from "@/components/launchpage/settings/DeveloperSetting
 import DatabaseRepairSettings from "@/components/launchpage/settings/DatabaseRepairSettings";
 import { isWebBuild } from "@/utilities/webBuild";
 import { SETTINGS_SECTION_STORAGE_KEY } from "./openSettingsAt";
-import { isActionOffByFollowTheLeader } from "@/pathways/followTheLeader";
 
 export type SettingsSectionId =
     | "general"
@@ -157,7 +156,6 @@ export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
             "fieldDisplay.venueLook",
             "toolbar.view.venueAround",
             "settings.field.stepSizeWarnings",
-            "settings.field.followTheLeader",
         ],
     },
     {
@@ -168,9 +166,7 @@ export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
         descriptionKey: "settings.shortcuts.description",
         searchKeys: [],
         searchLabels: (t) => [
-            ...ACTION_IDS.filter((id) => !isActionOffByFollowTheLeader(id)).map(
-                (id) => getActionLabel(id, t),
-            ),
+            ...ACTION_IDS.map((id) => getActionLabel(id, t)),
             ...new Set(
                 ACTION_IDS.map((id) =>
                     t(

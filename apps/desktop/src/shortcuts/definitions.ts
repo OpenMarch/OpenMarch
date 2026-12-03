@@ -345,6 +345,13 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    // Adds a drill from another app after the open show's last page (drillImport/AddDrillDialog)
+    importDrillIntoShow: {
+        labelKey: "actions.file.importDrill",
+        category: "file",
+        scope: "global",
+        defaultBindings: [],
+    },
     launchInsertAudioFileDialogue: {
         labelKey: "actions.file.insertAudio",
         category: "file",
@@ -1516,6 +1523,17 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
         hiddenFromPalette: true,
+    },
+
+    // Split… (#1358): the selected shape's split marks from the keyboard, the scissors on the
+    // middle one; the arrows step through them (Shift and the arrows move a circle's far end),
+    // Enter cuts and Escape cancels (PlacedBoxKeys). In the palette and the keyboard's field menu
+    shapeSplit: {
+        labelKey: "actions.shape.split",
+        keywordsKey: "actions.shape.splitKeywords",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: [],
     },
 
     // Split from here… (#1337): on a placed circle, the scissors at the gap where the field's menu

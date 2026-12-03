@@ -1,3 +1,4 @@
+// cspell:words ndarray
 /**
  * TEMPORARY (see host.ts). Builds the web preview of the 3D View into
  * `view3d-web/dist`, a static site:
@@ -9,6 +10,7 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { modelImportWorker, ndarrayAliases } from "../vite.modelImport.mjs";
 
 const desktop = path.join(__dirname, "..");
 
@@ -19,6 +21,7 @@ export default defineConfig({
     envDir: desktop,
     resolve: {
         alias: [
+            ...ndarrayAliases,
             // The window's title bar becomes the preview's show picker.
             {
                 find: "@/components/titlebar/TitleBar",
@@ -35,7 +38,9 @@ export default defineConfig({
     define: {
         "import.meta.env.VITE_VIEW3D_WEB_PREVIEW": JSON.stringify("true"),
     },
-    plugins: [tailwindcss(), react()],
+    // The model import worker's Draco decoder (fork #998), as the app builds it
+    worker: { plugins: () => [modelImportWorker()] },
+    plugins: [tailwindcss(), react(), modelImportWorker()],
     server: { fs: { allow: [path.join(desktop, "..", "..")] } },
     build: {
         outDir: "dist",

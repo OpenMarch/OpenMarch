@@ -4,6 +4,7 @@ import * as CoordinateActions from "@/utilities/CoordinateActions";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { anchorPoint } from "@/field/editor/selectionPivot";
 import { boundsOf } from "@/field/editor/groupTransform";
+import { nearestLine } from "@/field/editor/linePull";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 import { useUpdateCoordinates } from "./useUpdateCoordinates";
@@ -91,15 +92,39 @@ export function useAlignmentActionHandlers() {
                 uiSettings.coordinateRounding?.nearestYSteps === undefined
                     ? 0
                     : 1 / uiSettings.coordinateRounding?.nearestYSteps;
+            const { toLinesX, toLinesY } = uiSettings.coordinateRounding ?? {};
             const roundedCoords = CoordinateActions.getRoundCoordinates({
                 marcherPages: getSelectedMarcherPages(),
                 fieldProperties: fieldProperties,
-                denominatorX: safeDenominatorX,
-                denominatorY: safeDenominatorY,
+                denominatorX: toLinesX ? 0 : safeDenominatorX,
+                denominatorY: toLinesY ? 0 : safeDenominatorY,
                 xAxis: !uiSettings.lockX,
                 yAxis: !uiSettings.lockY,
             });
-            updateCoordinates(roundedCoords);
+            // An axis rounded to the field's lines: each marcher onto the nearest one
+            const lines =
+                toLinesX || toLinesY
+                    ? CoordinateActions.roundingLinesOf(fieldProperties)
+                    : null;
+            updateCoordinates(
+                lines
+                    ? roundedCoords.map((change) => ({
+                          ...change,
+                          x:
+                              toLinesX && !uiSettings.lockX
+                                  ? CoordinateActions.roundToThousandths(
+                                        nearestLine(change.x, lines.x),
+                                    )
+                                  : change.x,
+                          y:
+                              toLinesY && !uiSettings.lockY
+                                  ? CoordinateActions.roundToThousandths(
+                                        nearestLine(change.y, lines.y),
+                                    )
+                                  : change.y,
+                      }))
+                    : roundedCoords,
+            );
         },
         // Nothing selected, nothing to round: greyed out, saying so, not a click that does nothing
         forSelection,

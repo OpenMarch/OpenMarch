@@ -8,12 +8,11 @@ import { readBasicRows } from "./basicRows";
 import { takeMarchersOutOfRangeInTransaction } from "./timelineMoveCuts";
 import {
     arrivalSkipReason,
-    marcherRecipeTimelines,
     readArrival,
     readHeldMarks,
     type HeldMark,
 } from "./timelineHeldMarks";
-import { HOME_ARRIVAL, marchersWithShapeHome } from "./timelineHeldArrival";
+import { HOME_ARRIVAL } from "./timelineHeldArrival";
 import { readHoldGrowth, type HoldGrowth } from "./timelineHoldFromPrevious";
 import { readPageGrid } from "./timelineRipple";
 import { showEndBeat, showStartBeat } from "./timelinePageGrid";
@@ -44,13 +43,16 @@ import { joinedHoldStyle } from "@/timeline/holdStyle";
  * - `shape`, `followLeader`, `followLeaderOrder`: a move it would be taken out of is a shape's, or
  *   follows the leader, or it shares a curved move with an inheriting follow-the-leader order
  *   (the holds commands' rule, owner 2026-10-30, until #434 / #504);
- * - `arrivalShape`, `arrivalFollowLeader`, `homeShape`: the hold would grow out of a shape's move,
- *   a follow-the-leader move or a shape's starting spot, which a drag inside it would rewrite (as
- *   Hold from last keyframe skips it). That includes a move on a higher layer ending at `S` above
+ * - `arrivalShape`, `arrivalFollowLeader`: the hold would grow out of a transition into a stored
+ *   shape or a follow-the-leader move, which a drag inside it would rewrite (as Hold from last
+ *   keyframe skips it). That includes a move on a higher layer ending at `S` above
  *   a move crossing `S`: after the cut it is the arrival (`arrivalRowSql`), so it is checked
  *   before anything is cut;
  * - `endsWithoutArriving`: the row the hold would grow out of ends without arriving there (a lower
  *   layer's row, or its part of a move that runs on), so it has nothing to grow out of.
+ *
+ * A placed shape's members hold like anyone (owner, 2026-11-15), and only the marchers asked for
+ * are Held: holds are per marcher (owner, 2026-12-01), as by Hold from last keyframe.
  *
  * One undo step; a run that holds nobody opens no edit.
  */
@@ -63,7 +65,6 @@ export type HoldOverWindowSkipReason =
     | "followLeaderOrder"
     | "arrivalShape"
     | "arrivalFollowLeader"
-    | "homeShape"
     | "endsWithoutArriving";
 
 /** A marcher a hold command left alone, with why. */
@@ -183,7 +184,6 @@ export async function holdOverWindowInTransaction({
     const rows = await readBasicRows(tx, { marcherIds: ids });
     const marks = await readHeldMarks(tx, ids);
     const result: HoldOverWindowResult = { held: [], skipped: [] };
-    const fromHome: number[] = [];
     const planned = new Map<number, PlannedSource>();
     for (const marcherId of ids) {
         const own = marks.filter((m) => m.marcherId === marcherId);
@@ -200,25 +200,10 @@ export async function holdOverWindowInTransaction({
             showStart,
         );
         planned.set(marcherId, plan);
-        if (plan === HOME_ARRIVAL) fromHome.push(marcherId);
     }
-    const shapeHome = await marchersWithShapeHome(tx, fromHome);
-    const inRecipe = await marcherRecipeTimelines(tx, [
-        ...new Set(
-            [...planned.values()].flatMap((p) =>
-                isArrivalRow(p) ? [p.timelineId] : [],
-            ),
-        ),
-    ]);
     const eligible: number[] = [];
     for (const [marcherId, plan] of planned) {
-        const reason = startSkipReason(
-            plan,
-            shapeHome.has(marcherId),
-            isArrivalRow(plan)
-                ? (inRecipe.get(plan.timelineId)?.has(marcherId) ?? false)
-                : false,
-        );
+        const reason = startSkipReason(plan);
         if (reason) result.skipped.push({ marcherId, reason });
         else eligible.push(marcherId);
     }
@@ -272,23 +257,14 @@ export async function holdOverWindowInTransaction({
     return sorted(result);
 }
 
-const isArrivalRow = (
-    source: PlannedSource,
-): source is Exclude<
-    HoldGrowth["source"],
-    typeof HOME_ARRIVAL | "joined" | null
-> => typeof source === "object" && source !== null;
-
 /** Why a hold growing out of `source` can't be made, or null when it can. */
 function startSkipReason(
     source: PlannedSource,
-    shapeHome: boolean,
-    inRecipe: boolean,
 ): HoldOverWindowSkipReason | null {
     if (source === "cut" || source === "joined") return null;
-    if (source === HOME_ARRIVAL) return shapeHome ? "homeShape" : null;
+    if (source === HOME_ARRIVAL) return null;
     if (source === null) return "endsWithoutArriving";
-    const reason = arrivalSkipReason(source, inRecipe);
+    const reason = arrivalSkipReason(source);
     if (reason === "followTheLeader") return "arrivalFollowLeader";
     if (reason === "shape") return "arrivalShape";
     return null;

@@ -1,0 +1,291 @@
+import { useState } from "react";
+import { create } from "zustand";
+import { toast } from "sonner";
+import { T, useTranslate } from "@tolgee/react";
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogTitle,
+    Button,
+} from "@openmarch/ui";
+import type { DrillShow } from "@openmarch/drill-interop";
+import { db } from "@/global/database/db";
+import { transactionWithHistory } from "@/db-functions/history";
+import { useQueryClient } from "@tanstack/react-query";
+import tolgee from "@/global/singletons/Tolgee";
+import { readDrillFile } from "./importDrill";
+import {
+    appendDrillInTransaction,
+    planDrillAppendInTransaction,
+} from "./appendDrillImport";
+import { reportExtras, reportOf } from "./importReport";
+import {
+    DrillImportPreviewBadge,
+    DrillImportPreviewNote,
+    withDrillImportHelp,
+} from "./DrillImportPreview";
+
+const DEFAULT_LEAD_IN_COUNTS = 8;
+
+interface PendingDrill {
+    fileName: string;
+    show: DrillShow;
+    /** The new page the drill's first set lands on */
+    page: string;
+    added: string[];
+    absent: string[];
+    matched: number;
+    refusals: string[];
+}
+
+/** The drill picked for adding to the open show, until it's added or canceled */
+export const useAddDrillStore = create<{
+    readonly pending: PendingDrill | null;
+    readonly setPending: (pending: PendingDrill | null) => void;
+}>((set) => ({
+    pending: null,
+    setPending: (pending) => set({ pending }),
+}));
+
+const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/**
+ * Asks for a drill file from another app, reads it and plans adding it after the open show's
+ * last page, then opens {@link AddDrillDialog} on what it found. Nothing is written yet.
+ */
+export async function chooseDrillToAdd(): Promise<void> {
+    const file = await window.electron.chooseDrillFile();
+    if (!file) return;
+    const fileName = fileNameOf(file.path);
+    try {
+        const show = await readDrillFile(file.path, file.bytes);
+        const { notices, matched, refusals, firstPage } =
+            await planDrillAppendInTransaction(db, show, {
+                leadInCounts: DEFAULT_LEAD_IN_COUNTS,
+            });
+        const labels = (kind: "added" | "absent") =>
+            notices.filter((n) => n.kind === kind).map((n) => n.label);
+        useAddDrillStore.getState().setPending({
+            fileName,
+            show,
+            page: firstPage,
+            added: labels("added"),
+            absent: labels("absent"),
+            matched: show.performers.filter((p) => matched.has(p.id)).length,
+            refusals,
+        });
+    } catch (error) {
+        toast.error(
+            withDrillImportHelp(
+                tolgee.t("addDrill.readFailed", {
+                    fileName,
+                    error:
+                        error instanceof Error ? error.message : String(error),
+                }),
+            ),
+        );
+    }
+}
+
+const listed = (labels: string[]) =>
+    labels.slice(0, 12).join(", ") + (labels.length > 12 ? ", …" : "");
+
+/**
+ * Says what adding a drill to the open show will do (who matches by drill number, who's new, who
+ * holds, and why it can't be added, if so) and adds it as one undo step.
+ */
+export default function AddDrillDialog() {
+    const { t } = useTranslate();
+    const queryClient = useQueryClient();
+    const pending = useAddDrillStore((s) => s.pending);
+    const setPending = useAddDrillStore((s) => s.setPending);
+    const [leadIn, setLeadIn] = useState(DEFAULT_LEAD_IN_COUNTS);
+    const [adding, setAdding] = useState(false);
+    if (!pending) return null;
+    const close = () => {
+        if (adding) return;
+        setPending(null);
+        setLeadIn(DEFAULT_LEAD_IN_COUNTS);
+    };
+    const validLeadIn = Number.isInteger(leadIn) && leadIn >= 1;
+    const add = async () => {
+        setAdding(true);
+        try {
+            const result = await transactionWithHistory(
+                db,
+                "importDrill",
+                (tx) =>
+                    appendDrillInTransaction(tx, pending.show, {
+                        leadInCounts: leadIn,
+                    }),
+            );
+            await queryClient.invalidateQueries();
+            const report = reportOf(
+                result.notices.filter(
+                    (n) => n.kind !== "added" && n.kind !== "absent",
+                ),
+            );
+            const extras = reportExtras(report, (key, params) =>
+                t(key, params as Record<string, string | number>),
+            );
+            const lead =
+                report.notices > 0
+                    ? t("addDrill.doneCheck", {
+                          page: pending.page,
+                          count: report.notices,
+                          pages: listed(report.pages),
+                      })
+                    : t("addDrill.done", { page: pending.page });
+            toast.success([lead, ...extras].join(" "), {
+                duration:
+                    report.notices > 0 || extras.length > 0
+                        ? 20_000
+                        : undefined,
+            });
+            setAdding(false);
+            setPending(null);
+        } catch (error) {
+            setAdding(false);
+            toast.error(
+                withDrillImportHelp(
+                    t("addDrill.failed", {
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : String(error),
+                    }),
+                ),
+            );
+        }
+    };
+    const refused = pending.refusals.length > 0;
+
+    return (
+        <AlertDialog
+            open
+            onOpenChange={(open) => {
+                if (!open) close();
+            }}
+        >
+            <AlertDialogContent
+                className="max-w-[32rem]"
+                data-testid="add-drill-dialog"
+            >
+                <AlertDialogTitle>
+                    <span className="flex items-center gap-8">
+                        <T keyName="addDrill.title" />
+                        <DrillImportPreviewBadge />
+                    </span>
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                    <div className="flex flex-col gap-12">
+                        <p>
+                            <T
+                                keyName="addDrill.summary"
+                                params={{
+                                    fileName: pending.fileName,
+                                    performers: pending.show.performers.length,
+                                    props: pending.show.props.length,
+                                    sets: pending.show.sets.length,
+                                }}
+                            />
+                        </p>
+                        {refused ? (
+                            <div
+                                className="border-red text-text rounded-6 flex flex-col gap-4 border p-8"
+                                role="alert"
+                            >
+                                <T keyName="addDrill.refused" />
+                                <ul className="list-disc pl-16">
+                                    {pending.refusals.map((r) => (
+                                        <li key={r}>{r}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : (
+                            <>
+                                <p>
+                                    <T
+                                        keyName="addDrill.where"
+                                        params={{ page: pending.page }}
+                                    />
+                                </p>
+                                <label className="flex items-center justify-between gap-12">
+                                    <T keyName="addDrill.leadIn" />
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        value={
+                                            Number.isNaN(leadIn) ? "" : leadIn
+                                        }
+                                        onChange={(e) =>
+                                            setLeadIn(e.target.valueAsNumber)
+                                        }
+                                        className="border-stroke bg-fg-2 text-text rounded-6 w-64 border px-8 py-4"
+                                        data-testid="add-drill-lead-in"
+                                    />
+                                </label>
+                                <ul className="flex list-disc flex-col gap-4 pl-16">
+                                    <li>
+                                        <T
+                                            keyName="addDrill.matched"
+                                            params={{ count: pending.matched }}
+                                        />
+                                    </li>
+                                    {pending.added.length > 0 && (
+                                        <li>
+                                            <T
+                                                keyName="addDrill.added"
+                                                params={{
+                                                    count: pending.added.length,
+                                                    labels: listed(
+                                                        pending.added,
+                                                    ),
+                                                }}
+                                            />
+                                        </li>
+                                    )}
+                                    {pending.absent.length > 0 && (
+                                        <li>
+                                            <T
+                                                keyName="addDrill.absent"
+                                                params={{
+                                                    count: pending.absent
+                                                        .length,
+                                                    labels: listed(
+                                                        pending.absent,
+                                                    ),
+                                                }}
+                                            />
+                                        </li>
+                                    )}
+                                </ul>
+                            </>
+                        )}
+                    </div>
+                </AlertDialogDescription>
+                <DrillImportPreviewNote />
+                <div className="flex justify-end gap-8">
+                    <Button
+                        variant="secondary"
+                        onClick={close}
+                        disabled={adding}
+                    >
+                        <T keyName="addDrill.cancel" />
+                    </Button>
+                    {!refused && (
+                        <Button
+                            onClick={() => void add()}
+                            disabled={adding || !validLeadIn}
+                            data-testid="add-drill-confirm"
+                        >
+                            <T keyName="addDrill.add" />
+                        </Button>
+                    )}
+                </div>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+}

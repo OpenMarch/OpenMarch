@@ -52,7 +52,7 @@ export function isArcParams(params: unknown): params is LineParams {
 }
 
 /** Whether two points run on the same ellipse, give or take float noise from turning it */
-const sameEllipse = (a?: LineEllipse, b?: LineEllipse): boolean =>
+export const sameEllipse = (a?: LineEllipse, b?: LineEllipse): boolean =>
     a === b ||
     (!!a &&
         !!b &&

@@ -1,14 +1,19 @@
+// cspell:ignore multisampling
 /**
  * Mounts the post pass (`core/post/pipeline.ts`) on the canvas: bloom and
- * lens ghosts for a venue whose lighting asks for them, at high quality, and
- * depth of field while the view focuses (`cameraStore.focus`).
+ * lens ghosts for a venue whose lighting asks for them, at high quality,
+ * depth of field while the view focuses (`cameraStore.focus`), and the Human
+ * eye lens (`SeatView.tsx`) at any venue. They are one pipeline: each takes
+ * the canvas's drawing over, so only one thing may draw.
  *
  * While this is mounted it draws every frame itself (a `useFrame` with a
  * priority takes rendering over from the canvas), so the scene is drawn
  * once, into the pipeline. It only draws when the canvas would have: the
- * draw-when-needed policy (`DrawWhenNeeded.tsx`) is unchanged.
+ * draw-when-needed policy (`DrawWhenNeeded.tsx`) is unchanged. With no
+ * bloom, no focus and the Human eye lens out, it isn't mounted and the
+ * canvas draws as before.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera, type WebGLRenderTarget } from "three";
 import { focalLengthFromFov } from "@/view3d/core/cameraSettings";
@@ -16,13 +21,27 @@ import { useCameraStore } from "./camera/cameraStore";
 import {
     createPostPipeline,
     type BloomSettings,
+    type FocusFrame,
+    type PostLens,
     type PostPipeline,
 } from "@/view3d/core/post";
 import { requestDraw } from "./drawWake";
 import { useView3dSceneStore } from "./sceneStore";
+import { useSeatView, useSeatViewLens, type SeatViewState } from "./SeatView";
 
 /** The widest focus blur in low quality, px: a narrower blur gathers fewer samples. */
 const LOW_QUALITY_MAX_BLUR_PX = 16;
+
+/** The post pass without bloom: depth of field or the Human eye lens alone. */
+const NO_BLOOM: BloomSettings = Object.freeze({
+    strength: 0,
+    radius: 0,
+    threshold: 1,
+    knee: 0,
+    ghost: 0,
+    ghostThreshold: 8,
+    ghostTint: 0,
+}) as BloomSettings;
 
 let active: PostPipeline | null = null;
 
@@ -40,8 +59,51 @@ export function activePostPipeline(): PostPipeline | null {
     return active;
 }
 
-export default function PostFx({ settings }: { settings: BloomSettings }) {
+export default function PostFx({
+    bloom,
+    focusing,
+}: {
+    /** The venue's bloom, or none. */
+    bloom?: BloomSettings;
+    /** The view focuses (and the renderer can draw the pass). */
+    focusing: boolean;
+}) {
+    const seat = useSeatView();
+    if (!bloom && !focusing && !seat.mounted) return null;
+    return <PostDraw bloom={bloom} seat={seat} />;
+}
+
+/**
+ * This frame's depth of field, or null when the view doesn't focus. With the
+ * Human eye lens the scene is drawn by the lens's wide source camera, so it
+ * blurs as that camera's lens would.
+ */
+function focusFrame(camera: unknown, lens: PostLens | null): FocusFrame | null {
+    const store = useCameraStore.getState();
+    const focusM = store.focus ? store.focusDistance() : null;
+    if (!store.focus || focusM === null) return null;
+    if (!(camera instanceof PerspectiveCamera)) return null;
+    return {
+        focusM,
+        fStop: store.focus.fStop,
+        focalMm: lens ? lens.focalMm : focalLengthFromFov(camera.fov),
+        // Low quality keeps the blur narrower, so cheaper
+        maxRadiusPx:
+            useView3dSceneStore.getState().quality === "high"
+                ? undefined
+                : LOW_QUALITY_MAX_BLUR_PX,
+    };
+}
+
+function PostDraw({
+    bloom,
+    seat,
+}: {
+    bloom: BloomSettings | undefined;
+    seat: SeatViewState;
+}) {
     const gl = useThree((s) => s.gl);
+    const settings = bloom ?? NO_BLOOM;
     const pipeline = useMemo(
         () => createPostPipeline(gl, { ...settings }),
         // The settings are applied live below; only a new renderer rebuilds.
@@ -70,27 +132,27 @@ export default function PostFx({ settings }: { settings: BloomSettings }) {
             }),
         [],
     );
+
+    const lens = useSeatViewLens(seat);
+    const blooming = useRef(!!bloom);
+    blooming.current = !!bloom;
     useFrame(({ scene, camera }) => {
-        const store = useCameraStore.getState();
-        const focusM = store.focus ? store.focusDistance() : null;
-        pipeline.render(
-            scene,
-            camera,
-            store.focus &&
-                focusM !== null &&
-                camera instanceof PerspectiveCamera
-                ? {
-                      focusM,
-                      fStop: store.focus.fStop,
-                      focalMm: focalLengthFromFov(camera.fov),
-                      // Low quality keeps the blur narrower, so cheaper
-                      maxRadiusPx:
-                          useView3dSceneStore.getState().quality === "high"
-                              ? undefined
-                              : LOW_QUALITY_MAX_BLUR_PX,
-                  }
-                : null,
-        );
+        const l = lens.step(camera);
+        const focus = focusFrame(camera, l);
+        if (!l && !focus && !blooming.current) {
+            // The Human eye lens blending out of a venue without bloom: the
+            // last frames are the camera's own view, drawn straight.
+            gl.setRenderTarget(null);
+            gl.render(scene, camera);
+            return;
+        }
+        pipeline.render(scene, camera, {
+            focus,
+            lens: l,
+            // Low quality draws the lens's big source without multisampling.
+            samples:
+                l && useView3dSceneStore.getState().quality === "low" ? 0 : 4,
+        });
     }, 1);
     return null;
 }

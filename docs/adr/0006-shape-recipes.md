@@ -271,6 +271,8 @@ the consequence about splits. None of this changes the schema.
 4. **A later page gets its own copy on any edit there.** A recipe shown at a later moment
    (Revision, 2026-10-14) is saved as a copy on that later move by any edit made there that
    changes the box, a pivot change included (#492, #499); the earlier page keeps its recipe.
+   _Amended 2026-11-15, see below: not where the shape is Held, where the edit goes to the move
+   the hold grows out of._
 5. **Saved shapes match kind and version.** A saved shape whose kind version this app doesn't
    have is skipped, not migrated, and the library says how many need a newer OpenMarch.
 
@@ -581,7 +583,9 @@ positions.
    own copy of a box (a pivot changed there) sits on the earlier page's spots.
 2. **On a later page the shape is carried onto**, the change belongs to that page. Its members are
    set there, as an edit that moves nobody sets them, and the mark is saved on that page's move.
-   Earlier pages keep their shape.
+   Earlier pages keep their shape. _Amended 2026-11-15: a page where the shape is Held is the move
+   its hold grows out of, so Ungroup there ungroups it on that move. Pending an owner call (fork
+   PR #1015, known gaps)._
 3. Where no edit can be made (past the last page in Basic, the timeline not ready), Ungroup is
    refused as an edit is. While isolating a move, a shape from another move is
    refused with a toast: the isolated move can't take the change, and the shape's own move
@@ -660,6 +664,30 @@ adds no table and changes no recipe: a paste is an ordinary placement.
 Verification: `copyPaste.test.ts` (what is copied, and what a paste opens for each kind and
 count) and the browser scenarios in `copy-paste.spec.mts`.
 
+## Amendment, 2026-11-15: a Held shape edits where it's held from
+
+Rule 4 of the 2026-10-29 revision (a later page gets its own copy on any edit there) holds only
+where the shape isn't Held. A shape's members can now be Held over later pages, one by one (ADR
+0012, amendment of 2026-11-15, revised 2026-12-01: holds are per marcher). There, an edit of the shape goes to the move its hold grows out of, as a
+drag of any Held marcher does: the members' positions are written to that move, and its recipe is
+replaced in place, since the after-write step is called with the move the positions went to.
+
+1. **One move per shape.** A shape's recipe belongs to one move, so a placement or refill whose
+   members' positions would go to two moves (some Held, some not) is refused as one edit
+   (`shapePartlyHeld`, `oneMoveForShape`). **Interim:** this follows from a recipe belonging to one
+   move, and goes with the revision of 2026-11-22 (a shape at a count, step 6).
+2. **Leavers leave holes.** Marchers cleared off a move leave its recipes, a shape's as well as an
+   ungrouped mark (`dropRecipeLeavers`); a shape that keeps members keeps its spot count. Order
+   marks (Set order) aren't shapes and keep their members. A Basic point edit leaves its shapes to
+   its box membership step, which leaves the same holes and offers to fill them.
+3. Nothing else changes: a shape still shows on later pages while its members stand on its spots
+   (`boxesAt`), and selecting it there still works. Showing is not holding.
+
+Verification: "Shape members hold like anyone, one by one" in
+`db-functions/__test__/timelineHoldFromPrevious.test.ts` (including shortening, splitting and
+clearing one member's hold, and an order mark kept by Clear this page),
+`shapes/__test__/oneMoveForShape.test.ts` and `shapes/__test__/heldShapeEdit.test.ts`.
+
 ## Amendment, 2026-11-25: more ways to say who goes where
 
 [09-who-goes-where.md](../timeline/research/shapes/09-who-goes-where.md) adds three answers (and By hand, below) to the
@@ -679,6 +707,7 @@ check constraint, so no migration is needed.
   By hand. Swap two was removed (a pick onto a held slot trades the two).
 - **Older builds** read an unknown `order_mode` as Least travel (`orderChoiceOf`) the next time they
   work the shape out; until then every member keeps its saved slot.
+
 
 ## Revision, 2026-11-22 (accepted 2026-11-25): a shape is a formation at a count
 
@@ -881,7 +910,8 @@ takes it off the list; anything else changes its status.
 3. Later, as a separate step that amends ADR 0012: the "shape members are skipped" interim in
    Clear this page, the drag back, Remove keyframe at a split, Hold from previous page and
    `timelineMoveCuts.ts` (until fork #504). A member a hold command takes off its spot simply
-   leaves the shape.
+   leaves the shape. _Done for placed shapes by ADR 0012's amendment of 2026-11-15 (fork PR
+   #1015), which also removed `timelineCarried.ts`._
 4. From fork PR #1118: `leftOutByOtherCounts` and `showLeftOutToast`,
    `snapshotRecipesInTransaction`, `recipesFollowMembersInTransaction` and
    `showDroppedAtFlagToast`, their i18n keys (`shapes.placed.leftOut.*`,

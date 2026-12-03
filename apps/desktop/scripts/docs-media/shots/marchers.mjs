@@ -489,8 +489,11 @@ const shots = [
     {
         id: "marchers-coordinate-rounding",
         kind: "still",
-        // The Coordinate Rounding menu open, X rounding to half steps, the offset off
-        uiSettings: { coordinateRounding: { nearestXSteps: 0.5 } },
+        // The Coordinate Rounding menu open, X rounding to the field's lines, Y to whole steps,
+        // the offset off
+        uiSettings: {
+            coordinateRounding: { toLinesX: true, nearestYSteps: 1 },
+        },
         async setup({ page, wait, around, union }) {
             await toPage1(page, wait);
             const bar = await toolbar(page);

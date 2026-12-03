@@ -26,6 +26,7 @@ import {
     PAGE_MODEL_USER_VERSION,
     readUserVersion,
     markLaneModelIfLaned,
+    markOrderModelIfOrdered,
 } from "../fileVersion";
 
 /**
@@ -286,7 +287,9 @@ export class DrizzleMigrationService {
      *
      * Runs only on files whose `user_version` this build supports (7, the page
      * model, which is an artifact of the previous migration system, and 8, the
-     * timeline model). It never changes the version. See `../fileVersion.ts`.
+     * timeline model). It never lowers the version, and raises it only for what the file
+     * already holds: lanes (11, `markLaneModelIfLaned`) and order marks in a file at 8 or below
+     * (21, `markOrderModelIfOrdered`). See `../fileVersion.ts`.
      */
     async applyPendingMigrations(migrationsFolder?: string): Promise<void> {
         const userVersion = readUserVersion(this.rawDb);
@@ -347,6 +350,8 @@ export class DrizzleMigrationService {
             recreateChangeLogTriggers(this.rawDb);
             // A step-15 file whose paths 0025 moved to lanes is written as 11 (ADR 0017 §9)
             markLaneModelIfLaned(this.rawDb);
+            // A file at 8 or below holding an order mark saved before #1099 is written as 21
+            markOrderModelIfOrdered(this.rawDb);
 
             console.log("Drizzle migrations applied successfully.");
         } catch (error) {

@@ -95,7 +95,6 @@ beforeEach(() => {
         equipmentIconPlace: "beside",
         facingArrows: false,
         fieldVenue: "off",
-        followTheLeader: false,
         view3dCameraOnField: false,
     });
 });
@@ -174,6 +173,7 @@ describe("FieldDisplayBar", () => {
             "Facing",
             "Figures",
             "Shape outlines",
+            "Line order",
             "Venue",
         ]);
         // The choices beside the switches that are on: no Off, no Auto
@@ -186,9 +186,6 @@ describe("FieldDisplayBar", () => {
         expect(within(p).queryByText("Off")).toBeNull();
         expect(within(p).queryByText("Auto")).toBeNull();
         // Mode rows only in their mode
-        expect(
-            within(p).queryByText("While Follow-the-leader is on"),
-        ).toBeNull();
         expect(within(p).queryByText("While the 3D View is open")).toBeNull();
         // Set-once looks are a link away
         expect(within(p).getByText("Settings › Field")).toBeTruthy();
@@ -296,17 +293,9 @@ describe("FieldDisplayBar", () => {
         expect(settings().facingArrows).toBe(false);
     });
 
-    it("shows Line order with its key under a While line, only with Follow-the-leader on", () => {
-        useUiSettingsStore.getState().setUiSettings({
-            ...settings(),
-            followTheLeader: true,
-            lineOrder: "off",
-        });
+    it("Line order: a switch, off by default, with Selected or All while on", () => {
         open();
         const p = panel();
-        expect(
-            within(p).getByText("While Follow-the-leader is on"),
-        ).toBeTruthy();
         const sw = within(p).getByRole("switch", { name: "Line order" });
         fireEvent.click(sw);
         expect(settings().lineOrder).toBe("selected");

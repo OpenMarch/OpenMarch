@@ -426,3 +426,171 @@ test.describe("a circle, cut with a finger", () => {
         await expectArcs(show, before, [4, 12]);
     });
 });
+
+test.describe("a circle, split from the keyboard", () => {
+    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+
+    test.beforeEach(async ({ show }) => {
+        await expectCanvasMatchesShow(show);
+    });
+
+    /** Shape: Split… from the command palette */
+    async function splitFromPalette(page: Page) {
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.getByRole("combobox").fill("split");
+        const option = page
+            .getByRole("option")
+            .filter({ hasText: /Split…/ })
+            .first();
+        await expect(option).toBeVisible();
+        await option.click();
+    }
+
+    test("change: Shape: Split… shows the scissors, the arrows move them, Shift and an arrow the far end, and Enter splits 4 and 12", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        await splitFromPalette(page);
+        await expect(page.getByTestId("fieldSplitScissors")).toBeVisible();
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        // The next gap round: the scissors move, halves again
+        const scissors = page.getByTestId("fieldSplitScissors");
+        const was = (await scissors.boundingBox())!;
+        await page.keyboard.press("ArrowRight");
+        await expect
+            .poll(async () => {
+                const now = (await scissors.boundingBox())!;
+                return Math.hypot(now.x - was.x, now.y - was.y) > 5;
+            })
+            .toBe(true);
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        // The far end four gaps back round
+        for (let i = 0; i < 4; i++)
+            await page.keyboard.press("Shift+ArrowLeft");
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        await page.keyboard.press("Enter");
+        await expectArcs(show, before, [4, 12]);
+    });
+
+    test("change: a click on the keyboard's scissors cuts what they show", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        await splitFromPalette(page);
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        for (let i = 0; i < 4; i++)
+            await page.keyboard.press("Shift+ArrowLeft");
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        const box = (await page
+            .getByTestId("fieldSplitScissors")
+            .boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expectArcs(show, before, [4, 12]);
+    });
+
+    test("change: Escape puts the keyboard's scissors away, nothing split, nobody nudged", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeCircle(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        await splitFromPalette(page);
+        await expect(page.getByTestId("fieldSplitScissors")).toBeVisible();
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("fieldSplitScissors")).toHaveCount(0);
+        await waitForIdle(page);
+        expect((await recipes(show)).map((r) => r.kind)).toEqual(["circle"]);
+        expect(byId(await savedPositions(show, 0))).toEqual(before);
+    });
+});
+
+test.describe("a closed Arc, split like a circle", () => {
+    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+
+    test.beforeEach(async ({ show }) => {
+        await expectCanvasMatchesShow(show);
+    });
+
+    /** Everyone on an Arc drawn with the mouse, closed round to a whole circle, placed and selected */
+    async function placeClosedArc(show: Show) {
+        const { page } = show;
+        const grid = await fieldGrid(show);
+        const S = grid.pixelsPerStep;
+        const cf = grid.centerFront;
+        await page.keyboard.press("ControlOrMeta+a");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.getByRole("combobox").fill("arc");
+        await page
+            .getByRole("option")
+            .filter({ hasText: /Arc/ })
+            .first()
+            .click();
+        const a = await toScreen(page, { x: cf.x - 12 * S, y: cf.y - 32 * S });
+        const b = await toScreen(page, { x: cf.x + 12 * S, y: cf.y - 32 * S });
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x, b.y, { steps: 12 });
+        await page.mouse.up();
+        await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+        await page.getByTestId("shape-choice-ends").click();
+        await page.getByTestId("shape-choice-ends-circle").click();
+        await page.keyboard.press("Enter");
+        await expect
+            .poll(async () => (await recipes(show)).map((r) => r.kind))
+            .toEqual(["arc"]);
+        await waitForIdle(page);
+    }
+
+    test("change: a closed Arc splits from its marks and from the keyboard into two Arcs, nobody moving", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await placeClosedArc(show);
+        await page.mouse.move(5, 5);
+        const before = byId(await savedPositions(show, 0));
+        // A mark off a gap: halves
+        const marks = await markSpots(page);
+        expect(marks).toHaveLength(N);
+        const scissors = page.getByTestId("fieldSplitScissors");
+        const start = marks.reduce((best, m) =>
+            m.out.x < best.out.x ? m : best,
+        );
+        await page.mouse.move(start.x, start.y, { steps: 6 });
+        await expect(scissors).toBeVisible();
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        const box = (await scissors.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expectArcs(show, before, [8, 8]);
+        // Undone, then from the keyboard: 4 and 12
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect.poll(async () => (await recipes(show)).length).toBe(1);
+        await waitForIdle(page);
+        await page.keyboard.press("ControlOrMeta+a");
+        await waitForIdle(page);
+        await page.mouse.move(5, 5);
+        await page.keyboard.press("ControlOrMeta+k");
+        await page.getByRole("combobox").fill("split");
+        await page
+            .getByRole("option")
+            .filter({ hasText: /Split…/ })
+            .first()
+            .click();
+        await expect.poll(countsOf(page)).toEqual([8, 8]);
+        for (let i = 0; i < 4; i++)
+            await page.keyboard.press("Shift+ArrowLeft");
+        await expect.poll(countsOf(page)).toEqual([4, 12]);
+        await page.keyboard.press("Enter");
+        await expectArcs(show, before, [4, 12]);
+    });
+});

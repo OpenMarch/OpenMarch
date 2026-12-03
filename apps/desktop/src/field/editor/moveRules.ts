@@ -1,6 +1,9 @@
 import type { FieldProperties } from "@openmarch/core";
 import type { UiSettings } from "@/stores/UiSettingsStore";
-import { getRoundCoordinates2 } from "@/utilities/CoordinateActions";
+import {
+    getRoundCoordinates2,
+    roundingLinesOf,
+} from "@/utilities/CoordinateActions";
 import type { FieldPoint } from "./fieldEditor";
 import { edgesAndCenter, pullShift, type LinePull } from "./linePull";
 import {
@@ -45,6 +48,9 @@ export const PRECISION_SPEED = 0.25;
  * - With coordinate rounding on, one marcher snaps onto the rounding grid; a
  *   group moves in whole rounding steps, so each marcher keeps its offset
  *   from the grid.
+ * - An axis rounded to the field's lines (`toLinesX` / `toLinesY`) puts one
+ *   marcher on the nearest line (checkpoints and half lines); a group's
+ *   nearest edge or center lands on one, so the formation keeps its shape.
  * - Fine (precision), or the Snap toggle off, turns snapping off.
  * - The selection's nearest edge or center within reach of one of the field's lines (yard lines,
  *   hashes, sidelines) lands on it, on each axis it moves along that `pull` reaches on (#585;
@@ -87,16 +93,34 @@ export function ruledMove(rules: () => MoveRules): MoveTransform {
             ]);
         }
 
+        const toLines = { x: !!rounding?.toLinesX, y: !!rounding?.toLinesY };
         const stepped = {
-            x: wholeSteps(locked.x, rounding?.nearestXSteps, grid),
-            y: wholeSteps(locked.y, rounding?.nearestYSteps, grid),
+            x: toLines.x
+                ? locked.x
+                : wholeSteps(locked.x, rounding?.nearestXSteps, grid),
+            y: toLines.y
+                ? locked.y
+                : wholeSteps(locked.y, rounding?.nearestYSteps, grid),
         };
+        const moved = followPointer(stepped, roles, starts);
+        // An axis rounded to lines: the edge or center nearest a line lands on it, however far
+        const roundLines =
+            toLines.x || toLines.y ? roundingLinesOf(grid) : null;
+        const onto = (axis: "x" | "y", lockedAxis: boolean) =>
+            roundLines && toLines[axis] && !lockedAxis
+                ? pullShift(
+                      edgesAndCenter(moved, axis),
+                      roundLines[axis],
+                      Infinity,
+                  )
+                : null;
+        const shift = { x: onto("x", lockX), y: onto("y", lockY) };
         // As getRoundCoordinates2 does, so float noise never reaches a save
         return onLines(
-            followPointer(stepped, roles, starts).map(({ id, x, y }) => ({
+            moved.map(({ id, x, y }) => ({
                 id,
-                x: thousandths(x),
-                y: thousandths(y),
+                x: thousandths(x + (shift.x ?? 0)),
+                y: thousandths(y + (shift.y ?? 0)),
             })),
         );
     };

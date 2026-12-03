@@ -21,6 +21,27 @@ words:
   - googledrive
   - iclouddrive
   - Crossmen
+  - BORD
+  - COLR
+  - CTITL
+  - endline
+  - endlines
+  - HZHS
+  - HZMJ
+  - HZMN
+  - misaligns
+  - mojibake
+  - SRFC
+  - VTMJ
+  - VTMN
+  - ciphertext
+  - curatin
+  - fflate
+  - overcounts
+  - PTBT
+  - PYJAVA
+  - RMAP
+  - setlist
   - baselined
   - CIEDE
   - CIELAB
@@ -388,6 +409,8 @@ ignorePaths:
   - packages/musicxml-parser/src/__test__/corpus/ATTRIBUTION.md
   - packages/musicxml-parser/src/__test__/corpus/expected.json
   - packages/musicxml-parser/src/__test__/corpus/files/**
+  # Local drill files for smoke tests (gitignored, never committed) and their expected output
+  - packages/drill-interop/src/__test__/fixtures/**
   # Third-party glTF sample models, kept verbatim
   - apps/desktop/src/showAssets/modelImport/__test__/fixtures/*.gltf
   # Timeline spec and reference suite: external documents, kept verbatim
@@ -448,6 +471,8 @@ ignoreRegExpList:
   - \u[0-9A-Fa-f]{4}
   - ^import\s+.*$
   - "[a-zA-Z]+\\=\\{[a-zA-Z0-9_$]+\\}"
+  # Base64 payloads (a 16-byte key or IV encodes to 22 characters plus padding).
+  - '[`"][A-Za-z0-9+/]{20,}={0,2}[`"]'
 overrides:
   - filename:
       - "**/i18n/**"

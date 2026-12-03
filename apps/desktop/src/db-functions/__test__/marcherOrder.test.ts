@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { schema } from "@/global/database/db";
 import { DbConnection, describeDbTests } from "@/test/base";
@@ -26,6 +26,7 @@ import { rememberedOrderAt } from "../rememberedOrder";
 import { dragTrail, followOrderAt } from "../timelineTrailDrag";
 import { reverseTrail } from "../timelineTrails";
 import { clearMarcherOrder, setMarcherOrder } from "../marcherOrder";
+import { ORDER_MODEL_USER_VERSION } from "@om-electron/database/fileVersion";
 
 /**
  * A line's order set by hand (pathways step 4g, DL-26..DL-29, QA-DL-26..QA-DL-33): stored as an
@@ -105,6 +106,14 @@ const orderMoveAt = async (
     return last?.id ?? null;
 };
 
+const userVersion = async (db: DbConnection) =>
+    (
+        await db
+            .select({ version: sql<number>`user_version` })
+            .from(sql`pragma_user_version`)
+            .get()
+    )?.version;
+
 const positions = (ids: readonly number[], beat: number) =>
     ids.map((id) => resolver().positionAt(id, beat));
 
@@ -118,6 +127,53 @@ const LINE = {
 };
 
 describeDbTests("A line's order set by hand", (it) => {
+    it("#1099: the first Set order writes file version 21; a placed shape doesn't, and undo doesn't lower it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        expect(ORDER_MODEL_USER_VERSION).toBe(21);
+        const ids = await show(db);
+        await inARow(db, ids);
+        const before = await userVersion(db);
+        expect(before).toBeLessThan(21);
+        // A Line placed at page 2's end is a shape, not an order mark
+        const timelineId = await orderMoveAt(db, PAGE2.end, ids);
+        await transactionWithHistory(db, "test", (tx) =>
+            saveShapeRecipeInTransaction({
+                tx,
+                timelineId,
+                recipe: {
+                    kind: "line",
+                    kindVersion: 1,
+                    params: LINE,
+                    orderMode: "keep",
+                    reverse: false,
+                },
+                members: ids.map((marcherId, slot) => ({
+                    marcherId,
+                    slot,
+                    ...SPOTS[slot]!,
+                })),
+            }),
+        );
+        expect(await userVersion(db)).toBe(before);
+        await setMarcherOrder(db, { beat: PAGE2.end, order: ids });
+        expect(await userVersion(db)).toBe(21);
+        await performUndo(db);
+        expect(await userVersion(db)).toBe(21);
+    });
+
+    it("#1099: Clear order alone writes file version 21 too", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const ids = await show(db);
+        await inARow(db, ids);
+        expect(await userVersion(db)).toBeLessThan(21);
+        await clearMarcherOrder(db, { beat: PAGE2.end, marcherIds: ids });
+        expect(await userVersion(db)).toBe(21);
+    });
+
     it("QA-DL-26: Set order round-trips through rememberedOrder from the displayed beat on, and moves no one", async ({
         db,
         marchersAndPages: _,

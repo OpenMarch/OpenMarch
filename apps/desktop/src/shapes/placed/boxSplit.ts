@@ -472,7 +472,7 @@ function linePiece(
  * Gaps `gaps` along a run of marchers as a Line's interval groups: a group to each run of one
  * interval, the gap where two meet the larger's, as the Line lays a seam (`groupGaps`)
  */
-function intervalGroups(gaps: readonly number[]): LineGroup[] {
+export function intervalGroups(gaps: readonly number[]): LineGroup[] {
     const near = (a: number, b: number) => Math.abs(a - b) <= SAME;
     // The marcher each group starts on
     const starts: number[] = [0];

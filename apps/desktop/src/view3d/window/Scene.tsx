@@ -22,9 +22,12 @@
  *
  * What it built is published in `useView3dSceneStore` (`sceneStore.ts`) for
  * the camera rig and the overlay. The camera rig (`camera/CameraRig.tsx`,
- * P3.2) places and moves the camera. Performers (`performers/`), props
- * (`props/PropBlocks.tsx`) and items with a built-in model
- * (`props/PitModels.tsx`) follow the editor's playback.
+ * P3.2) places and moves the camera. At a seat or floor camera with the
+ * Human eye lens, `SeatView.tsx` draws what a person there sees instead of
+ * the photo-matched camera, through the same post pipeline as bloom
+ * (`PostFx.tsx`). Performers
+ * (`performers/`), props (`props/PropBlocks.tsx`) and items with a built-in
+ * model (`props/PitModels.tsx`) follow the editor's playback.
  */
 // cspell:ignore frameloop
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -63,7 +66,7 @@ import {
     type Environment,
     type LightingValues,
 } from "@/view3d/core/environment";
-import { supportsPostPipeline, type BloomSettings } from "@/view3d/core/post";
+import { supportsPostPipeline } from "@/view3d/core/post";
 import { useCameraStore } from "./camera/cameraStore";
 import { buildFieldSurface, venueFootprint } from "@/view3d/core/field";
 import {
@@ -227,17 +230,6 @@ interface SceneContentsProps {
 
 /** How long the scene must add no shaders before the warm-up runs (ms). */
 const WARM_AFTER_MS = 1000;
-
-/** The post pass without bloom: depth of field alone. */
-const NO_BLOOM: BloomSettings = Object.freeze({
-    strength: 0,
-    radius: 0,
-    threshold: 1,
-    knee: 0,
-    ghost: 0,
-    ghostThreshold: 8,
-    ghostTint: 0,
-}) as BloomSettings;
 
 // eslint-disable-next-line max-lines-per-function
 function SceneContents({
@@ -458,8 +450,9 @@ function SceneContents({
             const { kit, lighting } = useView3dSceneStore.getState();
             const environment = envRef.current;
             if (!kit || !environment || !lighting) return;
-            // With the post pass on, the scene draws into its target, and a
-            // material compiles differently for a target than for the canvas.
+            // With the post pass on (bloom, focus or the Human eye lens), the scene draws
+            // into its target, and a material compiles differently for a
+            // target than for the canvas.
             const target = postSceneTarget();
             const drawingTo = gl.getRenderTarget();
             if (target) gl.setRenderTarget(target);
@@ -492,7 +485,8 @@ function SceneContents({
 
     // Bloom and lens ghosts, for a venue whose lighting asks for them and
     // only at high quality (`PostFx.tsx`), and depth of field while the view
-    // focuses, at any quality: the viewer asked for it. Everything else
+    // focuses, at any quality: the viewer asked for it. The same pipeline
+    // draws the Human eye lens (`SeatView.tsx`) at any venue. Everything else
     // draws straight to the canvas as before.
     const bloom = useMemo(
         () =>
@@ -501,9 +495,8 @@ function SceneContents({
                 : undefined,
         [gl, quality, appliedLighting, lightingVenue],
     );
-    const focusing = useCameraStore((s) => s.focus !== null);
-    const post =
-        bloom ?? (focusing && supportsPostPipeline(gl) ? NO_BLOOM : undefined);
+    const focusing =
+        useCameraStore((s) => s.focus !== null) && supportsPostPipeline(gl);
 
     // Clear the store when the scene goes away.
     useEffect(
@@ -568,7 +561,7 @@ function SceneContents({
 
     return (
         <>
-            {post && <PostFx settings={post} />}
+            <PostFx bloom={bloom} focusing={focusing} />
             <Performers fieldProperties={fieldProperties} />
             <PropBlocks fieldProperties={fieldProperties} />
             <PitModels fieldProperties={fieldProperties} />

@@ -1,3 +1,4 @@
+// cspell:ignore Panini hfov
 /**
  * Shared contracts for 3D View (ADR 0010). Everything under `view3d/core/` is
  * framework-free: no React, React Three Fiber, drei, Electron or database
@@ -107,6 +108,27 @@ export interface CameraSeat {
             | { kind: "distance"; meters: number }
             | { kind: "performer"; marcherId: number };
     };
+    /**
+     * How far a person here can usefully turn their head with the Human eye
+     * lens (Seat view in code), in
+     * degrees: `yawDeg` either way from the facing, `downDeg` and `upDeg`
+     * from level. Each defaults to the window's (100, 60, 45). An enclosed
+     * seat, such as a press box, declares less, so a turn stops before the
+     * view is the booth's own walls and ceiling.
+     */
+    look?: { yawDeg?: number; downDeg?: number; upDeg?: number };
+    /**
+     * Listed cameras only: the lens type the show picked for it, "eye"
+     * (Human eye) or "camera". Automatic when omitted (`cameraLens` in
+     * `cameraList.ts`).
+     */
+    lens?: "eye" | "camera";
+    /**
+     * Listed cameras only: how wide the Human eye lens sees, side to side,
+     * in degrees, when the show set it. The venue's (`KitResult.seatView`)
+     * when omitted.
+     */
+    eyeWidthDeg?: number;
 }
 
 /**
@@ -233,6 +255,13 @@ export interface KitResult {
     crowdDensity?: number;
     /** Kit-level crowd options (style, fill, shade); see `KitCrowdOptions`. */
     crowd?: KitCrowdOptions;
+    /**
+     * Seat view's lens in this venue, in place of the window's defaults
+     * (`SEAT_VIEW_DEFAULTS`): the widest horizontal field of view in
+     * degrees, and the Panini `d` and `s`. For a room much bigger or smaller
+     * than the usual stadium.
+     */
+    seatView?: { hfovDeg?: number; d?: number; s?: number };
     /**
      * Whether the shared land and horizon (fields, woods, a town) surround
      * the venue at high quality. Defaults to true; the blank venue stays bare.

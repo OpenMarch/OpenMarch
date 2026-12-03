@@ -19,6 +19,11 @@
         "category": "file",
         "bindings": []
     },
+    "importDrillIntoShow": {
+        "label": "Add a drill from another app…",
+        "category": "file",
+        "bindings": []
+    },
     "launchInsertAudioFileDialogue": {
         "label": "Add audio file…",
         "category": "file",
@@ -1765,6 +1770,11 @@
     },
     "shapeSplitHere": {
         "label": "Shape: Split here",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeSplit": {
+        "label": "Shape: Split…",
         "category": "shape",
         "bindings": []
     },

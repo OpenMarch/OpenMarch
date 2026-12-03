@@ -69,6 +69,9 @@
                     ]
                 },
                 {
+                    "label": "Add a Drill from Another App…"
+                },
+                {
                     "label": "Save As Copy"
                 },
                 {
@@ -161,6 +164,9 @@
                 },
                 {
                     "label": "Shape outlines"
+                },
+                {
+                    "label": "Line order"
                 },
                 {
                     "label": "Venue"
@@ -366,6 +372,9 @@
                     ]
                 },
                 {
+                    "label": "Add a Drill from Another App…"
+                },
+                {
                     "label": "Save As Copy"
                 },
                 {
@@ -438,6 +447,9 @@
                 },
                 {
                     "label": "Shape outlines"
+                },
+                {
+                    "label": "Line order"
                 },
                 {
                     "label": "Venue"

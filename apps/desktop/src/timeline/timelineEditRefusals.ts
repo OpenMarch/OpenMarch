@@ -41,6 +41,16 @@ export const CANVAS_EDIT_REFUSALS = {
         defaultMessage:
             "Some of these marchers are in a shape or follow the leader, so they keep their move here.",
     },
+    /**
+     * Placing or changing a shape whose marchers are Held here and not Held, or Held from
+     * different moves, would split it across those moves (`oneMoveForShape`). Interim until
+     * shapes are stored at a count (ADR 0006, revision of 2026-11-22)
+     */
+    shapePartlyHeld: {
+        key: "timeline.edit.shapePartlyHeld",
+        defaultMessage:
+            "Some of these marchers are Held here and some aren't. Hold all of them here, or none, to place or change a shape.",
+    },
 } as const;
 
 export type CanvasEditRefusal = keyof typeof CANVAS_EDIT_REFUSALS;

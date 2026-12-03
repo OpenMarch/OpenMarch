@@ -7,8 +7,10 @@
  * - Where it is: the camera and the point it looks at, in feet or meters by
  *   the field's measurement system, with where that is on the field in
  *   drill terms; then pan, tilt and roll.
- * - Lens: focal length (full-frame equivalent) and field of view, one
- *   setting shown both ways.
+ * - Lens: its type, Human eye or Camera (`LensSection`). With Camera, focal
+ *   length (full-frame equivalent) and field of view, one setting shown
+ *   both ways. With Human eye, the field of view is how wide the eye sees,
+ *   side to side, which a scroll at a seat changes too.
  * - Focus: off, or sharp at the look-at point, a performer, or a distance,
  *   with the f-number setting how soft the rest gets, and the range that
  *   looks sharp.
@@ -18,7 +20,9 @@
  * changes the value and moves the view as it goes; letting go saves; a
  * click without a drag types in it. Arrow keys step it (Shift for ten
  * steps, Alt for a tenth). A default camera becomes the show's own once a
- * setting changes, as "Set to current view" does.
+ * setting changes, as "Set to current view" does, and keeps the lens type
+ * it showed. The lens type and the eye width don't make it the show's own:
+ * a seat stays a seat.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
@@ -34,6 +38,10 @@ import {
 } from "@openmarch/ui";
 import { worldToPixels } from "@openmarch/core";
 import {
+    automaticLens,
+    cameraLens,
+    EYE_WIDTH_MAX_DEG,
+    EYE_WIDTH_MIN_DEG,
     MAX_F_STOP,
     MAX_FOCUS_M,
     MAX_FOLLOW_DISTANCE_M,
@@ -46,6 +54,7 @@ import {
     wrapAngle,
     type CameraFocus,
     type CameraFollow,
+    type CameraLens,
     type ViewCamera,
     type ViewPose,
 } from "@/view3d/core/cameraList";
@@ -62,8 +71,13 @@ import {
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { ReadableCoords } from "@/global/classes/ReadableCoords";
+import {
+    eyeSourceFocalMm,
+    seatViewLook,
+} from "@/view3d/core/post/seatViewSource";
 import { SEAT_FOV_DEG, seatAim } from "../camera/rigMath";
 import { useCameraStore } from "../camera/cameraStore";
+import { useView3dSceneStore } from "../sceneStore";
 import { framingOf, useFollowStore } from "../camera/followStore";
 import {
     POV_DEFAULT_TILT_DEG,
@@ -232,13 +246,21 @@ export function CameraSettings({
             : saved.focus?.on.kind === "lookAt" && !saved.follow
               ? aim.distance
               : null;
+    // With Human eye drawn, the scene is drawn by the lens's wide source
+    // camera, and depth of field blurs as its lens does (`PostFx.tsx`).
+    const eyeDrawable = useCameraStore((s) => s.eyeLensDrawable);
+    const venueLook = useView3dSceneStore((s) => s.kit?.seatView);
+    const lensFocalMm =
+        eyeDrawable && cameraLens(camera) === "eye"
+            ? eyeSourceFocalMm(
+                  camera.eyeWidthDeg ?? list.eyeWidthDefault,
+                  window.innerWidth / Math.max(1, window.innerHeight),
+                  seatViewLook(venueLook),
+              )
+            : focalLengthFromFov(saved.fovDeg);
     const sharp =
         saved.focus && focusM !== null
-            ? depthOfField(
-                  focalLengthFromFov(saved.fovDeg),
-                  saved.focus.fStop,
-                  focusM,
-              )
+            ? depthOfField(lensFocalMm, saved.focus.fStop, focusM)
             : null;
     const length = (m: number) => round(toShown(m), m < 10 ? 1 : 0);
 
@@ -490,37 +512,13 @@ export function CameraSettings({
                 </Section>
             )}
 
-            <Section title={t("view3d.cameraSettings.lens")}>
-                <div className="grid grid-cols-2 gap-8">
-                    {fieldNumber("focal", {
-                        label: t("view3d.cameraSettings.focalLength"),
-                        tooltip: t("view3d.cameraSettings.focalLengthTooltip"),
-                        unit: t("view3d.cameraSettings.mm"),
-                        value: focalLengthFromFov(saved.fovDeg),
-                        digits: 1,
-                        step: 1,
-                        scrubPerPx: 0.25,
-                        min: MIN_FOCAL_MM,
-                        max: MAX_FOCAL_MM,
-                        build: (v) => ({
-                            ...saved,
-                            fovDeg: fovFromFocalLength(v),
-                        }),
-                    })}
-                    {fieldNumber("fov", {
-                        label: t("view3d.cameraSettings.fieldOfView"),
-                        tooltip: t("view3d.cameraSettings.fieldOfViewTooltip"),
-                        unit: "°",
-                        value: saved.fovDeg,
-                        digits: 1,
-                        step: 1,
-                        scrubPerPx: 0.1,
-                        min: MIN_FOV_DEG,
-                        max: MAX_FOV_DEG,
-                        build: (v) => ({ ...saved, fovDeg: v }),
-                    })}
-                </div>
-            </Section>
+            <LensSection
+                camera={camera}
+                list={list}
+                fovDeg={saved.fovDeg}
+                fovField={fieldNumber}
+                withFov={(fovDeg): Settings => ({ ...saved, fovDeg })}
+            />
 
             <Section title={t("view3d.cameraSettings.focus")}>
                 <SegmentedTextSwitch
@@ -630,6 +628,159 @@ export function CameraSettings({
                 )}
             </Section>
         </div>
+    );
+}
+
+/**
+ * A camera's Lens settings: its type, Human eye or Camera, and how wide it
+ * sees. Picking the automatic type stores nothing, so the camera follows
+ * the default again (`cameraLens`). Human eye's field of view is the eye's
+ * width, side to side, stored only once changed (`CameraList.setEyeWidth`);
+ * Camera's is the camera's own, with its focal length.
+ */
+export function LensSection<S>({
+    camera,
+    list,
+    fovDeg,
+    fovField,
+    withFov,
+}: {
+    camera: ViewCamera;
+    list: Pick<CameraList, "edit" | "setEyeWidth" | "eyeWidthDefault">;
+    /** Camera's vertical field of view, degrees. */
+    fovDeg: number;
+    /** A number field that saves and shows the settings `build` makes. */
+    fovField: (
+        key: string,
+        options: Omit<NumberFieldProps, "testId" | "onCommit" | "onScrub"> & {
+            build: (value: number) => S;
+        },
+    ) => ReactNode;
+    /** The settings with Camera's field of view changed. */
+    withFov: (fovDeg: number) => S;
+}) {
+    const { t } = useTranslate();
+    // The last picks, shown until the show's copy comes back.
+    const [pendingLens, setPendingLens] = useState<CameraLens | null>(null);
+    const [pendingWidth, setPendingWidth] = useState<number | null>(null);
+    useEffect(() => {
+        setPendingLens(null);
+        setPendingWidth(null);
+    }, [camera]);
+    // Where the renderer can't draw Human eye, the view shows Camera: the
+    // switch shows that, greyed, and says why.
+    const drawable = useCameraStore((s) => s.eyeLensDrawable);
+    const lens = drawable ? (pendingLens ?? cameraLens(camera)) : "camera";
+    const width = pendingWidth ?? camera.eyeWidthDeg ?? list.eyeWidthDefault;
+
+    const pickLens = (next: CameraLens) => {
+        setPendingLens(next);
+        list.edit({
+            kind: "setLens",
+            id: camera.id,
+            // The automatic type is stored as none.
+            lens: next === automaticLens(camera.kind) ? null : next,
+        });
+        // Show it: the camera in view turns into the new lens as the list
+        // comes back; another camera is chosen.
+        const store = useCameraStore.getState();
+        if (store.activeCameraId !== camera.id) store.selectCamera(camera.id);
+    };
+    const showWidth = (widthDeg: number) =>
+        useCameraStore.getState().showEyeWidth(camera.id, widthDeg);
+
+    const typeOption = (value: CameraLens, label: string, tooltip: string) => ({
+        value,
+        label: <span title={tooltip}>{label}</span>,
+        testId: `view3d-camera-lens-type-${value}`,
+        disabled: !drawable,
+    });
+
+    return (
+        <Section title={t("view3d.cameraSettings.lens")}>
+            <Row label={t("view3d.cameraSettings.lensType")}>
+                <SegmentedTextSwitch
+                    ariaLabel={t("view3d.cameraSettings.lensType")}
+                    testId="view3d-camera-lens-type"
+                    className="self-start justify-self-start"
+                    selected={lens}
+                    setSelected={(value) => pickLens(value as CameraLens)}
+                    options={[
+                        typeOption(
+                            "eye",
+                            t("view3d.cameraSettings.lensEye"),
+                            t("view3d.cameraSettings.lensEyeTooltip"),
+                        ),
+                        typeOption(
+                            "camera",
+                            t("view3d.cameraSettings.lensCamera"),
+                            t("view3d.cameraSettings.lensCameraTooltip"),
+                        ),
+                    ]}
+                />
+            </Row>
+            {!drawable && (
+                <p
+                    className="text-sub text-text/60"
+                    data-testid="view3d-camera-lens-type-reason"
+                >
+                    {t("view3d.cameraSettings.lensEyeUnavailable")}
+                </p>
+            )}
+            <div className="grid grid-cols-2 gap-8">
+                {lens === "eye" ? (
+                    <NumberField
+                        label={t("view3d.cameraSettings.fieldOfView")}
+                        tooltip={t("view3d.cameraSettings.eyeWidthTooltip")}
+                        unit="°"
+                        value={width}
+                        digits={1}
+                        step={1}
+                        scrubPerPx={0.25}
+                        min={EYE_WIDTH_MIN_DEG}
+                        max={EYE_WIDTH_MAX_DEG}
+                        testId="view3d-camera-setting-eye-width"
+                        onCommit={(v) => {
+                            setPendingWidth(v);
+                            list.setEyeWidth(camera.id, v);
+                            showWidth(v);
+                        }}
+                        onScrub={showWidth}
+                    />
+                ) : (
+                    <>
+                        {fovField("focal", {
+                            label: t("view3d.cameraSettings.focalLength"),
+                            tooltip: t(
+                                "view3d.cameraSettings.focalLengthTooltip",
+                            ),
+                            unit: t("view3d.cameraSettings.mm"),
+                            value: focalLengthFromFov(fovDeg),
+                            digits: 1,
+                            step: 1,
+                            scrubPerPx: 0.25,
+                            min: MIN_FOCAL_MM,
+                            max: MAX_FOCAL_MM,
+                            build: (v) => withFov(fovFromFocalLength(v)),
+                        })}
+                        {fovField("fov", {
+                            label: t("view3d.cameraSettings.fieldOfView"),
+                            tooltip: t(
+                                "view3d.cameraSettings.fieldOfViewTooltip",
+                            ),
+                            unit: "°",
+                            value: fovDeg,
+                            digits: 1,
+                            step: 1,
+                            scrubPerPx: 0.1,
+                            min: MIN_FOV_DEG,
+                            max: MAX_FOV_DEG,
+                            build: withFov,
+                        })}
+                    </>
+                )}
+            </div>
+        </Section>
     );
 }
 

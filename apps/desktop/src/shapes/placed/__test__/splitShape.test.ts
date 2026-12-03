@@ -110,35 +110,44 @@ describe("splitCheck", () => {
         const check = splitCheck(line!, { x: 130, y: 0 });
         expect(check?.ok).toBe(false);
     });
-    unitIt("is greyed on a closed line and a line with rows", () => {
-        const closed = recipe(
-            2,
-            lineShape,
-            {
-                ...straight({ x: 0, y: 0 }, { x: 100, y: 0 }),
-                points: [
-                    { x: 0, y: 0, tension: 0 },
-                    { x: 100, y: 0, tension: 0 },
-                    { x: 50, y: 50, tension: 0 },
-                ],
-                closed: true,
-            },
-            [1, 2, 3, 4, 5, 6],
-        );
-        expect(splitCheck(placed(closed)[0]!, { x: 30, y: 0 })?.ok).toBe(false);
-        const rows = recipe(
-            3,
-            lineShape,
-            {
-                ...straight({ x: 0, y: 0 }, { x: 100, y: 0 }),
-                rows: { list: [{}, {}], drawn: 0, apart: 10 },
-            },
-            [1, 2, 3, 4],
-        );
-        const [withRows] = placed(rows);
-        if (withRows)
-            expect(splitCheck(withRows, { x: 30, y: 0 })?.ok).toBe(false);
-    });
+    unitIt(
+        "splits a closed line across, and is greyed on a line with rows",
+        () => {
+            const closed = recipe(
+                2,
+                lineShape,
+                {
+                    ...straight({ x: 0, y: 0 }, { x: 100, y: 0 }),
+                    points: [
+                        { x: 0, y: 0, tension: 0 },
+                        { x: 100, y: 0, tension: 0 },
+                        { x: 50, y: 50, tension: 0 },
+                    ],
+                    closed: true,
+                },
+                [1, 2, 3, 4, 5, 6],
+            );
+            // A closed line splits straight across from the gap there (#1337)
+            expect(
+                splitCheck(placed(closed)[0]!, { x: 30, y: 0 }),
+            ).toMatchObject({
+                ok: true,
+                cut: { kind: "ring" },
+            });
+            const rows = recipe(
+                3,
+                lineShape,
+                {
+                    ...straight({ x: 0, y: 0 }, { x: 100, y: 0 }),
+                    rows: { list: [{}, {}], drawn: 0, apart: 10 },
+                },
+                [1, 2, 3, 4],
+            );
+            const [withRows] = placed(rows);
+            if (withRows)
+                expect(splitCheck(withRows, { x: 30, y: 0 })?.ok).toBe(false);
+        },
+    );
 });
 
 describe("scissorsAt", () => {

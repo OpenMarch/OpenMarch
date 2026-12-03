@@ -7,9 +7,10 @@
 > including its `main` branch, but must never reach `OpenMarch/OpenMarch`.
 > Before any PR to `OpenMarch/OpenMarch` that carries the 3D View, delete:
 >
-> - `apps/desktop/view3d-web/` (including `public/demos/`, which holds real shows)
-> - the `view3d-web:dev`, `view3d-web:build` and `view3d-web:deploy` scripts in
->   `apps/desktop/package.json`
+> - `apps/desktop/view3d-web/` (including `public/demos/`, which holds real shows,
+>   and `bench/`, the GPU benchmark)
+> - the `view3d-web:dev`, `view3d-web:build`, `view3d-web:deploy` and
+>   `view3d-bench` scripts in `apps/desktop/package.json`
 
 A static site that runs the 3D View window in a browser, with no Electron. It
 shows a demo show, or any `.dots` file the viewer opens or drops on the page.
@@ -24,6 +25,7 @@ From `apps/desktop`:
 pnpm run view3d-web:dev      # local server with hot reload
 pnpm run view3d-web:build    # static site in view3d-web/dist
 pnpm run view3d-web:deploy   # build, then upload to Cloudflare Pages
+pnpm run view3d-bench        # GPU benchmark and captures (bench/README.md)
 ```
 
 ## How it works

@@ -59,7 +59,7 @@ Select marchers, then press an arrow key. Up moves them toward the back sideline
 
 | Keys                                     | Moves the selection                                              |
 | ---------------------------------------- | ---------------------------------------------------------------- |
-| <Kbd keys="Up" />                        | One step, landing on a whole step in that direction; one grid step, landing on the grid, when [coordinate rounding](#snap-to-a-grid-of-steps) is on |
+| <Kbd keys="Up" />                        | One step, landing on a whole step in that direction; one grid step, landing on the grid, when [coordinate rounding](#snap-to-a-grid-of-steps) is on; on to the next line or half line when it's set to <Ui k="coordinateRoundingSettings.lines" /> |
 | <Kbd keys="Alt+Up" />                    | The same distance, exactly, from where the marchers are           |
 | <Kbd keys="Shift+Up" />                  | ¼ step, without snapping                                         |
 | <Kbd keys="Mod+Up" />                    | 4 steps, landing on a multiple of 4 steps from the center of the field |
@@ -84,18 +84,20 @@ In a new show nothing snaps: a dragged marcher goes exactly where the pointer pu
 
 <Media
   id="marchers-coordinate-rounding"
-  alt="The Alignment tab with X set to a half step, and the Coordinate Rounding menu open below it: an Enable Offset button, the note Does not yet work with groups, and a row of choices for the X axis and another for the Y axis, None, a quarter, a half, 1, 2 and Custom."
+  alt="The Alignment tab with X set to Lines and Y to 1 step, and the Coordinate Rounding menu open below it: an Enable Offset button, the note Does not yet work with groups, and a row of choices for the X axis and another for the Y axis, None, a quarter, a half, 1, 2, Lines and Custom."
 />
 
 1. In the toolbar's <Ui k="inspector.shape.alignmentTab" /> tab, open <Ui k="coordinateRoundingSettings.title" />.
-2. For each axis, choose <Ui k="coordinateRoundingSettings.none" />, ¼, ½, 1 or 2 steps, or <Ui k="coordinateRoundingSettings.custom" /> to type a size. X is across the field, side to side; Y is front to back.
+2. For each axis, choose <Ui k="coordinateRoundingSettings.none" />, ¼, ½, 1 or 2 steps, <Ui k="coordinateRoundingSettings.lines" />, or <Ui k="coordinateRoundingSettings.custom" /> to type a size. X is across the field, side to side; Y is front to back.
 3. To shift the grid off the yard lines and hashes, select <Ui k="coordinateRoundingSettings.enableOffset" /> and enter how many steps to shift it by.
+
+<Ui k="coordinateRoundingSettings.lines" /> rounds to the field's own lines instead of a step size: the yard lines, hashes and sidelines, and the half lines between them. On a football field that's every 4 steps side to side and front to back, plus each hash, even one that isn't on a multiple of 4 steps, such as an NFL hash. The half lines follow the field's half-line spacing in its field settings, so on a field with different spacing they land wherever that field draws them. The offset doesn't apply to lines. The arrow keys move the selection, or a selected shape, on to the next line: a group goes until its first edge or its center reaches one.
 
 The X and Y buttons next to the menu show the current sizes. Click one to step to the next size, or right-click it to go back one.
 
-With rounding on, one marcher snaps onto the grid as you drag it. Several marchers move in whole grid steps together, so each keeps its distance from the others, even if they started off the grid. The menu's note "<Ui k="coordinateRoundingSettings.groupNotice" plain />" is out of date: groups round this way. Resizing a group with its frame's handles lands the side you drag on the grid ([Turn and resize a group](/guides/marchers/align-and-space/#turn-and-resize-a-group)).
+With rounding on, one marcher snaps onto the grid as you drag it. Several marchers move in whole grid steps together, so each keeps its distance from the others, even if they started off the grid. With <Ui k="coordinateRoundingSettings.lines" />, a group keeps its shape too, and its edge or center nearest a line lands on it. The menu's note "<Ui k="coordinateRoundingSettings.groupNotice" plain />" is out of date: groups round this way. Resizing a group with its frame's handles lands the side you drag on the grid ([Turn and resize a group](/guides/marchers/align-and-space/#turn-and-resize-a-group)).
 
-To put marchers that are off the grid onto it, select them and select <Ui k="toolbar.alignment.snapCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab, or press <Kbd action="snapToNearestCustomFraction" />. Each one moves to the nearest grid point.
+To put marchers that are off the grid onto it, select them and select <Ui k="toolbar.alignment.snapCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab, or press <Kbd action="snapToNearestCustomFraction" />. Each one moves to the nearest grid point, or with <Ui k="coordinateRoundingSettings.lines" /> to the nearest line.
 
 ## Turn snapping off
 

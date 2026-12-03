@@ -9,8 +9,10 @@ import {
 import {
     HELP_MENU_ACTIONS,
     PLAYBACK_MENU_ACTIONS,
+    SHOW_ON_FIELD_MENU_ACTIONS,
     VIEW_MENU_ACTIONS,
     isMenuAction,
+    parseMenuChecked,
 } from "@/global/menuActions";
 import { shortcutGroups } from "@/components/ShortcutsDialog";
 
@@ -121,6 +123,16 @@ describe("app menu actions (docs/adr/0003-menu-actions-ipc.md)", () => {
         for (const item of items) expect(isMenuAction(item.action)).toBe(true);
         expect(isMenuAction("deleteAllMarchers")).toBe(false);
         expect(isMenuAction(undefined)).toBe(false);
+    });
+
+    it("ticks Line order under View › Show on field, like the panel's row (#1104)", () => {
+        expect(SHOW_ON_FIELD_MENU_ACTIONS.map((item) => item.action)).toContain(
+            "toggleMarcherOrder",
+        );
+        expect(isMenuAction("toggleMarcherOrder")).toBe(true);
+        expect(
+            parseMenuChecked({ toggleMarcherOrder: true }).toggleMarcherOrder,
+        ).toBe(true);
     });
 });
 

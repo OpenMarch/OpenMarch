@@ -4,14 +4,13 @@ import {
     undoOpenShape,
 } from "./shapeLeave";
 import { NUDGE_ACTION_IDS, type NudgeArgs } from "@/shortcuts/definitions";
-import { resolveNudgeDistance } from "@/shortcuts/nudge";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     useActionHandler,
     useActionHandlerGroup,
 } from "@/shortcuts/useActionHandler";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
-import { nudgeEnvFor } from "./toolEnv";
+import { shapeNudge } from "./toolEnv";
 import {
     clearSelection,
     edit,
@@ -28,13 +27,6 @@ import {
     undoPick,
     undoPickOrShape,
 } from "./pickByHand";
-
-const NUDGE_DIRECTIONS = {
-    up: { x: 0, y: -1 },
-    down: { x: 0, y: 1 },
-    left: { x: -1, y: 0 },
-    right: { x: 1, y: 0 },
-} as const;
 
 /**
  * The keys the open shape tool takes over. Mounted only while it's open, after the editor's own
@@ -104,26 +96,23 @@ export function ShapeToolKeys(): null {
         const field = currentShapeField();
         if (!field) return;
         const nudge = args as unknown as NudgeArgs;
-        const d = NUDGE_DIRECTIONS[nudge.direction];
-        const px =
-            resolveNudgeDistance(nudge, rounding) *
-            field.fieldProperties.pixelsPerStep;
-        const env = nudgeEnvFor(field, nudge);
         updateTool((tool) => {
             if (tool.params === null || tool.gesture) return tool;
+            const n = tool.marchers.length;
             // A mirrored paste's arrow keys move its mirror point, as they'd move a marcher
-            if (tool.mirror)
-                return nudgeMirrorPoint(
-                    tool,
-                    { x: d.x * px, y: d.y * px },
-                    env,
-                );
-            const params = tool.kind.move(
-                tool.params,
-                tool.marchers.length,
-                { x: d.x * px, y: d.y * px },
-                env,
+            if (tool.mirror) {
+                const { delta, env } = shapeNudge(field, nudge, rounding, [
+                    tool.mirror.point,
+                ]);
+                return nudgeMirrorPoint(tool, delta, env);
+            }
+            const { delta, env } = shapeNudge(
+                field,
+                nudge,
+                rounding,
+                tool.kind.snapPoints?.(tool.params, n) ?? [],
             );
+            const params = tool.kind.move(tool.params, n, delta, env);
             return edit(tool, params, shapeContextFor(field));
         });
     });

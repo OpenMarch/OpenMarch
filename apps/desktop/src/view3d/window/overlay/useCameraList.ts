@@ -1,3 +1,4 @@
+// cspell:ignore hfov
 /**
  * Reads and edits the show's camera list for the current venue
  * (`core/cameraList.ts`). Edits go to the editor, which saves them with the
@@ -6,6 +7,8 @@
 import { useCallback } from "react";
 import { useTranslate } from "@tolgee/react";
 import {
+    cameraLens,
+    clampEyeWidth,
     defaultCameraList,
     editCameraList,
     EMPTY_SHOW_CAMERAS,
@@ -21,12 +24,14 @@ import {
     type ViewCamera,
     type ViewPose,
 } from "@/view3d/core/cameraList";
-import type { VenueKitId } from "@/view3d/core/types";
+import type { CameraSeat, VenueKitId } from "@/view3d/core/types";
 import { useShowCameras } from "@/hooks/queries/useShowCameras";
 import { useCameraStore } from "../camera/cameraStore";
 import { SEAT_FOV_DEG, seatAim } from "../camera/rigMath";
 import { framingOf, useFollowStore } from "../camera/followStore";
 import { useView3dSceneStore } from "../sceneStore";
+import { seatViewLook } from "@/view3d/core/post/seatViewSource";
+import { seatLens } from "../camera/seatLens";
 
 export interface CameraList {
     /** The listed cameras, in menu order. */
@@ -39,12 +44,18 @@ export interface CameraList {
     kitId: VenueKitId | null;
     /** How many cameras the venue has by default. */
     defaultCount: number;
+    /** The venue's own cameras, as it defines them. */
+    kitCameras: readonly CameraSeat[];
     /** False until the cameras and the venue have loaded. */
     ready: boolean;
     /** True when no more cameras fit. */
     full: boolean;
     /** The name shown for a camera. */
     label: (camera: ViewCamera) => string;
+    /** How wide Human eye sees at a camera without its own width: the venue's, degrees. */
+    eyeWidthDefault: number;
+    /** Saves how wide Human eye sees at a camera; the venue's width is stored as none. */
+    setEyeWidth: (id: string, widthDeg: number) => void;
     edit: (edit: Exclude<CameraListEdit, { kind: "add" }>) => void;
     /** Saves the current view as a new camera; returns its id. */
     addCurrentView: () => string | null;
@@ -89,6 +100,14 @@ export function useCameraList(): CameraList {
     const ready = !!show && !!kit && !!kitId;
 
     const venueCameras = kitId ? show?.venues[kitId] : undefined;
+    const eyeWidthDefault = seatViewLook(kit?.seatView).hfovDeg;
+    /** The venue's eye width is stored as none. */
+    const ownEyeWidth = (widthDeg: number | undefined) =>
+        widthDeg === undefined ||
+        Math.abs(clampEyeWidth(widthDeg) - clampEyeWidth(eyeWidthDefault)) <
+            0.05
+            ? undefined
+            : clampEyeWidth(widthDeg);
 
     const label = useCallback(
         (camera: ViewCamera) => camera.name ?? t(camera.labelKey),
@@ -112,15 +131,26 @@ export function useCameraList(): CameraList {
         const shown = cameras.find((camera) => camera.id === entry.id);
         return shown ? label(shown) : entry.id;
     };
+    /** A camera's kind as shown, for the lens type it has automatically. */
+    const kindOf = (entry: SavedCamera) =>
+        cameras.find((camera) => camera.id === entry.id)?.kind;
 
     const edit: CameraList["edit"] = (change) => {
         const list = currentList();
-        if (list) saveList(editCameraList(list, change, labelOf));
+        if (list) saveList(editCameraList(list, change, labelOf, kindOf));
     };
+
+    const setEyeWidth = (id: string, widthDeg: number) =>
+        edit({
+            kind: "setEyeWidth",
+            id,
+            widthDeg: ownEyeWidth(widthDeg) ?? null,
+        });
 
     const addCurrentView = () => {
         const list = currentList();
-        const pose = useCameraStore.getState().currentPose();
+        const store = useCameraStore.getState();
+        const pose = store.currentPose();
         if (!list || !pose || list.length >= MAX_CAMERAS) return null;
         const id = newCameraId(list);
         const name = newCameraName(cameras.map(label), (n) =>
@@ -133,7 +163,15 @@ export function useCameraList(): CameraList {
                 name,
                 pose,
                 follow: currentFollow(),
-                focus: useCameraStore.getState().focus,
+                focus: store.focus,
+                // It keeps the lens the view shows through: never Human
+                // eye where the renderer can't draw it.
+                ...(store.eyeLensShown()
+                    ? {
+                          lens: "eye" as const,
+                          eyeWidthDeg: ownEyeWidth(seatLens.hfovDeg),
+                      }
+                    : {}),
             }),
         );
         useCameraStore.getState().markActive(id);
@@ -165,6 +203,8 @@ export function useCameraList(): CameraList {
                 },
                 follow: camera.follow,
                 focus: camera.focus,
+                lens: cameraLens(camera),
+                eyeWidthDeg: camera.eyeWidthDeg,
             }),
         );
         return copyId;
@@ -190,6 +230,7 @@ export function useCameraList(): CameraList {
             list,
             { kind: "setView", id, pose, follow, focus },
             labelOf,
+            kindOf,
         );
         saveList(next);
         // Show it now: the saved list takes a moment to come back.
@@ -220,9 +261,12 @@ export function useCameraList(): CameraList {
         venueCameras,
         kitId,
         defaultCount: kit?.cameras.length ?? 0,
+        kitCameras: kit?.cameras ?? [],
         ready,
         full: cameras.length >= MAX_CAMERAS,
         label,
+        eyeWidthDefault,
+        setEyeWidth,
         edit,
         addCurrentView,
         duplicate,

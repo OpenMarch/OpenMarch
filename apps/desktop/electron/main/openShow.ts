@@ -21,6 +21,7 @@ import {
     applyFileVersionDecision,
     PAGE_MODEL_USER_VERSION,
     readUserVersion,
+    versionMarkPending,
 } from "../database/fileVersion";
 import {
     initializeNewFileAsTimeline,
@@ -350,7 +351,11 @@ async function migrateTimelineFile(
     deps: OpenShowDeps,
 ): Promise<void> {
     const migrator = new DrizzleMigrationService(getOrm(db), db);
-    if (migrator.hasPendingMigrations(deps.migrationsFolder))
+    // Backed up before anything an older version couldn't open: a migration, or a raised version
+    if (
+        migrator.hasPendingMigrations(deps.migrationsFolder) ||
+        versionMarkPending(db)
+    )
         deps.beforeMigrations?.(filePath);
     await migrator.applyPendingMigrations(deps.migrationsFolder);
 }

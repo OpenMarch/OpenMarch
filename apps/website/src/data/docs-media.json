@@ -59,6 +59,13 @@
         "width": 996,
         "height": 280
     },
+    "3d-lens-type": {
+        "chapter": "3d-view",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 9.6
+    },
     "3d-marchers": {
         "chapter": "3d-view",
         "kind": "still",
@@ -84,7 +91,7 @@
         "kind": "clip",
         "width": 1280,
         "height": 768,
-        "seconds": 7.7
+        "seconds": 10.1
     },
     "3d-props-assets": {
         "chapter": "3d-view",
@@ -158,7 +165,7 @@
     "3d-settings": {
         "chapter": "3d-view",
         "kind": "still",
-        "width": 752,
+        "width": 768,
         "height": 928
     },
     "3d-uniforms": {
@@ -461,7 +468,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 920,
-        "height": 652
+        "height": 796
     },
     "marchers-facing-stretch": {
         "chapter": "marchers",
@@ -1138,13 +1145,13 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 886
+        "height": 924
     },
     "venue-on-field": {
         "chapter": "3d-view",
         "kind": "still",
         "width": 1600,
-        "height": 886
+        "height": 924
     },
     "venue-on-field-stands": {
         "chapter": "3d-view",
