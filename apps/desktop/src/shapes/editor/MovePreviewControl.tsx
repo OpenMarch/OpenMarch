@@ -42,7 +42,9 @@ export function MovePreviewControl({
             >
                 <button
                     type="button"
-                    aria-pressed={playing}
+                    // The words say Preview or Stop, so no pressed state: a toggle's label stays put
+                    // (APG button pattern)
+                    data-playing={playing}
                     aria-disabled={refused || undefined}
                     onPointerDown={keepFocus}
                     onClick={() =>
@@ -73,10 +75,16 @@ export function MovePreviewControl({
                 )}
                 className={clsx("w-88", refused && "opacity-40")}
                 disabled={refused}
+                // Whole percents: an arrow key moves 1%, and screen readers hear "40% of the move"
                 min={0}
-                max={1}
-                step={0.001}
-                value={[t ?? 0]}
+                max={100}
+                step={1}
+                value={[Math.round((t ?? 0) * 100)]}
+                aria-valuetext={tolgee.t(
+                    "shapes.edit.preview.scrubValue",
+                    "{percent}% of the move",
+                    { percent: Math.round((t ?? 0) * 100) },
+                )}
                 // The slider needs its press, so focus goes to it: handed back once let go, so
                 // Enter still places and Escape still discards
                 onPointerUp={(e) => {
@@ -87,7 +95,7 @@ export function MovePreviewControl({
                     )
                         focused.blur();
                 }}
-                onValueChange={([v]) => scrubMovePreview(v ?? 0)}
+                onValueChange={([v]) => scrubMovePreview((v ?? 0) / 100)}
                 data-testid="shape-move-preview-scrub"
             />
         </span>

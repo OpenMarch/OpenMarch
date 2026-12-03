@@ -329,7 +329,7 @@ test("change: a drag through the marchers, then one through the spots, pairs the
     await page.getByTestId("shape-move-preview-play").click();
     await expect(ghost).toHaveAttribute("opacity", "1");
     await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
-        "aria-pressed",
+        "data-playing",
         "false",
         { timeout: 5000 },
     );
@@ -458,7 +458,7 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
         page.getByTestId("fieldShapeStartGhost").first(),
     ).toHaveAttribute("opacity", "1");
     await expect(page.getByTestId("shape-move-preview-play")).toHaveAttribute(
-        "aria-pressed",
+        "data-playing",
         "false",
         { timeout: 5000 },
     );
@@ -473,10 +473,10 @@ test("change: on a placed shape, Pick by hand trades spots as one undo step, and
         .getByTestId("shape-move-preview-play");
     const walking = page.getByTestId("fieldShapeStartGhost").first();
     await page.keyboard.press("Space");
-    await expect(play).toHaveAttribute("aria-pressed", "true");
+    await expect(play).toHaveAttribute("data-playing", "true");
     await expect(walking).toHaveAttribute("opacity", "1");
     await page.keyboard.press("Space");
-    await expect(play).toHaveAttribute("aria-pressed", "false");
+    await expect(play).toHaveAttribute("data-playing", "false");
     await expect(walking).not.toHaveAttribute("opacity", "1");
     await clickAt(page, home(1));
     await clickAt(page, home(2));

@@ -1678,6 +1678,11 @@
             }
         ]
     },
+    "shapePreviewMove": {
+        "label": "Shape: Preview the move",
+        "category": "shape",
+        "bindings": []
+    },
     "shapeHideMarchers": {
         "label": "Shape: Hide the marchers (hold to peek, tap to keep hidden)",
         "category": "shape",

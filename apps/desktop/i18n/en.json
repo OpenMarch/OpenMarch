@@ -2472,6 +2472,7 @@
                 "label": "Preview",
                 "tip": "Watch the marchers walk from where they start to their spots",
                 "scrub": "How far along the move",
+                "scrubValue": "{percent}% of the move",
                 "stop": "Stop"
             },
             "fold": {

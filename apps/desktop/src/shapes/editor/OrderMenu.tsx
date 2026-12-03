@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { TooltipClassName } from "@openmarch/ui";
@@ -163,6 +163,18 @@ function OrderRow({
 }) {
     const tipId = useId();
     const [open, setOpen] = useState(false);
+    // Leaving the row closes the tip a moment later, so the pointer can cross onto the tip and
+    // stay there to read it (WCAG 1.4.13, hoverable)
+    const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const keepOpen = () => {
+        if (closing.current) clearTimeout(closing.current);
+        closing.current = null;
+    };
+    const closeSoon = () => {
+        keepOpen();
+        closing.current = setTimeout(() => setOpen(false), 150);
+    };
+    useEffect(() => keepOpen, []);
     const refused = option.refusal !== null;
     const testId = `shape-order-${option.value}`;
     const Icon = refused ? QuestionIcon : InfoIcon;
@@ -177,8 +189,11 @@ function OrderRow({
                 // A finger's long press shows the tip too (LongPressGuard, #928)
                 {...{ [TIP_DATA.label]: option.refusal ?? option.hint }}
                 onClick={() => (refused ? setOpen(true) : onPick())}
-                onPointerEnter={() => setOpen(true)}
-                onPointerLeave={() => setOpen(false)}
+                onPointerEnter={() => {
+                    keepOpen();
+                    setOpen(true);
+                }}
+                onPointerLeave={closeSoon}
                 // Focus from the keys only: opening the menu focuses the current answer
                 onFocus={(e) => setOpen(keyFocus(e.currentTarget))}
                 onBlur={() => setOpen(false)}
@@ -205,7 +220,7 @@ function OrderRow({
                         <Shortcut action={action} />
                     </span>
                 )}
-                <Tooltip.Provider delayDuration={0} disableHoverableContent>
+                <Tooltip.Provider delayDuration={0}>
                     {/* Only the row opens and closes it, so it doesn't close as the pointer
                         crosses the icon */}
                     <Tooltip.Root open={open} onOpenChange={() => {}}>
@@ -227,6 +242,10 @@ function OrderRow({
                                 side="right"
                                 sideOffset={8}
                                 onEscapeKeyDown={onClose}
+                                onPointerEnter={keepOpen}
+                                onPointerLeave={closeSoon}
+                                // The tip sits in the row's tree: a click on it isn't a pick
+                                onClick={(e) => e.stopPropagation()}
                                 data-testid={`${testId}-tip`}
                                 className={`${TooltipClassName} text-body flex max-w-240 flex-col gap-4`}
                             >

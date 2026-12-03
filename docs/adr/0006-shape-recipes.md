@@ -708,7 +708,6 @@ check constraint, so no migration is needed.
 - **Older builds** read an unknown `order_mode` as Least travel (`orderChoiceOf`) the next time they
   work the shape out; until then every member keeps its saved slot.
 
-
 ## Revision, 2026-11-22 (accepted 2026-11-25): a shape is a formation at a count
 
 _Accepted by the owner on 2026-11-25, with §9 (membership by listing, one identity per shape)
