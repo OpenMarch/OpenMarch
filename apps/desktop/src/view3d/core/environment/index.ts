@@ -8,8 +8,9 @@
  *   horizon and land (high quality only), hemisphere light, shadow-casting
  *   sun and fog. The scene adds `env.root`,
  *   sets `scene.fog = env.fog` and, after `env.setLighting(preset, focus)`,
- *   `renderer.toneMappingExposure = env.exposure`. The camera's far plane must
- *   exceed `SKY_RADIUS` (1524 m).
+ *   `renderer.toneMappingExposure = env.exposure`, and fits the sun's shadow
+ *   with `env.setShadowRegion(shadowRegionForField(footprint))`. The camera's
+ *   far plane must exceed `SKY_RADIUS` (1524 m).
  * - `lightingValues(preset)` -> `LightingValues`: every preset's numbers.
  *   `values.kit` holds what kits drive themselves: `lampsOn` and `lampScale`
  *   for poles, `barEmissive`, `roofSpotIntensity` and `roofOpen` for the pro
@@ -18,8 +19,11 @@
  * - `createSharedMaterials()` -> `SharedMaterials`: `unitBox`, `concrete`,
  *   `bench`, `metal`, `seat`, `glass` and `std(color, params)`. Make one per
  *   kit build and dispose it in the kit's `dispose()`.
- * - `lightPole(height, lookAt, shared)` -> `{ object, setOn(on, k), dispose }`.
- *   Place `object` at the pole's base; `lookAt` is relative to the base.
+ * - `lightPole(height, lookAt, shared)` -> `{ object, lamp, glare, setOn(on,
+ *   k), dispose }`. Place `object` at the pole's base; `lookAt` is relative
+ *   to the base, as are `lamp` and `glare` (move them with `atBase`).
+ * - `buildLampGlare(sprites, { halo })` -> `{ mesh, setLevel, dispose }`: a
+ *   venue's lamp glare in one draw call (`lampGlare.ts`).
  * - `videoBoard(w, h, legHeight, shared)` -> `{ object, setCredits, dispose }`,
  *   facing +Z: the screen shows the show's credits card (`signage.ts`).
  * - `buildCrowd(seatRows, { density, palette, aisleEvery, quality })` ->
@@ -36,17 +40,23 @@
 export * from "./units";
 export * from "./random";
 export * from "./lighting";
+export * from "./fog";
 export * from "./skyShader";
 export * from "./sky";
 export * from "./horizon";
 export * from "./land";
 export * from "./groundLayers";
+export * from "./blobLight";
 export * from "./envMap";
+export * from "./sunShadow";
 export * from "./rig";
 export * from "./materials";
 export * from "./textures";
 export * from "./brand";
 export * from "./signage";
 export * from "./lightPole";
+export * from "./lampGlare";
 export * from "./videoBoard";
 export * from "./crowd";
+export * from "./occlusion";
+export * from "./detailMaps";

@@ -1,6 +1,7 @@
-// cspell:ignore fract
+// cspell:ignore fract roughnessmap
 import type {
     MeshStandardMaterial,
+    Texture,
     WebGLProgramParametersWithUniforms,
 } from "three";
 import { FIVE_YARDS } from "./turfPlan";
@@ -20,6 +21,15 @@ import { FIVE_YARDS } from "./turfPlan";
  * front sideline sees them light) and -1 on odd ones, `along` is the view
  * direction's share along z, and `graze` how low the view is. A few ALU ops,
  * no texture taps, every quality.
+ *
+ * The same patch also carries the blade detail of every turf field, grass
+ * or synthetic (fork #1267 item 4): the packed turf detail map
+ * (`detailMaps("turf")`) sampled in world space at two scales, its tilt added
+ * to the normal and its roughness to the fibers'. Both scales fade out as a
+ * tile's texels get smaller than a pixel, and a meters-wide noise varies
+ * their strength so the repeats don't line up. Paint (anything not
+ * green-dominant in the canvas) keeps a third of the tilt and is a touch
+ * rougher: flatter and chalkier than the grass.
  */
 
 /** How much the lay brightens or darkens a band at a grazing view. */
@@ -31,11 +41,22 @@ export const TURF_SHEEN_CHUNKS = {
     fragment: [
         "#include <common>",
         "#include <map_fragment>",
+        "#include <roughnessmap_fragment>",
+        "#include <normal_fragment_maps>",
         "#include <lights_physical_fragment>",
     ],
 } as const;
 
-const KEY = "turfSheen3";
+const KEY = "turfSheen4";
+
+/** Meters one tile of the fine turf detail covers. */
+export const TURF_DETAIL_TILE = 0.5;
+/** Meters one tile of the coarse, rotated second sample covers. */
+export const TURF_DETAIL_TILE_COARSE = 1.3;
+/** Strength of the detail tilt on the grass. */
+export const TURF_DETAIL_NORMAL = 0.5;
+/** Share of the tilt that paint keeps. */
+export const TURF_PAINT_RELIEF = 0.35;
 
 /** Contrast of the blade-scale grain at full strength (near the camera). */
 export const TURF_GRAIN = 0.24;
@@ -75,14 +96,92 @@ float turfNoise(vec2 p) {
 }
 `;
 
+export interface TurfShaderOptions {
+    /** Synthetic turf's lay, grain, crumb and dull specular. */
+    synthetic: boolean;
+    /** Lay strength (synthetic only). */
+    lay?: number;
+    /** The packed turf detail map (`detailMaps("turf")`), or none. */
+    detail?: Texture | null;
+    /** The detail map's texels per side. */
+    detailSize?: number;
+}
+
+/** Synthetic turf's albedo terms, after `map_fragment`. */
+const SYNTHETIC_GLSL = [
+    `float turfBand = floor(vTurfWorld.x / ${FIVE_YARDS.toFixed(4)});`,
+    "float turfSide = mod(turfBand, 2.0) < 0.5 ? 1.0 : -1.0;",
+    "vec3 turfView = cameraPosition - vTurfWorld;",
+    "float turfFlat = max(length(turfView.xz), 1e-3);",
+    "float turfAlong = turfView.z / turfFlat;",
+    "float turfGraze = turfFlat / max(length(turfView), 1e-3);",
+    "diffuseColor.rgb *= 1.0 + uTurfLay * turfSide * turfAlong * turfGraze;",
+    // The fibers' sheen: seen low across the field their sides
+    // catch the lamps, a lift with no change of hue. It stays
+    // mostly the fibers' own green: lit polyethylene keeps its
+    // color, and a lift toward gray (with the surface's grazing
+    // Fresnel on top) washed the far field out pale.
+    "float turfGray = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));",
+    "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + vec3(turfGray) * 0.25, TURF_SHEEN * pow(turfGraze, 8.0));",
+    // A soft unevenness meters across, so a wide view of the field
+    // is never one flat green (procedural: nothing tiles).
+    "diffuseColor.rgb *= 0.97 + 0.06 * turfNoise(vTurfWorld.xz * 0.14 + 3.0);",
+    // Blade-scale grain the texture is too coarse for up close:
+    // fiber tufts about a centimeter across and a few long, faded
+    // out where a tuft gets smaller than a pixel.
+    "vec2 turfTuft = vTurfWorld.xz * vec2(110.0, 38.0);",
+    "float turfFade = clamp(1.5 - 1.2 * length(fwidth(turfTuft)), 0.0, 1.0);",
+    "float turfGrain = turfNoise(turfTuft) * 0.6 + turfNoise(turfTuft * 2.7 + 17.0) * 0.4;",
+    "diffuseColor.rgb *= 1.0 + (turfGrain - 0.5) * TURF_GRAIN * turfFade;",
+    // The rubber crumb between the fibers: dark specks a few
+    // millimeters across, only where they are bigger than a pixel.
+    "vec2 turfCrumbP = vTurfWorld.xz * 180.0;",
+    "float turfCrumbFade = clamp(1.6 - 1.4 * length(fwidth(turfCrumbP)), 0.0, 1.0);",
+    "float turfCrumbAt = step(1.0 - TURF_CRUMB, turfHash(floor(turfCrumbP)));",
+    "diffuseColor.rgb *= 1.0 - 0.45 * turfCrumbAt * turfCrumbFade;",
+];
+
+/**
+ * The blade detail, after `map_fragment` (before the synthetic terms, so the
+ * paint test reads the canvas's own color): leaves `turfTilt` (world xz) and
+ * `turfRough` for the roughness and normal hooks.
+ */
+function detailGlsl(size: number): string[] {
+    const fine = (1 / TURF_DETAIL_TILE).toFixed(4);
+    const coarse = (1 / TURF_DETAIL_TILE_COARSE).toFixed(4);
+    const ratio = (TURF_DETAIL_TILE / TURF_DETAIL_TILE_COARSE).toFixed(4);
+    return [
+        // Paint is whatever isn't green-dominant: lines, numbers, end zones.
+        "float turfPaint = 1.0 - smoothstep(0.01, 0.04, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));",
+        `vec2 turfUvA = vTurfWorld.xz * ${fine};`,
+        `vec2 turfUvB = mat2(0.8, -0.6, 0.6, 0.8) * vTurfWorld.xz * ${coarse} + 0.31;`,
+        // Texels per pixel of the fine tile; each scale fades as its texels
+        // shrink below a pixel, well before the mips go to mush.
+        `float turfTexels = length(fwidth(turfUvA)) * ${size.toFixed(1)};`,
+        "float turfFadeA = 1.0 - smoothstep(1.0, 4.0, turfTexels);",
+        `float turfFadeB = 1.0 - smoothstep(1.0, 4.0, turfTexels * ${ratio});`,
+        "vec3 turfA = texture2D(uTurfDetail, turfUvA).rgb;",
+        "vec3 turfB = texture2D(uTurfDetail, turfUvB).rgb;",
+        // A meters-wide variation of strength, so neither tile repeats
+        // evenly.
+        "float turfMacro = 0.6 + 0.8 * turfNoise(vTurfWorld.xz * 0.23 + 11.0);",
+        "vec2 turfTilt = (turfA.xy * 2.0 - 1.0) * turfFadeA",
+        "    + mat2(0.8, 0.6, -0.6, 0.8) * (turfB.xy * 2.0 - 1.0) * (0.45 * turfFadeB);",
+        "turfTilt *= TURF_DETAIL_NORMAL * turfMacro * mix(1.0, TURF_PAINT_RELIEF, turfPaint);",
+        "float turfRough = 1.0 + (turfA.z - 0.5) * 0.3 * turfFadeA + 0.06 * turfPaint;",
+    ];
+}
+
 export function patchTurfShader(
     shader: Pick<
         WebGLProgramParametersWithUniforms,
         "vertexShader" | "fragmentShader" | "uniforms"
     >,
-    lay = TURF_LAY,
+    options: TurfShaderOptions,
 ): void {
-    shader.uniforms.uTurfLay = { value: lay };
+    const { synthetic, detail } = options;
+    shader.uniforms.uTurfLay = { value: options.lay ?? TURF_LAY };
+    if (detail) shader.uniforms.uTurfDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
         .replace(
             "#include <common>",
@@ -92,48 +191,37 @@ export function patchTurfShader(
             "#include <project_vertex>",
             "#include <project_vertex>\nvTurfWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
         );
-    shader.fragmentShader = shader.fragmentShader
-        .replace(
-            "#include <common>",
-            `#include <common>\nvarying vec3 vTurfWorld;\nuniform float uTurfLay;\n${NOISE_GLSL}`,
-        )
-        .replace(
-            "#include <map_fragment>",
-            [
-                "#include <map_fragment>",
-                `float turfBand = floor(vTurfWorld.x / ${FIVE_YARDS.toFixed(4)});`,
-                "float turfSide = mod(turfBand, 2.0) < 0.5 ? 1.0 : -1.0;",
-                "vec3 turfView = cameraPosition - vTurfWorld;",
-                "float turfFlat = max(length(turfView.xz), 1e-3);",
-                "float turfAlong = turfView.z / turfFlat;",
-                "float turfGraze = turfFlat / max(length(turfView), 1e-3);",
-                "diffuseColor.rgb *= 1.0 + uTurfLay * turfSide * turfAlong * turfGraze;",
-                // The fibers' sheen: seen low across the field their sides
-                // catch the lamps, a lift with no change of hue. It stays
-                // mostly the fibers' own green: lit polyethylene keeps its
-                // color, and a lift toward gray (with the surface's grazing
-                // Fresnel on top) washed the far field out pale.
-                "float turfGray = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));",
-                "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + vec3(turfGray) * 0.25, TURF_SHEEN * pow(turfGraze, 8.0));",
-                // A soft unevenness meters across, so a wide view of the field
-                // is never one flat green (procedural: nothing tiles).
-                "diffuseColor.rgb *= 0.97 + 0.06 * turfNoise(vTurfWorld.xz * 0.14 + 3.0);",
-                // Blade-scale grain the texture is too coarse for up close:
-                // fiber tufts about a centimeter across and a few long, faded
-                // out where a tuft gets smaller than a pixel.
-                "vec2 turfTuft = vTurfWorld.xz * vec2(110.0, 38.0);",
-                "float turfFade = clamp(1.5 - 1.2 * length(fwidth(turfTuft)), 0.0, 1.0);",
-                "float turfGrain = turfNoise(turfTuft) * 0.6 + turfNoise(turfTuft * 2.7 + 17.0) * 0.4;",
-                "diffuseColor.rgb *= 1.0 + (turfGrain - 0.5) * TURF_GRAIN * turfFade;",
-                // The rubber crumb between the fibers: dark specks a few
-                // millimeters across, only where they are bigger than a pixel.
-                "vec2 turfCrumbP = vTurfWorld.xz * 180.0;",
-                "float turfCrumbFade = clamp(1.6 - 1.4 * length(fwidth(turfCrumbP)), 0.0, 1.0);",
-                "float turfCrumbAt = step(1.0 - TURF_CRUMB, turfHash(floor(turfCrumbP)));",
-                "diffuseColor.rgb *= 1.0 - 0.45 * turfCrumbAt * turfCrumbFade;",
-            ].join("\n"),
-        );
-    patchTurfSpecular(shader);
+    const head = [
+        "#include <common>",
+        "varying vec3 vTurfWorld;",
+        "uniform float uTurfLay;",
+        detail ? "uniform sampler2D uTurfDetail;" : "",
+        `#define TURF_DETAIL_NORMAL ${TURF_DETAIL_NORMAL.toFixed(3)}`,
+        `#define TURF_PAINT_RELIEF ${TURF_PAINT_RELIEF.toFixed(3)}`,
+        NOISE_GLSL,
+    ];
+    const albedo = [
+        "#include <map_fragment>",
+        ...(detail ? detailGlsl(options.detailSize ?? 512) : []),
+        ...(synthetic ? SYNTHETIC_GLSL : []),
+    ];
+    let frag = shader.fragmentShader
+        .replace("#include <common>", head.join("\n"))
+        .replace("#include <map_fragment>", albedo.join("\n"));
+    if (detail)
+        frag = frag
+            .replace(
+                "#include <roughnessmap_fragment>",
+                "#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor * turfRough);",
+            )
+            .replace(
+                "#include <normal_fragment_maps>",
+                // The field is flat and level: tilt its normal by the world
+                // xz slope, taken into view space.
+                "#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * vec3(turfTilt.x, 0.0, turfTilt.y));",
+            );
+    shader.fragmentShader = frag;
+    if (synthetic) patchTurfSpecular(shader);
 }
 
 /** Scales a standard material's specular to the fibers' (`TURF_SPECULAR`). */
@@ -151,11 +239,32 @@ function patchTurfSpecular(
     );
 }
 
-/** Gives the field's material synthetic turf's lay. */
+/**
+ * Gives a turf material its shader: blade detail when `detail` is given, and
+ * synthetic turf's lay, grain and crumb when `synthetic`. Does nothing for
+ * plain grass without detail.
+ */
+export function applyTurfShader(
+    material: MeshStandardMaterial,
+    options: TurfShaderOptions,
+): void {
+    if (!options.synthetic && !options.detail) return;
+    const lay = options.lay ?? TURF_LAY;
+    material.onBeforeCompile = (shader) =>
+        patchTurfShader(shader, { ...options, lay });
+    const parts = [
+        KEY,
+        options.synthetic ? `lay${lay}` : "grass",
+        options.detail ? `detail${options.detailSize ?? 512}` : "flat",
+    ];
+    material.customProgramCacheKey = () => parts.join(":");
+}
+
+/** Gives a material synthetic turf's lay (and blade detail, if given). */
 export function applyTurfSheen(
     material: MeshStandardMaterial,
     lay = TURF_LAY,
+    detail: Texture | null = null,
 ): void {
-    material.onBeforeCompile = (shader) => patchTurfShader(shader, lay);
-    material.customProgramCacheKey = () => `${KEY}:${lay}`;
+    applyTurfShader(material, { synthetic: true, lay, detail });
 }

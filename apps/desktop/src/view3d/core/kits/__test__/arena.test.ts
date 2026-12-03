@@ -236,7 +236,8 @@ describe.each(Object.entries(footprints))("arena kit, %s", (_name, fp) => {
     it("stays cheap: few draw calls, and low quality drops shadows and beams", () => {
         const high = build(fp, "high");
         high.setLighting("show");
-        expect(drawCalls(high.root)).toBeLessThanOrEqual(17);
+        // 18 with the baked occlusion skirt.
+        expect(drawCalls(high.root)).toBeLessThanOrEqual(18);
         high.dispose();
 
         const low = build(fp, "low");

@@ -1211,6 +1211,8 @@ export function buildCrowd(
         color: number;
         /** The light that reaches the seat, 0..1 (people style). */
         light: number;
+        /** Baked occlusion multiplied into the color (blocks). */
+        occluded: number;
         standing: boolean;
     }
     const placed: Placed[] = [];
@@ -1233,10 +1235,15 @@ export function buildCrowd(
             const child = rndLook() < 0.05;
             const share = people ? (row.standing ?? standing) : 0;
             const up = !child && share > 0 && rndLook() < share;
+            const occluded = options.occlusion
+                ? options.occlusion(position.x, position.y, position.z)
+                : 1;
             placed.push({
-                light: options.shade
-                    ? options.shade(position.x, position.y, position.z)
-                    : 1,
+                light:
+                    (options.shade
+                        ? options.shade(position.x, position.y, position.z)
+                        : 1) * (people ? occluded : 1),
+                occluded: people ? 1 : occluded,
                 standing: up,
                 x: position.x,
                 y: position.y + (up ? STANDING_LIFT : 0),
@@ -1279,7 +1286,10 @@ export function buildCrowd(
                 ),
             );
             mesh.setMatrixAt(i, m);
-            mesh.setColorAt(i, color.setHex(p.color));
+            mesh.setColorAt(
+                i,
+                color.setHex(p.color).multiplyScalar(p.occluded),
+            );
         });
         mesh.count = total;
         mesh.instanceMatrix.needsUpdate = true;

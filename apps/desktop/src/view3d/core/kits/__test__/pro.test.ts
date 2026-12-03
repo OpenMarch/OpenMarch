@@ -57,7 +57,13 @@ afterEach(() => {
 });
 
 /** Named parts that lie outside the building's reach by design. */
-const OUTSIDE_BUILDING = new Set(["pro.ground", "pro.site", "pro.structure"]);
+const OUTSIDE_BUILDING = new Set([
+    "pro.ground",
+    "pro.site",
+    "pro.structure",
+    // The occlusion skirt on the plaza round the outer wall.
+    "pro.occlusion",
+]);
 
 const meshes = (root: Object3D) => {
     const out: Mesh[] = [];
@@ -450,8 +456,9 @@ describe("pro dome kit", () => {
             kit.root.traverse((o) => {
                 if (o instanceof Mesh) draws++;
             });
-            // Sky, field and performers aren't the kit's; low has 18 in all.
-            expect(draws).toBeLessThanOrEqual(quality === "low" ? 15 : 40);
+            // Sky, field and performers aren't the kit's; low has 19 in all
+            // (one is the baked occlusion skirt).
+            expect(draws).toBeLessThanOrEqual(quality === "low" ? 16 : 40);
             const casters = meshes(kit.root).filter((m) => m.castShadow);
             if (quality === "low") expect(casters).toHaveLength(0);
             else expect(casters.length).toBeGreaterThan(0);

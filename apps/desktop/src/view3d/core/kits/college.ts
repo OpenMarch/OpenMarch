@@ -19,16 +19,25 @@ import {
     type Vector3Tuple,
 } from "three";
 import {
+    applyDetailMaps,
+    buildLampGlare,
     createSharedMaterials,
+    disposeDecals,
     ft,
     GROUND_LAYER,
     lightingValues,
+    loopArea,
+    OCCLUSION,
+    OcclusionDecals,
+    pathCoverShade,
     setLightIntensity,
     setFlushBacking,
     setGroundLayer,
     SIGN_RIBBON,
     signRibbonTexture,
     videoBoard,
+    type GlareSprite,
+    type PathOverhang,
 } from "../environment";
 import type {
     CameraSeat,
@@ -38,11 +47,12 @@ import type {
     SeatRow,
 } from "../types";
 import { buildExterior } from "./college/exterior";
-import { horseshoe, type Horseshoe } from "./college/horseshoe";
+import { horseshoe, samplesBetween, type Horseshoe } from "./college/horseshoe";
 import { MeshBuilder, type P3 } from "./college/meshBuilder";
 import {
     buildTier,
     PANEL_TILE,
+    SEAT_HEIGHT,
     tierSections,
     type BuiltTier,
     type CollegeTier,
@@ -137,6 +147,14 @@ export const COLLEGE_BAND_ROWS: [number, number] = [1, 21];
 const COLLEGE_CROWD_DENSITY = { high: 0.7, low: 0.5 };
 const SEATED_EYE = 1.2;
 const LAMP_SPOT = 1.6;
+/**
+ * A lit lamp bank's face against white: over the bloom threshold, so each
+ * lamp in the bank's texture glows on its own at high quality.
+ */
+const LAMP_FACE = 6;
+/** Glare sprites along a 30 m bank, and each one's core radius (m). */
+const BANK_GLARES = 6;
+const BANK_GLARE_SIZE = 1.1;
 
 const PRESETS: LightingPreset[] = [...OUTDOOR_PRESETS];
 
@@ -244,14 +262,19 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
     const side = { side: DoubleSide, vertexColors: true };
     const concreteMap = tex(concreteTexture());
     const seatingMat = mat(
-        new MeshStandardMaterial({
-            map: concreteMap,
-            roughness: 0.95,
-            emissive: 0xffffff,
-            emissiveMap: concreteMap,
-            emissiveIntensity: 0,
-            ...side,
-        }),
+        // Joints, pitting and stains in the maps: the albedo's 4 m tile.
+        applyDetailMaps(
+            new MeshStandardMaterial({
+                map: concreteMap,
+                roughness: 0.97,
+                emissive: 0xffffff,
+                emissiveMap: concreteMap,
+                emissiveIntensity: 0,
+                ...side,
+            }),
+            "concrete",
+            { repeat: [1, 1], normalScale: 0.6 },
+        ),
     );
     const seatMap = tex(seatTexture());
     const seatMat = mat(
@@ -427,6 +450,8 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         seatBacks: shadows,
         ribbonCenter,
     };
+    const overhangs = collegeOverhangs(homeUpper, awayUpper);
+    style.cover = (s, offset, y) => pathCoverShade(s, offset, y, overhangs);
     const plan = planSections(hs, lower);
     const lowerOut = buildTier(hs, lower, buckets, {
         ...style,
@@ -529,6 +554,25 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
     scoreMesh.position.set(...score.at);
     scoreMesh.rotation.y = Math.PI / 2;
 
+    // Baked occlusion on the apron at the foot of the field wall (one draw
+    // call). The horseshoe runs open at the side-1 end.
+    const wallFoot = samplesBetween(hs, 0, hs.length).map((s) =>
+        hs.point(s, 0),
+    );
+    const decals = new OcclusionDecals()
+        .band(wallFoot, 0.012, {
+            width: OCCLUSION.skirt.minWidth * 1.5,
+            alpha: OCCLUSION.skirt.alpha,
+            closed: false,
+            // Toward the field: inside the loop the path nearly closes.
+            flip: loopArea(wallFoot) > 0,
+        })
+        .build("college.occlusion");
+    if (decals) {
+        root.add(decals);
+        disposers.push(() => disposeDecals(decals));
+    }
+
     const band = buildBand(lowerOut.reserved, accent, shadows, shadows ? 3 : 1);
     root.add(band.mesh);
     disposers.push(band.dispose);
@@ -546,6 +590,12 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         return spot;
     });
     disposers.push(() => spots.forEach((s) => s.dispose()));
+    // The banks' glare, one draw call; the field paints their pools.
+    const glare = buildLampGlare(banks.flatMap(bankGlares), {
+        halo: !shadows,
+    });
+    root.add(glare.mesh);
+    disposers.push(() => glare.dispose());
 
     if (!shadows) root.traverse((o) => (o.castShadow = false));
 
@@ -556,7 +606,8 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         spots.forEach((s) =>
             setLightIntensity(s, k.lampsOn ? LAMP_SPOT * k.lampScale : 0),
         );
-        lampMat.emissiveIntensity = k.lampsOn ? 2.4 : 0.05;
+        lampMat.emissiveIntensity = k.lampsOn ? LAMP_FACE * k.lampScale : 0.05;
+        glare.setLevel(night);
         glassMat.emissiveIntensity = k.lampsOn
             ? 0.45 + 0.45 * k.lampScale
             : 0.2;
@@ -583,6 +634,12 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
         ],
         pickTargets: [seating, seatBacks].filter((m): m is Mesh => m !== null),
         crowdDensity: COLLEGE_CROWD_DENSITY[quality],
+        crowd: { occlusion: collegeCrowdOcclusion(hs, overhangs) },
+        lamps: banks.map((b) => ({
+            position: b.at,
+            target: b.aim,
+            power: 1.4,
+        })),
         landRoads: site.landRoads,
         lightingPresets: [...PRESETS],
         defaultLighting,
@@ -684,6 +741,28 @@ interface Bank {
     aim: Vector3Tuple;
 }
 
+/** A bank's glare: sprites spread along its 30 m face, each aimed at the bank's target. */
+function bankGlares(bank: Bank): GlareSprite[] {
+    const out: GlareSprite[] = [];
+    for (let i = 0; i < BANK_GLARES; i++) {
+        const position: Vector3Tuple = [
+            bank.at[0] + (i - (BANK_GLARES - 1) / 2) * (28 / BANK_GLARES),
+            bank.at[1] + 1,
+            bank.at[2],
+        ];
+        const aim = new Vector3(...bank.aim)
+            .sub(new Vector3(...position))
+            .normalize();
+        out.push({
+            position,
+            aim: [aim.x, aim.y, aim.z],
+            size: BANK_GLARE_SIZE,
+            power: 0.8,
+        });
+    }
+    return out;
+}
+
 /**
  * A run of lamp heads facing the field: an emissive lamp face tilted toward
  * the field by `tilt` radians from vertical, with a metal back and top.
@@ -737,6 +816,67 @@ function lampBank(
  * The home roof canopy over the upper deck: a slab with a metal edge, posts
  * from the rim and two lamp banks under its front edge.
  */
+/** The canopy's height above the home upper deck's rim. */
+const CANOPY_RISE = 6;
+/** How far behind the home upper deck's front the canopy starts. */
+const CANOPY_SETBACK = 10;
+
+/**
+ * What overhangs the seating, for baked occlusion: each upper deck over the
+ * back of the lower bowl, and the home canopy over its upper deck.
+ */
+function collegeOverhangs(
+    homeUpper: CollegeTier,
+    awayUpper: CollegeTier,
+): PathOverhang[] {
+    const deck = (t: CollegeTier): PathOverhang => ({
+        from: t.from,
+        to: t.to,
+        lip: t.offset,
+        back: t.offset + t.rows * t.depth,
+        bottom: t.bottom,
+    });
+    const homeTop = homeUpper.base + (homeUpper.rows - 1) * homeUpper.rise;
+    return [
+        deck(homeUpper),
+        deck(awayUpper),
+        {
+            from: homeUpper.from,
+            to: homeUpper.to,
+            lip: homeUpper.offset + CANOPY_SETBACK,
+            back: homeUpper.offset + homeUpper.rows * homeUpper.depth + 0.6,
+            bottom: homeTop + (homeUpper.rim ?? 1.4) + CANOPY_RISE,
+        },
+    ];
+}
+
+/**
+ * The crowd's baked occlusion (`KitCrowdOptions.occlusion`). The decks and
+ * canopy stand over the two straights, so a seat's path position and offset
+ * come from its x and z there (corner seats fall past the decks' ends).
+ */
+function collegeCrowdOcclusion(
+    hs: Horseshoe,
+    overhangs: PathOverhang[],
+): (x: number, y: number, z: number) => number {
+    const { cz, halfZ } = hs.spec;
+    const straight = (k: number) => {
+        const seg = hs.segments[k];
+        const x0 = hs.at(seg.s0).x;
+        const x1 = hs.at(seg.s1).x;
+        return (x: number) =>
+            seg.s0 + ((x - x0) / (x1 - x0 || 1)) * (seg.s1 - seg.s0);
+    };
+    const front = straight(0);
+    const back = straight(4);
+    return (x, y, z) => {
+        const home = z > cz;
+        const s = home ? front(x) : back(x);
+        const offset = home ? z - (cz + halfZ) : cz - halfZ - z;
+        return pathCoverShade(s, offset, y - SEAT_HEIGHT, overhangs);
+    };
+}
+
 function addCanopy(
     hs: Horseshoe,
     f: Frame,
@@ -748,10 +888,10 @@ function addCanopy(
 ): Bank[] {
     const z0 = hs.spec.cz + hs.spec.halfZ;
     const zAt = (d: number) => z0 + d;
-    const front = upper.offset + 10;
+    const front = upper.offset + CANOPY_SETBACK;
     const backD = upper.back + 0.6;
     const rimTop = upper.top + (upper.rim ?? 1.4);
-    const y = rimTop + 6;
+    const y = rimTop + CANOPY_RISE;
     const xa = hs.at(upper.from).x;
     const xb = hs.at(upper.to).x;
     const t = 1.1;

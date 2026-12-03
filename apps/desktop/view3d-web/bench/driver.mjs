@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { CAMERAS, HERO, VENUES } from "./scenarios.mjs";
+import { CAMERAS, HERO, ORBIT, VENUES } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const median = (xs) => {
@@ -284,7 +284,11 @@ export async function measureContext(browser, tree, show, combo, opts, round) {
             }
             out.push({ ...s, ...timings, info });
         }
-        if (round === 0 && opts.gif && sameCombo(combo, HERO))
+        if (
+            round === 0 &&
+            opts.gif &&
+            sameCombo(combo, { ...HERO, venue: opts.hero })
+        )
             await orbitGif(page, opts);
         return {
             ...combo,
@@ -314,10 +318,15 @@ async function orbitGif(page, opts) {
     const [cx, , cz] = cams.find((c) => c.id === "topDown")?.target ?? [
         0, 0, 0,
     ];
+    const [radius, height] = opts.orbit ?? [ORBIT.radius, ORBIT.height];
     for (let i = 0; i < frames; i++) {
         const a = (i / frames) * Math.PI * 2;
         const pose = {
-            position: [cx - Math.sin(a) * 110, 40, cz + Math.cos(a) * 110],
+            position: [
+                cx - Math.sin(a) * radius,
+                height,
+                cz + Math.cos(a) * radius,
+            ],
             target: [cx, 0, cz],
             fovDeg: 45,
         };

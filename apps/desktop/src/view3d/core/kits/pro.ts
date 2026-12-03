@@ -18,17 +18,23 @@ import {
     type Vector3Tuple,
 } from "three";
 import {
+    applyDetailMaps,
     calmTeamColor,
     createRng,
     createSharedMaterials,
+    disposeDecals,
     ft,
     GROUND_LAYER,
     lightingValues,
+    OCCLUSION,
+    OcclusionDecals,
+    orientCcw,
     setFlushBacking,
     setGroundLayer,
     SIGN_RIBBON,
     signRibbonTexture,
     setLightIntensity,
+    skirtWidth,
     videoBoard,
     type VideoBoard,
     type SharedMaterials,
@@ -43,8 +49,10 @@ import type {
 } from "../types";
 import {
     bandGeometry,
+    bowlOcclusion,
     bowlOutline,
     bowlTiers,
+    ringPlan,
     ringSections,
     RING_PARTS,
     type BowlOutline,
@@ -246,6 +254,13 @@ export const buildProKit: KitBuilder = ({ footprint, params, quality }) => {
     const rx = ax + upperBack + FACADE_GAP;
     const rz = az + upperBack + FACADE_GAP;
     const buckets: RoofBucket[] = quality === "high" ? ROOF_SIDES : ["all"];
+    const ringOptions = {
+        centerX: cx,
+        centerZ: cz,
+        halfX: ax,
+        halfZ: az,
+        cornerRadius: PRO_CORNER_RADIUS,
+    };
     const ctx: ProContext = {
         root,
         shared,
@@ -253,13 +268,7 @@ export const buildProKit: KitBuilder = ({ footprint, params, quality }) => {
         quality,
         params,
         footprint,
-        ring: bowlOutline({
-            centerX: cx,
-            centerZ: cz,
-            halfX: ax,
-            halfZ: az,
-            cornerRadius: PRO_CORNER_RADIUS,
-        }),
+        ring: bowlOutline(ringOptions),
         shell: bowlOutline({
             centerX: cx,
             centerZ: cz,
@@ -311,6 +320,7 @@ export const buildProKit: KitBuilder = ({ footprint, params, quality }) => {
     addEntrances(ctx);
     const steel = buildSteel(ctx, roof.group);
     buildStructure(ctx);
+    addOcclusion(ctx);
 
     const setLighting = (preset: LightingPreset, snap: boolean) => {
         if (!PRESETS.includes(preset)) return;
@@ -335,6 +345,7 @@ export const buildProKit: KitBuilder = ({ footprint, params, quality }) => {
         seatRows: bowl.seatRows,
         pickTargets: [bowl.treads],
         crowdDensity: quality === "high" ? 0.72 : 0.68,
+        crowd: { occlusion: bowlOcclusion(ringOptions, PRO_TIERS) },
         lightingPresets: [...PRESETS],
         defaultLighting,
         setLighting: (preset) => setLighting(preset, false),
@@ -562,7 +573,8 @@ function addBowl(ctx: ProContext) {
         // The concourse roof, from the deck's back rim to the outer wall.
         { a: ctx.shell(0, rimTop), b: ring(upper.back, rimTop) },
     ];
-    const side = { side: DoubleSide };
+    // Treads, risers and walls carry baked occlusion (`bowlTiers`).
+    const side = { side: DoubleSide, vertexColors: true };
     const treads = ctx.addMesh(
         bandGeometry(bowl.treads.filter((_, i) => i !== PRO_CROSS_AISLE_ROW)),
         ctx.mat({ map: seatTexture(), roughness: 0.8, ...side }),
@@ -570,7 +582,12 @@ function addBowl(ctx: ProContext) {
     );
     ctx.addMesh(
         bandGeometry(concrete),
-        ctx.mat({ map: concreteTexture(), roughness: 0.95, ...side }),
+        // Joints, pitting and stains in the maps, on the albedo's tile.
+        applyDetailMaps(
+            ctx.mat({ map: concreteTexture(), roughness: 0.97, ...side }),
+            "concrete",
+            { repeat: [1, 1], normalScale: 0.6 },
+        ),
         "pro.concrete",
     );
     ctx.addMesh(
@@ -582,7 +599,7 @@ function addBowl(ctx: ProContext) {
     if (dressWall)
         ctx.addMesh(
             bandGeometry([wallRiser]),
-            ctx.shared.std(0x34383b, { roughness: 0.9, side: DoubleSide }),
+            ctx.shared.std(0x34383b, { roughness: 0.9, ...side }),
             "pro.fieldWall",
         );
     ctx.addMesh(
@@ -605,6 +622,28 @@ function addBowl(ctx: ProContext) {
         seatRows: splitRows(bowl.seatRows, tunnels),
         suiteMat,
     };
+}
+
+/**
+ * Baked occlusion on the ground, one draw call: soft dark on the floor at
+ * the foot of the field wall, and on the plaza round the outer wall.
+ */
+function addOcclusion(ctx: ProContext) {
+    const decals = new OcclusionDecals()
+        // Over the site plane, which spans the bowl too (cut out there).
+        .band(orientCcw(ringPlan(ctx.ring(0, 0))), SITE_Y + 0.01, {
+            width: OCCLUSION.skirt.minWidth * 1.5,
+            alpha: OCCLUSION.skirt.alpha,
+            flip: true,
+        })
+        .band(orientCcw(ringPlan(ctx.shell(0, 0))), SITE_Y + 0.01, {
+            width: skirtWidth(FACADE_LAYOUT.height),
+            alpha: OCCLUSION.skirt.alpha,
+        });
+    const mesh = decals.build("pro.occlusion");
+    if (!mesh) return;
+    ctx.root.add(mesh);
+    ctx.own(() => disposeDecals(mesh));
 }
 
 /** Each ring part's kind, first section index and section count. */

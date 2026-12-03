@@ -9,6 +9,8 @@
 //   --dpr 1,2 --cameras pressBox,field,wide --rounds 3 --frames 60
 //   --batches 5 --warm-ms 1500 --performers 300 --page 8 --fraction 0.5 --label <name>
 //   --out <dir> --no-shots --no-gif --quick (1 round, 1x, high, press box)
+//   --hero <venue> (the orbit GIF's venue) --gif (a GIF even with --quick)
+//   --orbit 110,40 (the GIF orbit's radius and height, m)
 // cspell:ignore Chipset machdep pmset
 import fs from "node:fs";
 import os from "node:os";
@@ -26,7 +28,7 @@ import {
     summaryMarkdown,
 } from "./report.mjs";
 import { benchShow } from "./show.mjs";
-import { DEFAULTS, HERO, VENUES } from "./scenarios.mjs";
+import { DEFAULTS, HERO, ORBIT, VENUES } from "./scenarios.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.resolve(here, "../..");
@@ -69,10 +71,12 @@ function options() {
         height: DEFAULTS.height,
         idleMs: DEFAULTS.idleMs,
         shots: !flag("no-shots"),
-        gif: !flag("no-gif") && !quick,
+        gif: flag("gif") || (!flag("no-gif") && !quick),
+        hero: opt("hero", HERO.venue),
+        orbit: list("orbit", [ORBIT.radius, ORBIT.height], Number),
         ffmpeg: FFMPEG,
     };
-    for (const v of o.venues)
+    for (const v of [...o.venues, o.hero])
         if (!VENUES[v])
             throw new Error(
                 `unknown venue ${v}; one of ${Object.keys(VENUES).join(", ")}`,
@@ -596,7 +600,7 @@ async function main() {
             renderer,
             show: { performers: show.performers, atMs: show.atMs },
             options: { ...o, ffmpeg: undefined },
-            hero: HERO,
+            hero: { ...HERO, venue: o.hero },
             warnings,
         };
         const results = [];

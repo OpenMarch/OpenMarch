@@ -701,6 +701,492 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   its own copy statement by statement, skipping what already exists; the
   demo file itself is unchanged.
 
+### 2026-11-28 · trevor (3d/venue-occlusion) · baked venue occlusion (fork #1267 item 3)
+
+- Change: venues darken where light can't reach, worked out once while the
+  kit builds (`core/environment/occlusion.ts`, fidelity.md §6 item 8).
+  - Treads shade into the crevice under the next riser and risers rise out
+    of it (0.78 at the crevice); a first riser and a back wall darken at
+    their foot. In every kit's seating: `bowlTiers` (pro, arena), the high
+    school stands, the college tiers and the Mark Diesel bowl (which keeps
+    its own baked spill and gains only the crevices).
+  - Rows, soffits and the people in them darken with the sky they see past
+    an upper deck or the college canopy: a cosine-weighted half circle past
+    the deck's lip, at most 50% darker, easing out over one clearance past
+    a deck's ends (`KitCrowdOptions.occlusion`, pro and college).
+  - Soft black ground skirts, one transparent mesh per kit on a new ground
+    layer between the paint and the field: under and round the high school
+    stands and at the poles' feet; at the foot of the pro, college and arena
+    field walls and round the pro's outer wall; round the gym's walls,
+    bleachers and folded bleachers, with a band in each bleacher crevice.
+    The frame under an open bleacher is tinted into its shade.
+- Cost by design: vertex and instance colors, plus one transparent draw in
+  the kits with skirts (hs, bighs, college, pro, arena, gym) of 38–592
+  triangles. No material is shared differently and instancing is unchanged.
+- GPU A/B (`pnpm run view3d-bench -- --compare 3d/perf-harness`, the full
+  default run: 3 rounds alternating the trees, 300 performers). Synced ms,
+  still, feature minus base; "~" is within the rounds' spread or 2%:
+
+  | High, synced still Δ | 1x press box | 1x field | 1x wide | 2x press box | 2x field | 2x wide |
+  | -------------------- | -----------: | -------: | ------: | -----------: | -------: | ------: |
+  | hs night             |        −0.32 |   ~+0.02 |   ~0.00 |       ~−0.25 |   ~−0.04 |  ~−0.03 |
+  | college day          |       ~−0.02 |   ~−0.06 |  ~−0.01 |        ~0.00 |   ~+0.02 |  ~+0.04 |
+  | pro dome             |        +0.28 |    +0.25 |  ~+0.03 |       ~+0.24 |   ~+0.17 |  ~+0.18 |
+
+  Low, every venue, camera and pixel ratio: −0.03 to +0.14 ms, all within
+  spread. Playing (shadow map redrawn) tracks still within 0.17 ms. Draws
+  +1 everywhere (the skirt mesh); triangles +98 (college), +196 (hs), +592
+  (pro). Pro at high is the one venue above spread, 3% at 1x (back to back
+  +0.07 to +0.10, within spread). Not the skirt: the same commit with the
+  pro's skirt left out (`c0bd1fd4`, a probe, 3 rounds, high 1x) measured
+  +0.00 press box and +0.03 field against it. It is the bowl's vertex colors: the
+  same commit with the pro's treads and concrete drawn without them
+  (`a5178630`, a probe, 3 rounds) measured +0.34 press box and +0.26 field
+  against it, synced (+0.06 and +0.09 back to back). Why a vertex color on
+  those two meshes costs 0.3 ms synced is not understood; dropping the pro
+  bowl's shading is the fallback if it matters on an integrated GPU.
+
+- Quick passes (1 round, high, 1x, base always first, so ±0.5 ms of order
+  noise): bighs night, hs by day, college at night, Mark Diesel, gym and
+  arena all +1 draw (Mark Diesel 0) with no change beyond that noise. Mark
+  Diesel's press box and wide frames also drew about 100 fewer calls and
+  1.3–1.6M fewer triangles in the feature run: unexplained, and not this
+  change's meshes (it adds none there); worth a recheck.
+- Kit build (CPU, Vitest in Node with canvas painting off, base and feature
+  alternating, median of 22 builds each; kit, then crowd, ms):
+
+  | Kit         | High base → feature        | Low base → feature         |
+  | ----------- | -------------------------- | -------------------------- |
+  | hs          | 7.6 → 7.4, 1.8 → 1.9       | 1.3 → 1.5, 1.0 → 1.1       |
+  | bighs       | 11.1 → 11.2, 3.8 → 4.1     | 2.2 → 2.4, 2.4 → 2.5       |
+  | college     | 47.7 → 50.9, 11.2 → 13.3   | 34.2 → 36.3, 5.3 → 6.6     |
+  | pro         | 37.0 → 38.6, 21.3 → 24.3   | 34.4 → 36.9, 13.6 → 14.3   |
+  | gym         | 0.2 → 0.3, 0.7 → 0.8       | 0.2 → 0.3, 0.4 → 0.5       |
+  | arena       | 56.0 → 56.5, 12.6 → 12.8   | 54.1 → 55.4, 10.1 → 10.6   |
+  | Mark Diesel | 165.4 → 167.0, 53.9 → 55.6 | 137.4 → 133.9, 34.3 → 35.9 |
+
+  At most about 5 ms more for a kit and its crowd (college, pro); the
+  budget is 400 ms in all. The first version cost pro 16 ms: `bandGeometry`
+  pushed each new color into a plain array; it now fills a typed array, and
+  the college strips work each point's shade out once.
+
+- Idle: 0 render calls in 3 s in every venue, quality, pixel ratio and
+  round: frame on demand holds.
+- Look, from the bench's side-by-side shots of all nine venues the bench can open
+  and an orbit of college by day: subtle by intent. The crowd hides most
+  treads, so the crevices read on the high school bleachers and empty
+  sections; the skirts read at the foot of the high school stands and the
+  field walls; the rows under the college and pro decks sit darker than
+  the open rows. At night, in the dome and in the arenas the change is hard
+  to see.
+- Not done: three's `ProgressiveLightMap` spike (needs a second UV set) and
+  a `LightProbeGrid` for performers under a roof; skirts round the college
+  exterior, trees and buildings. Unverified: Iris Xe and a base M1; the
+  owner's eye on strength (crevice 0.78, skirt opacity 0.34, deepest cover
+  50%).
+- Machine and commit: Apple M1 Pro (14-core GPU), macOS 26.6.2, on AC
+  power, load average 3.0 at start (10 CPUs; other agents were working).
+  `3d/venue-occlusion` `21bc6529` on `3d/perf-harness` `67ab4571`. Results:
+  `view3d-web/bench/results/occlusion-ab-2026-11-28/` (`compare/compare.md`,
+  each tree's `summary.md`); shots, crops and the orbit GIF are in its
+  ignored `large/`.
+
+### 2026-11-29 · trevor (3d/blob-shadows) · blob shadows under performers (fork #1267 item 1)
+
+- Change measured: the round contact disc under each marcher (0.38 m,
+  opacity 0.35) replaced by blob shadows on every tier, one instanced quad
+  mesh, still one draw call (`window/performers/marchers/blobShadows.ts`). A
+  round blob at the feet, plus, by day, one streak the way the sun's shadow
+  falls, and at night a faint streak away from each of up to four lamps (the
+  kit's lit spot lights, clustered by farthest-point picking,
+  `core/environment/blobLight.ts`). Streak length follows the light's height
+  (1.75 m shadow, clamped 0.5–2.4 m by day and 0.5–2.0 m at night); everything
+  together darkens at most 0.45 near the feet. The quads follow the bodies in
+  `MarcherBodies.writeFrame`, stand on platforms (`lift`) and collapse for a
+  hidden performer. Nothing runs while the show is paused and the camera is
+  still.
+- Method: `pnpm run view3d-bench -- --compare 3d/perf-harness` (3 rounds,
+  hs night, college day, pro dome; high and low; 1x and 2x; press box, field
+  and wide). Results: `view3d-web/bench/results/blob-ab-2026-11-29/`
+  (`compare/compare.md`; side-by-side shots and the A/B GIF under
+  `compare/large/`, ignored by git).
+- Machine and commit: Apple M1 Pro (14-core GPU), on AC power, load average
+  3.1 at start (10 CPUs; other agents were building). Feature `1a28c664`
+  against `3d/perf-harness` `67ab4571`.
+- GPU ms per frame, still, synced (feature minus base, medians of 3 rounds):
+
+  | Venue       | Quality | 1x press box / field / wide | 2x press box / field / wide |
+  | ----------- | ------- | --------------------------- | --------------------------- |
+  | hs night    | high    | +0.02 / +0.02 / +0.12       | +0.06 / -0.01 / +0.07       |
+  | hs night    | low     | +0.02 / +0.01 / -0.01       | +0.03 / +0.03 / +0.01       |
+  | college day | high    | -0.01 / +0.01 / -0.04       | +0.07 / +0.04 / -0.06       |
+  | college day | low     | -0.05 / +0.00 / -0.01       | -0.01 / -0.02 / -0.03       |
+  | pro dome    | high    | +0.12 / +0.15 / +0.09       | +0.16 / +0.09 / +0.12       |
+  | pro dome    | low     | +0.03 / +0.03 / +0.05       | -0.04 / +0.06 / +0.02       |
+
+  Every delta is within the runs' spread (at most 2%), synced and back to
+  back, playing and still. Draw calls unchanged everywhere; triangles 4,200
+  fewer (6,000 by day: one streak instead of four), as two-triangle quads
+  replace the 24-segment discs; texture memory +0.1 MB at most (a 128 × 64
+  atlas). Programs unchanged; idle draws 0 in every venue, quality, pixel
+  ratio and round.
+
+- A one-round quick run earlier, at load average 10, read hs night press box
+  +0.52 ms synced at 1x; the full run puts it at +0.02. Judge on the 3-round
+  run.
+- Look: by day a soft streak away from the sun; at night an X of faint
+  streaks from the four poles, readable on the field paint, the darkest point
+  0.45 under the feet. From the press box the change is subtle, which is the
+  intent (fidelity.md §3). The round blob reads a little softer than the old
+  disc in a close, low view; owner to judge.
+- Unverified: Iris Xe and base M1; package power; tight blocks, where
+  neighbors' streaks overlap past the 0.45 cap (the cap holds per
+  performer); venues not in the default set (Mark Diesel, Nightpound, arena,
+  gym) were only covered by unit tests of the lamp pick, not looked at.
+- Found on the way: in this run the base and feature shots show the band at
+  slightly different positions though both are paused at the same moment; a
+  separate capture with the same seek gives identical positions for both
+  builds, so it looks like a harness timing effect, not this change.
+
+### 2026-11-29 · trevor (3d/sun-shadow-fog) · fitted sun shadow and haze (fork #1267 items 2 and 8)
+
+<!-- cspell:ignore smoothstep -->
+
+- Change, sun shadow (`core/environment/sunShadow.ts`, `rig.ts`, `Scene.tsx`):
+  the shadow camera is fitted to the field plus 14 m, grown over the kit's
+  seat rows so the stands keep their own shadows (a field-only fit, ±65 m as
+  the brief had it, left the college bowl's corners fully lit: seat backs no
+  longer shaded the treads). The camera turns about the sun's direction for
+  the shortest long side, uses square texels of 6 cm (the map's long side
+  2048 to 4096 texels), and snaps to whole texels. Bias in meters: 4 cm
+  along the sun, 3 cm normal. The frustum depends only on the field, the
+  stands and the sun, never on the viewer's camera.
+- Shadow texel and map (day; dusk in brackets): before 12.5 cm in 2048² for
+  every kit. After: hs 6.0 cm in 2160 × 2164 (5.0 cm, 2048 × 2020), big hs
+  6.0 cm in 2444², college 6.0 cm in 3198 × 3230 (2934²), pro 6.0 cm in
+  3794 × 3804, Mark Diesel 6.0 cm in 3762 × 4018.
+- Marchers never cast sun shadows before: their skinning had no depth pass
+  (`marcherBodies.ts`), so the 2026-10-09 shadow entries were stands, props
+  and goal posts only. The shadow pass now skins the bodies from the same
+  bake (`composedSkinning` on a `MeshDepthMaterial`), so a shadow shows the
+  pose. Instruments, plumes and silks still don't cast. Bodies don't receive
+  shadows: a body is about seven texels wide, so it would only shade itself
+  with noise. Not measured.
+- Redraw policy, checked: `DrawWhenNeeded` already sets
+  `shadowMap.autoUpdate = false` and redraws only while playing and for a
+  while after a lit change; a camera move alone never did. Tightened: an
+  editor sync change counts as lit only for the clock, hidden props or the
+  selected page, so selecting marchers or a 2D camera move no longer
+  redraws the map for 600 ms. three is 0.186.1; the forum's "r164+ shadow
+  caching" report is about setting `shadowMap.enabled = false` after the
+  first frame, not the `autoUpdate`/`needsUpdate` path used here, which
+  r186's `WebGLShadowMap.render` still honors.
+- Change, haze (`core/environment/fog.ts`): stock `FogExp2` can't meet the
+  brief (under 3% on the field at 120 m makes it so steep it washes out the
+  land and the horizon hills past 700 m), and the old smoothstep `Fog` gave
+  the far stands about 1%. The scene keeps a `FogExp2` for its uniforms and
+  `installHaze()` swaps its curve in three's fog chunk: nothing within 80 m,
+  then 1 - e^-k(d - 80), and fog-colored by the sky dome's edge, where the
+  ground meets the sky. The land shader uses the same curve. k per meter:
+  day and roof closed 0.00075, dusk 0.00065, night 0.0005, gym and
+  Nightpound 0. Haze at 120 m: 3.0% day, 2.6% dusk, 2.0% night; at 250 m:
+  12%, 10%, 8%. The horizon rings keep their tuned haze (raising them to
+  the land's haze lost the dusk treeline).
+- Seams checked from a camera over the home stands looking out
+  (`--cameras horizon`), college and hs by day, hs at dusk and at night: no
+  seam where the land meets the sky, hills kept. The closed dome was seen
+  only from its own cameras (no sky in view); the gym hides the sky and its
+  haze is 0.
+- Bench: `pnpm run view3d-bench -- --compare 3d/perf-harness --venues
+college-day,hs-day,hs-night,pro-dome`, 3 rounds, M1 Pro (14-core GPU), AC
+  power, load average 1.8 at start and 1.7 at the end. Results:
+  `view3d-web/bench/results/sun-shadow-fog-11101122/`. GPU ms per frame,
+  high, synced (median of 3 rounds); _playing_ redraws the shadow map every
+  frame, _still_ doesn't:
+
+  | Venue, camera, DPR     | Still, base → feature | Playing, base → feature | Shadow-pass draws | Shadow-pass triangles |
+  | ---------------------- | --------------------- | ----------------------- | ----------------: | --------------------: |
+  | college day, press, 1x | 6.13 → 6.19           | 6.29 → 6.80             |            8 → 24 |          90 k → 456 k |
+  | college day, field, 1x | 7.16 → 7.21           | 7.37 → 7.92             |            8 → 24 |          90 k → 456 k |
+  | college day, wide, 1x  | 5.75 → 5.89           | 5.99 → 6.44             |            8 → 24 |          90 k → 456 k |
+  | college day, press, 2x | 11.17 → 11.26         | 11.34 → 11.94           |            8 → 24 |          90 k → 456 k |
+  | college day, field, 2x | 11.98 → 12.05         | 12.21 → 12.96           |            8 → 24 |          90 k → 456 k |
+  | college day, wide, 2x  | 10.72 → 10.84         | 10.98 → 11.59           |            8 → 24 |          90 k → 456 k |
+  | hs day, press, 1x      | 5.56 → 5.52           | 5.63 → 5.97             |           11 → 27 |          11 k → 377 k |
+  | hs day, field, 1x      | 6.75 → 6.80           | 6.82 → 7.23             |           11 → 27 |          11 k → 377 k |
+  | hs day, wide, 1x       | 5.32 → 5.32           | 5.35 → 5.73             |           11 → 27 |          11 k → 377 k |
+  | hs day, press, 2x      | 10.93 → 10.97         | 11.08 → 11.41           |           11 → 27 |          11 k → 377 k |
+  - Still: every high and low row within spread (−0.07 to +0.22 ms), main
+    pass draw calls unchanged in every scenario. The haze is free.
+  - Playing: the shadow pass costs 0.4–0.75 ms more by day, from the 16
+    body meshes (365 k triangles) the marchers add and the larger maps. hs at
+    night and the closed dome cast no sun shadow and are unchanged.
+  - Texture memory: college +46.8 MB, hs +3.6 MB (the larger maps); night
+    and the dome unchanged (the map is never allocated without a sun).
+  - Idle draws 0 in every context: frame on demand intact.
+  - Load: first-frame and compile times within spread; one more program by
+    day (the bodies' depth material).
+
+- Haze, measured on the press-box shots (sRGB luminance standard deviation,
+  base → feature): field rows unchanged (−0.0% to +0.1%; +1.8% on the near
+  field, from the marchers' new shadows), far stands −3.1% (college) and
+  −4.5% (dome's upper bowl). The stands opposite the press box are 120–200
+  m out, where the curve gives 3–9%; the brief's 10–15% lift is reached only
+  past about 230 m. Raising it closer would break the 3% field limit.
+- Not checked: Intel Iris Xe and a base M1 (no machines here), dusk and pro
+  by day in the full run (quick runs only: pro by day's shadow pass +0.4–0.5
+  ms, as college), battery draw, and the Electron app itself (web preview
+  only). Marcher shadows are faint by day (hemisphere and environment fill
+  are strong); lighting balance is outside this change.
+
+### 2026-11-29 · trevor (3d/detail-maps) · procedural detail maps (fork #1267 item 4)
+
+<!-- cspell:ignore Sobel fwidth -->
+
+- Change: tiling normal and roughness maps, no bitmap assets
+  (`core/environment/detailMaps.ts`). Heights are painted on a canvas (the
+  turf's 16,000 fiber strokes are splatted into an array instead: 22 ms on a
+  canvas, 2 ms this way), turned into normals with a wrapping 3 × 3 Sobel
+  pass, and built once per session; every kit build after the first reuses
+  them, and per-material repeats are clones sharing three's texture
+  `Source`, so the GPU holds one copy. `paintCanvasTexture` gained
+  `encoding: "data"` (`NoColorSpace`). Applied to:
+  - Turf (every `turf` field and Mark Diesel's apron), inside the existing
+    `turfSheen.ts` patch: a packed 512 px map (normal tilt in RG, roughness in
+    B) sampled in world space at 0.5 m and a rotated 1.3 m, each faded out
+    as its texels drop below a pixel (`fwidth`), strength varied by a 4 m
+    noise so the repeats don't line up. Paint (anything not green-dominant
+    in the canvas) keeps 35% of the tilt and is 6% rougher. Grass turf now
+    gets the patch too (detail only); `theme` and `tarp` fields are
+    untouched (fidelity.md §1a).
+  - hs aluminum stand planks: ribs along the length and streaked roughness
+    (0.3–0.55 with the material's 0.55), 0.6 m tiles, normal scale 0.3.
+  - College seating and pro concrete: joints on the albedo's quarter-tile
+    form joints, pitting, and stain roughness on a rotated, non-integer
+    repeat.
+  - hs (and bighs) track: rubber granules, 1.1 m tiles.
+- Build cost, once per session (headless Chromium, M1 Pro, median of 5):
+  turf 11 ms, aluminum 2 ms, concrete 9 ms, rubber 7 ms; a second build
+  costs 0. So the first hs field build grows by about 20 ms (turf, aluminum,
+  track), against 70–116 ms for the field before. The bench's first-frame
+  CPU time moved −6 to +2 ms, within spread.
+- GPU, full A/B (`pnpm run view3d-bench -- --compare 3d/perf-harness`,
+  results `view3d-web/bench/results/detail-maps-full-ab/`), still, synced,
+  feature minus base, ms (base ms in brackets):
+
+  | Venue, quality, camera   | 1x           | 2x            |
+  | ------------------------ | ------------ | ------------- |
+  | hs night, high, press    | +0.24 (7.02) | +0.42 (14.57) |
+  | hs night, high, field    | +0.13 (8.10) | +0.46 (15.83) |
+  | hs night, high, wide     | +0.16 (6.56) | +0.35 (14.24) |
+  | hs night, low, press     | +0.66 (4.02) | −0.11 (4.27)  |
+  | hs night, low, field     | +0.11 (3.94) | +0.05 (4.00)  |
+  | college day, high, press | +0.22 (6.15) | +0.31 (11.21) |
+  | college day, high, field | +0.09 (7.22) | +0.26 (12.05) |
+  | college day, high, wide  | +0.23 (5.81) | +0.51 (10.75) |
+  | college day, low, press  | +0.22 (3.13) | +0.14 (3.17)  |
+  | pro dome, high, press    | +0.33 (8.53) | +0.54 (16.52) |
+  | pro dome, high, field    | +0.24 (9.36) | +0.52 (17.52) |
+  | pro dome, high, wide     | +0.28 (8.08) | +0.66 (15.97) |
+  | pro dome, low, press     | +0.29 (5.37) | +0.28 (5.36)  |
+
+  Every row 2–5% at high, nearly all flagged within spread; back to back
+  agrees (+0.1 to +0.85 ms, 2–5%). The hs low press box's +0.66 (16%) is
+  one noisy row (its 2x row is −0.11). Draws and triangles unchanged.
+  **The run started at load average 12.9 on 10 CPUs** (other agents'
+  builds; 2.0 at the end), so treat the deltas as an upper bound of about
+  3–4%, not a precise cost. A quick run at load 3 earlier read +0.16, −0.18
+  and +0.19 ms at the three press boxes.
+
+- Texture memory: +2.6 to +3.0 MB per venue (hs high 275.5 → 278.2 MB).
+  Programs: hs +6 high / +4 low, college +3 / +2, pro +3 / +3 (the turf
+  patch's program, and standard-material variants with normal and
+  roughness maps).
+- Idle: 0 render calls in every venue, quality, pixel ratio and round.
+  Frame on demand holds.
+- Looks (side-by-side crops and the orbit GIF in the git-ignored
+  `view3d-web/bench/results/detail-maps-visuals/large/`): fine fiber grain
+  on the turf at field level, flatter paint, nothing visible from the press
+  box (press box shots match base); no shimmer or moire on yard lines or
+  turf in a slow low orbit at 1x. A first turf map with longer strokes and a
+  2.3 m second scale read as a wrinkled plastic sheet at grazing angles;
+  shortening the strokes to 1.5–6.5 mm fixed it. Aluminum ribs at normal
+  scale 0.6 read corrugated under the night lamps; 0.3 keeps them visible
+  up close and calm from the track. Hex tiling wasn't needed: no repetition
+  visible from the press box.
+- Machine and commit: Apple M1 Pro (14-core GPU), macOS 26.6.2, AC power.
+  `3d/detail-maps` `cf0a1cb4` on `3d/perf-harness` `67ab4571`.
+- Unverified: concrete close up (the college and pro concrete is mostly
+  behind the crowd from every camera the harness has); Iris Xe and base M1;
+  2x DPR shimmer (only 1x was checked by eye); the owner's verdict on the
+  aluminum ribs and turf grain strength.
+
+### 2026-11-29 · trevor (3d/night-lights) · Friday night lights (fork #1267, item 5)
+
+<!-- cspell:ignore multisampled multisampling supersampled renderbuffer -->
+
+- Change: the shared `night` preset gets bloom at high quality
+  (`NIGHT_BLOOM`: strength 0.9, threshold 2.2 after exposure, no lens
+  ghosts), so hs, bighs, college and pro at night bloom like Mark Diesel
+  does. Lamps glare: one additive, camera-facing quad per pole head (one per
+  5 m of a college lamp bank), all in one instanced draw
+  (`core/environment/lampGlare.ts`), bright down the beam and gone from
+  behind; low quality draws its own halo instead of bloom. Pole heads are a
+  dark housing with a 6 × 3 face of hot lenses, tilted at their target.
+  The floodlights' pools of light are painted into the field's shader
+  (`core/field/lightPools.ts`, chained after `turfSheen`, no real lights):
+  1.09 mid-field, about 0.85 at the sidelines and 0.5 in the end zones'
+  corners (hs), 1 by day. Roof-closed pro and the gym's show preset keep no
+  post pass: their lamps are dim emissive rows, not worth the pass.
+- Result, M1 Pro, synced still GPU ms, base `3d/perf-harness` → feature,
+  3 rounds, load 1.7–1.9 at start (`results/night-lights-ab2`, and
+  `night-lights-ab` for low, college by day and the pro dome):
+
+  | Venue, camera            | high 1x             | high 2x               | low 1x      |
+  | ------------------------ | ------------------- | --------------------- | ----------- |
+  | hs night, press box      | 6.64 → 7.98 (+1.34) | 13.99 → 13.51 (−0.48) | 3.99 → 4.06 |
+  | hs night, field          | 7.56 → 8.82 (+1.26) | 15.46 → 14.54 (−0.92) | 3.92 → 3.97 |
+  | hs night, wide           | 6.05 → 7.44 (+1.39) | 13.69 → 13.26 (−0.43) | 3.93 → 4.04 |
+  | college night, press box | 7.25 → 8.53 (+1.28) | 14.36 → 13.71 (−0.65) | 4.42 → 4.47 |
+  | college night, field     | 8.28 → 9.49 (+1.21) | 15.22 → 14.57 (−0.65) | 4.15 → 4.18 |
+  | college night, wide      | 6.74 → 8.09 (+1.35) | 13.82 → 13.11 (−0.71) | 4.35 → 4.43 |
+
+  College by day and the pro dome: every delta within spread (no post pass
+  there). Low: +0.0–0.1 ms, within spread or 3%.
+
+- **The first cut cost +4.7–5.1 ms at 2x** (hs 14.0 → 18.9, past a 60 Hz
+  frame): the post pass's 4× multisampled half-float scene target and a
+  half-size blur chain at 3840 × 2160. A buffer over 2× 1080p pixels is
+  already supersampled, so there the scene target now skips multisampling
+  and the blur starts at a quarter size (`sceneSamples`,
+  `bloomLevelSizes` in `core/post/pipeline.ts`, Mark Diesel included). 2x
+  at night is now 0.4–0.9 ms _cheaper_ than the base, which draws into the
+  canvas's 4× buffer. 1x keeps 4× MSAA and pays +1.2–1.4 ms (+15–23%).
+- Memory at high (render targets, counted from the WebGL calls): 1x +34.6
+  MB of textures and +94.8 MB of multisampled renderbuffer, about +130 MB;
+  2x +105.8 MB of textures and no renderbuffer (the first cut was +517 MB).
+  The canvas's own multisampled buffer (71 / 285 MB) is still allocated
+  while the post pass draws past it. Low: +0.4 MB (the lamp face
+  textures).
+- Draw calls: +11–13 at high (the blur chain, composite and glare), +1–3 at
+  low (glare, the faces). Triangles +10–58. Programs +7–10 at high.
+- Idle: 0 draws in 3 s in every scenario: the post pass keeps no frames
+  alive.
+- Load: the frames that compile shaders got 33–49% cheaper at high
+  (−75 to −156 ms), for an unexplained reason; first frame within spread.
+  Switching to night with the post pass not yet mounted would compile every
+  material for a render target, so the background warm-up
+  (`warmLighting.ts`) now compiles each preset bound as it will draw.
+- Look: lamps read as lamps (hot lenses, glare down the beam, bloom) at
+  both tiers; white uniforms and yard lines never cross the threshold; the
+  end zones fall off. Still a call for the owner: the land, trees and track
+  stay about as bright as before (the shared hemisphere), so the field is
+  not yet the bright island of a real Friday night; and 2x without MSAA
+  shows faint stair steps on flag edges in a device-pixel crop.
+- Unverified: Iris Xe and base M1; the preset switch hitch in the real
+  window; bighs and pro at night (not in the bench's venues).
+
+### 2026-11-29 · trevor (3d/lighting-pass) · the five #1267 branches together
+
+<!-- cspell:ignore renderbuffer roughnessmap luma -->
+
+- Change: `3d/venue-occlusion`, `3d/blob-shadows`, `3d/sun-shadow-fog`,
+  `3d/detail-maps` and `3d/night-lights` merged onto `3d/perf-harness`, in
+  that order. What had to be reconciled:
+  - One ground contact system. The old contact disc is gone (blob-shadows
+    replaced it). Where the marchers cast real sun shadows (high quality,
+    a sun with `castShadow`), the blobs keep only the round contact blob,
+    no sun streak (`BlobLight` kind `contact`, from the rig's
+    `sun.castShadow`); low quality, no sun and the moon keep the streaks,
+    and night keeps the lamp streaks.
+  - Turf shader stacking: the field is turf detail and lay
+    (`applyTurfShader`), then light pools (`applyLightPools`). The pools
+    hooked `map_fragment`, which put them before the turf's own albedo
+    terms, so the paint test read the pooled color; they now scale the
+    albedo just before `roughnessmap_fragment`. A test compiles every
+    combination (grass or synthetic, with or without detail, with pools):
+    each chunk once, each patch once and in order, four distinct program
+    keys. The haze (`installHaze`) patches three's fog chunk globally and
+    nothing else touches it.
+  - Night is sun-shadow-fog's haze density with night-lights' bloom.
+  - Darker night surroundings: the shared night hemisphere 1.25 → 0.35,
+    moon 0.75 → 0.4, land light 0.16 → 0.06. Mean luma in the bench shots,
+    before → after: hs night wide, field 114 → 109, land 55 → 40, trees 56
+    → 50; bighs night, field 167 → 164, land 47 → 35; college night press
+    box, field 146 → 141, stands 124 → 120. The field is lit by the pole
+    spots and its pools, so it hardly moves. Day presets unchanged.
+  - Bench: the union of every branch's venues and cameras. `--hero` and
+    `--orbit` are canonical; `VIEW3D_BENCH_HERO` and `VIEW3D_BENCH_ORBIT`
+    set their defaults.
+- GPU A/B, `pnpm run view3d-bench -- --compare 3d/perf-harness`, full
+  default run (3 rounds alternating, 300 performers), M1 Pro,
+  `results/lighting-pass-ab`. Load average 4.1 at start but 24.5 at the
+  end: other apps (a browser) loaded the machine during the run, so many
+  low-quality synced rows have 13–44% round spread and most deltas below
+  ~0.7 ms are noise. Synced ms, base → integrated (Δ; "~" within spread):
+
+  | Venue, quality, DPR, camera  |           Still synced |         Playing synced |   Draws | Δ texture MB |
+  | ---------------------------- | ---------------------: | ---------------------: | ------: | -----------: |
+  | hs-night high 1x pressBox    |    6.71 → 8.20 (+1.49) |    6.69 → 8.12 (+1.43) | 69 → 83 |        +37.3 |
+  | hs-night high 1x field       |    7.64 → 9.24 (+1.60) |    7.74 → 9.08 (+1.34) | 73 → 86 |        +37.3 |
+  | hs-night high 1x wide        |    6.09 → 7.96 (+1.87) |    6.04 → 7.85 (+1.81) | 70 → 84 |        +37.3 |
+  | hs-night high 2x pressBox    | 14.62 → 14.12 (~−0.50) | 14.60 → 14.05 (~−0.55) | 69 → 83 |       +108.4 |
+  | hs-night high 2x field       | 15.71 → 15.88 (~+0.17) | 15.86 → 15.85 (~−0.01) | 73 → 86 |       +108.4 |
+  | hs-night high 2x wide        | 14.18 → 14.67 (~+0.49) | 14.17 → 14.47 (~+0.30) | 70 → 84 |       +108.4 |
+  | hs-night low 1x pressBox     |   4.40 → 4.36 (~−0.04) |                      – | 42 → 46 |           +3 |
+  | hs-night low 1x field        |   4.67 → 4.16 (~−0.51) |                      – | 39 → 42 |           +3 |
+  | hs-night low 1x wide         |   4.71 → 4.32 (~−0.39) |                      – | 42 → 46 |           +3 |
+  | hs-night low 2x pressBox     |   4.57 → 4.93 (~+0.36) |                      – | 42 → 46 |           +3 |
+  | hs-night low 2x field        |   4.49 → 4.74 (~+0.25) |                      – | 39 → 42 |           +3 |
+  | hs-night low 2x wide         |   4.41 → 5.00 (~+0.59) |                      – | 42 → 46 |           +3 |
+  | college-day high 1x pressBox |   6.84 → 6.96 (~+0.12) |   7.15 → 7.77 (~+0.62) | 62 → 63 |        +49.8 |
+  | college-day high 1x field    |   7.93 → 8.08 (~+0.15) |   8.13 → 8.91 (~+0.78) | 67 → 68 |        +49.8 |
+  | college-day high 1x wide     |   6.63 → 6.70 (~+0.07) |   6.90 → 7.51 (~+0.61) | 62 → 63 |        +49.8 |
+  | college-day high 2x pressBox | 12.12 → 12.60 (~+0.48) | 12.34 → 13.30 (~+0.96) | 62 → 63 |        +49.8 |
+  | college-day high 2x field    | 12.99 → 13.39 (~+0.40) | 13.16 → 14.12 (~+0.96) | 67 → 68 |        +49.8 |
+  | college-day high 2x wide     | 11.80 → 12.47 (~+0.67) | 12.00 → 13.20 (~+1.20) | 62 → 63 |        +49.8 |
+  | college-day low 1x pressBox  |   3.89 → 4.15 (~+0.26) |                      – | 44 → 45 |           +3 |
+  | college-day low 1x field     |   3.74 → 3.93 (~+0.19) |                      – | 42 → 43 |           +3 |
+  | college-day low 1x wide      |   3.88 → 3.76 (~−0.12) |                      – | 44 → 45 |           +3 |
+  | college-day low 2x pressBox  |   3.91 → 4.05 (~+0.14) |                      – | 44 → 45 |           +3 |
+  | college-day low 2x field     |   3.47 → 3.89 (~+0.42) |                      – | 42 → 43 |           +3 |
+  | college-day low 2x wide      |   3.84 → 3.99 (~+0.15) |                      – | 44 → 45 |           +3 |
+  | pro-dome high 1x pressBox    |   9.29 → 10.01 (+0.72) |   9.35 → 9.99 (~+0.64) | 70 → 71 |           +3 |
+  | pro-dome high 1x field       | 10.16 → 10.84 (~+0.68) | 10.15 → 10.86 (~+0.71) | 77 → 78 |           +3 |
+  | pro-dome high 1x wide        |   8.89 → 9.41 (~+0.52) |   8.87 → 9.43 (~+0.56) | 72 → 73 |           +3 |
+  | pro-dome high 2x pressBox    | 17.33 → 18.17 (~+0.84) | 17.28 → 18.11 (~+0.83) | 70 → 71 |           +3 |
+  | pro-dome high 2x field       | 18.13 → 18.78 (~+0.65) | 18.07 → 18.68 (~+0.61) | 77 → 78 |           +3 |
+  | pro-dome high 2x wide        |  16.39 → 17.69 (+1.30) |  16.41 → 17.76 (+1.35) | 72 → 73 |           +3 |
+  | pro-dome low 1x pressBox     |   5.77 → 5.82 (~+0.05) |                      – | 40 → 41 |         +3.1 |
+  | pro-dome low 1x field        |   5.56 → 5.49 (~−0.07) |                      – | 42 → 43 |         +3.1 |
+  | pro-dome low 1x wide         |   5.80 → 5.96 (~+0.16) |                      – | 42 → 43 |         +3.1 |
+  | pro-dome low 2x pressBox     |   5.84 → 6.49 (~+0.65) |                      – | 40 → 41 |         +3.1 |
+  | pro-dome low 2x field        |   5.48 → 6.08 (~+0.60) |                      – | 42 → 43 |         +3.1 |
+  | pro-dome low 2x wide         |   5.97 → 6.57 (~+0.60) |                      – | 42 → 43 |         +3.1 |
+
+- Reading it: hs at night, high 1x, is the one clear cost, +1.3–1.9 ms
+  synced, which is night-lights' bloom (it measured +1.3–1.4 alone); at 2x
+  the bloom's cheaper path keeps it within spread. College by day and the
+  pro dome are +0.1–0.7 synced at 1x (within spread except pro press box
+  +0.72) and up to +1.3 at 2x (pro wide), as the branches measured
+  separately (occlusion's pro bowl colors, detail maps, the fitted shadow).
+  College by day playing is +0.6–1.2 (marchers now cast into the shadow
+  pass). Low: within spread everywhere.
+- Memory at high: hs night 1x +37.3 MB textures and +94.8 MB multisampled
+  renderbuffer (the bloom target), 2x +108.4 MB textures; college day +49.8
+  MB (detail maps, fitted shadow map); pro dome +3 MB. Low +3 MB.
+- Draws: hs night high +13–14 (bloom chain, glare, skirt, blob), others
+  +1; triangles −3.6k to −6.5k. Programs +3 to +13. Idle: 0 draws in 3 s
+  in every scenario and round: frame on demand holds.
+- Look (quick capture of all 11 venues, every camera, high 1x, base beside
+  integrated): forms read from the press box in every venue; no bloom or
+  haze over the band; day marchers show one posed sun shadow plus a round
+  blob, no doubled streak; night reads as a lit field in darker land.
+- Unverified: Iris Xe and base M1; low-quality and battery playback in the
+  Electron window; a clean, unloaded rerun of the A/B; pro at night; the
+  pole spots still reach trees and land past the far side (no cutoff
+  distance), which this pass left alone.
+
 ## Packaging
 
 ### 2026-10-11 · 3d-worker (3d/c1-sharp) · C1.5 sharp, macOS arm64

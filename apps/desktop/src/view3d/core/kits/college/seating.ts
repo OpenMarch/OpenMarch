@@ -1,5 +1,10 @@
 import { type Color, type Vector3Tuple } from "three";
-import { SIGN_RIBBON } from "../../environment";
+import {
+    footShade,
+    OCCLUSION,
+    overhangShade,
+    SIGN_RIBBON,
+} from "../../environment";
 import type { SeatRow } from "../../types";
 import {
     samplesBetween,
@@ -104,6 +109,12 @@ export interface TierStyle {
     reserve?(section: Section, row: number): boolean;
     /** Crowd side for a section; defaults to the tier's `side`. */
     side?(section: Section): SeatRow["side"];
+    /**
+     * Baked occlusion from what overhangs the seating (decks, a canopy) at
+     * path position `s`, outward offset `offset` and height `y`; 1 in the
+     * open (`occlusion.ts`).
+     */
+    cover?(s: number, offset: number, y: number): number;
 }
 
 export interface TierOutput {
@@ -188,6 +199,14 @@ export function buildTier(
         };
         const riserA = samples.map((s) => P(s, o, prevH));
         const riserB = samples.map((s) => P(s, o, h));
+        const cover = (k: number, d: number) =>
+            style.cover ? style.cover(samples[k], d, h) : 1;
+        // A floor tier's first riser stands on the floor; the others rise
+        // out of the crevice at the back of the tread below.
+        const foot =
+            i === 0 && spec.bottom <= 0
+                ? footShade(h - prevH)
+                : OCCLUSION.crevice;
         if (i === 0 && spec.front === "ribbon") {
             // The ribbon's first ad, the OpenMarch logo, lands on the 50.
             const tile = (h - prevH) * SIGN_RIBBON.tileHeights;
@@ -206,12 +225,22 @@ export function buildTier(
                 vA: prevH / 4,
                 vB: h / 4,
                 color: colorAt,
+                shade: (k, edge) => cover(k, o) * (edge === 0 ? foot : 1),
             });
         }
         buckets.seating.strip(
             samples.map((s) => P(s, o, h)),
             samples.map((s) => P(s, o + spec.depth, h)),
-            { tile: 4, vA: 0, vB: spec.depth / 4, color: colorAt },
+            {
+                tile: 4,
+                vA: 0,
+                vB: spec.depth / 4,
+                color: colorAt,
+                shade: (k, edge) =>
+                    edge === 0
+                        ? cover(k, o)
+                        : cover(k, o + spec.depth) * OCCLUSION.crevice,
+            },
         );
 
         for (const sec of secs) {
@@ -228,12 +257,22 @@ export function buildTier(
                 if (b - a < SEAT_PITCH) continue;
                 const ss = samplesBetween(hs, a, b);
                 if (style.seatBacks !== false) {
+                    const backAt = o + spec.depth * 0.7;
                     buckets.seatBacks.strip(
                         ss.map((s) => P(s, o + spec.depth * 0.62, h + 0.02)),
                         ss.map((s) =>
                             P(s, o + spec.depth * 0.76, h + BACK_HEIGHT),
                         ),
-                        { tile: SEAT_PITCH, color: () => color },
+                        {
+                            tile: SEAT_PITCH,
+                            color: () => color,
+                            // The seat's foot is down among the rows.
+                            shade: style.cover
+                                ? (k, edge) =>
+                                      style.cover!(ss[k], backAt, h) *
+                                      (edge === 0 ? OCCLUSION.crevice : 1)
+                                : [OCCLUSION.crevice, 1],
+                        },
                     );
                 }
                 const row: SeatRow = {
@@ -289,6 +328,7 @@ export function buildTier(
         { tile: PANEL_TILE, vA: (top + rim) / PANEL_TILE, vB: 0 },
     );
     if (spec.bottom > 0) {
+        // The soffit: lit from the field at its lip, dark deep under.
         buckets.structure.strip(
             all.map((s) => P(s, spec.offset, spec.bottom)),
             all.map((s) => P(s, back, backFoot)),
@@ -296,6 +336,10 @@ export function buildTier(
                 tile: PANEL_TILE,
                 vA: 0,
                 vB: (back - spec.offset) / PANEL_TILE,
+                shade: [
+                    overhangShade(0, spec.bottom, OCCLUSION.cover * 0.6),
+                    overhangShade(back - spec.offset, spec.bottom),
+                ],
             },
         );
     }

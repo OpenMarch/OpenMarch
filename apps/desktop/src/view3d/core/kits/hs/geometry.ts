@@ -131,7 +131,8 @@ export class QuadBuilder {
     /**
      * Adds the quad a-b-c-d (counter-clockwise seen from the front) with UVs
      * `ua..ud` and an optional vertex color. With `want`, the quad is flipped
-     * if needed so its normal points along `want`.
+     * if needed so its normal points along `want`. `shade` multiplies the
+     * color at each corner (baked occlusion, `occlusion.ts`).
      */
     quad(
         a: Vector3,
@@ -144,6 +145,7 @@ export class QuadBuilder {
         ud: [number, number],
         color: [number, number, number] = [1, 1, 1],
         want?: Vector3,
+        shade: readonly [number, number, number, number] = [1, 1, 1, 1],
     ): this {
         const n = new Vector3()
             .subVectors(b, a)
@@ -151,20 +153,25 @@ export class QuadBuilder {
             .normalize();
         if (want && n.dot(want) < 0) {
             // wound the other way: flip it so it faces `want`
-            return this.quad(a, d, c, b, ua, ud, uc, ub, color);
+            return this.quad(a, d, c, b, ua, ud, uc, ub, color, undefined, [
+                shade[0],
+                shade[3],
+                shade[2],
+                shade[1],
+            ]);
         }
-        for (const [p, t] of [
-            [a, ua],
-            [b, ub],
-            [c, uc],
-            [a, ua],
-            [c, uc],
-            [d, ud],
-        ] as [Vector3, [number, number]][]) {
+        for (const [p, t, k] of [
+            [a, ua, shade[0]],
+            [b, ub, shade[1]],
+            [c, uc, shade[2]],
+            [a, ua, shade[0]],
+            [c, uc, shade[2]],
+            [d, ud, shade[3]],
+        ] as [Vector3, [number, number], number][]) {
             this.position.push(p.x, p.y, p.z);
             this.normal.push(n.x, n.y, n.z);
             this.uv.push(t[0], t[1]);
-            this.color.push(...color);
+            this.color.push(color[0] * k, color[1] * k, color[2] * k);
         }
         return this;
     }

@@ -26,6 +26,11 @@ export const GROUND_LAYER = {
     track: 4,
     /** Paint on the track, such as the finish line. */
     decal: 5,
+    /**
+     * Baked occlusion skirts (`occlusion.ts`): over the ground and its
+     * paint, which they darken, under the field.
+     */
+    occlusion: 5.5,
     /** The field surface, over everything else on the ground. */
     field: 6,
     /**

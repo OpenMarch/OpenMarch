@@ -821,6 +821,15 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         instruments,
     ]);
 
+    // The blob shadows at the feet fall from the scene's light
+    const blobLight = useView3dSceneStore((s) => s.blobLight);
+    useEffect(() => {
+        if (!marcherBodies) return;
+        marcherBodies.setBlobLight(blobLight);
+        dirtyRef.current = true;
+        requestDraw(100);
+    }, [marcherBodies, blobLight]);
+
     // Colors and visibility, only when the looks change.
     useEffect(() => {
         if (!meshes) return;

@@ -1,5 +1,6 @@
+// cspell:ignore multisampling
 import { describe, expect, it } from "vitest";
-import { bloomLevelSizes } from "../pipeline";
+import { bloomLevelSizes, sceneSamples } from "../pipeline";
 
 describe("post pipeline", () => {
     it("blurs from half resolution down, a few steps at most", () => {
@@ -20,5 +21,13 @@ describe("post pipeline", () => {
         expect(sizes.length).toBeLessThan(5);
         expect(Math.min(...sizes.flat())).toBeGreaterThanOrEqual(12);
         expect(bloomLevelSizes(1, 1)).toEqual([[1, 1]]);
+    });
+
+    it("starts at a quarter, without multisampling, for a 2x buffer", () => {
+        expect(sceneSamples(1920, 1080)).toBe(4);
+        expect(sceneSamples(3840, 2160)).toBe(0);
+        expect(bloomLevelSizes(3840, 2160)[0]).toEqual([960, 540]);
+        // A 1x picture keeps its half-size start.
+        expect(bloomLevelSizes(2560, 1440)[0]).toEqual([1280, 720]);
     });
 });

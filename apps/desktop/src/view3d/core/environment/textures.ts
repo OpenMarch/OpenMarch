@@ -1,4 +1,9 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
+import {
+    CanvasTexture,
+    NoColorSpace,
+    RepeatWrapping,
+    SRGBColorSpace,
+} from "three";
 
 /**
  * Canvas texture helpers. Text drawn into the scene is painted here (ADR 0010
@@ -19,6 +24,18 @@ export function setTexturePainting(enabled: boolean): void {
  */
 export const TEXTURE_FONT = '"DM Sans", "OpenMarch Text Symbols", sans-serif';
 
+/** Whether `paintCanvasTexture` will call its painter (tests turn it off). */
+export function texturePaintingEnabled(): boolean {
+    return paintingEnabled && typeof document !== "undefined";
+}
+
+/**
+ * What a texture's texels hold. `color` (the default) is sRGB, decoded to
+ * linear when sampled. `data` is read as is: normal, roughness and other
+ * maps whose numbers aren't colors.
+ */
+export type TextureEncoding = "color" | "data";
+
 /**
  * Creates a canvas of the given size and a texture for it, then calls `paint`
  * with the 2D context (unless painting is disabled or unavailable).
@@ -27,12 +44,18 @@ export function paintCanvasTexture(
     width: number,
     height: number,
     paint: (g: CanvasRenderingContext2D, width: number, height: number) => void,
-    options: { repeat?: boolean; anisotropy?: number } = {},
+    options: {
+        repeat?: boolean;
+        anisotropy?: number;
+        encoding?: TextureEncoding;
+    } = {},
 ): CanvasTexture {
+    const colorSpace =
+        options.encoding === "data" ? NoColorSpace : SRGBColorSpace;
     // Without a DOM (node tests) the texture has no image to paint.
     if (typeof document === "undefined") {
         const tex = new CanvasTexture(undefined as never);
-        tex.colorSpace = SRGBColorSpace;
+        tex.colorSpace = colorSpace;
         if (options.repeat) tex.wrapS = tex.wrapT = RepeatWrapping;
         return tex;
     }
@@ -44,7 +67,7 @@ export function paintCanvasTexture(
         if (g) paint(g, width, height);
     }
     const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
+    tex.colorSpace = colorSpace;
     tex.anisotropy = options.anisotropy ?? 8;
     if (options.repeat) tex.wrapS = tex.wrapT = RepeatWrapping;
     return tex;

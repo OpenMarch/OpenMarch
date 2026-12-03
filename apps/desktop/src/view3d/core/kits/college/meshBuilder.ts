@@ -5,6 +5,7 @@ import {
     ShapeUtils,
     Vector2,
 } from "three";
+import { shadeVertices, type EdgeShade } from "../../environment/occlusion";
 
 export type P3 = [number, number, number];
 
@@ -63,7 +64,9 @@ export class MeshBuilder {
      * A strip between two polylines with matching point counts. `u` runs
      * along `edgeA` in units of `tile` meters (negated when `flipU`, so text
      * reads from the inside of the horseshoe); `v` is `vA` on `edgeA` and
-     * `vB` on `edgeB`. `color(i)` colors quad `i`.
+     * `vB` on `edgeB`. `color(i)` colors quad `i`; `shade` multiplies the
+     * colors along `edgeA` and `edgeB` (baked occlusion, `occlusion.ts`):
+     * one value per edge, or one per point `k` of each edge.
      */
     strip(
         edgeA: P3[],
@@ -75,8 +78,17 @@ export class MeshBuilder {
             flipU?: boolean;
             u0?: number;
             color?: (i: number) => Color | undefined;
+            shade?: EdgeShade | ((k: number, edge: 0 | 1) => number);
         } = {},
     ) {
+        const sh = options.shade;
+        // The shade at each point of edge A and edge B, worked out once.
+        const along = (edge: 0 | 1) =>
+            edgeA.map((_, k) =>
+                typeof sh === "function" ? sh(k, edge) : sh![edge],
+            );
+        const sA = sh ? along(0) : null;
+        const sB = sh ? along(1) : null;
         const tile = options.tile ?? 8;
         const vA = options.vA ?? 0;
         const vB = options.vB ?? 1;
@@ -101,6 +113,19 @@ export class MeshBuilder {
                 ],
                 options.color?.(i),
             );
+            if (sA && sB) {
+                // `quad` writes a b c, a c d: A(i) A(i+1) B(i+1), A(i) B(i+1) B(i).
+                const corner = [
+                    sA[i],
+                    sA[i + 1],
+                    sB[i + 1],
+                    sA[i],
+                    sB[i + 1],
+                    sB[i],
+                ];
+                const end = this.col.length / 3;
+                shadeVertices(this.col, end - 6, end, (k) => corner[k]);
+            }
             u += seg;
         }
         return u;

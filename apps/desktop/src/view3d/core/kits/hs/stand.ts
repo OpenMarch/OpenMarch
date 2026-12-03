@@ -1,5 +1,6 @@
 // cspell:ignore metalness
 import {
+    Color,
     DoubleSide,
     FrontSide,
     Group,
@@ -11,8 +12,11 @@ import {
     type Vector3Tuple,
 } from "three";
 import {
+    applyDetailMaps,
     createRng,
+    footShade,
     ft,
+    OCCLUSION,
     setFlushBacking,
     type SharedMaterials,
 } from "../../environment";
@@ -63,6 +67,9 @@ export function aisleCenters(length: number): number[] {
 
 type Rgb = [number, number, number];
 
+/** The tint of the frame under an open stand: in the stand's own shade. */
+const UNDER_STAND_TINT = new Color().setScalar(0.62).getHex();
+
 function standSurface(
     spec: StandSpec,
     kind: StandKind,
@@ -97,6 +104,8 @@ function standSurface(
             const x0 = -L / 2 + s * seg;
             const x1 = x0 + seg;
             const c = tone();
+            // Shaded from its open front edge into the crevice under the
+            // next riser, passing the bench plank's shade on the way.
             q.quad(
                 v3(x0, y, z0),
                 v3(x1, y, z0),
@@ -108,6 +117,7 @@ function standSurface(
                 [u(x0), tread[1]],
                 c,
                 up,
+                [1, 1, OCCLUSION.crevice, OCCLUSION.crevice],
             );
             // Seat plank: its top and its nose.
             const ct = tone();
@@ -126,6 +136,9 @@ function standSurface(
         }
 
         const row = tone();
+        // The first riser stands on the ground; the others rise out of the
+        // crevice at the back of the tread below.
+        const foot = i === 0 ? footShade(y) : OCCLUSION.crevice;
         q.quad(
             v3(-L / 2, yb, z0),
             v3(L / 2, yb, z0),
@@ -137,6 +150,7 @@ function standSurface(
             [u(-L / 2), riser[1]],
             row,
             front,
+            [foot, foot, 1, 1],
         );
         q.quad(
             v3(-L / 2, ys - BENCH_THICK, zb),
@@ -171,6 +185,7 @@ function standSurface(
                     [0, aisle[1]],
                     undefined,
                     up,
+                    [1, 1, OCCLUSION.crevice, OCCLUSION.crevice],
                 );
             }
         }
@@ -189,6 +204,7 @@ function standSurface(
                 const z1 = (i + 1) * d;
                 const y = h(i);
                 const y0 = kind === "aluminum" ? y - ft(0.6) : 0;
+                const foot = y0 <= 0 ? footShade(y) : 1;
                 q.quad(
                     v3(x, y0, z0),
                     v3(x, y0, z1),
@@ -200,6 +216,7 @@ function standSurface(
                     [u(z0), vy(y)],
                     undefined,
                     out,
+                    [foot, foot, 1, 1],
                 );
             }
         }
@@ -218,6 +235,7 @@ function standSurface(
             [u(-L / 2), vy(top)],
             undefined,
             v3(0, 0, 1),
+            [footShade(top), footShade(top), 1, 1],
         );
     }
     return q.build(true);
@@ -287,6 +305,9 @@ function standSteel(
     if (kind !== "aluminum") return;
 
     // Frames: on the low path, only enough to show what holds the stand up.
+    // They stand in the stand's shade (baked occlusion, as instance tints;
+    // the low path merges them into one batch tinted the steel's color).
+    const shade = high ? UNDER_STAND_TINT : undefined;
     const beam = ft(0.45);
     const postEvery = 4;
     const frames = high
@@ -295,24 +316,44 @@ function standSteel(
     const yb = top - beam;
     for (let k = 0; k < frames; k++) {
         const x = -L / 2 + 0.3 + ((L - 0.6) * k) / (frames - 1);
-        s.add([x, yb / 2, back - 0.15], [ft(0.4), yb, ft(0.4)]);
+        s.add(
+            [x, yb / 2, back - 0.15],
+            [ft(0.4), yb, ft(0.4)],
+            undefined,
+            shade,
+        );
         if (!high) continue;
-        s.beam([x, base - beam, 0.15], [x, top - beam, back - 0.15], beam);
+        s.beam(
+            [x, base - beam, 0.15],
+            [x, top - beam, back - 0.15],
+            beam,
+            shade,
+        );
         for (let i = 0; i < rows; i += postEvery) {
             const y = h(i) - beam;
-            s.add([x, y / 2, i * d + 0.15], [ft(0.35), y, ft(0.35)]);
+            s.add(
+                [x, y / 2, i * d + 0.15],
+                [ft(0.35), y, ft(0.35)],
+                undefined,
+                shade,
+            );
         }
         if (k < frames - 1) {
             const x2 = -L / 2 + 0.3 + ((L - 0.6) * (k + 1)) / (frames - 1);
             const a: Vector3Tuple = [x, 0.4, back - 0.15];
             const b: Vector3Tuple = [x2, yb * 0.85, back - 0.15];
-            if (k % 2 === 0) s.beam(a, b, ft(0.3));
-            else s.beam([x, b[1], b[2]], [x2, a[1], a[2]], ft(0.3));
+            if (k % 2 === 0) s.beam(a, b, ft(0.3), shade);
+            else s.beam([x, b[1], b[2]], [x2, a[1], a[2]], ft(0.3), shade);
         }
     }
     if (high) {
         for (const y of [yb * 0.35, yb * 0.7]) {
-            s.beam([-L / 2, y, back - 0.15], [L / 2, y, back - 0.15], ft(0.35));
+            s.beam(
+                [-L / 2, y, back - 0.15],
+                [L / 2, y, back - 0.15],
+                ft(0.35),
+                shade,
+            );
         }
     }
 }
@@ -367,6 +408,14 @@ export function buildSchoolStand(input: SchoolStandInput): SchoolStand {
         metalness: kind === "aluminum" ? 0.4 : 0,
         side: kind === "aluminum" ? DoubleSide : FrontSide,
     });
+    // Aluminum: ribbed planks with streaked roughness, 0.3 to 0.55, which
+    // the sky's environment map picks out. Tiles about 0.6 m square (u runs
+    // STAND_TILE meters, v about 2.1 m).
+    if (kind === "aluminum")
+        applyDetailMaps(surfaceMat, "aluminum", {
+            repeat: [12, 3.5],
+            normalScale: 0.3,
+        });
     // Behind the stand's front and rear walls, a few centimeters in front.
     setFlushBacking(surfaceMat);
     owned.push(surfaceGeo, surfaceMap, surfaceMat);

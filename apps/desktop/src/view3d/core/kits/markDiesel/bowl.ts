@@ -13,7 +13,12 @@ import {
     type Material,
     type Vector3Tuple,
 } from "three";
-import { GROUND_LAYER, setGroundLayer } from "../../environment";
+import {
+    GROUND_LAYER,
+    OPEN,
+    setGroundLayer,
+    stepShade,
+} from "../../environment";
 import type { SeatRow } from "../../types";
 import {
     bowlOutline,
@@ -877,6 +882,8 @@ export function buildDieselBowl(ctx: DieselCtx): DieselBowl {
             const o = t.offset + i * t.depth;
             const h = t.base + i * t.rise;
             const light = spill(o + t.depth / 2, h);
+            // The house light is baked in `light`; this adds the crevices.
+            const step = stepShade();
             const front = ring(o, h);
             const back = ring(o + t.depth, h);
             const seatLine = ring(o + t.depth - SEAT_SETBACK, h + SEAT_HEIGHT);
@@ -941,6 +948,9 @@ export function buildDieselBowl(ctx: DieselCtx): DieselBowl {
                                 : i === 0
                                   ? (options.wall ?? scale(RISER, light))
                                   : scale(RISER, light),
+                            // Out of the crevice at the back of the tread
+                            // below (a first riser has none).
+                            shade: i === 0 ? OPEN : step.riser,
                         },
                     );
                 sliceAround(
@@ -949,7 +959,10 @@ export function buildDieselBowl(ctx: DieselCtx): DieselBowl {
                     deck ? ring(o + platformRows * t.depth, hs) : back,
                     sec,
                     mouth,
-                    { tint: tarped ? TARP : scale(TREAD, light) },
+                    {
+                        tint: tarped ? TARP : scale(TREAD, light),
+                        shade: tarped ? OPEN : step.tread,
+                    },
                 );
                 prevH.set(sec.k, hs);
                 if (tarped) continue;

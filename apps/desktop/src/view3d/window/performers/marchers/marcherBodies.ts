@@ -53,8 +53,8 @@ import {
     type PerformerBody,
     type UniformLook,
 } from "@/view3d/core/marchers/looks";
-import { GROUND_LAYER, setGroundLayer } from "@/view3d/core/environment";
-import { FIELD_SURFACE_Y } from "@/view3d/core/field";
+import type { BlobLight } from "@/view3d/core/environment";
+import { BlobShadows } from "./blobShadows";
 import { STAND_Y } from "../performerData";
 import { holdId } from "@/view3d/core/instruments/holds";
 import type { LoadedBody } from "./marcherAssets";
@@ -78,10 +78,6 @@ import {
     type PlatformRig,
 } from "./platformClip";
 
-/**
- * Contact shadow under each marcher: a soft dark disc on the turf, in place
- * of real shadows (the instanced skinning has no depth pass yet).
- */
 /** The neck and head bones, as the bake names them (`HEAD_BONES` in `composeMath.ts`). */
 const NECK_BONE = "DEF-spine004";
 const HEAD_BONE = "DEF-spine006";
@@ -117,28 +113,6 @@ function boneBase(
         skeleton.boneInverses[i].clone().invert(),
     );
     return [at.x, at.y, at.z];
-}
-
-export const CONTACT_RADIUS = 0.38;
-export const CONTACT_OPACITY = 0.35;
-const CONTACT_Y = FIELD_SURFACE_Y + 0.005;
-
-/** A radial falloff, opaque at the center: the contact disc's alpha. */
-function contactAlpha(size = 64): THREE.DataTexture {
-    const data = new Uint8Array(size * size * 4);
-    for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-            const r =
-                Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
-            const a = Math.max(0, 1 - r);
-            const v = Math.round(255 * a * a * (3 - 2 * a));
-            const o = (y * size + x) * 4;
-            data[o] = data[o + 1] = data[o + 2] = v;
-            data[o + 3] = 255;
-        }
-    const t = new THREE.DataTexture(data, size, size);
-    t.needsUpdate = true;
-    return t;
 }
 
 /** The uniform shader's glove line (`render/uniform-shader.js`). */
@@ -219,31 +193,6 @@ function disposeMarcherGeometry(
         )
             g.deleteAttribute(k);
     g.dispose();
-}
-
-/** One contact disc per marcher, at the feet. */
-function createContactMesh(n: number): THREE.InstancedMesh {
-    const disc = new THREE.CircleGeometry(CONTACT_RADIUS, 24);
-    disc.rotateX(-Math.PI / 2);
-    const mesh = new THREE.InstancedMesh(
-        disc,
-        // Over the field at any distance (the field has a ground layer too).
-        setGroundLayer(
-            new THREE.MeshBasicMaterial({
-                color: 0x000000,
-                alphaMap: contactAlpha(),
-                transparent: true,
-                opacity: CONTACT_OPACITY,
-                depthWrite: false,
-            }),
-            GROUND_LAYER.contact,
-        ),
-        n,
-    );
-    mesh.name = "view3d-marcher-contact";
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    return mesh;
 }
 
 /** One marcher's instance: which body it wears and in which uniform. */
@@ -397,7 +346,8 @@ export class MarcherBodies {
     /** The shakos' plumes, one mesh for the band (`plumeSet.ts`). */
     private readonly plumes: PlumeSet | null = null;
     private readonly blockSource: THREE.BufferGeometry | null = null;
-    private readonly contact: THREE.InstancedMesh;
+    /** Blob shadows at the feet (`blobShadows.ts`). */
+    private readonly contact: BlobShadows;
     /** Mesh entry and instance index per slot. */
     private readonly meshOf: Int32Array;
     private readonly instanceOf: Int32Array;
@@ -448,8 +398,8 @@ export class MarcherBodies {
         this.holdIds = looks.map((l) => slotHoldId(l.uniform));
         this.heldOf = new Uint8Array(looks.length);
 
-        this.contact = createContactMesh(looks.length);
-        this.group.add(this.contact);
+        this.contact = new BlobShadows(looks.length);
+        this.group.add(this.contact.mesh);
 
         if (quality === "low")
             this.blockSource = blockGeometry(THREE, anyBody.mesh.skeleton);
@@ -471,6 +421,13 @@ export class MarcherBodies {
             this.scaleOf[i] = l.body.heightClass;
         });
         const materialByLook = new Map<string, THREE.Material>();
+        // The sun's shadow pass skins the bodies from the same bake, so a
+        // shadow shows the pose, not the rest pose. One material for all.
+        const depth = composedSkinning(
+            new THREE.MeshDepthMaterial(),
+            this.composer,
+        );
+        this.materials.push(depth);
         for (const g of groups.values()) {
             // flats art is per body type (its table and graded atlas)
             const artwork = g.look.options.artwork;
@@ -504,6 +461,8 @@ export class MarcherBodies {
                 this.materials.push(material);
             }
             const { mesh, own } = this.buildMesh(bodies, material, g);
+            mesh.customDepthMaterial = depth;
+            mesh.castShadow = quality === "high";
             const entry = this.entries.length;
             g.slots.forEach((slot, k) => {
                 this.meshOf[slot] = entry;
@@ -609,8 +568,9 @@ export class MarcherBodies {
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         // The bounds are computed once and don't follow the instances.
         mesh.frustumCulled = false;
-        // No shadows: om-pose's depth pass isn't patched, so a shadow
-        // would show the rest pose (openmarch-3d.md, "Not done yet").
+        // The constructor gives it a skinned depth material and casts at high
+        // quality. It receives none: a body is a few texels wide in the sun's
+        // map, so it would only shade itself with noise.
         mesh.castShadow = false;
         mesh.receiveShadow = false;
         return { mesh, own };
@@ -673,6 +633,11 @@ export class MarcherBodies {
      */
     setHeld(slot: number, held: number): void {
         this.heldOf[slot] = held;
+    }
+
+    /** Where the light that the feet's blob shadows fall from comes from; applies from the next `writeFrame`. */
+    setBlobLight(light: BlobLight): void {
+        this.contact.setLight(light);
     }
 
     /** Composes this frame's bones (after `setClip`, `setHorn` and `writeFrame`). */
@@ -779,21 +744,7 @@ export class MarcherBodies {
             lift,
             this.heldOf,
         );
-        const discs = this.contact.instanceMatrix.array as Float32Array;
-        for (let i = 0; i < placed.length; i++) {
-            const o = i * 16;
-            discs.fill(0, o, o + 16);
-            if (!placed[i]) continue;
-            const s = this.scaleOf[i];
-            discs[o] = s;
-            discs[o + 5] = 1;
-            discs[o + 10] = s;
-            discs[o + 12] = xz[i * 2];
-            discs[o + 13] = CONTACT_Y + (lift?.[i] ?? 0);
-            discs[o + 14] = xz[i * 2 + 1];
-            discs[o + 15] = 1;
-        }
-        this.contact.instanceMatrix.needsUpdate = true;
+        this.contact.writeFrame(xz, placed, this.scaleOf, lift);
         this.count = count;
     }
 
@@ -808,10 +759,6 @@ export class MarcherBodies {
         for (const m of this.materials) m.dispose();
         this.composer.dispose();
         this.blockSource?.dispose();
-        this.contact.geometry.dispose();
-        const cm = this.contact.material as THREE.MeshBasicMaterial;
-        cm.alphaMap?.dispose();
-        cm.dispose();
         this.contact.dispose();
         this.entries.length = 0;
         this.group.clear();

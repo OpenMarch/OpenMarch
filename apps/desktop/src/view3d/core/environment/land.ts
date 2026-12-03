@@ -23,6 +23,7 @@ import {
 } from "three";
 import type { LandRoad, LightingPreset } from "../types";
 import { GROUND_LAYER, setGroundLayer } from "./groundLayers";
+import { HAZE_GLSL } from "./fog";
 import { lightingValues } from "./lighting";
 import { NOISE_GLSL } from "./skyShader";
 import { ft } from "./units";
@@ -58,8 +59,8 @@ uniform vec3 uHaze;
 uniform float uLight;
 uniform float uWindows;
 uniform float uSpill;
-uniform float uFogNear;
-uniform float uFogFar;
+uniform float uFogDensity;
+${HAZE_GLSL}
 uniform vec4 uRoads[MAX_ROADS];
 uniform float uRoadHalf[MAX_ROADS];
 uniform int uRoadCount;
@@ -151,10 +152,9 @@ void main() {
     }
     col += vec3(0.42, 0.40, 0.31) * uSpill * exp(-max(r - 60.0, 0.0) / 70.0);
 
-    // Haze with distance from the camera.
-    float dist = length(vWorld - cameraPosition);
-    float haze = clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
-    col = mix(col, uHaze, pow(haze, 1.2));
+    // Haze with distance from the camera: the scene fog's curve (fog.ts),
+    // so the kits' fogged ground meets the land cleanly.
+    col = mix(col, uHaze, omHaze(length(vWorld - cameraPosition), uFogDensity));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -231,8 +231,7 @@ export function createLand(): Land {
             uLight: { value: 1 },
             uWindows: { value: 0 },
             uSpill: { value: 0 },
-            uFogNear: { value: 140 },
-            uFogFar: { value: 1700 },
+            uFogDensity: { value: 0 },
             uRoads: {
                 value: Array.from(
                     { length: LAND_MAX_ROADS },
@@ -263,8 +262,7 @@ export function createLand(): Land {
             u.uLight.value = v.sky.landLight;
             u.uWindows.value = v.sky.windows;
             u.uSpill.value = v.sky.landSpill;
-            u.uFogNear.value = v.fogNear;
-            u.uFogFar.value = v.fogFar;
+            u.uFogDensity.value = v.fogDensity;
             mesh.visible = v.skyVisible;
         },
         setRoads(roads) {

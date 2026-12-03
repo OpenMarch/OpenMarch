@@ -7,14 +7,14 @@ import {
 } from "three";
 import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
-import { GROUND_LAYER, setGroundLayer } from "../../environment";
+import { detailMaps, GROUND_LAYER, setGroundLayer } from "../../environment";
 import {
     buildFieldSurface,
     FIELD_SURFACE_Y,
     type TurfColors,
 } from "../../field";
 import { TURF } from "../../field/turfPlan";
-import { applyTurfSheen } from "../../field/turfSheen";
+import { applyTurfSheen, TURF_LAY } from "../../field/turfSheen";
 import type { VenueParams } from "../../types";
 import { dieselFieldArt } from "./brand";
 import type { DieselCtx, DieselPart } from "./frame";
@@ -386,11 +386,12 @@ export function buildDieselTurf(ctx: DieselCtx): DieselPart {
         apron.tri([0, 0], outline[i], outline[(i + 1) % outline.length]);
     const apronGeometry = apron.geometry();
     // The same synthetic turf as the field, with its rolls' lay, grain,
-    // crumb and dull specular, so the apron reads as the field's turf.
+    // crumb, dull specular and blade detail, so the apron reads as the
+    // field's turf.
     const apronMaterial = shared.std(parseInt(DIESEL_TURF.base.slice(1), 16), {
         roughness: 0.95,
     });
-    applyTurfSheen(apronMaterial);
+    applyTurfSheen(apronMaterial, TURF_LAY, detailMaps("turf")?.normal);
     const apronMesh = new Mesh(
         apronGeometry,
         setGroundLayer(apronMaterial, GROUND_LAYER.track),

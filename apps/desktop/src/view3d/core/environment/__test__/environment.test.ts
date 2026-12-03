@@ -3,6 +3,7 @@ import {
     Color,
     InstancedMesh,
     Mesh,
+    ShaderChunk,
     Object3D,
     SpotLight,
     Vector3,
@@ -17,7 +18,14 @@ import {
     createSharedMaterials,
     defaultCrowdPalette,
     FT,
+    fogAmount,
+    FOG_FIELD_DISTANCE,
+    FOG_FIELD_MAX,
+    HORIZON_NEAR_RADIUS,
+    installHaze,
     landGeometry,
+    shadowRegionForField,
+    SKY_RADIUS,
     LIGHTING_PRESET_IDS,
     lightingValues,
     lightPole,
@@ -109,7 +117,92 @@ describe("lighting presets", () => {
     });
 });
 
+describe("fog", () => {
+    const venues = [undefined, "markDiesel", "nightpound"];
+    const all = venues.flatMap((venue) =>
+        LIGHTING_PRESET_IDS.map((preset) => ({
+            name: `${venue ?? "shared"} ${preset}`,
+            v: lightingValues(preset, venue),
+        })),
+    );
+
+    it("never takes more than 3% contrast off the field at 120 m", () => {
+        for (const { v } of all)
+            expect(
+                fogAmount(FOG_FIELD_DISTANCE, v.fogDensity),
+            ).toBeLessThanOrEqual(FOG_FIELD_MAX);
+    });
+
+    it("lifts the far stands outdoors by day", () => {
+        for (const preset of ["day", "dusk"] as const) {
+            const lift = fogAmount(250, lightingValues(preset).fogDensity);
+            expect(lift).toBeGreaterThan(0.07);
+            expect(lift).toBeLessThan(0.15);
+        }
+    });
+
+    it("grows with distance and keeps the horizon about as tuned", () => {
+        for (const { name, v } of all) {
+            let last = 0;
+            for (let d = 0; d <= SKY_RADIUS; d += 10) {
+                const f = fogAmount(d, v.fogDensity);
+                expect(f, `${name} at ${d} m`).toBeGreaterThanOrEqual(last);
+                last = f;
+            }
+        }
+        // The treeline's own haze (0.34 by day) was tuned against the old fog.
+        const day = lightingValues("day");
+        expect(
+            fogAmount(HORIZON_NEAR_RADIUS, day.fogDensity) - day.sky.nearHaze,
+        ).toBeLessThan(0.1);
+    });
+
+    it("patches three's FogExp2 with the haze curve", () => {
+        expect(installHaze()).toBe(true);
+        expect(installHaze()).toBe(true);
+        expect(ShaderChunk.fog_fragment).toContain("vFogDepth - 80.0");
+        expect(ShaderChunk.fog_fragment.match(/fogFactor =/g)).toHaveLength(2);
+    });
+
+    it("turns the ground fog-colored where it meets the sky", () => {
+        // The sky dome's bottom is the fog color; ground at its edge must match.
+        for (const { name, v } of all) {
+            if (!v.skyVisible) continue;
+            expect(fogAmount(SKY_RADIUS, v.fogDensity), name).toBeGreaterThan(
+                0.93,
+            );
+        }
+    });
+
+    it("has no haze indoors", () => {
+        for (const preset of ["house", "show"] as const)
+            expect(lightingValues(preset).fogDensity).toBe(0);
+    });
+});
+
 describe("createEnvironment", () => {
+    it("fits the sun's shadow to a field and goes back without one", () => {
+        const env = createEnvironment();
+        env.setShadowRegion(
+            shadowRegionForField({ minX: -55, maxX: 55, minZ: -49, maxZ: 0 }),
+        );
+        const fit = env.shadowFit!;
+        expect(fit.texel).toBeLessThan(0.07);
+        expect(env.sun.shadow.mapSize.x).toBe(fit.mapWidth);
+        expect(env.sun.shadow.camera.right).toBe(fit.right);
+        expect(env.sun.shadow.normalBias).toBeGreaterThan(0);
+        // A preset change keeps the fit, along the new sun.
+        env.setLighting("dusk");
+        expect(env.shadowFit).not.toBe(fit);
+        const toSun = env.sun.position.clone().sub(env.sun.target.position);
+        expect(toSun.normalize().x).toBeLessThan(-0.9);
+        env.setShadowRegion(null);
+        expect(env.shadowFit).toBeNull();
+        expect(env.sun.shadow.mapSize.x).toBe(2048);
+        expect(env.sun.shadow.camera.right).toBeCloseTo(420 * FT);
+        env.dispose();
+    });
+
     it("applies a preset to the rig", () => {
         const env = createEnvironment({ focus: [0, 0, -24] });
         const v = env.setLighting("dusk");
@@ -117,7 +210,7 @@ describe("createEnvironment", () => {
         expect(env.sun.color.getHex()).toBe(0xffa860);
         expect(env.sun.castShadow).toBe(true);
         expect(env.fog.color.getHex()).toBe(v.fog);
-        expect(env.fog.near).toBe(v.fogNear);
+        expect(env.fog.density).toBe(v.fogDensity);
         expect(env.exposure).toBe(1.05);
         expect(env.sun.position.z).toBeCloseTo(-24 + -60 * FT);
         expect(env.sun.target.position.z).toBe(-24);

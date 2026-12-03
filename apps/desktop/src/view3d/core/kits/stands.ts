@@ -8,12 +8,18 @@ import {
     type Vector3Tuple,
 } from "three";
 import {
+    atBase,
+    buildLampGlare,
     createSharedMaterials,
+    disposeDecals,
     ft,
     GROUND_LAYER,
     lightingValues,
     lightPole,
+    OCCLUSION,
+    OcclusionDecals,
     setGroundLayer,
+    skirtWidth,
     videoBoard,
     type LightPole,
     type SharedMaterials,
@@ -251,6 +257,41 @@ export interface StandsKitConfig {
 
 const FRONT_ROW_OFFSET = -ft(36);
 
+/** Height of the occlusion decals: over the track (and its paint). */
+const DECAL_Y = 0.025;
+/** Radius of a light pole's foot, for its skirt. */
+const POLE_FOOT = ft(1.2);
+
+/**
+ * The ground occlusion of one stand: a skirt round its footprint, and under
+ * an open stand (bleachers on a frame) the shaded ground below it.
+ */
+export function standSkirt(
+    decals: OcclusionDecals,
+    spec: StandSpec,
+    placement: StandPlacement,
+): void {
+    const deep = spec.rows * spec.depth;
+    const top = spec.base + (spec.rows - 1) * spec.rise;
+    // The stand's own frame has its front at z = 0, rising toward +z.
+    const c = Math.cos(placement.yaw);
+    const s = Math.sin(placement.yaw);
+    const mid = deep / 2;
+    decals.rect(
+        placement.x + mid * s,
+        placement.z + mid * c,
+        spec.length,
+        deep,
+        placement.yaw,
+        DECAL_Y,
+        {
+            width: skirtWidth(top),
+            alpha: OCCLUSION.skirt.alpha,
+            under: OCCLUSION.underStand.alpha,
+        },
+    );
+}
+
 /**
  * Shared builder for the rectangular-stand kits. Builds the ground, the
  * stands, extras and poles, then returns the
@@ -286,6 +327,9 @@ export function buildStandsKit(
     }
 
     const stands: Stand[] = [];
+    // Baked occlusion on the ground: under and round each stand, and at the
+    // foot of every pole and board leg (one draw call).
+    const decals = new OcclusionDecals();
     const addStand = (
         spec: Omit<StandSpec, "side">,
         side: SeatRow["side"],
@@ -295,6 +339,7 @@ export function buildStandsKit(
         const stand = dress.buildStand(full, placement);
         root.add(stand.group);
         stands.push(stand);
+        standSkirt(decals, full, placement);
         return stand;
     };
     const front = addStand(cfg.front.spec, "home", {
@@ -334,11 +379,28 @@ export function buildStandsKit(
         );
         pole.object.position.set(x, 0, z);
         root.add(pole.object);
+        decals.disc(x, z, POLE_FOOT, DECAL_Y, {
+            width: skirtWidth(ft(4)),
+            alpha: OCCLUSION.skirt.alpha,
+        });
         return pole;
     });
+    // The heads' glare, one draw call; the field paints their pools of light.
+    const bases = poles.map((p): Vector3Tuple => p.object.position.toArray());
+    const lamps = poles.map((p, i) => atBase(p.lamp, bases[i]));
+    const glare = buildLampGlare(
+        poles.map((p, i) => atBase(p.glare, bases[i])),
+        { halo: input.quality === "low" },
+    );
+    root.add(glare.mesh);
 
     root.add(...dress.finish());
     disposables.push(dress);
+    const skirt = decals.build(`kit:${cfg.id}.occlusion`);
+    if (skirt) {
+        root.add(skirt);
+        disposables.push({ dispose: () => disposeDecals(skirt) });
+    }
 
     const seatRows = stands.flatMap((s) => s.seatRows);
 
@@ -393,6 +455,7 @@ export function buildStandsKit(
         if (!OUTDOOR_PRESETS.includes(preset)) return;
         const k = lightingValues(preset).kit;
         poles.forEach((p) => p.setOn(k.lampsOn, k.lampScale));
+        glare.setLevel(k.lampsOn ? k.lampScale : 0);
         dress.setLighting(preset);
     };
     setLighting(cfg.defaultLighting);
@@ -404,6 +467,7 @@ export function buildStandsKit(
         seatRows,
         pickTargets: stands.map((s) => s.pickTarget),
         crowdDensity: cfg.crowdDensity,
+        lamps,
         landRoads: dress.landRoads,
         lightingPresets: [...OUTDOOR_PRESETS],
         defaultLighting: cfg.defaultLighting,
@@ -415,6 +479,7 @@ export function buildStandsKit(
             stands.forEach((s) => s.dispose());
             boards.forEach((b) => b.dispose());
             poles.forEach((p) => p.dispose());
+            glare.dispose();
             disposables.forEach((d) => d.dispose());
             geometries.forEach((g) => g.dispose());
             shared.dispose();

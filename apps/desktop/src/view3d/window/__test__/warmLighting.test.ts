@@ -4,6 +4,7 @@ import { PerspectiveCamera, Scene, SpotLight } from "three";
 import {
     createEnvironment,
     setTexturePainting,
+    shadowRegionForField,
 } from "@/view3d/core/environment";
 import { buildHs } from "@/view3d/core/kits/hs";
 import { warmLightingPresets, type ShaderCompiler } from "../warmLighting";
@@ -83,6 +84,68 @@ describe("warmLightingPresets", () => {
         expect(env.sun.intensity).toBe(sunIntensity);
         expect(env.exposure).toBe(exposure);
         expect(spots.every((s) => s.visible && s.intensity > 0)).toBe(true);
+        env.dispose();
+        kit.dispose();
+    });
+
+    it("binds each preset's target before its compile, then the current one's", async () => {
+        const { scene, env, kit, gl } = setup();
+        env.setLighting("day", kit.focus);
+        kit.setLighting("day");
+        const bound: string[] = [];
+        const compiled: string[] = [];
+        const tracking: ShaderCompiler = {
+            compileAsync: (s) => {
+                compiled.push(bound[bound.length - 1]);
+                return gl.compileAsync(s, new PerspectiveCamera());
+            },
+        };
+
+        await warmLightingPresets(tracking, scene, new PerspectiveCamera(), {
+            env,
+            kit,
+            current: "day",
+            bindTargetFor: (preset) => bound.push(preset),
+        });
+
+        expect(compiled).toEqual(["dusk", "night"]);
+        expect(bound[bound.length - 1]).toBe("day");
+        env.dispose();
+        kit.dispose();
+    });
+
+    it("keeps the drawn sun shadow map, though other presets fit other sizes", async () => {
+        const { scene, env, kit, gl } = setup();
+        env.setShadowRegion(
+            shadowRegionForField({
+                minX: -54.86,
+                maxX: 54.86,
+                minZ: -48.77,
+                maxZ: 0,
+            }),
+        );
+        env.setLighting("day", kit.focus);
+        kit.setLighting("day");
+        const shadow = env.sun.shadow;
+        const size = shadow.mapSize.clone();
+        let disposed = false;
+        const drawn = {
+            dispose: () => {
+                disposed = true;
+            },
+        } as unknown as NonNullable<typeof shadow.map>;
+        shadow.map = drawn;
+
+        await warmLightingPresets(gl, scene, new PerspectiveCamera(), {
+            env,
+            kit,
+            current: "day",
+        });
+
+        expect(shadow.mapSize.equals(size)).toBe(true);
+        expect(shadow.map).toBe(drawn);
+        expect(disposed).toBe(false);
+        shadow.map = null;
         env.dispose();
         kit.dispose();
     });

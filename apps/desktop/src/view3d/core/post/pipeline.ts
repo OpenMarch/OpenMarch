@@ -1,4 +1,4 @@
-// cspell:ignore tonemapping Jimenez prefilter prefiltered Cineon CINEON OETF Reinhard REINHARD AGX multisampling highp fract Panini
+// cspell:ignore tonemapping Jimenez prefilter prefiltered Cineon CINEON OETF Reinhard REINHARD AGX multisampling supersampled highp fract Panini
 /**
  * The 3D View's post pass: bloom and lens ghosts for venues whose lighting
  * asks for them (`LightingValues.bloom`), at high quality only, depth of
@@ -20,7 +20,8 @@
  *    linear light so bright lamps turn into discs. Nearer blur spreads over
  *    sharp things behind it; farther blur doesn't spread over sharp things
  *    in front;
- * 2. a bright pass at half resolution: what is over the threshold after
+ * 2. a bright pass at half resolution (a quarter for a 2x buffer, which
+ *    also skips the multisampling in 1): what is over the threshold after
  *    exposure, with a soft knee;
  * 3. a mip chain down (13 taps a step) and back up (a 3x3 tent a step),
  *    which is a wide blur for about a third of a full-screen pass in pixels.
@@ -471,14 +472,34 @@ const TONE_DEFINES: Partial<Record<ToneMapping, string>> = {
     [CustomToneMapping]: "CUSTOM_TONE_MAPPING",
 };
 
+/**
+ * A drawing buffer this big (pixels) is already supersampled: a pixel ratio
+ * of 2 or so on a laptop screen. Past it the scene target skips its 4x
+ * multisampling and the blur starts at a quarter of the size, which halved
+ * bloom's cost at 2x on an M1 Pro (docs/3d/findings.md, 2026-11-29) for no
+ * visible loss: the edges are already a quarter of the size they are at 1x.
+ */
+export const LARGE_BUFFER_PIXELS = 1920 * 1080 * 2;
+
+/** True when a drawing buffer is big enough to be supersampled already. */
+export function isLargeBuffer(width: number, height: number): boolean {
+    return width * height > LARGE_BUFFER_PIXELS;
+}
+
+/** The scene target's multisampling for a drawing buffer. */
+export function sceneSamples(width: number, height: number): number {
+    return isLargeBuffer(width, height) ? 0 : 4;
+}
+
 /** The blur targets' sizes for a drawing buffer, widest blur last. */
 export function bloomLevelSizes(
     width: number,
     height: number,
 ): [number, number][] {
     const sizes: [number, number][] = [];
-    let w = Math.max(1, Math.floor(width / 2));
-    let h = Math.max(1, Math.floor(height / 2));
+    const first = isLargeBuffer(width, height) ? 4 : 2;
+    let w = Math.max(1, Math.floor(width / first));
+    let h = Math.max(1, Math.floor(height / first));
     for (let i = 0; i < MAX_LEVELS; i++) {
         sizes.push([w, h]);
         if (Math.min(w, h) < MIN_LEVEL_SIZE * 2) break;
@@ -509,7 +530,7 @@ export function createPostPipeline(
     const size = gl.getDrawingBufferSize(new Vector2());
     const sceneTarget = new WebGLRenderTarget(size.x, size.y, {
         type: HalfFloatType,
-        samples: 4,
+        samples: sceneSamples(size.x, size.y),
         depthBuffer: true,
         stencilBuffer: false,
         // The depth of field reads the resolved depth.
@@ -542,6 +563,7 @@ export function createPostPipeline(
     // in `seatViewSource.ts`); the targets are resized in place where the
     // chain keeps its length. Each new size reallocates them.
     const resize = (width: number, height: number) => {
+        // render() sets the samples just after (`sceneSamples`).
         sceneTarget.setSize(width, height);
         focusTarget?.setSize(width, height);
         focusBlurTarget?.setSize(...halfSize(width, height));
@@ -735,7 +757,8 @@ export function createPostPipeline(
             const sh = lens ? lens.height : height;
             if (sw !== sceneTarget.width || sh !== sceneTarget.height)
                 resize(sw, sh);
-            const samples = frame?.samples ?? 4;
+            // A large buffer (2x) skips multisampling (`sceneSamples`).
+            const samples = Math.min(frame?.samples ?? 4, sceneSamples(sw, sh));
             if (sceneTarget.samples !== samples) {
                 // Rebuilt at the next draw into it.
                 sceneTarget.samples = samples;

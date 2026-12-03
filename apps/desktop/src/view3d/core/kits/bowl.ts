@@ -4,6 +4,15 @@ import {
     Vector3,
     type Vector3Tuple,
 } from "three";
+import {
+    coverShade,
+    footShade,
+    OCCLUSION,
+    overhangShade,
+    stepShade,
+    type EdgeShade,
+    type Overhang,
+} from "../environment/occlusion";
 import { ft } from "../environment/units";
 import type { SeatRow } from "../types";
 
@@ -174,6 +183,11 @@ export interface RingPair {
      * the closing segment). Overrides `tile` and `uOffset` when set.
      */
     u?: number[];
+    /**
+     * Baked occlusion at ring `a` and ring `b` (`occlusion.ts`), written
+     * into the band's vertex colors when any pair has one.
+     */
+    shade?: EdgeShade;
 }
 
 /**
@@ -213,15 +227,38 @@ export function ringBand(
 /** Default texture tile along a band: 40 ft, as in the demo. */
 export const DEFAULT_BAND_TILE = ft(40);
 
-/** One non-indexed geometry holding every band in `pairs`. */
+/**
+ * One non-indexed geometry holding every band in `pairs`. When any pair has
+ * a `shade`, the geometry gets vertex colors from it (white elsewhere), for a
+ * material with `vertexColors`.
+ */
 export function bandGeometry(pairs: RingPair[]): BufferGeometry {
     const pos: number[] = [];
     const uv: number[] = [];
-    for (const { a, b, tile, uOffset, u } of pairs)
+    /** Each shaded pair's first and last vertex and its two edge shades. */
+    const shaded: [number, number, EdgeShade][] = [];
+    for (const { a, b, tile, uOffset, u, shade } of pairs) {
+        const from = pos.length / 3;
         ringBand(a, b, pos, uv, tile ?? DEFAULT_BAND_TILE, uOffset, u);
+        if (shade) shaded.push([from, pos.length / 3, shade]);
+    }
     const geo = new BufferGeometry();
     geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
     geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    if (shaded.length) {
+        const col = new Float32Array(pos.length).fill(1);
+        for (const [from, to, [sa, sb]] of shaded) {
+            // `ringBand` writes p q r, p r s per segment: a a b, a b b.
+            for (let v = from; v < to; v += 6) {
+                const k = v * 3;
+                col.fill(sa, k, k + 6);
+                col.fill(sb, k + 6, k + 9);
+                col.fill(sa, k + 9, k + 12);
+                col.fill(sb, k + 12, k + 18);
+            }
+        }
+        geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+    }
     geo.computeVertexNormals();
     return geo;
 }
@@ -303,6 +340,10 @@ export function bowlTiers(
         fascia: [],
         seatRows: [],
     };
+    // Each raised tier overhangs the rows of the tiers in front of and below
+    // it: their back rows see less sky, so they're baked darker.
+    const over = tierOverhangs(tiers);
+    const cover = (o: number, h: number) => coverShade(o, h, over);
     for (const t of tiers) {
         let prevH = t.bottom;
         const treadU = t.sections ? ringSections(t.sections).u : undefined;
@@ -310,17 +351,32 @@ export function bowlTiers(
             const o = t.offset + i * t.depth;
             const h = t.base + i * t.rise;
             const front = outline(o, h);
+            const step = stepShade(cover(o, h), cover(o + t.depth, h));
             if (t.fascia && i === 0)
                 out.fascia.push({
                     a: outline(o, prevH),
                     b: front,
                     tile: fasciaTile,
                 });
-            else out.risers.push({ a: outline(o, prevH), b: front });
+            else
+                out.risers.push({
+                    a: outline(o, prevH),
+                    b: front,
+                    // A floor tier's first riser stands on the floor:
+                    // darker at its foot, not a crevice.
+                    shade:
+                        i === 0 && t.bottom <= 0
+                            ? [
+                                  footShade(h - prevH) * step.riser[1],
+                                  step.riser[1],
+                              ]
+                            : step.riser,
+                });
             out.treads.push({
                 a: front,
                 b: outline(o + t.depth, h),
                 u: treadU,
+                shade: step.tread,
             });
             out.seatRows.push({
                 points: outline(o + t.depth * 0.45, h + seatHeight).map(
@@ -334,13 +390,53 @@ export function bowlTiers(
         }
         const back = t.offset + t.rows * t.depth;
         const top = t.base + (t.rows - 1) * t.rise;
-        out.risers.push({ a: outline(back, top + rim), b: outline(back, 0) });
+        out.risers.push({
+            a: outline(back, top + rim),
+            b: outline(back, 0),
+            shade: [1, footShade(top + rim)],
+        });
         if (t.bottom > 0)
+            // The soffit: lit from the field at its lip, dark deep under.
             out.risers.push({
                 a: outline(t.offset, t.bottom),
                 b: outline(back, t.bottom - soffitDrop),
+                shade: [
+                    overhangShade(0, t.bottom, OCCLUSION.cover * 0.6),
+                    overhangShade(back - t.offset, t.bottom, OCCLUSION.cover),
+                ],
             });
         out.tiers.push({ ...t, back, top });
     }
     return out;
+}
+
+/** The overhang each raised tier makes over the rows below it. */
+export function tierOverhangs(tiers: readonly BowlTier[]): Overhang[] {
+    return tiers
+        .filter((t) => t.bottom > 0)
+        .map((t) => ({
+            lip: t.offset,
+            back: t.offset + t.rows * t.depth,
+            bottom: t.bottom,
+        }));
+}
+
+/**
+ * The crowd's baked occlusion in a bowl (`KitCrowdOptions.occlusion`): the
+ * cover over the tread a person at (x, y, z) sits on, matching the treads'
+ * own shade (`bowlTiers`).
+ */
+export function bowlOcclusion(
+    outline: BowlOutlineOptions,
+    tiers: readonly BowlTier[],
+    seatHeight: number = ft(1.35),
+): (x: number, y: number, z: number) => number {
+    const over = tierOverhangs(tiers);
+    return (x, y, z) =>
+        coverShade(outlineOffset(outline, x, z), y - seatHeight, over);
+}
+
+/** A ring's points in plan, for `OcclusionDecals.band`. */
+export function ringPlan(ring: Ring): [number, number][] {
+    return ring.map((p): [number, number] => [p.x, p.z]);
 }

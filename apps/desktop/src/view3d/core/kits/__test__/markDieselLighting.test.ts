@@ -320,9 +320,10 @@ describe("Mark Diesel lighting", () => {
             expect(toneMapping).toBe("neutral");
         }
         expect(dieselLighting("day").bloom!.ghost).toBe(0);
-        // Other venues have no post pass at all.
-        for (const preset of ["roofClosed", "day", "night", "dusk"] as const)
+        // Elsewhere only the shared night blooms (its lamps, fork #1267).
+        for (const preset of ["roofClosed", "day", "dusk"] as const)
             expect(lightingValues(preset).bloom).toBeUndefined();
+        expect(lightingValues("night").bloom).toBeDefined();
     });
 
     it("hides the glare while the lamps only idle by day", () => {

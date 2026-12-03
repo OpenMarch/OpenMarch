@@ -17,6 +17,9 @@
  * - `focus`: the kit's default look-at point (normally the field center).
  * - `lighting`: the preset actually applied (the stored one, or the kit's
  *   default when the stored one doesn't fit the kit).
+ * - `blobLight`: where the light that the performers' blob shadows fall
+ *   from comes from under that preset: the sun, the kit's lit lamps, or
+ *   neither (`core/environment/blobLight.ts`).
  * - `quality`: the render quality the scene builds for. `low` drops
  *   shadows and halves the crowd.
  * - `onBattery`: the window's own reading of the battery; on battery the
@@ -49,7 +52,11 @@
  */
 import type { Vector3Tuple } from "three";
 import { create } from "zustand";
-import type { Crowd } from "@/view3d/core/environment";
+import {
+    AMBIENT_BLOB_LIGHT,
+    type BlobLight,
+    type Crowd,
+} from "@/view3d/core/environment";
 import {
     resolveCameras,
     type ShowVenueCameras,
@@ -100,6 +107,7 @@ export interface View3dSceneState {
     savedCameras: ShowVenueCameras | undefined;
     focus: Vector3Tuple;
     lighting: LightingPreset | null;
+    blobLight: BlobLight;
     quality: View3dQuality;
     setQuality: (quality: View3dQuality) => void;
     onBattery: boolean;
@@ -146,6 +154,8 @@ export interface View3dSceneState {
     _setCrowd: (crowd: Crowd | null) => void;
     /** Scene only. */
     _setLighting: (lighting: LightingPreset | null) => void;
+    /** Scene only: after the lighting is applied. */
+    _setBlobLight: (blobLight: BlobLight) => void;
 }
 
 const ORIGIN: Vector3Tuple = [0, 0, 0];
@@ -179,6 +189,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     savedCameras: undefined,
     focus: ORIGIN,
     lighting: null,
+    blobLight: AMBIENT_BLOB_LIGHT,
     quality: initialQuality(startMode),
     setQuality: (quality) => set({ quality }),
     onBattery: false,
@@ -255,6 +266,7 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     },
     _setCrowd: (crowd) => set({ crowd }),
     _setLighting: (lighting) => set({ lighting }),
+    _setBlobLight: (blobLight) => set({ blobLight }),
 }));
 
 /**

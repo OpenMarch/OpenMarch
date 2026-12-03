@@ -175,6 +175,12 @@ export interface KitCrowdOptions {
      * spill); multiplies the person's colors. "people" only.
      */
     shade?(x: number, y: number, z: number): number;
+    /**
+     * Baked occlusion at a seat, 0 to 1 (`occlusion.ts`): how much a deck
+     * or roof over the row darkens the people in it. Multiplies a block's
+     * color, or a person's light. Every style.
+     */
+    occlusion?(x: number, y: number, z: number): number;
     /** Fraction of people standing, 0 to 1. "people" only. Default 0. */
     standing?: number;
     /** Clothing colors (hex) for every row, instead of the team palette. */
@@ -239,6 +245,19 @@ export interface LandRoad {
 }
 
 /** What every venue kit builder returns. The caller owns disposal. */
+/**
+ * A lamp head that lights the field, kit-root space: the field paints its
+ * pool of light (`field/lightPools.ts`) instead of a real light per lamp.
+ */
+export interface FieldLamp {
+    /** The head's center. */
+    position: Vector3Tuple;
+    /** Where on the ground its beam lands. */
+    target: Vector3Tuple;
+    /** Output against a nominal pole head, about 1. */
+    power: number;
+}
+
 export interface KitResult {
     root: Object3D;
     /** Default look-at point, normally the field center. */
@@ -278,6 +297,11 @@ export interface KitResult {
      * kits that use the shared values.
      */
     lightingVenue?: string;
+    /**
+     * The lamps that light the field, for its painted pools of light at
+     * night (`field/lightPools.ts`). Absent: the field is lit evenly.
+     */
+    lamps?: readonly FieldLamp[];
     /** Applies a preset; ignores ones not in `lightingPresets`. */
     setLighting(preset: LightingPreset): void;
     /**

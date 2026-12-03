@@ -12,7 +12,12 @@ import {
     type BufferGeometry,
     type Object3D,
 } from "three";
-import { ft, GROUND_LAYER, setGroundLayer } from "../../environment";
+import {
+    applyDetailMaps,
+    ft,
+    GROUND_LAYER,
+    setGroundLayer,
+} from "../../environment";
 import type { Frame } from "../stands";
 import { mergeGeometries, QuadBuilder } from "./geometry";
 import {
@@ -143,7 +148,13 @@ export function buildTrackRibbon(f: Frame, high: boolean): Built {
     const geometry = q.build();
     const map = trackTexture(TRACK_LANES);
     const material = setGroundLayer(
-        new MeshStandardMaterial({ map, roughness: 0.92 }),
+        // Rubber granules (about 4.5 mm a texel, 1.1 m tiles) over a speckled
+        // roughness.
+        applyDetailMaps(
+            new MeshStandardMaterial({ map, roughness: 0.95 }),
+            "rubber",
+            { repeat: [8, 6], normalScale: 0.5 },
+        ),
         GROUND_LAYER.track,
     );
     const track = new Mesh(geometry, material);

@@ -10,6 +10,7 @@ import {
     type Material,
     type Vector3Tuple,
 } from "three";
+import { OPEN, type EdgeShade } from "../../environment/occlusion";
 import type { SeatRow } from "../../types";
 import { RING_PARTS, RING_POINTS, type Ring } from "../bowl";
 
@@ -56,6 +57,11 @@ export interface SliceOptions {
     /** Vertex color (linear 0..1). Only used by builders in `tinted` mode. */
     tint?: [number, number, number];
     /**
+     * Baked occlusion at ring `a` and ring `b` (`occlusion.ts`), multiplied
+     * into `tint`. Only used in `tinted` mode.
+     */
+    shade?: EdgeShade;
+    /**
      * Maps the texture in plan instead of along the ring: `u` from world x
      * and `v` from world z, relative to (x, z), one tile per `tile` meters.
      */
@@ -87,8 +93,11 @@ export class BandBuilder {
             v1 = 1,
             tint = [1, 1, 1],
             planar,
+            shade = OPEN,
         }: SliceOptions = {},
     ): this {
+        const onA = shade[0] === 1 ? tint : tint.map((c) => c * shade[0]);
+        const onB = shade[1] === 1 ? tint : tint.map((c) => c * shade[1]);
         const n = a.length;
         let u = 0;
         for (let i = 0; i < i0; i++) u += a[i % n].distanceTo(a[(i + 1) % n]);
@@ -104,6 +113,9 @@ export class BandBuilder {
                 a1: Vector3,
                 a2: Vector3,
                 uvs: number[],
+                c0: number[],
+                c1: number[],
+                c2: number[],
             ) => {
                 // A corner of a zero-radius ring gives zero-area triangles.
                 if (
@@ -122,10 +134,20 @@ export class BandBuilder {
                         );
                 else this.uv.push(...uvs);
                 if (this.tinted)
-                    for (let k = 0; k < 3; k++) this.color.push(...tint);
+                    this.color.push(
+                        c0[0],
+                        c0[1],
+                        c0[2],
+                        c1[0],
+                        c1[1],
+                        c1[2],
+                        c2[0],
+                        c2[1],
+                        c2[2],
+                    );
             };
-            tri(p, q, r, [u0, v0, u1, v0, u1, v1]);
-            tri(p, r, t, [u0, v0, u1, v1, u0, v1]);
+            tri(p, q, r, [u0, v0, u1, v0, u1, v1], onA, onA, onB);
+            tri(p, r, t, [u0, v0, u1, v1, u0, v1], onA, onB, onB);
             u += seg;
         }
         return this;

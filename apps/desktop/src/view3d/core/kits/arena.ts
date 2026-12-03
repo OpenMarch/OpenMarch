@@ -23,8 +23,12 @@ import {
 } from "three";
 import {
     createSharedMaterials,
+    disposeDecals,
     GROUND_LAYER,
     lightingValues,
+    OCCLUSION,
+    OcclusionDecals,
+    orientCcw,
     setGroundLayer,
     setLightIntensity,
     SIGN_RIBBON,
@@ -43,6 +47,7 @@ import {
     bandGeometry,
     bowlOutline,
     bowlTiers,
+    ringPlan,
     RING_POINTS,
     type BowlOutline,
     type BowlTier,
@@ -241,6 +246,19 @@ export const buildArena: KitBuilder = ({ footprint, quality }) => {
     addBanners(ctx, bowl.upper);
     addGlow(ctx);
     const lights = addLights(ctx, rafters);
+    // Baked occlusion: soft dark on the floor at the foot of the bowl's
+    // front wall (one draw call).
+    const decals = new OcclusionDecals()
+        .band(orientCcw(ringPlan(ctx.ring(0, 0))), 0.008, {
+            width: 1.1,
+            alpha: OCCLUSION.skirt.alpha,
+            flip: true,
+        })
+        .build("arena.occlusion");
+    if (decals) {
+        root.add(decals);
+        disposers.push(() => disposeDecals(decals));
+    }
 
     const lightingPresets = [...PRESETS];
     const setLighting = (preset: LightingPreset): void => {
@@ -442,10 +460,12 @@ function addBowl(ctx: Ctx, ribbonMat: Material, hole: Hole) {
 
     const concrete: RingPair[] = [
         ...tiers.risers,
-        // Concourse floor between the levels.
+        // Concourse floor between the levels: darker toward the upper
+        // level's front wall, and at the foot of the lower level's rail.
         {
             a: ring(lower.back, LOWER_TOP),
             b: ring(upper.offset, LOWER_TOP),
+            shade: [OCCLUSION.underBench, OCCLUSION.crevice],
         },
         // Wall from the upper rail to the roof.
         {
@@ -453,7 +473,8 @@ function addBowl(ctx: Ctx, ribbonMat: Material, hole: Hole) {
             b: ring(upper.back, ARENA_ROOF_Y + 0.2),
         },
     ];
-    const side = { side: DoubleSide };
+    // Treads, risers and walls carry baked occlusion (`bowlTiers`).
+    const side = { side: DoubleSide, vertexColors: true };
     const treads = ctx.addMesh(
         bandGeometry(tiers.treads),
         shared.std(0x2c2d33, { roughness: 0.9, ...side }),

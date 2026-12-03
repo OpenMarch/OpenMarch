@@ -16,10 +16,15 @@ import {
 } from "three";
 import {
     createSharedMaterials,
+    disposeDecals,
     GROUND_LAYER,
     lightingValues,
+    OCCLUSION,
+    OcclusionDecals,
+    orientCcw,
     setGroundLayer,
     setLightIntensity,
+    skirtWidth,
     type SharedMaterials,
 } from "../environment";
 import type {
@@ -42,6 +47,8 @@ export const GYM_BLEACHER_BASE = 0.43;
 export const GYM_BLEACHER_GAP = 3;
 /** Wall clearance behind the top row. */
 const BLEACHER_WALL_GAP = 0.6;
+/** How far the dark at the foot of the gym's walls reaches across the floor. */
+const GYM_WALL_SKIRT = 1.1;
 const EYE_ABOVE_TREAD = 1.22;
 
 /** Wall banner fabrics, each with the OpenMarch logo (`logoBannerTexture`). */
@@ -230,6 +237,68 @@ export const buildGym: KitBuilder = ({ footprint, quality }) => {
     }
     root.add(folded, slats);
 
+    // Baked occlusion, one draw call: soft dark where the walls, the
+    // bleachers and the folded bleachers meet the floor, and in each
+    // bleacher crevice where a tread meets the row behind it.
+    const decals = new OcclusionDecals();
+    const lift = 0.012;
+    const wallSkirt = { width: GYM_WALL_SKIRT, alpha: OCCLUSION.skirt.alpha };
+    decals.band(
+        orientCcw([
+            [room.minX, room.minZ],
+            [room.maxX, room.minZ],
+            [room.maxX, room.maxZ],
+            [room.minX, room.maxZ],
+        ]),
+        lift,
+        { ...wallSkirt, flip: true },
+    );
+    const bx0 = cx - bleacherLength / 2;
+    const bx1 = cx + bleacherLength / 2;
+    const bz1 = bz0 + bleacherDepth;
+    // The bleachers' front and ends, on the floor.
+    decals.band(
+        [
+            [bx0, bz1],
+            [bx0, bz0],
+            [bx1, bz0],
+            [bx1, bz1],
+        ],
+        lift,
+        {
+            width: skirtWidth(treadTop(0)),
+            alpha: OCCLUSION.skirt.alpha,
+            closed: false,
+        },
+    );
+    for (let i = 0; i + 1 < GYM_BLEACHER_ROWS; i++) {
+        const z = bz0 + (i + 1) * GYM_BLEACHER_TREAD;
+        decals.band(
+            [
+                [bx1, z],
+                [bx0, z],
+            ],
+            treadTop(i) + lift,
+            {
+                width: GYM_BLEACHER_TREAD * 0.45,
+                alpha: 1 - OCCLUSION.crevice,
+                closed: false,
+                flip: true,
+            },
+        );
+    }
+    const fz = room.minZ + 1.3;
+    decals.band(
+        [
+            [cx - foldedW / 2, fz],
+            [cx + foldedW / 2, fz],
+        ],
+        lift,
+        { ...wallSkirt, closed: false, flip: true },
+    );
+    const skirt = decals.build("gym-occlusion");
+    if (skirt) root.add(skirt);
+
     // Banners on the back wall, above the folded bleachers.
     const bannerGeo = new PlaneGeometry(2.7, 3.84);
     geometries.push(bannerGeo);
@@ -355,6 +424,7 @@ export const buildGym: KitBuilder = ({ footprint, quality }) => {
         dispose() {
             geometries.forEach((g) => g.dispose());
             [rowsMesh, benches, panels, slats].forEach((m) => m.dispose());
+            disposeDecals(skirt);
             overhead.shadow.map?.dispose();
             shared.dispose();
             root.clear();

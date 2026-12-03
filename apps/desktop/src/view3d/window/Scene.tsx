@@ -49,6 +49,7 @@ import {
     PerspectiveCamera,
     SRGBColorSpace,
     Vector3,
+    WebGLRenderTarget,
     type Camera,
     type ToneMapping,
     type Vector3Tuple,
@@ -58,17 +59,23 @@ import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { useShowCameras } from "@/hooks/queries/useShowCameras";
 import type { ShowVenueCameras } from "@/view3d/core/cameraList";
 import {
+    blobLightOf,
     buildCrowd,
+    collectBlobLamps,
     createEnvironment,
     createEnvironmentMap,
     defaultCrowdPalette,
     lightingValues,
+    includePoints,
+    shadowRegionForField,
     type Environment,
     type LightingValues,
 } from "@/view3d/core/environment";
 import { supportsPostPipeline } from "@/view3d/core/post";
 import { useCameraStore } from "./camera/cameraStore";
+import { useDirectorStore } from "./cinema/directorStore";
 import { buildFieldSurface, venueFootprint } from "@/view3d/core/field";
+import { syncLightPools } from "./fieldLightPools";
 import {
     DEFAULT_CROWD_DENSITY,
     KIT_BUILDERS,
@@ -299,6 +306,30 @@ function SceneContents({
         };
     }, [scene, quality]);
 
+    // The sun's shadow map covers the field and the stands, about 6 cm a
+    // texel where the old map was 12 (fidelity.md §6).
+    useEffect(() => {
+        if (!env || !kit) return;
+        kit.root.updateMatrixWorld(true);
+        const p = new Vector3();
+        const seats = kit.seatRows.flatMap((row) =>
+            row.points.map(
+                (pt) =>
+                    kit.root
+                        .localToWorld(p.set(...pt))
+                        .toArray() as Vector3Tuple,
+            ),
+        );
+        env.setShadowRegion(
+            includePoints(
+                shadowRegionForField(
+                    JSON.parse(footprintKey) as FieldFootprint,
+                ),
+                seats,
+            ),
+        );
+    }, [env, kit, footprintKey]);
+
     // The show's camera lists. Set before the kit, so a new kit opens on
     // the show's first camera.
     useEffect(() => {
@@ -373,7 +404,10 @@ function SceneContents({
             JSON.parse(footprintKey) as FieldFootprint,
         );
         scene.add(surface.mesh);
+        // The kit's lamps paint their pools of light on the field at night.
+        const stopPools = syncLightPools(surface);
         return () => {
+            stopPools();
             scene.remove(surface.mesh);
             surface.dispose();
         };
@@ -428,7 +462,14 @@ function SceneContents({
         if (kit !== litKitRef.current || prefersReducedMotion())
             snapRef.current = true;
         litKitRef.current = kit;
-        useView3dSceneStore.getState()._setLighting(preset);
+        const store = useView3dSceneStore.getState();
+        store._setLighting(preset);
+        // the performers' blob shadows fall from the sun or the lit lamps;
+        // where the sun's shadow map is on, the marchers cast real sun
+        // shadows and the blobs keep only their round contact patch
+        store._setBlobLight(
+            blobLightOf(values, collectBlobLamps(kit.root), env.sun.castShadow),
+        );
     }, [gl, env, kit, settings.lighting]);
 
     // Shaders for the kit's other lighting presets, compiled in the
@@ -450,18 +491,44 @@ function SceneContents({
             const { kit, lighting } = useView3dSceneStore.getState();
             const environment = envRef.current;
             if (!kit || !environment || !lighting) return;
-            // With the post pass on (bloom, focus or the Human eye lens), the scene draws
-            // into its target, and a material compiles differently for a
-            // target than for the canvas.
-            const target = postSceneTarget();
+            // With the post pass on (bloom, focus or the Human eye lens), the
+            // scene draws into its target, and a material compiles
+            // differently for a target than for the canvas: each preset
+            // compiles bound as it will draw (night has bloom).
             const drawingTo = gl.getRenderTarget();
-            if (target) gl.setRenderTarget(target);
+            const stand = { target: null as WebGLRenderTarget | null };
+            const post = supportsPostPipeline(gl);
+            const cameras = useCameraStore.getState();
+            const focusing = cameras.focus !== null;
+            // As `useSeatView` decides it: the Director draws without it.
+            const eyeLens =
+                cameras.eyeLens &&
+                cameras.eyeLensDrawable &&
+                !useDirectorStore.getState().directing;
+            const quality = useView3dSceneStore.getState().quality;
             void warmLightingPresets(gl, scene, camera, {
                 env: environment,
                 kit,
                 current: lighting,
+                bindTargetFor(preset) {
+                    const drawsToTarget =
+                        post &&
+                        (focusing ||
+                            eyeLens ||
+                            (quality === "high" &&
+                                !!lightingValues(preset, kit.lightingVenue)
+                                    .bloom));
+                    if (!drawsToTarget) return gl.setRenderTarget(null);
+                    // Any target compiles the same; a 1 px one stands in
+                    // while the post pass isn't mounted.
+                    stand.target ??=
+                        postSceneTarget() ?? new WebGLRenderTarget(1, 1);
+                    gl.setRenderTarget(stand.target);
+                },
             });
-            if (target) gl.setRenderTarget(drawingTo);
+            gl.setRenderTarget(drawingTo);
+            if (stand.target && stand.target !== postSceneTarget())
+                stand.target.dispose();
             // What it just compiled doesn't start another wait.
             warm.programs = gl.info.programs?.length ?? 0;
         }, WARM_AFTER_MS);

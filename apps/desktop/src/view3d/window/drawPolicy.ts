@@ -107,6 +107,30 @@ export function shadowsNeedUpdate(state: ShadowState, now: number): boolean {
     return now < state.refreshUntil;
 }
 
+/** The editor sync fields that matter for shadows (`view3dSyncStore`). */
+export interface SyncCasterFields {
+    clock: unknown;
+    hiddenItemIds: unknown;
+    selection: { selectedPageId: number | null };
+}
+
+/**
+ * True when an editor sync change can move or change what casts: the clock
+ * (performers move), hidden props, or the selected page (its appearances).
+ * Selecting marchers only redraws their rings, and the 2D field's camera
+ * fields only move the view, so neither redraws the shadow map.
+ */
+export function syncMovesCasters(
+    next: SyncCasterFields,
+    prev: SyncCasterFields,
+): boolean {
+    return (
+        next.clock !== prev.clock ||
+        next.hiddenItemIds !== prev.hiddenItemIds ||
+        next.selection.selectedPageId !== prev.selection.selectedPageId
+    );
+}
+
 /**
  * Scene store fields that only move or list cameras: a change to them draws,
  * but nothing that casts or lights changed, so the shadow map stays. Editing
