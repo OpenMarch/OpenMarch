@@ -605,6 +605,70 @@ const shots = [
         },
     },
     {
+        id: "shapes-pick-drag",
+        kind: "clip",
+        // An open box: W, one drag through four marchers where they start, one drag through the
+        // box's back row right to left, then Done
+        async setup({ page }) {
+            const { area, bounds } = await startInArea(page, ...BOX);
+            await openBoxIn(page, area);
+            const bar = await editorBar(page).boundingBox();
+            this.area = area;
+            return {
+                box: await cropArea(page, area, 20, 30, 600, bar, bounds),
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const rest = {
+                x: this.area.x + this.area.width + 40,
+                y: this.area.y + this.area.height / 2,
+            };
+            // Where the marchers start (the rings) and the spots, on screen; read before picking
+            const { starts, spots } = await page.evaluate(() => {
+                const t = window.fieldTest;
+                const m = t.marchers().find((d) => d.onScreen);
+                const { zoom } = t.viewport();
+                const at = (p) => ({
+                    x: m.screen.x + (p.x - m.x) * zoom,
+                    y: m.screen.y + (p.y - m.y) * zoom,
+                });
+                const o = t.shapeOverlay();
+                return { starts: o.rings.map(at), spots: o.spots.map(at) };
+            });
+            if (starts.length < 4 || spots.length < 4)
+                throw new Error("no starts or spots to pick from");
+            const four = [...starts].sort((a, b) => a.x - b.x).slice(0, 4);
+            // The back row (top on screen), right to left
+            const top = Math.min(...spots.map((s) => s.y));
+            const row = spots
+                .filter((s) => s.y - top < 4)
+                .sort((a, b) => b.x - a.x)
+                .slice(0, 4);
+            if (row.length < 4) throw new Error("no back row of four spots");
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.4);
+            await filmKey(page, film, "KeyW");
+            await page.waitForTimeout(400);
+            await film.hold(0.4);
+            await film.moveTo(page, rest, four[0], 0.6);
+            await filmPath(page, film, four, 0.35);
+            await page.mouse.up();
+            await film.hold(0.5);
+            await film.moveTo(page, four.at(-1), row[0], 0.7);
+            await filmPath(page, film, row, 0.35);
+            await page.mouse.up();
+            await page.waitForTimeout(300);
+            await film.hold(1);
+            const done = await centerOf(page.getByTestId("shape-pick-done"));
+            await film.moveTo(page, row.at(-1), done, 0.6);
+            await page.mouse.click(done.x, done.y);
+            await page.waitForTimeout(500);
+            await film.hold(1.2);
+        },
+    },
+    {
         id: "shapes-draw-box",
         kind: "clip",
         // B, a drag corner to corner on empty field, then Place

@@ -791,6 +791,13 @@
         "height": 798,
         "seconds": 9.4
     },
+    "shapes-pick-drag": {
+        "chapter": "shapes",
+        "kind": "clip",
+        "width": 1280,
+        "height": 798,
+        "seconds": 9.4
+    },
     "shapes-ring": {
         "chapter": "shapes",
         "kind": "still",
