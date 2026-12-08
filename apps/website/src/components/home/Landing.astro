@@ -1,81 +1,73 @@
 ---
 import { Image } from "astro:assets";
-import { Badge, Button } from "@openmarch/ui";
+import { Badge, Button, Switch } from "@openmarch/ui";
+import LandingImages from "@/components/home/LandingImages.tsx";
 import fullscreenDark from "@/assets/desktop/perdark.png";
 import fullscreenLight from "@/assets/desktop/perlight.png";
+import otmViewDark from "@/assets/otm/viewdark.png";
+import otmViewLight from "@/assets/otm/viewlight.png";
 import editorDark from "@/assets/desktop/landerdark.png";
 import editorLight from "@/assets/desktop/landerlight.png";
 ---
 
 <section
     id="landing"
-    class="relative flex h-fit flex-col min-w-0 w-full items-center justify-center gap-16 border border-stroke pt-32 pb-8 px-8 rounded-[14px]"
+    class="relative grid grid-cols-5 h-[75vh] min-w-0 w-full items-center justify-center gap-16 border border-stroke p-72 rounded-[14px]"
 >
-    <a href="/mobile"
-        ><Badge variant="secondary"
-            ><span class="text-accent">New:</span> On The Move Mobile App</Badge
-        ></a
-    >
-    <h1
-        class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full w-[512px] tracking-tighter text-center motion-preset-slide-up motion-delay-150"
-    >
-        Free & open-source drill writing software
-    </h1>
-    <p class="text-body text-center motion-delay-250">
-        OpenMarch is a free, open-source & intuitive drill writing app for the
-        marching arts.
-    </p>
-    <div class="flex flex-wrap gap-8 motion-delay-250">
-        <a href="/download">
-            <Button>Download</Button>
-        </a>
-        <a href="/#desktop">
-            <Button variant="secondary">Learn More</Button>
-        </a>
+    <div class="flex flex-col gap-16 col-span-2">
+        <a href="/editor"
+            ><Badge variant="secondary"
+                ><span class="text-accent">New:</span> v0.2: 3D Update</Badge
+            ></a
+        >
+        <h1
+            class="text-h1 leading-[130%] max-[580px]:text-h2 tracking-tighter text-left motion-preset-slide-up motion-delay-150"
+        >
+            Free & open-source drill writing software
+        </h1>
+        <p class="text-body text-left motion-delay-250">
+            OpenMarch is an easy to use drill writing software for the marching
+            arts.
+        </p>
+        <div class="flex flex-wrap gap-8 motion-delay-250">
+            <a href="/get-started">
+                <Button>Get started</Button>
+            </a>
+            <a href="/#desktop">
+                <Button variant="secondary">Learn More</Button>
+            </a>
+        </div>
     </div>
 
-    <div class="flex flex-col items-center">
-        <Image
-            src={fullscreenDark}
-            alt="Fullscreen Screenshot"
-            width={1578}
-            height={950}
-            format="webp"
-            quality={80}
-            class="hidden dark:block border border-stroke rounded-6 aspect-1578/950 h-auto w-[80%] z-20 motion-preset-slide-up-sm motion-delay-300"
-        />
-        <Image
-            src={fullscreenLight}
-            alt="Fullscreen Screenshot"
-            width={1578}
-            height={950}
-            format="webp"
-            quality={80}
-            class="block dark:hidden border border-stroke rounded-6 aspect-1578/950 h-auto w-[80%] z-20 motion-preset-slide-up-sm motion-delay-300"
-        />
-
-        <Image
-            src={editorDark}
-            alt="Editor Screenshot"
-            width={1578}
-            height={950}
-            format="webp"
-            quality={80}
-            class="hidden dark:block border border-stroke rounded-6 aspect-1578/950 mt-[-210px] max-[950px]:mt-[-110px] max-[560px]:mt-[-50px] z-30 motion-preset-slide-up-sm motion-delay-[400ms]"
-        />
-        <Image
-            src={editorLight}
-            alt="Editor Screenshot"
-            width={1578}
-            height={950}
-            format="webp"
-            quality={80}
-            class="block dark:hidden border border-stroke rounded-6 aspect-1578/950 mt-[-210px] max-[950px]:mt-[-110px] max-[560px]:mt-[-50px] z-30 motion-preset-slide-up-sm motion-delay-[400ms]"
-        />
+    <div class="flex flex-col gap-8 w-full col-span-3">
+        <LandingImages client:load />
+        <div
+            class="flex flex-col gap-4 absolute z-50 top-[60%] right-0 rotate-6"
+        >
+            <Image
+                src={otmViewDark}
+                alt="App Screenshot"
+                width={1094}
+                height={535}
+                format="webp"
+                quality={80}
+                class="hidden dark:block aspect-1094/535 h-auto w-500 rounded-6 object-center object-cover"
+            />
+            <Image
+                src={otmViewLight}
+                alt="App Screenshot"
+                width={1094}
+                height={535}
+                format="webp"
+                quality={80}
+                class="block dark:hidden aspect-1094/535 h-auto w-500 rounded-6 object-center object-cover"
+            />
+            <h3 class="text-h4">OpenMarch: On The Move</h3>
+        </div>
     </div>
     <div
-        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[300px]"
-        style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.4;"
+        class="absolute -bottom-1/2 motion-preset-fade-lg motion-delay-300 -left-1/3 -z-50 size-[900px] max-[640px]:size-[300px]"
+        style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.2;"
     >
     </div>
 </section>

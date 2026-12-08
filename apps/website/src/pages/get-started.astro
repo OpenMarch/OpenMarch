@@ -12,7 +12,7 @@ import editorLight from "@/assets/home/editor-light.png";
 <Layout title="Get Started">
     <section
         id="get-started"
-        class="relative flex min-h-[65rem] w-full min-w-0 flex-col items-center gap-32 max-[1200px]:min-h-0"
+        class="relative flex min-h-[65rem] w-full max-w-1200 min-w-0 flex-col items-center gap-32 max-[1200px]:min-h-0"
     >
         <div
             class="absolute -top-1/2 left-1/2 -z-50 size-[1000px] -translate-x-1/2 motion-preset-fade-lg motion-delay-300 max-[640px]:size-[600px]"
@@ -61,8 +61,8 @@ import editorLight from "@/assets/home/editor-light.png";
         </div>
         <WebApp />
         <DownloadCards client:load />
+        <GithubReleases client:load />
     </section>
-    <GithubReleases client:load />
 </Layout>
 <script>
     import { fetchFromGitHub } from "@/utils/gitHubApi.js";

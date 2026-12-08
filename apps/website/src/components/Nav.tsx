@@ -63,8 +63,8 @@ export default function Nav({ pathname }: { pathname: string }) {
         });
 
     return (
-        <nav className="sticky top-8 z-99 flex h-56 w-full min-w-full flex-col gap-8">
-            <nav className="border-stroke bg-modal shadow-modal relative flex w-full min-w-full items-center justify-between rounded-full border px-32 py-12 pr-17 backdrop-blur-md max-[750px]:px-24 max-[520px]:px-16 max-[520px]:pr-12">
+        <nav className="sticky top-8 z-99 flex h-56 w-full max-w-1200 min-w-0 flex-col gap-8">
+            <nav className="border-stroke bg-modal shadow-modal relative flex w-full items-center justify-between rounded-full border px-32 py-12 pr-17 backdrop-blur-md max-[750px]:px-24 max-[520px]:px-16 max-[520px]:pr-12">
                 <a href="/">
                     <LogoOpenMarchText />
                 </a>
