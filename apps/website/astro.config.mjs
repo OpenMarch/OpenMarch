@@ -139,6 +139,7 @@ const llmsPageIndex = guideChapters
 // https://astro.build/config
 export default defineConfig({
     redirects: {
+        "/download": "/get-started",
         "/alexdumo": "/about/alexdumo",
         "/developers/contributing": "/developers/codebase",
         "/about/submitting-feedback/": "/guides/start/get-help/",

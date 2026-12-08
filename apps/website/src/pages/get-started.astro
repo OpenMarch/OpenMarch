@@ -2,15 +2,16 @@
 import Layout from "@/layouts/Layout.astro";
 import { Image } from "astro:assets";
 import { WarningNote } from "@openmarch/ui";
-import GithubReleases from "@/components/download/GithubReleases.tsx";
-import DownloadCards from "@/components/download/DownloadCards.tsx";
+import GithubReleases from "@/components/get-started/GithubReleases.tsx";
+import DownloadCards from "@/components/get-started/DownloadCards.tsx";
+import WebApp from "@/components/get-started/WebApp.astro";
 import editorDark from "@/assets/home/editor-dark.png";
 import editorLight from "@/assets/home/editor-light.png";
 ---
 
-<Layout title="Download">
+<Layout title="Get Started">
     <section
-        id="download"
+        id="get-started"
         class="relative flex min-h-[65rem] w-full min-w-0 flex-col items-center gap-32 max-[1200px]:min-h-0"
     >
         <div
@@ -26,17 +27,17 @@ import editorLight from "@/assets/home/editor-light.png";
                 class="flex w-[512px] min-w-0 flex-col gap-16 max-[600px]:w-full"
             >
                 <p class="font-mono text-accent text-lg motion-preset-fade-lg">
-                    <span class="font-bold" id="download-count">50,000+</span>
-                    downloads & counting!
+                    <span id="download-count">50,000+</span>
+                    &nbsp;downloads & counting
                 </p>
                 <h1
-                    class="text-h2 motion-preset-slide-up-md max-[520px]:text-h3"
+                    class="text-h1 motion-preset-slide-up-md max-[520px]:text-h3"
                 >
-                    Download the Modern Drill Writing App
+                    Get started
                 </h1>
                 <WarningNote>
-                    Keep in mind, OpenMarch is still in development, and you may
-                    encounter issues and missing features.
+                    Keep in mind OpenMarch is still in development. There may be
+                    missing features and bugs.
                 </WarningNote>
             </div>
             <Image
@@ -58,7 +59,7 @@ import editorLight from "@/assets/home/editor-light.png";
                 class="block motion-preset-fade-lg dark:hidden aspect-video w-[650px] h-auto border border-stroke rounded-6 max-[1024px]:w-full max-[1024px]:max-w-[650px]"
             />
         </div>
-
+        <WebApp />
         <DownloadCards client:load />
     </section>
     <GithubReleases client:load />

@@ -13,11 +13,11 @@ const isExternalLink = (href: string) => href.startsWith("http");
 
 const footerItems = [
     {
-        header: "Desktop",
+        header: "Editor",
         items: [
-            { name: "Features", href: "/#desktop" },
-            { name: "Download", href: "/download" },
-            { name: "Releases", href: "/download#releases" },
+            { name: "Features", href: "/editor#features" },
+            { name: "Get Started", href: "/get-started" },
+            { name: "Releases", href: "/get-started#releases" },
             { name: "Guides & support", href: "/guides" },
             { name: "GitHub", href: "https://github.com/OpenMarch" },
         ],
@@ -76,16 +76,16 @@ const footerItems = [
                     className="text-accent max-[640px]:hidden"
                 />
                 <h2 class="text-h2 text-center max-[900px]:text-h3 max-[520px]:text-h4">
-                    Download the modern drill writing app
+                    Get started with the modern drill writing app
                 </h2>
                 <a
-                    href="/download"
+                    href="/get-started"
                     class={getButtonClassName({
                         variant: "primary",
                         className: "max-[640px]:w-full",
                     })}
                 >
-                    Download
+                    Get Started
                 </a>
             </div>
         )

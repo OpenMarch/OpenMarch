@@ -21,7 +21,7 @@ import clsx from "clsx";
 
 const primaryLinks = [
     { href: "/", label: "Home" },
-    { href: "/#desktop", label: "Desktop" },
+    { href: "/editor", label: "Editor" },
     { href: "/mobile", label: "Mobile" },
     { href: "/guides", label: "Guides" },
 ];
@@ -130,13 +130,13 @@ export default function Nav({ pathname }: { pathname: string }) {
                         </Dropdown.Portal>
                     </Dropdown.Root>
                     <a
-                        href="/download"
+                        href="/get-started"
                         className={getButtonClassName({
                             variant: "primary",
                             size: "compact",
                         })}
                     >
-                        Download
+                        Get Started
                     </a>
                 </div>
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -228,7 +228,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                     Donate
                                 </a>
                                 <a
-                                    href="/download"
+                                    href="/get-started"
                                     onClick={() => setIsOpen(false)}
                                     className={getButtonClassName({
                                         variant: "primary",
@@ -236,7 +236,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                     })}
                                 >
                                     <ArrowLineDownIcon size={18} />
-                                    Download
+                                    Get Started
                                 </a>
                             </div>
                         </div>

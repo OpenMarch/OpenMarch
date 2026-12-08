@@ -1,11 +1,7 @@
 import { useState, useEffect } from "react";
 import { fetchFromGitHub } from "@/utils/gitHubApi";
-import {
-    CircleNotchIcon,
-    DownloadSimpleIcon,
-    SealWarningIcon,
-} from "@phosphor-icons/react";
-import { Badge, Button, ListItem } from "@openmarch/ui";
+import { DownloadSimpleIcon, SealWarningIcon } from "@phosphor-icons/react";
+import { Badge, Button, ListItem, Skeleton } from "@openmarch/ui";
 import { ProseClass } from "../ProseClass";
 import Markdown from "react-markdown";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -103,11 +99,31 @@ export default function GithubReleases() {
                 All Releases & Changelogs
             </h1>
             {loading ? (
-                <div className="text w-full text-left">
-                    <CircleNotchIcon
-                        className="text-text animate-spin"
-                        size={32}
-                    />
+                <div
+                    className="flex h-full w-full min-w-0 gap-8 max-[768px]:flex-col"
+                    role="status"
+                    aria-label="Loading releases"
+                >
+                    <div className="bg-fg-1 border-stroke rounded-6 flex h-full w-[256px] shrink-0 flex-col gap-12 border p-12 max-[768px]:h-auto max-[768px]:w-full">
+                        <Skeleton className="rounded-4 h-24 w-96" />
+                        <div className="flex flex-col gap-8 max-[768px]:flex-row">
+                            <Skeleton className="rounded-4 h-32 w-full" />
+                            <Skeleton className="rounded-4 h-32 w-full" />
+                            <Skeleton className="rounded-4 h-32 w-full" />
+                        </div>
+                    </div>
+                    <div className="flex h-full min-w-0 flex-1 flex-col gap-8">
+                        <div className="border-stroke rounded-6 flex h-fit min-h-96 w-full flex-col justify-center gap-12 border p-12">
+                            <Skeleton className="rounded-4 h-28 w-128" />
+                            <Skeleton className="rounded-4 h-20 w-96" />
+                        </div>
+                        <div className="bg-fg-2 border-stroke rounded-6 flex h-full min-h-256 flex-col gap-12 border p-12">
+                            <Skeleton className="rounded-4 h-24 w-192" />
+                            <Skeleton className="rounded-4 h-16 w-full" />
+                            <Skeleton className="rounded-4 h-16 w-5/6" />
+                            <Skeleton className="rounded-4 h-16 w-2/3" />
+                        </div>
+                    </div>
                 </div>
             ) : error ? (
                 <div className="flex w-full flex-col gap-8">

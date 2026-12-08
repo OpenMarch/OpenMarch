@@ -1,0 +1,28 @@
+---
+import { Button } from "@openmarch/ui";
+import { ArrowUpRightIcon, GlobeSimpleIcon } from "@phosphor-icons/react";
+---
+
+<section id="web-app" class="w-full pb-64 max-[640px]:px-16">
+    <div
+        class="flex items-center justify-between gap-24 rounded-6 border border-stroke bg-fg-1 p-32 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:p-24"
+    >
+        <div class="flex items-center gap-12">
+            <GlobeSimpleIcon
+                size={32}
+                weight="regular"
+                className="shrink-0 text-text"
+            />
+            <p class="text-h4 text-text">
+                Try the editor in a local web app. Shows are saved in your
+                browser.
+            </p>
+        </div>
+        <a href="https://editor.openmarch.com" target="_blank">
+            <Button>
+                Try web app
+                <ArrowUpRightIcon size={18} weight="regular" />
+            </Button>
+        </a>
+    </div>
+</section>
