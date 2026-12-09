@@ -1,0 +1,60 @@
+---
+import { Button } from "@openmarch/ui";
+import { Image } from "astro:assets";
+import editorDark from "@/assets/desktop/landerdark.png";
+import editorLight from "@/assets/desktop/landerlight.png";
+---
+
+<section
+    id="landing"
+    class="relative flex h-fit w-full min-w-0 flex-col items-start justify-center gap-16 overflow-hidden rounded-6 border border-stroke p-32"
+>
+    <h1
+        class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full tracking-tighter text-center motion-preset-slide-up motion-delay-150"
+    >
+        OpenMarch Editor
+    </h1>
+    <p class="text-body leading-loose motion-delay-250">
+        Intuitive and easy to use free & open-source drill writing app
+    </p>
+    <div class="flex flex-col items-center gap-16 motion-delay-250">
+        <div class="flex flex-wrap justify-center gap-8">
+            <a href="/get-started">
+                <Button>Get started</Button>
+            </a>
+            <a href="#features">
+                <Button variant="secondary">Learn more</Button>
+            </a>
+        </div>
+    </div>
+
+    <div
+        class="flex w-full items-end justify-center overflow-hidden max-[640px]:mt-16"
+    >
+        <span>
+            <Image
+                src={editorDark}
+                alt="App Screenshot"
+                width={1578}
+                height={950}
+                class="border-stroke rounded-6 z-30 hidden aspect-1578/950 w-full border dark:block"
+                format="webp"
+                quality={80}
+            />
+            <Image
+                src={editorLight}
+                alt="App Screenshot"
+                width={1578}
+                height={950}
+                className="border-stroke rounded-6 z-30 block aspect-1578/950 w-full border dark:hidden"
+                format="webp"
+                quality={80}
+            />
+        </span>
+    </div>
+    <div
+        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[300px]"
+        style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.4;"
+    >
+    </div>
+</section>

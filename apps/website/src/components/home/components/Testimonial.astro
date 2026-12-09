@@ -1,33 +1,96 @@
 ---
-import type { GetImageResult } from "astro";
+import { getImage, Image } from "astro:assets";
+import type { ImageMetadata } from "astro";
+
 interface Props {
     align?: "top" | "bottom";
     className?: string;
-    bgImageSrc?: GetImageResult["src"];
-    title: string;
+    bgImageSrc?: ImageMetadata;
+    title: string | ImageMetadata;
     author?: string;
+    href?: string;
 }
-const { className, bgImageSrc, align = "bottom", title, author } = Astro.props;
+const {
+    className,
+    bgImageSrc,
+    align = "bottom",
+    title,
+    author,
+    href,
+} = Astro.props;
+
+const optimizedImg = bgImageSrc
+    ? await getImage({
+          src: bgImageSrc,
+          format: "webp",
+          quality: 75,
+      })
+    : undefined;
 ---
 
 <div
     class:list={[
-        "p-24 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-no-repeat",
+        "p-24 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-center bg-no-repeat",
         {
             "justify-end": align === "bottom",
             "justify-start": align === "top",
         },
         className,
     ]}
-    style={bgImageSrc ? `background-image: url('${bgImageSrc}')` : undefined}
+    style={optimizedImg
+        ? {
+              backgroundImage: `url("${optimizedImg.src}")`,
+          }
+        : undefined}
 >
-    <div
-        class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6"
-    >
-        <div class="w-full flex justify-between items-center">
-            <h3 class="text-h4">{title}</h3>
-            <p class="text-body">{author}</p>
-        </div>
-        <p class="text-text-subtitle text-body leading-[150%]"><slot /></p>
-    </div>
+    {
+        href ? (
+            <a
+                class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6 hover:border-accent duration-150"
+                href={href}
+            >
+                <div class="w-full flex justify-between items-center">
+                    <h3 class="text-h4">
+                        {typeof title !== "string" ? (
+                            <Image
+                                src={title}
+                                alt=""
+                                class="h-20 w-auto dark:invert"
+                            />
+                        ) : (
+                            title
+                        )}
+                    </h3>
+                    <p class="text-body">{author}</p>
+                </div>
+                {Astro.slots.has("default") && (
+                    <p class="text-text-subtitle text-body leading-[150%]">
+                        <slot />
+                    </p>
+                )}
+            </a>
+        ) : (
+            <div class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6">
+                <div class="w-full flex justify-between items-center">
+                    <h3 class="text-h4">
+                        {typeof title !== "string" ? (
+                            <Image
+                                src={title}
+                                alt=""
+                                class="h-20 w-auto dark:invert"
+                            />
+                        ) : (
+                            title
+                        )}
+                    </h3>
+                    <p class="text-body">{author}</p>
+                </div>
+                {Astro.slots.has("default") && (
+                    <p class="text-text-subtitle text-body leading-[150%]">
+                        <slot />
+                    </p>
+                )}
+            </div>
+        )
+    }
 </div>
