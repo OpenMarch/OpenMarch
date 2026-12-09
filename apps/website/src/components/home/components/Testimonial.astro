@@ -1,0 +1,33 @@
+---
+import type { GetImageResult } from "astro";
+interface Props {
+    align?: "top" | "bottom";
+    className?: string;
+    bgImageSrc?: GetImageResult["src"];
+    title: string;
+    author?: string;
+}
+const { className, bgImageSrc, align = "bottom", title, author } = Astro.props;
+---
+
+<div
+    class:list={[
+        "p-24 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-no-repeat",
+        {
+            "justify-end": align === "bottom",
+            "justify-start": align === "top",
+        },
+        className,
+    ]}
+    style={bgImageSrc ? `background-image: url('${bgImageSrc}')` : undefined}
+>
+    <div
+        class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6"
+    >
+        <div class="w-full flex justify-between items-center">
+            <h3 class="text-h4">{title}</h3>
+            <p class="text-body">{author}</p>
+        </div>
+        <p class="text-text-subtitle text-body leading-[150%]"><slot /></p>
+    </div>
+</div>

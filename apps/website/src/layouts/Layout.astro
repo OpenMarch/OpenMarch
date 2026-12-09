@@ -29,7 +29,7 @@ const { title, noindex = false } = Astro.props;
             <Nav client:load pathname={Astro.url.pathname} />
             <slot />
             <Footer
-                hideDownloadCta={Astro.url.pathname === "/download" ||
+                hideGetStartedCta={Astro.url.pathname === "/get-started" ||
                     Astro.url.pathname === "/mobile"}
             />
         </main>

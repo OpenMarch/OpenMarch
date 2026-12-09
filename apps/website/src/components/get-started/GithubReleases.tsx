@@ -289,6 +289,9 @@ export default function GithubReleases() {
                                                                     ) ||
                                                                     asset.name.includes(
                                                                         "linux-x64",
+                                                                    ) ||
+                                                                    asset.name.includes(
+                                                                        "linux-x86_64",
                                                                     )
                                                                   ? "Linux x64 .AppImage"
                                                                   : asset.name.includes(

@@ -9,7 +9,7 @@ export default function LandingImages() {
     const [showFullscreen, setShowFullscreen] = useState(false);
 
     useEffect(() => {
-        const timeout = window.setTimeout(() => setShowFullscreen(true), 2000);
+        const timeout = window.setTimeout(() => setShowFullscreen(true), 1250);
         return () => window.clearTimeout(timeout);
     }, []);
 

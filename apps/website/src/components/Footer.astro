@@ -4,10 +4,10 @@ import { LogoOpenMarchText, LogoOpenMarchMarcher } from "./Logos";
 import { getButtonClassName } from "@openmarch/ui";
 
 interface Props {
-    hideDownloadCta?: boolean;
+    hideGetStartedCta?: boolean;
 }
 
-const { hideDownloadCta } = Astro.props;
+const { hideGetStartedCta } = Astro.props;
 
 const isExternalLink = (href: string) => href.startsWith("http");
 
@@ -68,7 +68,7 @@ const footerItems = [
 
 <footer class="flex flex-col gap-8 z-50 w-full">
     {
-        !hideDownloadCta && (
+        !hideGetStartedCta && (
             <div class="flex gap-24 items-center justify-center rounded-6 px-16 py-32 download-cta-gradient max-[768px]:gap-16 max-[640px]:flex-col max-[640px]:items-stretch max-[640px]:py-24">
                 <LogoOpenMarchMarcher
                     width="24"
