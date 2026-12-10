@@ -45,16 +45,30 @@ const editorLightImg = await getImage({
         </div>
     </div>
     <div
-        class="flex items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719"
-        style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 40%), url(${editorDarkImg.src})`}
+        class="dark:flex hidden items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719"
+        style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 40%), url(${editorDarkImg.src})`}
     >
         <div
-            class="p-12 rounded-6 w-lg bg-modal border border-stroke shadow-2xl h-fit"
+            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit"
         >
             <h3 class="text-h5">
                 <span class="text-accent">0.2:</span> Powerful shape building tools,
                 curved paths, follow the leader, and music management built into one
-                editor. Preview your show in a featured 3D viewer.
+                editor. Preview your show in a new 3D viewer.
+            </h3>
+        </div>
+    </div>
+    <div
+        class="flex items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719 dark:hidden"
+        style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0) 40%), url(${editorLightImg.src})`}
+    >
+        <div
+            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit"
+        >
+            <h3 class="text-h5">
+                <span class="text-accent">0.2:</span> Powerful shape building tools,
+                curved paths, follow the leader, and music management built into one
+                editor. Preview your show in a new 3D viewer.
             </h3>
         </div>
     </div>
