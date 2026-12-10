@@ -4,7 +4,6 @@ import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import placeholderImage from "@/content/blog/placeholder.jpg";
 import NewsletterForm from "@/components/ui/NewsletterForm";
-import { ArrowUpRightIcon } from "@phosphor-icons/react";
 import { Button } from "@openmarch/ui";
 import {
     getPayloadPosts,
@@ -108,10 +107,10 @@ const blogs: BlogListItem[] = [
                 </a>
             ))
         }<div
-            class="bg-fg-1 border relative overflow-clip border-stroke rounded-6 p-16 flex max-[850px]:h-fit justify-end flex-col gap-8"
+            class="bg-fg-1 border relative overflow-clip border-stroke rounded-6 p-16 flex max-[850px]:h-fit justify-center items-center flex-col gap-8"
         >
             <h2 class="text-h4">Subscribe to our newsletter</h2>
-            <p class="text-body text-text-subtitle leading-[150%]">
+            <p class="text-body text-text-subtitle leading-[150%] text-center">
                 We are constantly working to improve the app, and sharing it
                 around the world. Join the newsletter to never miss an update!
             </p>

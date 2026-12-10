@@ -136,7 +136,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                             size: "compact",
                         })}
                     >
-                        Get Started
+                        Get started
                     </a>
                 </div>
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
