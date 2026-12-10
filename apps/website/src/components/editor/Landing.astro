@@ -1,60 +1,61 @@
 ---
 import { Button } from "@openmarch/ui";
-import { Image } from "astro:assets";
+import { getImage } from "astro:assets";
 import editorDark from "@/assets/desktop/landerdark.png";
 import editorLight from "@/assets/desktop/landerlight.png";
+
+const editorDarkImg = await getImage({
+    src: editorDark,
+    format: "webp",
+    quality: 85,
+});
+const editorLightImg = await getImage({
+    src: editorLight,
+    format: "webp",
+    quality: 85,
+});
 ---
 
-<section
-    id="landing"
-    class="relative flex h-fit w-full min-w-0 flex-col items-start justify-center gap-16 overflow-hidden rounded-6 border border-stroke p-32"
->
-    <h1
-        class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full tracking-tighter text-center motion-preset-slide-up motion-delay-150"
+<section id="landing" class="flex flex-col gap-8 w-full">
+    <div
+        class="relative flex h-fit w-full min-w-0 flex-col items-start justify-center gap-16 overflow-hidden rounded-6 border border-stroke p-32"
     >
-        OpenMarch Editor
-    </h1>
-    <p class="text-body leading-loose motion-delay-250">
-        Intuitive and easy to use free & open-source drill writing app
-    </p>
-    <div class="flex flex-col items-center gap-16 motion-delay-250">
-        <div class="flex flex-wrap justify-center gap-8">
-            <a href="/get-started">
-                <Button>Get started</Button>
-            </a>
-            <a href="#features">
-                <Button variant="secondary">Learn more</Button>
-            </a>
+        <h1
+            class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full tracking-tighter text-center motion-preset-slide-up motion-delay-150"
+        >
+            OpenMarch Editor
+        </h1>
+        <p class="text-body leading-loose motion-delay-250">
+            Intuitive and easy to use free & open-source drill writing app
+        </p>
+        <div class="flex flex-col items-center gap-16 motion-delay-250">
+            <div class="flex flex-wrap justify-center gap-8">
+                <a href="/get-started">
+                    <Button>Get started</Button>
+                </a>
+                <a href="#features">
+                    <Button variant="secondary">Learn more</Button>
+                </a>
+            </div>
+        </div>
+        <div
+            class="absolute top-0 motion-preset-fade-lg motion-delay-300 -right-1/5 -z-50 size-[900px] max-[640px]:size-[300px]"
+            style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.4;"
+        >
         </div>
     </div>
-
     <div
-        class="flex w-full items-end justify-center overflow-hidden max-[640px]:mt-16"
+        class="flex items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719"
+        style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 40%), url(${editorDarkImg.src})`}
     >
-        <span>
-            <Image
-                src={editorDark}
-                alt="App Screenshot"
-                width={1578}
-                height={950}
-                class="border-stroke rounded-6 z-30 hidden aspect-1578/950 w-full border dark:block"
-                format="webp"
-                quality={80}
-            />
-            <Image
-                src={editorLight}
-                alt="App Screenshot"
-                width={1578}
-                height={950}
-                class="border-stroke rounded-6 z-30 block aspect-1578/950 w-full border dark:hidden"
-                format="webp"
-                quality={80}
-            />
-        </span>
-    </div>
-    <div
-        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[300px]"
-        style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.4;"
-    >
+        <div
+            class="p-12 rounded-6 w-lg bg-modal border border-stroke shadow-2xl h-fit"
+        >
+            <h3 class="text-h5">
+                <span class="text-accent">0.2:</span> Powerful shape building tools,
+                curved paths, follow the leader, and music management built into one
+                editor. Preview your show in a featured 3D viewer.
+            </h3>
+        </div>
     </div>
 </section>
