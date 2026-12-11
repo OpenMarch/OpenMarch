@@ -26,7 +26,7 @@ import editorLight from "@/assets/home/editor-light.png";
                 class="flex w-[512px] min-w-0 flex-col gap-16 max-[600px]:w-full"
             >
                 <p class="font-mono text-accent text-lg motion-preset-fade-lg">
-                    <span class="font-bold" id="download-count">50,000+</span>
+                    <span class="font-bold" id="download-count">75,000+</span>
                     downloads & counting!
                 </p>
                 <h1
@@ -63,29 +63,3 @@ import editorLight from "@/assets/home/editor-light.png";
     </section>
     <GithubReleases client:load />
 </Layout>
-<script>
-    import { fetchFromGitHub } from "@/utils/gitHubApi.js";
-
-    async function getTotalDownloadCount() {
-        try {
-            const releases = await fetchFromGitHub(
-                "/repos/OpenMarch/OpenMarch/releases",
-                600,
-            );
-            let totalDownloads = 0;
-            for (const release of releases) {
-                for (const asset of release.assets) {
-                    totalDownloads += asset.download_count;
-                }
-            }
-            return totalDownloads.toLocaleString();
-        } catch (error) {
-            console.error("Failed to fetch download count", error);
-            return "50,000+";
-        }
-    }
-    getTotalDownloadCount().then((count) => {
-        const downloadCountEl = document.getElementById("download-count");
-        if (downloadCountEl) downloadCountEl.textContent = count;
-    });
-</script>
