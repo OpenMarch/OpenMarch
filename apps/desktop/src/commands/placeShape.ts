@@ -185,7 +185,7 @@ const line = z
             .max(100)
             .optional()
             .describe(
-                "Steps between neighbors along the line when direction_degrees is given (2 by default). Refused with end.",
+                `Steps between neighbors along the line when direction_degrees is given (2 by default). Refused with end. ${N_TO_5_HINT}`,
             ),
     })
     .strict()

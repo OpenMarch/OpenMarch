@@ -28,6 +28,7 @@ import {
 import { TolgeeProvider } from "@tolgee/react";
 import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
 import tolgee from "@/global/singletons/Tolgee";
+import { waitForGpu } from "@/utilities/waitForGpu";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { useShowCameras } from "@/hooks/queries/useShowCameras";
@@ -348,6 +349,7 @@ export async function createOffscreenScene(
             setExportClock(showMs, true);
             showStart ??= clockSeconds + 1 - showMs / 1000;
             step(showStart + showMs / 1000);
+            waitForGpu(state.gl);
             if (state.gl.getContext().isContextLost()) throw contextLostError();
         },
         dispose() {

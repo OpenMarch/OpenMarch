@@ -1,16 +1,26 @@
-import { app, BrowserWindow, dialog } from "electron";
+import { app, BrowserWindow, dialog, type WebContents } from "electron";
 import Store from "electron-store";
 import { randomUUID } from "node:crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { t } from "../i18n";
+import {
+    keepExportRunning,
+    type ExportingWindow,
+} from "./video-export-keep-awake";
 
 const store = new Store();
 
 type VideoExportSession = {
     fileHandle: fs.promises.FileHandle;
     filePath: string;
+    /** Lets the computer sleep and the window slow down again */
+    release: () => void;
 };
+
+/** The exporting window: kept running, and the export ends if its page goes away */
+export type VideoExportSender = ExportingWindow &
+    Pick<WebContents, "once" | "removeListener">;
 
 /**
  * Streams an MP4 file to disk for the renderer's video export.
@@ -26,10 +36,14 @@ export class VideoExportService {
      * Prompt the user for a save location and open a file handle for writing.
      *
      * @param fileExtension - The extension of the output file (e.g. "mp4")
+     * @param sender - The window exporting. Until the export ends, the computer doesn't sleep
+     * and the window runs at full speed in the background; if its page closes, reloads or
+     * crashes first, the export ends and its partial file is deleted.
      * @returns Session id and chosen file path, or null if the user cancelled
      */
     public static async start(
         fileExtension: string,
+        sender?: VideoExportSender,
     ): Promise<{ sessionId: string; filePath: string } | null> {
         // Close any orphaned handles from previous failed exports
         await this.cleanupAll(false);
@@ -76,7 +90,11 @@ export class VideoExportService {
         }
 
         const fileHandle = await fs.promises.open(filePath, "w");
-        this.sessions.set(sessionId, { fileHandle, filePath });
+        this.sessions.set(sessionId, {
+            fileHandle,
+            filePath,
+            release: sender ? this.holdSender(sessionId, sender) : () => {},
+        });
         return { sessionId, filePath };
     }
 
@@ -132,6 +150,24 @@ export class VideoExportService {
         return success ? finalPath : null;
     }
 
+    private static holdSender(
+        sessionId: string,
+        sender: VideoExportSender,
+    ): () => void {
+        const releaseKeepAwake = keepExportRunning(sender);
+        const pageGone = () => void this.cleanupSession(sessionId, false);
+        sender.once("destroyed", pageGone);
+        sender.once("render-process-gone", pageGone);
+        sender.once("did-navigate", pageGone);
+        return () => {
+            releaseKeepAwake();
+            if (sender.isDestroyed()) return;
+            sender.removeListener("destroyed", pageGone);
+            sender.removeListener("render-process-gone", pageGone);
+            sender.removeListener("did-navigate", pageGone);
+        };
+    }
+
     private static async cleanupSession(
         sessionId: string,
         keepFile: boolean,
@@ -139,6 +175,7 @@ export class VideoExportService {
         const session = this.sessions.get(sessionId);
         if (!session) return;
 
+        session.release();
         await session.fileHandle.close().catch(() => undefined);
         if (!keepFile) {
             await fs.promises.unlink(session.filePath).catch(() => undefined);
