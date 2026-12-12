@@ -12,6 +12,7 @@ questions:
   - Was it clear what Picture does in the Export video dialog?
   - Could you see a difference between Draft and Full? Was Full worth the extra time?
   - With an Original-detail imported model close to a camera, did Full show its textures sharp?
+  - Is exporting faster than before (3D and plain 2D field videos)? Did switching to another window while it ran slow it down?
 ---
 
 Open a show with music and a few pages.
@@ -35,5 +36,9 @@ Open a show with music and a few pages.
   detail: the review says its textures are also kept full size. Place it near a camera and
   export at **Full**: up close it should be as sharp as the file; at **Draft** it looks as in the
   3D View.
+
+- Export a long show and compare how long it takes with the last build: 3D and 2D field videos
+  should both be several times faster. Switch to another app while it runs: it should keep its
+  speed, and the computer shouldn't go to sleep before it's done.
 
 On Linux the file is WebM for now.

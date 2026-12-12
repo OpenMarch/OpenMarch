@@ -4,7 +4,23 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { EventEmitter } from "events";
 import { VideoExportService } from "../video-export-service";
+
+const keepAwake = vi.hoisted(() => ({ release: vi.fn() }));
+vi.mock("../video-export-keep-awake", () => ({
+    keepExportRunning: vi.fn(() => keepAwake.release),
+}));
+
+/** A window's web contents: the events the service listens for */
+function fakeSender() {
+    const events = new EventEmitter();
+    return Object.assign(events, {
+        isDestroyed: () => false,
+        getBackgroundThrottling: () => true,
+        setBackgroundThrottling: vi.fn(),
+    });
+}
 
 describe("VideoExportService", () => {
     let exportPath: string;
@@ -20,6 +36,7 @@ describe("VideoExportService", () => {
 
     afterEach(async () => {
         vi.restoreAllMocks();
+        keepAwake.release.mockClear();
         if (sessionId) {
             await VideoExportService.end(sessionId, true).catch(
                 () => undefined,
@@ -85,4 +102,34 @@ describe("VideoExportService", () => {
 
         expect([...readBuf]).toEqual([1, 2, 3, 4, 5]);
     });
+
+    it("lets the computer sleep again when the export ends", async () => {
+        const sender = fakeSender();
+        const started = await VideoExportService.start("mp4", sender as never);
+        expect(keepAwake.release).not.toHaveBeenCalled();
+
+        await VideoExportService.end(started!.sessionId, true);
+        expect(keepAwake.release).toHaveBeenCalledOnce();
+        expect(sender.listenerCount("destroyed")).toBe(0);
+        expect(fs.existsSync(exportPath)).toBe(true);
+    });
+
+    it.each(["destroyed", "render-process-gone", "did-navigate"])(
+        "ends the export and deletes its partial file when the page is %s",
+        async (event) => {
+            const sender = fakeSender();
+            const started = await VideoExportService.start(
+                "mp4",
+                sender as never,
+            );
+            sender.emit(event);
+            await vi.waitFor(() =>
+                expect(fs.existsSync(exportPath)).toBe(false),
+            );
+            expect(keepAwake.release).toHaveBeenCalledOnce();
+            await expect(
+                VideoExportService.end(started!.sessionId, true),
+            ).rejects.toThrow("Invalid or expired");
+        },
+    );
 });

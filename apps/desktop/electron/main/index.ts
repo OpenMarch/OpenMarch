@@ -1223,10 +1223,13 @@ function initGetters() {
     });
 
     // Video export (streamed file writing)
-    ipcMain.handle("export:videoStart", async (_, fileExtension: string) => {
-        await publishBeforeExport();
-        return await VideoExportService.start(fileExtension);
-    });
+    ipcMain.handle(
+        "export:videoStart",
+        async (event, fileExtension: string) => {
+            await publishBeforeExport();
+            return await VideoExportService.start(fileExtension, event.sender);
+        },
+    );
     ipcMain.handle(
         "export:videoChunk",
         async (_, sessionId: string, data: Uint8Array, position: number) => {

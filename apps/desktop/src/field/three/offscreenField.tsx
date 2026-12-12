@@ -21,6 +21,7 @@ import {
     type FieldViewFrom,
 } from "@/field/fieldViewFrom";
 import tolgee from "@/global/singletons/Tolgee";
+import { waitForGpu } from "@/utilities/waitForGpu";
 import type { PositionSource } from "@/timeline/positionBuffer";
 import type { AppearanceStepsByMarcherId } from "@/services/appearance/appearanceSteps";
 import { FieldDimming } from "./fieldDimming";
@@ -242,6 +243,7 @@ export async function createOffscreenField(
             const state = store.getState();
             // This root only: the on-screen field draws on its own
             advance(performance.now() / 1000, false, state);
+            waitForGpu(state.gl);
             // A lost context draws nothing: say so rather than save empty frames
             if (state.gl.getContext().isContextLost())
                 throw new FieldContextLostError();
