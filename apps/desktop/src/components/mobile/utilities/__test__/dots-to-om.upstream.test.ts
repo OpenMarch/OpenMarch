@@ -24,8 +24,10 @@ import { hasMotionBetweenPages } from "../pageLines";
  * lists them in `marcher_pages` row order, this build page by page. Each entry names its marcher
  * and page, so they are compared sorted.
  *
- * This build also writes exact paths (spec Appendix M.7), with the schema version that has them.
- * A reader that doesn't know `exactPaths` drops it, and then reads the same show as upstream's.
+ * This build also writes exact paths (spec Appendix M.7), and Facing, Visible and props (schema
+ * 0.4.0), with the schema version that has them. A reader that doesn't know those fields drops
+ * them, and then reads the same show as upstream's. A v0.1.7 show has no cues or props, so its
+ * only Facing entries are sections that start facing a side (bass drums at side 2).
  */
 
 const V017_DIR = path.resolve(
@@ -106,11 +108,33 @@ for (const name of ["small", "realistic"]) {
         ) as OpenMarchShowData;
 
         // What a reader without exact paths reads: everything else, as upstream exports it
-        const { exactPaths, omSchemaVersion, ...rest } = fork;
+        const { exactPaths, omSchemaVersion, facing, visible, props, ...rest } =
+            fork;
         expect(exactPaths?.length).toBeGreaterThan(0);
+        expect(visible).toBeUndefined();
+        expect(props).toBeUndefined();
+        // No Facing cues: the only facing is a section's start (bass drums at side 2), one key
+        // on tick 0 that holds all show
+        for (const entry of facing ?? [])
+            expect(entry.keys).toEqual([
+                { tick: 0, easeTicks: 0, degrees: entry.keys[0]!.degrees },
+            ]);
         expect(omSchemaVersion).toBe(SCHEMA_VERSION);
+        // Each page's counts (new in 0.4.0; a reader without them drops them): 0 for the first set,
+        // the beats to the next page, and the last move's own counts
+        const { pages } = rest;
+        pages.forEach((page, i) => {
+            const next = pages[i + 1];
+            if (i === 0) expect(page.counts).toBe(0);
+            else if (next)
+                expect(page.counts).toBe(
+                    next.startBeatIndex - page.startBeatIndex,
+                );
+            else expect(page.counts).toBeGreaterThan(0);
+        });
         const withoutExactPaths = {
             ...rest,
+            pages: pages.map(({ counts: _counts, ...page }) => page),
             omSchemaVersion: upstream.omSchemaVersion,
         };
         expect(fork.coordinates).toHaveLength(upstream.coordinates.length);

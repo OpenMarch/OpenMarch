@@ -159,6 +159,56 @@ describe("exactPathEntryOf", () => {
     });
 });
 
+describe("exactPathEntryOf at the show's end", () => {
+    const END = 14 * TICKS_PER_BEAT;
+
+    it("leaves out a move that starts at the end or after it", () => {
+        expect(exactPathEntryOf(move(14, 22), AXES, END)).toBeNull();
+        expect(exactPathEntryOf(move(16, 24), AXES, END)).toBeNull();
+    });
+
+    it("writes a move that ends by the end as it would without one", () => {
+        expect(exactPathEntryOf(move(6, 14), AXES, END)).toEqual(
+            exactPathEntryOf(move(6, 14), AXES),
+        );
+    });
+
+    it("cuts a move across the end there, where the walk is at that tick", () => {
+        // The walk's 3840 ticks from beat 10: the end is 1920 ticks in, partway along the arcs
+        const entry = exactPathEntryOf(move(10, 18), AXES, END)!;
+        expect(entry).toMatchObject({
+            startTick: 10 * TICKS_PER_BEAT,
+            endTick: END,
+        });
+        expect(checkOmExactPath(entry.path)).toEqual([]);
+        expect(ExactPathListSchema.safeParse([entry]).success).toBe(true);
+        const keys = entry.path.keys;
+        expect(keys[keys.length - 1]!.tick).toBe(1920);
+        const app = exactPlayer(MIXED);
+        const file = omExactPlayer(entry.path);
+        let worst = 0;
+        for (let tick = 0; tick <= 1920; tick += 0.5) {
+            const [sx, sy] = toSteps(AXES, ...app.pointAt(tick));
+            const [fx, fy] = file.pointAt(tick);
+            worst = Math.max(worst, Math.hypot(fx - sx, fy - sy));
+        }
+        expect(worst).toBeLessThan(1e-6);
+    });
+
+    it("leaves out a move that only stands still before the end", () => {
+        // MIXED holds from tick 480 to 960 at u 0.5; a walk that holds first, then goes
+        const holdFirst: ExactPath = {
+            ...MIXED,
+            keys: [
+                { tick: 0, u: 0 },
+                { tick: 960, u: 0 },
+                { tick: 3840, u: 5 },
+            ],
+        };
+        expect(exactPathEntryOf(move(12, 20, holdFirst), AXES, END)).toBeNull();
+    });
+});
+
 describe("exportExactPaths", () => {
     /** A walk of `length` canvas pixels to the right, over 8 beats */
     const walkOf = (length: number): ExactPath => ({

@@ -12,6 +12,7 @@ import {
     TICKS_PER_BEAT,
     createExactPathConverter,
     retimeExactPath,
+    splitExactPath,
     type ExactMove,
     type ExactPath,
     type ExactPathConverter,
@@ -100,20 +101,33 @@ const tickOfBeat = (beat: number) => Math.round(beat * TICKS_PER_BEAT);
  * span's start and end beats on the show's tick scale. Both are rounded the same way, so a move
  * that ends on the beat the next one starts shares its tick (EP-P3). When rounding changes the
  * move's length, its keys are stretched to fit (EP-T's retime). Null for a move shorter than a tick.
+ *
+ * Exports end at the show's end (docs/timeline/endless-counts.md rules 4, 5 and 9): with
+ * `showEndTick`, a move that starts there or later is left out, and one that runs past it is
+ * cut there (EP-T's split), so the mover stops where OpenMarch has it at the show's end. Null
+ * when the part before the end only stands still.
  */
 export function exactPathEntryOf(
     move: ExactMove,
     axes: StepAxes,
+    showEndTick?: number,
 ): ExactPathEntry | null {
     const startTick = tickOfBeat(move.start);
-    const endTick = tickOfBeat(move.end);
+    let endTick = tickOfBeat(move.end);
     if (startTick < 0 || !(endTick > startTick)) return null;
+    if (showEndTick !== undefined && startTick >= showEndTick) return null;
     const keys = move.path.keys;
     const length = keys[keys.length - 1]!.tick;
-    const path =
+    let path =
         length === endTick - startTick
             ? move.path
             : retimeExactPath(move.path, endTick - startTick);
+    if (showEndTick !== undefined && endTick > showEndTick) {
+        const { before } = splitExactPath(path, showEndTick - startTick);
+        if (!before) return null;
+        path = before;
+        endTick = showEndTick;
+    }
     return {
         marcherId: String(move.marcherId),
         startTick,
@@ -154,6 +168,11 @@ const yieldToEventLoop = () =>
     new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export interface ExportExactPathsOptions {
+    /**
+     * The show's end on the tick scale (the last page's end): moves are left out from there on
+     * and cut there (`exactPathEntryOf`). Left out, every move is written whole.
+     */
+    showEndTick?: number;
     /** A stand-in converter, for tests */
     makeConverter?: (
         host: TimelineSnapshot,
@@ -164,7 +183,7 @@ export interface ExportExactPathsOptions {
 
 /**
  * The `.om` file's `exactPaths` (spec M.7): every move of `marcherIds` converted (EP-C), in
- * steps, placed in the show and checked against the file's rules. It yields to the event loop
+ * steps, placed in the show up to its end (`showEndTick`) and checked against the file's rules. It yields to the event loop
  * every few milliseconds, between moves, so a large show doesn't freeze the UI.
  *
  * A marcher whose walk can't be converted, or whose path the file would refuse, gets no exact
@@ -176,7 +195,10 @@ export async function exportExactPaths(
     { host, resolver }: ExactPathSource,
     marcherIds: readonly number[],
     axes: StepAxes,
-    { makeConverter = createExactPathConverter }: ExportExactPathsOptions = {},
+    {
+        makeConverter = createExactPathConverter,
+        showEndTick,
+    }: ExportExactPathsOptions = {},
 ): Promise<ExactPathEntry[]> {
     const converter = makeConverter(host, resolver, {
         tolerance: exactToleranceFor(axes),
@@ -187,7 +209,7 @@ export async function exportExactPaths(
         const mine: ExactPathEntry[] = [];
         try {
             for (const move of converter.movesOf(marcherId)) {
-                const entry = exactPathEntryOf(move, axes);
+                const entry = exactPathEntryOf(move, axes, showEndTick);
                 const why = entry && refusal(entry);
                 if (entry && !why) mine.push(entry);
                 else if (why && why !== "too short")

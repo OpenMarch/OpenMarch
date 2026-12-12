@@ -74,7 +74,7 @@
         "@openmarch/drill-interop": "workspace:*",
         "@openmarch/metronome": "workspace:*",
         "@openmarch/musicxml-parser": "workspace:*",
-        "@openmarch/schema": "0.5.0",
+        "@openmarch/schema": "0.6.0",
         "@openmarch/ui": "workspace:*",
         "@phosphor-icons/react": "^2.1.10",
         "@radix-ui/react-alert-dialog": "^1.1.14",

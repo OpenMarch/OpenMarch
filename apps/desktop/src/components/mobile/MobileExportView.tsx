@@ -28,6 +28,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { animated, useTransition } from "@react-spring/web";
 import { MobileExportSettingsDialog } from "./settings/MobileExportSettings";
 import PageLinesNote from "./PageLinesNote";
+import MovesPastEndWarning from "@/components/exporting/MovesPastEndWarning";
+import { simplifiedOnPhonesMessage } from "./utilities/simplifiedMessage";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import AudioFile, {
     computePlaceholderAudioDurationFromPages,
@@ -80,6 +82,8 @@ export default function MobileExportView({
                 {ensemble && !ensemble.expired && (
                     <ExpiryNotice ensemble={ensemble} />
                 )}
+                {/* The phone's copy ends at the show's end too (endless counts rule 9) */}
+                <MovesPastEndWarning className="mb-0" />
                 <SubmitRevisionForm
                     isFirstRevision={currentProduction.revisions.length === 0}
                     productionId={currentProduction.id}
@@ -154,6 +158,9 @@ const formatRevisionDate = (dateString: string): string => {
     return tolgee.t("mobileExport.date.dateTime", { date: day, time });
 };
 
+/** The notice that something was left out of the phone's copy: one at a time, replaced by the next */
+const LEFT_OUT_TOAST_ID = "mobile-export-left-out";
+
 export const SubmitRevisionForm = ({
     isFirstRevision,
     productionId,
@@ -179,6 +186,8 @@ export const SubmitRevisionForm = ({
     }, [flashExpiredBanner]);
     const [uploadStatus, setUploadStatus] = useState<UploadStatus>("idle");
     const [uploadError, setUploadError] = useState<string>("");
+    /** What the last upload left out of the phone's copy, kept in the panel until the next one */
+    const [leftOutNote, setLeftOutNote] = useState<string | null>(null);
     const [revisionTitle, setRevisionTitle] = useState<string>(
         isFirstRevision ? t("mobileExport.revision.initialTitle") : "",
     );
@@ -385,11 +394,29 @@ export const SubmitRevisionForm = ({
     const { mutate: uploadRevision } = useMutation(
         uploadRevisionMutationOptions({
             queryClient,
-            onSuccess: async () => {
+            onSuccess: async (result) => {
                 setUploadStatus("idle");
                 setRevisionTitle("");
                 reportMilestone("export finished", { kind: "mobile" });
-                toast.success(t("mobileExport.revision.uploadSuccess"));
+                // Parts left out of the phone's copy (they broke a rule): say whose, in a
+                // notice that stays until it's dismissed, and in the panel until the next upload
+                const simplified = simplifiedOnPhonesMessage(
+                    result.success ? result : undefined,
+                );
+                setLeftOutNote(simplified);
+                if (simplified)
+                    toast.warning(simplified, {
+                        id: LEFT_OUT_TOAST_ID,
+                        duration: Infinity,
+                        action: {
+                            label: t("mobileExport.revision.leftOutDismiss"),
+                            onClick: () => {},
+                        },
+                    });
+                else {
+                    toast.dismiss(LEFT_OUT_TOAST_ID);
+                    toast.success(t("mobileExport.revision.uploadSuccess"));
+                }
                 await Promise.all([
                     syncActiveAudioAfterUpload(),
                     syncBackgroundImageAfterUpload(),
@@ -425,6 +452,7 @@ export const SubmitRevisionForm = ({
         setTitleError("");
         setUploadStatus("loading");
         setUploadError("");
+        setLeftOutNote(null);
 
         const title = isFirstRevision
             ? t("mobileExport.revision.initialTitle")
@@ -577,6 +605,22 @@ export const SubmitRevisionForm = ({
                     <MobileExportSettingsDialog />
                 </div>
             </form>
+
+            {/* What the last upload left out of the phone's copy */}
+            {leftOutNote && !hasError && (
+                <p
+                    role="status"
+                    className="text-sub text-text-subtitle flex items-start gap-8"
+                    data-testid="left-out-note"
+                >
+                    <WarningCircleIcon
+                        size={16}
+                        className="text-yellow mt-2 shrink-0"
+                        aria-hidden
+                    />
+                    <span>{leftOutNote}</span>
+                </p>
+            )}
 
             {/* Error Display; the expired banner already says why a push failed */}
             {hasError && uploadError && !isExpired && (

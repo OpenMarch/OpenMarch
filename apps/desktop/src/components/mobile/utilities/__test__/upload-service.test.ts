@@ -47,12 +47,12 @@ const workspaceJson = (otmProductionId?: number) =>
         ...(otmProductionId != null && { otmProductionId }),
     });
 
-const mockToCompressedOpenMarchBytes = vi.fn();
+const mockToCompressedOpenMarchExport = vi.fn();
 const mockCreateRevision = vi.fn();
 
 vi.mock("../dots-to-om", () => ({
-    toCompressedOpenMarchBytes: (db: unknown) =>
-        mockToCompressedOpenMarchBytes(db),
+    toCompressedOpenMarchExport: (db: unknown) =>
+        mockToCompressedOpenMarchExport(db),
 }));
 
 vi.mock("@/api/generated/production-revisions/production-revisions", () => ({
@@ -98,7 +98,10 @@ function fakeDb({
 describe("upload-service", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockToCompressedOpenMarchBytes.mockResolvedValue(FAKE_GZIPPED_BLOB);
+        mockToCompressedOpenMarchExport.mockResolvedValue({
+            bytes: FAKE_GZIPPED_BLOB,
+            simplified: [],
+        });
         mockCreateRevision.mockResolvedValue({
             revision: { ensemble_id: 456 },
         });
@@ -114,7 +117,7 @@ describe("upload-service", () => {
             await expect(uploadDatabaseToServer(db)).rejects.toThrow(
                 "No OTM production linked",
             );
-            expect(mockToCompressedOpenMarchBytes).not.toHaveBeenCalled();
+            expect(mockToCompressedOpenMarchExport).not.toHaveBeenCalled();
             expect(mockCreateRevision).not.toHaveBeenCalled();
         });
 
@@ -135,8 +138,9 @@ describe("upload-service", () => {
                 success: true,
                 ensembleId: 456,
                 message: "Revision created successfully",
+                simplified: [],
             });
-            expect(mockToCompressedOpenMarchBytes).toHaveBeenCalledWith(db);
+            expect(mockToCompressedOpenMarchExport).toHaveBeenCalledWith(db);
             expect(mockCreateRevision).toHaveBeenCalledWith(
                 123,
                 expect.objectContaining({
@@ -155,6 +159,28 @@ describe("upload-service", () => {
                     canvas_performer_text_color: "rgba(49, 50, 51, 0.52)",
                 }),
             );
+        });
+
+        it("uploads when new parts were left out, and says whose", async () => {
+            const simplified = [
+                { kind: "prop" as const, id: "9", name: "Tarp" },
+                { kind: "performer" as const, id: "2", name: "T2" },
+            ];
+            mockToCompressedOpenMarchExport.mockResolvedValue({
+                bytes: FAKE_GZIPPED_BLOB,
+                simplified,
+            });
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [],
+            });
+
+            const result = await uploadDatabaseToServer(db, "Title");
+
+            expect(result).toMatchObject({ success: true, simplified });
+            expect(mockCreateRevision).toHaveBeenCalledTimes(1);
         });
 
         it("keeps the server's 403 status and message when the ensemble has expired", async () => {
