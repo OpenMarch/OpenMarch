@@ -21,9 +21,9 @@ on:
       - "**/*.md"
   workflow_dispatch:
 
-# Only the newest push matters; a newer one replaces an in-progress build.
+# Only the newest push on a ref matters; a newer one replaces an in-progress build.
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Build for production
         shell: bash
-        run: pnpm run build --filter='!@openmarch/website'
+        run: pnpm turbo run build --filter='@openmarch/desktop...'
 
       - name: Replace package name in package.json - ubuntu
         working-directory: apps/desktop
@@ -158,6 +158,9 @@ jobs:
 
   release:
     needs: [version, build]
+    # Only main publishes the rolling nightly release; manual runs on other branches still build
+    # and upload artifacts without touching the tag or release.
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -114,7 +114,7 @@ jobs:
           ADBLOCK: true
 
       - name: Build for production
-        run: pnpm run build --filter=\!@openmarch/website
+        run: pnpm turbo run build --filter='@openmarch/desktop...'
 
       - name: Replace package name in package.json - ubuntu
         working-directory: apps/desktop
@@ -208,7 +208,7 @@ jobs:
           ADBLOCK: true
 
       - name: Build for production
-        run: pnpm run build --filter "!@openmarch/website"
+        run: pnpm turbo run build --filter="@openmarch/desktop..."
 
       - name: Build/release Electron app for Windows
         run: |
