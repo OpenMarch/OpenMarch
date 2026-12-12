@@ -2,6 +2,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import {
     AudioBufferSource,
     CanvasSource,
+    EncodedAudioPacketSource,
     Output,
     QUALITY_HIGH,
     StreamTarget,
@@ -9,9 +10,13 @@ import {
 import { isWebBuild } from "@/utilities/webBuild";
 import { lazyAudioSlices, type AudioSlices } from "./videoExportAudio";
 import { chooseEncodingTarget } from "./encodingTarget";
+import type { AacEncoding, AacTrack } from "./aacWorker";
+import { AAC_PRIMING_SAMPLES } from "./aacEncodeProtocol";
 
 const KEYFRAME_INTERVAL_SECONDS = 2;
 const AUDIO_SLICE_SECONDS = 1;
+/** The sound is decoded at this rate, whatever the file's */
+const EXPORT_SAMPLE_RATE = 44100;
 
 export type VideoExportResult =
     | {
@@ -61,11 +66,14 @@ async function prepareAudio(
     audioData: ArrayBuffer,
     audioOffsetSeconds: number,
     durationSeconds: number,
-): Promise<{ slices: AudioSlices; sampleRate: number }> {
+): Promise<{
+    slices: AudioSlices;
+    sampleRate: number;
+    numberOfChannels: number;
+}> {
     // OfflineAudioContext decodes without touching audio hardware and
     // resamples to the context's rate, giving a deterministic sample rate.
-    const sampleRate = 44100;
-    const decodeContext = new OfflineAudioContext(2, 2, sampleRate);
+    const decodeContext = new OfflineAudioContext(2, 2, EXPORT_SAMPLE_RATE);
     const decoded = await decodeContext.decodeAudioData(audioData.slice(0));
 
     const channelData: Float32Array[] = [];
@@ -82,6 +90,7 @@ async function prepareAudio(
             AUDIO_SLICE_SECONDS,
         ),
         sampleRate: decoded.sampleRate,
+        numberOfChannels: decoded.numberOfChannels,
     };
 }
 
@@ -99,6 +108,32 @@ function channelsToAudioBuffer(
         buffer.copyToChannel(data as never, channel),
     );
     return buffer;
+}
+
+/** How often Cancel is checked while the sound finishes encoding (ms) */
+const CANCEL_POLL_MS = 200;
+
+/**
+ * The worker's encoded sound, or null as soon as Cancel is pressed (the encoding is then
+ * stopped). Rejects if the encoding fails.
+ */
+export async function untilCancelled(
+    aac: AacEncoding,
+    isCancelled: () => boolean,
+): Promise<AacTrack | null> {
+    let poll = 0;
+    const cancelled = new Promise<null>((resolve) => {
+        poll = window.setInterval(() => {
+            if (!isCancelled()) return;
+            aac.cancel();
+            resolve(null);
+        }, CANCEL_POLL_MS);
+    });
+    try {
+        return await Promise.race([aac.track, cancelled]);
+    } finally {
+        window.clearInterval(poll);
+    }
 }
 
 /**
@@ -135,16 +170,33 @@ export async function encodeVideo(
     const { sessionId, filePath } = started;
 
     const totalFrames = Math.ceil(durationSeconds * fps);
+    // Desktop without its own AAC encoder (Linux): the sound is encoded in a worker
+    let aac: AacEncoding | null = null;
 
     try {
         // A silent export (web, no audio encoder) skips decoding entirely
         const audio = audioCodec
             ? await prepareAudio(
                   args.audioData,
-                  args.audioOffsetSeconds,
+                  // The in-page AAC encoder's priming, dropped as the worker drops it
+                  encodingTarget.audio === "wasm"
+                      ? args.audioOffsetSeconds -
+                            AAC_PRIMING_SAMPLES / EXPORT_SAMPLE_RATE
+                      : args.audioOffsetSeconds,
                   durationSeconds,
               )
             : null;
+
+        if (audio && encodingTarget.audio === "worker") {
+            const { encodeAacInWorker } = await import("./aacWorker");
+            aac = encodeAacInWorker(
+                audio.slices,
+                audio.sampleRate,
+                audio.numberOfChannels,
+            );
+            // Awaited after the picture is ready; meanwhile a failure isn't unhandled
+            aac.track.catch(() => undefined);
+        }
 
         try {
             await source.prepare();
@@ -152,7 +204,9 @@ export async function encodeVideo(
             // Cancel pressed while the picture was still loading
             if (!isCancelled()) throw error;
         }
+        const aacTrack = aac ? await untilCancelled(aac, isCancelled) : null;
         if (isCancelled()) {
+            aac?.cancel();
             await window.electron.export.videoEnd(sessionId, false);
             return { state: "cancelled" };
         }
@@ -173,12 +227,14 @@ export async function encodeVideo(
             codec: encodingTarget.videoCodec,
             bitrate: QUALITY_HIGH,
         });
-        const audioSource = audioCodec
-            ? new AudioBufferSource({
-                  codec: audioCodec,
-                  bitrate: QUALITY_HIGH,
-              })
-            : null;
+        const audioSource = aacTrack
+            ? new EncodedAudioPacketSource("aac")
+            : audioCodec
+              ? new AudioBufferSource({
+                    codec: audioCodec,
+                    bitrate: QUALITY_HIGH,
+                })
+              : null;
 
         const output = new Output({
             format: encodingTarget.format,
@@ -213,7 +269,24 @@ export async function encodeVideo(
         await output.start();
 
         let nextAudioSlice = 0;
+        let nextAacPacket = 0;
         const flushAudioUntil = async (seconds: number) => {
+            if (audioSource instanceof EncodedAudioPacketSource) {
+                const packets = aacTrack?.packets ?? [];
+                while (
+                    nextAacPacket < packets.length &&
+                    packets[nextAacPacket].timestamp <= seconds
+                ) {
+                    await audioSource.add(
+                        packets[nextAacPacket],
+                        nextAacPacket === 0
+                            ? { decoderConfig: aacTrack!.decoderConfig }
+                            : undefined,
+                    );
+                    nextAacPacket++;
+                }
+                return;
+            }
             if (!audioSource || !audio) return;
             while (
                 nextAudioSlice < audio.slices.count &&
@@ -259,6 +332,7 @@ export async function encodeVideo(
             hasAudio: audioCodec !== null,
         };
     } catch (error) {
+        aac?.cancel();
         await window.electron.export
             .videoEnd(sessionId, false)
             .catch(() => undefined);

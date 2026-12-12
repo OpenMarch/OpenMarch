@@ -35,6 +35,10 @@ describe("workerPolicyFor", () => {
             "https://editor.openmarch.com/x/assets/backend.worker-Zq_9.js",
             "backend.worker",
         ],
+        [
+            "app://openmarch/assets/aacEncode.worker-Dq3_x1.js",
+            "aacEncode.worker",
+        ],
     ])("%s is %s", (url, file) => {
         expect(workerPolicyFor(url)?.file).toBe(file);
     });
@@ -53,6 +57,17 @@ describe("workerPolicyFor", () => {
 });
 
 describe("cspFor", () => {
+    it("lets only the AAC worker compile WebAssembly, and start its own blob worker", () => {
+        const policy = cspFor(
+            "app://openmarch/assets/aacEncode.worker-Dq3_x1.js",
+            PAGE,
+        );
+        expect(policy).toContain("'wasm-unsafe-eval'");
+        expect(policy).toContain("worker-src blob:");
+        expect(policy).toContain("default-src 'none'");
+        expect(cspFor("app://openmarch/index.html", PAGE)).toBe(PAGE);
+    });
+
     it("gives a listed worker its own policy", () => {
         expect(
             cspFor("app://openmarch/assets/modelImport.worker-a.js", PAGE),

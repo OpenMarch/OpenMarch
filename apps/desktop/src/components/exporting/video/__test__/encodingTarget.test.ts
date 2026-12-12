@@ -8,10 +8,12 @@ function browser({
     video,
     audio,
     wasmLoads = true,
+    workerWorks = true,
 }: {
     video: VideoCodec[];
     audio: AudioCodec[];
     wasmLoads?: boolean;
+    workerWorks?: boolean;
 }) {
     const audioCodecs = [...audio];
     const loadAacFallback = vi.fn(async () => {
@@ -24,6 +26,7 @@ function browser({
         firstAudioCodec: async (codecs) =>
             codecs.find((c) => audioCodecs.includes(c)) ?? null,
         loadAacFallback,
+        aacWorkerWorks: vi.fn(async () => workerWorks),
     };
     return { probes, loadAacFallback };
 }
@@ -39,15 +42,18 @@ const pick = (
     kind: { video: readonly VideoCodec[]; audio: readonly AudioCodec[] },
     web: boolean,
     wasmLoads = true,
+    workerWorks = true,
 ) => {
     const b = browser({
         video: [...kind.video],
         audio: [...kind.audio],
         wasmLoads,
+        workerWorks,
     });
     return {
         result: chooseEncodingTarget(1280, 720, { web, probes: b.probes }),
         loadAacFallback: b.loadAacFallback,
+        aacWorkerWorks: b.probes.aacWorkerWorks,
     };
 };
 
@@ -62,20 +68,38 @@ describe("chooseEncodingTarget in the desktop app", () => {
         });
     });
 
-    it("falls back to WebM with Opus without AAC, and never loads the WebAssembly encoder", async () => {
+    it("Linux: MP4 with AAC from the worker, never in the page", async () => {
         const { result, loadAacFallback } = pick(CHROME_LINUX, false);
         expect(await result).toMatchObject({
-            fileExtension: "webm",
-            videoCodec: "vp9",
-            audioCodec: "opus",
+            fileExtension: "mp4",
+            videoCodec: "avc",
+            audioCodec: "aac",
+            audio: "worker",
         });
         expect(loadAacFallback).not.toHaveBeenCalled();
     });
 
+    it("Linux: WebM with Opus when the worker can't encode", async () => {
+        expect(
+            await pick(CHROME_LINUX, false, true, false).result,
+        ).toMatchObject({
+            fileExtension: "webm",
+            videoCodec: "vp9",
+            audioCodec: "opus",
+            audio: "native",
+        });
+    });
+
+    it("doesn't start the worker where the system encodes AAC", async () => {
+        const { result, aacWorkerWorks } = pick(CHROME_MAC, false);
+        await result;
+        expect(aacWorkerWorks).not.toHaveBeenCalled();
+    });
+
     it("still fails without any audio encoder (unchanged rule)", async () => {
-        await expect(pick(SAFARI_17, false).result).rejects.toThrow(
-            "No supported video encoder",
-        );
+        await expect(
+            pick(SAFARI_17, false, true, false).result,
+        ).rejects.toThrow("No supported video encoder");
     });
 });
 
@@ -102,6 +126,12 @@ describe("chooseEncodingTarget in the web editor", () => {
             fileExtension: "mp4",
             audio: "wasm",
         });
+    });
+
+    it("never starts the desktop's AAC worker", async () => {
+        const { result, aacWorkerWorks } = pick(SAFARI_17, true, false);
+        await result;
+        expect(aacWorkerWorks).not.toHaveBeenCalled();
     });
 
     it("uses WebM with Opus when the WebAssembly encoder can't load", async () => {

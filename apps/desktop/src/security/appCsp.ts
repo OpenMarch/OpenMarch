@@ -42,6 +42,12 @@ export const WORKER_POLICIES: readonly WorkerPolicy[] = [
     { file: "flatsBleed.worker", csp: COMPUTE_ONLY },
     // 3D View: decodes imported uniform flats and a show's uniform pack layers (fork #1257)
     { file: "uniformPack.worker", csp: COMPUTE_ONLY },
+    // Desktop video export where Chromium has no AAC encoder (Linux, fork #1522): FFmpeg's AAC
+    // encoder as WebAssembly, which runs in a worker of its own (`blob:`) started from this one
+    {
+        file: "aacEncode.worker",
+        csp: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:",
+    },
     // Web build: writes a video export into the origin private file system
     { file: "videoFile.worker", csp: COMPUTE_ONLY },
     // Web build: the show's database (SQLite's WebAssembly, fetched from the app's own files)
