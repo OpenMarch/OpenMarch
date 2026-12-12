@@ -104,6 +104,7 @@ import {
 } from "./shapeHelpers";
 import { timelineRefusal } from "./timelineRefusals";
 import { resolveWhen, targetOf, whenSchema } from "./when";
+import { N_TO_5_HINT } from "./spacing";
 import { writeStep } from "./writeStep";
 import type { CommandRefusal, CommandResult, CommandWarning } from "./result";
 import type { CommandContext, CommandDefinition } from "./types";
@@ -175,7 +176,7 @@ const params = z
             .max(100)
             .optional()
             .describe(
-                "Steps between neighbors (side to side for a box; along the curve for a line or arc; chord for a circle; smallest gap for a group). Refused with radius_steps on a circle.",
+                `Steps between neighbors (side to side for a box; along the curve for a line or arc; chord for a circle; smallest gap for a group). Refused with radius_steps on a circle. ${N_TO_5_HINT}`,
             ),
         depth_steps: z
             .number()
@@ -183,7 +184,7 @@ const params = z
             .max(500)
             .optional()
             .describe(
-                "For a box: steps between ranks front to back (0.5 to 100). For an arc: depth of the arc from its ends' line to its far edge, in steps.",
+                `For a box: steps between ranks front to back (0.5 to 100). For an arc: depth of the arc from its ends' line to its far edge, in steps. ${N_TO_5_HINT}`,
             ),
         width_steps: z
             .number()
@@ -233,7 +234,7 @@ const params = z
             .max(100)
             .optional()
             .describe(
-                "For an open line or arc with more than one row: steps between rows (Rows apart).",
+                `For an open line or arc with more than one row: steps between rows (Rows apart). ${N_TO_5_HINT}`,
             ),
         row_slant_steps: z
             .number()
