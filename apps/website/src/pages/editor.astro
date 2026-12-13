@@ -2,11 +2,13 @@
 import Layout from "@/layouts/Layout.astro";
 import Landing from "@/components/editor/Landing.astro";
 import Guides from "@/components/editor/Guides.astro";
+import GitHubStats from "@/components/editor/GitHubStats.tsx";
 ---
 
 <Layout title="Editor">
     <div class="flex w-full max-w-1200 flex-col items-center gap-96">
         <Landing />
+        <GitHubStats client:load />
         <Guides />
     </div>
 </Layout>
