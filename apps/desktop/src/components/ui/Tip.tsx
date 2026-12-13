@@ -10,6 +10,7 @@ import {
     TransportTooltipProvider,
 } from "@/components/timeline/ShortcutTooltip";
 import type { ActionId } from "@/shortcuts/definitions";
+import clsx from "clsx";
 
 const InRichTips = createContext(false);
 
@@ -111,7 +112,10 @@ export function Tip({
             disabled={disabled}
             side={side}
             closeOnPress
-            className={`${aboveDialogs ? "z-[1000]" : ""}${oneLine ? "max-w-none" : TIP_MAX_WIDTH}`}
+            className={clsx(
+                aboveDialogs && "z-[1000]",
+                oneLine ? "max-w-none" : TIP_MAX_WIDTH,
+            )}
         >
             {control}
         </ShortcutTooltip>

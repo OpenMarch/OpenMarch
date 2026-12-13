@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { useNewShowValidation } from "../hooks/useNewShowValidation";
+import {
+    newShowStepBlocker,
+    useNewShowValidation,
+} from "../hooks/useNewShowValidation";
 import { renderHook } from "@testing-library/react";
 import {
     DEFAULT_NEW_SHOW_WIZARD_STATE,
@@ -149,5 +152,37 @@ describe("useNewShowValidation", () => {
             useNewShowValidation(state, "field"),
         );
         expect(result.current).toBe(false);
+    });
+
+    it("names what Next waits for, for its greyed-out reason", () => {
+        const base = DEFAULT_NEW_SHOW_WIZARD_STATE;
+        expect(newShowStepBlocker(base, "start")).toBe(
+            "launchpage.newShow.blocked.start",
+        );
+        expect(
+            newShowStepBlocker(
+                { ...base, project: { projectName: " ", fileLocation: "/x" } },
+                "project",
+            ),
+        ).toBe("launchpage.newShow.blocked.showName");
+        expect(
+            newShowStepBlocker(
+                { ...base, project: { projectName: "Fall", fileLocation: "" } },
+                "project",
+            ),
+        ).toBe("launchpage.newShow.blocked.fileLocation");
+        expect(
+            newShowStepBlocker(
+                { ...base, tempo: { method: "tempo_only", tempo: 400 } },
+                "tempo",
+            ),
+        ).toBe("launchpage.newShow.blocked.tempo");
+        expect(
+            newShowStepBlocker(
+                { ...base, tempo: { method: "tempo_only", tempo: 120 } },
+                "tempo",
+            ),
+        ).toBe("launchpage.newShow.blocked.timeSignature");
+        expect(newShowStepBlocker(base, "audio")).toBeNull();
     });
 });

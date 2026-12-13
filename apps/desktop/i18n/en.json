@@ -1725,6 +1725,16 @@
         "merch": "Get OpenMarch Merch!",
         "newShow": {
             "back": "Back",
+            "blocked": {
+                "activity": "Choose an activity first",
+                "field": "Choose a field first",
+                "fileLocation": "Choose where to save the show first",
+                "floorSize": "Fix the floor's size first",
+                "showName": "Name the show first",
+                "start": "Choose how to start first",
+                "tempo": "Enter a tempo from 1 to 300 first",
+                "timeSignature": "Choose a time signature first"
+            },
             "browse": "Browse",
             "client": "Client",
             "create": "Create show",
