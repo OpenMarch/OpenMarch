@@ -68,14 +68,15 @@ export function carriedOnto(plan: CanvasEditPlan, box: PlacedBox): boolean {
 let unsaved = 0;
 
 /**
- * Who goes where as a placed shape's recipe saves it: a Line's order (#528), Least travel
- * otherwise. Drill order is gone (#429); a kind without an order keeps its stored reverse.
+ * Who goes where as a placed shape's recipe saves it: a Line's order (#528), Best fit or By hand
+ * on any kind, Least travel otherwise. Drill order is gone (#429); a kind without an order keeps
+ * its stored reverse.
  */
 export const recipeOrderFields = (
     box: PlacedBox,
     order: OrderChoice,
 ): { orderMode: OrderMode; reverse?: boolean } =>
-    box.kind.ordered || order === "hand"
+    box.kind.ordered || order === "hand" || order === "fit"
         ? orderFields(order)
         : { orderMode: "nearest" };
 
@@ -142,7 +143,12 @@ export function commitBox(
     }
     useSavingBoxStore.setState({
         // As it's stored now: a kept drag's box may be from before this page got its own copy
-        box: savedAs(withSlots(storedBox(box, at.beat), slots), params, shown),
+        box: savedAs(
+            withSlots(storedBox(box, at.beat), slots),
+            params,
+            shown,
+            order,
+        ),
         // Isolation takes the playhead to the edit's end as it writes, so it's shown there too
         beats: at.plan.ok ? [at.beat, at.plan.beat] : [at.beat],
     });
@@ -201,11 +207,12 @@ interface SaveAt {
     readonly waits: boolean;
 }
 
-/** `box` drawn with `params`, its members on the spots `targets` gives them */
+/** `box` drawn with `params`, its members on the spots `targets` gives them, laid out by `order` */
 function savedAs(
     box: PlacedBox,
     params: unknown,
     targets: ReturnType<typeof liveTargets>,
+    order: OrderChoice,
 ): PlacedBox {
     const { members, spots } = targets;
     return {
@@ -215,6 +222,9 @@ function savedAs(
         recipe: {
             ...box.recipe,
             params: { ...(params as object), spots },
+            // Who goes where as the save writes it, so what reads the shape meanwhile (picking
+            // by hand asking whether it's By hand yet) sees it as saved
+            ...recipeOrderFields(box, order),
             members,
         },
     };

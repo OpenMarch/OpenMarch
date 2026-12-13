@@ -95,6 +95,170 @@ These weren't spelled out in the prototype. Each is easy to change.
 - `check:i18n`, `check:guide`, typecheck and lint.
 - Walking pictures (rows 12–16): `editor/__test__/orderAnimations.test.ts` (each option's new form, sections kept together, every option told apart, leaders ringed, everyone inside the picture) and a tip test in `OrderMenu.test.tsx` (no text in the picture). Looked at all six in light and dark themes at the start, middle and end of the walk.
 
+## Best fit, 2026-12-05
+
+A line turning from one direction to a line at a right angle could come out folded: for that move
+every answer travels the same total distance, so Least travel has nothing to choose by (#1443).
+By hand already fixes it after the fact. This change is about what the app picks first, so fewer
+moves need fixing.
+
+| #   | Change                                                                                                                                                                                                                                                                                                                                                                                                               | How to see it                                                                                                       | Status |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------ |
+| 17  | New option **Best fit**, first in the Who goes where menu, on every kind: a box, circle or group lists Best fit, Least travel and By hand. Its tip reads "Turns the form to face the new shape, then takes the shortest walks. Skips answers where marchers would walk through each other." over a walking picture of a line making a quarter turn in order. Recalculate follows it, and its tip says "by best fit". | Draw a line across the middle of a file of marchers: they turn onto it in order. Pick Least travel to see the fold. | done   |
+| 18  | A new shape opens on Best fit, where it was Least travel. Keep order still comes first when the marchers have an order (one placed Line, or Set order). Shapes already placed keep the option they were saved with.                                                                                                                                                                                                  | Draw any shape on marchers with no order: the menu's button says Best fit.                                          | done   |
+| 19  | The readout under the options has a second line: how many pairs of marchers pass within a step of each other on the way ("3 pairs pass within a step of each other", or "Nobody passes within a step of anyone"). With the menu on every kind, a box or circle being drawn shows the readout too.                                                                                                                    | Open the Who goes where menu on an open shape.                                                                      | done   |
+| 20  | Saved data: a shape's `order_mode` can also be `fit` (ADR 0006 amendment, 2026-12-05). No migration; an older build reads it as Least travel.                                                                                                                                                                                                                                                                        | —                                                                                                                   | done   |
+| 21  | User guide: "How shapes work" starts from Best fit and lists it in the options table; "Draw a line", "Copy and paste a formation" and "Pick who goes where by hand" name it where they named least travel.                                                                                                                                                                                                           | Guide › Shapes › How shapes work › Who goes where.                                                                  | done   |
+
+### The rule
+
+Settled with Trevor on twelve test moves, each judged from side-by-side pictures (2026-12-03 and
+12-04); the rule gives his pick on all twelve. In `shapes/bestFit.ts`:
+
+1. Two filled blocks: Least travel. No turn fits a block onto a block.
+2. A closed form into an open one (a circle into a line): the form is turned by one spot either
+   way and matched, and the turn with the shorter longest walk is taken.
+3. Anything else: the form is turned about its middle in 15° steps, each turn matched by least
+   travel, and the turns ranked by how closely the turned form lands on the new one. Turns that fit
+   about equally go to the shorter longest walk.
+4. Collisions: the first of the top four answers with collisions in no more than a quarter of the
+   marcher count is taken. If none is, Least travel. A collision is two marchers passing, on
+   straight walks, nearer than one step, or nearer than half the interval of the tighter of the two
+   forms when that is less.
+5. A move to the left is worked out as the mirror image of the same move to the right, so two
+   forms mirrored about the 50 get mirror-image answers.
+
+### Wiring round, 2026-12-05
+
+Wiring Best fit into the real shapes raised four things. Two changed the rule; two were looked at
+and left.
+
+- **Tight intervals (changed).** Neighbors in a line making a quarter turn pass at about 0.7 of
+  their interval. Counted by a flat step, every pair in a line under a step and a half apart
+  collided, no turn was allowed, and the answer fell to Least travel: 8 marchers one step apart,
+  turning about their end, came out with the two end marchers out of order. The collision distance
+  now goes by the forms (rule 4), and lines at 1 and 0.75 steps get the same answers as lines at 2.
+  Forms at two steps or more, the twelve test moves among them, are counted as before.
+- **Speed (changed).** A solve took 230 ms at 150 marchers, and the editor solves again after each
+  edit. `BEST_FIT_LIMIT` is now 100, where the slowest move measured takes about 70 ms.
+
+  | Marchers | Line, quarter turn | Scattered into a line | Arc into a line |
+  | -------- | ------------------ | --------------------- | --------------- |
+  | 32       | 3 ms               | 2 ms                  | 2 ms            |
+  | 64       | 15 ms              | 18 ms                 | 13 ms           |
+  | 80       | 28 ms              | 35 ms                 | 23 ms           |
+  | 96       | 46 ms              | 60 ms                 | 38 ms           |
+  | 100      | 52 ms              | 68 ms                 | 43 ms           |
+  | 104      | 58 ms              | 77 ms                 | 48 ms           |
+  | 112      | 71 ms              | 95 ms                 | 58 ms           |
+  | 128      | 104 ms             | 141 ms                | 86 ms           |
+  | 150      | 166 ms             | 228 ms                | 134 ms          |
+
+- **A quarter turn about a line's end (left as it is).** The two quarter turns fit equally. One
+  follows the leader round the corner: for 8 marchers two steps apart, 15 pairs of walks cross,
+  nobody collides, and the longest walk is 14 steps. The other swings the line like a gate: no
+  walks cross, and the far end walks 19.8 steps. The rule takes the first, by the shorter longest
+  walk. This is the first of the twelve test moves, and the answer Trevor picked for it ("Along
+  the form" in the prototype; the gate turn was shown beside it as "Along the form, far end
+  first"). Ranking equal turns by fewer crossing walks instead was tried: it changes his pick on
+  three of the twelve (this one, Arc into a line, Diagonal into a block), and ranking by it after
+  the longest walk still changes Diagonal into a block.
+- **A quarter turn onto a line above the form's middle (left as it is).** Best fit keeps the order
+  with some walks crossing (6 for 8 marchers); the two turns are mirror images, so both cross the
+  same. Least travel has no crossing walks here because it folds the line, which is the answer
+  #1443 was opened about.
+- **Never worse than Least travel (not added).** A last check that swaps in Least travel's answer
+  when it has no more collisions, fewer crossing walks and no longer a longest walk would undo the
+  two answers above and Trevor's picks for Line into a block and Circle into a line. Limited to
+  answers worse on collisions as well, it never fires on any move tried. Crossing walks are not
+  what he picks by.
+- **Mirror images (changed).** Where the rule chose between level answers, a move and its mirror
+  image could get answers that were not mirror images: Block into a block and Block turns a
+  quarter, of the twelve. Rule 5 fixes these. A move that is its own mirror image (Line into a
+  block, Circle into a line, Two lines into one) is the same move mirrored, so it gets the same
+  answer; a mirror-image answer there would take choosing level matches evenly about the center
+  line, which changes the answers picked for those three, and a circle's twist has a hand
+  whichever way it goes. Up for down is not handled.
+
+### Decisions made while building
+
+- **Everything else steps back while picking** (owner, 2026-12-04: "grey out other things so the
+  user can focus on just the remapping"; built 2026-12-05): while picking by hand on an open or a
+  placed shape, everything that isn't this shape's goes to 0.25 and takes no presses or hovers:
+  the other marchers with their drill numbers, rings, figures and carets, props, the page's
+  pathways and start flag positions, collision marks, an isolated move's scene, other placed
+  shapes' outlines, other groups' paths, order lines and the 3D camera. The field's own lines and
+  numbers stay, since they're how a spot is read, and so do this shape's start ghosts (with their
+  paired fade), walks, spots and pick numbers. Previewing the move while picking keeps the others
+  faint. Done, Enter, Escape, placing, discarding, deselecting the shape or leaving its page bring
+  everything back at once: the faint level is worked out from the session (`fieldSpotlight.ts`),
+  never switched on and off. An open shape already faded the others to 0.4; a placed one faded
+  nobody.
+- **One place sets a new shape's option**: `NEW_SHAPE_ORDER` in `assign.ts`. Setting it back to
+  `"nearest"` makes Least travel the default again; nothing else needs to change.
+- **What didn't change**: filling leftover spots under By hand, a placed Line with holes, Close up,
+  splitting, grouping and ungrouping all still go by least travel, and an unknown or missing saved
+  `order_mode` still reads as Least travel.
+- **A box drawn on marchers with an order opens on Best fit.** Keep order needs an order along the
+  shape, which a box doesn't have; before, that case fell to Least travel.
+- **By hand left by a fresh draw or another kind goes back to Best fit**, a new shape's own, where
+  it went back to Least travel.
+- **Collisions are counted by the field's own step** (`ShapeContext.stepPx`), in the rule and in
+  the readout, so a field with a longer or shorter step is judged by its own.
+- **The readout still counts by one step.** Its line says "pass within a step of each other", and
+  that stays true as written: marchers standing three quarters of a step apart are within a step of
+  each other, and the line says so. Only the rule's limit goes by the tighter distance.
+- **Above 100 marchers Best fit is Least travel** (`BEST_FIT_LIMIT`): it runs 24 matches where
+  Least travel runs one. It was 150 before the wiring round above.
+- **The picture is a line turned about its middle**, the one layout of a quarter turn where the
+  turn has no crossing walks; Least travel on the same line gives a fold.
+
+### Checked
+
+- Unit tests: "Best fit" in `shapes/line/__test__/whoGoesWhere.test.ts` (the quarter turn with the
+  real Line, a box, Recalculate, saved modes, a new shape's option with and without an order), the
+  menu and readout in `OrderMenu.test.tsx`, the picture in `orderAnimations.test.ts`, and the rule
+  itself in `shapes/__test__/bestFit.test.ts`: the twelve moves, then quarter turns about an end
+  (both ends, turning up and down) and onto a line above and below the middle, a line sliding along
+  itself and stepping sideways, each at 8, 16 and 32 marchers and at 2, 1 and 0.75 steps, the
+  collision distance, and moves beside their mirror images.
+- Browser scenarios: `who-goes-where.spec.mts` reads the option, its tip and the collisions line;
+  `line-tool.spec.mts` reads the saved `fit`. Four Recalculate scenarios in `box-tool.spec.mts`
+  pick Least travel first: turned a quarter turn, Best fit has nothing to work out again.
+
+## Picking by hand, kept as shipped, 2026-12-06
+
+A matching round (2026-12-05) rebuilt By hand around Pyware-like matching lines: one marked spot, a
+click sending a marcher there, a drag trading, Shift sliding everyone over, and a guessed run for
+Tab. Comparing it with the published guide (Guide › Shapes › Pick who goes where by hand), the
+owner chose to keep picking as shipped and as the guide describes it, with a few updates to how it
+looks and where it starts (2026-12-06). Nothing of the mark, the guess or the slide is in the app.
+
+Kept as shipped: marchers and spots picked in any order pair up (the first marcher with the first
+spot), a drag picks what it passes, each pair numbered at both ends, a paired spot showing its
+marcher's look, a press on a paired one flashing it, right-click and press-and-hold taking a pair
+back, Backspace taking back the last pick or pair.
+
+| #   | Change                                                                                                                                                                                                                                                                                                                                                  | How to see it                                                                          | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------ |
+| 22  | Every marcher's walk shows while picking, thin in the field's temporary-path color, so the ones to fix show; a marcher placed by hand this session has theirs heavier, in the shape's color (it was the only walk drawn). Pointing at a marcher, or at a spot, makes that marcher's walk stand out and fades the others.                                | Draw a box, press W, point at a marcher where they start.                              | done   |
+| 23  | The pick bar has the Who goes where menu, Preview, Undo and Done. An option chosen in the menu lays everyone out by it again, clears the pairs and picks waiting, and picking goes on; the shape stays By hand, and the button reads "By hand · 3 set" once pairs are made. Undo (as Backspace) takes back a pick waiting, a pair, or an option chosen. | Pick a pair, then choose Least travel in the bar's menu, then Undo.                    | done   |
+| 24  | A press on where a marcher starts, with a shape open or a placed one selected and not picked on yet, begins picking with that press: the marcher is picked. By hand is set by the first pair made (its own undo step, taken back with that pair), so a session that pairs nobody leaves the shape as it was.                                            | Draw a box and click a marcher's start dot below it.                                   | done   |
+| 25  | A placed shape selected on a page whose move ends in it shows where its marchers start and their walks, faintly, so there's something to press.                                                                                                                                                                                                         | Select a placed shape on page 2.                                                       | done   |
+| 26  | On a placed shape, the undo shortcut while picking is the session's (as Backspace) while it has something to take back, so the session knows the pair is gone; with nothing, it ends picking and is the show's undo.                                                                                                                                    | Pick a pair on a placed shape, press the undo shortcut: the pair's numbers go with it. | done   |
+| 27  | Drill numbers while picking are outlined in the field's own color, not white, so they read on a dark field.                                                                                                                                                                                                                                             | Pick by hand with the dark theme.                                                      | done   |
+
+### How it's built
+
+- `tool/pickByHand.ts` is the shipped session with three additions: `layOutPicks` (an option chosen
+  from the bar, kept as a `layOut` step holding the session as it was), `pressToPick` (with
+  `handPending`: the first pair sets By hand through `PickSubject.hand()`, and its trade is marked
+  so undo takes both steps back), and `lines` in the drawing in place of `picked`.
+- `PickSubject` gained `layOut(choice)` (everyone laid out by an option, kept By hand, one undo
+  step); `hand()` now says whether it made a step.
+- A placed shape being saved is shown with the order it's saved with (`commitBox`'s `savedAs`), so
+  picking can tell it's By hand before the save is read back.
+
 ## Not in this change
 
 - Different count structures per marcher (staggered starts, holds inside the move).

@@ -45,14 +45,16 @@ export type FieldTestMarcher = {
     /** How the marcher is drawn: its appearance at the beat shown. */
     look: FieldTestLook;
     /**
-     * Drawn dimmed because it's outside the isolated move (UI-9); a dimmed
+     * Drawn dimmed because it's outside the isolated move (UI-9), the open shape, or the
+     * spotlight while who goes where is picked by hand (`fieldSpotlight.ts`); a dimmed
      * marcher can't be selected.
      */
     dimmed: boolean;
     /**
      * How opaque the dot is drawn: 1, dimmed by isolation, a faint dot outside an open shape or
-     * off the field but shown anyway (a Visible cue, #1245), or 0 for the open shape's own
-     * marchers once it's drawn (#417) and for one off the field and not shown.
+     * off the field but shown anyway (a Visible cue, #1245), fainter outside the spotlight while
+     * who goes where is picked by hand, or 0 for the open shape's own marchers once it's drawn
+     * (#417) and for one off the field and not shown.
      */
     opacity: number;
     /** Whether its label is drawn (not for an open shape's faint or hidden marchers) */

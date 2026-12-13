@@ -15,7 +15,8 @@ import { useFieldDraw } from "../fieldDrawContext";
 import type { FieldDimming } from "../fieldDimming";
 import type { FieldItems } from "../fieldItems";
 import type { FieldMarchers } from "../fieldMarchers";
-import { planItems, type FillPlan } from "../itemsPlan";
+import { DIMMED_ITEM_ALPHA, planItems, type FillPlan } from "../itemsPlan";
+import { OUTSIDE_SPOTLIGHT_OPACITY } from "@/field/fieldSpotlight";
 import { StrokeBatch } from "../overlayBatches";
 
 /** Props and equipment lie on the field, under everything the timeline draws (C2.1). */
@@ -108,6 +109,10 @@ export default function ItemsLayer({
             theme,
             selected,
             isDimmed: (id) => dimming.isDimmed(id),
+            // Outside a spotlight a prop steps back as far as everything else does
+            dimmedAlpha: dimming.spotlit
+                ? OUTSIDE_SPOTLIGHT_OPACITY
+                : DIMMED_ITEM_ALPHA,
             zoom,
         });
         layer.strokes.set(plan.strokes);

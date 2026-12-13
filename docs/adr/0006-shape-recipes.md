@@ -711,6 +711,28 @@ check constraint, so no migration is needed.
 - **Older builds** read an unknown `order_mode` as Least travel (`orderChoiceOf`) the next time they
   work the shape out; until then every member keeps its saved slot.
 
+## Amendment, 2026-12-05: Best fit
+
+[09-who-goes-where.md](../timeline/research/shapes/09-who-goes-where.md) adds one more answer to Who
+goes where, Best fit (`bestFit.ts`), on every kind. It is saved the way the others are, in
+`order_mode`, as `fit` (`reverse` false). `order_mode` has no check constraint, so no migration is
+needed.
+
+- **A new shape is saved as `fit`** unless its marchers have an order to keep (`keep`) or the
+  writer picks another answer: Best fit is what a new shape opens on (`NEW_SHAPE_ORDER` in
+  `assign.ts`), where it was Least travel. That is the app's choice for a new shape, not part of
+  the format.
+- **Shapes already saved don't change.** A recipe saved as `nearest` stays Least travel, and a
+  missing or unknown `order_mode` still reads as Least travel (`orderChoiceOf`). Splitting,
+  grouping and ungrouping still save `nearest`.
+- **A kind with no order along it** (a box, a circle, a group) saves `fit` too, as it saves
+  `hand`; a Line's own answers there still save as `nearest` (`recipeOrderFields`).
+- **Older builds** read `fit` as Least travel the next time they work the shape out; until then
+  every member keeps its saved slot.
+
+Verification: "Best fit" in `shapes/line/__test__/whoGoesWhere.test.ts` (the saved mode read back,
+unknown modes still Least travel, a placed shape recalculated by it).
+
 ## Revision, 2026-11-22 (accepted 2026-11-25): a shape is a formation at a count
 
 _Accepted by the owner on 2026-11-25, with §9 (membership by listing, one identity per shape)

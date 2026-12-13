@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { OrderChoice } from "../assign";
 import { boxTool } from "../box/boxTool";
 import { boxBlock, boxDistribution, type BoxParams } from "../box/boxGeometry";
 import { circleTool } from "../circle/circleTool";
@@ -52,8 +53,16 @@ const marchers = (n: number) =>
         drillRank: i,
     }));
 
-function drawn(kind: AnyToolKind, n: number, from: XY, to: XY): ToolState {
+/** A shape drawn on the marchers; `order` picks who goes where before drawing (a new shape's own otherwise) */
+function drawn(
+    kind: AnyToolKind,
+    n: number,
+    from: XY,
+    to: XY,
+    order?: OrderChoice,
+): ToolState {
     let t = openTool(kind, marchers(n));
+    if (order) t = { ...t, order };
     t = press(t, from, env);
     t = pointerMove(t, to, env);
     return release(t, ctx);
@@ -159,8 +168,15 @@ describe("Close up, a box in Files", () => {
     });
 
     it("keeps its intervals and its center (the pivot), and moves only who must", () => {
-        // 5 × 4 Short back; one leaves the front rank
-        const t = drawn(boxTool, 20, { x: 0, y: 0 }, { x: 80, y: 60 });
+        // 5 × 4 Short back; one leaves the front rank. Least travel: it is what puts marcher 20
+        // there (Best fit, a new shape's own, turns the line they start in and stands 20 elsewhere)
+        const t = drawn(
+            boxTool,
+            20,
+            { x: 0, y: 0 },
+            { x: 80, y: 60 },
+            "nearest",
+        );
         const box = placedWithout(t, [20]);
         const before = box.params as BoxParams;
         const out = closeUp(box, membersOf(box), env, ctx)!;
@@ -187,9 +203,9 @@ describe("Close up, a box in Files", () => {
     });
 
     it("keeps a By hand shape By hand: who still has a spot keeps it, the rest fill the spots left", () => {
-        // 5 × 4 Short back set By hand; one leaves the front rank
+        // 5 × 4 Short back set By hand; one leaves the front rank (placed by least travel, as above)
         const placed = placedWithout(
-            drawn(boxTool, 20, { x: 0, y: 0 }, { x: 80, y: 60 }),
+            drawn(boxTool, 20, { x: 0, y: 0 }, { x: 80, y: 60 }, "nearest"),
             [20],
         );
         const box: PlacedBox = {

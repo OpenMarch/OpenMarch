@@ -77,6 +77,30 @@ export function fitCircle(
     return { center: xy(c.x + uc, c.y + vc), r };
 }
 
+/** How round a group must be (largest gap from its circle, over the radius) to count as a ring */
+const RING_TOLERANCE = 0.15;
+
+/**
+ * The circle the points stand on, when they do: 5 or more, all near one circle. It says nothing of
+ * how far round they go, so an arc has one too.
+ */
+export function fitRing(
+    points: readonly XY[],
+): { center: XY; r: number } | undefined {
+    if (points.length < 5) return undefined;
+    const circle = fitCircle(points);
+    if (!circle || !(circle.r > 0)) return undefined;
+    const off = Math.max(
+        ...points.map((p) =>
+            Math.abs(
+                Math.hypot(p.x - circle.center.x, p.y - circle.center.y) -
+                    circle.r,
+            ),
+        ),
+    );
+    return off > RING_TOLERANCE * circle.r ? undefined : circle;
+}
+
 /**
  * The marchers' usual distance to their nearest neighbor, rounded to the quarter step: the
  * interval a shape fitted to them starts with when it can't keep their footprint. Two steps for

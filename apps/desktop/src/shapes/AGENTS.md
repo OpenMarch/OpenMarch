@@ -61,7 +61,13 @@ ordinary positions it writes.
 - `command/`: the command bar's shape steps.
   `preview/`: a shape's small picture, drawn from its own geometry. `transform/`: turning and
   flipping a plain selection, with no recipe. `draw/`: conversions between fills.
+- `tool/pickByHand.ts`: picking who goes where by hand, the session (picks waiting, pairs made,
+  pairs taken back, options chosen from the menu, undo), reaching the open or a placed shape only
+  through `PickSubject` (`placed/placedPick.ts`). The drawing is derived, never stored.
 - `assign.ts`, `leastTravel.ts`: who goes where. `leastTravel` is the one replaceable solver.
+  `bestFit.ts` is a second solver of the same shape (turn the form to face the new one, then
+  match): the `fit` order mode, which `assignSlots` runs on the field's step. A new shape opens on
+  `NEW_SHAPE_ORDER` (`assign.ts`), the one place its default is set.
 
 ## The host and its kinds
 

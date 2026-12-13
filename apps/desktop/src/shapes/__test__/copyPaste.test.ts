@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AssignMarcher } from "../assign";
+import { NEW_SHAPE_ORDER, type AssignMarcher } from "../assign";
 import { arcTool } from "../arc/arcTool";
 import { boxTool } from "../box/boxTool";
 import { circleTool } from "../circle/circleTool";
@@ -209,7 +209,7 @@ describe("pasting loose dots", () => {
         expect(sorted(spotsOf(plan))).toEqual(sorted(DOTS));
     });
 
-    it("gives every marcher their own spot by least travel", () => {
+    it("gives every marcher their own spot, by a new shape's own who goes where", () => {
         const receivers = row(4, { x: 400, y: 300 });
         const tool = opened(
             planPaste({ picture: loose(), marchers: receivers, stepPx: STEP })!,
@@ -217,7 +217,7 @@ describe("pasting loose dots", () => {
         const targets = targetsOf(tool, ctx);
         expect(targets.map((t) => t.id)).toEqual(receivers.map((m) => m.id));
         expect(new Set(targets.map((t) => t.slot)).size).toBe(4);
-        expect(tool.order).toBe("nearest");
+        expect(tool.order).toBe(NEW_SHAPE_ORDER);
     });
 
     it("with fewer marchers, uses the dots that give the shortest walk", () => {

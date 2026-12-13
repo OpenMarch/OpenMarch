@@ -168,9 +168,11 @@ async function modeNames(page: Page): Promise<string[]> {
 /**
  * Opens the box tool on every marcher and draws a box 10 steps wide and 6
  * deep, its back-left corner 15 steps left of center front and 25 back.
- * Returns the corners pressed and released, in field units.
+ * Returns the corners pressed and released, in field units. With `order`,
+ * that option is then picked in the Who goes where menu: a scenario about
+ * Least travel asks for it, since a new shape opens on Best fit.
  */
-async function drawBox(show: Show) {
+async function drawBox(show: Show, order?: "nearest") {
     const { page } = show;
     const grid = await fieldGrid(show);
     const S = grid.pixelsPerStep;
@@ -187,6 +189,14 @@ async function drawBox(show: Show) {
     );
     await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
     await editorSettled(page);
+    if (order) {
+        await page.getByTestId("shape-order").click();
+        await page.getByTestId(`shape-order-${order}`).click();
+        await expect(page.getByTestId("shape-order")).toHaveAttribute(
+            "data-value",
+            order,
+        );
+    }
     return { grid, pressed, released };
 }
 
@@ -451,7 +461,9 @@ test("change: one row with no ⋯; after a move and a quarter turn, Recalculate 
 }) => {
     const { page } = show;
     await showPathways(show);
-    await drawBox(show);
+    // Least travel: turned a quarter turn, it has something to work out again
+    // (Best fit turns the form with the box, so it's already there)
+    await drawBox(show, "nearest");
     const recalculate = page.getByTestId("shape-editor-recalculate");
     // Everything is on the one row: no ⋯, and the free turn is apart from ↻90
     await expect(page.getByTestId("shape-editor-more")).toHaveCount(0);
@@ -537,7 +549,7 @@ test("change: with less motion asked for, Recalculate's word appears at once, wi
 }) => {
     const { page } = show;
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await drawBox(show);
+    await drawBox(show, "nearest");
     await page.getByTestId("shape-editor-quarter-turn").click();
     const word = page
         .getByTestId("shape-editor-recalculate")
@@ -557,7 +569,7 @@ test("change: with a shape open, Alt+R turns it 90°, Alt+F and Alt+Shift+F flip
 }) => {
     const { page } = show;
     await showPathways(show);
-    await drawBox(show);
+    await drawBox(show, "nearest");
     const rotation = page.getByTestId("shape-editor-rotation");
     const recalculate = page.getByTestId("shape-editor-recalculate");
     const walks = async () => (await shapeOverlay(page))!.walks;
@@ -619,7 +631,7 @@ test("change: on a selected placed shape, Recalculate shares its spots out again
 }) => {
     const { page } = show;
     await selectPage(show, "Page 2");
-    await placeBox(show, 2);
+    await placeBox(show, 2, "nearest");
     const placed = await savedPositions(show, 2);
     const t1 = await marcherScreen(page, 1);
     await page.mouse.click(t1.x, t1.y);
@@ -1573,9 +1585,9 @@ test("change: Shift+Enter, or Shift-click on Place, puts the marchers on the spo
 });
 
 /** Draws and places a box on every marcher, then clears the selection. */
-async function placeBox(show: Show, pageId = 0) {
+async function placeBox(show: Show, pageId = 0, order?: "nearest") {
     const { page } = show;
-    await drawBox(show);
+    await drawBox(show, order);
     const spots = (await shapeOverlay(page))!.spots;
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("shape-tool-readout")).toBeHidden();

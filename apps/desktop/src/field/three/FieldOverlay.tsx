@@ -75,6 +75,8 @@ import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
 import { useItemHandlesStore } from "@/items/itemHandlesStore";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import ClearOfFinger from "./ClearOfFinger";
+import { spotlightOpacity } from "@/field/fieldSpotlight";
+import { useFieldSpotlight } from "@/field/useFieldSpotlight";
 
 /** The selection border width, in CSS px. */
 const BOX_WIDTH = 2;
@@ -290,6 +292,9 @@ export default function FieldOverlay({
         () => (hideMarchers ? objects.map((d) => shapeAlone(d)) : objects),
         [objects, hideMarchers],
     );
+    // Other groups' paths step back while who goes where is picked by hand (`fieldSpotlight.ts`).
+    // The shape's own drawing, and its marchers' group path under it, stay as they are
+    const stepBack = spotlightOpacity(useFieldSpotlight());
     // A finger's drag puts its readouts above the finger, where they aren't covered
     const touch = useSyncExternalStore(
         subscribeEditor,
@@ -322,15 +327,17 @@ export default function FieldOverlay({
                     />
                 )}
                 {area?.kind === "lasso" && <Lasso lasso={area} theme={theme} />}
-                {pathObjects.map((drawing, i) => (
-                    <ModeDrawing
-                        key={i}
-                        drawing={drawing}
-                        theme={theme}
-                        marchers={marchers}
-                        testId="fieldPathObject"
-                    />
-                ))}
+                <g opacity={stepBack} data-testid="fieldPathObjects">
+                    {pathObjects.map((drawing, i) => (
+                        <ModeDrawing
+                            key={i}
+                            drawing={drawing}
+                            theme={theme}
+                            marchers={marchers}
+                            testId="fieldPathObject"
+                        />
+                    ))}
+                </g>
                 {pathUnder && pathUnder !== modeDrawing && (
                     <ModeDrawing
                         drawing={pathUnder}
@@ -768,8 +775,11 @@ const PICK_BEHIND_OPACITY = 0.4;
  * spot stand out (owner, 2026-11-30)
  */
 const PICK_PAIRED_GHOST_OPACITY = 0.15;
-/** Picking by hand: a marcher's walk placed by hand, heavier than the others */
-const PICKED_WALK_WIDTH = 2;
+/**
+ * Picking by hand (2026-12-06), in CSS pixels: a walk not placed by hand, one placed by hand, the
+ * one pointed at; and how faint the other walks go while one is pointed at
+ */
+const PICK_WALK = { line: 1.5, hand: 2.25, strong: 3, faded: 0.2 } as const;
 
 /**
  * Where an open shape's marchers start (#346, #417): a faint, see-through dot in each marcher's
@@ -1611,6 +1621,7 @@ const ShapeBody = memo(function ShapeBody({
                         data-testid="pathPickedLane"
                     />
                 )}
+            {drawing.pick && <PickWalks pick={drawing.pick} theme={theme} />}
             <StartMarks
                 drawing={drawing}
                 theme={theme}
@@ -1691,19 +1702,6 @@ const ShapeBody = memo(function ShapeBody({
                     />
                 );
             })}
-            {drawing.pick?.picked.map(({ from: a, to: b }, i) => (
-                <line
-                    key={`picked${i}`}
-                    x1={a.x}
-                    y1={a.y}
-                    x2={b.x}
-                    y2={b.y}
-                    stroke={shape}
-                    strokeWidth={PICKED_WALK_WIDTH}
-                    vectorEffect="non-scaling-stroke"
-                    data-testid="fieldShapePickedWalk"
-                />
-            ))}
             {drawing.pick?.trail && drawing.pick.trail.length > 1 && (
                 <polyline
                     points={drawing.pick.trail
@@ -1792,6 +1790,52 @@ const ShapeBody = memo(function ShapeBody({
         </>
     );
 });
+
+/**
+ * Picking by hand (09-who-goes-where.md, 2026-12-06), under the starts and spots: every marcher's
+ * walk, thin in the temporary-path color until placed by hand (then heavier, in the shape's color),
+ * the one pointed at standing out while the others fade
+ */
+const PickWalks = memo(function PickWalks({
+    pick,
+    theme,
+}: {
+    pick: NonNullable<FieldModeDrawing["pick"]>;
+    theme: FieldTheme;
+}) {
+    const shape = rgbaToString(theme.shape);
+    const untouched = rgbaToString(theme.tempPath);
+    return (
+        <>
+            {pick.lines.map(({ from: a, to: b, hand, strong, faded }, i) => (
+                <line
+                    key={i}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    stroke={hand ? shape : untouched}
+                    strokeWidth={
+                        strong
+                            ? PICK_WALK.strong
+                            : hand
+                              ? PICK_WALK.hand
+                              : PICK_WALK.line
+                    }
+                    strokeOpacity={faded ? PICK_WALK.faded : undefined}
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                    data-hand={hand}
+                    data-strong={strong || undefined}
+                    data-testid="fieldShapePickWalk"
+                />
+            ))}
+        </>
+    );
+});
+
+/** What a drill number is outlined in while picking by hand: the field's own color, light or dark */
+const haloOf = (theme: FieldTheme) => rgbaToString(theme.background);
 
 /**
  * Picking by hand (09-who-goes-where.md): each spot paired, the marcher going there on it in their
@@ -2354,7 +2398,7 @@ function ModeDrawing({
                         className="font-sans"
                         textAnchor="middle"
                         fill={shape}
-                        stroke="white"
+                        stroke={haloOf(theme)}
                         strokeWidth={3}
                         paintOrder="stroke"
                         opacity={
@@ -2385,7 +2429,7 @@ function ModeDrawing({
                         className="font-sans"
                         textAnchor="end"
                         fill={shape}
-                        stroke="white"
+                        stroke={haloOf(theme)}
                         strokeWidth={3}
                         paintOrder="stroke"
                         data-testid="fieldShapePickMark"
@@ -2406,7 +2450,7 @@ function ModeDrawing({
                             className="font-sans"
                             textAnchor="middle"
                             fill={shape}
-                            stroke="white"
+                            stroke={haloOf(theme)}
                             strokeWidth={3}
                             paintOrder="stroke"
                             data-testid="fieldShapePickHoverLabel"

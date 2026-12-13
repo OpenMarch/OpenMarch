@@ -27,7 +27,16 @@ import { shapeSplitRefusal } from "./splitShape";
 import { ungroupShape } from "./ungroupShape";
 import { placedPickRefusal } from "./placedPick";
 import { toggleMovePreview } from "../tool/movePreview";
-import { stopPicking, togglePicking, undoPick } from "../tool/pickByHand";
+import {
+    canRedoPick,
+    canUndoPick,
+    redoPick,
+    stopPicking,
+    togglePicking,
+    undoPick,
+    usePickStore,
+} from "../tool/pickByHand";
+import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 
 /** The number a kind's − and + step (a box's count across), if it has one */
 export const steppedParam = (kind: AnyToolKind) =>
@@ -161,15 +170,32 @@ export function PlacedBoxKeys(): null {
 
 /**
  * The keys while picking who goes where by hand on the selected placed shape
- * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Backspace or Delete takes back the last pick waiting for a partner (or, with none, the
- * last pair, through the show's undo), W ends picking, and
- * Space plays or pauses the move's preview instead of the show.
- * Undo and redo stay the show's: each pair was saved as one step.
+ * (09-who-goes-where.md), on top of its own: Escape and Enter are Done, Backspace or Delete takes
+ * back the last pick waiting for a partner (or, with none, the session's last change, through the
+ * show's undo), W ends picking, and Space plays or pauses the move's preview instead of the show.
+ * Undo takes back what Backspace does, so the session knows the change is gone and picking goes on
+ * (each change is one of the show's undo steps); with nothing done this session it ends picking
+ * and is the show's undo. Redo puts back what that undo took back; with nothing of the session's
+ * to put back it ends picking and is the show's redo.
  */
 export function PlacedPickKeys(): null {
     useActionHandler("cancelAlignmentUpdates", stopPicking);
     useActionHandler("applyShape", stopPicking);
     useActionHandler("shapeRemoveLastPoint", undoPick);
+    useActionHandler("performUndo", () => {
+        if (canUndoPick(usePickStore.getState().session)) undoPick();
+        else {
+            stopPicking();
+            void queueHistoryAction("undo");
+        }
+    });
+    useActionHandler("performRedo", () => {
+        if (canRedoPick()) redoPick();
+        else {
+            stopPicking();
+            void queueHistoryAction("redo");
+        }
+    });
     // Space plays the move's preview, or pauses it, instead of the show
     useActionHandler("playPause", toggleMovePreview);
     useActionHandler("shapePickByHand", togglePicking);

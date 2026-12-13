@@ -1545,8 +1545,8 @@ const STATIC_ACTIONS = {
         // One press, one turn or recalculation: a held key doesn't repeat it (review)
         ignoreRepeat: true,
     },
-    // Who goes where picked by hand on the open shape (09-who-goes-where.md): click or drag
-    // through marchers and spots; W as in "who". Again, Enter or Escape is Done
+    // Who goes where picked by hand on the open or selected placed shape (09-who-goes-where.md):
+    // click or drag through marchers and spots; W as in "who". Again, Enter or Escape is Done
     shapePickByHand: {
         labelKey: "actions.shape.pickByHand",
         keywordsKey: "actions.shape.keywords",

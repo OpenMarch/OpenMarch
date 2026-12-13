@@ -1,4 +1,5 @@
-import { fitCircle } from "./geometry/fit";
+import { bestFitWith } from "./bestFit";
+import { fitRing } from "./geometry/fit";
 import { leastTravel, type LeastTravelSolver } from "./leastTravel";
 import type { AnyShapeKind, ShapeContext, Slot, XY } from "./types";
 
@@ -9,6 +10,11 @@ import type { AnyShapeKind, ShapeContext, Slot, XY } from "./types";
  */
 
 export type OrderMode =
+    /**
+     * Best fit (see `bestFit.ts`): the marchers' form turned to face the new shape, then least
+     * travel from there, held to a limit of collisions
+     */
+    | "fit"
     /** Least travel (see `leastTravel.ts`), so straight moves don't pass through each other */
     | "nearest"
     /** Marchers keep their order along the shape (their current order projected onto it) */
@@ -27,11 +33,12 @@ export type OrderMode =
 
 /**
  * Who goes where as the floating editor offers it on a kind with an order along it (a Line, #528):
- * Least travel, Keep order, Reverse order (Keep order the other way round), Inside out, Zipper or
+ * Best fit, Least travel, Keep order, Reverse order (Keep order the other way round), Inside out, Zipper or
  * Within sections (docs/timeline/research/shapes/09-who-goes-where.md). Stored as a recipe's
  * order mode and reverse ({@link orderFields}).
  */
 export type OrderChoice =
+    | "fit"
     | "nearest"
     | "keep"
     | "reverse"
@@ -46,6 +53,7 @@ export type MenuChoice = Exclude<OrderChoice, "hand">;
 
 /** Every choice, in the menu's order */
 export const ORDER_CHOICES: readonly MenuChoice[] = [
+    "fit",
     "nearest",
     "keep",
     "reverse",
@@ -54,13 +62,36 @@ export const ORDER_CHOICES: readonly MenuChoice[] = [
     "sections",
 ];
 
-/** Who goes where on a kind: its choice when it has an order along it (a Line), Least travel otherwise */
+/**
+ * The choices a kind with no order along it lists too (a box, a circle, a group): neither needs an
+ * order to follow
+ */
+export const UNORDERED_CHOICES: readonly MenuChoice[] = ["fit", "nearest"];
+
+/** The choices the menu lists on a kind, in its order (By hand, which picking sets, comes after) */
+export const choicesOn = (kind: {
+    readonly ordered?: boolean;
+}): readonly MenuChoice[] => (kind.ordered ? ORDER_CHOICES : UNORDERED_CHOICES);
+
+/**
+ * Who goes where on a new shape, unless its marchers have an order to keep (`openTool`): the one
+ * place that says so. Shapes already saved keep their own; `"nearest"` here is Least travel first
+ * again, as it was before 2026-12-05.
+ */
+export const NEW_SHAPE_ORDER: OrderChoice = "fit";
+
+/** Whether any kind has the choice, one with no order along it too: By hand, as picking is */
+export const onAnyKind = (choice: OrderChoice): boolean =>
+    choice === "hand" || UNORDERED_CHOICES.some((c) => c === choice);
+
+/**
+ * Who goes where on a kind as saved: its choice when it has an order along it (a Line) or the
+ * choice is any kind's, Least travel otherwise
+ */
 export const orderOn = (
     kind: { readonly ordered?: boolean },
     choice: OrderChoice,
-): OrderChoice =>
-    // By hand is any kind's, as picking is
-    choice === "hand" ? "hand" : kind.ordered ? choice : "nearest";
+): OrderChoice => (kind.ordered || onAnyKind(choice) ? choice : "nearest");
 
 /** A choice as a recipe stores it */
 export const orderFields = (
@@ -83,7 +114,8 @@ export const orderChoiceOf = (
         ? reverse
             ? "reverse"
             : "keep"
-        : orderMode === "inside" ||
+        : orderMode === "fit" ||
+            orderMode === "inside" ||
             orderMode === "zipper" ||
             orderMode === "sections" ||
             orderMode === "hand"
@@ -117,8 +149,15 @@ export interface AssignMarcher {
     readonly section?: string;
 }
 
-/** Above this many marchers, nearest falls back to keep order (the solve is cubic). */
+/** Above this many marchers, nearest (and Best fit) falls back to keep order (the solve is cubic). */
 export const NEAREST_LIMIT = 500;
+
+/**
+ * Best fit on the field the shape is on: collisions are counted by its real step. Past its own
+ * limit (`BEST_FIT_LIMIT`) it is Least travel.
+ */
+const bestFitOn = (ctx: ShapeContext): LeastTravelSolver =>
+    bestFitWith({ stepPx: ctx.stepPx });
 
 const compareKeys = (a: readonly number[], b: readonly number[]): number => {
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -148,7 +187,10 @@ export function assignSlots<P>({
     mode: OrderMode;
     reverse?: boolean;
     ctx: ShapeContext;
-    /** Replaces how "nearest" decides who goes where (defaults to `leastTravel`) */
+    /**
+     * Replaces how "nearest" decides who goes where (defaults to `leastTravel`). Best fit is its
+     * own solver, on the field's step (`ctx.stepPx`), and doesn't take this one.
+     */
     solve?: LeastTravelSolver;
 }): number[] {
     const n = marchers.length;
@@ -157,8 +199,9 @@ export function assignSlots<P>({
     if (n === 0) return [];
 
     // By hand keeps everyone where they were put (as pins over this); fresh spots go by least travel
-    if ((mode === "nearest" || mode === "hand") && n <= NEAREST_LIMIT)
-        return solve(
+    const travels = mode === "fit" || mode === "nearest" || mode === "hand";
+    if (travels && n <= NEAREST_LIMIT)
+        return (mode === "fit" ? bestFitOn(ctx) : solve)(
             marchers.map((m) => m.from ?? m.at),
             slots,
         );
@@ -455,33 +498,20 @@ function alongOrder(
     return result;
 }
 
-/** How round a group must be (largest gap from its circle, over the radius) to count as a ring */
-const RING_TOLERANCE = 0.15;
-
 /**
- * The marchers in order around the circle they stand on, when they do (5 or more, all near one
- * circle), by index. Keep order then follows the ring rather than projecting the marchers onto
+ * The marchers in order around the circle they stand on, when they do ({@link fitRing}), by index.
+ * Keep order then follows the ring rather than projecting the marchers onto
  * the new shape, which scrambles a circle opened into an arc (sims, round 9: "151 crossings";
  * a drill writer expects the circle to peel open in order).
  */
 function ringOrder(marchers: readonly AssignMarcher[]): number[] | null {
-    if (marchers.length < 5) return null;
     const points = marchers.map((m) => m.from ?? m.at);
-    const circle = fitCircle(points);
-    if (!circle || !(circle.r > 0)) return null;
-    const off = Math.max(
-        ...points.map((p) =>
-            Math.abs(
-                Math.hypot(p.x - circle.center.x, p.y - circle.center.y) -
-                    circle.r,
-            ),
-        ),
-    );
-    if (off > RING_TOLERANCE * circle.r) return null;
+    const ring = fitRing(points);
+    if (!ring) return null;
     return points
         .map((p, index) => ({
             index,
-            angle: Math.atan2(p.y - circle.center.y, p.x - circle.center.x),
+            angle: Math.atan2(p.y - ring.center.y, p.x - ring.center.x),
         }))
         .sort((a, b) => a.angle - b.angle)
         .map((e) => e.index);

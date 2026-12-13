@@ -203,6 +203,7 @@ describe("a placed circle", () => {
 
     it("keeps a hole when a member leaves, and the summary counts it", () => {
         const { placed } = placedCircle();
+        const hole = placed.recipe.members.find((m) => m.marcherId === 3)!.slot;
         const recipe = withoutMembers(placed.recipe, [3]);
         const [holed] = readBack([recipe]) as PlacedBox<CircleParams>[];
         expect(holed!.spots).toBe(N);
@@ -219,7 +220,7 @@ describe("a placed circle", () => {
             ctx,
         );
         expect(spots).toBe(N);
-        expect(members.map((m) => m.slot)).not.toContain(2);
+        expect(members.map((m) => m.slot)).not.toContain(hole);
     });
 
     it("a flip keeps everyone on their spot, and a bigger interval makes it bigger", () => {

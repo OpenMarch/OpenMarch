@@ -44,6 +44,7 @@ import {
 import type { PlacedBox } from "./placedBox";
 import { enterBox } from "./boxSelection";
 import {
+    useBoxSelectionStore,
     usePlacedBoxPreviewStore,
     useSavingBoxStore,
 } from "./boxSelectionStore";
@@ -86,6 +87,7 @@ import {
     pickSubject,
     pickLongPress,
     pressPick,
+    pressToPick,
     releasePick,
     setPlacedPickSubject,
     stopPicking,
@@ -96,7 +98,11 @@ import { stopMovePreview, useMovePreviewStore } from "../tool/movePreview";
 import { useShapeToolStore } from "../tool/shapeToolStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { moveStart, originsAtStart } from "../field/previewContext";
-import { placedPickDrawing, placedPickSubject } from "./placedPick";
+import {
+    onPlacedStart,
+    placedPickDrawing,
+    placedPickSubject,
+} from "./placedPick";
 import {
     setShapeDragging,
     setShapePointerOver,
@@ -669,9 +675,30 @@ export class LiveBoxMode implements FieldMode {
         if (this.onScissors(pointer)) return true;
         // A finger or pen on a gap of the line: a tap there shows the scissors
         if (this.gapAt(pointer)) return true;
-        return (
-            !this.yieldsToEditor(pointer, press) &&
-            this.pressed(pointer) !== null
+        if (this.yieldsToEditor(pointer, press)) return false;
+        if (this.pressed(pointer) !== null) return true;
+        // Off the shape's own controls and body, on where one of its marchers starts the move:
+        // the press begins picking by hand. A marcher's dot there keeps the press (P-1)
+        return !press.onDot() && this.onStart(pointer);
+    }
+
+    /**
+     * Whether `pointer` is on where a member starts the move into the shape, with the shape
+     * selected whole and at rest: a press there begins picking by hand (09-who-goes-where.md)
+     */
+    private onStart(pointer: FieldPointer): boolean {
+        const field = currentShapeField();
+        if (
+            !field ||
+            activeLive !== this ||
+            this.live.gesture ||
+            useBoxSelectionStore.getState().inside !== null
+        )
+            return false;
+        return onPlacedStart(
+            this.live.box,
+            pointer.field,
+            toolEnvFor(field, undefined, { kind: pointer.kind }).hitRadius,
         );
     }
 
@@ -814,6 +841,15 @@ export class LiveBoxMode implements FieldMode {
         // Any other press puts away scissors a tap showed
         if (this.scissorsTapped) this.showScissors(null);
         this.gapPress = this.gapAt(pointer);
+        // Where a member starts the move, off the shape itself: picking by hand begins with this
+        // press (`claims` kept it from a marcher's dot)
+        if (
+            !this.gapPress &&
+            this.pressed(pointer) === null &&
+            this.onStart(pointer) &&
+            pressToPick(pointer.field, pointer.kind)
+        )
+            return;
         const { held, reachInside } = pressShapeKeys(
             pointer,
             {
@@ -1215,15 +1251,17 @@ export class LiveBoxMode implements FieldMode {
             return "pointer";
         }
         setShapePointerOver(target !== null);
-        return target
-            ? shapeCursor(
-                  kind,
-                  this.live.params,
-                  this.live.box.spots,
-                  target,
-                  this.live.selected,
-              )
-            : (this.under?.cursorAt(pointer, hover) ?? null);
+        if (target)
+            return shapeCursor(
+                kind,
+                this.live.params,
+                this.live.box.spots,
+                target,
+                this.live.selected,
+            );
+        // Where a member starts the move: a press there begins picking by hand
+        if (!hover?.onDot() && this.onStart(pointer)) return "pointer";
+        return this.under?.cursorAt(pointer, hover) ?? null;
     }
 
     drawing() {
@@ -1261,7 +1299,14 @@ export class LiveBoxMode implements FieldMode {
         const drawing = drawingOf(this.shown);
         // Picking by hand on it, or its move previewed (09-who-goes-where.md)
         return drawing && activeLive === this
-            ? placedPickDrawing(drawing, this.live.box)
+            ? placedPickDrawing(
+                  drawing,
+                  this.live.box,
+                  // At rest, selected whole: where its marchers start and their walks, faintly
+                  this.live.gesture === null &&
+                      preview === null &&
+                      useBoxSelectionStore.getState().inside === null,
+              )
             : drawing;
     }
 

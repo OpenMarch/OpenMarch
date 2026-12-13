@@ -4,7 +4,9 @@ import {
     FieldDimming,
     OFF_FIELD_OPACITY,
     SHAPE_FADED_OPACITY,
+    writeMarcherDimming,
 } from "../fieldDimming";
+import { OUTSIDE_SPOTLIGHT_OPACITY } from "@/field/fieldSpotlight";
 
 describe("FieldDimming", () => {
     it("dims everyone but the isolated move's marchers, and nobody without one", () => {
@@ -105,6 +107,84 @@ describe("FieldDimming", () => {
             SHAPE_FADED_OPACITY,
         ]);
         expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    it("a spotlight steps everyone outside it back, further than a shape's fade, and ends at once", () => {
+        const dimming = new FieldDimming();
+        const listener = vi.fn();
+        dimming.subscribe(listener);
+        // The open shape's marchers, drawn: their dots are hidden, the rest faded
+        dimming.setFocus(new Set([1, 2]), { hideMembers: true });
+        dimming.setSpotlight(new Set([1, 2]));
+        expect([1, 2, 3].map((id) => dimming.opacityOf(id))).toEqual([
+            0,
+            0,
+            OUTSIDE_SPOTLIGHT_OPACITY,
+        ]);
+        expect(OUTSIDE_SPOTLIGHT_OPACITY).toBeLessThan(SHAPE_FADED_OPACITY);
+        // Outside it nobody can be picked, and the label goes with the dot
+        expect(dimming.isDimmed(3)).toBe(true);
+        expect(dimming.isDimmed(1)).toBe(false);
+        expect(dimming.labelShown(3)).toBe(true);
+        expect(dimming.spotlit).toBe(true);
+
+        dimming.setSpotlight(null);
+        expect(dimming.opacityOf(3)).toBe(SHAPE_FADED_OPACITY);
+        expect(dimming.spotlit).toBe(false);
+        // On, off, and the shape's fade before them: three frames asked for, no more
+        dimming.setSpotlight(null);
+        expect(listener).toHaveBeenCalledTimes(3);
+    });
+
+    it("a spotlight on a placed shape steps the others back with nothing else dimming them", () => {
+        const dimming = new FieldDimming();
+        dimming.setSpotlight(new Set([1]));
+        expect([1, 2].map((id) => dimming.opacityOf(id))).toEqual([
+            1,
+            OUTSIDE_SPOTLIGHT_OPACITY,
+        ]);
+        expect(dimming.isDimmed(2)).toBe(true);
+        // Its own marchers are hidden by the pick session, whatever the spotlight
+        dimming.setHidden(new Set([1]));
+        expect(dimming.opacityOf(1)).toBe(0);
+        dimming.setSpotlight(null);
+        expect(dimming.opacityOf(2)).toBe(1);
+        expect(dimming.isDimmed(2)).toBe(false);
+    });
+
+    it("the marchers layer's buffers: dots fade and rings step back outside a spotlight only", () => {
+        const dimming = new FieldDimming();
+        const ids = [1, 2, 3];
+        // 2 and 3 are selected
+        const selected = Uint8Array.from([0, 1, 1]);
+        const out = {
+            opacity: new Float32Array(3),
+            ring: new Float32Array(3),
+        };
+        const written = () => ({
+            opacity: Array.from(out.opacity, (v) => +v.toFixed(2)),
+            ring: Array.from(out.ring, (v) => +v.toFixed(2)),
+        });
+
+        // Isolation dims a dot and leaves its ring at full strength
+        dimming.set(new Set([1, 2]));
+        writeMarcherDimming(dimming, ids, selected, out);
+        expect(written()).toEqual({
+            opacity: [1, 1, DIMMED_OPACITY],
+            ring: [0, 1, 1],
+        });
+
+        dimming.set(null);
+        dimming.setSpotlight(new Set([1, 2]));
+        writeMarcherDimming(dimming, ids, selected, out);
+        expect(written()).toEqual({
+            opacity: [1, 1, OUTSIDE_SPOTLIGHT_OPACITY],
+            ring: [0, 1, OUTSIDE_SPOTLIGHT_OPACITY],
+        });
+
+        dimming.setSpotlight(null);
+        writeMarcherDimming(dimming, ids, selected, out);
+        expect(written()).toEqual({ opacity: [1, 1, 1], ring: [0, 1, 1] });
     });
 });
 

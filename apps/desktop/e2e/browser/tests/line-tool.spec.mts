@@ -1303,7 +1303,7 @@ test("change: a click on the first point closes a clicked line, Grid fills it, a
 
 // Who goes where on a Line (#528): a line drawn on marchers who all stand on
 // one placed Line keeps their order along it (Keep order, the default), the
-// menu offers Least travel and Reverse order too, and the choice is saved in the
+// menu offers Best fit, Least travel and Reverse order too, and the choice is saved in the
 // recipe, where a reopened line can pick again. Page 2 has no positions of
 // its own, so the line placed on page 1 is still standing there.
 test.describe("who goes where", () => {
@@ -1355,7 +1355,8 @@ test.describe("who goes where", () => {
                 .toEqual(ALL);
         };
 
-        // Page 1: a line drawn left to right, by least travel from home
+        // Page 1: a line drawn left to right, by Best fit from home (a new
+        // shape's own, 2026-12-05)
         await goToNextPage(show, "Page 1");
         await selectAll();
         await page.keyboard.press("l");
@@ -1367,7 +1368,7 @@ test.describe("who goes where", () => {
         );
         await expect(page.getByTestId("shape-order")).toHaveAttribute(
             "data-value",
-            "nearest",
+            "fit",
         );
         await page.getByTestId("shape-order").click();
         // Nobody stands on a placed line yet: Keep order is listed, greyed out
@@ -1379,6 +1380,7 @@ test.describe("who goes where", () => {
                 .getByRole("menuitemradio")
                 .locator("[data-label]"),
         ).toHaveText([
+            "Best fit",
             "Least travel",
             "Keep order",
             "Reverse order",
@@ -1397,9 +1399,7 @@ test.describe("who goes where", () => {
         await waitForIdle(page);
         // Its first spot is at the left: the order along it
         const alongA = await byX(show, 1);
-        expect(await orders(show)).toEqual([
-            { order_mode: "nearest", reverse: 0 },
-        ]);
+        expect(await orders(show)).toEqual([{ order_mode: "fit", reverse: 0 }]);
 
         // Page 2: everyone still on the line; a new line drawn right to left
         // below it keeps their order, so the first along A is first along B,
@@ -1424,6 +1424,7 @@ test.describe("who goes where", () => {
                 .getByRole("menuitemradio")
                 .locator("[data-label]"),
         ).toHaveText([
+            "Best fit",
             "Least travel",
             "Keep order",
             "Reverse order",

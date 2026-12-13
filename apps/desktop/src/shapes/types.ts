@@ -259,7 +259,8 @@ export interface ShapeKind<P> {
     readonly family: "path" | "fill";
     /**
      * Who goes where when the tool opens: an open path keeps the marchers' order along it, a
-     * closed or filled shape has no natural start, so nearest spots usually read better
+     * closed or filled shape has no natural start, so nearest spots usually read better. Nothing
+     * reads this: the shape tool's choice for a new shape is `NEW_SHAPE_ORDER` (`assign.ts`).
      */
     readonly defaultOrder?: "keep" | "nearest";
     readonly groups: readonly ParamGroup<P>[];

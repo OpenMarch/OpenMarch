@@ -17,6 +17,8 @@ import type { AnyShapeKind, ShapeContext, XY } from "../types";
  * The dots carry no drill numbers, so nobody reads them as their own marchers (simulated users,
  * 2026-11-26). Order shows by a leader drawn ringed instead, and sections by two colors.
  *
+ * - Best fit: a line makes a quarter turn onto a line at a right angle to it, in order, where
+ *   Least travel has nothing to choose by (every answer travels the same).
  * - Least travel: a scattered block makes an arc, nobody crossing.
  * - Keep order: a ring opens into an arc, in order around it.
  * - Reverse order: a line turns around, its leader coming out at the other end.
@@ -53,6 +55,16 @@ const LINE: LineParams = {
     spacing: { mode: "fit" },
 };
 
+/**
+ * The new line for Best fit, across the middle: wide enough that neighbors turning onto it stay
+ * more than a step apart all the way (Best fit skips answers where they don't)
+ */
+const TURNED_LINE: LineParams = {
+    a: { x: 28, y: H / 2 },
+    b: { x: W - 28, y: H / 2 },
+    spacing: { mode: "fit" },
+};
+
 /** A marcher in a picture */
 export interface OrderAnimationMarcher {
     /** Where the marcher stands before the move */
@@ -63,7 +75,10 @@ export interface OrderAnimationMarcher {
     readonly n: number;
     /** Which of two groups they're in (a section, or a line for Zipper), drawn in two colors */
     readonly group: 0 | 1;
-    /** Drawn ringed, so the eye can follow the order: the leader, or Inside out's two ends */
+    /**
+     * Drawn ringed, so the eye can follow the order: the leader (for Best fit, the front end of
+     * the line), or Inside out's two ends
+     */
     readonly lead: boolean;
 }
 
@@ -107,6 +122,15 @@ const ONE_LINE: readonly XY[] = startLine(18, COUNT, (W - 60) / (COUNT - 1));
  */
 const SHORT_LINE: readonly XY[] = startLine(16, COUNT, 16, 28);
 
+/**
+ * The line Best fit turns: standing at a right angle to the new line, through its middle, listed
+ * from the front (the bottom)
+ */
+const UPRIGHT_LINE: readonly XY[] = Array.from({ length: COUNT }, (_, i) => ({
+    x: W / 2,
+    y: H / 2 + ((COUNT - 1) / 2 - i) * 12,
+}));
+
 /** Zipper's two lines, staggered so neither hides the other: 4 in front, 3 behind */
 const LANES: readonly { at: XY; lane: 0 | 1; along: number }[] = [
     ...startLine(14, 4, 30, 58).map((at, along) => ({
@@ -134,6 +158,18 @@ const lineScene = { kind: lineKind, params: LINE };
 /** Where an option's marchers start, as {@link assignSlots} reads them, and the form they make */
 function scene(choice: MenuChoice): Scene {
     switch (choice) {
+        case "fit":
+            // No order to keep: Best fit turns the line as it stands
+            return {
+                kind: lineKind,
+                params: TURNED_LINE,
+                marchers: UPRIGHT_LINE.map((at, i) => ({
+                    id: i,
+                    at,
+                    drillRank: i,
+                })),
+                group: UPRIGHT_LINE.map(() => 0),
+            };
         case "nearest":
         case "sections":
             return {
@@ -203,8 +239,8 @@ export function orderAnimation(choice: MenuChoice): OrderAnimation {
         reverse: choice === "reverse",
         ctx: CTX,
     });
-    // Numbered in their start order: along their line, around the ring the way it opens (from
-    // the left of its gap, anticlockwise), or as they stand in the block
+    // Numbered in their start order: along their line (Best fit's from the front), around the ring the way it opens (from the left of its gap, anticlockwise), or as
+    // they stand in the block
     const n = marchers.map((m, i) =>
         m.along !== undefined
             ? m.along + 1
@@ -214,6 +250,7 @@ export function orderAnimation(choice: MenuChoice): OrderAnimation {
     );
     const lead = (i: number) => {
         switch (choice) {
+            case "fit":
             case "keep":
             case "reverse":
                 return n[i] === 1;

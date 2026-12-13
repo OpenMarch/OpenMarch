@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ORDER_CHOICES } from "../../assign";
+import { collisions } from "../../geometry/segments";
+import { leastTravel } from "../../leastTravel";
 import {
     animationCrossings,
     animationSequence,
     ORDER_ANIMATION_SIZE,
+    ORDER_ANIMATION_STEP,
     orderAnimation,
 } from "../orderAnimations";
 
@@ -45,9 +48,40 @@ describe("who goes where's walking pictures", () => {
         expect(animationCrossings(nearest)).toBe(0);
     });
 
+    it("turns a line a quarter turn in order for Best fit, where Least travel would fold it", () => {
+        const fit = orderAnimation("fit");
+        // The front of the line comes out at the new line's left, the rest in order behind it
+        expect(sequence("fit")).toBe("1 2 3 4 5 6 7");
+        expect(animationCrossings(fit)).toBe(0);
+        expect(collisions(fit.marchers, ORDER_ANIMATION_STEP)).toBe(0);
+        // It starts as a line at a right angle to the new one
+        expect(new Set(fit.marchers.map((m) => m.from.x)).size).toBe(1);
+        expect(new Set(fit.spots.map((p) => p.y)).size).toBe(1);
+        // Least travel on the same line: every answer travels the same, and its one isn't in order
+        const least = leastTravel(
+            fit.marchers.map((m) => m.from),
+            fit.spots,
+        );
+        expect(least).not.toEqual(
+            fit.marchers.map((m) => fit.spots.indexOf(m.to)),
+        );
+        expect(least).not.toEqual([6, 5, 4, 3, 2, 1, 0]);
+    });
+
     it("tells every option apart", () => {
-        const all = ORDER_CHOICES.map(sequence);
+        // By where the marchers start and who ends where: Best fit's line turned in order reads
+        // as Keep order's ring does on the new form, from another start
+        const all = ORDER_CHOICES.map((choice) => {
+            const starts = orderAnimation(choice)
+                .marchers.map((m) => `${m.from.x},${m.from.y}`)
+                .join(" ");
+            return `${starts} > ${sequence(choice)}`;
+        });
         expect(new Set(all).size).toBe(ORDER_CHOICES.length);
+        // Each option's own start, but for Least travel and Within sections, which share one
+        expect(new Set(all.map((a) => a.split(" > ")[0])).size).toBe(
+            ORDER_CHOICES.length - 1,
+        );
         // Reverse order's walks all cross; Keep order's none
         expect(animationCrossings(orderAnimation("keep"))).toBe(0);
         expect(animationCrossings(orderAnimation("reverse"))).toBe(21);
@@ -62,6 +96,8 @@ describe("who goes where's walking pictures", () => {
         };
         // The leader opens the ring at the arc's first spot, and turns around to its last
         expect(leads("keep")).toEqual([0]);
+        // Best fit's front end takes the new line's first spot
+        expect(leads("fit")).toEqual([0]);
         expect(leads("reverse")).toEqual([6]);
         // The ends meet either side of the middle
         expect(leads("inside")).toEqual([2, 4]);

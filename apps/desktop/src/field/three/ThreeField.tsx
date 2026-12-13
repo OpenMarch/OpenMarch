@@ -175,6 +175,11 @@ import {
     useShapeMarchersHidden,
 } from "@/shapes/field/marchersHidden";
 import { useTimelineVisuals } from "./useTimelineVisuals";
+import { outsideSpotlight, spotlightOpacity } from "@/field/fieldSpotlight";
+import {
+    fieldSpotlightNow,
+    useFieldSpotlight,
+} from "@/field/useFieldSpotlight";
 import { drawnLabelBold, drawnNotDefined } from "./fieldNotDefined";
 import { useMarcherShapeOf } from "./useMarcherShapes";
 import {
@@ -533,6 +538,15 @@ function ThreeFieldView() {
         () => dimming.setEveryoneDimmed(editingLines),
         [dimming, editingLines],
     );
+    // While who goes where is picked by hand, everything that isn't that shape's steps back
+    // (`fieldSpotlight.ts`): the marchers, labels, figures, carets and props through `dimming`,
+    // the timeline's layers through `stepBack`
+    const spotlight = useFieldSpotlight();
+    useEffect(
+        () => dimming.setSpotlight(spotlight?.marchers ?? null),
+        [dimming, spotlight],
+    );
+    const stepBack = spotlightOpacity(spotlight);
     const root = useRef<HTMLDivElement>(null);
     // #927: the bars at the field's top sit below the touch toolbar's panel
     useFieldTopInset(root);
@@ -612,12 +626,13 @@ function ThreeFieldView() {
                     },
                     marchers: () => marchers,
                     zoom: () => useFieldViewStore.getState().zoom,
-                    // UI-9: marchers dimmed outside the isolated move can't be selected or hit
+                    // UI-9: marchers dimmed outside the isolated move can't be selected or hit;
+                    // nor can anyone outside a spotlight, so no press, hover or menu finds them
                     canSelect: (id) =>
                         !isMarcherDimmed(
                             useTimelineSelectionStore.getState(),
                             id,
-                        ),
+                        ) && !outsideSpotlight(fieldSpotlightNow(), id),
                     // #558: the shape's hidden marchers aren't there to press while it's seen alone
                     marcherHidden: (id) => dimming.isHidden(id),
                     takePress: () =>
@@ -942,7 +957,10 @@ function ThreeFieldView() {
                             around={venueAround(fieldVenueAround, venueStyle)}
                             onPainted={setVenuePainted}
                         />
-                        <CameraMarkerLayer fieldProperties={fieldProperties} />
+                        <CameraMarkerLayer
+                            fieldProperties={fieldProperties}
+                            opacity={stepBack}
+                        />
                         <FieldLayer
                             // `??` narrows: fieldProperties is set here
                             fieldProperties={
@@ -973,10 +991,12 @@ function ThreeFieldView() {
                         <OverlayLayer
                             plan={timeline.focus}
                             renderOrder={FOCUS_ORDER}
+                            opacity={stepBack}
                         />
                         <OverlayLayer
                             plan={timeline.paths}
                             renderOrder={PATHS_ORDER}
+                            opacity={stepBack}
                         />
                         <StartFlagLayers
                             marchers={marchers}
@@ -985,6 +1005,7 @@ function ThreeFieldView() {
                             marcherIds={marcherIds}
                             selectedIds={selectedIds}
                             fieldProperties={fieldProperties}
+                            opacity={stepBack}
                         />
                         {figuresShown.figures && figureAtlas && (
                             <FiguresLayer
@@ -1038,6 +1059,7 @@ function ThreeFieldView() {
                             plan={timeline.collisions}
                             renderOrder={COLLISIONS_ORDER}
                             atlas={atlases.collision}
+                            opacity={stepBack}
                         />
                     </Canvas>
                 )}

@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import type { FieldModeDrawing } from "@/field/editor/fieldEditor";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import tolgee from "@/global/singletons/Tolgee";
-import { runAction } from "@/shortcuts/registry";
+import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 import { SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
 import { originsAtStart } from "../field/previewContext";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
@@ -15,6 +16,7 @@ import {
 import { useMovePreviewStore } from "../tool/movePreview";
 import { previewDrawing } from "../tool/movePreviewDrawing";
 import type { XY } from "../types";
+import { liveTargets } from "./liveBox";
 import type { PlacedBox } from "./placedBox";
 import { placedOrderChoice } from "./placedOrder";
 import { useBoxSelectionStore } from "./boxSelectionStore";
@@ -22,9 +24,10 @@ import { useBoxSelectionStore } from "./boxSelectionStore";
 /**
  * Who goes where by hand and Preview on a selected placed shape (09-who-goes-where.md):
  * the marchers come from where they stand at the move's start flag, as Recalculate takes them, and
- * go to their spots in the shape. Each pair is saved when made, one undo step each, as the
- * shape's gestures are: the marcher takes the spot and whoever stood there takes the marcher's,
- * so the shape stays full and holes stay holes.
+ * go to their spots in the shape. Each change is saved when made, one undo step each, as the
+ * shape's gestures are: a marcher takes a spot and whoever stood there takes the marcher's,
+ * so the shape stays full and holes stay holes. Selected on a page that moves into it, the shape
+ * shows where its marchers start and their walks, faintly: a press on a start begins picking.
  */
 
 /** What a placed shape's pick session reads and saves through: the selected shape's live mode */
@@ -62,6 +65,53 @@ function startsOf(box: PlacedBox, ids: readonly number[]): XY[] {
         const at = origins.get(id) ?? members.get(id);
         return at ? { x: at.x, y: at.y } : { x: 0, y: 0 };
     });
+}
+
+/**
+ * Where `box`'s members start the move into it, in their order, or null where nobody walks into
+ * it here. Worked out once for the shape and the edit window as they are: the pointer asks on
+ * every move
+ */
+function restingStarts(box: PlacedBox): XY[] | null {
+    const { selection, isolation } = useTimelineSelectionStore.getState();
+    // Where they come from moves with an undo or redo at the start flag too
+    const { version } = useTimelineResolverStore.getState();
+    if (
+        resting?.box !== box ||
+        resting.selection !== selection ||
+        resting.isolation !== isolation ||
+        resting.version !== version
+    ) {
+        const ids = box.recipe.members.map((m) => m.marcherId);
+        resting = {
+            box,
+            selection,
+            isolation,
+            version,
+            starts: originsAtStart(ids).size > 0 ? startsOf(box, ids) : null,
+        };
+    }
+    return resting.starts;
+}
+
+let resting: {
+    box: PlacedBox;
+    selection: unknown;
+    isolation: unknown;
+    version: unknown;
+    starts: XY[] | null;
+} | null = null;
+
+/**
+ * Whether `at` is within `reach` of where one of `box`'s members starts the move into it: a press
+ * there begins picking by hand (09-who-goes-where.md, 2026-12-05). Never where nobody walks in
+ */
+export function onPlacedStart(box: PlacedBox, at: XY, reach: number): boolean {
+    return (
+        restingStarts(box)?.some(
+            (p) => Math.hypot(p.x - at.x, p.y - at.y) <= reach,
+        ) ?? false
+    );
 }
 
 /**
@@ -115,53 +165,106 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
             host.saveSlots(slots);
             return true;
         },
-        // The show's undo: each pair was saved as one step
-        undo: () => void runAction("performUndo"),
+        // The show's undo: each pair was saved as one step. Queued directly, in order behind any
+        // save or undo before it: while picking, the undo key is the session's (`PlacedPickKeys`)
+        undo: () => void queueHistoryAction("undo"),
+        redo: () => void queueHistoryAction("redo"),
         // Saved By hand with everyone where they stand, one undo step
         hand() {
-            if (placedOrderChoice(host.box()) !== "hand")
-                host.saveSlots(slotsNow());
+            if (placedOrderChoice(host.box()) === "hand") return false;
+            host.saveSlots(slotsNow());
+            return true;
+        },
+        // Laid out as picking that option on the placed shape lays it out, from where the
+        // marchers start the move, but saved By hand: one undo step
+        layOut(choice) {
+            const field = currentShapeField();
+            if (!field) return false;
+            const box = host.box();
+            const before = slotsNow();
+            const { members } = liveTargets(
+                box,
+                box.params,
+                shapeContextFor(field),
+                true,
+                originsAtStart(ids),
+                choice,
+            );
+            const slots = new Map(members.map((m) => [m.marcherId, m.slot]));
+            if (
+                placedOrderChoice(box) === "hand" &&
+                [...slots].every(([id, slot]) => before.get(id) === slot)
+            )
+                return false;
+            host.saveSlots(slots);
+            return true;
         },
     };
 }
 
 /**
- * The placed shape's drawing while picking on it or previewing its move: where its marchers start
- * (ghosts), its spots, and the picks or the walk over it
+ * The placed shape's drawing with the move into it: where its marchers start (ghosts) and their
+ * walks, faintly, while it rests selected (`resting`: no gesture or dragged number has it); the
+ * picking over it while picking on it; the marchers walking while its move is previewed. Unchanged
+ * where nobody walks into it
  */
 export function placedPickDrawing<D extends FieldModeDrawing>(
     drawing: D,
     box: PlacedBox,
+    resting = false,
 ): D {
     const picking = pickSubject()?.about === "placed";
     const t = useMovePreviewStore.getState().t;
-    if (!picking && t === null) return drawing;
+    const starts = picking || t !== null || resting ? restingStarts(box) : null;
+    if (!picking && t === null && !starts) return drawing;
     const session = usePickStore.getState().session;
+    const atRest = !picking && t === null;
     // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         last?.drawing === drawing &&
         last.box === box &&
+        last.starts === starts &&
+        last.atRest === atRest &&
         last.session === (picking ? session : null)
     )
         return finish(last.value as D, box, t);
     const ids = box.recipe.members.map((m) => m.marcherId);
+    const rings = starts ?? startsOf(box, ids);
     const based = {
         ...drawing,
-        rings: startsOf(box, ids),
+        rings,
         ringIds: ids,
         // The spots, for picking them; the members stand on them
         ...(picking ? { spots: spotsOf(box) } : {}),
+        // At rest, each member's walk from where they start to where they stand in the shape
+        ...(atRest
+            ? {
+                  walks: box.recipe.members.map((m, i) => ({
+                      from: rings[i]!,
+                      to: { x: m.x, y: m.y },
+                  })),
+              }
+            : {}),
     };
     const value = picking
         ? pickOverlay(based, ids.length <= SPOT_LABEL_LIMIT)
         : based;
-    last = { drawing, box, session: picking ? session : null, value };
+    last = {
+        drawing,
+        box,
+        starts,
+        atRest,
+        session: picking ? session : null,
+        value,
+    };
     return finish(value as D, box, t);
 }
 
 let last: {
     drawing: object;
     box: PlacedBox;
+    starts: XY[] | null;
+    atRest: boolean;
     session: unknown;
     value: FieldModeDrawing;
 } | null = null;

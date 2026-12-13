@@ -2,14 +2,17 @@ import { create } from "zustand";
 import type { FieldModeDrawing } from "@/field/editor/fieldEditor";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { drillNumbers } from "../field/fieldModeBase";
+import type { OrderChoice } from "../assign";
 import type { XY } from "../types";
 import { updateTool, useShapeToolStore } from "./shapeToolStore";
 import type { PointerKind } from "@/field/editor/pointerThresholds";
 import { toolEnvFor } from "./toolEnv";
 import {
+    layOutByHand,
     pinPairs,
     slotsOf,
     startsOf,
+    redo,
     undo,
     type ToolState,
 } from "./toolMachine";
@@ -28,6 +31,11 @@ import {
  * elsewhere). A drag picks from one shape: the one it touches first. Two marchers trade spots by
  * picking one and then the other's spot: the one bumped takes the first one's old spot (Swap two,
  * which did that in its own mode, was removed by the owner on 2026-12-01).
+ *
+ * Around the picking (2026-12-06): every marcher's walk is drawn thin, so the ones to fix show;
+ * the one pointed at stands out. Undo is on the bar, and so is the Who goes where menu, where an
+ * option chosen lays everyone out by it again and picking goes on. A press on a marcher's start
+ * with a shape open or selected begins picking with that press.
  */
 
 export type PickSide = "marchers" | "spots";
@@ -39,6 +47,21 @@ export type PickSide = "marchers" | "spots";
 interface Trade {
     readonly from: number;
     readonly bumped: number | null;
+    readonly saved: boolean;
+    /**
+     * Picking begun by a press on a marcher (`pressToPick`): this first pair set By hand too, as
+     * a step of its own before the pair's, which undo takes back with it
+     */
+    readonly hand?: boolean;
+}
+
+/** An option chosen from the menu while picking: the session as it was, for undo */
+interface LayOut {
+    readonly pairs: PickSession["pairs"];
+    readonly trades: PickSession["trades"];
+    readonly placed: PickSession["placed"];
+    readonly takenBack: PickSession["takenBack"];
+    readonly steps: PickSession["steps"];
     readonly saved: boolean;
 }
 
@@ -76,8 +99,10 @@ export interface PickSession {
         readonly at: number;
         readonly changed: boolean;
     }[];
-    /** Undo's order in this session: each pair made, and each taken back */
-    readonly steps: readonly ("pair" | "takeBack")[];
+    /** Undo's order in this session: each pair made, each taken back, each option chosen */
+    readonly steps: readonly ("pair" | "takeBack" | "layOut")[];
+    /** For each option chosen from the menu while picking, the session before it, last last */
+    readonly layOuts: readonly LayOut[];
     /**
      * A press on a marcher or spot already paired (owner, 2026-11-30: most likely by accident): it
      * isn't picked again, and that pair flashes at both ends for a moment instead (no words: the
@@ -86,6 +111,11 @@ export interface PickSession {
     readonly refused: readonly [number, number] | null;
     /** What a press at the pointer would pick */
     readonly hover: { side: PickSide; index: number } | null;
+    /**
+     * The marcher or spot the pointer is on, paired or not: its marcher's walk stands out. A paired
+     * one isn't `hover` (a press there doesn't pick it), but its walk still shows
+     */
+    readonly pointed: { side: PickSide; index: number } | null;
     /**
      * A drag under way: the shape it picks from (once it touched one), its trail, and what it has
      * picked, which it never picks again (a spot just paired isn't waiting any more, and the next
@@ -132,13 +162,21 @@ export interface PickSubject {
      * (pairs already standing that way change nothing)
      */
     pair(pairs: readonly (readonly [number, number])[]): boolean;
-    /** The last pair taken back */
+    /** The shape's last undo step taken back */
     undo(): void;
+    /** The shape's last undo step put back */
+    redo(): void;
     /**
      * Who goes where set By hand, everyone held where they stand (owner, 2026-12-01: By hand is an
-     * option of its own, chosen like the others). Nothing when it already is
+     * option of its own, chosen like the others), as one undo step. Nothing when it already is.
+     * Whether it made a step
      */
-    hand(): void;
+    hand(): boolean;
+    /**
+     * Everyone laid out again by `choice`, the shape staying By hand, as one undo step. Whether it
+     * made one
+     */
+    layOut(choice: OrderChoice): boolean;
 }
 
 /** The open shape in the shape tool */
@@ -152,39 +190,51 @@ const openSubject: PickSubject = {
     ids: () =>
         useShapeToolStore.getState().tool?.marchers.map((m) => m.id) ?? [],
     pair(pairs) {
-        const field = currentShapeField();
-        const before = useShapeToolStore.getState().tool;
-        if (field)
-            updateTool((t) =>
-                pinPairs(
-                    t,
-                    pairs as [number, number][],
-                    shapeContextFor(field),
-                ),
-            );
-        return useShapeToolStore.getState().tool !== before;
+        return changesTool((t, ctx) =>
+            pinPairs(t, pairs as [number, number][], ctx),
+        );
     },
     undo: () => updateTool(undo),
+    redo: () => updateTool(redo),
     hand() {
-        const field = currentShapeField();
-        if (field)
-            updateTool((t) =>
-                t.order === "hand" || !t.assignment
-                    ? t
-                    : pinPairs(
-                          t,
-                          t.assignment.map((slot, m) => [m, slot] as const),
-                          shapeContextFor(field),
-                      ),
-            );
+        return changesTool((t, ctx) =>
+            t.order === "hand" || !t.assignment
+                ? t
+                : pinPairs(
+                      t,
+                      t.assignment.map((slot, m) => [m, slot] as const),
+                      ctx,
+                  ),
+        );
     },
+    layOut: (choice) => changesTool((t, ctx) => layOutByHand(t, choice, ctx)),
 };
+
+/** The open shape changed by `change`; whether it did */
+function changesTool(
+    change: (
+        tool: ToolState,
+        ctx: ReturnType<typeof shapeContextFor>,
+    ) => ToolState,
+): boolean {
+    const field = currentShapeField();
+    if (!field) return false;
+    const before = useShapeToolStore.getState().tool;
+    updateTool((t) => change(t, shapeContextFor(field)));
+    return useShapeToolStore.getState().tool !== before;
+}
 
 /** The session's subject while one is on */
 let subject: PickSubject | null = null;
 
 /** The selected placed shape's subject, when one is selected and can be picked on */
 let placedSubject: (() => PickSubject | null) | null = null;
+
+/**
+ * Picking began with a press on a marcher's start (`pressToPick`) and nothing has set By hand
+ * yet: the first pair made sets it, so a session that pairs nobody leaves the shape as it was
+ */
+let handPending = false;
 
 /**
  * The selected placed shape's subject maker (`liveBoxMode`), or null with none selected. A session
@@ -210,8 +260,10 @@ const fresh = (): PickSession => ({
     trades: [],
     takenBack: [],
     steps: [],
+    layOuts: [],
     refused: null,
     hover: null,
+    pointed: null,
     drag: null,
 });
 
@@ -244,24 +296,83 @@ export function togglePicking(): void {
         stopPicking();
         return;
     }
-    const tool = useShapeToolStore.getState().tool;
-    if (tool) {
-        if (tool.params === null || tool.gesture) return;
-        subject = openSubject;
-    } else {
-        const placed = placedSubject?.() ?? null;
-        if (!placed) return;
-        subject = placed;
-    }
+    const on = subjectToPickOn();
+    if (!on) return;
+    subject = on;
     set(fresh());
     // Picking by hand is choosing By hand: it's the setting from the start, picks or not
-    subject?.hand();
+    on.hand();
+}
+
+/** The shape picking could start on now: the open one once drawn, else the selected placed one */
+function subjectToPickOn(): PickSubject | null {
+    const tool = useShapeToolStore.getState().tool;
+    if (tool) return tool.params === null || tool.gesture ? null : openSubject;
+    return placedSubject?.() ?? null;
+}
+
+/**
+ * A press on a marcher's start with a shape open or selected and not picked on yet
+ * (09-who-goes-where.md, 2026-12-06): picking starts with that press, which picks the marcher.
+ * By hand is set by the first pair made, not before. False, starting nothing, where no start is
+ * in reach or there's nothing to pick on. The shape's mode asks only where none of the shape's
+ * own gestures takes the press.
+ */
+export function pressToPick(at: XY, kind: PointerKind = "mouse"): boolean {
+    if (usePickStore.getState().session) return false;
+    const on = subjectToPickOn();
+    const points = on?.points();
+    if (!on || !points) return false;
+    pointerKind = kind;
+    const r = reach();
+    if (!points.marchers.some((p) => Math.hypot(p.x - at.x, p.y - at.y) <= r))
+        return false;
+    subject = on;
+    handPending = true;
+    set(fresh());
+    pressPick(at, kind);
+    return true;
 }
 
 /** Done: picks still waiting for a partner are dropped; the pairs made stay */
 export function stopPicking(): void {
+    handPending = false;
+    toRedo = [];
     if (usePickStore.getState().session) set(null);
     subject = null;
+}
+
+/** Whether Undo has anything to take back: a pick waiting, or a change made in this session */
+export const canUndoPick = (s: PickSession | null): boolean =>
+    s !== null && (s.log.length > 0 || s.steps.length > 0);
+
+/**
+ * An option chosen in the Who goes where menu while picking (2026-12-06): everyone laid out by it
+ * again, the pairs made and the picks waiting cleared, and picking goes on. The shape stays By
+ * hand. One step, which Undo takes back
+ */
+export function layOutPicks(choice: OrderChoice): void {
+    const s = usePickStore.getState().session;
+    const on = subject;
+    if (!s || !on || choice === "hand") return;
+    toRedo = [];
+    const saved = on.layOut(choice);
+    if (saved) handPending = false;
+    set({
+        ...fresh(),
+        steps: [...s.steps, "layOut"],
+        layOuts: [
+            ...s.layOuts,
+            {
+                pairs: s.pairs,
+                trades: s.trades,
+                placed: s.placed,
+                takenBack: s.takenBack,
+                steps: s.steps,
+                saved,
+            },
+        ],
+    });
 }
 
 /**
@@ -276,10 +387,54 @@ export function undoPick(): void {
     undoPickOrShape();
 }
 
+/**
+ * What undo took back while picking, last last, so redo can put it back: the session before it,
+ * how many of the shape's undo steps went with it, and whether a press-begun By hand was pending.
+ * A new pick, pair, option or take-back clears it, as the shape's own redo is cleared
+ */
+let toRedo: {
+    session: PickSession;
+    undoSteps: number;
+    handPending: boolean;
+}[] = [];
+
 /** Undo while picking: as Backspace, and with nothing picked this session, the shape's undo */
 export function undoPickOrShape(): void {
     const s = usePickStore.getState().session;
-    if (!s) return;
+    const on = subject;
+    if (!s || !on) return;
+    const before = { session: s, handPending };
+    let undoSteps = 0;
+    undoSession(s, () => {
+        undoSteps++;
+        on.undo();
+    });
+    // A pick waiting for a partner taken back changes nothing on the shape: redo doesn't need it
+    if (undoSteps > 0) toRedo.push({ ...before, undoSteps });
+}
+
+/**
+ * Redo while picking: what undo last took back while picking comes back, the session with the
+ * shape, so the two stay in step. With nothing taken back this session, the shape's redo
+ */
+export function redoPick(): void {
+    const s = usePickStore.getState().session;
+    const on = subject;
+    if (!s || !on) return;
+    const last = toRedo.pop();
+    if (!last) {
+        on.redo();
+        return;
+    }
+    set({ ...last.session, hover: null, pointed: null, drag: null });
+    handPending = last.handPending;
+    for (let i = 0; i < last.undoSteps; i++) on.redo();
+}
+
+/** Whether redo while picking has something of this session's to put back */
+export const canRedoPick = (): boolean => toRedo.length > 0;
+
+function undoSession(s: PickSession, undoShape: () => void): void {
     const side = s.log.at(-1);
     if (side) {
         set({
@@ -289,6 +444,22 @@ export function undoPickOrShape(): void {
                 ? { marchers: s.marchers.slice(0, -1) }
                 : { spots: s.spots.slice(0, -1) }),
         });
+        return;
+    }
+    // An option chosen from the menu: the session as it was before, and the shape with it
+    if (s.steps.at(-1) === "layOut") {
+        const last = s.layOuts.at(-1)!;
+        set({
+            ...s,
+            pairs: last.pairs,
+            trades: last.trades,
+            placed: last.placed,
+            takenBack: last.takenBack,
+            steps: last.steps,
+            layOuts: s.layOuts.slice(0, -1),
+            refused: null,
+        });
+        if (last.saved) undoShape();
         return;
     }
     // A pair taken back comes back, and the shape with it when it changed
@@ -307,14 +478,15 @@ export function undoPickOrShape(): void {
             steps: s.steps.slice(0, -1),
             refused: null,
         });
-        if (last.changed) subject?.undo();
+        if (last.changed) undoShape();
         return;
     }
     // The last pair made goes with the shape's undo (its own step), and its numbers with it
     if (s.pairs.length === 0) {
-        subject?.undo();
+        undoShape();
         return;
     }
+    const trade = s.trades.at(-1);
     set({
         ...s,
         pairs: s.pairs.slice(0, -1),
@@ -323,7 +495,12 @@ export function undoPickOrShape(): void {
         steps: s.steps.slice(0, -1),
         refused: null,
     });
-    if (s.trades.at(-1)?.saved !== false) subject?.undo();
+    if (trade?.saved !== false) undoShape();
+    // The first pair of a session begun by a press set By hand too: that goes back with it
+    if (trade?.hand) {
+        undoShape();
+        handPending = true;
+    }
 }
 
 /** Where the marchers start (their ghosts) and the shape's spots, on the field */
@@ -437,6 +614,29 @@ function pickAt(
     return hit ? { side: hit.side, index: hit.index } : null;
 }
 
+/** The marcher or spot nearest `at` in reach, paired or not, on the shape in front first */
+function nearestPoint(
+    s: PickSession,
+    on: PickSubject,
+    at: XY,
+): { side: PickSide; index: number } | null {
+    const points = on.points();
+    if (!points) return null;
+    const r = reach();
+    const near = (side: PickSide) =>
+        points[side]
+            .map((p, index) => ({
+                side,
+                index,
+                d: Math.hypot(p.x - at.x, p.y - at.y),
+            }))
+            .filter((h) => h.d <= r)
+            .sort((a, b) => a.d - b.d)[0];
+    const other = s.front === "marchers" ? "spots" : "marchers";
+    const hit = near(s.front) ?? near(other);
+    return hit ? { side: hit.side, index: hit.index } : null;
+}
+
 /**
  * Whether a press at `at` lands on a marcher or spot already paired rather than on one to pick:
  * the nearest in reach, on the shape in front first, is paired
@@ -493,6 +693,7 @@ export function takeBackPairAt(at: XY, kind: PointerKind = "mouse"): boolean {
                 : [[m, trade.from]],
         );
     const placedAt = s.placed.lastIndexOf(m);
+    toRedo = [];
     set({
         ...s,
         pairs: s.pairs.filter((_, i) => i !== at_),
@@ -512,6 +713,7 @@ function take(
     picks: readonly { side: PickSide; index: number }[],
 ): PickSession {
     if (picks.length === 0) return s;
+    toRedo = [];
     let marchers = [...s.marchers];
     let spots = [...s.spots];
     let log = [...s.log];
@@ -533,10 +735,14 @@ function take(
     const trades: Trade[] = pairs.map(([m, slot]) => {
         const before = subject?.assignment() ?? [];
         const bumped = before.findIndex((at, i) => at === slot && i !== m);
+        // Begun by a press: the first pair sets By hand, a step of its own before the pair's
+        const hand = handPending && (subject?.hand() ?? false);
+        handPending = false;
         return {
             from: before[m] ?? slot,
             bumped: bumped < 0 ? null : bumped,
             saved: subject?.pair([[m, slot]]) ?? false,
+            ...(hand && { hand }),
         };
     });
     // The pairs made leave the log: Backspace then takes back the pair through undo
@@ -660,8 +866,14 @@ export function hoverPick(at: XY | null, kind: PointerKind = "mouse"): void {
     // A paired one isn't picked again: no hover there, not even on what's near it
     const hover =
         at && !onPaired(s, subject, at) ? pickAt(s, subject, at) : null;
-    if (hover?.side !== s.hover?.side || hover?.index !== s.hover?.index)
-        set({ ...s, hover });
+    const pointed = at ? (hover ?? nearestPoint(s, subject, at)) : null;
+    if (
+        hover?.side !== s.hover?.side ||
+        hover?.index !== s.hover?.index ||
+        pointed?.side !== s.pointed?.side ||
+        pointed?.index !== s.pointed?.index
+    )
+        set({ ...s, hover, pointed });
 }
 
 /** What the session adds to the drawing of the shape it's about */
@@ -676,6 +888,16 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
     const nameOf = (index: number) => names.get(ids[index] ?? -1) ?? "";
     const assignment = subject.assignment();
     const made = madePairs(s.pairs, assignment);
+    const placed = new Set(s.placed);
+    // The marcher whose walk stands out: the one pointed at, or the one on the spot pointed at
+    const on = s.pointed ?? s.hover;
+    const pointed =
+        on?.side === "marchers"
+            ? on.index
+            : on?.side === "spots"
+              ? assignment.indexOf(on.index)
+              : -1;
+    const focus = pointed >= 0 ? pointed : null;
     const marks = [
         // Each pair made, its number at the marcher and at its spot
         ...made.flatMap(([m, slot], i) => [
@@ -720,15 +942,28 @@ export function pickDrawing(): FieldModeDrawing["pick"] | undefined {
             return id === undefined ? [] : [{ at: points.spots[slot]!, id }];
         }),
         hover,
-        picked: [...new Set(s.placed)].flatMap((m) => {
-            const slot = assignment[m];
-            return slot === undefined
-                ? []
-                : [{ from: points.marchers[m]!, to: points.spots[slot]! }];
+        // Everyone's walk, thin, so the ones to fix show; heavier once placed by hand here. The
+        // marcher pointed at (or the one on the spot pointed at) stands out, the others fade
+        lines: points.marchers.flatMap((from, m) => {
+            const to = points.spots[assignment[m] ?? -1];
+            if (!to) return [];
+            return [
+                {
+                    from,
+                    to,
+                    hand: placed.has(m),
+                    ...(focus === m && { strong: true }),
+                    ...(focus !== null && focus !== m && { faded: true }),
+                },
+            ];
         }),
         trail: s.drag && s.drag.trail.length > 1 ? s.drag.trail : null,
     };
 }
+
+/** How many pairs made this session still hold: the numbers on the field */
+export const pairsMade = (s: PickSession | null): number =>
+    s && subject ? madePairs(s.pairs, subject.assignment()).length : 0;
 
 /**
  * The pairs made this session that still hold, in the order made: a marcher or spot picked again
@@ -766,6 +1001,8 @@ export function pickOverlay<D extends FieldModeDrawing>(
     return {
         ...drawing,
         pick: named ? found : { ...found, names: [] },
+        // The picking draws everyone's walk itself
+        walks: [],
         handles: [],
         addHandles: [],
         selectedHandles: [],

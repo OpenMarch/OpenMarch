@@ -524,8 +524,8 @@ export type FieldModeDrawing = {
     /**
      * Picking who goes where by hand (09-who-goes-where.md): which shape is in front (the
      * marchers' start ghosts or the spots; the other is drawn faint), the picks waiting for a
-     * partner, numbered in the order picked, what a press would pick, the walks of marchers placed
-     * by hand (drawn heavier, in the shape's color), and the drag's trail
+     * partner, numbered in the order picked, what a press would pick, everyone's walk (heavier
+     * once placed by hand, in the shape's color), and the drag's trail
      */
     pick?: {
         readonly front: "marchers" | "spots";
@@ -547,7 +547,18 @@ export type FieldModeDrawing = {
          */
         readonly paired: readonly { at: FieldPoint; id: number }[];
         readonly hover: { at: FieldPoint; text: string } | null;
-        readonly picked: readonly { from: FieldPoint; to: FieldPoint }[];
+        /**
+         * Every marcher's walk from where they start to their spot (2026-12-06): thin in the
+         * temporary-path color, heavier in the shape's color once placed by hand this session
+         * (`hand`). `strong` for the marcher pointed at, `faded` for the others meanwhile
+         */
+        readonly lines: readonly {
+            from: FieldPoint;
+            to: FieldPoint;
+            hand: boolean;
+            strong?: boolean;
+            faded?: boolean;
+        }[];
         readonly trail: readonly FieldPoint[] | null;
     };
     /** The rotate knob and the foot of its stem on the shape's back edge */

@@ -328,16 +328,20 @@ export function liveTargets(
     // and all: Keep order and Reverse go from the order it was saved in, and Least travel fills
     // the spots nearest (#528). New params (Close up's) are laid out for the members below
     if (box.kind.ordered && sameSpots && params === box.params) {
-        if (choice !== "nearest")
+        if (choice !== "nearest" && choice !== "fit")
             return onSlots((m) => {
                 const along = placedAlong(box, m.slot);
                 return choice === "reverse" ? box.spots - 1 - along : along;
             });
-        const nearest = leastTravelOnto(
-            members.map((m) => origins?.get(m.marcherId) ?? m),
-            slots,
-        );
-        return onSlots((_, i) => nearest[i]!);
+        // Best fit needs a spot for each marcher and no more: a Line with holes goes by least
+        // travel, which keeps them; a full one is laid out below
+        if (choice === "nearest" || members.length < box.spots) {
+            const nearest = leastTravelOnto(
+                members.map((m) => origins?.get(m.marcherId) ?? m),
+                slots,
+            );
+            return onSlots((_, i) => nearest[i]!);
+        }
     }
     const laidOut = shape.generate(params, members.length, ctx);
     const { orderMode, reverse } = orderFields(choice);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NEW_SHAPE_ORDER, orderFields } from "../assign";
 import { boxTool } from "../box/boxTool";
 import { filesOf, ranksOf, type BoxParams } from "../box/boxGeometry";
 import { chipLayout } from "../editor/chip";
@@ -146,7 +147,9 @@ describe.each(KINDS)("the shape session with %s", (_name, kind) => {
         const placement = placementOf(t, ctx)!;
         expect(placement.recipe.kind).toBe(kind.shape.id);
         expect(placement.recipe.kindVersion).toBe(kind.shape.version);
-        expect(placement.recipe.orderMode).toBe("nearest");
+        expect(placement.recipe.orderMode).toBe(
+            orderFields(NEW_SHAPE_ORDER).orderMode,
+        );
         expect((placement.recipe.params as { spots: number }).spots).toBe(N);
         expect(placement.members).toEqual(
             targetsOf(t, ctx).map((x) => ({

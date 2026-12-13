@@ -20,12 +20,18 @@ export default function OverlayLayer({
     plan,
     renderOrder,
     atlas,
+    opacity = 1,
 }: {
     /** What to draw; null draws nothing. */
     plan: OverlayPlan | null;
     renderOrder: number;
     /** The labels' font, for a plan with labels. */
     atlas?: GlyphAtlas;
+    /**
+     * How opaque the whole layer is, over the plan's own colors: 1 unless it steps back outside
+     * a spotlight (`fieldSpotlight.ts`). A change sets three uniforms; the plan isn't rewritten.
+     */
+    opacity?: number;
 }) {
     const invalidate = useThree((s) => s.invalidate);
     const draw = useFieldDraw();
@@ -57,6 +63,12 @@ export default function OverlayLayer({
         drawn.current = undefined;
         invalidate();
     }, [plan, batches, invalidate]);
+    useEffect(() => {
+        batches.strokes.setOpacity(opacity);
+        batches.dots.setOpacity(opacity);
+        if (batches.text) batches.text.opacity = opacity;
+        invalidate();
+    }, [opacity, batches, invalidate]);
 
     useFrame(({ gl }) => {
         const view = draw.view.getState();

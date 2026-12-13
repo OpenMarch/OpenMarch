@@ -120,6 +120,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
             .getByRole("menuitemradio")
             .locator("[data-label]"),
     ).toHaveText([
+        "Best fit",
         "Least travel",
         "Keep order",
         "Reverse order",
@@ -154,6 +155,15 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         page.getByTestId("shape-order-hand-animation-pointer").first(),
     ).toBeVisible();
     await expect(page.getByTestId("shape-order-readout")).toBeVisible();
+    // Under the biggest step and crossing paths: who passes within a step
+    await expect(
+        page.getByTestId("shape-order-readout-collisions"),
+    ).toContainText(/within a step/);
+    // A new shape opens on Best fit, the first option
+    await expect(page.getByTestId("shape-order")).toHaveAttribute(
+        "data-value",
+        "fit",
+    );
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
 
@@ -166,13 +176,15 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     expect(await page.getByTestId("shape-pick-bar").boundingBox()).toEqual(
         shownAt,
     );
-    // Its own bar in place of the editor's rows: Preview and Done, no Who goes
-    // where menu, since it's By hand while picking (owner)
+    // Its own bar in place of the editor's rows: the Who goes where menu
+    // (reading By hand, to start over from another option), Preview, Undo
+    // (nothing to undo yet) and Done
     await expect(page.getByTestId("shape-tool-readout-bar")).toBeHidden();
     await expect(page.getByTestId("shape-tool-readout-fill")).toBeHidden();
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
-    ).toHaveCount(0);
+    ).toHaveText("By hand");
+    await expect(page.getByTestId("shape-pick-undo")).toBeDisabled();
     // No words saying what to click (owner): the field shows it. The bar
     // doesn't fade with the pointer away from the shape
     await expect(page.getByTestId("shape-pick-status")).toHaveCount(0);
@@ -192,6 +204,11 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "T6",
     ]);
     await expect(page.getByTestId("fieldShapeSpotLabel")).toHaveCount(0);
+    // Everyone's walk to their spot is drawn, none placed by hand yet
+    await expect(page.getByTestId("fieldShapePickWalk")).toHaveCount(6);
+    await expect(
+        page.locator('[data-testid="fieldShapePickWalk"][data-hand="true"]'),
+    ).toHaveCount(0);
     // T1, T2 and T3, then the three rightmost spots, right to left
     await clickAt(page, home(1));
     await clickAt(page, home(2));
@@ -227,6 +244,14 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
                 els.map((e) => e.getAttribute("data-marcher")),
             ),
     ).toEqual(["1", "2", "3"]);
+    // Their walks are drawn heavier, the menu counts the pairs, and Undo is on
+    await expect(
+        page.locator('[data-testid="fieldShapePickWalk"][data-hand="true"]'),
+    ).toHaveCount(3);
+    await expect(
+        page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
+    ).toHaveText("By hand · 3 set");
+    await expect(page.getByTestId("shape-pick-undo")).toBeEnabled();
     // A spot already paired isn't picked again: its pair flashes at both ends
     await clickAt(page, spots[5]!);
     await expect(page.getByTestId("fieldShapePickFlash")).toHaveCount(2);

@@ -1,8 +1,9 @@
 import {
     assignSlots,
     keepsOrder,
+    NEW_SHAPE_ORDER,
+    onAnyKind,
     orderFields,
-    orderOn,
     withPins,
     type AssignMarcher,
     type OrderChoice,
@@ -207,7 +208,7 @@ export function openTool(
         params: null,
         assignment: null,
         // Keep order when the marchers all come from one placed Line (#528)
-        order: keepsOrder(marchers) ? "keep" : "nearest",
+        order: keepsOrder(marchers) ? "keep" : NEW_SHAPE_ORDER,
         gesture: null,
         past: [],
         future: [],
@@ -262,9 +263,22 @@ export { orderRefusal, type OrderRefusal } from "../assign";
 export const keepOrderOffered = (state: ToolState): boolean =>
     keepsOrder(state.marchers);
 
-/** Who goes where as the open shape works it out: least travel unless its kind has an order */
+/**
+ * Who goes where on the open shape, as its menu names it: its choice where the kind has it. On a
+ * kind with no order along it (a box, a circle), a choice only a Line has (Keep order from the
+ * marchers' order, or one picked on a Line before the kind was switched) gives way to a new
+ * shape's own ({@link NEW_SHAPE_ORDER}).
+ */
+export const orderChoice = (
+    state: Pick<ToolState, "kind" | "order">,
+): OrderChoice =>
+    state.kind.ordered || onAnyKind(state.order)
+        ? state.order
+        : NEW_SHAPE_ORDER;
+
+/** Who goes where as the open shape works it out and saves it ({@link orderChoice}) */
 export const orderOf = (state: Pick<ToolState, "kind" | "order">) =>
-    orderFields(orderOn(state.kind, state.order));
+    orderFields(orderChoice(state));
 
 /** The spots for the open shape, in the kind's order; empty before one is drawn */
 export function slotsOf(state: ToolState, ctx: ShapeContext): Slot[] {
@@ -1175,11 +1189,11 @@ export function takeHandOrder(
         !state.marchers.every((m) => place.has(m.id))
     )
         return state;
-    // Keep order unless the writer has picked an order: they only ever had Least travel
+    // Keep order unless the writer has picked an order: they only ever had a new shape's own
     const unpicked =
-        state.order === "nearest" &&
+        state.order === NEW_SHAPE_ORDER &&
         !state.pins?.length &&
-        state.past.every((p) => p.order === "nearest") &&
+        state.past.every((p) => p.order === NEW_SHAPE_ORDER) &&
         !state.gesture;
     const next: ToolState = {
         ...state,
@@ -1196,14 +1210,14 @@ export function takeHandOrder(
 
 /**
  * The state without hand picks: a fresh draw or another kind starts over, and By hand goes back
- * to Least travel
+ * to a new shape's own choice ({@link NEW_SHAPE_ORDER})
  */
 const withoutPins = (state: ToolState): ToolState =>
     state.pins || state.order === "hand"
         ? {
               ...state,
               pins: undefined,
-              order: state.order === "hand" ? "nearest" : state.order,
+              order: state.order === "hand" ? NEW_SHAPE_ORDER : state.order,
           }
         : state;
 
@@ -1247,6 +1261,36 @@ export function pinPairs(
             ...state,
             assignment,
             pins: assignment.map((slot, m) => [m, slot] as const),
+            order: "hand",
+        },
+        snapshot(state),
+    );
+}
+
+/**
+ * An option chosen while picking by hand (09-who-goes-where.md, 2026-12-05): everyone laid out by
+ * `order` again and held there, the shape staying By hand. One undo step. Unchanged with nothing
+ * drawn, a gesture under way, or when everyone already stands that way By hand.
+ */
+export function layOutByHand(
+    state: ToolState,
+    order: OrderChoice,
+    ctx: ShapeContext,
+): ToolState {
+    if (state.gesture || state.params === null || order === "hand")
+        return state;
+    const solved = reassign({ ...withoutPins(state), order }, ctx).assignment;
+    if (!solved) return state;
+    if (
+        state.order === "hand" &&
+        solved.every((slot, m) => state.assignment?.[m] === slot)
+    )
+        return state;
+    return pushHistory(
+        {
+            ...state,
+            assignment: solved,
+            pins: solved.map((slot, m) => [m, slot] as const),
             order: "hand",
         },
         snapshot(state),

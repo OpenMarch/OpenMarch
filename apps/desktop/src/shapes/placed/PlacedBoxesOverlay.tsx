@@ -22,6 +22,8 @@ import {
     usePlacedBoxBeat,
 } from "./placedBoxStore";
 import { closedOf } from "../distribute/modes";
+import { spotlightOpacity } from "@/field/fieldSpotlight";
+import { useFieldSpotlight } from "@/field/useFieldSpotlight";
 
 /** One placed shape as the field outlines it, in field units */
 export interface PlacedBoxDrawing {
@@ -172,6 +174,8 @@ export function PlacedBoxesOverlay({
     const editing = useBoxSelectionStore((s) => s.selected?.recipe.id ?? null);
     const selected = useSelectedMarchers()?.selectedMarchers;
     const view = useFieldViewStore();
+    // The other shapes step back while who goes where is picked by hand on one (`fieldSpotlight.ts`)
+    const spotlight = useFieldSpotlight();
 
     // The recipes change with the show: every resolver change re-reads them, and so does every
     // undoable edit, undo and redo, for those that change only a recipe
@@ -233,6 +237,7 @@ export function PlacedBoxesOverlay({
         <svg
             className="pointer-events-none absolute inset-0 h-full w-full"
             data-testid="placedBoxes"
+            style={{ opacity: spotlightOpacity(spotlight) }}
         >
             {drawings.map(({ id, corners, open, rows, label }) => {
                 const toPoints = (line: readonly XY[]) =>

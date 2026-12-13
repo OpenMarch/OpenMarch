@@ -37,6 +37,7 @@ import {
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
 import { arcTool } from "@/shapes/arc/arcTool";
+import { NEW_SHAPE_ORDER, orderFields } from "@/shapes/assign";
 import { boxTool } from "@/shapes/box/boxTool";
 import type { BoxParams } from "@/shapes/box/boxGeometry";
 import { circleTool } from "@/shapes/circle/circleTool";
@@ -236,7 +237,8 @@ describeDbTests("place_shape", (it) => {
         expect(recipes[0]).toMatchObject({
             kind: "circle",
             kindVersion: 2,
-            orderMode: "nearest",
+            // A new shape starts on `NEW_SHAPE_ORDER` (Best fit), as it does from the tool
+            orderMode: orderFields(NEW_SHAPE_ORDER).orderMode,
             params: { spots: 6 },
         });
         expect(recipes[0]!.members.map((m) => m.marcherId).sort()).toEqual(IDS);

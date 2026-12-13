@@ -26,6 +26,7 @@ adds what is specific to the Electron + React app.
 
 - The field is `src/field/`: a renderer-free editor (`editor/`) and a React Three Fiber renderer (`three/`) with an SVG overlay ([ADR 0005](../../docs/adr/0005-three-field-renderer.md), [docs/field](../../docs/field/README.md)). Keep editing rules in the editor, with Vitest tests there, and check behavior through browser scenarios that read the field test API (`window.fieldTest`) and saved data, never three.js objects.
 - Features started on the old Fabric field port by [docs/field/porting-fabric-features.md](../../docs/field/porting-fabric-features.md).
+- A task that is only about a few marchers (picking who goes where by hand) puts them in the field's spotlight: `src/field/fieldSpotlight.ts` is the rule and the one faint level, `useFieldSpotlight.ts` reads it from the app's state. It is derived, never switched on and off. A new field layer asks `useFieldSpotlight()` and fades with `spotlightOpacity` (per-marcher layers get it through `FieldDimming`); the field's own markings never fade.
 
 ## Shapes
 
