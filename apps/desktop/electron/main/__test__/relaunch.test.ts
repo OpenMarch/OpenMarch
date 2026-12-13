@@ -27,7 +27,7 @@ describe("relaunchApp", () => {
 
         expect(relaunch).not.toHaveBeenCalled();
         expect(spawn).toHaveBeenCalledWith(
-            "/bin/sh",
+            "/bin/bash",
             [
                 "-c",
                 expect.stringContaining('kill -0 "$0"'),
