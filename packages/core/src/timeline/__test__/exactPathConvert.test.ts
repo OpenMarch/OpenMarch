@@ -324,4 +324,20 @@ describe("one line or arc across the span", () => {
         expect(late.keys.length).toBeGreaterThan(2);
         expect(exactPlayer(late).pointAt(2 * TICKS_PER_BEAT)).toEqual([0, 0]);
     });
+
+    // #1585 item 3: the converter lets a segment start up to 1e-12 beat before its span
+    it("keeps one key at tick 0 when the walk starts a hair before the span (EP-5)", () => {
+        const hair = 1e-12;
+        const early = exactPathOfSegments(
+            [
+                line(4 - hair, 8, [0, 0], [48, 24]),
+                line(8, 12, [48, 24], [96, 0]),
+            ],
+            4,
+            12,
+        )!;
+        expect(early.keys[0]).toEqual({ tick: 0, u: 0 });
+        expect(early.keys[1]!.tick).toBeGreaterThan(0);
+        expect(checkExactPath(early)).toEqual([]);
+    });
 });

@@ -10,6 +10,7 @@ import {
     TICKS_PER_BEAT,
     type ExactPath,
 } from "../exactPath";
+import { exactPathsOf } from "../exactPathConvert";
 import { createOracle } from "../oracle";
 import { createCachedResolver } from "../resolver";
 import type { TimelineSnapshot, XY } from "../types";
@@ -327,5 +328,96 @@ describe("stored exact paths (ADR 0018 step 3)", () => {
         });
         expect(resolver.positionAt(1, 3)).toEqual(before);
         expect(resolver.cacheClosureViolation()).toBeNull();
+    });
+});
+
+describe("the converter copies a stored exact path (EP-C6)", () => {
+    it("gives the stored path itself when the move plays all of it", () => {
+        const host = show();
+        const moves = exactPathsOf(host, createCachedResolver(clone(host)));
+        expect(moves.map((m) => m.transitionId)).toEqual([1, 2]);
+        expect(moves[0]!.path).toEqual(PATH);
+        // a copy: changing what the converter gave leaves the stored path alone
+        moves[0]!.path.keys[1]!.u = 0.5;
+        expect(host.routes![1]!.exact).toEqual(PATH);
+    });
+
+    it("gives the path with its end on the moved spot, keys unchanged (EP-F)", () => {
+        const host = show();
+        const moved: XY = [24, 18];
+        host.transitions[1]!.points = [moved];
+        const [first] = exactPathsOf(host, createCachedResolver(clone(host)));
+        expect(first!.path).toEqual(followExactEnds(PATH, { to: moved }));
+    });
+
+    it("samples a stored path a higher layer cuts short, or one that isn't the move's length", () => {
+        // cut at count 5 by a move on a higher layer: only part of the path is walked
+        const cut = show();
+        cut.transitions[3] = {
+            ...cut.transitions[2]!,
+            id: 3,
+            start: 5,
+            end: 8,
+        };
+        cut.assignments.push({
+            id: 3,
+            marcher: 1,
+            transition: 3,
+            slot: 0,
+            start: 5,
+            end: 8,
+            layer: 1,
+        });
+        const cutResolver = createCachedResolver(clone(cut));
+        const [part] = exactPathsOf(cut, cutResolver);
+        expect(part).toMatchObject({ transitionId: 1, start: 0, end: 5 });
+        expect(part!.path.keys.at(-1)!.tick).toBe(5 * TICKS_PER_BEAT);
+        for (let tick = 0; tick <= 5 * TICKS_PER_BEAT; tick += 7)
+            expect(
+                near(
+                    exactPointAt(part!.path, tick),
+                    cutResolver.positionAt(1, tick / TICKS_PER_BEAT),
+                    0.1125,
+                ),
+            ).toBe(true);
+
+        // half the move's length: the resolver plays it stretched (EP-S1), so it is sampled
+        const half: ExactPath = {
+            ...clone(PATH),
+            keys: PATH.keys.map((k) => ({ tick: k.tick / 2, u: k.u })),
+        };
+        const stretched = show(half);
+        const [whole] = exactPathsOf(
+            stretched,
+            createCachedResolver(clone(stretched)),
+        );
+        expect(whole!.path.keys.at(-1)!.tick).toBe(8 * TICKS_PER_BEAT);
+        const stretchedResolver = createCachedResolver(clone(stretched));
+        for (let tick = 0; tick <= 8 * TICKS_PER_BEAT; tick += 7)
+            expect(
+                near(
+                    exactPointAt(whole!.path, tick),
+                    stretchedResolver.positionAt(1, tick / TICKS_PER_BEAT),
+                    0.1125,
+                ),
+            ).toBe(true);
+    });
+
+    it("gives the path with its start on the moved spot, keys unchanged (EP-F)", () => {
+        const host = show();
+        const moved: XY = [-6, 0];
+        host.marchers[0] = { id: 1, home: moved };
+        const resolver = createCachedResolver(clone(host));
+        const [first] = exactPathsOf(host, resolver);
+        expect(first!.path.from).toEqual(moved);
+        expect(first!.path).toEqual(followExactEnds(PATH, { from: moved }));
+        for (let tick = 0; tick <= 8 * TICKS_PER_BEAT; tick += 7)
+            expect(
+                near(
+                    exactPointAt(first!.path, tick),
+                    resolver.positionAt(1, tick / TICKS_PER_BEAT),
+                    1e-9,
+                ),
+            ).toBe(true);
     });
 });

@@ -324,10 +324,11 @@ export function exactPathOfSegments(
         tick: ticks[j]!,
         u: placeAt(D[j]!),
     }));
-    keys[0] = { tick: 0, u: keys[0]!.u };
+    // EP-5: the first key is tick 0 at place 0. A walk that starts later than the span already
+    // stands there; one whose first segment starts a hair before it (the 1e-12 beat the converter
+    // lets through) would sample a place just past 0, and a second key at tick 0 breaks EP-5.
+    keys[0] = { tick: 0, u: 0 };
     keys[keys.length - 1] = { tick: total, u: N };
-    // a walk that starts later than the span stands at its start: place 0 exactly
-    if (keys[0]!.u !== 0) keys.unshift({ tick: 0, u: 0 });
     for (let i = 1; i < keys.length; i++)
         if (keys[i]!.u < keys[i - 1]!.u) keys[i]!.u = keys[i - 1]!.u;
     return { v: 1, from: segments[0]!.from, shapes, keys };
@@ -385,6 +386,29 @@ export function createExactPathConverter(
     };
 }
 
+/**
+ * EP-C6: a span that plays a stored exact path from its first tick to its last gets that path,
+ * with its ends on the span's spots (EP-F), instead of a sampled one: it is what the resolver
+ * walks, so nothing is lost to the key budget, and no tick is sampled. Null when the span plays
+ * no stored path, only part of one, or one whose length isn't the span's in ticks (the resolver
+ * plays that stretched, EP-S1, which whole ticks can't say): those are sampled like any walk.
+ */
+function storedExactMove(
+    walked: ReturnType<typeof createWalkedPaths>,
+    span: SpanInfo,
+): ExactMove | null {
+    if (span.transitionId === null) return null;
+    const path = walked.storedExactOf(span);
+    if (!path) return null;
+    return {
+        marcherId: span.marcherId,
+        transitionId: span.transitionId,
+        start: span.start,
+        end: span.end,
+        path,
+    };
+}
+
 function exactMoveOfSpan(
     walked: ReturnType<typeof createWalkedPaths>,
     marcherId: number,
@@ -394,6 +418,8 @@ function exactMoveOfSpan(
     if (span.kind === "hold" || span.transitionId === null) return null;
     if (!Number.isFinite(span.start) || !Number.isFinite(span.end)) return null;
     if (!(span.end > span.start)) return null;
+    const stored = storedExactMove(walked, span);
+    if (stored) return stored;
     const segments = walked
         .path(marcherId, span.start, span.end)
         .segments.filter(

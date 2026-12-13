@@ -3994,7 +3994,7 @@ the same either way.
 
 ### M.5 The converter (EP-C, step 2)
 
-`exactPathsOf(host, resolver, options)` in `packages/core/src/timeline/exactPath.ts`, pure, built on
+`exactPathsOf(host, resolver, options)` in `packages/core/src/timeline/exactPathConvert.ts`, pure, built on
 R-20's `createWalkedPaths`.
 
 | ID | Rule |
@@ -4004,6 +4004,7 @@ R-20's `createWalkedPaths`.
 | EP-C3 | **Keys.** The walk's distance along the exact path is sampled at every whole tick of the span (beat × 480 from its start) and checked at every place its speed may change (each segment's ends and each polyline point, at their own fractional ticks). Distance is R-20's place measured by true length: on a line or arc the share of its beats; on a cubic the true length up to the parameter R-20 walks to (R-14's 64-chord table, `walkedCubicParamAt`); on a polyline the share of each leg's beats. Keys are the fewest whole ticks (chosen by splitting at the worst sample, as Douglas–Peucker does) that keep the keyed distance within the **key budget** of the walk's at every sample: 90% of the tolerance less R-20's own gap to the resolver (R-20 item 7, QA-WP-15), which is `tol / 2` on a path with a polyline and `10⁻³` otherwise (`keyBudget`). A distance gap bounds the position gap, since the chord is never longer than the arc. A walk at one speed across corners needs no key at them. The first key is `{0, 0}` and the last `{total ticks, N}`. |
 | EP-C4 | **Tolerance.** `options.tolerance`, default 1/100 of `S_MIN` (0.1125 field units, 1/100 of an 8-to-5 step on the default field). EP-C3 checks it at every tick and at the midpoints between ticks. |
 | EP-C5 | **Not yet.** Pins, handoffs, the entry rule and trail lanes come in through R-20 as the resolver gains them (R-20's "Not in R-20 yet"). The converter adds nothing of its own for them. |
+| EP-C6 | **Stored paths are copied.** A founding span that plays a stored exact path (EP-S1) from its first tick to its last gets that path with its ends on the span's spots (EP-F) and its keys as stored, instead of EP-C2's shapes and EP-C3's sampled keys: it is the path the resolver walks, so it plays the same to rounding and no tick is sampled. It applies when the span ends on its move's end (no higher layer cuts it short), the path plays on its spots, and the path's last key tick is the span's length in ticks. Any other span of a stored path (cut short, or a path the resolver plays stretched) is sampled like any walk. |
 
 ### M.6 QA
 
@@ -4062,12 +4063,13 @@ gives (EP-C1), converted within 1/100 of the show's own step (EP-C4's tolerance,
 field with smaller steps), and leaves `exactPaths` out when there are none, so a show that never
 moves exports as before. `startTick` and `endTick` are the span's start and end beats × 480, each
 rounded on its own, so moves that meet share a tick; when rounding changes a move's length, its
-keys are retimed (EP-T). Each entry is checked against EP-1 to EP-6 as it's made. A path under
-EP-6's minimum in steps is left out (the converter's minimum is in field units), which holds the
-performer still, as it is. A performer whose walk can't be converted, or whose path breaks
-another rule, gets no exact paths, and so straight lines between sets, and the rest of the show
-still exports: leaving out only the failing move would make a reader hold the performer still
-through it (EP-R2).
+keys are retimed (EP-T). A stored exact path (a recorded take or an imported path) is copied, not
+sampled again (EP-C6), so a reader plays it as the app does. Each entry is checked against EP-1 to
+EP-6 as it's made. A path under EP-6's minimum in steps is left out (the converter's minimum is in
+field units), which holds the performer still, as it is. A performer whose walk can't be
+converted, or whose path breaks another rule, gets no exact paths, and so straight lines between
+sets, and the rest of the show still exports: leaving out only the failing move would make a
+reader hold the performer still through it (EP-R2).
 
 **Measured (export, 2026-11-23).** The three v0.1.7 release files and the 42 parity shows, each
 exported, written, read back with `@openmarch/schema` 0.5.0 and played with its reader (straight
@@ -4082,6 +4084,25 @@ straight move, which repeats two sets the coordinates already give. Converting `
 about 30 ms, because a move that is one line or arc across its span gets its two keys without
 sampling. Curved moves are still sampled at every tick, about 1.3 ms for an 8-count cubic, so a
 show of curves takes longer; the export yields between moves.
+
+**Measured (export on a show of curves, 2026-12-10, #1585).** A made-up show of 150 performers
+and 64 moves of 8 counts (9,600 paths), each performer on its own lane, built as a snapshot with
+no database (`exact-paths-export.timing.test.ts`, opt-in), on an Apple M1 Pro (rough figures);
+median of 5 runs after a warm-up, converting alone and then the whole `exportExactPaths` with its
+yields:
+
+| Every move is | Keys per path | Converting | Export | Per path | JSON |
+| --- | --- | --- | --- | --- | --- |
+| a straight line | 2 | 19 ms | 30 ms | 2 µs | 2.3 MB |
+| a drawn smooth curve (three cubics) | 2 | 10.1 s | 12.1 s | 1.05 ms | 6.0 MB |
+| a drawn path of two arcs | 2 | 1.6 s | 1.8 s | 165 µs | 3.0 MB |
+| a recorded take (copied, EP-C6) | 55.6 | 0.28 s | 0.42 s | 29 µs | 32.9 MB |
+| a mix: 40% smooth, 20% takes, 20% arcs, 20% straight | 12.7 | 4.4 s | 5.0 s | 463 µs | 10.0 MB |
+
+Sampled as before EP-C6, the takes took 2.5 s (265 µs a path, 44.1 keys each), so copying is
+about nine times faster. The cost that remains is sampling drawn curves at every tick: about 1 ms
+for an 8-count smooth curve that ends up with two keys. The export yields every 8 ms, so the app
+stays live, but a show of nothing but curves makes the user wait about 12 seconds.
 
 ### M.8 In a `.dots` file (step 3)
 

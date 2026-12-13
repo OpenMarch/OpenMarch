@@ -23,15 +23,16 @@ import { worstGapToApp } from "./exactPathPlayback";
 /**
  * Recorded takes (Record mode, a stored exact path) in the `.om` export: the file validates with
  * `@openmarch/schema`, and a reader playing it (EP-R2, straight lines where it has no path) keeps
- * every performer within 1/100 of a step of the app's `positionAt` at every tick. Also after the
- * take's end spot moves (EP-F stretches the path), after the move is split, and for a take that
- * starts mid-page and ends in the next page.
+ * every performer within a billionth of a step of the app's `positionAt` at every tick: the export
+ * copies the stored path (EP-C6) instead of sampling it again. Also after the take's end spot
+ * moves (EP-F stretches the path), after the move is split, and for a take that starts mid-page
+ * and ends in the next page.
  */
 
 afterEach(() => stopTimelineResolver());
 
-/** 1/100 of a step, the export's accuracy (spec M.7) */
-const STEP_TOLERANCE = 0.01;
+/** A copied path plays as the app does, to rounding (a sampled one is within 1/100 of a step) */
+const STEP_TOLERANCE = 1e-9;
 /** One sample every 7 ticks, about 70 per count, as a take records */
 const SAMPLE_EVERY = 7;
 
