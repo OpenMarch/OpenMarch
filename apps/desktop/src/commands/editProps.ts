@@ -21,7 +21,7 @@ import {
     itemOutlineChanges,
     outlineWriteBeat,
 } from "@/items/itemOutlineTimeline";
-import { parsePropColor, propColorToString } from "@/items/propColor";
+import { storedPropColor } from "@/items/propColor";
 import {
     hasModelHeight,
     libraryModels,
@@ -132,25 +132,6 @@ const params = z
 
 export type EditPropsParams = z.infer<typeof params>;
 
-/** "#rrggbb", an 8-digit hex with alpha or "rgba(…)" as the stored `rgba(r, g, b, a)` text; undefined when unreadable */
-function storedColor(text: string): string | undefined {
-    const hex = text.trim().match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i);
-    if (hex) {
-        const [r, g, b] = [0, 2, 4].map((i) =>
-            parseInt(hex[1]!.slice(i, i + 2), 16),
-        );
-        const a = hex[2] === undefined ? 1 : parseInt(hex[2], 16) / 255;
-        return propColorToString({
-            r: r!,
-            g: g!,
-            b: b!,
-            a: Math.round(a * 1000) / 1000,
-        })!;
-    }
-    const rgba = parsePropColor(text);
-    return rgba ? propColorToString(rgba)! : undefined;
-}
-
 const invalid = (param: string, expected: string): CommandRefusal =>
     refuse(
         "invalid_params",
@@ -204,7 +185,7 @@ async function planOf(
         };
     let color: string | null | undefined = undefined;
     if (p.color !== undefined) {
-        color = p.color === null ? null : storedColor(p.color);
+        color = p.color === null ? null : storedPropColor(p.color);
         if (color === undefined)
             return {
                 refusal: invalid(

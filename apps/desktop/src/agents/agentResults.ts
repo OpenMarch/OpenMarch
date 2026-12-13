@@ -31,6 +31,7 @@ const CHANGED_KINDS: Record<string, IdKind> = {
     marchers: "m",
     removed_marchers: "m",
     props: "m",
+    removed_props: "m",
     pages: "pg",
     removed_pages: "pg",
     cues: "cu",
@@ -95,6 +96,7 @@ export function agentResult(
         changed,
         new_pages,
         new_marchers,
+        new_props,
         edited_marchers,
         warnings,
         target,
@@ -129,6 +131,7 @@ export function agentResult(
         ...(new_marchers === undefined
             ? {}
             : { new_marchers: marchers(new_marchers) }),
+        ...(new_props === undefined ? {} : { new_props: marchers(new_props) }),
         ...(edited_marchers === undefined
             ? {}
             : { edited_marchers: marchers(edited_marchers) }),

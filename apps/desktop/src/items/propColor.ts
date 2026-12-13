@@ -25,6 +25,28 @@ export function parsePropColor(
 export const propColorToString = (color: RgbaColor | null): string | null =>
     color ? rgbaToString(color) : null;
 
+/**
+ * Parses `"#rrggbb"`, an 8-digit hex with alpha, or `"rgba(r, g, b, a)"` into the stored
+ * `rgba(r, g, b, a)` text; undefined when unreadable. Shared by `edit_props` and `add_props`.
+ */
+export function storedPropColor(text: string): string | undefined {
+    const hex = text.trim().match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i);
+    if (hex) {
+        const [r, g, b] = [0, 2, 4].map((i) =>
+            parseInt(hex[1]!.slice(i, i + 2), 16),
+        );
+        const a = hex[2] === undefined ? 1 : parseInt(hex[2], 16) / 255;
+        return propColorToString({
+            r: r!,
+            g: g!,
+            b: b!,
+            a: Math.round(a * 1000) / 1000,
+        })!;
+    }
+    const rgba = parsePropColor(text);
+    return rgba ? propColorToString(rgba)! : undefined;
+}
+
 /** Each prop's color by marcher id, for the items that have one. */
 export function propColorsByMarcher(
     items: readonly { marcher_id: number; color: string | null }[],

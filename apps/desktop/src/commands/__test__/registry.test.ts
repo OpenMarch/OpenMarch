@@ -424,6 +424,145 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { props: [1], outline: { at: { beat: 1 }, width_m: -1 } },
         ],
     },
+    add_props: {
+        valid: [
+            {
+                props: [
+                    {
+                        outline: "rectangle",
+                        position: { x_steps: 0, y_steps: 20 },
+                        width_m: 3,
+                        depth_m: 1.5,
+                        height_m: 0.4,
+                        surface: "platform",
+                        name: "Riser",
+                        color: "#336699",
+                    },
+                ],
+            },
+            {
+                props: [
+                    {
+                        outline: "circle",
+                        position: { x_steps: -4, y_steps: 12 },
+                        width_m: 2,
+                    },
+                ],
+            },
+        ],
+        invalid: [
+            {},
+            { props: [] },
+            { props: [{ outline: "star" }] },
+            {
+                props: [
+                    {
+                        position: { x_steps: 0, y_steps: 10 },
+                        width_m: 0,
+                        depth_m: 1,
+                    },
+                ],
+            },
+            {
+                props: [
+                    {
+                        outline: "rectangle",
+                        position: { x_steps: 0, y_steps: 10 },
+                        width_m: 2,
+                    },
+                ],
+            },
+            {
+                props: [
+                    {
+                        outline: "polygon",
+                        points: [
+                            { x_steps: 0, y_steps: 0 },
+                            { x_steps: 4, y_steps: 0 },
+                        ],
+                    },
+                ],
+            },
+            {
+                props: [
+                    {
+                        outline: "arc",
+                        points: [
+                            { x_steps: 0, y_steps: 10 },
+                            { x_steps: 2, y_steps: 14 },
+                            { x_steps: 4, y_steps: 10 },
+                            { x_steps: 6, y_steps: 10 },
+                        ],
+                    },
+                ],
+            },
+            {
+                props: [
+                    {
+                        position: { x_steps: 0, y_steps: 10 },
+                        width_m: 2,
+                        depth_m: 1,
+                        color: "red",
+                    },
+                ],
+            },
+            { props: [{ outline: "rectangle" }], extra: true },
+        ],
+    },
+    add_pit_equipment: {
+        valid: [
+            {
+                equipment: [
+                    {
+                        model: "pit/marimba-4.3",
+                        position: { x_steps: 0, y_steps: -4 },
+                    },
+                    {
+                        model: "pit/conductor-podium",
+                        position: { x_steps: 0, y_steps: -10 },
+                    },
+                ],
+            },
+        ],
+        invalid: [
+            {},
+            { equipment: [] },
+            {
+                equipment: [
+                    {
+                        model: "pit/amp-guitar",
+                        position: { x_steps: 0, y_steps: -4 },
+                    },
+                ],
+            },
+            {
+                equipment: [
+                    {
+                        model: "pit/marimba-4.3",
+                        position: { x_steps: 0 },
+                    },
+                ],
+            },
+            {
+                equipment: [
+                    {
+                        model: "pit/marimba-4.3",
+                        position: { x_steps: 0, y_steps: -4 },
+                        rotation_degrees: 999,
+                    },
+                ],
+            },
+            {
+                equipment: [
+                    {
+                        model: "pit/marimba-4.3",
+                        position: { x_steps: 0, y_steps: -4 },
+                    },
+                ],
+                extra: true,
+            },
+        ],
+    },
     edit_marchers: {
         // Needs marchers or tags, which this show hasn't: marcherEdits.test.tsx
         valid: [],
@@ -610,6 +749,8 @@ describe("the command registry", () => {
             "define_as_shown",
             "unset_keyframes",
             "edit_props",
+            "add_props",
+            "add_pit_equipment",
             "add_marchers",
             "edit_marchers",
             "tag_marchers",

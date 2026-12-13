@@ -11,7 +11,11 @@ import { contextTools } from "./tools/contextTools";
 import { runChecksTool } from "./tools/checkTools";
 import { listCuesTool } from "./tools/cueTools";
 import { exportTools } from "./tools/exportTools";
-import { removeMarchersTool } from "./tools/marcherRequestTools";
+import {
+    applyPitPresetTool,
+    removeMarchersTool,
+    removePropsTool,
+} from "./tools/marcherRequestTools";
 import { getMotionTool } from "./tools/motionTools";
 import { getMusicTool } from "./tools/musicTools";
 import { listShapesTool } from "./tools/shapeTools";
@@ -115,6 +119,8 @@ export function allAgentTools(): AgentToolSpec[] {
         ...requestLifecycleTools(),
         ...appRequestTools(),
         removeMarchersTool(),
+        removePropsTool(),
+        applyPitPresetTool(),
         ...exportTools(),
         pagePreviewTool(),
         ...agentCommands()

@@ -10,6 +10,8 @@ import { withTimelineWriteLock } from "@/db-functions/history";
 import { getItemGeometry, getItems } from "@/db-functions/items";
 import { getMarcherRowsIncludingItems } from "@/db-functions/marcher";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
+import { getShowAssets } from "@/db-functions/showAssets";
+import { libraryModels } from "@/showAssets/libraryModels";
 import { ReadableCoords } from "@/global/classes/ReadableCoords";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { isBasicMode } from "@/stores/EditorModeStore";
@@ -129,6 +131,7 @@ const summaryOutput = readResultSchema({
         .strict(),
     marcher_count: z.number().int(),
     prop_count: z.number().int(),
+    equipment_count: z.number().int(),
     sections: z.array(
         z.object({ section: z.string(), count: z.number().int() }).strict(),
     ),
@@ -152,10 +155,16 @@ function showSummaryTool(): AgentToolSpec {
         run: async (args) => {
             const parsed = checkAgentParams(noParams, args);
             if ("refusal" in parsed) return { result: parsed.refusal };
-            const field = await fieldProperties();
-            const rows = await getMarcherRowsIncludingItems({ db });
-            const { pages } = await readShowTiming(db);
+            const [field, rows, items, timing] = await Promise.all([
+                fieldProperties(),
+                getMarcherRowsIncludingItems({ db }),
+                getItems({ db }),
+                readShowTiming(db),
+            ]);
+            const { pages } = timing;
             const performers = rows.filter((row) => row.type !== "item");
+            const propCount = items.filter((i) => i.kind === "prop").length;
+            const equipmentCount = items.length - propCount;
             const sections = new Map<string, number>();
             for (const marcher of performers)
                 sections.set(
@@ -183,7 +192,8 @@ function showSummaryTool(): AgentToolSpec {
                             },
                         },
                         marcher_count: performers.length,
-                        prop_count: rows.length - performers.length,
+                        prop_count: propCount,
+                        equipment_count: equipmentCount,
                         sections: [...sections].map(([section, count]) => ({
                             section,
                             count,
@@ -390,14 +400,29 @@ const propsOutput = readResultSchema({
         z
             .object({
                 id: z.string(),
+                drill_number: z.string(),
                 name: z.string().nullable(),
                 kind: z.string(),
                 surface_type: z.string().nullable(),
+                outline_type: z.string().nullable(),
+                model: z.string().nullable(),
                 color: z.string().nullable(),
                 locked: z.boolean(),
+                from_preset: z.boolean(),
                 width_m: z.number().nullable(),
                 depth_m: z.number().nullable(),
                 height_m: z.number().nullable(),
+            })
+            .strict(),
+    ),
+    imported_models: z.array(
+        z
+            .object({
+                model: z.string(),
+                name: z.string(),
+                width_m: z.number(),
+                depth_m: z.number(),
+                height_m: z.number(),
             })
             .strict(),
     ),
@@ -419,12 +444,11 @@ function listPropsTool(): AgentToolSpec {
         run: async (args) => {
             const parsed = checkAgentParams(noParams, args);
             if ("refusal" in parsed) return { result: parsed.refusal };
-            const [items, geometry, rows] = await Promise.all([
+            const [items, geometry, assets] = await Promise.all([
                 getItems({ db }),
                 getItemGeometry({ db }),
-                getMarcherRowsIncludingItems({ db }),
+                getShowAssets({ db }),
             ]);
-            const names = new Map(rows.map((row) => [row.id, row.name]));
             // The first outline each item has (its size at the start of the show)
             const firstSize = new Map<number, (typeof geometry)[number]>();
             for (const row of [...geometry].sort(
@@ -436,22 +460,35 @@ function listPropsTool(): AgentToolSpec {
                 const size = firstSize.get(item.id);
                 return {
                     id: encodeId("m", item.marcher_id),
-                    name: names.get(item.marcher_id) ?? null,
+                    drill_number: `${item.marcher.drill_prefix}${item.marcher.drill_order}`,
+                    name: item.marcher.name ?? null,
                     kind: item.kind,
                     surface_type: item.surface_type ?? null,
+                    outline_type: size?.outline_type ?? null,
+                    model: item.model ?? null,
                     color: item.color ?? null,
                     locked: Boolean(item.locked),
+                    from_preset: Boolean(item.from_preset),
                     width_m: size?.width ?? null,
                     depth_m: size?.depth ?? null,
                     height_m: size?.height ?? null,
                 };
             });
+            const imported_models = [...libraryModels(assets).values()].map(
+                (m) => ({
+                    model: m.value,
+                    name: m.name,
+                    width_m: m.sidecar.sizeM.width,
+                    depth_m: m.sidecar.sizeM.depth,
+                    height_m: m.sidecar.sizeM.height,
+                }),
+            );
             return {
                 result: ok(
                     tolgee.t("agents.tools.listProps.summary", {
                         count: props.length,
                     }),
-                    { props },
+                    { props, imported_models },
                 ),
             };
         },

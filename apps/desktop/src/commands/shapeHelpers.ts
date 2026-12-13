@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { FieldProperties, Resolver } from "@openmarch/core";
+import { FieldProperties, type Resolver } from "@openmarch/core";
+import { schema } from "@/global/database/db";
 import { encodeId, encodeIds } from "@/agents/agentIds";
 import {
     readAllShapeRecipes,
@@ -90,6 +91,17 @@ export const stepPointSchema = z
     .strict();
 
 export type StepPoint = z.infer<typeof stepPointSchema>;
+
+/** Reads the open show's `FieldProperties`, or null if the field isn't set up yet. */
+export async function readFieldProperties(
+    conn: DbConnection | DbTransaction,
+): Promise<FieldProperties | null> {
+    const row = await conn
+        .select({ json_data: schema.field_properties.json_data })
+        .from(schema.field_properties)
+        .get();
+    return row ? new FieldProperties(JSON.parse(row.json_data)) : null;
+}
 
 /** Round a coordinate or measurement in steps/degrees cleanly without float noise */
 export const roundSteps = (value: number): number =>

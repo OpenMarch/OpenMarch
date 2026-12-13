@@ -72,6 +72,24 @@ function newMarchersSchema<Id extends z.ZodType>(id: Id) {
 }
 
 /**
+ * The props or front ensemble equipment a step created, in creation order, with their drill
+ * number, optional name, kind, and model id so agents don't need an extra `list_props` call.
+ */
+function newPropsSchema<Id extends z.ZodType>(id: Id) {
+    return z.array(
+        z
+            .object({
+                id,
+                drill_number: z.string(),
+                name: z.string().nullable(),
+                kind: z.enum(["prop", "equipment"]),
+                model: z.string().nullable(),
+            })
+            .strict(),
+    );
+}
+
+/**
  * The result schemas, for an id type: integers inside the app (`commandResultSchema`), prefixed
  * strings for agents (`agentCommandResultSchema`, `agents/agentIds.ts`).
  */
@@ -119,6 +137,7 @@ function resultSchemasWith<Id extends z.ZodType>(id: Id) {
             changed: idLists.optional(),
             new_pages: newPagesSchema(id).optional(),
             new_marchers: newMarchersSchema(id).optional(),
+            new_props: newPropsSchema(id).optional(),
             /** The marchers a step edited, with their drill number and section after it */
             edited_marchers: newMarchersSchema(id).optional(),
             /**
