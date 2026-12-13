@@ -1057,27 +1057,6 @@ export async function resetTimelineChangeLog(db: DbConnection | DB) {
 }
 
 /**
- * Clear the most recent redo actions from the most recent group.
- *
- * This should be used when there was an error that required changes to be
- * rolled back but the redo history should not be kept.
- *
- * @param db database connection
- */
-export async function clearMostRecentRedo(db: DbConnection | DB) {
-    mainProcessLog("info", `-------- Clearing most recent redo --------`);
-    const maxGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as max_redo_group FROM ${Constants.RedoHistoryTableName}
-    `)) as { max_redo_group: number };
-    const maxGroup = maxGroupResult.max_redo_group;
-    await db.run(sql`
-        DELETE FROM ${Constants.RedoHistoryTableName} WHERE history_group = ${maxGroup}
-    `);
-    recordGroupsGone("redo", { group: maxGroup });
-    mainProcessLog("info", `-------- Done clearing most recent redo --------`);
-}
-
-/**
  * Identifies the newest entry on the undo stack (the one Undo would revert),
  * or null when there is nothing to undo. Two equal tokens mean nothing has
  * changed the history since: that entry is still the one Undo reverts. Use it
@@ -1253,44 +1232,6 @@ export async function getRedoStackLength(db: DbConnection): Promise<number> {
         .from(schema.history_redo)
         .get();
     return result?.count ?? 0;
-}
-
-/**
- * Decrement all of the undo actions in the most recent group down by one.
- *
- * This should be used when a database action should not create its own group, but the group number
- * was incremented to allow for rolling back changes due to error.
- *
- * @param db database connection
- */
-export async function decrementLastUndoGroup(db: DbConnection | DB) {
-    mainProcessLog("info", `-------- Decrementing last undo group --------`);
-    const maxGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as max_undo_group FROM ${Constants.UndoHistoryTableName}
-    `)) as { max_undo_group: number };
-    const maxGroup = maxGroupResult.max_undo_group;
-
-    const previousGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as previous_group FROM ${Constants.UndoHistoryTableName} WHERE history_group < ${maxGroup}
-    `)) as { previous_group: number };
-    const previousGroup = previousGroupResult.previous_group;
-
-    if (previousGroup) {
-        await db.run(sql`
-            UPDATE ${Constants.UndoHistoryTableName} SET history_group = ${previousGroup} WHERE history_group = ${maxGroup}
-        `);
-        await db.run(sql`
-            UPDATE ${Constants.HistoryStatsTableName} SET cur_undo_group = ${previousGroup}
-        `);
-        // Merged into the group before it: the merged step is no one's alone, so an agent
-        // can't undo the other's edit with it
-        recordGroupsGone("undo", { group: maxGroup });
-        recordGroupsGone("undo", { group: previousGroup });
-    }
-    mainProcessLog(
-        "info",
-        `-------- Done decrementing last undo group --------`,
-    );
 }
 
 /**
