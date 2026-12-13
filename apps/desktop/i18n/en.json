@@ -1290,7 +1290,31 @@
             "custom": "Custom",
             "football": "Football",
             "grid": "Grid",
-            "label": "Field Template"
+            "label": "Field Template",
+            "names": {
+                "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES": "High school football field (no end zones)",
+                "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES": "College football field (no end zones)",
+                "PRO_FOOTBALL_FIELD_NO_END_ZONES": "Pro football field (no end zones)",
+                "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "High school football field (with end zones)",
+                "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "College football field (with end zones)",
+                "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Pro football field (with end zones)",
+                "INDOOR_40x60_8to5": "Indoor 40x60 - 24-inch steps",
+                "INDOOR_45x90_8to5": "Indoor 45x90 - 24-inch steps",
+                "INDOOR_50x70_8to5": "Indoor 50x70 - 24-inch steps",
+                "INDOOR_50x80_8to5": "Indoor 50x80 - 24-inch steps",
+                "INDOOR_50x90_8to5": "Indoor 50x90 - 24-inch steps",
+                "INDOOR_55x80_8to5": "Indoor 55x80 - 24-inch steps",
+                "INDOOR_60x90_8to5": "Indoor 60x90 - 24-inch steps",
+                "INDOOR_40x60_6to5": "Indoor 40x60 - 6 to 5 Steps",
+                "INDOOR_45x90_6to5": "Indoor 45x90 - 6 to 5 Steps",
+                "INDOOR_50x70_6to5": "Indoor 50x70 - 6 to 5 Steps",
+                "INDOOR_50x80_6to5": "Indoor 50x80 - 6 to 5 Steps",
+                "INDOOR_50x90_6to5": "Indoor 50x90 - 6 to 5 Steps",
+                "INDOOR_55x80_6to5": "Indoor 55x80 - 6 to 5 Steps",
+                "INDOOR_60x90_6to5": "Indoor 60x90 - 6 to 5 Steps",
+                "SOUNDSPORT_8to5": "SoundSport - 8 to 5 steps",
+                "SOUNDSPORT_6to5": "SoundSport - 6 to 5 steps"
+            }
         },
         "fieldType": {
             "label": "Field type"

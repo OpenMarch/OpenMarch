@@ -295,4 +295,28 @@ describe("FieldProperties", () => {
             expect(fp.stepSizeWarningThresholdInUnits).toBeCloseTo(114.3);
         });
     });
+    describe("templateId", () => {
+        const baseArgs = { name: "test", xCheckpoints, yCheckpoints };
+
+        it("round-trips through JSON serialization", () => {
+            const fp = new FieldProperties({
+                ...baseArgs,
+                templateId: "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+            });
+            const restored = new FieldProperties(
+                JSON.parse(JSON.stringify(fp)),
+            );
+            expect(restored.templateId).toBe(
+                "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+            );
+        });
+
+        it("stays out of the stored JSON when there is none (old files)", () => {
+            const fp = new FieldProperties(baseArgs);
+            expect(fp.templateId).toBeUndefined();
+            expect(JSON.parse(JSON.stringify(fp))).not.toHaveProperty(
+                "templateId",
+            );
+        });
+    });
 });

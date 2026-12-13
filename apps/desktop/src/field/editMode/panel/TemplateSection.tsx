@@ -24,7 +24,7 @@ import FieldIoButtons from "@/components/field/FieldIoButtons";
 import { siteUrl } from "@/global/siteUrl";
 import {
     applyTemplate,
-    FIELD_TEMPLATE_IDS,
+    isTemplateId,
     type FieldTemplateId,
 } from "@/field/edits";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
@@ -32,11 +32,6 @@ import { baseTemplateOf, changesFromTemplate } from "../fieldEditPlans";
 import { fieldSizeSteps } from "../lines";
 import { useConfigureField } from "../useConfigureField";
 import { Group, Row } from "./settingsInputs";
-
-const idOfName = (name: string): FieldTemplateId | undefined =>
-    FIELD_TEMPLATE_IDS.find(
-        (id) => (FieldPropertiesTemplates[id] as FieldProperties).name === name,
-    );
 
 /**
  * The field's template and files (#824): switch to another template through a sheet that says
@@ -47,6 +42,12 @@ const idOfName = (name: string): FieldTemplateId | undefined =>
 export function TemplateSection({ fp }: { fp: FieldProperties }) {
     const { t } = useTranslate();
     const configureField = useConfigureField();
+    // Template names are display text; the ids are what the select and the field store
+    const nameOf = (id: FieldTemplateId) =>
+        t(
+            `fieldProperties.fieldTemplate.names.${id}`,
+            (FieldPropertiesTemplates[id] as FieldProperties).name,
+        );
     const base = baseTemplateOf(fp);
     const changes = useMemo(
         () => (base ? changesFromTemplate(fp, base.template) : 0),
@@ -88,10 +89,9 @@ export function TemplateSection({ fp }: { fp: FieldProperties }) {
         >
             <Row label={t("fieldEditMode.template.basedOn")} stacked>
                 <Select
-                    value={base?.template.name ?? ""}
-                    onValueChange={(name) => {
-                        const id = idOfName(name);
-                        if (id) {
+                    value={base?.id ?? ""}
+                    onValueChange={(id) => {
+                        if (isTemplateId(id)) {
                             setKeepLook(true);
                             setPicked(id);
                         }
@@ -100,8 +100,9 @@ export function TemplateSection({ fp }: { fp: FieldProperties }) {
                     <SelectTriggerButton
                         className="h-26 w-full px-8"
                         label={
-                            base?.template.name ??
-                            t("fieldProperties.customFieldName")
+                            base
+                                ? nameOf(base.id)
+                                : t("fieldProperties.customFieldName")
                         }
                         data-testid="field-template-select"
                     />
@@ -110,9 +111,9 @@ export function TemplateSection({ fp }: { fp: FieldProperties }) {
                             <SelectLabel>
                                 {t("fieldProperties.fieldTemplate.football")}
                             </SelectLabel>
-                            {Object.values(FootballTemplates).map((tpl) => (
-                                <SelectItem key={tpl.name} value={tpl.name}>
-                                    {tpl.name}
+                            {Object.keys(FootballTemplates).map((id) => (
+                                <SelectItem key={id} value={id}>
+                                    {nameOf(id as FieldTemplateId)}
                                 </SelectItem>
                             ))}
                         </SelectGroup>
@@ -121,9 +122,9 @@ export function TemplateSection({ fp }: { fp: FieldProperties }) {
                             <SelectLabel>
                                 {t("fieldProperties.fieldTemplate.grid")}
                             </SelectLabel>
-                            {Object.values(GridFieldTemplates).map((tpl) => (
-                                <SelectItem key={tpl.name} value={tpl.name}>
-                                    {tpl.name}
+                            {Object.keys(GridFieldTemplates).map((id) => (
+                                <SelectItem key={id} value={id}>
+                                    {nameOf(id as FieldTemplateId)}
                                 </SelectItem>
                             ))}
                         </SelectGroup>
@@ -170,13 +171,7 @@ export function TemplateSection({ fp }: { fp: FieldProperties }) {
                                 ? "fieldEditMode.template.resetTitle"
                                 : "fieldEditMode.template.title",
                             {
-                                template: picked
-                                    ? (
-                                          FieldPropertiesTemplates[
-                                              picked
-                                          ] as FieldProperties
-                                      ).name
-                                    : "",
+                                template: picked ? nameOf(picked) : "",
                             },
                         )}
                     </AlertDialogTitle>

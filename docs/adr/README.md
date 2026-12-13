@@ -44,3 +44,4 @@ Use this template:
 - [0021: Camera sequences and stage cameras are stored in the show file](0021-camera-sequences.md)
 - [0022: An MCP server in the desktop app lets agents edit the open show](0022-mcp-server-in-desktop-app.md)
 - [0023: Music the renderer already holds is stored over `audio:insertBytes`](0023-audio-insert-bytes-ipc.md)
+- [0025: A field remembers its template by id](0025-field-template-id.md)

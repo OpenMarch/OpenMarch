@@ -287,6 +287,34 @@ describe("plans", () => {
             "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
         );
         expect(baseTemplateOf({ name: "My gym" })).toBeNull();
+    });
+
+    it("finds the template by its stored id, whatever the field is named", () => {
+        expect(
+            baseTemplateOf({
+                name: "Lincoln High",
+                templateId: "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+            })?.id,
+        ).toBe("COLLEGE_FOOTBALL_FIELD_NO_END_ZONES");
+        // The id wins over a name that belongs to another template
+        expect(
+            baseTemplateOf({
+                name: college.name,
+                templateId: "PRO_FOOTBALL_FIELD_NO_END_ZONES",
+            })?.id,
+        ).toBe("PRO_FOOTBALL_FIELD_NO_END_ZONES");
+    });
+
+    it("falls back to the name for a file saved without an id, or with one that no longer exists", () => {
+        expect(baseTemplateOf({ name: college.name })?.id).toBe(
+            "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+        );
+        expect(
+            baseTemplateOf({ name: college.name, templateId: "RETIRED" })?.id,
+        ).toBe("COLLEGE_FOOTBALL_FIELD_NO_END_ZONES");
+        expect(
+            baseTemplateOf({ name: "My gym", templateId: "RETIRED" }),
+        ).toBeNull();
         expect(changesFromTemplate(college, college)).toBe(0);
         const edited = runFieldEdits(college, [
             {

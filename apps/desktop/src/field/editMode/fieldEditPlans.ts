@@ -2,7 +2,7 @@ import type { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import {
     diffFieldProperties,
-    FIELD_TEMPLATE_IDS,
+    templateIdOf,
     type FieldEditRequest,
     type FieldTemplateId,
 } from "@/field/edits";
@@ -13,15 +13,17 @@ import { linesOn } from "./lines";
  * field is based on and how far it has moved from it, and a new width or depth as edits.
  */
 
-/** The template a field is based on: the one with its name (a customized field keeps it) */
+/**
+ * The template a field is based on, whatever it is named: the id it stores, else (a file saved
+ * before ids) the template with its name. A customized field keeps it.
+ */
 export function baseTemplateOf(
-    fp: Pick<FieldProperties, "name">,
+    fp: Pick<FieldProperties, "name" | "templateId">,
 ): { id: FieldTemplateId; template: FieldProperties } | null {
-    for (const id of FIELD_TEMPLATE_IDS) {
-        const template = FieldPropertiesTemplates[id] as FieldProperties;
-        if (template.name === fp.name) return { id, template };
-    }
-    return null;
+    const id = templateIdOf(fp);
+    return id
+        ? { id, template: FieldPropertiesTemplates[id] as FieldProperties }
+        : null;
 }
 
 /** Settings that say nothing about how the field differs from its template */

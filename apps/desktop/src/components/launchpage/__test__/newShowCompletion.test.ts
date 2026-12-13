@@ -1,6 +1,7 @@
 import { describe, expect, vi, beforeEach } from "vitest";
 import { describeDbTests } from "@/test/base";
 import { QueryClient } from "@tanstack/react-query";
+import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import {
     completeNewShow,
@@ -275,6 +276,77 @@ describeDbTests("completeNewShow", (it) => {
         expect(pages.map((page) => page.beatObject.position)).toEqual([
             0, 1, 17, 33, 49, 65, 81, 97,
         ]);
+    });
+
+    const completeWithField = async (
+        taskId: string,
+        field: NewShowWizardState["field"],
+    ) => {
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "blank" },
+                project: {
+                    projectName: "Ids",
+                    fileLocation: `/tmp/ids-${taskId}.dots`,
+                },
+                ensemble: { activity: "Marching Band" },
+                field,
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: { method: "skip" },
+                draftFilePath: "/tmp/draft.dots",
+            } as NewShowWizardState),
+            queryClient,
+        );
+        return getFieldProperties();
+    };
+    // A previous file saved before template ids: the stored JSON, named like a template
+    const previousFile = () =>
+        new FieldProperties(
+            JSON.parse(
+                JSON.stringify(
+                    FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
+                ),
+            ),
+        );
+
+    it("stores the template id of the template the picker gave", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template:
+                FieldPropertiesTemplates.PRO_FOOTBALL_FIELD_WITH_END_ZONES,
+            isCustom: false,
+        });
+        expect(field.templateId).toBe("PRO_FOOTBALL_FIELD_WITH_END_ZONES");
+    });
+
+    it("finds the template of a previous file without an id by its name, and stores it", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template: previousFile(),
+            isCustom: false,
+        });
+        expect(field.templateId).toBe(
+            "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES",
+        );
+    });
+
+    it("gives a previous file's own field no template id", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template: new FieldProperties({
+                ...previousFile(),
+                name: "My gym",
+            }),
+            isCustom: true,
+        });
+        expect(field.templateId).toBeUndefined();
     });
 
     it("aborts when audio method is audio but no audio files exist", async ({

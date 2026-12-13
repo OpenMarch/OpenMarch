@@ -22,6 +22,11 @@ import FootballTemplates from "@/global/classes/fieldTemplates/Football";
 import GridFieldTemplates from "@/global/classes/fieldTemplates/GridFields";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useDatabaseReady } from "@/hooks/useDatabaseReady";
+import {
+    isTemplateId,
+    templateIdOf,
+    type FieldTemplateId,
+} from "@/field/edits";
 
 interface FieldPropertiesSelectorProps {
     onTemplateChange?: (template: FieldProperties) => void;
@@ -52,17 +57,30 @@ export default function FieldPropertiesSelector({
     const { t } = useTranslate();
 
     const currentTemplate = externalCurrentTemplate || internalCurrentTemplate;
+    // Template names are display text; the select's values are the template ids
+    const nameOf = (id: FieldTemplateId) =>
+        t(
+            `fieldProperties.fieldTemplate.names.${id}`,
+            FieldPropertiesTemplates[id].name,
+        );
+    const idOf = (fp?: FieldProperties) =>
+        fp ? (templateIdOf(fp) ?? undefined) : undefined;
+    const labelOf = (fp?: FieldProperties) => {
+        const id = idOf(fp);
+        return id ? nameOf(id) : fp?.name;
+    };
 
     const handleFieldTypeChange = useCallback(
         (value: string) => {
-            const template = Object.values(FieldPropertiesTemplates).find(
-                (fieldPropertiesTemplate) =>
-                    fieldPropertiesTemplate.name === value,
-            );
-            if (!template) {
+            if (!isTemplateId(value)) {
                 console.error("Template not found", value);
                 return;
             }
+            // Remember which template it is by id, so a rename later never loses it
+            const template = new FieldProperties({
+                ...FieldPropertiesTemplates[value],
+                templateId: value,
+            });
 
             if (onTemplateChange) {
                 onTemplateChange(template);
@@ -93,7 +111,7 @@ export default function FieldPropertiesSelector({
 
     const selectValue = currentTemplate?.isCustom
         ? "Custom"
-        : currentTemplate?.name || fieldProperties?.name || "";
+        : (idOf(currentTemplate) ?? idOf(fieldProperties) ?? "");
 
     const templateSelect = (
         <Select
@@ -103,14 +121,14 @@ export default function FieldPropertiesSelector({
                 : {
                       defaultValue: fieldProperties?.isCustom
                           ? "Custom"
-                          : fieldProperties?.name,
+                          : idOf(fieldProperties),
                   })}
             ref={selectRef}
         >
             <SelectTriggerButton
                 label={
-                    currentTemplate?.name ||
-                    fieldProperties?.name ||
+                    labelOf(currentTemplate) ||
+                    labelOf(fieldProperties) ||
                     t("fieldProperties.fieldType.label")
                 }
                 // In the wizard it fills its column, as the activity beside it does
@@ -121,9 +139,9 @@ export default function FieldPropertiesSelector({
                     <SelectLabel>
                         {t("fieldProperties.fieldTemplate.football")}
                     </SelectLabel>
-                    {Object.values(FootballTemplates).map((template) => (
-                        <SelectItem key={template.name} value={template.name}>
-                            {template.name}
+                    {Object.keys(FootballTemplates).map((id) => (
+                        <SelectItem key={id} value={id}>
+                            {nameOf(id as FieldTemplateId)}
                         </SelectItem>
                     ))}
                 </SelectGroup>
@@ -132,9 +150,9 @@ export default function FieldPropertiesSelector({
                     <SelectLabel>
                         {t("fieldProperties.fieldTemplate.grid")}
                     </SelectLabel>
-                    {Object.values(GridFieldTemplates).map((template) => (
-                        <SelectItem key={template.name} value={template.name}>
-                            {template.name}
+                    {Object.keys(GridFieldTemplates).map((id) => (
+                        <SelectItem key={id} value={id}>
+                            {nameOf(id as FieldTemplateId)}
                         </SelectItem>
                     ))}
                 </SelectGroup>

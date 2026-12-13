@@ -1,3 +1,4 @@
+import { FieldProperties } from "@openmarch/core";
 import type { DrillImportNotice } from "@/drillImport/planDrillImport";
 import {
     rememberDrillImportReport,
@@ -34,6 +35,7 @@ import {
     updateFieldProperties,
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
+import { templateIdOf } from "@/field/edits";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -173,6 +175,17 @@ const isTriggerAlreadyExistsError = (error: unknown) => {
         message.toLowerCase().includes("already exists")
     );
 };
+
+/**
+ * The show's field remembers the template it came from by id, so a rename never loses it. A field
+ * with no id yet (a previous file's, or a template from the picker) is matched by name this once.
+ */
+function withTemplateId(field: FieldProperties): FieldProperties {
+    const templateId = templateIdOf(field);
+    return templateId && templateId !== field.templateId
+        ? new FieldProperties({ ...field, templateId })
+        : field;
+}
 
 async function ensureHistoryTriggers(): Promise<void> {
     try {
@@ -840,7 +853,7 @@ export async function completeNewShow(
     await ensureHistoryTriggers();
     await applyProjectSettings(form);
     await applyMusicSettings(form.audio, form.tempo);
-    await updateFieldProperties(form.fieldTemplate);
+    await updateFieldProperties(withTemplateId(form.fieldTemplate));
     await applyFieldImage(form, queryClient);
     const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);

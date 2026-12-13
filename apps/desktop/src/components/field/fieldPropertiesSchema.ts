@@ -83,6 +83,8 @@ export const SideDescriptionsSchema = z.object({
  */
 export const FieldPropertiesSchema = z.object({
     name: z.string(),
+    // Optional: files from before it existed have none (the template is then found by name)
+    templateId: z.string().optional(),
     xCheckpoints: z.array(CheckpointSchema),
     yCheckpoints: z.array(CheckpointSchema),
     yardNumberCoordinates: YardNumberCoordinatesSchema.optional(),
