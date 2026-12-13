@@ -142,10 +142,25 @@ const PROP_PREVIEW_WIDTH = 2;
 
 /** The rotate handle's connecting line, in CSS px. */
 const ROTATE_LINE_WIDTH = 1;
-/** A shape's rotate knob, center dot and pivot, in CSS px (08-shape-system-ux.md). */
+/**
+ * A shape's rotate knob, center dot and pivot, in CSS px (08-shape-system-ux.md). The knob and
+ * the dot sit a couple of handles apart, so they differ in fill as well as color: the knob is
+ * the pivot's yellow ringed in ink with a white pip, as every turn control on the field is
+ * drawn (the plain selection box's too); the dot is white ringed in ink, off the shape's color
+ * so it never reads as one more spot. The knob's stem is solid on a white casing, so it holds
+ * on a dark field and at the calm fade
+ */
 const KNOB_RADIUS = 5;
-const CENTER_DOT_RADIUS = 5;
-const CENTER_DOT_RING = 2.5;
+const KNOB_RING = 2;
+const KNOB_PIP = 1.5;
+const CLEAR_KNOB_PIP = 1.25;
+const KNOB_STEM_WIDTH = 1.5;
+const KNOB_STEM_CASING = 3.5;
+const SELECTION_STEM_CASING = 3;
+const CENTER_DOT_RADIUS = 6;
+const CENTER_DOT_EDGE = 2.25;
+/** The ink the knob and dot are ringed in: near black, so it holds on white and on dark */
+const CONTROL_INK = "#111827";
 const PIVOT_RADIUS = 4;
 const PIVOT_COLOR = "#facc15";
 /** The pivot's crosshair once it's out of the center (#350): its arms and ring, in CSS px */
@@ -398,20 +413,35 @@ function SelectionBox({
                 y1={screen.n.y}
                 x2={screen.rot.x}
                 y2={screen.rot.y}
+                stroke="white"
+                strokeWidth={SELECTION_STEM_CASING}
+            />
+            <line
+                x1={screen.n.x}
+                y1={screen.n.y}
+                x2={screen.rot.x}
+                y2={screen.rot.y}
                 stroke={SELECTION_COLOR}
-                strokeWidth={ROTATE_LINE_WIDTH}
+                strokeWidth={KNOB_STEM_WIDTH}
             />
             {shown.map((id) =>
                 id === "rot" ? (
-                    <circle
-                        key={id}
-                        cx={screen.rot.x}
-                        cy={screen.rot.y}
-                        r={clear ? CLEAR_ROTATE_RADIUS : half}
-                        fill="white"
-                        stroke={SELECTION_COLOR}
-                        strokeWidth={1}
-                    />
+                    <g key={id}>
+                        <circle
+                            cx={screen.rot.x}
+                            cy={screen.rot.y}
+                            r={clear ? CLEAR_ROTATE_RADIUS : half}
+                            fill={PIVOT_COLOR}
+                            stroke={CONTROL_INK}
+                            strokeWidth={KNOB_RING}
+                        />
+                        <circle
+                            cx={screen.rot.x}
+                            cy={screen.rot.y}
+                            r={clear ? CLEAR_KNOB_PIP : KNOB_PIP}
+                            fill="white"
+                        />
+                    </g>
                 ) : (
                     <rect
                         key={id}
@@ -2396,17 +2426,30 @@ function ModeDrawing({
                                 y1={a.y}
                                 x2={b.x}
                                 y2={b.y}
+                                stroke="white"
+                                strokeWidth={KNOB_STEM_CASING}
+                            />
+                            <line
+                                x1={a.x}
+                                y1={a.y}
+                                x2={b.x}
+                                y2={b.y}
                                 stroke={shape}
-                                strokeWidth={ROTATE_LINE_WIDTH}
-                                strokeDasharray="3 3"
+                                strokeWidth={KNOB_STEM_WIDTH}
                             />
                             <circle
                                 cx={b.x}
                                 cy={b.y}
                                 r={KNOB_RADIUS}
+                                fill={PIVOT_COLOR}
+                                stroke={CONTROL_INK}
+                                strokeWidth={KNOB_RING}
+                            />
+                            <circle
+                                cx={b.x}
+                                cy={b.y}
+                                r={KNOB_PIP}
                                 fill="white"
-                                stroke={shape}
-                                strokeWidth={SHAPE_HANDLE_WIDTH}
                             />
                         </g>
                     );
@@ -2482,8 +2525,8 @@ function ModeDrawing({
                             cy={p.y}
                             r={CENTER_DOT_RADIUS}
                             fill="white"
-                            stroke={shape}
-                            strokeWidth={CENTER_DOT_RING}
+                            stroke={CONTROL_INK}
+                            strokeWidth={CENTER_DOT_EDGE}
                             style={controls}
                             data-testid="fieldShapeCenterDot"
                         />

@@ -725,7 +725,7 @@
     "shapes-arc-closed": {
         "chapter": "shapes",
         "kind": "still",
-        "width": 1468,
+        "width": 1464,
         "height": 720
     },
     "shapes-arc-editor": {
@@ -845,7 +845,7 @@
         "chapter": "shapes",
         "kind": "still",
         "width": 1600,
-        "height": 1278
+        "height": 1232
     },
     "shapes-pathways": {
         "chapter": "shapes",

@@ -71,8 +71,14 @@ export type ShapeGesture =
     | ({ readonly type: "pivot"; readonly base: unknown } & GrabOffset)
     | { readonly type: "move"; readonly base: unknown; readonly grab: XY };
 
-/** How far the knob stands above the shape's back edge, in a mouse's handle reaches (`stemUnit`) */
+/**
+ * How far the knob stands above the shape's back edge, in a mouse's handle reaches (`stemUnit`).
+ * A shape with depth (a box, a circle) stands it further out, clear of a spot and its label on
+ * the top edge; a line, curve or arc has no depth, so its stem points into the bend and stays
+ * short, clear of the bend's handle
+ */
 const KNOB_STEM = 2.4;
+const KNOB_STEM_DEEP = 3.6;
 /**
  * How far outside a corner still turns the shape, in a mouse's handle reaches (`stemUnit`); a pen
  * or finger reaches as much further as its handle reach is longer
@@ -97,7 +103,10 @@ export function frameControls(
         stem: frameToField(frame, { x: 0, y: back }),
         knob: frameToField(frame, {
             x: 0,
-            y: back - KNOB_STEM * (env.stemUnit ?? env.hitRadius),
+            y:
+                back -
+                (frame.halfDepth > 0 ? KNOB_STEM_DEEP : KNOB_STEM) *
+                    (env.stemUnit ?? env.hitRadius),
         }),
         center: frame.center,
     };

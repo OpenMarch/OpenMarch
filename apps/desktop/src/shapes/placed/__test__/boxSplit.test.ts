@@ -412,11 +412,11 @@ describe("where a box is cut", () => {
         const side = scissorsAt(box, { x: 80, y: 100.5 }, env);
         expect(side?.check.cut).toEqual({ kind: "box", way: "x", at: -20 });
         expect(side?.at).toEqual({ x: 80, y: 80 - 2 * reach });
-        // The knob stands 2.4 reaches above the back rank, up the middle
+        // The knob stands 3.6 reaches above a box's back rank, up the middle
         const middle = scissorsAt(box, { x: 100, y: 100 }, env);
         expect(middle?.check.cut).toEqual({ kind: "box", way: "x", at: 0 });
         expect(middle?.at.x).toBeCloseTo(100);
-        expect(middle?.at.y).toBeCloseTo(80 - 2.4 * reach - 2 * reach);
+        expect(middle?.at.y).toBeCloseTo(80 - 3.6 * reach - 2 * reach);
         const spread = placed(
             grid({
                 distribution: spreadDistribution(1, 12),
@@ -443,9 +443,9 @@ describe("marks off a box's edges, where it can be split", () => {
             (m) => m.check.cut.kind === "box" && m.check.cut.way === "x",
         );
         // Two reaches past the back and front ranks; the middle one at the back past the knob,
-        // which stands 2.4 reaches above the back rank
+        // which stands 3.6 reaches above a box's back rank
         const ys = files.map((m) => m.at.y).sort((a, b) => a - b);
-        const want = [80 - 2.4 * reach - 2 * reach, 72, 72, 128, 128, 128];
+        const want = [80 - 3.6 * reach - 2 * reach, 72, 72, 128, 128, 128];
         ys.forEach((y, i) => expect(y).toBeCloseTo(want[i]!));
         const left = marks.find(
             (m) =>
