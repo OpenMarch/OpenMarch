@@ -13,24 +13,24 @@ import {
 const at = (iso) => new Date(iso);
 
 test("only the cron that lands on noon Eastern posts", () => {
-    // Winter (EST, UTC-5): 17:03 UTC is 12:03 pm.
-    const winter = at("2026-12-13T17:10:00Z");
-    assert.equal(cronHitsEasternHour("3 17 * * 0", winter, STATS_HOUR), true);
-    assert.equal(cronHitsEasternHour("3 16 * * 0", winter, STATS_HOUR), false);
-    // Summer (EDT, UTC-4): 16:03 UTC is 12:03 pm.
-    const summer = at("2026-07-12T16:10:00Z");
-    assert.equal(cronHitsEasternHour("3 16 * * 0", summer, STATS_HOUR), true);
-    assert.equal(cronHitsEasternHour("3 17 * * 0", summer, STATS_HOUR), false);
+    // Winter (EST, UTC-5): 17:17 UTC is 12:17 pm.
+    const winter = at("2026-12-13T17:30:00Z");
+    assert.equal(cronHitsEasternHour("17 17 * * 0", winter, STATS_HOUR), true);
+    assert.equal(cronHitsEasternHour("17 16 * * 0", winter, STATS_HOUR), false);
+    // Summer (EDT, UTC-4): 16:17 UTC is 12:17 pm.
+    const summer = at("2026-07-12T16:30:00Z");
+    assert.equal(cronHitsEasternHour("17 16 * * 0", summer, STATS_HOUR), true);
+    assert.equal(cronHitsEasternHour("17 17 * * 0", summer, STATS_HOUR), false);
 });
 
 test("a run that starts late still reads its own cron slot", () => {
-    const late = at("2026-12-13T18:45:00Z"); // the 17:03 run, an hour and a half late
+    const late = at("2026-12-13T18:45:00Z"); // the 17:17 run, an hour and a half late
     assert.equal(
-        scheduledInstant("3 17 * * 0", late).toISOString(),
-        "2026-12-13T17:03:00.000Z",
+        scheduledInstant("17 17 * * 0", late).toISOString(),
+        "2026-12-13T17:17:00.000Z",
     );
-    assert.equal(cronHitsEasternHour("3 17 * * 0", late, STATS_HOUR), true);
-    assert.equal(cronHitsEasternHour("3 16 * * 0", late, STATS_HOUR), false);
+    assert.equal(cronHitsEasternHour("17 17 * * 0", late, STATS_HOUR), true);
+    assert.equal(cronHitsEasternHour("17 16 * * 0", late, STATS_HOUR), false);
 });
 
 test("stats message matches the n8n bot's format", () => {

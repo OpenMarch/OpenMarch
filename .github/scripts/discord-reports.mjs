@@ -220,14 +220,14 @@ async function main() {
         console.log(JSON.stringify(payload, null, 2));
         return;
     }
-    const response = await fetch(
-        `${requireEnv("DISCORD_STATS_WEBHOOK_URL")}?wait=true`,
-        {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-        },
-    );
+    // wait=true makes Discord answer with an error instead of accepting a bad message silently.
+    const webhook = new URL(requireEnv("DISCORD_STATS_WEBHOOK_URL"));
+    webhook.searchParams.set("wait", "true");
+    const response = await fetch(webhook, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
     if (!response.ok) {
         throw new Error(
             `Discord answered ${response.status}: ${await response.text()}`,

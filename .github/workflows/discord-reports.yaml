@@ -7,12 +7,17 @@
 # Setup (repository secrets):
 #   DISCORD_STATS_WEBHOOK_URL  webhook of the channel that gets the Sunday stats
 #   POSTHOG_API_KEY            PostHog personal API key with query:read
+#
+# A failed or dropped run isn't retried, and GitHub emails only whoever last changed the cron
+# lines. To post a missed report, run this workflow by hand with "dry run" off. GitHub also
+# pauses schedules in a repository with no activity for 60 days.
 name: Discord Reports
 
 on:
   schedule:
-    - cron: "3 16 * * 0" # noon EDT
-    - cron: "3 17 * * 0" # noon EST
+    # Off the top of the hour: GitHub delays, and sometimes drops, runs at :00 under load.
+    - cron: "17 16 * * 0" # noon EDT
+    - cron: "17 17 * * 0" # noon EST
   workflow_dispatch:
     inputs:
       dry_run:
