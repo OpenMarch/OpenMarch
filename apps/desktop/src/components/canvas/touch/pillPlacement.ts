@@ -87,18 +87,22 @@ const CONTROL_PENALTY = 1e15;
 const HANDLE_PENALTY = 1e13;
 /** For covering the selection box or the open shape at all (#933) */
 const AREA_PENALTY = 1e12;
+/** For a spot in the field's middle, away from both edges (#939): worse than covering the box */
+const MIDDLE_PENALTY = 2e12;
 /** Room kept between the pill and a layer it slid clear of */
 const CONTROL_GAP = 4;
 
 /**
  * How bad a spot is, lower being better: over a control is worst, then each handle it covers (#933),
- * then covering the selection box or the open shape at all, then each marcher it covers, then
+ * then being in the field's middle (#939), then covering the selection box or the open shape at all, then each marcher it covers, then
  * being at the top, away from the thumbs, then how much of the field drawing it covers
  */
 export function pillSpotScore(spot: {
     overControl: boolean;
     overHandles: number;
     overArea: boolean;
+    /** In the field's middle, away from both edges (`isMiddleSpot`) */
+    middle?: boolean;
     covered: number;
     top: boolean;
     fieldArea: number;
@@ -106,10 +110,26 @@ export function pillSpotScore(spot: {
     return (
         (spot.overControl ? CONTROL_PENALTY : 0) +
         spot.overHandles * HANDLE_PENALTY +
+        (spot.middle ? MIDDLE_PENALTY : 0) +
         (spot.overArea ? AREA_PENALTY : 0) +
         spot.covered * 1e9 +
         (spot.top ? TOP_PENALTY : 0) +
         spot.fieldArea
+    );
+}
+
+/**
+ * Whether `rect` is in the field's middle (#939): clear of both the top and the bottom edge by more
+ * than the pill's own default spots are (the bottom one sits above the zoom controls). A pill there
+ * is where a first stroke lands, so a slide off a handle that ends there loses to an edge spot.
+ */
+export function isMiddleSpot(
+    rect: Rect,
+    container: { width: number; height: number },
+): boolean {
+    return (
+        rect.top > ZOOM_CONTROLS_CLEARANCE &&
+        rect.top + rect.height < container.height - ZOOM_CONTROLS_CLEARANCE
     );
 }
 
@@ -132,6 +152,7 @@ export function choosePillPosition(
             width: pill.width,
             height: pill.height,
         };
+        const wanted = { ...rect };
         // Slid clear of the layers over the field first, so one in the way of a spot (the
         // Inspector's edge tab beside the bottom-right one) moves the pill along, not elsewhere.
         // Clear of what's dragged on the field too if it can be, else of its handles at least
@@ -175,6 +196,11 @@ export function choosePillPosition(
             overControl,
             overHandles,
             overArea,
+            // Only a slide off a handle is held to the edges (#939): a layer in the way keeps
+            // the old slide, which the tool cards' scenarios rely on
+            middle:
+                isMiddleSpot(rect, container) &&
+                coversHandle(wanted, obstacles),
             covered,
             top: candidate.top,
             fieldArea,
@@ -192,7 +218,8 @@ export function choosePillPosition(
  * spot (`"keep"`) unless that spot now covers one of `layers` or a handle, so a select, a deselect
  * or a tool being armed doesn't move it from under a finger reaching for it, or onto where the
  * user is about to draw. When it must move, it slides the least way clear: of the layers and
- * what's dragged on the field, else of the layers and the handles. A spot past the field's edge
+ * what's dragged on the field, else of the layers and the handles, unless that lands it in the
+ * field's middle from an edge (#939). A spot past the field's edge
  * (the field shrank under it) is pulled back in first. `null` when no slide clears them: then it
  * finds a new spot (`choosePillPosition`).
  */
@@ -223,7 +250,17 @@ export function keepOrSlide(
         { left: 0, top: 0, ...container },
         CONTROL_GAP,
     );
-    return slid.clear ? at(slid) : null;
+    if (!slid.clear) return null;
+    // A slide from an edge into the field's middle is no slide (#939): a new spot at an edge
+    // instead, so the pill doesn't sit where a first stroke lands
+    const landed = { ...inside, left: slid.left, top: slid.top };
+    if (
+        coversHandle(inside, obstacles) &&
+        isMiddleSpot(landed, container) &&
+        !isMiddleSpot(inside, container)
+    )
+        return null;
+    return at(slid);
 }
 
 /** `r` moved the least to lie inside `container` (its top left inside when it's bigger) */

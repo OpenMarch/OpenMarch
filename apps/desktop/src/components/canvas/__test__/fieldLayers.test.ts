@@ -22,6 +22,7 @@ import {
     keepOrSlide,
     layersKey,
     pillSpotScore,
+    ZOOM_CONTROLS_CLEARANCE,
 } from "../touch/pillPlacement";
 
 // The field at 1180 × 820 landscape with the Inspector open (finding A): 747 × 556 px
@@ -383,6 +384,69 @@ describe("the pill keeps off what's dragged on the field (#933)", () => {
         );
         expect(coversAny(spot, handles)).toBe(false);
         expect(spot.top).toBeLessThan(container.height / 2);
+    });
+});
+
+describe("the pill stays at an edge of the field (#939)", () => {
+    const container = { width: 747, height: 556 };
+    const pill = { width: 645, height: 50 };
+    /** A tall selection's handle with its reach, down through the bottom: the pill is too wide to slide round it */
+    const column = () => ({
+        handles: [{ left: 250, top: 300, width: 100, height: 230 }],
+        areas: [],
+    });
+    const inMiddle = (p: { left: number; bottom: number }) => {
+        const top = container.height - p.bottom - pill.height;
+        return (
+            top > ZOOM_CONTROLS_CLEARANCE &&
+            top + pill.height < container.height - ZOOM_CONTROLS_CLEARANCE
+        );
+    };
+
+    it("finds a new spot rather than sliding from the bottom into the field's middle", () => {
+        const shown = {
+            left: 51,
+            top: 490,
+            width: pill.width,
+            height: pill.height,
+        };
+        expect(keepOrSlide(shown, container, [], column())).toBeNull();
+    });
+
+    it("picks a top spot clear of the handles over a slide into the middle", () => {
+        const spot = choosePillPosition(
+            container,
+            pill,
+            null,
+            [],
+            [],
+            column(),
+        );
+        expect(inMiddle(spot)).toBe(false);
+    });
+
+    it("leaves a slide off a layer alone, even into the middle (no handle in the way)", () => {
+        // A task card down the bottom: the pill slides above it, as the tool cards rely on
+        const card = { left: 0, top: 300, width: 747, height: 256 };
+        const shown = {
+            left: 51,
+            top: 490,
+            width: pill.width,
+            height: pill.height,
+        };
+        const next = keepOrSlide(shown, container, [card]);
+        expect(next).not.toBeNull();
+        expect(next).not.toBe("keep");
+        expect(inMiddle(next as { left: number; bottom: number })).toBe(true);
+    });
+
+    it("still slides along the bottom when that clears the handle", () => {
+        const handles = aroundPoints([{ x: 100, y: 515 }]);
+        const shown = { left: 51, top: 490, width: 200, height: pill.height };
+        const next = keepOrSlide(shown, container, [], { handles, areas: [] });
+        expect(next).not.toBeNull();
+        expect(next).not.toBe("keep");
+        expect(inMiddle(next as { left: number; bottom: number })).toBe(false);
     });
 });
 
