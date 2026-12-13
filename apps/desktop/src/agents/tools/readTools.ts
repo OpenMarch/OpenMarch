@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { FieldProperties } from "@openmarch/core";
 import tolgee from "@/global/singletons/Tolgee";
-import { db } from "@/global/database/db";
+import { db, schema } from "@/global/database/db";
 import { queryClient } from "@/global/queryClient";
 import { refuse } from "@/commands/runCommand";
 import { encodeId, idSchema } from "../agentIds";
@@ -218,10 +218,23 @@ const marcherSchema = z
         section: z.string(),
         year: z.string().nullable(),
         notes: z.string().nullable(),
+        tags: z.array(z.string()),
     })
     .strict();
 
-const marchersOutput = readResultSchema({ marchers: z.array(marcherSchema) });
+const tagSchema = z
+    .object({
+        id: z.string(),
+        name: z.string().nullable(),
+        members: z.array(z.string()),
+        looks: z.number().int(),
+    })
+    .strict();
+
+const marchersOutput = readResultSchema({
+    marchers: z.array(marcherSchema),
+    tags: z.array(tagSchema),
+});
 
 function listMarchersTool(): AgentToolSpec {
     return {
@@ -239,9 +252,20 @@ function listMarchersTool(): AgentToolSpec {
         run: async (args) => {
             const parsed = checkAgentParams(noParams, args);
             if ("refusal" in parsed) return { result: parsed.refusal };
-            const performers = (
-                await getMarcherRowsIncludingItems({ db })
-            ).filter((row) => row.type !== "item");
+            const [rows, tags, links, looks] = await Promise.all([
+                getMarcherRowsIncludingItems({ db }),
+                db.select().from(schema.tags).all(),
+                db.select().from(schema.marcher_tags).all(),
+                db
+                    .select({ tag_id: schema.tag_appearances.tag_id })
+                    .from(schema.tag_appearances)
+                    .all(),
+            ]);
+            const performers = rows.filter((row) => row.type !== "item");
+            const tagsOf = (marcherId: number) =>
+                links
+                    .filter((l) => l.marcher_id === marcherId)
+                    .map((l) => encodeId("tg", l.tag_id));
             return {
                 result: ok(
                     tolgee.t("agents.tools.listMarchers.summary", {
@@ -257,6 +281,18 @@ function listMarchersTool(): AgentToolSpec {
                             section: m.section,
                             year: m.year,
                             notes: m.notes,
+                            tags: tagsOf(m.id),
+                        })),
+                        // Members include props, which list_props lists
+                        tags: tags.map((tag) => ({
+                            id: encodeId("tg", tag.id),
+                            name: tag.name,
+                            members: links
+                                .filter((l) => l.tag_id === tag.id)
+                                .map((l) => encodeId("m", l.marcher_id)),
+                            // What deleting the tag would take with it (edit_tags)
+                            looks: looks.filter((l) => l.tag_id === tag.id)
+                                .length,
                         })),
                     },
                 ),

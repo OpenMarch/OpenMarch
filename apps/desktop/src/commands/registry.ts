@@ -9,6 +9,8 @@ import { setTempoCommand } from "./setTempo";
 import { setTimeSignatureCommand } from "./setTimeSignature";
 import { editPropsCommand } from "./editProps";
 import { addMarchersCommand, removeMarchersCommand } from "./marchers";
+import { editMarchersCommand } from "./editMarchers";
+import { editTagsCommand, tagMarchersCommand } from "./tags";
 import {
     arrangePerformersCommand,
     movePerformersCommand,
@@ -62,6 +64,9 @@ export const COMMANDS: readonly AnyCommand[] = [
     editPropsCommand,
     addMarchersCommand,
     removeMarchersCommand,
+    editMarchersCommand,
+    tagMarchersCommand,
+    editTagsCommand,
     placeShapeCommand,
     editShapeCommand,
     ungroupShapeCommand,

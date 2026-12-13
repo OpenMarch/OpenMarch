@@ -4,7 +4,7 @@ import { z } from "zod";
 /**
  * Typed ids at the agent boundary (council plan 2026-12-11, ADR 0022 second amendment). Inside the
  * app, marchers, pages and cues are plain integers. An agent sees them with a kind prefix, `m_41`
- * for a marcher or prop, `pg_31` for a page, `cu_12` for a cue and `sh_7` for a placed shape, so a page id can't be mistaken for a page number (page
+ * for a marcher or prop, `pg_31` for a page, `cu_12` for a cue, `sh_7` for a placed shape and `tg_3` for a tag, so a page id can't be mistaken for a page number (page
  * 31 by id may be the show's 5th page) or a marcher id for a page id.
  *
  * Commands keep integer parameters; an id parameter is marked with `idSchema(kind)`. The agent's
@@ -13,7 +13,7 @@ import { z } from "zod";
  * belongs is refused, which is the mix-up this prevents. Results are encoded on the way out.
  */
 
-export const ID_KINDS = ["m", "pg", "cu", "sh"] as const;
+export const ID_KINDS = ["m", "pg", "cu", "sh", "tg"] as const;
 export type IdKind = (typeof ID_KINDS)[number];
 
 /** What each prefix names, for descriptions */
@@ -22,6 +22,7 @@ export const ID_KIND_NAMES: Record<IdKind, string> = {
     pg: "page",
     cu: "cue",
     sh: "placed shape",
+    tg: "tag",
 };
 
 const PATTERN: Record<IdKind, RegExp> = {
@@ -29,6 +30,7 @@ const PATTERN: Record<IdKind, RegExp> = {
     pg: /^pg_(0|[1-9][0-9]*)$/,
     cu: /^cu_([1-9][0-9]*)$/,
     sh: /^sh_([1-9][0-9]*)$/,
+    tg: /^tg_([1-9][0-9]*)$/,
 };
 
 /** An id parameter of `kind`: an integer inside the app, a prefixed string for agents */

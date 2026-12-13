@@ -29,3 +29,36 @@ export function nextDrillNumbers(
     }
     return numbers;
 }
+
+/** A marchers row's drill number, as the clash check reads it */
+export interface DrillNumbered {
+    readonly id: number;
+    readonly drill_prefix: string;
+    readonly drill_order: number;
+}
+
+/**
+ * The ids in `edits` whose drill number someone else would have once every edit is made: the
+ * Edit marcher form's check (`MarcherForm`) and `edit_marchers`'. `rows` are the show's marchers
+ * rows, props and equipment included, so a performer can't take a prop's number. An edit's id
+ * that isn't in `rows` (a marcher not made yet) is checked against everyone.
+ */
+export function drillNumberClashes(
+    rows: readonly DrillNumbered[],
+    edits: readonly DrillNumbered[],
+): number[] {
+    const after = new Map<number, DrillNumbered>(rows.map((r) => [r.id, r]));
+    for (const edit of edits) after.set(edit.id, edit);
+    const holders = new Map<string, number[]>();
+    for (const row of after.values()) {
+        const key = `${row.drill_prefix}\u0000${row.drill_order}`;
+        holders.set(key, [...(holders.get(key) ?? []), row.id]);
+    }
+    return edits
+        .filter(
+            (e) =>
+                holders.get(`${e.drill_prefix}\u0000${e.drill_order}`)!.length >
+                1,
+        )
+        .map((e) => e.id);
+}

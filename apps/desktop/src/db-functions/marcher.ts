@@ -152,7 +152,7 @@ export async function createMarchers({
     return transactionResult;
 }
 
-const updateMarchersInTransaction = async ({
+export const updateMarchersInTransaction = async ({
     modifiedMarchers,
     tx,
 }: {

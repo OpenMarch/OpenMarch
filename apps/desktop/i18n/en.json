@@ -595,6 +595,38 @@
             "summaryDryRun": "{count, plural, one {Would add # marcher.} other {Would add # marchers.}}",
             "title": "Add marchers"
         },
+        "editMarchers": {
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
+            "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
+            "nothing": "Nothing changed: those marchers already have those values.",
+            "step": "{count, plural, one {Edit a marcher} other {Edit # marchers}}",
+            "summary": "{count, plural, one {Edited # marcher.} other {Edited # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would edit # marcher.} other {Would edit # marchers.}}",
+            "title": "Edit marchers"
+        },
+        "tags": {
+            "editTags": {
+                "description": "Renames or deletes tags, as one undo step. A tag is a label on marchers and props (list_marchers lists tags and who has them). Deleting a tag takes it off everyone and deletes its looks on every page; the marchers, their drill and their cues stay. list_marchers gives each tag's `looks` count, and a dry run says how many a delete would take.",
+                "nothing": "Nothing changed: those tags already have those names.",
+                "step": "{deleted, plural, =0 {{renamed, plural, one {Rename a tag} other {Rename # tags}}} other {{renamed, plural, =0 {{deleted, plural, one {Delete a tag} other {Delete # tags}}} other {Rename and delete tags}}}}",
+                "summary": "Renamed {renamed, plural, one {# tag} other {# tags}} and deleted {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "summaryDryRun": "Would rename {renamed, plural, one {# tag} other {# tags}} and delete {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "title": "Rename or delete tags"
+            },
+            "marchersNotFound": "Some ids aren't marchers or props in this show. list_marchers and list_props give the current ids.",
+            "tagMarchers": {
+                "description": "Makes a tag from marchers (`new_tag` with `add`), or gives an existing tag to marchers (`add`) and takes it off others (`remove`), as one undo step, as the Inspector's tag buttons do. Tags label groups like \"rifle line\"; list_marchers lists them with their ids (like tg_3) and members. Marchers that already have the tag, or don't, are left as they are. Returns the tag in `changed.tags` and who changed in `changed.marchers`.",
+                "nothing": "Nothing changed: those marchers already had or lacked the tag.",
+                "step": "Change a tag's marchers",
+                "stepNew": "New tag",
+                "summary": "Gave the tag to {added, plural, one {# marcher} other {# marchers}} and took it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryDryRun": "Would give the tag to {added, plural, one {# marcher} other {# marchers}} and take it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryNew": "Made a tag with {added, plural, one {# marcher} other {# marchers}}.",
+                "title": "Tag marchers"
+            },
+            "tagNotFound": "Some tag ids aren't in this show. list_marchers lists the tags."
+        },
         "removeMarchers": {
             "step": "{count, plural, one {Remove a marcher} other {Remove # marchers}}",
             "summary": "{count, plural, one {Removed # marcher.} other {Removed # marchers.}}",
@@ -6820,7 +6852,7 @@
                 "title": "Run the checks"
             },
             "listMarchers": {
-                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year and notes. Props aren't included; list them with the props tool.",
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
                 "summary": "{count, plural, one {# marcher} other {# marchers}}.",
                 "title": "List the marchers"
             },
