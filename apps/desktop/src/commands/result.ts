@@ -119,6 +119,11 @@ function resultSchemasWith<Id extends z.ZodType>(id: Id) {
             changed: idLists.optional(),
             new_pages: newPagesSchema(id).optional(),
             new_marchers: newMarchersSchema(id).optional(),
+            /**
+             * A shape edit's shape as it stands after the step, in list_shapes' parameter names
+             * (fork #1667), so the agent sees where ends landed without listing again
+             */
+            shape_params: z.record(z.string(), z.unknown()).optional(),
             warnings: z.array(warning).optional(),
             /** True when nothing was written: the result is what the command would do (`dryRun`) */
             dryRun: z.literal(true).optional(),
