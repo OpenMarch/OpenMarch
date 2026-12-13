@@ -1,3 +1,4 @@
+// cspell:words AZERTY QWERTZ
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
@@ -123,6 +124,25 @@ describe("ShortcutDispatcher", () => {
         render(<ShortcutDispatcher />);
         fireEvent.keyDown(window, { key: "z", code: "KeyZ", ctrlKey: true });
         expect(undo).toHaveBeenCalledTimes(1);
+    });
+
+    it("undoes with Ctrl+Z on the key printed Z (AZERTY)", () => {
+        const undo = handle("performUndo");
+        render(<ShortcutDispatcher />);
+        // AZERTY: W is printed where a US keyboard has Z
+        fireEvent.keyDown(window, { key: "w", code: "KeyZ", ctrlKey: true });
+        expect(undo).not.toHaveBeenCalled();
+        fireEvent.keyDown(window, { key: "z", code: "KeyW", ctrlKey: true });
+        expect(undo).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs an action on K wherever the key printed K is", () => {
+        const run = handle("toggleMetronome");
+        render(<ShortcutDispatcher overrides={{ toggleMetronome: ["K"] }} />);
+        fireEvent.keyDown(window, { key: "k", code: "KeyV" });
+        expect(run).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(window, { key: "k", code: "KeyK" });
+        expect(run).toHaveBeenCalledTimes(2);
     });
 
     it("uses saved overrides and picks up changes", () => {

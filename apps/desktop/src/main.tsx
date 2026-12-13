@@ -40,6 +40,7 @@ import {
 } from "@/shortcuts/registry";
 import { initAnalyticsQuestionStore } from "@/stores/AnalyticsQuestionStore";
 import { startInputModeTracking } from "@/stores/InputModeStore";
+import { watchKeyboardLayout } from "@/shortcuts/keyboardLayout";
 
 installClickFocusMarker();
 
@@ -53,6 +54,9 @@ const isView3dWindow =
 
 // Touch or mouse layout (<html data-input>), for every window
 startInputModeTracking();
+// What each key prints, for every window: Settings records shortcuts the way the editor and the
+// 3D View match them (#1498)
+watchKeyboardLayout();
 
 if (isView3dWindow) {
     void mountView3dWindow();

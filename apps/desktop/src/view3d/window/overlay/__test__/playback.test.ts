@@ -1,4 +1,5 @@
 // @vitest-environment node
+// cspell:words AZERTY
 import { describe, expect, it } from "vitest";
 import { playbackActionForKey } from "../playback";
 
@@ -44,6 +45,29 @@ describe("playbackActionForKey", () => {
         );
         expect(playbackActionForKey(key("Home"))).toBe("firstPage");
         expect(playbackActionForKey(key("End"))).toBe("lastPage");
+    });
+
+    it("Q and E are the keys printed Q and E, like the editor", () => {
+        // AZERTY: Q is printed where a US keyboard has A, and A where it has Q
+        expect(playbackActionForKey({ ...key("KeyA"), key: "q" })).toBe(
+            "previousPage",
+        );
+        expect(playbackActionForKey({ ...key("KeyQ"), key: "a" })).toBeNull();
+        // Option on a Mac types a symbol: the key's position, when the layout isn't known
+        expect(
+            playbackActionForKey({
+                ...key("KeyQ", { altKey: true }),
+                key: "œ",
+            }),
+        ).toBe("firstPage");
+        // Russian has no Q or E: their US positions
+        expect(playbackActionForKey({ ...key("KeyE"), key: "у" })).toBe(
+            "nextPage",
+        );
+        // The speed keys stay put, whatever they print
+        expect(playbackActionForKey({ ...key("BracketRight"), key: "$" })).toBe(
+            "holdFasterPlayback",
+        );
     });
 
     it("ignores other keys and modified presses", () => {

@@ -1,3 +1,4 @@
+// cspell:words AZERTY QWERTZ
 import { describe, expect, it } from "vitest";
 import {
     ACTIONS,
@@ -221,7 +222,7 @@ describe("resolveKeyEvent", () => {
         }
     });
 
-    it("matches letters by event.code even when event.key is mangled", () => {
+    it("matches letters by position when Option mangles event.key", () => {
         const compiled = compileKeymap(buildKeymap());
         const event = new KeyboardEvent("keydown", {
             key: "√",
@@ -250,6 +251,95 @@ describe("resolveKeyEvent", () => {
             expect(NUDGE_ACTION_IDS).not.toContain(resolved?.id);
         },
     );
+
+    describe("on an AZERTY keyboard", () => {
+        const press = (init: KeyboardEventInit) =>
+            new KeyboardEvent("keydown", init);
+        const resolve = (
+            event: KeyboardEvent,
+            isMac: boolean,
+            overrides = {},
+        ) =>
+            resolveKeyEvent(
+                event,
+                compileKeymap(buildKeymap(overrides, ACTIONS, isMac)),
+                canvas,
+                always,
+            )?.id;
+
+        it("Ctrl+Z undoes on the key printed Z, and not on the key printed W", () => {
+            expect(
+                resolve(
+                    press({ key: "z", code: "KeyW", ctrlKey: true }),
+                    false,
+                ),
+            ).toBe("performUndo");
+            expect(
+                resolve(
+                    press({ key: "w", code: "KeyZ", ctrlKey: true }),
+                    false,
+                ),
+            ).not.toBe("performUndo");
+            expect(
+                resolve(press({ key: "z", code: "KeyW", metaKey: true }), true),
+            ).toBe("performUndo");
+        });
+
+        it("K toggles the metronome wherever the key printed K is", () => {
+            const overrides = { toggleMetronome: ["K"] };
+            for (const code of ["KeyK", "KeyV", "KeyT"])
+                expect(
+                    resolve(press({ key: "k", code }), false, overrides),
+                    code,
+                ).toBe("toggleMetronome");
+            // The key at K's US position, printed with another letter
+            expect(
+                resolve(press({ key: "t", code: "KeyK" }), false, overrides),
+            ).not.toBe("toggleMetronome");
+            // Caps Lock
+            expect(
+                resolve(press({ key: "K", code: "KeyK" }), false, overrides),
+            ).toBe("toggleMetronome");
+        });
+
+        it("Option+Q runs First page on a Mac", () => {
+            expect(
+                resolve(press({ key: "œ", code: "KeyQ", altKey: true }), true),
+            ).toBe("firstPage");
+        });
+
+        it("a key printed with a letter doesn't run the action on that position's punctuation", () => {
+            const overrides = { toggleMetronome: ["Semicolon"] };
+            expect(
+                resolve(
+                    press({ key: "m", code: "Semicolon" }),
+                    false,
+                    overrides,
+                ),
+            ).not.toBe("toggleMetronome");
+            expect(
+                resolve(
+                    press({ key: ";", code: "Semicolon" }),
+                    false,
+                    overrides,
+                ),
+            ).toBe("toggleMetronome");
+        });
+
+        it("Shift+digit matches on the digit", () => {
+            const overrides = { toggleMetronome: ["Shift+1"] };
+            // US: Shift+1 types "!"; AZERTY: Shift+1 types "1"
+            for (const key of ["!", "1"])
+                expect(
+                    resolve(
+                        press({ key, code: "Digit1", shiftKey: true }),
+                        false,
+                        overrides,
+                    ),
+                    key,
+                ).toBe("toggleMetronome");
+        });
+    });
 
     it("requires exact modifiers", () => {
         const compiled = compileKeymap(buildKeymap());

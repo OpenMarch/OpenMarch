@@ -5,10 +5,11 @@ import {
 } from "tinykeys";
 import {
     canonicalBinding,
+    eventMatchesKey,
     parseBinding,
     platformBinding,
-    toTinykeys,
 } from "./bindings";
+import { currentKeyboardLayout } from "./keyboardLayout";
 import {
     ACTIONS,
     type ActionDefinition,
@@ -28,8 +29,16 @@ export interface KeymapEntry {
     ignoreRepeat: boolean;
 }
 
+/** A binding ready to test key presses against (`matchesPress`) */
+export interface CompiledPress {
+    /** The binding's modifiers, for tinykeys, with any key */
+    modifiers: KeybindingPress;
+    /** The binding's key, as `keyFromEvent` names it */
+    key: string;
+}
+
 export interface CompiledEntry extends KeymapEntry {
-    press: KeybindingPress;
+    press: CompiledPress;
 }
 
 export interface BindingConflict {
@@ -312,11 +321,9 @@ export function isActionKey(
     return ids.some((id) =>
         getEffectiveBindings(id, overrides).some((binding) => {
             try {
-                const [press] = parseKeybinding(
-                    toTinykeys(platformBinding(binding, isMac)),
-                );
-                return (
-                    press !== undefined && matchKeybindingPress(event, press)
+                return matchesPress(
+                    event,
+                    compilePress(platformBinding(binding, isMac)),
                 );
             } catch {
                 return false;
@@ -325,14 +332,28 @@ export function isActionKey(
     );
 }
 
+/** `binding` has `$mod` resolved (`platformBinding`). Throws on an invalid binding. */
+function compilePress(binding: string): CompiledPress {
+    const { modifiers, key } = parseBinding(binding);
+    // tinykeys checks the modifiers (exactly these, AltGr included); "(.*)" is any key
+    const [press] = parseKeybinding([...modifiers, "(.*)"].join("+"));
+    if (press === undefined) throw new Error(`Invalid binding "${binding}"`);
+    return { modifiers: press, key };
+}
+
+/** Whether a key press is the binding's: its key (`eventMatchesKey`) with exactly its modifiers. */
+function matchesPress(event: KeyboardEvent, press: CompiledPress): boolean {
+    return (
+        eventMatchesKey(event, press.key, currentKeyboardLayout()) &&
+        matchKeybindingPress(event, press.modifiers)
+    );
+}
+
 export function compileKeymap(entries: KeymapEntry[]): CompiledEntry[] {
     const compiled: CompiledEntry[] = [];
     for (const entry of entries) {
         try {
-            compiled.push({
-                ...entry,
-                press: parseKeybinding(toTinykeys(entry.binding))[0],
-            });
+            compiled.push({ ...entry, press: compilePress(entry.binding) });
         } catch (error) {
             console.error(
                 `Invalid binding "${entry.binding}" for ${entry.id}`,
@@ -366,7 +387,7 @@ export function resolveKeyEvent(
     isRunnable: (id: ActionId) => boolean,
 ): KeymapEntry | undefined {
     return pickAction(
-        compiled.filter((entry) => matchKeybindingPress(event, entry.press)),
+        compiled.filter((entry) => matchesPress(event, entry.press)),
         context,
         isRunnable,
     );
