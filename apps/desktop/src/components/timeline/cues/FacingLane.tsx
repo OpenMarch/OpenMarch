@@ -455,6 +455,20 @@ export function FacingLaneView({
             name: rowName(cue.marcherIds, cue.label),
         });
     };
+    /**
+     * Where a menu's keyframe is and how many groups change there ("Page 3 count 1 · 2 groups"),
+     * worded as the Move to count field says "Now on": the menu must say, on a tablet, which
+     * count a long press landed on (#1399)
+     */
+    const keyWhereOf = (key: FacingKey | undefined) =>
+        key && show
+            ? t("cues.lane.menuWhere", {
+                  where: whereText(
+                      countToSpecBeat(key.count, show.beatIds, specOf),
+                  ),
+                  groups: key.cueIds.length,
+              })
+            : null;
     /** A keyframe's words: its one cue's heading, or how many cues share it and for whom */
     const keyLabel = (key: FacingKey) =>
         key.cueIds.length === 1
@@ -1461,6 +1475,9 @@ export function FacingLaneView({
                     menu={menu}
                     show={show}
                     heading={cueHeading(menu.cueId)}
+                    where={keyWhereOf(
+                        keys.find((k) => k.cueIds.includes(menu.cueId)),
+                    )}
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -1469,6 +1486,7 @@ export function FacingLaneView({
                     onCloseAutoFocus={menuCloseFocus}
                     menu={keyMenu}
                     heading={keyLabel(sharedKey)}
+                    where={keyWhereOf(sharedKey)}
                     groups={sharedKey.cueIds.flatMap((id) => {
                         const cue = show.cues.find((c) => c.id === id);
                         return cue
@@ -2090,6 +2108,7 @@ function KeyMenuView({
     onCloseAutoFocus,
     menu,
     heading,
+    where,
     groups,
     onSelectAll,
     onSelectGroup,
@@ -2097,6 +2116,8 @@ function KeyMenuView({
 }: {
     menu: KeyMenu;
     heading: string;
+    /** "Page 3 count 1 · 2 groups" */
+    where: string | null;
     groups: readonly { cueId: number; label: string }[];
     onSelectAll: () => void;
     onSelectGroup: (cueId: number) => void;
@@ -2133,6 +2154,14 @@ function KeyMenuView({
                     <DropdownMenu.Label className={MENU_LABEL_CLASS}>
                         {heading}
                     </DropdownMenu.Label>
+                    {where && (
+                        <DropdownMenu.Label
+                            data-testid="facing-key-menu-where"
+                            className={MENU_LABEL_CLASS}
+                        >
+                            {where}
+                        </DropdownMenu.Label>
+                    )}
                     <DropdownMenu.Item
                         data-testid="facing-key-menu-all"
                         onSelect={onSelectAll}
@@ -2200,12 +2229,15 @@ function FacingMenuView({
     menu,
     show,
     heading,
+    where,
     onClose,
     onCloseAutoFocus,
 }: {
     menu: CueMenu;
     show: EditorCues;
     heading: string;
+    /** "Page 3 count 1 · 2 groups" */
+    where: string | null;
     onClose: () => void;
     /** Opened from the keyboard, focus goes back to the diamond */
     onCloseAutoFocus: (e: Event) => void;
@@ -2262,6 +2294,14 @@ function FacingMenuView({
                             className={MENU_LABEL_CLASS}
                         >
                             {heading}
+                        </DropdownMenu.Label>
+                    )}
+                    {cue && where && (
+                        <DropdownMenu.Label
+                            data-testid="facing-menu-where"
+                            className={MENU_LABEL_CLASS}
+                        >
+                            {where}
                         </DropdownMenu.Label>
                     )}
                     {item("cueEditTurn")}

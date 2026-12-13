@@ -927,6 +927,40 @@ describe("the keyframe row with a finger (#1318 Tablet line)", () => {
         expect(useCueSelectionStore.getState().cueId).toBe(3);
     });
 
+    describe("says where it is in its header (#1399)", () => {
+        beforeEach(() => {
+            useTimelineSelectionStore.setState({ pageBoxes: PAGE_BOXES });
+        });
+        afterEach(() => useTimelineSelectionStore.setState({ pageBoxes: [] }));
+
+        it("names the page, the count and how many groups change there on a shared diamond's menu", async () => {
+            const view = renderLane(shared(), { selectedIds: [] });
+            await longPress(keyAt(view.container, 12));
+            expect(
+                (await view.findByTestId("facing-key-menu-where")).textContent,
+            ).toBe("Page 2 count 5 · 2 groups");
+        });
+
+        it("says the same on a one-group diamond's menu, in the singular", async () => {
+            const view = renderLane(shared(), { selectedIds: [] });
+            await longPress(keyAt(view.container, 20));
+            expect(
+                (await view.findByTestId("facing-menu-where")).textContent,
+            ).toBe("Page 3 count 5 · 1 group");
+        });
+
+        it("says it on a group's bar menu too, counting every group on its count", async () => {
+            const view = renderLane(shared(), { selectedIds: [1] });
+            const hold = view.container.querySelector(
+                '[data-testid="facing-lane-hold"][data-cue-id="1"]',
+            )!;
+            await longPress(hold);
+            expect(
+                (await view.findByTestId("facing-menu-where")).textContent,
+            ).toBe("Page 2 count 5 · 2 groups");
+        });
+    });
+
     it("gives a keyframe a 44 px hit area around it in the touch layout", () => {
         useInputModeStore.setState({ mode: "touch" });
         const { container } = renderLane(
