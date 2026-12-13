@@ -191,6 +191,8 @@ describe("ShortcutDispatcher, the field's menu (#315)", () => {
                 disabledReason: () => "Select 2 marchers to swap them",
             }),
         );
+        // Save now can run: its default Cmd/Ctrl+S yields to the key the user gave Swap
+        const save = handle("saveNow");
         // A button on screen showed it
         const refused = vi.fn(() => true);
         offs.push(onRefusedPress(refused));
@@ -209,11 +211,12 @@ describe("ShortcutDispatcher, the field's menu (#315)", () => {
             window.dispatchEvent(event);
             return event;
         };
-        // Ctrl+S is Swap here (not macOS, not the web build)
+        // Ctrl+S is Swap's here, by the user's override, and only Swap's
         const first = press();
         expect(refused).toHaveBeenCalledExactlyOnceWith("swapMarchers");
         expect(first.defaultPrevented).toBe(true);
         expect(run).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
         // A held key keeps it lit
         press(true);
         expect(refused).toHaveBeenCalledTimes(2);

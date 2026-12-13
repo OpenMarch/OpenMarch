@@ -296,6 +296,35 @@ describe("ShortcutSettings", () => {
         expect(useShortcutOverridesStore.getState().overrides).toEqual({});
     });
 
+    it("shows a default that yields to a key the user gave another action as unset, and says who has it (fork #1491)", () => {
+        act(() => {
+            useShortcutOverridesStore.setState({
+                overrides: { swapMarchers: ["$mod+S"] },
+            });
+        });
+        render(<ShortcutSettings />, { wrapper: Providers });
+        search("save now");
+        const row = rowFor(/^Save now$/);
+        // No key, and nothing to reset: the user never changed Save now
+        expect(row.querySelector("kbd")).toBeNull();
+        expect(within(row).queryByLabelText(/Reset/)).toBeNull();
+
+        // Asking for the key names the action that holds it, as any taken key does
+        fireEvent.click(within(row).getByLabelText(/Add shortcut/));
+        press({ key: "s", code: "KeyS", ctrlKey: true });
+        const alert = within(row).getByRole("alert");
+        expect(alert).toHaveTextContent(/Swap two marchers/);
+        fireEvent.click(
+            within(alert).getByRole("button", { name: /Reassign/ }),
+        );
+        // The key leaves Swap, and Save now is back on its default with nothing saved for it
+        expect(useShortcutOverridesStore.getState().overrides).toEqual({
+            swapMarchers: [],
+        });
+        expect(row.querySelector("kbd")).not.toBeNull();
+        expect(within(row).queryByLabelText(/Reset/)).toBeNull();
+    });
+
     it("shows every group open, with page navigation in Timeline, without any click", () => {
         const { container } = render(<ShortcutSettings />, {
             wrapper: Providers,

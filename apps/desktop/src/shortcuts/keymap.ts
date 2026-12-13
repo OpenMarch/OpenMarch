@@ -51,12 +51,72 @@ export interface ShortcutContext {
     modalOpen: boolean;
 }
 
+interface ChosenKey {
+    /** `$mod` resolved for the platform */
+    binding: string;
+    scope: ActionScope;
+}
+
+/** The last `chosenKeys` result: one overrides object is asked about once per action */
+let chosenCache:
+    | {
+          overrides: ShortcutOverrides;
+          actions: Record<string, ActionDefinition>;
+          isMac: boolean;
+          keys: ChosenKey[];
+      }
+    | undefined;
+
+/** Every key the user's overrides put on an action, with that action's scope */
+function chosenKeys(
+    overrides: ShortcutOverrides,
+    actions: Record<string, ActionDefinition>,
+    isMac: boolean,
+): ChosenKey[] {
+    if (
+        chosenCache?.overrides === overrides &&
+        chosenCache.actions === actions &&
+        chosenCache.isMac === isMac
+    )
+        return chosenCache.keys;
+    const keys: ChosenKey[] = [];
+    for (const [id, bindings] of Object.entries(overrides)) {
+        const def = actions[id];
+        if (!def || !bindings) continue;
+        for (const binding of bindings)
+            keys.push({
+                binding: platformBinding(binding, isMac),
+                scope: def.scope,
+            });
+    }
+    chosenCache = { overrides, actions, isMac, keys };
+    return keys;
+}
+
+/**
+ * An action's keys: its override, or else its defaults less any default the user gave another
+ * action in an overlapping scope. A default that moves onto a key the user already uses (Cmd/Ctrl+S
+ * became Save now while a saved Swap held it, fork #1491) yields to the user's choice instead of
+ * colliding with it. Derived each time and never saved: resetting the other action gives the
+ * default back, and an action the user never changed stays unchanged in storage.
+ */
 export function getEffectiveBindings(
     id: ActionId,
     overrides: ShortcutOverrides = {},
     actions: Record<string, ActionDefinition> = ACTIONS,
+    isMac: boolean = isMacPlatform(),
 ): string[] {
-    return overrides[id] ?? [...actions[id].defaultBindings];
+    const own = overrides[id];
+    if (own) return own;
+    const { defaultBindings, scope } = actions[id];
+    const taken = chosenKeys(overrides, actions, isMac);
+    if (taken.length === 0) return [...defaultBindings];
+    return defaultBindings.filter((binding) => {
+        const target = platformBinding(binding, isMac);
+        return !taken.some(
+            (key) => key.binding === target && scopesOverlap(key.scope, scope),
+        );
+    });
 }
 
 /** Entry bindings have `$mod` resolved for the platform; duplicate bindings of one action collapse. */
@@ -69,7 +129,7 @@ export function buildKeymap(
     for (const id of Object.keys(actions) as ActionId[]) {
         const def = actions[id];
         const bindings = new Set(
-            getEffectiveBindings(id, overrides, actions).map((binding) =>
+            getEffectiveBindings(id, overrides, actions, isMac).map((binding) =>
                 platformBinding(binding, isMac),
             ),
         );
@@ -215,12 +275,14 @@ export function getDisplayBindings(
     actions: Record<string, ActionDefinition> = ACTIONS,
 ): string[] {
     const seen = new Set<string>();
-    return getEffectiveBindings(id, overrides, actions).filter((binding) => {
-        const key = platformBinding(binding, isMac);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
+    return getEffectiveBindings(id, overrides, actions, isMac).filter(
+        (binding) => {
+            const key = platformBinding(binding, isMac);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        },
+    );
 }
 
 /**
@@ -278,7 +340,7 @@ export function withoutBinding(
     return normalizeOverrides(
         {
             ...overrides,
-            [id]: getEffectiveBindings(id, overrides, actions).filter(
+            [id]: getEffectiveBindings(id, overrides, actions, isMac).filter(
                 (b) => platformBinding(b, isMac) !== target,
             ),
         },
@@ -299,7 +361,7 @@ export function withBinding(
     for (const owner of takeFrom) {
         next = withoutBinding(next, owner, binding, isMac, actions);
     }
-    const current = getEffectiveBindings(id, next, actions);
+    const current = getEffectiveBindings(id, next, actions, isMac);
     const target = platformBinding(binding, isMac);
     if (current.some((b) => platformBinding(b, isMac) === target)) return next;
     return normalizeOverrides(
@@ -319,7 +381,7 @@ export function isActionKey(
     isMac: boolean = isMacPlatform(),
 ): boolean {
     return ids.some((id) =>
-        getEffectiveBindings(id, overrides).some((binding) => {
+        getEffectiveBindings(id, overrides, ACTIONS, isMac).some((binding) => {
             try {
                 return matchesPress(
                     event,

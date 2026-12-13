@@ -17,6 +17,7 @@ covers:
   - action:launchLoadFileDialogue
   - action:launchSaveFileDialogue
   - action:closeFile
+  - action:saveNow
   - i18n:fileTab
   - i18n:launchpage.files
   - i18n:web.library
@@ -98,7 +99,7 @@ To close the show and go back to the start page, select <Ui k="fileTab.exitFile"
 
 ## How the desktop app saves
 
-Your changes go to a private copy inside OpenMarch, and the show file is updated in one step: about 15 seconds after you stop editing (at most 30 seconds while you keep going), when you switch to another app, when you close the show, and when you choose **File › <Ui k="menu.file.saveNow" plain />** or <Ui k="workingCopy.saveNow" plain /> in the title bar. A sync app such as OneDrive, iCloud Drive or Dropbox never sees a half-written show or a `-journal` file next to it, so shows are safe to keep in folders they sync.
+Your changes go to a private copy inside OpenMarch, and the show file is updated in one step: about 15 seconds after you stop editing (at most 30 seconds while you keep going), when you switch to another app, when you close the show, and when you press <Kbd action="saveNow" /> or choose **File › <Ui k="menu.file.saveNow" plain />** or <Ui k="workingCopy.saveNow" plain /> in the title bar. When nothing is waiting to be written, <Kbd action="saveNow" /> says <Ui k="workingCopy.status.saved" /> and writes nothing. A sync app such as OneDrive, iCloud Drive or Dropbox never sees a half-written show or a `-journal` file next to it, so shows are safe to keep in folders they sync.
 
 The title bar shows where the show stands. Select it for details and a <Ui k="workingCopy.saveNow" /> button.
 

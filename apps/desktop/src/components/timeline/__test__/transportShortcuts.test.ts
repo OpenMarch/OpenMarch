@@ -292,7 +292,7 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
             "C",
             "BracketRight",
             "BracketLeft",
-            "Control+M",
+            "K / Control+M",
         ]);
         const timeline = groups.find((g) => g.title === "Timeline");
         expect(timeline?.rows).toContainEqual({

@@ -111,7 +111,7 @@ export function TimelineSpeedButton() {
 /**
  * Sound (UI-12): one button for what was Volume and Metronome. Its popover mutes the music (the
  * metronome keeps counting, a rehearsal habit), sets the volume of both, and turns the metronome
- * on (Ctrl+M still does). The icon shows the music muted, and a dot shows the metronome is on.
+ * on (K still does). The icon shows the music muted, and a dot shows the metronome is on.
  */
 export function TimelineSoundButton() {
     const { t } = useTranslate();

@@ -12,7 +12,22 @@
     "saveNow": {
         "label": "Save now",
         "category": "file",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "S"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "S"
+                    ]
+                }
+            }
+        ]
     },
     "launchNewFileDialogue": {
         "label": "New file…",
@@ -446,6 +461,18 @@
         "label": "Toggle metronome",
         "category": "playback",
         "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "K"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "K"
+                    ]
+                }
+            },
             {
                 "mac": {
                     "keys": [
@@ -1116,6 +1143,7 @@
             {
                 "mac": {
                     "keys": [
+                        "⇧",
                         "⌘",
                         "S"
                     ]
@@ -1123,20 +1151,7 @@
                 "other": {
                     "keys": [
                         "Ctrl",
-                        "S"
-                    ]
-                }
-            },
-            {
-                "mac": {
-                    "keys": [
-                        "⌃",
-                        "S"
-                    ]
-                },
-                "other": {
-                    "keys": [
-                        "Ctrl",
+                        "Shift",
                         "S"
                     ]
                 }

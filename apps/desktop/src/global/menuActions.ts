@@ -158,6 +158,12 @@ export const EDIT_MENU_ACTIONS: readonly MenuAction[] = [
 ];
 
 /**
+ * File ▸ Save Now's shortcut, the `saveNow` action's default key (fork #1491). The main process
+ * writes the show itself, so the item isn't a renderer action; like theirs, its key is only shown.
+ */
+export const SAVE_NOW_ACCELERATOR = "CmdOrCtrl+S";
+
+/**
  * Renderer to main: what Undo and Redo would do now, as full labels ("Undo Configure the field ·
  * Claude Desktop"), or null for the plain ones. The menu is built again when they change.
  */

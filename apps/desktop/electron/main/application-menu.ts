@@ -12,6 +12,7 @@ import {
     ROTATE_VIEW_MENU_ACTIONS,
     HELP_MENU_ACTIONS,
     PLAYBACK_MENU_ACTIONS,
+    SAVE_NOW_ACCELERATOR,
     SHOW_ON_FIELD_MENU_ACTIONS,
     VIEW_MENU_ACTIONS,
     type MenuAction,
@@ -19,11 +20,29 @@ import {
 import { SITE_URL, siteUrl } from "../../src/global/siteUrl";
 
 /**
- * A menu item that runs a renderer action (docs/adr/0003-menu-actions-ipc.md). The shortcut is
- * shown but never registered: the renderer's keyboard handler owns the key, so Space and single
- * letters still type in text fields. macOS always registers a menu accelerator, so there the
- * shortcut goes in the label instead.
+ * A menu item's text and shortcut for a key the renderer's keyboard handler owns: the shortcut is
+ * shown but never registered, so the key still reaches the renderer (Space and single letters
+ * type in text fields, and a key the user moved to another action runs that action). macOS
+ * always registers a menu accelerator, so there the shortcut goes in the label instead.
  */
+const shownShortcut = (
+    isMacOS: boolean,
+    label: string,
+    accelerator: string,
+): MenuItemConstructorOptions =>
+    isMacOS
+        ? {
+              label: t("menu.withShortcut", {
+                  label,
+                  shortcut: accelerator
+                      .replace("Shift+/", "?")
+                      .replace("CmdOrCtrl+Shift+", "⇧⌘")
+                      .replace("CmdOrCtrl+", "⌘"),
+              }),
+          }
+        : { label, accelerator, registerAccelerator: false };
+
+/** A menu item that runs a renderer action (docs/adr/0003-menu-actions-ipc.md). */
 const rendererActionItem =
     (isMacOS: boolean) =>
     ({
@@ -36,25 +55,12 @@ const rendererActionItem =
         label?: string;
     }): MenuItemConstructorOptions => {
         const label = named ?? t(labelKey);
-        if (!accelerator)
-            return { label, click: () => mainProcess.sendMenuAction(action) };
-        return isMacOS
-            ? {
-                  label: t("menu.withShortcut", {
-                      label,
-                      shortcut: accelerator
-                          .replace("Shift+/", "?")
-                          .replace("CmdOrCtrl+Shift+", "⇧⌘")
-                          .replace("CmdOrCtrl+", "⌘"),
-                  }),
-                  click: () => mainProcess.sendMenuAction(action),
-              }
-            : {
-                  label,
-                  accelerator,
-                  registerAccelerator: false,
-                  click: () => mainProcess.sendMenuAction(action),
-              };
+        return {
+            ...(accelerator
+                ? shownShortcut(isMacOS, label, accelerator)
+                : { label }),
+            click: () => mainProcess.sendMenuAction(action),
+        };
     };
 
 /** "Check for Updates…": the renderer runs the check and says what it found */
@@ -181,8 +187,12 @@ export function applicationMenuTemplate({
                 ...(saveNow
                     ? ([
                           {
-                              // No accelerator: Cmd/Ctrl+S swaps marchers.
-                              label: t("menu.file.saveNow"),
+                              // Save now's default key (`saveNow`, shortcuts/definitions.ts)
+                              ...shownShortcut(
+                                  isMacOS,
+                                  t("menu.file.saveNow"),
+                                  SAVE_NOW_ACCELERATOR,
+                              ),
                               click() {
                                   void mainProcess.publishNow();
                               },

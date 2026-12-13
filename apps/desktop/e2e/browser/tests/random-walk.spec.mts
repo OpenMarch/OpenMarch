@@ -123,7 +123,7 @@ function steps(show: Show, next: () => number): Step[] {
                 await settle(page);
                 await clickMarcher(page, `T${a}`);
                 await clickMarcher(page, `T${b}`, { add: true });
-                await page.keyboard.press("Control+s");
+                await page.keyboard.press("ControlOrMeta+Shift+s");
             },
         },
         { name: "copy all from previous page", run: press("Control+Shift+P") },

@@ -36,7 +36,7 @@ export function getActionShortcutLabel(
         isMac = isMacPlatform(),
     }: { overrides?: ShortcutOverrides; isMac?: boolean } = {},
 ): string | undefined {
-    const [first] = getEffectiveBindings(id, overrides);
+    const [first] = getEffectiveBindings(id, overrides, undefined, isMac);
     return first ? formatBinding(first, isMac) : undefined;
 }
 
@@ -48,7 +48,7 @@ export function getActionShortcutKeys(
         isMac = isMacPlatform(),
     }: { overrides?: ShortcutOverrides; isMac?: boolean } = {},
 ): string[] | undefined {
-    const [first] = getEffectiveBindings(id, overrides);
+    const [first] = getEffectiveBindings(id, overrides, undefined, isMac);
     return first ? formatBindingKeys(first, isMac) : undefined;
 }
 

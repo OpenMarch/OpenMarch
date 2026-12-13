@@ -30,5 +30,7 @@ describe("web build shortcuts", () => {
             "$mod+O",
         ]);
         expect(getEffectiveBindings("swapMarchers")).toEqual(["$mod+Shift+S"]);
+        // No working copies on the web: Save now has no key to fight the download's
+        expect(getEffectiveBindings("saveNow")).toEqual([]);
     });
 });

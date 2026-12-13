@@ -20,6 +20,7 @@ import {
     withoutBinding,
     type ShortcutContext,
 } from "../keymap";
+import { getActionShortcutLabel } from "../labels";
 
 const canvas: ShortcutContext = {
     inTextInput: false,
@@ -171,6 +172,244 @@ describe("customizing", () => {
     });
 });
 
+describe("a default that moves onto a key the user already uses (fork #1491)", () => {
+    const systems = [true, false];
+
+    it("ships Save now on Cmd/Ctrl+S, Swap on Cmd/Ctrl+Shift+S and Metronome on K", () => {
+        expect(getEffectiveBindings("saveNow")).toEqual(["$mod+S"]);
+        expect(getEffectiveBindings("swapMarchers")).toEqual(["$mod+Shift+S"]);
+        expect(getEffectiveBindings("toggleMetronome")).toEqual([
+            "K",
+            "Control+M",
+        ]);
+        expect(getEffectiveBindings("timelineHoldFromPrevious")).toEqual([
+            "Control+H",
+        ]);
+        for (const isMac of systems)
+            expect(findConflicts({}, ACTIONS, isMac)).toEqual([]);
+    });
+
+    it("runs each on its key, and tooltips show the first", () => {
+        const key = (
+            code: string,
+            held: { ctrlKey?: true; metaKey?: true; shiftKey?: true } = {},
+        ) =>
+            new KeyboardEvent("keydown", { key: code.slice(3), code, ...held });
+        for (const isMac of systems) {
+            const compiled = compileKeymap(buildKeymap({}, ACTIONS, isMac));
+            const run = (event: KeyboardEvent) =>
+                resolveKeyEvent(event, compiled, canvas, always)?.id;
+            const mod = isMac
+                ? ({ metaKey: true } as const)
+                : { ctrlKey: true };
+            expect(run(key("KeyK"))).toBe("toggleMetronome");
+            expect(run(key("KeyM", { ctrlKey: true }))).toBe("toggleMetronome");
+            expect(run(key("KeyH", { ctrlKey: true }))).toBe(
+                "timelineHoldFromPrevious",
+            );
+            expect(run(key("KeyS", mod))).toBe("saveNow");
+            expect(run(key("KeyS", { ...mod, shiftKey: true }))).toBe(
+                "swapMarchers",
+            );
+        }
+        // ⌘M and ⌘H stay the Mac's (Minimize, Hide)
+        const mac = compileKeymap(buildKeymap({}, ACTIONS, true));
+        for (const code of ["KeyM", "KeyH"])
+            expect(
+                resolveKeyEvent(
+                    key(code, { metaKey: true }),
+                    mac,
+                    canvas,
+                    always,
+                ),
+            ).toBeUndefined();
+
+        const shown = (id: ActionId, isMac: boolean) =>
+            getActionShortcutLabel(id, { isMac });
+        expect(shown("toggleMetronome", true)).toBe("K");
+        expect(shown("toggleMetronome", false)).toBe("K");
+        expect(shown("timelineHoldFromPrevious", true)).toBe("⌃H");
+        expect(shown("timelineHoldFromPrevious", false)).toBe("Ctrl+H");
+        expect(shown("saveNow", true)).toBe("⌘S");
+        expect(shown("saveNow", false)).toBe("Ctrl+S");
+        expect(shown("swapMarchers", true)).toBe("⇧⌘S");
+        expect(shown("swapMarchers", false)).toBe("Ctrl+Shift+S");
+    });
+
+    /** Each action that holds `binding` (resolved for the platform) */
+    const holders = (
+        overrides: Parameters<typeof buildKeymap>[0],
+        binding: string,
+        isMac: boolean,
+        actions: Record<string, ActionDefinition> = ACTIONS,
+    ) =>
+        buildKeymap(overrides, actions, isMac)
+            .filter((entry) => entry.binding === binding)
+            .map((entry) => entry.id);
+
+    it("leaves the new defaults alone when the user's keys don't touch them", () => {
+        for (const isMac of systems) {
+            const overrides = { nextPage: ["E", "J"] };
+            expect(
+                getEffectiveBindings("saveNow", overrides, ACTIONS, isMac),
+            ).toEqual(["$mod+S"]);
+            expect(
+                getEffectiveBindings(
+                    "toggleMetronome",
+                    overrides,
+                    ACTIONS,
+                    isMac,
+                ),
+            ).toEqual(["K", "Control+M"]);
+        }
+    });
+
+    it("a saved Swap that still holds Cmd/Ctrl+S keeps it, and Save now gives it up", () => {
+        // Saved before the change: the old default less its Control twin, and with a key added
+        for (const saved of [["$mod+S"], ["$mod+S", "Control+S", "J"]]) {
+            for (const isMac of systems) {
+                const overrides = normalizeOverrides({ swapMarchers: saved });
+                // Nothing is added to what was saved
+                expect(overrides).toEqual({ swapMarchers: saved });
+                expect(
+                    getEffectiveBindings("saveNow", overrides, ACTIONS, isMac),
+                ).toEqual([]);
+                expect(
+                    getActionShortcutLabel("saveNow", { overrides, isMac }),
+                ).toBeUndefined();
+                expect(getDisplayBindings("saveNow", overrides, isMac)).toEqual(
+                    [],
+                );
+                expect(findConflicts(overrides, ACTIONS, isMac)).toEqual([]);
+                const modS = isMac ? "Meta+S" : "Control+S";
+                expect(holders(overrides, modS, isMac)).toEqual([
+                    "swapMarchers",
+                ]);
+                expect(
+                    findBindingOwners("saveNow", "$mod+S", overrides, isMac),
+                ).toEqual(["swapMarchers"]);
+            }
+        }
+    });
+
+    it("an edit to another shortcut doesn't save Save now's yielded key", () => {
+        for (const isMac of systems) {
+            let overrides = normalizeOverrides({ swapMarchers: ["$mod+S"] });
+            overrides = withBinding(overrides, "nextPage", "J", isMac);
+            overrides = withoutBinding(overrides, "nextPage", "J", isMac);
+            overrides = withBinding(overrides, "previousPage", "J", isMac);
+            expect(overrides).toEqual({
+                swapMarchers: ["$mod+S"],
+                previousPage: ["Q", "J"],
+            });
+            expect("saveNow" in overrides).toBe(false);
+        }
+    });
+
+    it("taking the key back for Save now in Settings moves it off Swap and saves nothing for Save now", () => {
+        // Settings asks first (findBindingOwners), then reassigns from the owners
+        for (const isMac of systems) {
+            const overrides = withBinding(
+                { swapMarchers: ["$mod+S", "J"] },
+                "saveNow",
+                "$mod+S",
+                isMac,
+                ["swapMarchers"],
+            );
+            expect(overrides).toEqual({ swapMarchers: ["J"] });
+            expect(
+                getEffectiveBindings("saveNow", overrides, ACTIONS, isMac),
+            ).toEqual(["$mod+S"]);
+        }
+    });
+
+    it("leaves the reassign flow's result as it was: the owner keeps an override without the key", () => {
+        // A key the user gives an action that is another's default: Settings asks, then reassigns
+        for (const isMac of systems) {
+            expect(findBindingOwners("nextPage", "$mod+S", {}, isMac)).toEqual([
+                "saveNow",
+            ]);
+            const overrides = withBinding({}, "nextPage", "$mod+S", isMac, [
+                "saveNow",
+            ]);
+            expect(overrides).toEqual({
+                nextPage: ["E", "$mod+S"],
+                saveNow: [],
+            });
+            expect(findConflicts(overrides, ACTIONS, isMac)).toEqual([]);
+        }
+    });
+
+    it("Control+S alone is another key on a Mac, and Cmd/Ctrl+S elsewhere", () => {
+        const overrides = { swapMarchers: ["Control+S"] };
+        expect(
+            getEffectiveBindings("saveNow", overrides, ACTIONS, true),
+        ).toEqual(["$mod+S"]);
+        expect(
+            getEffectiveBindings("saveNow", overrides, ACTIONS, false),
+        ).toEqual([]);
+    });
+
+    it("a key the user gave another action isn't taken by Swap's or Metronome's new default", () => {
+        for (const isMac of systems) {
+            const overrides = {
+                flipHorizontal: ["Alt+F", "$mod+Shift+S"],
+                nextPage: ["E", "K"],
+            };
+            expect(
+                getEffectiveBindings("swapMarchers", overrides, ACTIONS, isMac),
+            ).toEqual([]);
+            expect(
+                getEffectiveBindings(
+                    "toggleMetronome",
+                    overrides,
+                    ACTIONS,
+                    isMac,
+                ),
+            ).toEqual(["Control+M"]);
+            expect(findConflicts(overrides, ACTIONS, isMac)).toEqual([]);
+        }
+    });
+
+    it("never changes keys the user set on both actions", () => {
+        const overrides = { swapMarchers: ["$mod+S"], saveNow: ["F5"] };
+        expect(
+            getEffectiveBindings("saveNow", overrides, ACTIONS, true),
+        ).toEqual(["F5"]);
+        expect(
+            getEffectiveBindings("swapMarchers", overrides, ACTIONS, true),
+        ).toEqual(["$mod+S"]);
+    });
+
+    it("only gives way to a key in a scope it shares", () => {
+        const actions: Record<string, ActionDefinition> = {
+            ...fixture,
+            lane: {
+                labelKey: "x",
+                category: "ui",
+                scope: "cueLane",
+                defaultBindings: [],
+            },
+        };
+        const c = "c" as ActionId;
+        // A cue lane's key works only on a focused cue: the global Z stays
+        expect(
+            getEffectiveBindings(
+                c,
+                { lane: ["$mod+Z"] } as never,
+                actions,
+                true,
+            ),
+        ).toEqual(["$mod+Z"]);
+        expect(
+            getEffectiveBindings(c, { a: ["$mod+Z"] } as never, actions, true),
+        ).toEqual([]);
+        expect(
+            findConflicts({ a: ["$mod+Z"] } as never, actions, true),
+        ).toEqual([]);
+    });
+});
+
 describe("platform bindings", () => {
     it("treats $mod and Control as the same key off macOS", () => {
         const conflicts = findConflicts(
@@ -236,7 +475,7 @@ describe("resolveKeyEvent", () => {
 
     it.each([
         ["KeyA", "a", "selectAllMarchers"],
-        ["KeyS", "s", "swapMarchers"],
+        ["KeyS", "s", "saveNow"],
     ])(
         "resolves Control+%s to its own action and not a nudge off macOS",
         (code, key, expected) => {
