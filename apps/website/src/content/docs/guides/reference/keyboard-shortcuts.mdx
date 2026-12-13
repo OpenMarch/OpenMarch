@@ -42,9 +42,13 @@ The quickest way starts from the command: in the command palette (<Kbd action="o
 Or start from Settings:
 
 1. Open <Ui k="settings.title" /> (<Kbd action="openSettings" />) and select <Ui k="settings.shortcuts" />.
-2. Find the action in the list, or type part of its name in <Ui k="settings.shortcuts.search" />.
+2. Find the action in the list, or type part of its name in <Ui k="settings.shortcuts.search" />. To find it by its key, select the keyboard button at the end of the search field and press the key: the list becomes every action on that key, wherever it works. <Kbd keys="Esc" /> brings the whole list back.
 3. Point at the row and select the + after its keys, then press the new keys. Press <Kbd keys="Esc" /> to stop without changing anything.
 4. To remove one of an action's shortcuts, point at it and select its ×. A row you've changed gets an arrow at its end that puts its default back, and <Ui k="settings.shortcuts.resetAll" /> puts every shortcut back.
+
+<Ui k="settings.shortcuts.filter.changed" /> at the top of the list shows only the shortcuts you've changed, each with its arrow to put the default back.
+
+The list folds its long families of near-copy rows into one row each: the extra nudge sizes under <Ui k="settings.shortcuts.category.movement" plain />, and the row per piece of equipment under <Ui k="settings.shortcuts.category.batchEdit" plain /> and <Ui k="settings.shortcuts.category.select" plain />. Select the row to open it. A search looks inside the folded rows too, and a row whose keys you change moves out of its group into the list.
 
 If the keys you press already belong to another action, the app says which one. Select <Ui k="settings.shortcuts.reassign" /> to move them to the new action, or <Ui k="settings.shortcuts.cancel" /> to keep them where they were. Changes apply right away.
 
