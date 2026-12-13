@@ -42,8 +42,8 @@ export function relayCommand() {
     });
 }
 
-/** The relay script bundled for `.mcpb` (vite builds it beside the workers) */
-const bundledRelayScript = () => join(__dirname, "../worker/relayNode.js");
+/** The relay script bundled for `.mcpb` (vite builds it alone, as one file) */
+const bundledRelayScript = () => join(__dirname, "../relay/relayNode.js");
 
 function setupOf(controller: AgentsController): AgentsClientSetup {
     const status = controller.status();

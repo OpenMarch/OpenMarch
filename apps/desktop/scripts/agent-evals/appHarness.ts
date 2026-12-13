@@ -17,7 +17,7 @@ const DESKTOP_DIR = path.resolve(__dirname, "../..");
 const MAIN_FILE = path.join(DESKTOP_DIR, "dist-electron/main/index.js");
 const RELAY_NODE_FILE = path.join(
     DESKTOP_DIR,
-    "dist-electron/worker/relayNode.js",
+    "dist-electron/relay/relayNode.js",
 );
 const BLANK_DB = path.join(
     DESKTOP_DIR,
@@ -60,7 +60,7 @@ export interface SpawnedAppCleanup {
 
 /**
  * Builds the `McpServerConfig` that talks to `socketPath` through OpenMarch's
- * bundled Node relay (`dist-electron/worker/relayNode.js`), or through
+ * bundled Node relay (`dist-electron/relay/relayNode.js`), or through
  * `electron --mcp-stdio` when given a `userDataDir`.
  *
  * Using `relayNode.js` for the model driver avoids spinning up a second Chromium

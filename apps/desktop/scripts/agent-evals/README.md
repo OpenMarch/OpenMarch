@@ -35,7 +35,7 @@ Useful flags:
 
 ## How isolation works
 
-By default, each task launches a fresh Electron instance with its own seeded `.dots` file (`OPENMARCH_WORKING_COPY=0`, so each edit commits directly in SQLite) and short temp `--user-data-dir` (with `agentsEnabled: true` pre-seeded in `config.json`), captures the starting show state before the model runs, and connects the model through OpenMarch's bundled Node relay (`dist-electron/worker/relayNode.js`).
+By default, each task launches a fresh Electron instance with its own seeded `.dots` file (`OPENMARCH_WORKING_COPY=0`, so each edit commits directly in SQLite) and short temp `--user-data-dir` (with `agentsEnabled: true` pre-seeded in `config.json`), captures the starting show state before the model runs, and connects the model through OpenMarch's bundled Node relay (`dist-electron/relay/relayNode.js`).
 
 The `claude` driver runs in an empty temp working directory with:
 

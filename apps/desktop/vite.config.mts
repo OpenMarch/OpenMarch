@@ -10,6 +10,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { thirdPartyNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
+import { relayBuild } from "./vite.relay.mjs";
 
 // https://vitejs.dev/config/
 // eslint-disable-next-line max-lines-per-function
@@ -101,9 +102,6 @@ export default defineConfig(({ command }) => {
                     entry: [
                         "electron/database/convertOnOpenWorker.ts",
                         "electron/database/reportCopyWorker.ts",
-                        // The agents relay as a plain Node script, for Claude Desktop's
-                        // `.mcpb` bundle (ADR 0022)
-                        "electron/main/agents/relayNode.ts",
                     ],
                     onstart() {
                         // Each conversion starts a fresh worker, so a rebuild needs no restart.
@@ -132,6 +130,13 @@ export default defineConfig(({ command }) => {
                         },
                     },
                 },
+                // The agents relay for Claude Desktop's `.mcpb`, built alone as one file
+                relayBuild({
+                    outDir: "dist-electron/relay",
+                    sourcemap,
+                    minify: isBuild,
+                    alias: electronAlias,
+                }),
                 {
                     // The editor's preload, and the 3D View window's. The 3D
                     // View preload runs sandboxed, so it must import only
