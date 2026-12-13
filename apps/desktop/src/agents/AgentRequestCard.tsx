@@ -139,7 +139,11 @@ export function AgentRequestCardBody({
                         data-testid="agent-request-items"
                     >
                         {request.detailItems.map((item, index) => (
-                            <li key={`${index}-${item}`} className="truncate">
+                            <li
+                                key={`${index}-${item}`}
+                                className="truncate"
+                                title={item}
+                            >
                                 {item}
                             </li>
                         ))}

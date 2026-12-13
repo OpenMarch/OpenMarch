@@ -56,6 +56,22 @@ function newPagesSchema<Id extends z.ZodType>(id: Id) {
 }
 
 /**
+ * The marchers a step created, in creation order, with their drill number and section: a
+ * marcher's id is not its drill number (`m_41` may be T1), so an agent reads them here
+ */
+function newMarchersSchema<Id extends z.ZodType>(id: Id) {
+    return z.array(
+        z
+            .object({
+                id,
+                drill_number: z.string(),
+                section: z.string(),
+            })
+            .strict(),
+    );
+}
+
+/**
  * The result schemas, for an id type: integers inside the app (`commandResultSchema`), prefixed
  * strings for agents (`agentCommandResultSchema`, `agents/agentIds.ts`).
  */
@@ -102,6 +118,7 @@ function resultSchemasWith<Id extends z.ZodType>(id: Id) {
             /** The ids the step created or changed, by kind */
             changed: idLists.optional(),
             new_pages: newPagesSchema(id).optional(),
+            new_marchers: newMarchersSchema(id).optional(),
             warnings: z.array(warning).optional(),
             /** True when nothing was written: the result is what the command would do (`dryRun`) */
             dryRun: z.literal(true).optional(),

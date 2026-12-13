@@ -300,6 +300,7 @@ describe("the tool list", () => {
                     "request_editor_mode",
                     "request_working_copy_saves",
                     "remove_unused_assets",
+                    "remove_marchers",
                     "check_for_updates",
                     "install_update",
                     "upload_to_mobile",

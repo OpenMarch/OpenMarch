@@ -424,6 +424,58 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { props: [1], outline: { at: { beat: 1 }, width_m: -1 } },
         ],
     },
+    add_marchers: {
+        valid: [
+            { marchers: [{ section: "Trumpet", count: 4 }] },
+            {
+                marchers: [
+                    {
+                        section: "Flute",
+                        count: 2,
+                        drill_prefix: "FL",
+                        start_number: 5,
+                    },
+                    {
+                        section: "Drum Major",
+                        name: "Jordan",
+                        year: "Senior",
+                        notes: "Head DM",
+                    },
+                ],
+            },
+        ],
+        invalid: [
+            {},
+            { marchers: [] },
+            { marchers: [{ section: "Kazoo" }] },
+            { marchers: [{ section: "Trumpet", count: 0 }] },
+            { marchers: [{ section: "Trumpet", count: 101 }] },
+            { marchers: [{ section: "Trumpet", count: 1.5 }] },
+            { marchers: [{ section: "Trumpet", drill_prefix: "" }] },
+            { marchers: [{ section: "Trumpet", start_number: 0 }] },
+            {
+                marchers: [{ section: "Trumpet", count: 2, name: "Same Name" }],
+            },
+            {
+                marchers: [
+                    {
+                        section: "Trumpet",
+                        count: 2,
+                        position: { x_steps: 0, y_steps: 10 },
+                    },
+                ],
+            },
+            {
+                marchers: [
+                    {
+                        section: "Trumpet",
+                        position: { x_steps: 0 },
+                    },
+                ],
+            },
+            { marchers: [{ section: "Trumpet" }], extra: true },
+        ],
+    },
     // Cue edits need a show with pages: their valid calls are in cues.test.ts
     set_equipment: {
         valid: [],
@@ -519,6 +571,7 @@ describe("the command registry", () => {
             "define_as_shown",
             "unset_keyframes",
             "edit_props",
+            "add_marchers",
             "place_shape",
             "edit_shape",
             "ungroup_shape",

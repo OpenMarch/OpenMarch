@@ -327,14 +327,28 @@ describe("encoding a command's result", () => {
                 ok: true,
                 summary: "Done.",
                 target: { page: 3, start_beat: 9, end_beat: 17 },
-                changed: { marchers: [8], pages: [3] },
+                changed: {
+                    marchers: [8],
+                    removed_marchers: [9],
+                    pages: [3],
+                },
+                new_marchers: [
+                    { id: 8, drill_number: "T1", section: "Trumpet" },
+                ],
                 warnings: [{ code: "w", message: "M.", ids: [8] }],
             }),
         ).toEqual({
             ok: true,
             summary: "Done.",
             target: { page: "pg_3", start_beat: 9, end_beat: 17 },
-            changed: { marchers: ["m_8"], pages: ["pg_3"] },
+            changed: {
+                marchers: ["m_8"],
+                removed_marchers: ["m_9"],
+                pages: ["pg_3"],
+            },
+            new_marchers: [
+                { id: "m_8", drill_number: "T1", section: "Trumpet" },
+            ],
             warnings: [{ code: "w", message: "M.", ids: ["m_8"] }],
         });
         expect(

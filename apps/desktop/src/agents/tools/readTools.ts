@@ -203,6 +203,8 @@ const marcherSchema = z
     .object({
         id: z.string(),
         drill_number: z.string(),
+        drill_prefix: z.string(),
+        drill_order: z.number().int(),
         name: z.string().nullable(),
         section: z.string(),
         year: z.string().nullable(),
@@ -240,6 +242,8 @@ function listMarchersTool(): AgentToolSpec {
                         marchers: performers.map((m) => ({
                             id: encodeId("m", m.id),
                             drill_number: `${m.drill_prefix}${m.drill_order}`,
+                            drill_prefix: m.drill_prefix,
+                            drill_order: m.drill_order,
                             name: m.name,
                             section: m.section,
                             year: m.year,

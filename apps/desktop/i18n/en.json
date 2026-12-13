@@ -586,6 +586,20 @@
             "keptInMove": "Some of these marchers are in a shape or follow the leader, so they kept their move.",
             "laterHoldsCleared": "Some of these marchers were held on later pages from this page, so those holds went too."
         },
+        "addMarchers": {
+            "description": "Adds marchers (performers) to the open show, as one undo step, the way the Marchers panel's Add Marchers form does. Each entry in `marchers` names a section (instrument) and optional `count` (1 to 100, default 1), `drill_prefix` (defaults to the section's prefix), `start_number` (defaults to the lowest unused number for that prefix; refused if already taken; later numbers skip any already taken), plus optional `name`, `year`, `notes`, and starting `position` in steps from center front (when `count` is 1; omit to place automatically in rows by section). New marchers stand at home until moved. Returns typed `m_` ids in `changed.marchers` and each new marcher's id, drill number, and section in `new_marchers`.",
+            "drillNumberTaken": "That starting drill number is already in use in this show. Pick an unused number or omit start_number to use the next free one.",
+            "fieldNotReady": "The show's field isn't set up yet, so starting positions in steps can't be placed. Omit position or set up the field first.",
+            "step": "{count, plural, one {Add a marcher} other {Add # marchers}}",
+            "summary": "{count, plural, one {Added # marcher.} other {Added # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would add # marcher.} other {Would add # marchers.}}",
+            "title": "Add marchers"
+        },
+        "removeMarchers": {
+            "step": "{count, plural, one {Remove a marcher} other {Remove # marchers}}",
+            "summary": "{count, plural, one {Removed # marcher.} other {Removed # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would remove # marcher.} other {Would remove # marchers.}}"
+        },
         "addPages": {
             "description": "Adds pages after the last page, as one undo step: one page per entry in `counts`, each with that many counts. New pages start with everyone where they stand at the end of the last page. Pages can't be inserted between existing ones yet; to make room inside a page, split it. The result's `new_pages` gives each new page's id and name.",
             "step": "{count, plural, one {Add a page} other {Add # pages}}",
@@ -6814,6 +6828,13 @@
                 "summary": "{count, plural, =0 {No changes since the show opened.} one {# change, newest first.} other {# changes, newest first.}}",
                 "title": "List recent changes"
             },
+            "removeMarchers": {
+                "description": "Asks the person to confirm removing marchers (performers) from the open show. Removing performers deletes their positions, paths, cues, and holds on every page, so the app shows a destructive confirmation card listing every performer to remove. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. On approval, removes exactly those performers in one undoable step; refused if the list changed before approval.",
+                "listChanged": "Those marchers changed before you approved, so nothing was removed. Read the marchers again before trying again.",
+                "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current performer ids.",
+                "title": "Request removing marchers",
+                "waiting": "Asked the person to confirm removing {count, plural, one {# marcher} other {# marchers}}. Call wait_for_request with this request_id."
+            },
             "removeUnusedAssets": {
                 "description": "Asks the person to confirm permanently removing unused embedded assets (3D models, uniforms, flags) from the open show. Removing assets cannot be undone. Returns `status: \"done\"` right away when there are no unused assets, otherwise `status: \"waiting_for_person\"` with a `request_id`.",
                 "done": "Removed {count, plural, one {# unused asset} other {# unused assets}}, freeing {size}.",
@@ -6947,6 +6968,7 @@
             "askedByUnnamed": "An agent asks",
             "blocked": {
                 "desktopUnavailable": "This setting is only available in the desktop app.",
+                "marchersChanged": "One or more of those marchers changed or were already removed.",
                 "mobileNotLinked": "Link this show to an OpenMarch Mobile production first.",
                 "mobileNotSignedIn": "Sign in to OpenMarch first.",
                 "noShowOpen": "No show is open anymore.",
@@ -6985,6 +7007,11 @@
             },
             "later": "Later",
             "regionLabel": "Request from {agent}",
+            "removeMarchers": {
+                "confirm": "Remove {count, plural, one {# marcher} other {# marchers}}",
+                "detail": "{count, plural, one {Removes this marcher and their positions, paths, cues, and holds from every page of the show. This can be undone.} other {Removes these marchers and their positions, paths, cues, and holds from every page of the show. This can be undone.}}",
+                "title": "Remove {count, plural, one {# marcher} other {# marchers}}"
+            },
             "removeUnusedAssets": {
                 "confirm": "Remove",
                 "detail": "This permanently removes unused assets and cannot be undone.",

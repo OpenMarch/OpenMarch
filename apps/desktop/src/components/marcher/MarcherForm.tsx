@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Marcher from "@/global/classes/Marcher";
 import {
+    lowestUnusedDrillNumber,
+    nextDrillNumbers,
+} from "@/global/drillNumbers";
+import {
     getSectionObjectByName,
     SECTIONS,
     getTranslatedSectionName,
@@ -146,7 +150,6 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setContent(<MarcherListContents />, "marchers");
         }
         event.preventDefault();
-        let newDrillOrderOffset = 0;
         const existingDrillOrders = new Set<number>(
             (marchers || [])
                 .filter(
@@ -170,22 +173,15 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
 
                 updateMarchers([updatedMarcher]);
             } else if (!isEditMode) {
-                const newMarchers: NewMarcherArgs[] = [];
-                for (let i = 0; i < quantity; i++) {
-                    // Check to see if the drill order already exists
-                    let newDrillOrder = drillOrder + newDrillOrderOffset;
-                    while (existingDrillOrders.has(newDrillOrder)) {
-                        newDrillOrder++;
-                    }
-                    newDrillOrderOffset = newDrillOrder - drillOrder;
-                    existingDrillOrders.add(newDrillOrder);
-
-                    newMarchers.push({
-                        section: section || "Other",
-                        drill_prefix: drillPrefix,
-                        drill_order: newDrillOrder,
-                    });
-                }
+                const newMarchers: NewMarcherArgs[] = nextDrillNumbers(
+                    existingDrillOrders,
+                    drillOrder,
+                    quantity,
+                ).map((drill_order) => ({
+                    section: section || "Other",
+                    drill_prefix: drillPrefix,
+                    drill_order,
+                }));
                 if (onMarchersCreate) {
                     onMarchersCreate(newMarchers);
                 } else if (!wizardMode) {
@@ -254,19 +250,16 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             return existingMarcher.drill_order;
         }
 
-        // this is an object to avoid an unsafe reference warning
-        const i = { newOrder: 1 };
-        const existingMarchers = (marchers || []).filter(
-            (marcher: Marcher) => marcher.drill_prefix === drillPrefix,
+        const newDrillOrder = lowestUnusedDrillNumber(
+            new Set(
+                (marchers || [])
+                    .filter(
+                        (marcher: Marcher) =>
+                            marcher.drill_prefix === drillPrefix,
+                    )
+                    .map((marcher: Marcher) => marcher.drill_order),
+            ),
         );
-        while (
-            existingMarchers.some(
-                (marcher: Marcher) => marcher.drill_order === i.newOrder,
-            )
-        ) {
-            i.newOrder++;
-        }
-        const newDrillOrder = i.newOrder;
         setDrillOrder(newDrillOrder);
         return newDrillOrder;
     }, [existingMarcher, section, marchers, drillPrefix]);
