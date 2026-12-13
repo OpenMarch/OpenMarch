@@ -84,6 +84,7 @@ import {
     discordPresenceEnabled,
     discordShowNameEnabled,
 } from "../../src/discord/discordPresenceSettings";
+import { relaunchApp } from "./relaunch";
 import { textContextMenuTemplate } from "./textContextMenu";
 import {
     isSettingsWindowContents,
@@ -1131,20 +1132,27 @@ function startUpdates(): UpdateController {
             store.set(INSTALL_ATTEMPT_KEY, attempt),
         prepareToQuit: closeShowForRestart,
         nativeStaging: isMacOS ? nativeAutoUpdater : undefined,
-        // An AppImage only: a .deb's updater opens the installed app again itself
+        // Linux opens the installed app itself, never through electron-updater's
+        // `app.relaunch` (`relaunchApp`): an AppImage its new file, a .deb the same path
         relaunchAfterInstall:
-            process.platform === "linux" && process.env.APPIMAGE
+            process.platform === "linux"
                 ? () =>
-                      app.relaunch({
-                          execPath: installedAppImage ?? process.env.APPIMAGE,
-                          args: [],
-                      })
+                      relaunchApp(
+                          process.env.APPIMAGE
+                              ? {
+                                    execPath:
+                                        installedAppImage ??
+                                        process.env.APPIMAGE,
+                                    args: [],
+                                }
+                              : {},
+                      )
                 : undefined,
         relaunch: () => {
             // Quitting already, just slowly (a conversion worker stopping): the installer
             // reopens the app, so don't open a second one
             if (appIsQuitting) return;
-            app.relaunch();
+            relaunchApp();
             app.exit(0);
         },
     });

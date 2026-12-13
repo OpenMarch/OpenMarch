@@ -150,9 +150,10 @@ export interface UpdateControllerOptions {
         once(event: "update-downloaded", listener: () => void): unknown;
     };
     /**
-     * Linux: opens the new AppImage after this app exits. electron-updater would start it right
-     * away, while this one still holds the profile's storage, so the controller installs without
-     * starting it and calls this instead.
+     * Linux: opens the installed app after this app exits. electron-updater would start a new
+     * AppImage right away, while this one still holds the profile's storage, and its own
+     * relaunch leaves a .deb unable to install the next update, so the controller installs
+     * without starting it and calls this instead.
      */
     relaunchAfterInstall?: () => void;
     log?: Pick<Console, "info" | "error">;
@@ -327,9 +328,8 @@ export function createUpdateController(
                 }
                 log.info(`Installing OpenMarch ${to} and restarting`);
                 // Windows: install without the installer's pages, then open the app again.
-                // macOS reopens by itself, and a Linux .deb's updater opens the installed app.
-                // An AppImage opens its new file only after this app exits
-                // (`relaunchAfterInstall`).
+                // macOS reopens by itself. Linux opens the installed app only after this app
+                // exits (`relaunchAfterInstall`).
                 updater.quitAndInstall(true, !relaunchAfter);
                 if (relaunchAfter && updater.quitAndInstallCalled !== false)
                     relaunchAfter();
