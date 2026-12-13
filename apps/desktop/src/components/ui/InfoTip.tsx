@@ -44,7 +44,12 @@ export default function InfoTip({
     const trigger = children ?? (
         <InfoTipButton aria-label={label ?? t("infoTip.moreInfo")} />
     );
-    const className = clsx(TooltipClassName, contentClassName);
+    // A tip wraps at a readable width, not the 80vw a short tooltip may reach
+    const className = twMerge(
+        TooltipClassName,
+        "max-w-[320px]",
+        contentClassName,
+    );
 
     if (isTouch) {
         return (

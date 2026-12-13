@@ -97,4 +97,15 @@ describe("InfoTip", () => {
             "Too far",
         );
     });
+
+    it("wraps a long tip at a readable width, not across the screen", () => {
+        setMode("touch");
+        render(<InfoTip content="Explained" label="About this" />, {
+            wrapper: Providers,
+        });
+        fireEvent.click(screen.getByRole("button", { name: "About this" }));
+        const box = screen.getByTestId("info-tip-content");
+        expect(box).toHaveClass("max-w-[320px]");
+        expect(box).not.toHaveClass("max-w-[80vw]");
+    });
 });

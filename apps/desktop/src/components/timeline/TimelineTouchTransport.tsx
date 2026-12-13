@@ -69,7 +69,7 @@ const ROW_BUTTON_CLASS =
 
 /** One of the "…" panel's buttons: the icon over its caption */
 const CELL_CLASS =
-    "rounded-4 text-text flex min-h-56 min-w-0 flex-col items-center justify-center gap-4 px-2 py-4 touch-none select-none enabled:active:bg-fg-2 aria-pressed:text-accent [&_[data-touch-caption]]:text-center [&_[data-touch-caption]]:leading-tight [&_[data-touch-caption]]:whitespace-normal";
+    "rounded-4 text-text flex min-h-56 min-w-0 flex-col items-center justify-start gap-4 px-2 pt-8 pb-4 touch-none select-none enabled:active:bg-fg-2 aria-pressed:text-accent [&_[data-touch-caption]]:text-center [&_[data-touch-caption]]:leading-tight [&_[data-touch-caption]]:whitespace-normal";
 // (A caption wraps under its icon when a translation is longer than the cell)
 
 export function TimelineTouchTransport({
@@ -293,9 +293,17 @@ function MoreCell({
     children: ReactNode;
 }) {
     return (
-        <div className="flex min-h-56 min-w-0 flex-col items-center justify-center gap-4">
-            {children}
-            <span aria-hidden className="text-sub text-center leading-tight">
+        // Laid out like an `ActionButton` cell (CELL_CLASS): a 20 px icon slot, then the caption,
+        // from the top, so captions share a baseline whatever their neighbors' height or wrapping.
+        // The control keeps its finger-sized hit area, centered on the slot and reaching over it
+        <div className="flex min-h-56 min-w-0 flex-col items-center justify-start gap-4 pt-8 pb-4">
+            <div className="flex h-20 items-center justify-center">
+                {children}
+            </div>
+            <span
+                aria-hidden
+                className="text-sub pointer-events-none text-center leading-tight"
+            >
                 {caption}
             </span>
         </div>

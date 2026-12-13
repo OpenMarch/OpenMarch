@@ -193,7 +193,7 @@ export function PlaybackSpeedButton({
                                 aria-pressed={speed === chip}
                                 onClick={() => onSetSpeed(chip)}
                                 className={clsx(
-                                    "rounded-4 focus-visible:ring-accent text-sub h-22 px-4 font-mono tabular-nums outline-hidden focus-visible:ring-2",
+                                    "rounded-4 focus-visible:ring-accent text-sub touch:h-44 h-22 px-4 font-mono tabular-nums outline-hidden focus-visible:ring-2",
                                     speed === chip
                                         ? "bg-accent text-text-invert"
                                         : "bg-fg-2 hover:text-accent",

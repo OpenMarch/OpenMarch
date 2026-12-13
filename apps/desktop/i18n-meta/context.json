@@ -2282,6 +2282,7 @@
     "shapes.tool.moment.home": "Name of a moment in the show, used in \"Shape open at {moment}\": the very start of the show, before the first count. Lowercase.",
     "shapes.tool.placeError": "Error toast shown when placing a shape on the field fails.",
     "shapes.tool.ring.hint": "Hint under the shape ring, a circular quick-pick menu of shapes that opens around the pointer. Shown when the ring stays open: the user can click a shape to pick it, or click anywhere else to close the ring.",
+    "shapes.tool.ring.hintTouch": "Hint under the shape ring, a circular quick-pick menu of shapes that opens around the finger. Same as the pointer hint, worded for a touch screen: the user taps a shape to pick it, or taps anywhere else to close the ring.",
     "shapes.tool.section.title": "Heading of the Shapes section in the Inspector, with buttons to draw shapes. Plural noun.",
     "shapes.tool.selectMarchersFirst": "Reason shown when the shape tools are greyed out because no marchers are selected. Marchers are the performers shown as dots on the field. Short instruction.",
     "shapes.tool.tab.greyed": "Tooltip of a shape button in the Shapes tab that is greyed out. {name} is the shape's name (for example \"Box\"), {reason} is why (for example \"Select marchers first\").",

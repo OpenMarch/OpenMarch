@@ -3243,7 +3243,8 @@
             },
             "placeError": "Couldn't place the shape",
             "ring": {
-                "hint": "Click a shape, or anywhere else to close"
+                "hint": "Click a shape, or anywhere else to close",
+                "hintTouch": "Tap a shape, or anywhere else to close"
             },
             "section": {
                 "title": "Shapes"
