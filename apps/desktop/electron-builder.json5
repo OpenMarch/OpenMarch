@@ -116,6 +116,15 @@
         // Custom protocol handler for OAuth callbacks
         mimeTypes: ["x-scheme-handler/openmarch"],
     },
+    // The Snap goes to the Snap Store, never the GitHub release. The release workflow builds it
+    // in a step of its own and sets the channels from the tag (scripts/snap-channels.sh);
+    // `edge` is only the default for a hand-run build.
+    snap: {
+        publish: {
+            provider: "snapStore",
+            channels: ["edge"],
+        },
+    },
     publish: [
         {
             provider: "github",
