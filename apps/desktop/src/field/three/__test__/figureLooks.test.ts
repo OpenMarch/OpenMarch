@@ -6,6 +6,7 @@ import {
 } from "../figures/figureLooks";
 import { sectionUniform } from "@/view3d/core/marchers/looks";
 import { UNIFORM_PRESET_IDS } from "@/view3d/core/marchers/uniformPresets";
+import { SAMPLE_FLATS } from "@/view3d/core/marchers/uniformArtwork";
 
 const band = (...sections: string[]): FigurePerformer[] =>
     sections.map((section, i) => ({ id: i + 1, section }));
@@ -85,6 +86,34 @@ describe("showFigureLooks", () => {
                 uniforms: UNIFORM_PRESET_IDS[1],
             })[0],
         ).not.toBe(fingerprints(band("Trumpet"))[0]);
+    });
+
+    it("wears the band's custom uniform, but not on the guard", () => {
+        const artwork = { key: "sample" as const, look: SAMPLE_FLATS.look };
+        const plain = fingerprints(band("Trumpet", "Color Guard"));
+        const worn = fingerprints(band("Trumpet", "Color Guard"), {
+            artwork,
+        });
+        expect(worn[0]).not.toBe(plain[0]);
+        // the guard keeps the guard uniform, as in the 3D View
+        expect(worn[1]).toBe(plain[1]);
+        const [trumpet] = [
+            ...showFigureLooks(band("Trumpet"), { artwork }).looks.values(),
+        ];
+        expect(trumpet!.options.artwork).toBe("sample");
+        expect(trumpet).toEqual(
+            sectionUniform(
+                "Trumpet",
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                {},
+                artwork,
+            ),
+        );
     });
 
     it("colors drum shells with the section's fill, as the 3D View does", () => {

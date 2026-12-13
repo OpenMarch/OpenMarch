@@ -22,6 +22,7 @@ import {
     type UniformLook,
 } from "@/view3d/core/marchers/looks";
 import { FIGURE_BODY } from "@/view3d/core/marchers/figureDress";
+import type { FlatsWear } from "@/view3d/core/marchers/uniformArtwork";
 import {
     guardUniformPresetOf,
     uniformPresetOf,
@@ -53,6 +54,8 @@ export interface FigureSettings {
     guardUniforms?: unknown;
     brassFinish?: unknown;
     tuba?: unknown;
+    /** The band's custom uniform, as the 3D View wears it (`useFlatsWear`); null for its preset */
+    artwork?: FlatsWear | null;
 }
 
 export interface FigurePerformer {
@@ -176,6 +179,7 @@ export function showFigureLooks(
                 preset,
                 guardPreset,
                 state ? { ...winds, ...dressOptions(state) } : winds,
+                settings?.artwork ?? null,
             );
         const ownKey = `${inputs}\u0000own`;
         const look = dress();

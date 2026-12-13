@@ -53,6 +53,9 @@ import type { BodyType } from "@/view3d/core/marchers/looks";
 import type { FlatsAtlasRect } from "@/view3d/render/uniform-flats.js";
 import FlatsBleedWorker from "./flatsBleed.worker.ts?worker";
 import { createBleedClient } from "./flatsBleedClient";
+import { flatsAtlasTexture, flatsLutTexture } from "./flatsTextures";
+
+export { flatsLutTexture } from "./flatsTextures";
 
 const lutUrls = import.meta.glob<string>(
     "../../../assets/uniform-flats/lut/*.bin",
@@ -111,33 +114,6 @@ export function loadFlatsLut(body: BodyType): Promise<THREE.DataTexture> {
         lutPromises.set(body, p);
     }
     return p;
-}
-
-/** A table's bytes (RGBA half floats, `angles` x `rows`) as a texture the shader reads. */
-export function flatsLutTexture(
-    layout: FlatsLayout,
-    buf: ArrayBuffer,
-): THREE.DataTexture {
-    const data = new Uint16Array(buf);
-    if (data.length !== layout.angles * layout.rows * 4)
-        throw new Error(
-            `3D View: flats table holds ${data.length} values, expected ${layout.angles * layout.rows * 4}`,
-        );
-    const t = new THREE.DataTexture(
-        data,
-        layout.angles,
-        layout.rows,
-        THREE.RGBAFormat,
-        THREE.HalfFloatType,
-    );
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearFilter;
-    // round the body: the back centre (psi = +-pi) sits between the last and first columns
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.ClampToEdgeWrapping;
-    t.generateMipmaps = false;
-    t.needsUpdate = true;
-    return t;
 }
 
 const imagePromises = new Map<string, Promise<HTMLImageElement>>();
@@ -623,20 +599,7 @@ async function composeFrom(
     const pixels = ctx.getImageData(0, 0, W, H).data.buffer as ArrayBuffer;
     canvas.width = 0;
     const bitmap = await bleed(regions, rect, dpi, W, H, pixels);
-    const texture = new THREE.Texture(bitmap);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    // the bitmap is premultiplied already; ImageBitmaps upload as they are
-    texture.premultiplyAlpha = false;
-    texture.flipY = false;
-    texture.generateMipmaps = true;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    // 4: the shader keeps the hem clear by what this filter reads (omFlatHemReach)
-    texture.anisotropy = 4;
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.needsUpdate = true;
-    texture.addEventListener("dispose", () => bitmap.close());
+    const texture = flatsAtlasTexture(bitmap);
     // the shader reads panel inches: atlas uv = (origin + q) / size, top row first
     return {
         texture,

@@ -55,7 +55,13 @@ import {
     drawFlagArtworks,
     type FlagArtworks,
 } from "@/view3d/window/performers/marchers/flagArtworkTexture";
+import {
+    flatsAtlasTexture,
+    flatsLutTexture,
+} from "@/view3d/window/performers/marchers/flatsTextures";
+import type { FlatsResource } from "@/view3d/window/performers/marchers/marcherBodies";
 import { FIGURE_EDGE_M, FIGURE_PX_PER_METER } from "./figureLooks";
+import type { FigureFlatsArt } from "./figureBakeProtocol";
 
 /** Where the performer stands in a figure's picture, and its scale. */
 export interface FigureLayout {
@@ -136,8 +142,9 @@ export function figureFlagDesigns(looks: readonly UniformLook[]): FlagDesign[] {
 
 /**
  * Bakes a figure of each look, in order: null for a look that drew nothing, or whose show flag
- * design (`flagArtworks`, each design's PNG by its Artwork's hash) couldn't be read. Stops with
- * an `AbortError` when `signal` aborts.
+ * design (`flagArtworks`, each design's PNG by its Artwork's hash) couldn't be read. A look that
+ * wears a custom uniform wears its art from `flats` (composed by the editor). Stops with an
+ * `AbortError` when `signal` aborts.
  */
 // eslint-disable-next-line max-lines-per-function -- one bake, set up and torn down together
 export async function bakeFigures(
@@ -145,6 +152,7 @@ export async function bakeFigures(
     signal?: AbortSignal,
     report: BakeReport = logReport,
     flagArtworks: ReadonlyMap<string, Uint8Array> = new Map(),
+    flatsArt: readonly FigureFlatsArt[] = [],
 ): Promise<(BakedFigure | null)[]> {
     if (looks.length === 0) return [];
     const t0 = performance.now();
@@ -197,7 +205,23 @@ export async function bakeFigures(
     const designs = figureFlagDesigns(looks);
     let flags: FlagArtworks | null = null;
     let giveBackFlags: (() => void) | null = null;
+    // the custom uniforms' art, as the 3D View's marchers take it
+    const flats = new Map<string, FlatsResource>();
     try {
+        for (const art of flatsArt) {
+            const texture = flatsAtlasTexture(art.atlas);
+            flats.set(art.key, {
+                atlas: {
+                    texture,
+                    rect: art.rect,
+                    bytes: Math.round(
+                        (art.atlas.width * art.atlas.height * 4 * 4) / 3,
+                    ),
+                },
+                lut: flatsLutTexture(art.layout, art.lut.slice().buffer),
+                layout: art.layout,
+            });
+        }
         if (designs.length > 0) {
             flags = await wait(
                 "flags",
@@ -231,7 +255,7 @@ export async function bakeFigures(
             bake,
             looks.map((uniform) => ({ body: FIGURE_BODY, uniform })),
             "high",
-            undefined,
+            flats,
             tiles,
         );
         const scene = new Scene();
@@ -356,6 +380,10 @@ export async function bakeFigures(
     } finally {
         giveBackFlags?.();
         if (flags) disposeFlagArtworks(flags.texture);
+        for (const art of flats.values()) {
+            art.atlas.texture.dispose();
+            art.lut.dispose();
+        }
         studio?.dispose();
         marchers?.dispose();
         bake.texture.dispose();
