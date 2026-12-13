@@ -444,6 +444,8 @@ export interface MotionStats {
 /** Per-frame state: which event each marcher plays. */
 export class MarcherMotion {
     private readonly cursor: Int32Array;
+    /** Per slot: 1 while it holds the playing pose, as last told to the bodies (`markPlaying`). */
+    private readonly playingNow: Uint8Array;
     private readonly hornCursor: Int32Array;
     private readonly out = { x: 0, z: 0 };
     private readonly shift: [number, number, number] = [0, 0, 0];
@@ -501,6 +503,7 @@ export class MarcherMotion {
             p?.sites?.length ? new Uint8Array(p.sites.length) : null,
         );
         this.cursor = new Int32Array(base.length).fill(-1);
+        this.playingNow = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
     }
 
@@ -675,7 +678,9 @@ export class MarcherMotion {
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
-            if (players && players[i] >= 0 && this.holdPlaying(i)) {
+            const playing = !!players && players[i] >= 0 && this.holdPlaying(i);
+            this.markPlaying(i, playing);
+            if (playing) {
                 this.glide(i, null, planCount);
                 continue;
             }
@@ -739,7 +744,9 @@ export class MarcherMotion {
             if (headings) headings[i] = headingAt(plan, count + STEP_AHEAD);
             // standing still, nothing sways
             this.glide(i, null, count);
-            if (players && players[i] >= 0 && this.holdPlaying(i)) continue;
+            const playing = !!players && players[i] >= 0 && this.holdPlaying(i);
+            this.markPlaying(i, playing);
+            if (playing) continue;
             if (onPodium && onPodium[i] && this.holdPodium(i)) continue;
             const row = rows[this.attention[i]];
             if (!row) continue; // not baked yet: keeps its last clip
@@ -769,6 +776,14 @@ export class MarcherMotion {
             const playing = players !== undefined && players[i] >= 0;
             this.bodies.setHeadYaw(i, playing ? 0 : eyesFrontYaw(headings[i]));
         }
+    }
+
+    /** Puts the mallets in slot `i`'s hands while it holds the playing pose, and takes them out after. */
+    private markPlaying(i: number, playing: boolean): void {
+        const now = playing ? 1 : 0;
+        if (this.playingNow[i] === now) return;
+        this.playingNow[i] = now;
+        this.bodies.setPlaying(i, playing);
     }
 
     /**

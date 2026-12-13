@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
     HOLD_STATES,
+    PIT_PLAYING,
     hold,
     type ArmTargets,
 } from "@/view3d/core/instruments/holds";
@@ -29,7 +30,7 @@ async function skeleton(type = "neutral-average"): Promise<THREE.Skeleton> {
     return sk!;
 }
 
-async function clip8to5(): Promise<THREE.AnimationClip> {
+async function clipH100(name: string): Promise<THREE.AnimationClip> {
     const b = fs.readFileSync(
         path.resolve(__dirname, "../../../assets/om-pose/clips/clips-h100.glb"),
     );
@@ -37,8 +38,10 @@ async function clip8to5(): Promise<THREE.AnimationClip> {
         b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength),
         "",
     );
-    return restoreStillPose(gltf.animations).find((c) => c.name === "8to5")!;
+    return restoreStillPose(gltf.animations).find((c) => c.name === name)!;
 }
+
+const clip8to5 = () => clipH100("8to5");
 
 /** World position of a posed bone's head, by applying the pose to a cloned rig. */
 function posedHead(
@@ -360,5 +363,73 @@ describe("holdClip", () => {
         expect(Array.from(srcHand.values.slice(0, 4))).not.toEqual(
             Array.from(outHand.values.slice(0, 4)),
         );
+    });
+});
+
+describe("the pit's playing pose", () => {
+    it("puts the elbows and wrists on their targets", async () => {
+        const sk = await skeleton();
+        const pose = poseArms(sk, PIT_PLAYING);
+        for (const [side, arm] of [
+            ["R", PIT_PLAYING.right],
+            ["L", PIT_PLAYING.left],
+        ] as const) {
+            expect(
+                posedHead(sk, pose, `DEF-forearm${side}`).distanceTo(
+                    new THREE.Vector3(...arm.elbow),
+                ),
+            ).toBeLessThan(0.02);
+            expect(
+                posedHead(sk, pose, `DEF-hand${side}`).distanceTo(
+                    new THREE.Vector3(...arm.wrist),
+                ),
+            ).toBeLessThan(0.02);
+        }
+    });
+
+    it("holds the hands down over the board, palms down, mirrored", async () => {
+        const sk = await skeleton();
+        const pose = poseArms(sk, PIT_PLAYING);
+        const r = posedHead(sk, pose, "DEF-handR");
+        const l = posedHead(sk, pose, "DEF-handL");
+        // below the elbows' line, at the hips, out over the instrument's near edge (0.30 m ahead)
+        for (const w of [r, l]) {
+            expect(w.y).toBeGreaterThan(1.0);
+            expect(w.y).toBeLessThan(1.15);
+            expect(w.z).toBeGreaterThan(0.2);
+        }
+        expect(r.x).toBeCloseTo(-l.x, 2);
+        expect(r.y).toBeCloseTo(l.y, 2);
+        // the palms face down: the right palm is the hand's -X, the left's +X
+        expect(handAxes(pose.handR).x.y).toBeGreaterThan(0.7);
+        expect(handAxes(pose.handL).x.y).toBeLessThan(-0.7);
+    });
+
+    it("builds the playing row from attention: arms posed, legs kept", async () => {
+        const sk = await skeleton();
+        const attention = await clipH100("attention");
+        const out = holdClip(
+            attention,
+            poseArms(sk, PIT_PLAYING),
+            "pitPlaying",
+        );
+        expect(out.name).toBe("pitPlaying");
+        expect(out.duration).toBe(attention.duration);
+        for (const bone of ARM_BONES)
+            expect(
+                out.tracks.some((t) => t.name === `${bone}.quaternion`),
+            ).toBe(true);
+        // the legs and the head are attention's own
+        for (const bone of ["DEF-thighL", "DEF-spine006"]) {
+            const name = `${bone}.quaternion`;
+            expect(out.tracks.find((t) => t.name === name)).toBe(
+                attention.tracks.find((t) => t.name === name),
+            );
+        }
+    });
+
+    it("leaves the head to the clip", async () => {
+        const pose = poseArms(await skeleton(), PIT_PLAYING);
+        expect([...pose.local.keys()].sort()).toEqual([...ARM_BONES].sort());
     });
 });

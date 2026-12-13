@@ -47,6 +47,9 @@ import {
 } from "./marcherBodies";
 import type { FlagTiles } from "./flagDesigns";
 import { hornRowSpec } from "./hornRows";
+import { holdClip, poseArms, type ArmPose } from "./armPose";
+import { PIT_PLAYING } from "@/view3d/core/instruments/holds";
+import { playingSource } from "@/view3d/core/pit/pitPlayers";
 import { mirrorClip, mirrorName, shiftLoop, stillClip } from "./mirrorClip";
 import { LiveChanges } from "./liveChange";
 
@@ -390,15 +393,26 @@ export function useMarcherBodies(
     const hornKey = [...new Set(hornRows)].sort().join("|");
     const bake = useMemo<ChannelBake | null>(() => {
         if (!assets || !namesKey) return null;
+        const skeleton = assets.bodies.values().next().value?.mesh.skeleton;
         const clips: Record<string, AnimationClip> = {};
+        let playingPose: ArmPose | null = null;
         for (const n of namesKey.split(",")) {
+            // a pit player's row is attention's legs with the playing arms
+            const legs = playingSource(n);
+            if (legs !== null) {
+                const clip = assets.clips.get(legs);
+                if (!clip || !skeleton)
+                    throw new Error(`3D View: clip ${legs} isn't loaded`);
+                playingPose ??= poseArms(skeleton, PIT_PLAYING);
+                clips[n] = holdClip(clip, playingPose, n);
+                continue;
+            }
             // a prep or right-foot row bakes from its base clip
             // (`clipForBake` lifts or mirrors it)
             const clip = assets.clips.get(prepBase(plainRow(n).row));
             if (!clip) throw new Error(`3D View: clip ${n} isn't loaded`);
             clips[n] = clip;
         }
-        const skeleton = assets.bodies.values().next().value?.mesh.skeleton;
         const horn = skeleton
             ? (hornKey ? hornKey.split("|") : [])
                   .map((name) => hornRowSpec(name, skeleton))

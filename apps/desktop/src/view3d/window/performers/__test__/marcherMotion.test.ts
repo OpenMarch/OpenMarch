@@ -854,10 +854,14 @@ describe("playing a pit instrument", () => {
     rows["playing"] = { row: r++, frames: 60, counts: 2 };
     function motion(playing = ["playing"]) {
         const writes: { slot: number; clip: MarcherClip }[] = [];
+        const mallets: { slot: number; playing: boolean }[] = [];
         const bodies = {
             bake: { rows },
             setClip(slot: number, clip: MarcherClip) {
                 writes.push({ slot, clip });
+            },
+            setPlaying(slot: number, on: boolean) {
+                mallets.push({ slot, playing: on });
             },
         } as unknown as MarcherBodies;
         const m = new MarcherMotion(
@@ -871,6 +875,7 @@ describe("playing a pit instrument", () => {
         return {
             m,
             writes,
+            mallets,
             xz: new Float32Array([3, 4]),
             placed: Uint8Array.from([1]),
             headings: new Float32Array([0.5]),
@@ -900,6 +905,24 @@ describe("playing a pit instrument", () => {
         const loop = plan.events.find((e) => e.kind === "loop")!;
         expect(writes).toHaveLength(2);
         expect(writes[1].clip.row).toBe(rows[loop.clip]);
+    });
+
+    it("puts the mallets in its hands while it plays, once, and takes them out off the spot", () => {
+        const { m, mallets, xz, placed } = motion();
+        m.update(2.5, xz, placed, undefined, PLAYS);
+        m.update(2.75, xz, placed, undefined, PLAYS);
+        expect(mallets).toEqual([{ slot: 0, playing: true }]);
+        m.update(3, xz, placed, undefined, OFF);
+        expect(mallets).toEqual([
+            { slot: 0, playing: true },
+            { slot: 0, playing: false },
+        ]);
+    });
+
+    it("holds no mallets while the playing pose isn't baked", () => {
+        const { m, mallets, xz, placed } = motion(["not-baked"]);
+        m.update(2.5, xz, placed, undefined, PLAYS);
+        expect(mallets).toEqual([]);
     });
 
     it("holds the playing pose while paused too", () => {

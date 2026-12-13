@@ -11,7 +11,7 @@
  * pit `README.md`'s axes) is plan -y before the item turns; it turns as the field turns Outlines
  * (`placeOutline`, `writePropMatrix`).
  */
-import { pitFamily } from "./catalog";
+import { pitFamily, type PitGear } from "./catalog";
 
 /** How far past the footprint's field-side edge the player stands: about a foot */
 export const PLAYING_SPOT_STANDOFF_M = 0.3048;
@@ -50,6 +50,8 @@ export interface PlayingSpot {
     readonly facing: number;
     /** How near a dot must be to be on the spot, in plan units */
     readonly reach: number;
+    /** What the player holds: mallets, sticks or nothing (`PitGear`) */
+    readonly gear: PitGear;
 }
 
 /**
@@ -65,7 +67,8 @@ export function playingSpotOf(
     footprint: PitFootprint,
     unitsPerMeter = 1,
 ): PlayingSpot | null {
-    if (!isPlayedPitModel(model)) return null;
+    const family = pitFamily(model);
+    if (!family?.played) return null;
     const { center, depth, rotation } = footprint;
     const back = (depth / 2 + PLAYING_SPOT_STANDOFF_M) * unitsPerMeter;
     const radians = (rotation * Math.PI) / 180;
@@ -75,6 +78,7 @@ export function playingSpotOf(
         y: center.y - back * Math.cos(radians),
         facing: rotation,
         reach: PLAYING_SPOT_TOLERANCE_M * unitsPerMeter,
+        gear: family.gear,
     };
 }
 

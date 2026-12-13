@@ -29,11 +29,25 @@ export interface PlayedInstrumentInput {
 }
 
 /**
- * The Feet clip a player holds while playing, by its base name (before the height class suffix).
- * om-pose has no playing clip yet, so players stand at attention; when one lands, name it here and
- * the 3D View loads, bakes and plays it for every player from this name alone.
+ * The Feet row a player holds while playing, by its base name (before the height class suffix).
+ * om-pose has no playing clip yet, so the row is built at the bake (`playingSource`): the legs
+ * stand at attention, and the arms and head take the playing pose (`PIT_PLAYING` in
+ * `instruments/holds.ts`), the hands down at the board as if holding mallets.
  */
-export const PLAYING_CLIP = "attention";
+export const PLAYING_CLIP = "pitPlaying";
+
+/** The clip a playing row's legs come from, by its base name. */
+const PLAYING_LEGS = "attention";
+
+/**
+ * The clip the playing row `name` (`PLAYING_CLIP` with any height class suffix) is built from:
+ * the attention clip of the same height class. Null for any other row.
+ */
+export function playingSource(name: string): string | null {
+    return name.startsWith(PLAYING_CLIP)
+        ? PLAYING_LEGS + name.slice(PLAYING_CLIP.length)
+        : null;
+}
 
 /** No player: an entry of {@link assignPlayers}' output. */
 export const NOT_PLAYING = -1;

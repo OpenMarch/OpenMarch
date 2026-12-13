@@ -61,6 +61,15 @@ describe("playingSpotOf", () => {
         expect(spot.facing).toBe(0);
     });
 
+    it("carries what the instrument is played with", () => {
+        expect(playingSpotOf("pit/marimba-5.0", marimba)?.gear).toBe("mallets");
+        expect(playingSpotOf("pit/drum-set", marimba)?.gear).toBe("sticks");
+        expect(playingSpotOf("pit/aux-rack-mixed", marimba)?.gear).toBe(
+            "sticks",
+        );
+        expect(playingSpotOf("pit/synth-88", marimba)?.gear).toBeNull();
+    });
+
     it("turns with the item", () => {
         // A quarter turn (as the field turns Outlines): the field side is toward +x
         const quarter = playingSpotOf("pit/marimba-5.0", {

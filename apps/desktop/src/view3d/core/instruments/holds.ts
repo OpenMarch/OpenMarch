@@ -2089,6 +2089,42 @@ export function snareHolds(grip: SnareGrip): Record<HoldState, Hold> {
     );
 }
 
+/**
+ * The arms and head of a pose that holds no instrument: what `poseArms`
+ * reads. A `head` of null leaves the head out, as the clip has it.
+ */
+export type ArmsPose = Pick<Hold, "right" | "left"> & {
+    head?: Hold["head"] | null;
+};
+
+/**
+ * A front ensemble player at their instrument (owner, 2026-12-13): hands
+ * down at the board as if holding mallets. The player stands a foot from
+ * the instrument's near edge (`PLAYING_SPOT_STANDOFF_M`), and the keyboards'
+ * bars are about 0.95 m up, so the upper arms hang a little forward and out
+ * from the ribs, the forearms slope down and forward, and the wrists sit a
+ * hand's breadth above the bars' near edge, a little wider than the
+ * shoulders. The palms face down and the fingers point ahead and a little
+ * in and down, the way a mallet leaves the hand toward the bars. The head
+ * is left as the clip has it (owner: no need to look down). The left arm
+ * is the right one's mirror image.
+ */
+export const PIT_PLAYING: ArmsPose = (() => {
+    const mirror = (v: Vec3): Vec3 => [-v[0], v[1], v[2]];
+    const wrist: Vec3 = [-0.2, 1.08, 0.27];
+    const fingers: Vec3 = [0.2, -0.3, 1];
+    const out: Vec3 = [-0.5, -1, -0.2];
+    const palm: Vec3 = [0, -1, 0];
+    return {
+        right: { ...armTo("right", wrist, fingers, out), palm },
+        left: {
+            ...armTo("left", mirror(wrist), mirror(fingers), mirror(out)),
+            palm: mirror(palm),
+        },
+        head: null,
+    };
+})();
+
 export function hold(family: HoldFamily, state: HoldState): Hold {
     let r = built.get(family);
     if (!r) {

@@ -1425,6 +1425,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 );
                 // bass drums look to the front from where they finally face
                 motion?.writeHeads(headings, players);
+                // what the players' hands hold: mallets, sticks or nothing
+                marcherBodies.setGear(spots, players);
                 const silks = silkMotion?.update(c, closed) ?? null;
                 withoutHidden(() =>
                     marcherBodies.writeFrame(

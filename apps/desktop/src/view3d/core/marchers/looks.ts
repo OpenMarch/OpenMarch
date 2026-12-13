@@ -216,6 +216,11 @@ export function isGuard(section: string): boolean {
     return getSectionObjectByName(section.trim()).family === FAMILIES.Guard;
 }
 
+/** Front ensemble sections (the "Pit" family: marimba, vibraphone, synthesizer, timpani...). */
+export function isFrontEnsemble(section: string): boolean {
+    return getSectionObjectByName(section.trim()).family === FAMILIES.Pit;
+}
+
 /** A uniform: `createUniformMaterial`'s input. Colors are sRGB numbers. */
 export interface UniformLook {
     style:
@@ -338,8 +343,12 @@ export function sectionUniform(
         colors: { ...base.colors },
         options: {
             ...base.options,
-            // sousaphone players wear a beret, drawn with the horn, not the shako
-            hat: carry?.model === "sousaphone" ? false : base.options.hat,
+            // sousaphone players wear a beret, drawn with the horn, not the shako;
+            // the front ensemble plays bareheaded (owner, 2026-12-13)
+            hat:
+                carry?.model === "sousaphone" || isFrontEnsemble(section)
+                    ? false
+                    : base.options.hat,
             hatType: "shako",
             instrument: "none",
             carry,

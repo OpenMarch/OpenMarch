@@ -190,4 +190,28 @@ describe("the front ensemble catalog", () => {
         expect(pitVariant("pit/tuba")).toBeNull();
         expect(pitVariant(null)).toBeNull();
     });
+
+    it("plays each instrument with what it's played with: mallets, sticks or bare hands", () => {
+        const gear = Object.fromEntries(
+            PIT_FAMILIES.map((f) => [f.id, f.gear]),
+        );
+        for (const id of [
+            "marimba",
+            "vibraphone",
+            "xylophone",
+            "glockenspiel",
+            "timpani",
+            "chimes",
+            "gong",
+            "concertBassDrum",
+        ])
+            expect(gear[id], id).toBe("mallets");
+        for (const id of ["drumSet", "auxRack", "trapTable"])
+            expect(gear[id], id).toBe("sticks");
+        for (const id of ["synth", "congas", "bongos"])
+            expect(gear[id], id).toBeNull();
+        // nothing that isn't played holds anything
+        for (const f of PIT_FAMILIES)
+            if (!f.played) expect(f.gear, f.id).toBeNull();
+    });
 });

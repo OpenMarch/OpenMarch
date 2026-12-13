@@ -3,8 +3,10 @@ import type { GeometryChange } from "@openmarch/core";
 import { carryForSection } from "@/view3d/core/instruments/catalog";
 import {
     NOT_PLAYING,
+    PLAYING_CLIP,
     assignPlayers,
     playingHeading,
+    playingSource,
     playingSpotsAt,
     writePlayers,
     type PlayedInstrumentInput,
@@ -240,5 +242,17 @@ describe("pit sections", () => {
             "Synthesizer",
         ])
             expect(carryForSection(section), section).toBeNull();
+    });
+});
+
+describe("playingSource", () => {
+    it("builds each height class's playing row from its attention clip", () => {
+        expect(playingSource(PLAYING_CLIP)).toBe("attention");
+        expect(playingSource(`${PLAYING_CLIP}-h105`)).toBe("attention-h105");
+    });
+
+    it("leaves every other row alone", () => {
+        expect(playingSource("attention")).toBeNull();
+        expect(playingSource("8to5-h095")).toBeNull();
     });
 });

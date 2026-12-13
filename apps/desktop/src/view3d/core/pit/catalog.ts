@@ -56,7 +56,17 @@ export interface PitFamily {
      * keyboards and percussion, not the audio group's speakers and mixer or the podiums
      */
     played: boolean;
+    /** What a player holds to play it (`PitGear`) */
+    gear: PitGear;
 }
+
+/**
+ * What a pit player holds while playing (owner, 2026-12-13): mallets for the
+ * mallet keyboards, the timpani, chimes, gong and concert bass drum; drum
+ * sticks for the drum set, the aux rack and the trap table; nothing for the
+ * synth's keys and the hand drums, or an instrument nobody plays.
+ */
+export type PitGear = "mallets" | "sticks" | null;
 
 /** One part of a variant's label: an i18n key and its parameters */
 export interface PitLabelPart {
@@ -92,11 +102,14 @@ interface FamilySpec {
     size?: "octaves" | "inches" | "keys" | "feet";
     /** The label part of a variant whose file id names no finish or style */
     plain?: string;
+    /** What a player holds to play it; none for bare hands or nobody */
+    gear?: Exclude<PitGear, null>;
 }
 
 const FAMILY_SPECS: readonly FamilySpec[] = [
     {
         id: "marimba",
+        gear: "mallets",
         group: "keyboards",
         stem: "marimba",
         // The size most pits own; the 5.0 is the big, rarer one (owner, 2026-11-15)
@@ -106,6 +119,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "vibraphone",
+        gear: "mallets",
         group: "keyboards",
         stem: "vibraphone",
         // Always the 3.0 unless asked for the 3.5 (owner, 2026-11-15)
@@ -115,6 +129,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "xylophone",
+        gear: "mallets",
         group: "keyboards",
         stem: "xylophone",
         defaultFileId: "xylophone-3.5",
@@ -123,6 +138,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "glockenspiel",
+        gear: "mallets",
         group: "keyboards",
         stem: "glockenspiel",
         defaultFileId: "glockenspiel-2.5",
@@ -138,6 +154,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "drumSet",
+        gear: "sticks",
         group: "percussion",
         stem: "drum-set",
         defaultFileId: "drum-set",
@@ -145,12 +162,14 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "auxRack",
+        gear: "sticks",
         group: "percussion",
         stem: "aux-rack",
         defaultFileId: "aux-rack-mixed",
     },
     {
         id: "timpani",
+        gear: "mallets",
         group: "percussion",
         stem: "timpani",
         defaultFileId: "timpani-29",
@@ -158,12 +177,14 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "chimes",
+        gear: "mallets",
         group: "percussion",
         stem: "chimes",
         defaultFileId: "chimes",
     },
     {
         id: "gong",
+        gear: "mallets",
         group: "percussion",
         stem: "gong",
         defaultFileId: "gong-36",
@@ -183,6 +204,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "concertBassDrum",
+        gear: "mallets",
         group: "percussion",
         stem: "concert-bass",
         defaultFileId: "concert-bass-32",
@@ -190,6 +212,7 @@ const FAMILY_SPECS: readonly FamilySpec[] = [
     },
     {
         id: "trapTable",
+        gear: "sticks",
         group: "percussion",
         stem: "trap-table",
         defaultFileId: "trap-table",
@@ -336,11 +359,12 @@ const BY_FILE_ID: ReadonlyMap<string, PitVariant> = new Map(
 
 /** The families offered, in the order the Front ensemble panel lists them */
 export const PIT_FAMILIES: readonly PitFamily[] = FAMILY_SPECS.map(
-    ({ id, group }) => ({
+    ({ id, group, gear }) => ({
         id,
         group,
         labelKey: `pit.family.${id}`,
         played: group === "keyboards" || group === "percussion",
+        gear: gear ?? null,
     }),
 );
 
