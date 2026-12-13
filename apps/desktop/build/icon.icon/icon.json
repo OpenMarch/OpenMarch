@@ -1,0 +1,113 @@
+{
+    "fill": {
+        "automatic-gradient": "display-p3:0.39216,0.25882,1.00000,1.00000",
+        "orientation": {
+            "start": {
+                "x": 0.5,
+                "y": 0
+            },
+            "stop": {
+                "x": 0.5,
+                "y": 0.7
+            }
+        }
+    },
+    "groups": [
+        {
+            "name": "hat",
+            "layers": [
+                {
+                    "name": "hat",
+                    "image-name": "hat.svg",
+                    "glass": true,
+                    "fill-specializations": [
+                        {
+                            "value": {
+                                "solid": "extended-gray:1.00000,1.00000"
+                            }
+                        },
+                        {
+                            "appearance": "dark",
+                            "value": {
+                                "solid": "srgb:0.58824,0.49412,1.00000,1.00000"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0.5
+            },
+            "translucency": {
+                "enabled": true,
+                "value": 0.2
+            }
+        },
+        {
+            "name": "strap",
+            "layers": [
+                {
+                    "name": "strap",
+                    "image-name": "strap.svg",
+                    "glass": true,
+                    "fill-specializations": [
+                        {
+                            "value": {
+                                "solid": "extended-gray:1.00000,1.00000"
+                            }
+                        },
+                        {
+                            "appearance": "dark",
+                            "value": {
+                                "solid": "srgb:0.58824,0.49412,1.00000,1.00000"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0.5
+            },
+            "translucency": {
+                "enabled": true,
+                "value": 0.2
+            }
+        },
+        {
+            "name": "body",
+            "layers": [
+                {
+                    "name": "body",
+                    "image-name": "body.svg",
+                    "glass": true,
+                    "fill-specializations": [
+                        {
+                            "value": {
+                                "solid": "extended-gray:1.00000,1.00000"
+                            }
+                        },
+                        {
+                            "appearance": "dark",
+                            "value": {
+                                "solid": "srgb:0.58824,0.49412,1.00000,1.00000"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0.5
+            },
+            "translucency": {
+                "enabled": true,
+                "value": 0.2
+            }
+        }
+    ],
+    "supported-platforms": {
+        "squares": "shared"
+    }
+}

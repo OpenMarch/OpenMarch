@@ -109,6 +109,16 @@ jobs:
         run: |
           sed -i 's/"name": "@openmarch\/desktop"/"name": "OpenMarch"/g' package.json
 
+      # The app icon (build/icon.icon) compiles with Xcode 26's actool; the image's default
+      # Xcode is older, so pick the newest installed Xcode 26
+      - name: Use Xcode 26
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -ivE 'beta|release_candidate' | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner; build/icon.icon needs it"; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcrun actool --version
+
       - name: Prepare for app notarization
         if: needs.version.outputs.signed == 'true' && startsWith(matrix.os, 'macos')
         run: |

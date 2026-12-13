@@ -6,6 +6,9 @@ words:
   - fsyncs
   - fstop
   - xattr
+  # Xcode's asset catalog compiler and tool runner, which compile the macOS app icon
+  - actool
+  - xcrun
   - retarget
   - recents
   - discordapp
