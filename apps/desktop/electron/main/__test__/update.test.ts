@@ -13,6 +13,7 @@ import {
     getAutoUpdater,
     INSTALL_TIMEOUT_MS,
     type InstallAttempt,
+    installsOnQuit,
     updateChannelOf,
     updateUnsupportedReason,
     type UpdateControllerOptions,
@@ -90,6 +91,12 @@ describe("createUpdateController", () => {
         const { updater } = setup();
         expect(updater.autoDownload).toBe(false);
         expect(updater.autoInstallOnAppQuit).toBe(true);
+    });
+
+    it("leaves a .deb's update for Update now, so quitting never asks for a password", () => {
+        const { updater, controller } = setup({ installOnQuit: false });
+        expect(updater.autoInstallOnAppQuit).toBe(false);
+        expect(controller.getState().installsOnQuit).toBe(false);
     });
 
     it("says it's up to date when a check finds nothing", async () => {
@@ -494,6 +501,39 @@ describe("updateUnsupportedReason", () => {
         expect(
             updateUnsupportedReason({ ...packaged, platform: "linux" }),
         ).toBe("linuxPackage");
+    });
+    it("updates our .deb, but no other system package", () => {
+        const linux = { ...packaged, platform: "linux" as const };
+        expect(
+            updateUnsupportedReason({ ...linux, packageType: "deb" }),
+        ).toBeNull();
+        expect(updateUnsupportedReason({ ...linux, packageType: "rpm" })).toBe(
+            "linuxPackage",
+        );
+        // The Snap Store still owns a Snap, whatever the package says
+        expect(
+            updateUnsupportedReason({
+                ...linux,
+                env: { SNAP: "/snap/openmarch/1" },
+                packageType: "deb",
+            }),
+        ).toBe("snap");
+    });
+});
+
+describe("installsOnQuit", () => {
+    it("installs on quit everywhere but a Linux system package", () => {
+        expect(installsOnQuit({ platform: "darwin", env: {} })).toBe(true);
+        expect(installsOnQuit({ platform: "win32", env: {} })).toBe(true);
+        expect(
+            installsOnQuit({
+                platform: "linux",
+                env: { APPIMAGE: "/home/a/OpenMarch.AppImage" },
+            }),
+        ).toBe(true);
+        expect(
+            installsOnQuit({ platform: "linux", env: {}, packageType: "deb" }),
+        ).toBe(false);
     });
 });
 

@@ -128,6 +128,7 @@ import {
     createUpdateController,
     getAutoUpdater,
     type InstallAttempt,
+    installsOnQuit,
     type UpdateController,
     updateUnsupportedReason,
 } from "./update";
@@ -1076,6 +1077,18 @@ app.on("will-quit", () => {
 /** Linux: where the update put the new AppImage, if it named it differently */
 let installedAppImage: string | undefined;
 
+/** Linux: "deb" when installed from our .deb (electron-builder writes `resources/package-type`) */
+function linuxPackageType(): string | null {
+    if (process.platform !== "linux" || !app.isPackaged) return null;
+    try {
+        return fs
+            .readFileSync(join(process.resourcesPath, "package-type"), "utf8")
+            .trim();
+    } catch {
+        return null;
+    }
+}
+
 function startUpdates(): UpdateController {
     getAutoUpdater().on("appimage-filename-updated", (path: string) => {
         installedAppImage = path;
@@ -1084,6 +1097,7 @@ function startUpdates(): UpdateController {
         for (const window of BrowserWindow.getAllWindows())
             window.webContents.send(UPDATE_IPC_CHANNELS.state, state);
     };
+    const packageType = linuxPackageType();
     const controller = createUpdateController({
         updater: getAutoUpdater(),
         currentVersion: app.getVersion(),
@@ -1094,6 +1108,12 @@ function startUpdates(): UpdateController {
             hasFeed:
                 app.isPackaged &&
                 fs.existsSync(join(process.resourcesPath, "app-update.yml")),
+            packageType,
+        }),
+        installOnQuit: installsOnQuit({
+            platform: process.platform,
+            env: process.env,
+            packageType,
         }),
         needsMoveToApplications: () => isMacOS && !app.isInApplicationsFolder(),
         automaticDownload: automaticUpdatesAreEnabled(
@@ -1111,8 +1131,9 @@ function startUpdates(): UpdateController {
             store.set(INSTALL_ATTEMPT_KEY, attempt),
         prepareToQuit: closeShowForRestart,
         nativeStaging: isMacOS ? nativeAutoUpdater : undefined,
+        // An AppImage only: a .deb's updater opens the installed app again itself
         relaunchAfterInstall:
-            process.platform === "linux"
+            process.platform === "linux" && process.env.APPIMAGE
                 ? () =>
                       app.relaunch({
                           execPath: installedAppImage ?? process.env.APPIMAGE,

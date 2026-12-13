@@ -129,9 +129,9 @@ jobs:
           release: true
           mac_certs: ${{ secrets.mac_certs }}
           mac_certs_password: ${{ secrets.mac_certs_password }}
-          # Linux publishes the AppImage here and the Snap in its own steps below, so a Snap
-          # Store problem can't stop the AppImage or its update feed
-          args: ${{ startsWith(matrix.os, 'ubuntu') && '--linux AppImage' || '' }}
+          # Linux publishes the AppImage and .deb here and the Snap in its own steps below, so a
+          # Snap Store problem can't stop them or their update feed
+          args: ${{ startsWith(matrix.os, 'ubuntu') && '--linux AppImage deb' || '' }}
           max_attempts: 5
         env:
           APPLE_API_KEY: "~/private_keys/apple_api_key.p8"

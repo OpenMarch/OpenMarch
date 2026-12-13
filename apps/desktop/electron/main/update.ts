@@ -44,24 +44,53 @@ export function automaticUpdatesAreEnabled(value: unknown): boolean {
     return value !== false;
 }
 
+/**
+ * How a Linux copy was installed, as electron-builder records it in `resources/package-type`
+ * for system packages ("deb", "rpm", "pacman"). electron-updater picks its Linux updater from
+ * the same file. Null for an AppImage, a Snap or no file.
+ */
+export type LinuxPackageType = string | null;
+
 /** Why this copy of the app can't replace itself, or null when it can */
 export function updateUnsupportedReason({
     isPackaged,
     platform,
     env,
     hasFeed,
+    packageType = null,
 }: {
     isPackaged: boolean;
     platform: NodeJS.Platform;
     env: Record<string, string | undefined>;
     /** The build has an update feed (`resources/app-update.yml`) */
     hasFeed: boolean;
+    packageType?: LinuxPackageType;
 }): UpdateUnsupportedReason | null {
     if (!isPackaged) return "development";
     if (env.SNAP) return "snap";
-    if (platform === "linux" && !env.APPIMAGE) return "linuxPackage";
+    // An AppImage replaces its own file; a .deb installs the new package through the
+    // system's password prompt (fork #1731). We don't ship other packages, so they don't.
+    if (platform === "linux" && !env.APPIMAGE && packageType !== "deb")
+        return "linuxPackage";
     if (!hasFeed) return "noFeed";
     return null;
+}
+
+/**
+ * Whether a downloaded update installs by itself when the app quits. A system package (.deb)
+ * needs an administrator password to install, and a password prompt on every quit (closing
+ * the laptop before rehearsal) would be a trap: it waits for Update now instead.
+ */
+export function installsOnQuit({
+    platform,
+    env,
+    packageType = null,
+}: {
+    platform: NodeJS.Platform;
+    env: Record<string, string | undefined>;
+    packageType?: LinuxPackageType;
+}): boolean {
+    return !(platform === "linux" && !env.APPIMAGE && packageType !== null);
 }
 
 /** Nightly builds carry "-nightly." in their version (`.github/workflows/nightly.yaml`) */
@@ -94,6 +123,11 @@ export interface UpdateControllerOptions {
     /** macOS: the app runs outside Applications and can't replace itself there */
     needsMoveToApplications: () => boolean;
     automaticDownload: boolean;
+    /**
+     * A downloaded update installs when the app quits (default). False for a .deb, which
+     * installs only with Update now (`installsOnQuit`).
+     */
+    installOnQuit?: boolean;
     /** Called with every new state */
     onChange: (state: UpdateState) => void;
     /** The install "Update now" started last session, if any; cleared once read */
@@ -174,6 +208,7 @@ export function createUpdateController(
         needsMoveToApplications:
             !unsupportedReason && options.needsMoveToApplications(),
         automaticDownload: options.automaticDownload,
+        installsOnQuit: options.installOnQuit ?? true,
     };
     /** The version the current download is about, once a check found one */
     let foundVersion: string | undefined;
@@ -292,8 +327,9 @@ export function createUpdateController(
                 }
                 log.info(`Installing OpenMarch ${to} and restarting`);
                 // Windows: install without the installer's pages, then open the app again.
-                // macOS reopens by itself. Linux opens the new AppImage only after this app
-                // exits (`relaunchAfterInstall`).
+                // macOS reopens by itself, and a Linux .deb's updater opens the installed app.
+                // An AppImage opens its new file only after this app exits
+                // (`relaunchAfterInstall`).
                 updater.quitAndInstall(true, !relaunchAfter);
                 if (relaunchAfter && updater.quitAndInstallCalled !== false)
                     relaunchAfter();
@@ -339,8 +375,9 @@ export function createUpdateController(
     if (!unsupportedReason) {
         // The controller starts downloads itself, so it can wait for a move to Applications
         updater.autoDownload = false;
-        // A downloaded update always installs on quit: the person chose it, or chose automatic
-        updater.autoInstallOnAppQuit = true;
+        // A downloaded update installs on quit: the person chose it, or chose automatic. Not a
+        // .deb, which would ask for a password on the way out.
+        updater.autoInstallOnAppQuit = state.installsOnQuit !== false;
 
         updater.on("checking-for-update", () => {
             if (!quietCheck()) set({ kind: "checking" });

@@ -296,7 +296,12 @@ function UpdateDetails({
             </>
         );
     } else {
-        body = <T keyName="updates.popover.availableBody" />;
+        body =
+            state.installsOnQuit === false ? (
+                <T keyName="updates.popover.availableBodyUpdateNowOnly" />
+            ) : (
+                <T keyName="updates.popover.availableBody" />
+            );
         actions = (
             <Button
                 size="compact"

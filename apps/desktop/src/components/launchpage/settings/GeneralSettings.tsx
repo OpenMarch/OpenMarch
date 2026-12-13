@@ -14,10 +14,13 @@ import SettingsPanel from "@/settings/SettingsPanel";
 import { APP_LANGUAGES } from "@/utilities/languages";
 import TranslationHelpNote from "@/components/i18n/TranslationHelpNote";
 import UpdateSettingsRow from "@/updates/UpdateSettingsRow";
+import { useUpdateState } from "@/updates/useUpdateState";
 import WindowDisplaySettings from "./WindowDisplaySettings";
 
 export default function GeneralSettings() {
     const tolgee = useTolgee(["language"]);
+    // A Linux .deb installs updates only with Update now (fork #1731)
+    const updateState = useUpdateState();
     const [currentLanguage, setCurrentLanguage] = useState("en");
     const [automaticUpdatesEnabled, setAutomaticUpdatesEnabled] =
         useState(true);
@@ -127,7 +130,11 @@ export default function GeneralSettings() {
                             <T keyName="settings.general.automaticDownload" />
                         }
                         description={
-                            <T keyName="settings.general.automaticDownload.description" />
+                            updateState?.installsOnQuit === false ? (
+                                <T keyName="settings.general.automaticDownload.descriptionUpdateNowOnly" />
+                            ) : (
+                                <T keyName="settings.general.automaticDownload.description" />
+                            )
                         }
                         htmlFor="automatic-updates"
                     >

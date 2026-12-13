@@ -80,6 +80,8 @@ words:
   - bpms
   - APPIMAGE
   - pipefail
+  # The Linux password prompt the .deb updater runs installs through
+  - pkexec
   - nyquist
   - respace
   - neighbours
