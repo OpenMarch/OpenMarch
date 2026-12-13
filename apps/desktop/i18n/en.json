@@ -5213,7 +5213,11 @@
                 "message": "There is currently no active document to save or export."
             },
             "saveNow": "Save Now",
-            "importDrill": "Add a Drill from Another App…"
+            "importDrill": "Add a Drill from Another App…",
+            "openRecent": "Open Recent",
+            "close": "Close",
+            "exit": "Exit",
+            "quit": "Quit"
         },
         "view": {
             "title": "View",
@@ -5241,8 +5245,8 @@
             "title": "Window",
             "minimize": "Minimize",
             "zoom": "Zoom",
-            "close": "Close",
-            "front": "Bring All to Front"
+            "front": "Bring All to Front",
+            "maximize": "Maximize"
         },
         "help": {
             "title": "Help",
@@ -5254,7 +5258,8 @@
             "viewMyReports": "View My Reports"
         },
         "checkForUpdates": "Check for Updates…",
-        "withShortcut": "{label}  ({shortcut})"
+        "withShortcut": "{label}  ({shortcut})",
+        "settings": "Settings…"
     },
     "fileDialog": {
         "filters": {

@@ -20,8 +20,9 @@ export default function SettingsWindow() {
         document.title = title;
     }, [title]);
 
-    // The settings window has no app menu close role, so handle Cmd/Ctrl+W here.
-    // Bubble phase and defaultPrevented check leave the shortcut recorder alone.
+    // File › Close in the app menu closes this window too; handling Cmd/Ctrl+W here as well
+    // closes it when the key reaches the page first (as in tests). Bubble phase and the
+    // defaultPrevented check leave the shortcut recorder alone.
     useEffect(() => {
         const onKeyDown = (event: globalThis.KeyboardEvent) => {
             if (event.defaultPrevented || event.key.toLowerCase() !== "w")
