@@ -1,30 +1,20 @@
-# Posts OpenMarch's scheduled Discord reports (they used to run in n8n):
-#   - digest: every night at 9 pm Eastern, the issues closed that day
-#   - stats: every Sunday at noon Eastern, unique users and release downloads
+# Posts OpenMarch's weekly stats to Discord every Sunday at noon Eastern: unique users from
+# PostHog and the latest release's downloads. This used to run in n8n.
 #
-# Cron is UTC only, so each report has a daylight-time and a standard-time cron. The script
-# posts from the one that lands on the Eastern hour and skips the other.
+# Cron is UTC only, so there's a daylight-time and a standard-time cron. The script posts from
+# the one that lands on noon Eastern and skips the other.
 #
-# Setup (repository settings):
-#   secrets   DISCORD_DIGEST_WEBHOOK_URL  webhook of the channel that gets the nightly digest
-#             DISCORD_STATS_WEBHOOK_URL   webhook of the channel that gets the Sunday stats
-#             POSTHOG_API_KEY             PostHog personal API key with query:read
-#   variable  DIGEST_REPOS (optional)     comma-separated repos the digest reads; defaults below
+# Setup (repository secrets):
+#   DISCORD_STATS_WEBHOOK_URL  webhook of the channel that gets the Sunday stats
+#   POSTHOG_API_KEY            PostHog personal API key with query:read
 name: Discord Reports
 
 on:
   schedule:
-    - cron: "7 1 * * *" # digest, 9 pm EDT
-    - cron: "7 2 * * *" # digest, 9 pm EST
-    - cron: "3 16 * * 0" # stats, noon EDT
-    - cron: "3 17 * * 0" # stats, noon EST
+    - cron: "3 16 * * 0" # noon EDT
+    - cron: "3 17 * * 0" # noon EST
   workflow_dispatch:
     inputs:
-      report:
-        description: Which report to build
-        type: choice
-        options: [digest, stats]
-        required: true
       dry_run:
         description: Print the message in the log instead of posting it
         type: boolean
@@ -32,10 +22,9 @@ on:
 
 permissions:
   contents: read
-  issues: read
 
 jobs:
-  report:
+  weekly-stats:
     # Forks get the schedule too; only the main repository posts.
     if: github.event_name == 'workflow_dispatch' || github.repository == 'OpenMarch/OpenMarch'
     runs-on: ubuntu-latest
@@ -50,11 +39,7 @@ jobs:
       - run: node .github/scripts/discord-reports.mjs
         env:
           SCHEDULE: ${{ github.event.schedule }}
-          REPORT: ${{ inputs.report }}
           DRY_RUN: ${{ inputs.dry_run }}
-          # The fork is where most work lands until it merges back; drop it from the list then.
-          DIGEST_REPOS: ${{ vars.DIGEST_REPOS || 'OpenMarch/OpenMarch,AlexDumo/OpenMarch-timeline' }}
           GITHUB_TOKEN: ${{ github.token }}
-          DISCORD_DIGEST_WEBHOOK_URL: ${{ secrets.DISCORD_DIGEST_WEBHOOK_URL }}
           DISCORD_STATS_WEBHOOK_URL: ${{ secrets.DISCORD_STATS_WEBHOOK_URL }}
           POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
