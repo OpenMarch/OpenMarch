@@ -47,16 +47,36 @@ const float OM_FLAT_PI = 3.14159265;
 // Beyond that, the lookup's footprint is shrunk near the hem instead (omFlatArt), so a coarser mip level can't
 // blend the jacket's art with the pants' either, and art right at the hem (a trim stripe) is never moved off.
 const float OM_FLAT_HEM_INSET = 0.05;
-// How far (in) along the flat's y a sample with gradients gx, gy (in per pixel) reads: the texel size at the
-// coarser of the two mip levels a trilinear, 4x anisotropic lookup blends (the level as the GPU picks it, from
-// the footprint's longer axis over its anisotropy), 1.5 texels so a texel straddling the hem stays clear
-// wherever the hem falls in it, plus half the footprint's vertical extent, along which the anisotropic
-// probes spread. Sideways extent doesn't count: the hem runs across the flats.
-float omFlatHemReach(vec2 gx, vec2 gy) {
+// The footprint's size (atlas pixels) that picks the mip level of a 4x anisotropic lookup with gradients gx, gy
+// (in per pixel), as the GPU picks it: the footprint's longer axis over its anisotropy.
+float omFlatHemTexels(vec2 gx, vec2 gy) {
   float rx = length(gx) / uFlatPx, ry = length(gy) / uFlatPx;
   float rLong = max(rx, ry), rShort = max(min(rx, ry), 1e-6);
-  float lod = max(0.0, ceil(log2(max(rLong / min(4.0, rLong / rShort), 1.0))));
+  return rLong / min(4.0, max(rLong / rShort, 1.0));
+}
+// How far (in) along the flat's y a sample with gradients gx, gy (in per pixel) reads: the texel size at the
+// coarser of the two mip levels a trilinear lookup blends, 1.5 texels so a texel straddling the hem stays
+// clear wherever the hem falls in it, plus half the footprint's vertical extent, along which the anisotropic
+// probes spread. Sideways extent doesn't count: the hem runs across the flats.
+float omFlatHemReach(vec2 gx, vec2 gy) {
+  float lod = max(0.0, ceil(log2(max(omFlatHemTexels(gx, gy), 1.0))));
   return 1.5 * exp2(lod) * uFlatPx + 0.5 * max(abs(gx.y), abs(gy.y));
+}
+// The factor on both gradients that keeps the lookup's reach within room (in, from the sample to the hem): 1
+// with room to spare, else the largest that fits. Scaling the footprint by f scales its vertical extent by f
+// but its texel size in whole mip levels (the coarser level blended is the next one up), so the factor comes
+// from the level and not from the reach's ratio. With t the footprint's texels, a its reach per texel (1.5
+// atlas pixels) and h half its vertical extent, a footprint scaled to end exactly on a level of texel size
+// 2^L (f = 2^L / t) reaches 2^L * (a + h / t), which gives the coarsest level that fits whole. The level above
+// may still fit in part, and full resolution with a shorter footprint when not even that fits whole.
+float omFlatHemShrink(vec2 gx, vec2 gy, float room) {
+  if (omFlatHemReach(gx, gy) <= room) return 1.0;
+  float t = max(omFlatHemTexels(gx, gy), 1e-6);
+  float a = 1.5 * uFlatPx, h = max(0.5 * max(abs(gx.y), abs(gy.y)), 1e-9);
+  float size = exp2(max(0.0, floor(log2(room / (a + h / t)))));
+  float whole = min(size / t, max(room - a * size, 0.0) / h);
+  float part = min(2.0 * size / t, (room - 2.0 * a * size) / h);
+  return max(whole, part);
 }
 // The hem inset (in) at this atlas's resolution.
 float omFlatHemInset() {
@@ -196,15 +216,9 @@ vec4 omFlatArt() {
   // the lookup reads no further than the hem: near it, a finer mip level and a narrower footprint (the art
   // stays where it is; only its filtering there is sharper)
   if (s == 0 || s == 1) {
-    float room = abs(q.y - uFlatY0[1]);
-    for (int k = 0; k < 2; k++) {
-      float reach = omFlatHemReach(gx, gy);
-      if (reach > room) {
-        float f = max(room - 1.5 * uFlatPx, 0.0) / max(reach - 1.5 * uFlatPx, 1e-6);
-        gx *= f;
-        gy *= f;
-      }
-    }
+    float f = omFlatHemShrink(gx, gy, abs(q.y - uFlatY0[1]));
+    gx *= f;
+    gy *= f;
   }
   if (valid < 0.5) return vec4(0.0);
   return textureGrad(uFlatArt, (org + q) / uFlatAtlas, gx / uFlatAtlas, gy / uFlatAtlas);

@@ -210,3 +210,45 @@ export class FlatsSampler {
         return { panel: front ? "front" : "back", q, seg, valid: true };
     }
 }
+
+type V2 = [number, number];
+const len2 = (v: V2) => Math.hypot(v[0], v[1]);
+
+/**
+ * As omFlatHemTexels() in uniform-flats.js: the footprint's size (atlas pixels) that picks the mip level of a
+ * lookup with gradients gx, gy (in per screen pixel) at `dpi`.
+ */
+export function hemTexels(gx: V2, gy: V2, dpi: number): number {
+    const rx = len2(gx) * dpi;
+    const ry = len2(gy) * dpi;
+    const rLong = Math.max(rx, ry);
+    const rShort = Math.max(Math.min(rx, ry), 1e-6);
+    return rLong / Math.min(4, Math.max(rLong / rShort, 1));
+}
+
+/** As omFlatHemReach() in uniform-flats.js: how far (in) along the flat's y the lookup reads. */
+export function hemReach(gx: V2, gy: V2, dpi: number): number {
+    const lod = Math.max(
+        0,
+        Math.ceil(Math.log2(Math.max(hemTexels(gx, gy, dpi), 1))),
+    );
+    return (
+        (1.5 * 2 ** lod) / dpi +
+        0.5 * Math.max(Math.abs(gx[1]), Math.abs(gy[1]))
+    );
+}
+
+/**
+ * As omFlatHemShrink() in uniform-flats.js: the factor on both gradients that keeps the lookup's reach within
+ * `room` (in, from the sample to the hem).
+ */
+export function hemShrink(gx: V2, gy: V2, room: number, dpi: number): number {
+    if (hemReach(gx, gy, dpi) <= room) return 1;
+    const t = Math.max(hemTexels(gx, gy, dpi), 1e-6);
+    const a = 1.5 / dpi;
+    const h = Math.max(0.5 * Math.max(Math.abs(gx[1]), Math.abs(gy[1])), 1e-9);
+    const size = 2 ** Math.max(0, Math.floor(Math.log2(room / (a + h / t))));
+    const whole = Math.min(size / t, Math.max(room - a * size, 0) / h);
+    const part = Math.min((2 * size) / t, (room - 2 * a * size) / h);
+    return Math.max(whole, part);
+}
