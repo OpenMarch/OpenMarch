@@ -37,7 +37,7 @@ import {
 
 const noParams = z.object({}).strict();
 
-async function fieldProperties(): Promise<FieldProperties> {
+export async function fieldProperties(): Promise<FieldProperties> {
     return queryClient.fetchQuery(fieldPropertiesQueryOptions());
 }
 
@@ -53,6 +53,15 @@ function stepsFrom(field: FieldProperties, x: number, y: number) {
         ),
     };
 }
+
+/**
+ * A canvas position as agents read it: in steps (`stepsFrom`) and as a written coordinate. Call
+ * `ReadableCoords.setFieldProperties(field)` first.
+ */
+export const spotOf = (field: FieldProperties, x: number, y: number) => ({
+    ...stepsFrom(field, x, y),
+    coordinate: new ReadableCoords({ x, y, roundingDenominator: 4 }).toString(),
+});
 
 const ok = (
     summary: string,
@@ -321,19 +330,10 @@ function pagePositionsTool(): AgentToolSpec {
             const buffer = new Float64Array(2 * ids.length);
             snapshot.resolver.positionsAt(pageEndBeat(page), buffer);
             ReadableCoords.setFieldProperties(field);
-            const positions = ids.map((id, i) => {
-                const x = buffer[2 * i]!;
-                const y = buffer[2 * i + 1]!;
-                return {
-                    id: encodeId("m", id),
-                    ...stepsFrom(field, x, y),
-                    coordinate: new ReadableCoords({
-                        x,
-                        y,
-                        roundingDenominator: 4,
-                    }).toString(),
-                };
-            });
+            const positions = ids.map((id, i) => ({
+                id: encodeId("m", id),
+                ...spotOf(field, buffer[2 * i]!, buffer[2 * i + 1]!),
+            }));
             return {
                 result: ok(
                     tolgee.t("agents.tools.pagePositions.summary", {

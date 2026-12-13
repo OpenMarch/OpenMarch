@@ -6803,6 +6803,17 @@
                 "summary": "{count, plural, one {# placed shape.} other {# placed shapes.}}",
                 "title": "List placed shapes"
             },
+            "motion": {
+                "description": "Reads where marchers and props stand at any count, and what the timeline says about each there. `state` is `defined` (a move of its own lands on this count), `moving` (on its way to a later spot), `held` (a hold keeps it still) or `not_defined` (nothing set there, so it shows its last spot). `move` is the move it walks or that lands here, from start_beat to end_beat, and how it walks: `straight`, `arc`, a `drawn` path of its own, a `group` path, an `exact` recorded path, or `follow` the leader. `hold` is the hold it is in, with its `style`. `shape` is the placed shape it stands in (an sh_ id, as list_shapes gives). `step_size` is its step size for the page's move, as drill's N to 5 (8 is 8 to 5; a bigger number is a smaller step), left out when it doesn't move. Say when with `at`: a page and the count in it, as get_context's playhead reports it (a page's last count is where get_page_positions reads), or a beat. Give `performers` to read only some, all of them in one call; left out, everyone in id order, at most 300 a call (`more` says how many were left out: name them in `performers` to read them). Positions are in steps from the field's center front (x toward side 2, y toward the back) and as a written coordinate.",
+                "summary": "{count, plural, one {# marcher or prop.} other {# marchers and props.}}",
+                "summaryCapped": "{count, plural, one {# marcher or prop} other {# marchers and props}}, and {more} more: name them in `performers` to read them.",
+                "title": "Read motion at a count"
+            },
+            "music": {
+                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
+                "summary": "{measures, plural, one {# measure.} other {# measures.}}",
+                "title": "Read the music"
+            },
             "runChecks": {
                 "description": "Runs the show's checks on pages (all pages if `pages` is left out): collisions (performers closer than the collision distance at any moment of the page) and big steps (performers whose step size goes past the show's step size warning). Reports each problem with the performers' ids, as the person sees the warnings. Read only.",
                 "summary": "{pages, plural, one {Checked # page:} other {Checked # pages:}} {collisions, plural, one {# collision} other {# collisions}}, {steps, plural, one {# big step} other {# big steps}}.",
@@ -6824,7 +6835,7 @@
                 "title": "List app settings"
             },
             "pagePositions": {
-                "description": "Reads where every marcher and prop stands at the end of a page: in steps from the field's center front (x toward side 2, y toward the back), and as a written coordinate.",
+                "description": "Reads where every marcher and prop stands at the end of a page: in steps from the field's center front (x toward side 2, y toward the back), and as a written coordinate. For positions at another count, or what the timeline says about each marcher there, use get_motion.",
                 "summary": "Positions of {count, plural, one {# marcher or prop} other {# marchers and props}}.",
                 "title": "Read positions on a page"
             },

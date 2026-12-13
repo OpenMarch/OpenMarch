@@ -202,10 +202,17 @@ function contextSpan(
 export async function resolveSpan(
     when: SpanWhen,
     db: DbConnection | DbTransaction,
-    { atOneCount = false }: { atOneCount?: boolean } = {},
+    {
+        atOneCount = false,
+        readOnly = false,
+    }: {
+        atOneCount?: boolean;
+        /** For a read: it reads the saved show, so a move isolated on the timeline doesn't stop it */
+        readOnly?: boolean;
+    } = {},
 ): Promise<ResolvedSpan | { refusal: CommandRefusal }> {
-    // While a move is isolated, the timeline reads its plan: agents wait until it ends
-    const isolated = isolationRefusal();
+    // While a move is isolated, the timeline reads its plan: agents' edits wait until it ends
+    const isolated = readOnly ? undefined : isolationRefusal();
     if (isolated) return { refusal: isolated };
     const { pages } = await readShowTiming(db);
     const flags = pageFlags(pages);

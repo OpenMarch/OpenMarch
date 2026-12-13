@@ -336,6 +336,8 @@ describe("the tool list", () => {
                 "get_page_positions",
                 "list_props",
                 "list_section_appearances",
+                "get_music",
+                "get_motion",
                 "list_cues",
                 "list_shapes",
                 "run_checks",

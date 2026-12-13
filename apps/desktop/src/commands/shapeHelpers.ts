@@ -14,7 +14,10 @@ import type { TimelineMoveResult } from "@/db-functions/timelineMoves";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import type { CanvasEditPlan } from "@/timeline/timelineCoordinateWrites";
 import { TimelineEditRefusedError } from "@/timeline/timelineEditRefusals";
-import { editingPositionAt } from "@/timeline/timelineIsolationPlan";
+import {
+    editingPositionAt,
+    type IsolationPlan,
+} from "@/timeline/timelineIsolationPlan";
 import { arcTool } from "@/shapes/arc/arcTool";
 import {
     arcEnds,
@@ -232,6 +235,8 @@ export function placedShapesFromSnapshot(
     ends: ReadonlyMap<number, number>,
     beat: number,
     resolver: Pick<Resolver, "positionAt">,
+    /** An isolated move's plan to read its members from; left out, the one being edited */
+    isolation?: IsolationPlan | null,
 ): PlacedBox[] {
     if (recipes.length === 0) return [];
     return boxesAt({
@@ -240,7 +245,7 @@ export function placedShapesFromSnapshot(
         beat,
         positionOf: (id) => {
             try {
-                const [x, y] = editingPositionAt(resolver, id, beat);
+                const [x, y] = editingPositionAt(resolver, id, beat, isolation);
                 return { x, y };
             } catch {
                 return undefined;
