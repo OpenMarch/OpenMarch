@@ -20,7 +20,11 @@ import {
     deleteTagsMutationOptions,
 } from "@/hooks/queries";
 import { useTranslate } from "@tolgee/react";
-import { DatabaseTag, NewMarcherTagArgs } from "@/db-functions";
+import {
+    DatabaseTag,
+    marcherTagIdsOf,
+    NewMarcherTagArgs,
+} from "@/db-functions";
 import { tagDisplayName } from "@/components/tags/tagDisplayName";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { AppearanceModalContents } from "@/components/marcher/appearance/AppearanceModal";
@@ -471,16 +475,11 @@ const DeleteFromTagButton = ({
                 console.error("No marcher tags found");
                 return;
             }
-            const marcherTagIds = allMarcherTags
-                .filter(
-                    (mt) =>
-                        mt.tag_id === tagId &&
-                        selectedMarcherIds.has(mt.marcher_id),
-                )
-                .map((mt) => mt.id);
-            if (marcherTagIds) {
-                deleteMarcherTags(new Set(marcherTagIds));
-            }
+            deleteMarcherTags(
+                new Set(
+                    marcherTagIdsOf(allMarcherTags, tagId, selectedMarcherIds),
+                ),
+            );
         },
         [allMarcherTags, deleteMarcherTags, selectedMarcherIds],
     );

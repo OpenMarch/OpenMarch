@@ -169,7 +169,8 @@ Implementation notes at the end, which are part of this decision.
   whatever the mode, the open show or the caller. Each tool has a snake_case name, a title, a
   description that says when it is Expert-only, input and output schemas, and the spec's
   behavior hints (read-only, destructive, idempotent).
-- **The app doesn't ask before an agent's edit, deletes included** (owner, 2026-12-07). This is the
+- **The app doesn't ask before an agent's edit, deletes included** (owner, 2026-12-07; amended
+  2026-12-13 below for removals). This is the
   rule until #612's proposal flow is designed. Clients may ask the person first, and the hints help
   them choose when, but a client must treat hints as untrusted. The real safety net is that every
   edit is one undoable step (§5) and that a tool can touch only the open show, or a new show where
@@ -790,3 +791,21 @@ This replaces §4's "agents can't change the mode" and §7's "not the app's sett
   Expert-only.
 - `src/commands/__test__/swapMarchers.test.ts` covers `target` and `context_changed`'s `current`.
 - `src/agents/__test__/runAgentCall.test.ts` covers bare numbers refused where a page id belongs.
+
+## Amendment 2026-12-13: removing data needs the person's confirmation
+
+Owner decision, 2026-12-13 (fork #1505, part of #357). Removing data an agent didn't just add
+requires the person's explicit confirmation on the destructive request card (2026-12-11 amendment,
+decision 11), and agents must have no silent route around it. This replaces §3's 2026-12-07 "deletes
+included" rule for removing performers, props, front ensemble equipment, and replacing an existing
+pit preset.
+
+- **`remove_marchers` and `remove_props`** always open a destructive request card listing every
+  performer or item that would be removed, and refuse on approval and inside the write transaction
+  if the listed set or any item's identifying details changed while the card was open.
+- **`apply_pit_preset`** stays a direct undoable edit on a first apply that only adds equipment and
+  performers. Whenever applying would remove or replace anything (previous preset equipment,
+  including renamed, moved, unlocked or cued items, or leftover pit players under
+  `add_performers`), it opens a destructive request card listing every item and performer to remove
+  and naming every performer to move, and re-checks inside the write transaction that the exact
+  affected set has not changed.

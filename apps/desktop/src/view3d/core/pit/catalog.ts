@@ -368,6 +368,11 @@ export const PIT_FAMILIES: readonly PitFamily[] = FAMILY_SPECS.map(
     }),
 );
 
+/** Every offered built-in pit model id (`pit/<file id>`), in catalog order */
+export const PIT_MODEL_IDS = PIT_FAMILIES.flatMap((f) =>
+    (VARIANTS.get(f.id) ?? []).map((v) => v.modelId),
+) as [string, ...string[]];
+
 /** Whether a family is a podium: stood on by a conductor or drum major, not played */
 export const isPodiumFamily = (family: PitFamilyId): boolean =>
     FAMILY_SPECS.find((s) => s.id === family)?.group === "podiums";

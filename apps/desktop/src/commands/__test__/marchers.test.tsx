@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import { asc, eq } from "drizzle-orm";
 import tolgee from "@/global/singletons/Tolgee";
+import { agentToolMap, makeAgentCall } from "@/test/agentHarness";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     getCurrentUndoGroup,
@@ -49,9 +50,7 @@ import {
     resetAgentRequests,
     useAgentRequestStore,
 } from "@/agents/agentRequestStore";
-import { allAgentTools } from "@/agents/agentTools";
 import { showClosed, showOpened } from "@/agents/openShow";
-import type { AgentCall } from "@/agents/protocol";
 import { runAgentCall } from "@/agents/runAgentCall";
 import { placePerformersCommand } from "../arrange";
 import { setEquipmentCommand } from "../cues";
@@ -86,23 +85,8 @@ afterEach(() => {
     usePreviewModeStore.setState({ isPreview: false });
 });
 
-const tools = () =>
-    new Map(allAgentTools().map((tool) => [tool.listing.name, tool]));
-
-let callSeq = 0;
-const makeCall = (
-    tool: string,
-    args: unknown,
-    client = "Claude Desktop",
-    requester = `socket:${client}`,
-): AgentCall => ({
-    callId: `m_${++callSeq}`,
-    tool,
-    args,
-    client,
-    requester,
-});
-
+const tools = agentToolMap;
+const makeCall = makeAgentCall;
 const signal = () => new AbortController().signal;
 
 const Providers = ({ children }: { children: React.ReactNode }) => {

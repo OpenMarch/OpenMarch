@@ -79,7 +79,6 @@ import {
     rampMiddle,
     rampTempos,
     shapeOf,
-    stretchesOf,
     temposOf,
 } from "./tempoShape";
 import {
@@ -103,7 +102,12 @@ import {
     type MeasureMeter,
 } from "./meters";
 import { meterScope, planMeter, writeMeter } from "./meterWrites";
-import { laneChangesOf, planSetTempo, unitsOf } from "./setTempoPlan";
+import {
+    laneChangesOf,
+    laneSegments,
+    planSetTempo,
+    unitsOf,
+} from "./setTempoPlan";
 import { createLabelPlacer, textWidth, type LabelBox } from "./bandLayout";
 import { useTempoModeStore } from "./tempoModeStore";
 import { dialogHasKeys } from "./tempoShortcuts";
@@ -304,30 +308,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         (
             lengths: readonly number[],
             at: ReadonlySet<number> = changes,
-        ): TempoSegment[] => {
-            const bpms = laneBpms(lengths);
-            return stretchesOf(bpms, at, bpms.length).map(
-                ({ from, to, shape }) => ({
-                    from,
-                    to,
-                    bpmFrom:
-                        shape.kind === "steady"
-                            ? shape.bpm
-                            : shape.kind === "ramp"
-                              ? shape.from
-                              : bpms[from]!,
-                    bpmTo:
-                        shape.kind === "steady"
-                            ? shape.bpm
-                            : shape.kind === "ramp"
-                              ? shape.to
-                              : bpms[to - 1]!,
-                    ramp: shape.kind === "ramp",
-                    uneven: shape.kind === "uneven",
-                    curve: shape.kind === "ramp" ? shape.curve : undefined,
-                }),
-            );
-        },
+        ): TempoSegment[] => laneSegments(laneBpms(lengths), at),
         [laneBpms, changes],
     );
     const segments = useMemo(

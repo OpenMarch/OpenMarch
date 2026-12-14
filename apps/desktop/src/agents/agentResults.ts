@@ -31,6 +31,7 @@ const CHANGED_KINDS: Record<string, IdKind> = {
     marchers: "m",
     removed_marchers: "m",
     props: "m",
+    removed_props: "m",
     pages: "pg",
     removed_pages: "pg",
     cues: "cu",
@@ -38,6 +39,8 @@ const CHANGED_KINDS: Record<string, IdKind> = {
     shapes: "sh",
     removed_shapes: "sh",
     ended_shapes: "sh",
+    tags: "tg",
+    removed_tags: "tg",
 };
 
 /** A kind that can't be told: loud in tests, logged in the app (and encoded as a marcher's) */
@@ -89,8 +92,18 @@ export function agentResult(
     schema?: z.ZodType,
 ): AgentCommandResult {
     if (!result.ok) return agentRefusal(result, schema);
-    const { changed, new_pages, new_marchers, warnings, target, ...rest } =
-        result;
+    const {
+        changed,
+        new_pages,
+        new_marchers,
+        new_props,
+        edited_marchers,
+        warnings,
+        target,
+        ...rest
+    } = result;
+    const marchers = (list: { id: number }[]) =>
+        list.map((marcher) => ({ ...marcher, id: encodeId("m", marcher.id) }));
     return {
         ...rest,
         ...(changed === undefined
@@ -117,12 +130,11 @@ export function agentResult(
               }),
         ...(new_marchers === undefined
             ? {}
-            : {
-                  new_marchers: new_marchers.map((marcher) => ({
-                      ...marcher,
-                      id: encodeId("m", marcher.id),
-                  })),
-              }),
+            : { new_marchers: marchers(new_marchers) }),
+        ...(new_props === undefined ? {} : { new_props: marchers(new_props) }),
+        ...(edited_marchers === undefined
+            ? {}
+            : { edited_marchers: marchers(edited_marchers) }),
         ...(warnings === undefined
             ? {}
             : {

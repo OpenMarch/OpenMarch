@@ -595,6 +595,38 @@
             "summaryDryRun": "{count, plural, one {Would add # marcher.} other {Would add # marchers.}}",
             "title": "Add marchers"
         },
+        "editMarchers": {
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
+            "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
+            "nothing": "Nothing changed: those marchers already have those values.",
+            "step": "{count, plural, one {Edit a marcher} other {Edit # marchers}}",
+            "summary": "{count, plural, one {Edited # marcher.} other {Edited # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would edit # marcher.} other {Would edit # marchers.}}",
+            "title": "Edit marchers"
+        },
+        "tags": {
+            "editTags": {
+                "description": "Renames or deletes tags, as one undo step. A tag is a label on marchers and props (list_marchers lists tags and who has them). Deleting a tag takes it off everyone and deletes its looks on every page; the marchers, their drill and their cues stay. list_marchers gives each tag's `looks` count, and a dry run says how many a delete would take.",
+                "nothing": "Nothing changed: those tags already have those names.",
+                "step": "{deleted, plural, =0 {{renamed, plural, one {Rename a tag} other {Rename # tags}}} other {{renamed, plural, =0 {{deleted, plural, one {Delete a tag} other {Delete # tags}}} other {Rename and delete tags}}}}",
+                "summary": "Renamed {renamed, plural, one {# tag} other {# tags}} and deleted {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "summaryDryRun": "Would rename {renamed, plural, one {# tag} other {# tags}} and delete {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "title": "Rename or delete tags"
+            },
+            "marchersNotFound": "Some ids aren't marchers or props in this show. list_marchers and list_props give the current ids.",
+            "tagMarchers": {
+                "description": "Makes a tag from marchers (`new_tag` with `add`), or gives an existing tag to marchers (`add`) and takes it off others (`remove`), as one undo step, as the Inspector's tag buttons do. Tags label groups like \"rifle line\"; list_marchers lists them with their ids (like tg_3) and members. Marchers that already have the tag, or don't, are left as they are. Returns the tag in `changed.tags` and who changed in `changed.marchers`.",
+                "nothing": "Nothing changed: those marchers already had or lacked the tag.",
+                "step": "Change a tag's marchers",
+                "stepNew": "New tag",
+                "summary": "Gave the tag to {added, plural, one {# marcher} other {# marchers}} and took it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryDryRun": "Would give the tag to {added, plural, one {# marcher} other {# marchers}} and take it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryNew": "Made a tag with {added, plural, one {# marcher} other {# marchers}}.",
+                "title": "Tag marchers"
+            },
+            "tagNotFound": "Some tag ids aren't in this show. list_marchers lists the tags."
+        },
         "removeMarchers": {
             "step": "{count, plural, one {Remove a marcher} other {Remove # marchers}}",
             "summary": "{count, plural, one {Removed # marcher.} other {Removed # marchers.}}",
@@ -606,6 +638,34 @@
             "summary": "{count, plural, one {Added page {first}.} other {Added pages {first} to {last}.}}",
             "summaryDryRun": "{count, plural, one {Would add a page.} other {Would add # pages.}}",
             "title": "Add pages"
+        },
+        "addPitEquipment": {
+            "description": "Adds front ensemble equipment or podiums from OpenMarch's built-in 3D catalog, as one undo step, the way the Front ensemble panel's Add view does. Each entry names a built-in `model` (e.g. `pit/marimba-4.3`, `pit/conductor-podium`) and `position` in steps from center front (negative `y_steps` is in front of the front sideline), plus optional `name` (defaults to the next numbered family name), `rotation_degrees` (defaults to 0°, or 180° for a podium behind the field's center line), and `locked` (default true). Optional `at` sets the beat the first Outline starts (default beat 0 / Home). Returns typed `m_` ids in `changed.props` and each new item in `new_props`.",
+            "step": "{count, plural, one {Add a piece of equipment} other {Add # pieces of equipment}}",
+            "summary": "{count, plural, one {Added # piece of equipment.} other {Added # pieces of equipment.}}",
+            "summaryDryRun": "{count, plural, one {Would add # piece of equipment.} other {Would add # pieces of equipment.}}",
+            "title": "Add front ensemble equipment"
+        },
+        "addProps": {
+            "description": "Adds props to the open show, as one undo step, the way the Props panel does: drawn outlines (`rectangle`, `circle`, `polygon`, `arc`, or `freehand`) or already-imported 3D models (`model` from list_props's `imported_models`). Rectangles and circles take `position` in steps and `width_m` (and `depth_m` for rectangles); polygons, arcs, and freehand shapes take `points` in steps (`[start, control, end]` for an arc). Optional `name`, `surface` (`floor`, `platform`, or `obstacle`), `height_m`, `color`, `locked` (default false), `facing_degrees` (stored as a Facing cue), `rolls_out_from` (floor props only), and top-level `at` (default beat 0 / Home). Returns typed `m_` ids in `changed.props` and each new prop in `new_props`.",
+            "fieldNotReady": "The show's field isn't set up yet, so props and equipment can't be placed in steps. Set up the field first.",
+            "modelNotFound": "That imported 3D model isn't in this show's assets. list_props gives the available `imported_models`.",
+            "step": "{count, plural, one {Add a prop} other {Add # props}}",
+            "summary": "{count, plural, one {Added # prop.} other {Added # props.}}",
+            "summaryDryRun": "{count, plural, one {Would add # prop.} other {Would add # props.}}",
+            "title": "Add props"
+        },
+        "applyPitPreset": {
+            "step": "Apply {size} front ensemble preset",
+            "summary": "Applied the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}, {performers, plural, =0 {no new performers} one {# new performer} other {# new performers}}).",
+            "summaryDryRun": "Would apply the front ensemble preset ({count, plural, one {# piece of equipment} other {# pieces of equipment}}).",
+            "summaryDryRunReplace": "Would apply the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}), removing {removedItems, plural, one {# previous preset item} other {# previous preset items}}{removedPerformers, plural, =0 {} one {, removing # performer} other {, removing # performers}}{movedPerformers, plural, =0 {} one {, and moving # performer} other {, and moving # performers}}.",
+            "summaryReplaced": "Applied the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}, {performers, plural, =0 {no new performers} one {# new performer} other {# new performers}}, {moved, plural, =0 {none moved} one {# moved} other {# moved}}, {removedItems, plural, one {# previous item removed} other {# previous items removed}}{removedPerformers, plural, =0 {} one {, # performer removed} other {, # performers removed}})."
+        },
+        "removeProps": {
+            "step": "{count, plural, one {Remove a prop or piece of equipment} other {Remove # props and equipment}}",
+            "summary": "{count, plural, one {Removed # prop or piece of equipment.} other {Removed # props and equipment.}}",
+            "summaryDryRun": "{count, plural, one {Would remove # prop or piece of equipment.} other {Would remove # props and equipment.}}"
         },
         "splitPage": {
             "description": "Splits a page in two at a count, as one undo step: counts 1 to `at_count` become a new page before it, and the rest stay in the page, which keeps its id. Later pages are numbered one higher. Marchers' motion doesn't change; the new page holds where they are at that count. The result's `new_pages` gives the new page's id and name.",
@@ -702,12 +762,17 @@
             }
         },
         "editShape": {
-            "description": "Edits a placed shape's parameters at `when`, as one undo step, matching the person's shape handles, floating editor and Rows menu. Pass the shape's `sh_` id from list_shapes or place_shape and any parameters to change: center (for an arc, its circle/ellipse center, matching list_shapes and place_shape), rotation_degrees, flip, spacing_steps, depth_steps, width_steps, radius_steps, columns, rows, row_counts, row_spacing_steps, row_slant_steps, row_direction, mode, start, end, points, closed, spacing_mode, sweep_degrees, ends or stretch. Moving `start` or `end` uses each kind's end-handle drag (locked spacing keeps the interval and other end; an arc past 180° slides round its circle/ellipse). Members keep their spots in the shape unless a new layout (like columns/rows or fill mode) lays them out again. Editing a shape carried onto a later page gives that page its own copy and leaves the earlier page untouched.",
+            "description": "Edits a placed shape's parameters at `when`, as one undo step, matching the person's shape handles, floating editor and Rows menu. Pass the shape's `sh_` id from list_shapes or place_shape and any parameters to change: center (for an arc, its circle/ellipse center, matching list_shapes and place_shape), rotation_degrees, flip, spacing_steps, depth_steps, width_steps, radius_steps, columns, rows, row_counts, row_spacing_steps, row_slant_steps, row_direction, mode, start, end, points, closed, spacing_mode, sweep_degrees, ends or stretch. Moving `start` or `end` uses each kind's end-handle drag (locked spacing keeps the interval and other end; an arc past 180° slides round its circle/ellipse). Members keep their spots in the shape unless a new layout (like columns/rows or fill mode) lays them out again. Editing a shape carried onto a later page gives that page its own copy and leaves the earlier page untouched. A parameter passed with exactly the value list_shapes shows counts as unchanged and is skipped, so you can pass a listing back (its rows object included) with only the values you want changed: each changed value moves the rest the way the person's control for it does, rather than being put back by the old values. For example, a new sweep_degrees up to 180° keeps the arc's ends, so its center, radius, width and depth follow it; past 180° it keeps the arc's circle or ellipse and moves its ends. Changed values apply in this order, a later one winning where they overlap: spacing_mode fit, start, end or points, closed, sweep_degrees, stretch, an arc's radius_steps, width_steps and depth_steps, ends, mode, columns and rows, the Rows parameters, spacing_mode keep, spacing_steps with a circle's radius_steps and a box's depth_steps, flip, rotation_degrees, center. The result's shape_params is the shape after the edit, in list_shapes' names. A start or end you moved that isn't where you asked after the edit gets an end_moved warning saying where it is. An end dropped on the other end of an open line merges into it, as the person's drag does: a line of 4 or more points closes (line_closed); a 3-point line loses that end and keeps 2 points (end_merged), so use closed: true to close a 3-point line.",
             "step": "Edit shape",
             "summary": "{count, plural, =0 {Updated the {kind} shape.} one {Edited the {kind} shape (# marcher moved).} other {Edited the {kind} shape (# marchers moved).}}",
             "summaryDryRun": "{count, plural, =0 {Would update the {kind} shape.} one {Would edit the {kind} shape (# marcher would move).} other {Would edit the {kind} shape (# marchers would move).}}",
             "title": "Edit shape",
-            "unchanged": "That shape already has those settings here, so nothing changed."
+            "unchanged": "That shape already has those settings here, so nothing changed.",
+            "warnings": {
+                "endMerged": "The end you dropped on the line's other end merged into it, as the person's drag does. A 3-point line can't close that way, so it now has 2 points. To close a 3-point line, pass closed: true.",
+                "endMoved": "`{end}` is at x_steps {x}, y_steps {y} after this edit, {distance} steps from where you asked. The end handle's drag limits where an end can go (locked spacing, a measured line, an arc past 180°), and other changes in the same call, like rotation_degrees, flip or center, move it too.",
+                "lineClosed": "The end you dropped on the line's other end closed the line, as the person's drag does."
+            }
         },
         "ungroupShape": {
             "description": "Ungroups a placed shape at `when`, as one undo step, matching the app's Shape: Ungroup action: every marcher stays on its spot and stops being part of the shape. On the shape's own page, the shape is removed (`removed_shapes`); on a later page it was carried onto, earlier pages keep the shape and this page and later ones drop it (`ended_shapes`). In Basic mode, ungrouping a carried shape is refused if any member has an Expert move on that page. Pass the shape's `sh_` id from list_shapes or place_shape.",
@@ -859,7 +924,7 @@
             "title": "Unset keyframes"
         },
         "editProps": {
-            "description": "Changes props or front ensemble equipment as the Inspector does, as one undo step: their name, their lock, a prop's color and surface (floor, platform or obstacle), and their Outline from a moment on: width, depth and height in meters, how many counts the change takes, and a Floor prop's roll-out. Give the props by id (list_props). A prop's turn is its facing: use set_facing. Adding or removing props isn't something agents can do yet. Running it again with the same parameters changes nothing.",
+            "description": "Changes props or front ensemble equipment as the Inspector does, as one undo step: their name, their lock, a prop's color and surface (floor, platform or obstacle), and their Outline from a moment on: width, depth and height in meters, how many counts the change takes, and a Floor prop's roll-out. Give the props by id (list_props). A prop's turn is its facing: use set_facing. To add props or pit equipment use add_props, add_pit_equipment, or apply_pit_preset; to delete them use remove_props. Running it again with the same parameters changes nothing.",
             "keepsFootprint": "That prop's imported model is flat and keeps its footprint: give one of width_m or depth_m and the other follows. Its height can change on its own.",
             "keepsProportions": "That prop's imported model keeps its proportions: give one of width_m, depth_m or height_m, and the others follow.",
             "noOutline": "That prop isn't on the field then, so it has no Outline to change. Pick a moment where it stands on the field.",
@@ -1660,6 +1725,16 @@
         "merch": "Get OpenMarch Merch!",
         "newShow": {
             "back": "Back",
+            "blocked": {
+                "activity": "Choose an activity first",
+                "field": "Choose a field first",
+                "fileLocation": "Choose where to save the show first",
+                "floorSize": "Fix the floor's size first",
+                "showName": "Name the show first",
+                "start": "Choose how to start first",
+                "tempo": "Enter a tempo from 1 to 300 first",
+                "timeSignature": "Choose a time signature first"
+            },
             "browse": "Browse",
             "client": "Client",
             "create": "Create show",
@@ -5216,7 +5291,11 @@
                 "message": "There is currently no active document to save or export."
             },
             "saveNow": "Save Now",
-            "importDrill": "Add a Drill from Another App…"
+            "importDrill": "Add a Drill from Another App…",
+            "openRecent": "Open Recent",
+            "close": "Close",
+            "exit": "Exit",
+            "quit": "Quit"
         },
         "view": {
             "title": "View",
@@ -5244,8 +5323,8 @@
             "title": "Window",
             "minimize": "Minimize",
             "zoom": "Zoom",
-            "close": "Close",
-            "front": "Bring All to Front"
+            "front": "Bring All to Front",
+            "maximize": "Maximize"
         },
         "help": {
             "title": "Help",
@@ -5257,7 +5336,8 @@
             "viewMyReports": "View My Reports"
         },
         "checkForUpdates": "Check for Updates…",
-        "withShortcut": "{label}  ({shortcut})"
+        "withShortcut": "{label}  ({shortcut})",
+        "settings": "Settings…"
     },
     "fileDialog": {
         "filters": {
@@ -6720,6 +6800,12 @@
             "unsupported": "On Windows, connect by URL: in OpenMarch's Settings > Experimental, turn on AI agents and Also allow connections by URL."
         },
         "tools": {
+            "applyPitPreset": {
+                "description": "Applies a Small, Medium, or Large front ensemble preset in front of the 50 yard line, matching the Front ensemble panel's presets. Places locked instruments, speakers, podium, and mixer from the start of the show; with `add_performers` (default true), adds players on each instrument's playing spot and a Drum Major on the podium (skipping performers the show already has). When no previous preset equipment exists, applies immediately in one undo step. When re-applying over an existing preset, replaces every item from the previous preset (including ones renamed, moved, unlocked, or given cues; hand-added equipment stays), and with `add_performers` true moves players standing on old preset spots onto the new spots (including players who have drill moves) and removes leftover pit players who have no drill moves. Because a re-apply removes data, it shows a destructive confirmation card listing every item and performer to remove and naming every performer to move, returning `status: \"waiting_for_person\"` with a `request_id` (call `wait_for_request` for the outcome; refused if the affected list changes before approval). Returns typed `m_` ids in `changed` (including moved performers in `changed.marchers`), `new_props`, and `new_marchers`.",
+                "listChanged": "The equipment or performers affected by this preset changed before you approved, so nothing was changed. Read list_props and list_marchers before trying again.",
+                "title": "Apply front ensemble preset",
+                "waiting": "Asked the person to confirm replacing the front ensemble with the {size} preset (removing {items, plural, one {# piece of equipment} other {# pieces of equipment}}{performers, plural, =0 {} one { and # performer} other { and # performers}}{moved, plural, =0 {} one {, moving # performer} other {, moving # performers}}). Call wait_for_request with this request_id."
+            },
             "cancelRequest": {
                 "description": "Withdraws a pending person-confirmation request named by its `request_id` and closes the request card. Has no effect if the request already finished; refused with `busy` if the person already clicked approve and the action is running.",
                 "summary": "Cancelled the pending request.",
@@ -6796,18 +6882,29 @@
                 "summary": "{count, plural, one {# placed shape.} other {# placed shapes.}}",
                 "title": "List placed shapes"
             },
+            "motion": {
+                "description": "Reads where marchers and props stand at any count, and what the timeline says about each there. `state` is `defined` (a move of its own lands on this count), `moving` (on its way to a later spot), `held` (a hold keeps it still) or `not_defined` (nothing set there, so it shows its last spot). `move` is the move it walks or that lands here, from start_beat to end_beat, and how it walks: `straight`, `arc`, a `drawn` path of its own, a `group` path, an `exact` recorded path, or `follow` the leader. `hold` is the hold it is in, with its `style`. `shape` is the placed shape it stands in (an sh_ id, as list_shapes gives). `step_size` is its step size for the page's move, as drill's N to 5 (8 is 8 to 5; a bigger number is a smaller step), left out when it doesn't move. Say when with `at`: a page and the count in it, as get_context's playhead reports it (a page's last count is where get_page_positions reads), or a beat. Give `performers` to read only some, all of them in one call; left out, everyone in id order, at most 300 a call (`more` says how many were left out: name them in `performers` to read them). Positions are in steps from the field's center front (x toward side 2, y toward the back) and as a written coordinate.",
+                "summary": "{count, plural, one {# marcher or prop.} other {# marchers and props.}}",
+                "summaryCapped": "{count, plural, one {# marcher or prop} other {# marchers and props}}, and {more} more: name them in `performers` to read them.",
+                "title": "Read motion at a count"
+            },
+            "music": {
+                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
+                "summary": "{measures, plural, one {# measure.} other {# measures.}}",
+                "title": "Read the music"
+            },
             "runChecks": {
                 "description": "Runs the show's checks on pages (all pages if `pages` is left out): collisions (performers closer than the collision distance at any moment of the page) and big steps (performers whose step size goes past the show's step size warning). Reports each problem with the performers' ids, as the person sees the warnings. Read only.",
                 "summary": "{pages, plural, one {Checked # page:} other {Checked # pages:}} {collisions, plural, one {# collision} other {# collisions}}, {steps, plural, one {# big step} other {# big steps}}.",
                 "title": "Run the checks"
             },
             "listMarchers": {
-                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year and notes. Props aren't included; list them with the props tool.",
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
                 "summary": "{count, plural, one {# marcher} other {# marchers}}.",
                 "title": "List the marchers"
             },
             "listProps": {
-                "description": "Lists the props and equipment in the open show with their ids (the same ids positions use), names, kind, color, whether they are locked, and their size in meters at the start of the show.",
+                "description": "Lists the props and front ensemble equipment in the open show with their ids (the same ids positions use), drill numbers, names, kind, surface, outline shape, 3D model, color, whether they are locked or from a pit preset, and their size in meters at the start of the show, plus any imported 3D models available to place.",
                 "summary": "{count, plural, one {# prop} other {# props}}.",
                 "title": "List the props"
             },
@@ -6817,7 +6914,7 @@
                 "title": "List app settings"
             },
             "pagePositions": {
-                "description": "Reads where every marcher and prop stands at the end of a page: in steps from the field's center front (x toward side 2, y toward the back), and as a written coordinate.",
+                "description": "Reads where every marcher and prop stands at the end of a page: in steps from the field's center front (x toward side 2, y toward the back), and as a written coordinate. For positions at another count, or what the timeline says about each marcher there, use get_motion.",
                 "summary": "Positions of {count, plural, one {# marcher or prop} other {# marchers and props}}.",
                 "title": "Read positions on a page"
             },
@@ -6837,6 +6934,13 @@
                 "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current performer ids.",
                 "title": "Request removing marchers",
                 "waiting": "Asked the person to confirm removing {count, plural, one {# marcher} other {# marchers}}. Call wait_for_request with this request_id."
+            },
+            "removeProps": {
+                "description": "Asks the person to confirm removing props or front ensemble equipment from the open show. Removing them deletes their positions, outlines, paths, cues, and holds on every page, so the app shows a destructive confirmation card listing every item to remove. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. On approval, removes exactly those items in one undoable step; refused if the list changed before approval.",
+                "listChanged": "Those props or equipment changed before you approved, so nothing was removed. Read list_props again before trying again.",
+                "notFound": "Some ids in “props” aren't props or equipment in this show. list_props gives the current prop and equipment ids.",
+                "title": "Request removing props or equipment",
+                "waiting": "Asked the person to confirm removing {count, plural, one {# prop or piece of equipment} other {# props and equipment}}. Call wait_for_request with this request_id."
             },
             "removeUnusedAssets": {
                 "description": "Asks the person to confirm permanently removing unused embedded assets (3D models, uniforms, flags) from the open show. Removing assets cannot be undone. Returns `status: \"done\"` right away when there are no unused assets, otherwise `status: \"waiting_for_person\"` with a `request_id`.",
@@ -6887,7 +6991,7 @@
                 "title": "Show performers on the field"
             },
             "showSummary": {
-                "description": "Reads the open show: its id (pass it as `show` to every change), the field with its lines (where configure_field finds them), the mode (Basic or Expert), how many marchers each section has, the pages with their ids and counts, and the page the person has selected. Read this first.",
+                "description": "Reads the open show: its id (pass it as `show` to every change), the field with its lines (where configure_field finds them), the mode (Basic or Expert), how many marchers, props, and front ensemble equipment it has, each section's count, the pages with their ids and counts, and the page the person has selected. Read this first.",
                 "summary": "The show has {marchers, plural, one {# marcher} other {# marchers}} on {pages, plural, one {# page} other {# pages}}.",
                 "title": "Read the show summary"
             },
@@ -6965,6 +7069,16 @@
             "turnOff": "Turn off Agents"
         },
         "request": {
+            "applyPitPreset": {
+                "confirm": "Replace preset",
+                "detailItemsOnly": "{items, plural, one {Removes this piece of equipment from the previous preset and its positions, outlines, paths, cues, and holds on every page. Hand-added equipment stays. This can be undone.} other {Removes these # pieces of equipment from the previous preset and their positions, outlines, paths, cues, and holds on every page. Hand-added equipment stays. This can be undone.}}",
+                "detailWithMoves": "Removes {items, plural, one {# piece of equipment} other {# pieces of equipment}} from the previous preset (and their positions, outlines, paths, cues, and holds on every page) and moves {moved, plural, one {# performer} other {# performers}} onto the new spots. Hand-added equipment stays. This can be undone.",
+                "detailWithRemovals": "Removes {items, plural, one {# piece of equipment} other {# pieces of equipment}} and {performers, plural, one {# performer} other {# performers}} (along with their positions, outlines, paths, cues, and holds on every page){moved, plural, =0 {} one {, and moves # performer onto the new spots} other {, and moves # performers onto the new spots}}. Hand-added equipment stays. This can be undone.",
+                "movePerformer": "Move: {performer}",
+                "removeItem": "Remove: {item}",
+                "removePerformer": "Remove: {performer}",
+                "title": "Replace front ensemble with {size} preset"
+            },
             "applying": "Applying…",
             "applyingHint": "Applying your choice…",
             "askedBySelfNamed": "An agent calling itself “{agent}” asks",
@@ -6975,7 +7089,9 @@
                 "mobileNotLinked": "Link this show to an OpenMarch Mobile production first.",
                 "mobileNotSignedIn": "Sign in to OpenMarch first.",
                 "noShowOpen": "No show is open anymore.",
+                "presetChanged": "The equipment or performers affected by this preset changed while the card was open.",
                 "preview": "Exit Preview first.",
+                "propsChanged": "One or more of those props or equipment changed or were already removed.",
                 "showChanged": "Another show is open now.",
                 "updateNeedsMove": "Move OpenMarch to Applications before installing updates.",
                 "updateNotReady": "No downloaded update is ready to install.",
@@ -7014,6 +7130,13 @@
                 "confirm": "Remove {count, plural, one {# marcher} other {# marchers}}",
                 "detail": "{count, plural, one {Removes this marcher and their positions, paths, cues, and holds from every page of the show. This can be undone.} other {Removes these marchers and their positions, paths, cues, and holds from every page of the show. This can be undone.}}",
                 "title": "Remove {count, plural, one {# marcher} other {# marchers}}"
+            },
+            "removeProps": {
+                "confirm": "Remove",
+                "detail": "{count, plural, one {Removes this item and its positions, outlines, paths, cues, and holds from every page of the show. This can be undone.} other {Removes these items and their positions, outlines, paths, cues, and holds from every page of the show. This can be undone.}}",
+                "titleEquipment": "Remove {count, plural, one {# piece of equipment} other {# pieces of equipment}}",
+                "titleMixed": "Remove {count, plural, one {# item} other {# props and equipment}}",
+                "titleProps": "Remove {count, plural, one {# prop} other {# props}}"
             },
             "removeUnusedAssets": {
                 "confirm": "Remove",

@@ -17,6 +17,8 @@ export const HEAVY_MODEL_TRIANGLES = TRIANGLE_CAP * 2;
 export interface LibraryModel {
     /** The `items.model` value that names it */
     value: string;
+    /** The asset's display name, used to number placed instances */
+    name: string;
     /** The detailed GLB's blob hash */
     modelHash: string;
     /** The distant GLB's blob hash */
@@ -67,6 +69,7 @@ export function libraryModels(
         const value = showAssetRefValue(asset);
         out.set(value, {
             value,
+            name: asset.name,
             modelHash: model,
             distantHash: distant,
             lightHash: heavy ? light : null,

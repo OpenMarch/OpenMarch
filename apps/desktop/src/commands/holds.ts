@@ -95,17 +95,18 @@ type Performers = z.infer<typeof performers>;
 const ascending = (ids: Iterable<number>) =>
     [...new Set(ids)].sort((a, b) => a - b);
 
-const STYLES = {
+/** Hold styles by the names agents give and read them */
+export const AGENT_HOLD_STYLES = {
     stand: "stand",
     mark_time: "markTime",
     high_mark_time: "highMarkTime",
     show_setting: null,
 } as const satisfies Record<string, HoldStyle | null>;
 
-type StyleName = keyof typeof STYLES;
+type StyleName = keyof typeof AGENT_HOLD_STYLES;
 
 const styleSchema = z
-    .enum(Object.keys(STYLES) as [StyleName, ...StyleName[]])
+    .enum(Object.keys(AGENT_HOLD_STYLES) as [StyleName, ...StyleName[]])
     .describe(
         'What their feet do while held: "stand", "mark_time", "high_mark_time", or "show_setting" for the show\'s own setting (Show settings, "On a hold").',
     );
@@ -453,7 +454,7 @@ async function holdInTransaction(
                     tx,
                     marcherIds: there,
                     beat: end,
-                    style: STYLES[style],
+                    style: AGENT_HOLD_STYLES[style],
                 })
             ).changed.forEach((id) => styled.add(id));
     return {
@@ -581,7 +582,7 @@ export const setHoldCommand: CommandDefinition<SetHoldParams> = {
                           ctx.db,
                           span.pages,
                           ids,
-                          STYLES[style],
+                          AGENT_HOLD_STYLES[style],
                       );
             return dryRunOf(
                 span,
@@ -669,7 +670,7 @@ export const setHoldStyleCommand: CommandDefinition<SetHoldStyleParams> = {
                     .map((m) => m.marcherId),
             );
         if (ctx.dryRun) {
-            const target = STYLES[style];
+            const target = AGENT_HOLD_STYLES[style];
             const marks = (await readHeldMarks(ctx.db, ids)).filter(
                 (m) =>
                     isInsideHeldMark(m, span.beat) &&
@@ -687,7 +688,7 @@ export const setHoldStyleCommand: CommandDefinition<SetHoldStyleParams> = {
                 tx,
                 marcherIds: ids,
                 beat: span.beat,
-                style: STYLES[style],
+                style: AGENT_HOLD_STYLES[style],
             });
             return {
                 result: {

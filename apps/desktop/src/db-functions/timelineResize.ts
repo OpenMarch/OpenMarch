@@ -9,6 +9,7 @@ import { updateTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import { pageTakeoverRefusal, readPageBoxes } from "./timelineMoveNames";
 import { pageTimelineIds } from "@/timeline/timelineViewModel";
 import { ensureCountsInTransaction } from "./endlessCounts";
+import { SHOW_START_BEAT } from "@/timeline/timeMap";
 
 /**
  * Resizing a move: dragging a clip's start or end edge changes its timeline's range
@@ -132,7 +133,8 @@ const tighter = (
  *   later than the move (E7), or empty a row anchored at the start that ends early. Growing
  *   earlier, it stops at the end of another row of a moved marcher at the same or a higher layer
  *   (E5). Rows at lower layers are grown over: the move overrides them (E4).
- * - **End edge.** The mirror image, stopping at the start of such a row (E3).
+ * - **End edge.** The mirror image, stopping at the start of such a row (E3). It stays after
+ *   beat 1, show time 0, so a move starting on the zero-length beat 0 keeps a count (fork #1764).
  *
  * Rows that already overlap the move never limit it (E6): only rows wholly on the far side of the
  * edge do.
@@ -174,8 +176,10 @@ export function timelineResizeLimits({
         beat: end - 1,
         stop: { kind: "minimum" },
     };
+    // At least one count, and beat 1 is show time 0 as beat 0 is: a move from the show's start
+    // ends at beat 2 or later (fork #1764)
     let endMin: TimelineResizeBound = {
-        beat: start + 1,
+        beat: Math.max(start, SHOW_START_BEAT) + 1,
         stop: { kind: "minimum" },
     };
     let endMax: TimelineResizeBound = {

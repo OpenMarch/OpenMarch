@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Marcher from "@/global/classes/Marcher";
 import {
+    drillNumberClashes,
     lowestUnusedDrillNumber,
     nextDrillNumbers,
 } from "@/global/drillNumbers";
@@ -220,15 +221,15 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
 
     const validateDrillOrder = useCallback(
         (drillOrder: number) => {
-            const existingMarchers = (marchers || []).filter(
-                (marcher: Marcher) => marcher.drill_prefix === drillPrefix,
-            );
+            // Shared with `edit_marchers`; a new marcher (no id yet) is checked against everyone
             if (
-                existingMarchers.some(
-                    (marcher: Marcher) =>
-                        marcher.drill_order === drillOrder &&
-                        marcher.id !== marcherIdToEdit,
-                )
+                drillNumberClashes(marchers || [], [
+                    {
+                        id: marcherIdToEdit ?? -1,
+                        drill_prefix: drillPrefix,
+                        drill_order: drillOrder,
+                    },
+                ]).length > 0
             ) {
                 setDrillOrderError(t("marchers.drillOrderError.exists"));
             } else {

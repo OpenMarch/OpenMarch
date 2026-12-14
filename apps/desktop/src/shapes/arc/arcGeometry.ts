@@ -528,7 +528,7 @@ const degreesFrom = (a: XY, b: XY): number =>
  * The arc with its ends at `a` and `b`, its degrees and stretch kept: its ellipse turns with its
  * ends' line, so the arc looks the same, turned and sized to its new ends
  */
-export function withEndsAt(p: LineParams, a: XY, b: XY): LineParams {
+function withEndsAt(p: LineParams, a: XY, b: XY): LineParams {
     const [p0, p1] = p.points as [LinePoint, LinePoint];
     const turn = degreesFrom(a, b) - degreesFrom(p0, p1);
     const { ellipse, ...first } = p0;

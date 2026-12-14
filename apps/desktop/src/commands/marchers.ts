@@ -27,7 +27,11 @@ import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { cueKeys } from "@/hooks/queries/useCues";
 import { marcherKeys } from "@/hooks/queries/useMarchers";
 import { tagKeys } from "@/hooks/queries/tags/queries";
-import { stepPointSchema, type StepPoint } from "./shapeHelpers";
+import {
+    readFieldProperties,
+    stepPointSchema,
+    type StepPoint,
+} from "./shapeHelpers";
 import { refuse, succeed } from "./runCommand";
 import { RefusedInWrite, writeStep } from "./writeStep";
 import type { CommandRefusal, CommandResult } from "./result";
@@ -148,17 +152,6 @@ const optionalText = (value: string | null | undefined): string | null => {
     const trimmed = value.trim();
     return trimmed.length > 0 ? trimmed : null;
 };
-
-async function readFieldProperties(
-    conn: DbConnection | DbTransaction,
-): Promise<FieldProperties | null> {
-    const row = await conn
-        .select({ json_data: schema.field_properties.json_data })
-        .from(schema.field_properties)
-        .get();
-    if (!row) return null;
-    return new FieldProperties(JSON.parse(row.json_data));
-}
 
 const homePixelsOf = (field: FieldProperties, point: StepPoint): XY => [
     field.centerFrontPoint.xPixels + point.x_steps * field.pixelsPerStep,
@@ -429,7 +422,7 @@ export const addMarchersCommand: CommandDefinition<AddMarchersParams> = {
 // ---------------------------------------------------------------------------------------------
 // removeMarchers (internal command called after person confirmation by `remove_marchers`)
 
-const snapshotSchema = z
+export const marcherSnapshotSchema = z
     .object({
         id: idSchema("m"),
         drill_prefix: z.string(),
@@ -439,7 +432,7 @@ const snapshotSchema = z
     })
     .strict();
 
-export type ListedMarcherSnapshot = z.infer<typeof snapshotSchema>;
+export type ListedMarcherSnapshot = z.infer<typeof marcherSnapshotSchema>;
 
 const removeParams = z
     .object({
@@ -450,7 +443,7 @@ const removeParams = z
             .refine((ids) => new Set(ids).size === ids.length, {
                 message: "each marcher once",
             }),
-        expected: z.array(snapshotSchema).optional(),
+        expected: z.array(marcherSnapshotSchema).optional(),
     })
     .strict()
     // The card lists `expected`; removing anyone it didn't list would skip the person's check.
@@ -467,14 +460,63 @@ const removeParams = z
 
 export type RemoveMarchersParams = z.infer<typeof removeParams>;
 
-export type VerifyListedMarchersResult =
+export type VerifyListedResult =
     | { readonly ok: true }
-    | { readonly ok: false; readonly reason: "missing"; readonly ids: number[] }
     | {
           readonly ok: false;
-          readonly reason: "changed";
+          readonly reason: "missing" | "changed";
           readonly ids: number[];
       };
+
+export type VerifyListedMarchersResult = VerifyListedResult;
+
+/**
+ * Checks that every snapshot in `expected` exists in `rows` and satisfies `matches`.
+ * When `exact` is true, also fails if `rows` contains any id not listed in `expected`.
+ */
+export function verifyListedSnapshots<
+    TRow extends { readonly id: number },
+    TExpected extends { readonly id: number },
+>(
+    rows: readonly TRow[],
+    expected: readonly TExpected[],
+    matches: (row: TRow, snapshot: TExpected) => boolean,
+    { exact = false }: { readonly exact?: boolean } = {},
+): VerifyListedResult {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const missing = expected.filter((s) => !byId.has(s.id)).map((s) => s.id);
+    if (missing.length > 0) {
+        return { ok: false, reason: "missing", ids: missing };
+    }
+    const changed = expected
+        .filter((s) => !matches(byId.get(s.id)!, s))
+        .map((s) => s.id);
+    if (changed.length > 0) {
+        return { ok: false, reason: "changed", ids: changed };
+    }
+    if (exact && byId.size !== expected.length) {
+        const expectedIds = new Set(expected.map((s) => s.id));
+        const extra = rows
+            .filter((r) => !expectedIds.has(r.id))
+            .map((r) => r.id);
+        return { ok: false, reason: "changed", ids: extra };
+    }
+    return { ok: true };
+}
+
+export const sameMarcherSnapshot = (
+    row: {
+        drill_prefix: string;
+        drill_order: number;
+        name: string | null;
+        section: string;
+    },
+    snapshot: ListedMarcherSnapshot,
+): boolean =>
+    row.drill_prefix === snapshot.drill_prefix &&
+    row.drill_order === snapshot.drill_order &&
+    (row.name ?? null) === snapshot.name &&
+    row.section === snapshot.section;
 
 /**
  * Verifies that every marcher shown to the person on the confirmation card still exists as a
@@ -499,30 +541,11 @@ export async function verifyListedMarchers(
         .where(inArray(schema.marchers.id, ids))
         .all();
 
-    const byId = new Map(
-        rows.filter((r) => r.type !== "item").map((r) => [r.id, r]),
+    return verifyListedSnapshots(
+        rows.filter((r) => r.type !== "item"),
+        expected,
+        sameMarcherSnapshot,
     );
-    const missing = expected.filter((s) => !byId.has(s.id)).map((s) => s.id);
-    if (missing.length > 0) {
-        return { ok: false, reason: "missing", ids: missing };
-    }
-
-    const changed = expected
-        .filter((s) => {
-            const row = byId.get(s.id)!;
-            return (
-                row.drill_prefix !== s.drill_prefix ||
-                row.drill_order !== s.drill_order ||
-                (row.name ?? null) !== s.name ||
-                row.section !== s.section
-            );
-        })
-        .map((s) => s.id);
-    if (changed.length > 0) {
-        return { ok: false, reason: "changed", ids: changed };
-    }
-
-    return { ok: true };
 }
 
 async function verifyRemoveTargetsInTransaction(

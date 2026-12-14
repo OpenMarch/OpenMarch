@@ -200,7 +200,14 @@ function menus(isMac: boolean) {
         if (out.length && "separator" in out[out.length - 1]) out.pop();
         return out;
     };
-    return entries(applicationMenuTemplate({ basic: false, isMacOS: isMac }));
+    // Windows' File ▸ Exit stands for Linux's Quit (Ctrl+Q) too; the Menus page says so
+    return entries(
+        applicationMenuTemplate({
+            basic: false,
+            isMacOS: isMac,
+            isWindows: !isMac,
+        }),
+    );
 }
 
 // Every setting in the Settings window, by section, for the check that the guide describes each

@@ -10,6 +10,7 @@ import {
 import {
     app,
     autoUpdater as nativeAutoUpdater,
+    type BaseWindow,
     BrowserWindow,
     shell,
     ipcMain,
@@ -18,6 +19,7 @@ import {
 } from "electron";
 import Store from "electron-store";
 import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
+import { closeActionFor } from "./close-window";
 import { createLaunchFile } from "./launchFile";
 import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
@@ -109,6 +111,7 @@ import {
     clearRecentFiles,
     updateRecentFileSvgPreview,
     clearMissingRecentFiles,
+    onRecentFilesChange,
 } from "./services/recent-files-service";
 import type AudioFile from "../../src/global/classes/AudioFile";
 import {
@@ -1365,7 +1368,8 @@ ipcMain.on("window:close", (event) => {
     sender?.close();
 });
 
-ipcMain.handle("settings:open", () => {
+/** Opens the Settings window, or brings it to the front: from the editor or Settings… in the menu */
+export function openSettings() {
     openSettingsWindow({
         store,
         parent: win,
@@ -1376,7 +1380,34 @@ ipcMain.handle("settings:open", () => {
                 ? void settings.loadURL(`${url}#settings`)
                 : void settings.loadURL(`${APP_INDEX_URL}#settings`),
     });
-});
+}
+
+ipcMain.handle("settings:open", () => openSettings());
+
+/**
+ * File ▸ Close (Cmd+W, Ctrl+W elsewhere): closes the window in front, or in the editor the show,
+ * since closing the editor quits the app (`closeActionFor`).
+ */
+export function closeFromMenu(focused: BaseWindow | undefined) {
+    const action = closeActionIn(focused);
+    if (action === "closeShow") void closeCurrentFile();
+    else if (action === "closeWindow") focused?.close();
+}
+
+/** What File ▸ Close would do in `window`: "nothing" greys it out */
+function closeActionIn(window: BaseWindow | null | undefined) {
+    if (!window || window.isDestroyed()) return "nothing";
+    return closeActionFor({
+        isEditor: window === win,
+        showOpen: DatabaseServices.databaseIsReady(),
+        newShowDraft: !!currentNewShowDraftPath,
+    });
+}
+
+/** File ▸ Open Recent: opens the show as the launch page's recent shows do */
+export function openRecentFromMenu(filePath: string) {
+    return openRecentFile(filePath);
+}
 
 registerReports({ getMainWindow: () => win });
 
@@ -1407,6 +1438,11 @@ let applicationMenu: Menu | null = null;
 let menuChecked: Record<string, boolean> = {};
 /** What Undo and Redo would do, as the editor last said (`MENU_HISTORY_CHANNEL`) */
 let menuHistory: MenuHistoryLabels = { undo: null, redo: null };
+/**
+ * File ▸ Open Recent's shows, read again only when the list changes: the menu is built after every
+ * edit (Undo's name), and reading the list checks each file on disk.
+ */
+let menuRecentFiles: ReturnType<typeof getRecentFiles> | null = null;
 
 function showApplicationMenu() {
     applicationMenu = buildApplicationMenu({
@@ -1414,9 +1450,18 @@ function showApplicationMenu() {
         saveNow: showsSaveNow(workingCopies),
         checked: menuChecked,
         history: menuHistory,
+        recentFiles: (menuRecentFiles ??= getRecentFiles()),
+        closeEnabled: () =>
+            closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
     });
     Menu.setApplicationMenu(applicationMenu);
 }
+
+// File ▸ Open Recent follows the recent shows
+onRecentFilesChange(() => {
+    menuRecentFiles = null;
+    if (app.isReady()) showApplicationMenu();
+});
 
 // The editor names the step Undo and Redo would take back (ADR 0022 §2); the menu is built again
 ipcMain.on(MENU_HISTORY_CHANNEL, (event, payload: unknown) => {

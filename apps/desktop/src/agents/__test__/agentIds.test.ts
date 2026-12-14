@@ -330,10 +330,21 @@ describe("encoding a command's result", () => {
                 changed: {
                     marchers: [8],
                     removed_marchers: [9],
+                    props: [10],
+                    removed_props: [11],
                     pages: [3],
                 },
                 new_marchers: [
                     { id: 8, drill_number: "T1", section: "Trumpet" },
+                ],
+                new_props: [
+                    {
+                        id: 10,
+                        drill_number: "PROP1",
+                        name: "Riser",
+                        kind: "prop",
+                        model: null,
+                    },
                 ],
                 warnings: [{ code: "w", message: "M.", ids: [8] }],
             }),
@@ -344,10 +355,21 @@ describe("encoding a command's result", () => {
             changed: {
                 marchers: ["m_8"],
                 removed_marchers: ["m_9"],
+                props: ["m_10"],
+                removed_props: ["m_11"],
                 pages: ["pg_3"],
             },
             new_marchers: [
                 { id: "m_8", drill_number: "T1", section: "Trumpet" },
+            ],
+            new_props: [
+                {
+                    id: "m_10",
+                    drill_number: "PROP1",
+                    name: "Riser",
+                    kind: "prop",
+                    model: null,
+                },
             ],
             warnings: [{ code: "w", message: "M.", ids: ["m_8"] }],
         });

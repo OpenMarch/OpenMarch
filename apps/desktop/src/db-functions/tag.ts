@@ -621,6 +621,22 @@ export const _updateMarcherTagsInTransaction = async ({
 };
 
 /**
+ * The marcher_tags rows that take tag `tagId` off `marcherIds`: the Inspector's "Remove selected
+ * from tag" and the `tag_marchers` agent command
+ */
+export const marcherTagIdsOf = (
+    marcherTags: readonly Pick<
+        DatabaseMarcherTag,
+        "id" | "tag_id" | "marcher_id"
+    >[],
+    tagId: number,
+    marcherIds: ReadonlySet<number>,
+): number[] =>
+    marcherTags
+        .filter((mt) => mt.tag_id === tagId && marcherIds.has(mt.marcher_id))
+        .map((mt) => mt.id);
+
+/**
  * Deletes marcher_tags from the database.
  */
 export async function deleteMarcherTags({
@@ -645,7 +661,7 @@ export async function deleteMarcherTags({
     return response;
 }
 
-const _deleteMarcherTagsInTransaction = async ({
+export const _deleteMarcherTagsInTransaction = async ({
     marcherTagIds,
     tx,
 }: {

@@ -45,6 +45,8 @@ export interface NewItemArgs {
     name?: string | null;
     /** Props only */
     surfaceType?: SurfaceType;
+    /** Props only: color as `rgba(r, g, b, a)` (`propColorToString`); null for none */
+    color?: string | null;
     /** A built-in 3D model id such as `pit/marimba-5.0`; none (a block) by default */
     model?: string | null;
     /** Kept from being selected or moved on the field; equipment starts locked, props unlocked */
@@ -181,6 +183,7 @@ export async function createItemsInTransaction({
                     newItem.kind === "prop"
                         ? (newItem.surfaceType ?? "obstacle")
                         : null,
+                color: newItem.kind === "prop" ? (newItem.color ?? null) : null,
                 model: newItem.model ?? null,
                 locked: newItem.locked ?? newItem.kind === "equipment",
                 from_preset: newItem.fromPreset ?? false,
