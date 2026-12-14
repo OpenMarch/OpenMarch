@@ -1,6 +1,6 @@
 # Publishes a pull request's web test build to the OpenMarch lab, where
-# testers try it and send feedback. Fork-only: don't merge into OpenMarch's
-# main.
+# testers try it and send feedback. It only runs on the fork
+# (AlexDumo/OpenMarch-timeline) until the lab moves to OpenMarch/OpenMarch.
 #
 # Add the `lab` label to a pull request that adds or changes one
 # lab/<id>/experiment.md (the test's title, intro and questions; see
@@ -32,10 +32,11 @@ jobs:
   lab:
     # Label events only count for the `lab` label itself
     if: >-
-      ((github.event.action == 'labeled' || github.event.action == 'unlabeled')
+      github.repository == 'AlexDumo/OpenMarch-timeline'
+      && (((github.event.action == 'labeled' || github.event.action == 'unlabeled')
         && github.event.label.name == 'lab')
       || (github.event.action != 'labeled' && github.event.action != 'unlabeled'
-        && contains(github.event.pull_request.labels.*.name, 'lab'))
+        && contains(github.event.pull_request.labels.*.name, 'lab')))
     runs-on: ubuntu-latest
     concurrency:
       group: lab-pr-${{ github.event.pull_request.number }}
