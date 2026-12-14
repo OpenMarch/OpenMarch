@@ -15,6 +15,7 @@ import {
 } from "../drivers";
 import {
     CleanupTracker,
+    formatMarkdownReport,
     gradeTaskRun,
     runEvalSuite,
     type CliOptions,
@@ -559,5 +560,39 @@ describe("runner grading and fault tolerance", () => {
 
         expect(isProcessGroupAlive(groupId)).toBe(false);
         expect(fs.existsSync(dir)).toBe(false);
+    });
+});
+
+describe("formatMarkdownReport", () => {
+    it("keeps a note with pipes and backslashes inside its table cell", () => {
+        const markdown = formatMarkdownReport({
+            startedAt: "2026-12-13T00:00:00.000Z",
+            driver: "claude",
+            passed: 0,
+            failed: 1,
+            errored: 0,
+            total: 1,
+            tasks: [
+                {
+                    id: "escape-task",
+                    title: "Escape task",
+                    prompt: "",
+                    status: "fail",
+                    pass: false,
+                    checkDetails: ["expected a\\|b | c"],
+                    durationMs: 1000,
+                    exitCode: 0,
+                    toolCalls: [],
+                    finalText: "",
+                },
+            ],
+        });
+
+        const row = markdown
+            .split("\n")
+            .find((line) => line.startsWith("| `escape-task`"));
+        expect(row).toBe(
+            "| `escape-task` | **FAIL** | 1.0s | 0 | expected a\\\\\\|b \\| c |",
+        );
     });
 });

@@ -236,6 +236,11 @@ Options:
   -h, --help             Show this help`);
 }
 
+/** Escapes backslashes, then pipes, so text can't break out of a Markdown table cell. */
+function escapeTableCell(text: string): string {
+    return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+}
+
 export function formatMarkdownReport(report: EvalReport): string {
     const scoreSuffix =
         report.errored > 0
@@ -259,7 +264,7 @@ export function formatMarkdownReport(report: EvalReport): string {
         const callSummary = `${task.toolCalls.length}${errors > 0 ? ` (${errors} err)` : ""}`;
         const note = task.error ? task.error : (task.checkDetails[0] ?? "");
         lines.push(
-            `| \`${task.id}\` | **${status}** | ${seconds} | ${callSummary} | ${note.replace(/\|/g, "\\|")} |`,
+            `| \`${task.id}\` | **${status}** | ${seconds} | ${callSummary} | ${escapeTableCell(note)} |`,
         );
     }
 
