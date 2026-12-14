@@ -1,4 +1,4 @@
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
 
 export const NEW_SHOW_DIALOG_SESSION_KEY = "openmarch:openNewShowDialog";

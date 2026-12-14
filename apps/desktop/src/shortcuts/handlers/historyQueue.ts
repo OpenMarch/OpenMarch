@@ -1,12 +1,24 @@
+import {
+    type HistoryIssue,
+    issueHistoryAction,
+} from "@/stores/HistoryFocusStore";
+
 export type HistoryDirection = "undo" | "redo";
 
-/** Undoes or redoes once; resolves whether anything was undone or redone. */
+/**
+ * Undoes or redoes once; resolves whether anything was undone or redone. `issued` is what the user
+ * had when the press was queued, so a page or marchers they choose while it waits win over where
+ * it goes (fork #1547).
+ */
 export type HistoryPerformer = (
     direction: HistoryDirection,
+    issued?: HistoryIssue,
 ) => Promise<boolean>;
 
 let performer: HistoryPerformer | null = null;
 let tail: Promise<unknown> = Promise.resolve();
+/** Steps queued and not yet finished */
+let pending = 0;
 
 /** Installs what queued undo/redo presses run; returns the uninstall. */
 export function setHistoryPerformer(next: HistoryPerformer): () => void {
@@ -25,7 +37,8 @@ export function setHistoryPerformer(next: HistoryPerformer): () => void {
 export function queueHistoryAction(
     direction: HistoryDirection,
 ): Promise<boolean> {
-    return queueHistoryStep((perform) => perform(direction), false);
+    const issued = issueHistoryAction();
+    return queueHistoryStep((perform) => perform(direction, issued), false);
 }
 
 /**
@@ -38,11 +51,19 @@ export function queueHistoryStep<T>(
     step: (perform: HistoryPerformer) => Promise<T>,
     fallback: T,
 ): Promise<T> {
-    const run = tail.then(() =>
-        step(async (direction) =>
-            performer ? await performer(direction) : false,
-        ),
-    );
+    pending++;
+    const run = tail
+        .then(() =>
+            step(async (direction, issued) =>
+                performer ? await performer(direction, issued) : false,
+            ),
+        )
+        .finally(() => {
+            pending--;
+        });
     tail = run.catch(() => undefined);
     return run.catch(() => fallback);
 }
+
+/** Whether a step queued earlier hasn't finished, so one queued now waits for it */
+export const historyStepsPending = (): boolean => pending > 0;

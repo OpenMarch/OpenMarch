@@ -7,23 +7,25 @@ import {
     SelectTriggerButton,
     Switch,
 } from "@openmarch/ui";
-import SettingRow from "@/settings/SettingRow";
+import { VIEW3D_AUTO_OPEN_SETTING } from "@/view3d/sync/protocol";
 import { isWebBuild } from "@/utilities/webBuild";
+import SettingRow from "@/settings/SettingRow";
 import SettingsPanel from "@/settings/SettingsPanel";
-
-const languages = [
-    { code: "en", name: "English" },
-    { code: "es", name: "Español" },
-    { code: "fr", name: "Français" },
-    { code: "pt-BR", name: "Português (Brasil)" },
-    { code: "ja", name: "日本語" },
-];
+import { APP_LANGUAGES } from "@/utilities/languages";
+import TranslationHelpNote from "@/components/i18n/TranslationHelpNote";
+import UpdateSettingsRow from "@/updates/UpdateSettingsRow";
+import { useUpdateState } from "@/updates/useUpdateState";
+import WindowDisplaySettings from "./WindowDisplaySettings";
 
 export default function GeneralSettings() {
-    const tolgee = useTolgee();
+    const tolgee = useTolgee(["language"]);
+    // A Linux .deb installs updates only with Update now (fork #1731)
+    const updateState = useUpdateState();
     const [currentLanguage, setCurrentLanguage] = useState("en");
     const [automaticUpdatesEnabled, setAutomaticUpdatesEnabled] =
         useState(true);
+    const [view3dAutoOpen, setView3dAutoOpen] = useState(false);
+    const [workingCopySaves, setWorkingCopySaves] = useState(true);
 
     useEffect(() => {
         // Load saved language from electron store
@@ -50,8 +52,26 @@ export default function GeneralSettings() {
             if (isMounted) setAutomaticUpdatesEnabled(savedValue !== false);
         };
         void loadAutomaticUpdatesSetting();
+        void window.electron
+            .invoke("settings:get", "workingCopySaves")
+            .then((savedValue: unknown) => {
+                // On by default (ADR 0018), so only an explicit off reads as off
+                if (isMounted) setWorkingCopySaves(savedValue !== false);
+            });
+        // Never answered opens it too (the 3D View asks), so only an explicit off reads as off
+        void window.electron
+            .invoke("settings:get", VIEW3D_AUTO_OPEN_SETTING)
+            .then((savedValue: unknown) => {
+                if (isMounted) setView3dAutoOpen(savedValue !== false);
+            });
+        // The 3D View's answer, given while this is open
+        const unsubscribe = window.electron.onSettingsChanged?.((change) => {
+            if (VIEW3D_AUTO_OPEN_SETTING in change)
+                setView3dAutoOpen(change[VIEW3D_AUTO_OPEN_SETTING] !== false);
+        });
         return () => {
             isMounted = false;
+            unsubscribe?.();
         };
     }, []);
 
@@ -67,55 +87,123 @@ export default function GeneralSettings() {
     };
 
     const currentLanguageName =
-        languages.find((lang) => lang.code === currentLanguage)?.name ||
+        APP_LANGUAGES.find((lang) => lang.code === currentLanguage)?.name ||
         "English";
 
     return (
-        <SettingsPanel>
-            <SettingRow
-                label={<T keyName="settings.general.language" />}
-                htmlFor="language"
-            >
-                <Select
-                    value={currentLanguage}
-                    onValueChange={handleLanguageChange}
-                >
-                    <SelectTriggerButton
-                        id="language"
-                        label={currentLanguageName}
-                        className="min-w-[120px]"
-                    />
-                    <SelectContent>
-                        {languages.map((language) => (
-                            <SelectItem
-                                key={language.code}
-                                value={language.code}
-                            >
-                                {language.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </SettingRow>
-
-            {/* The web editor is always the latest version: nothing to install */}
-            {!isWebBuild && (
+        <>
+            <SettingsPanel>
                 <SettingRow
-                    label={<T keyName="settings.general.automaticUpdates" />}
-                    htmlFor="automatic-updates"
+                    label={<T keyName="settings.general.language" />}
+                    htmlFor="language"
+                    description={
+                        <TranslationHelpNote language={currentLanguage} />
+                    }
                 >
-                    <Switch
-                        id="automatic-updates"
-                        checked={automaticUpdatesEnabled}
-                        onCheckedChange={(checked) => {
-                            setAutomaticUpdatesEnabled(checked);
-                            window.electron.send("settings:set", {
-                                automaticUpdates: checked,
-                            });
-                        }}
-                    />
+                    <Select
+                        value={currentLanguage}
+                        onValueChange={handleLanguageChange}
+                    >
+                        <SelectTriggerButton
+                            id="language"
+                            label={currentLanguageName}
+                            className="min-w-120"
+                        />
+                        <SelectContent>
+                            {APP_LANGUAGES.map((language) => (
+                                <SelectItem
+                                    key={language.code}
+                                    value={language.code}
+                                >
+                                    {language.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </SettingRow>
+
+                {/* The web editor is always the latest version: nothing to install */}
+                {!isWebBuild && <UpdateSettingsRow />}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.automaticDownload" />
+                        }
+                        description={
+                            updateState?.installsOnQuit === false ? (
+                                <T keyName="settings.general.automaticDownload.descriptionUpdateNowOnly" />
+                            ) : (
+                                <T keyName="settings.general.automaticDownload.description" />
+                            )
+                        }
+                        htmlFor="automatic-updates"
+                    >
+                        <Switch
+                            id="automatic-updates"
+                            checked={automaticUpdatesEnabled}
+                            onCheckedChange={(checked) => {
+                                setAutomaticUpdatesEnabled(checked);
+                                window.electron.send("settings:set", {
+                                    automaticUpdates: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                )}
+
+                {/* Saving through a working copy (ADR 0018); the web editor saves in the browser */}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.workingCopySaves" />
+                        }
+                        description={
+                            <T keyName="settings.general.workingCopySaves.description" />
+                        }
+                        htmlFor="working-copy-saves"
+                    >
+                        <Switch
+                            id="working-copy-saves"
+                            checked={workingCopySaves}
+                            data-testid="settings-working-copy-saves"
+                            onCheckedChange={(checked) => {
+                                setWorkingCopySaves(checked);
+                                window.electron.send("settings:set", {
+                                    workingCopySaves: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                )}
+            </SettingsPanel>
+
+            {/* Desktop windows only: a browser blocks a window opened without a click, and a
+                tab can't choose its display */}
+            {!isWebBuild && (
+                <SettingsPanel
+                    heading={<T keyName="settings.general.windows" />}
+                >
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.openView3dWithShow" />
+                        }
+                        htmlFor="view3d-auto-open"
+                    >
+                        <Switch
+                            id="view3d-auto-open"
+                            checked={view3dAutoOpen}
+                            data-testid="settings-view3d-auto-open"
+                            onCheckedChange={(checked) => {
+                                setView3dAutoOpen(checked);
+                                window.electron.send("settings:set", {
+                                    [VIEW3D_AUTO_OPEN_SETTING]: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                    <WindowDisplaySettings />
+                </SettingsPanel>
             )}
-        </SettingsPanel>
+        </>
     );
 }

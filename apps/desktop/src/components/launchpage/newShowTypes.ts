@@ -1,5 +1,8 @@
+import type { DrillShow } from "@openmarch/drill-interop";
+import { activityHasFrontEnsemble } from "@/global/classes/Activities";
 import type { FieldProperties } from "@openmarch/core";
 import type { NewMarcherArgs, NewSectionAppearanceArgs } from "@/db-functions";
+import type { PitPresetSize } from "@/view3d/core/pit/presets";
 
 export type NewShowStepId =
     | "start"
@@ -7,6 +10,7 @@ export type NewShowStepId =
     | "ensemble"
     | "field"
     | "performers"
+    | "frontEnsemble"
     | "audio"
     | "tempo";
 
@@ -16,9 +20,36 @@ export const NEW_SHOW_STEPS: NewShowStepId[] = [
     "ensemble",
     "field",
     "performers",
+    "frontEnsemble",
     "audio",
     "tempo",
 ];
+
+/**
+ * The steps a new show goes through: fewer for a previous show's file, none about a pit without
+ * one. A blank show picks its activity on the Field step, beside the field it decides. A drill
+ * brings its cast and counts, but is placed on the field (and activity) picked there.
+ */
+export function getWizardSteps(state: NewShowWizardState): NewShowStepId[] {
+    if (state.start?.mode === "importPrevious") {
+        return ["start", "project", "ensemble", "audio", "tempo"];
+    }
+    // Winter Guard has no front ensemble, so it isn't asked about one
+    const hasPit = activityHasFrontEnsemble(state.ensemble?.activity);
+    if (state.start?.mode === "importDrill") {
+        const drillSteps: NewShowStepId[] = [
+            "start",
+            "project",
+            "field",
+            "frontEnsemble",
+            "audio",
+        ];
+        return drillSteps.filter((step) => hasPit || step !== "frontEnsemble");
+    }
+    return NEW_SHOW_STEPS.filter(
+        (step) => step !== "ensemble" && (hasPit || step !== "frontEnsemble"),
+    );
+}
 
 export interface NewShowProjectData {
     projectName: string;
@@ -27,7 +58,13 @@ export interface NewShowProjectData {
     client?: string;
 }
 
-export type NewShowSetupMode = "blank" | "importPrevious";
+export type NewShowSetupMode = "blank" | "importPrevious" | "importDrill";
+
+/** A drill read from another app's file, imported whole when the show is created */
+export interface DrillImportData {
+    sourcePath: string;
+    show: DrillShow;
+}
 
 export interface NewShowStartData {
     mode: NewShowSetupMode;
@@ -37,9 +74,19 @@ export interface NewShowEnsembleData {
     activity: string;
 }
 
+/** The front ensemble the show starts with (instruments.md section 6) */
+export interface NewShowFrontEnsembleData {
+    /** The preset placed with its players when the show is made; null for none */
+    size: PitPresetSize | null;
+}
+
 export interface NewShowFieldData {
     template: FieldProperties;
     isCustom: boolean;
+    /** The floor's printed art, picked on an indoor floor; shown under the grid */
+    image?: Uint8Array | null;
+    /** A custom floor number is out of range, so the step can't go on yet */
+    incomplete?: boolean;
 }
 
 export interface PreviousDotsCoordinateData {
@@ -126,10 +173,12 @@ export interface NewShowWizardState {
     ensemble: NewShowEnsembleData | null;
     field: NewShowFieldData | null;
     performers: NewShowPerformersData | null;
+    frontEnsemble: NewShowFrontEnsembleData | null;
     audio: NewShowAudioData | null;
     tempo: NewShowTempoData | null;
     draftFilePath?: string;
     previousDotsImport?: PreviousDotsImportData;
+    drillImport?: DrillImportData;
 }
 
 export const DEFAULT_NEW_SHOW_WIZARD_STATE: NewShowWizardState = {
@@ -138,6 +187,7 @@ export const DEFAULT_NEW_SHOW_WIZARD_STATE: NewShowWizardState = {
     ensemble: null,
     field: null,
     performers: null,
+    frontEnsemble: null,
     audio: null,
     tempo: null,
 };
@@ -147,15 +197,19 @@ export type NewShowFormState = {
     projectName: string;
     filePath: string;
     fieldTemplate: FieldProperties;
+    /** The field image picked in the Field step */
+    fieldImage?: Uint8Array | null;
     designer?: string;
     client?: string;
     defaultTempo: number;
     ensemble?: NewShowEnsembleData | null;
     performers?: NewShowPerformersData | null;
+    frontEnsemble?: NewShowFrontEnsembleData | null;
     audio?: NewShowAudioData | null;
     tempo?: NewShowTempoData | null;
     draftFilePath?: string;
     previousDotsImport?: PreviousDotsImportData;
+    drillImport?: DrillImportData;
 };
 
 export function wizardStateToFormState(
@@ -173,15 +227,21 @@ export function wizardStateToFormState(
         projectName: state.project.projectName,
         filePath: state.project.fileLocation,
         fieldTemplate: state.field.template,
+        fieldImage: state.field.image ?? null,
         designer: state.project.designer,
         client: state.project.client,
         defaultTempo,
         ensemble: state.ensemble,
         performers: state.performers,
+        // A pit picked before switching to an activity without one is dropped with its step
+        frontEnsemble: activityHasFrontEnsemble(state.ensemble.activity)
+            ? state.frontEnsemble
+            : null,
         audio: state.audio,
         tempo: state.tempo,
         draftFilePath: state.draftFilePath,
         previousDotsImport: state.previousDotsImport,
+        drillImport: state.drillImport,
     };
 }
 
@@ -192,6 +252,7 @@ export function hasNewShowProgress(state: NewShowWizardState): boolean {
         state.ensemble !== null ||
         state.field !== null ||
         state.performers !== null ||
+        state.frontEnsemble !== null ||
         state.audio !== null ||
         state.tempo !== null ||
         !!state.draftFilePath

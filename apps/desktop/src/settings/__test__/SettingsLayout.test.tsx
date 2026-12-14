@@ -8,7 +8,7 @@ import SettingsPanel from "../SettingsPanel";
 import SettingRow from "../SettingRow";
 
 describe("SettingsPanel", () => {
-    it("renders its heading outside the panel and separates rows with hairlines", () => {
+    it("groups rows under a heading, without a box or rules (like the Inspector)", () => {
         render(
             <SettingsPanel heading="Display">
                 <SettingRow label="One">
@@ -19,14 +19,14 @@ describe("SettingsPanel", () => {
                 </SettingRow>
             </SettingsPanel>,
         );
-        const heading = screen.getByText("Display");
-        const list = screen.getByText("One").closest(".divide-y")!;
-        expect(list).toHaveClass("divide-y", "divide-stroke");
-        expect(list).toHaveClass("bg-fg-1", "rounded-6", "px-16");
-        expect(list).not.toHaveClass("border");
-        expect(list).toContainElement(screen.getByText("Two"));
-        expect(list).not.toContainElement(heading);
-        expect(heading).toHaveClass("text-sub", "font-medium");
+        const heading = screen.getByRole("heading", {
+            level: 2,
+            name: "Display",
+        });
+        expect(heading).toHaveClass("text-h5");
+        const group = heading.closest("section")!;
+        expect(group).toContainElement(screen.getByText("Two"));
+        expect(group.querySelector(".divide-y, .bg-fg-1, .border")).toBeNull();
     });
 
     it("renders without a heading", () => {
@@ -69,7 +69,7 @@ describe("SettingsWindow header", () => {
         });
     });
 
-    it("shows a description paragraph directly under the section title", async () => {
+    it("shows the section title without a line of description under it", async () => {
         render(
             <TolgeeProvider tolgee={tolgee} fallback="">
                 <ThemeProvider>
@@ -78,12 +78,7 @@ describe("SettingsWindow header", () => {
             </TolgeeProvider>,
         );
         const h1 = await screen.findByRole("heading", { level: 1 });
-        // descriptionKey is currently a placeholder equal to labelKey (Task 12),
-        // so assert the separate paragraph by structure, not by distinct text.
-        const description = h1.nextElementSibling!;
-        expect(description.tagName).toBe("P");
-        expect(description).toHaveClass("text-body", "text-text-subtitle");
-        expect(description.textContent).not.toBe("");
         expect(h1).toHaveClass("text-h4");
+        expect(h1.nextElementSibling?.tagName).not.toBe("P");
     });
 });

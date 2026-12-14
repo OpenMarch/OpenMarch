@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { useExportOptionsStore } from "@/components/exporting/exportOptionsStore";
+import { isWebBuild } from "@/utilities/webBuild";
 
 export type ExportTab =
     | "mobile"
@@ -15,10 +17,34 @@ interface AppDialogStore {
     openExport: (tab?: ExportTab) => void;
 }
 
-export const useAppDialogStore = create<AppDialogStore>((set) => ({
+/**
+ * Leaving an Export tab while Export is open resets that tab's options, as when each tab held its
+ * own state and lost it on leaving (fork #1654). Never the tab being opened: an agent's approved
+ * export fills its tab's options just before opening it.
+ */
+function resetLeftTab(from: ExportTab, to: ExportTab, open: boolean): void {
+    // The web build shows Mobile and Video only: any other tab shows as Video there
+    const shown = (tab: ExportTab) =>
+        isWebBuild && tab !== "mobile" ? "video" : tab;
+    if (open && shown(from) !== shown(to))
+        useExportOptionsStore.getState().resetTab(shown(from));
+}
+
+export const useAppDialogStore = create<AppDialogStore>((set, get) => ({
     exportOpen: false,
     exportTab: "mobile",
-    setExportOpen: (exportOpen) => set({ exportOpen }),
-    setExportTab: (exportTab) => set({ exportTab }),
-    openExport: (tab = "mobile") => set({ exportOpen: true, exportTab: tab }),
+    setExportOpen: (exportOpen) => {
+        set({ exportOpen });
+        if (!exportOpen) useExportOptionsStore.getState().reset();
+    },
+    setExportTab: (exportTab) => {
+        const { exportTab: from, exportOpen } = get();
+        resetLeftTab(from, exportTab, exportOpen);
+        set({ exportTab });
+    },
+    openExport: (tab = "mobile") => {
+        const { exportTab: from, exportOpen } = get();
+        resetLeftTab(from, tab, exportOpen);
+        set({ exportOpen: true, exportTab: tab });
+    },
 }));

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { T } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import Toaster from "@/components/ui/Toaster";
 import TitleBar from "@/components/titlebar/TitleBar";
 import {
     readSavedSection,
     saveSection,
+    SETTINGS_SECTION_STORAGE_KEY,
     SETTINGS_SECTIONS,
     type SettingsSectionId,
 } from "./sections";
@@ -12,8 +13,16 @@ import SettingsSidebar from "./SettingsSidebar";
 
 /** Root of the #settings window: sidebar of sections, selected section on the right. */
 export default function SettingsWindow() {
-    // The settings window has no app menu close role, so handle Cmd/Ctrl+W here.
-    // Bubble phase and defaultPrevented check leave the shortcut recorder alone.
+    // The window's title follows the app language (main sets it once, when the window opens)
+    const { t } = useTranslate();
+    const title = t("settings.title");
+    useEffect(() => {
+        document.title = title;
+    }, [title]);
+
+    // File › Close in the app menu closes this window too; handling Cmd/Ctrl+W here as well
+    // closes it when the key reaches the page first (as in tests). Bubble phase and the
+    // defaultPrevented check leave the shortcut recorder alone.
     useEffect(() => {
         const onKeyDown = (event: globalThis.KeyboardEvent) => {
             if (event.defaultPrevented || event.key.toLowerCase() !== "w")
@@ -50,22 +59,35 @@ export function SettingsBody() {
         setSelected(id);
         saveSection(id);
     };
+    // Another window asked for a section (`openSettingsAt`) while this one is open
+    useEffect(() => {
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === SETTINGS_SECTION_STORAGE_KEY)
+                setSelected(readSavedSection());
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
+    }, []);
 
     return (
-        <div className="flex min-h-0 flex-1">
+        // Sidebar and panel stop growing at about the width of their content and sit centred, so
+        // on a wide screen (the web editor's sheet) the frames hug the settings
+        <div className="mx-auto flex min-h-0 w-full max-w-1024 flex-1 gap-8 px-8 pb-8">
             <SettingsSidebar selected={selected} onSelect={select} />
-            <section className="@container min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-[clamp(24px,4vw,64px)] pt-4 pb-32">
-                {/* Centred column that grows with the window, capped so rows stay readable. */}
-                <div className="mx-auto flex w-full max-w-[960px] flex-col gap-24">
-                    <header className="flex flex-col gap-4">
-                        <h1 className="text-h4">
-                            <T keyName={section.labelKey} />
-                        </h1>
-                        <p className="text-body text-text-subtitle">
-                            <T keyName={section.descriptionKey} />
-                        </p>
-                    </header>
-                    <section.Component />
+            {/* A framed panel like the editor's and the launch page's. Groups are spaced like the
+                Inspector's; the column is capped so a label stays near its control. */}
+            <section
+                // A new section starts at its top, not where the last one was scrolled to
+                key={selected}
+                className="bg-fg-1 border-stroke rounded-6 @container min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto border px-16 pt-12 pb-48"
+            >
+                <div className="flex w-full max-w-720 flex-col gap-16">
+                    <h1 className="text-h4">
+                        <T keyName={section.labelKey} />
+                    </h1>
+                    <div className="flex flex-col gap-24">
+                        <section.Component />
+                    </div>
                 </div>
             </section>
         </div>

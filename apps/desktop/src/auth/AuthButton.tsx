@@ -20,7 +20,7 @@ import {
 import { twMerge } from "tailwind-merge";
 import { isSignInEnabled } from "@/global/auth/constants";
 import { useAuth } from "@/auth/useAuth";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 
 export const SignInButton = ({
     className,
@@ -32,7 +32,7 @@ export const SignInButton = ({
     showIcon?: boolean;
 }) => {
     const { login, isLoggingIn } = useAuth();
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     if (!isSignInEnabled) return null;
 
@@ -70,7 +70,7 @@ export const SignInButton = ({
  */
 export function AuthButton() {
     const { isAuthenticated, isLoading, user, logout } = useAuth();
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     // Loading state
     if (isLoading) {
@@ -93,12 +93,16 @@ export function AuthButton() {
     // Authenticated - show user avatar with dropdown
     const displayName =
         user?.firstName && user?.lastName
-            ? `${user.firstName} ${user.lastName}`
+            ? t("auth.fullName", {
+                  firstName: user.firstName,
+                  lastName: user.lastName,
+              })
             : user?.email || t("auth.userFallback");
 
     const initials = user?.firstName
         ? user.firstName.charAt(0).toUpperCase()
-        : user?.email?.charAt(0).toUpperCase() || "U";
+        : user?.email?.charAt(0).toUpperCase() ||
+          t("auth.userFallback").charAt(0).toUpperCase();
 
     const firstName = user?.firstName;
 
@@ -120,7 +124,7 @@ export function AuthButton() {
                                 className="size-full object-cover"
                             />
                         ) : (
-                            <span className="text-sm font-medium">
+                            <span className="text-body font-medium">
                                 {initials}
                             </span>
                         )}
@@ -146,11 +150,11 @@ export function AuthButton() {
                             </div>
                         )}
                         <div className="flex flex-col">
-                            <span className="text-text text-sm font-medium">
+                            <span className="text-text text-body font-medium">
                                 {displayName}
                             </span>
                             {user?.email && (
-                                <span className="text-text-subtitle text-xs">
+                                <span className="text-text-subtitle text-sub">
                                     {user.email}
                                 </span>
                             )}
@@ -163,7 +167,7 @@ export function AuthButton() {
                 {/* Sign out option */}
                 <DropdownMenuItem
                     onClick={logout}
-                    className="rounded-4 text-text hover:bg-fg-1 focus:bg-fg-1 flex cursor-pointer items-center gap-8 px-12 py-8 text-sm transition-colors outline-none"
+                    className="rounded-4 text-text hover:bg-fg-1 focus:bg-fg-1 text-body flex cursor-pointer items-center gap-8 px-12 py-8 transition-colors outline-none"
                 >
                     <SignOutIcon size={16} />
                     <span>{t("auth.signOut")}</span>

@@ -1,6 +1,5 @@
-import WaveSurfer from "wavesurfer.js";
-import { keepWaveformFromScrolling } from "./keepWaveformFromScrolling";
 import { useIsPlaying } from "@/context/IsPlayingContext";
+import { useAudioOffsetSeconds } from "@/tempo/audioOffset";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
@@ -9,24 +8,43 @@ import AudioFile, {
 } from "@/global/classes/AudioFile";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTimingObjects } from "@/hooks";
-import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner";
 import { useMetronomeStore } from "@/stores/MetronomeStore";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 import { createMetronomeWav, SAMPLE_RATE } from "@openmarch/metronome";
-import WaveformTimingOverlay from "./WaveformTimingOverlay";
 import { calculateMasterVolume } from "./volume";
 import { useQuery } from "@tanstack/react-query";
 import { workspaceSettingsQueryOptions } from "@/hooks/queries/useWorkspaceSettings";
+import {
+    displayedBeat,
+    useTimelineSelectionStore,
+} from "@/stores/TimelineSelectionStore";
+import { measuresThrough, metronomeBeats } from "@/timeline/endlessTimeline";
+import { usePlaybackStopBeat } from "@/timeline/usePlaybackStopBeat";
 import AudioOffsetWorker from "@/workers/audioOffset.worker.ts?worker";
-import { CircleNotchIcon } from "@phosphor-icons/react";
-import type Page from "@/global/classes/Page";
+import {
+    audioEnvelope,
+    useAudioEnvelopeStore,
+    type AudioEnvelope,
+} from "@/timeline/timelineWaveform";
+import timeStretchWorkletUrl from "@/timeline/timeStretch.worklet.ts?worker&url";
+import {
+    TIME_STRETCH_PROCESSOR,
+    type StretchMessage,
+} from "@/timeline/timeStretchMessages";
+import {
+    effectivePlaybackSpeed,
+    usePlaybackSpeedStore,
+} from "@/stores/PlaybackSpeedStore";
 
 export const waveColor = "rgb(180, 180, 180)";
 export const lightProgressColor = "rgb(100, 66, 255)";
 export const darkProgressColor = "rgb(150, 126, 255)";
 const PLAYBACK_DELAY = 0.1; // Delay in seconds to start playback
-const WAVEFORM_HEIGHT = 60;
+// The live position leads the audio by this much wall time (the delay, plus a little)
+export const LIVE_LEAD = PLAYBACK_DELAY + 0.01;
+// Stopping fades the sources out over this many seconds, so a stop or restart doesn't click
+const STOP_FADE = 0.008;
 
 // Helper function to adjust volume based on percentage
 function volumeAdjustment(volume: number): number {
@@ -38,6 +56,8 @@ interface PlaybackStartInfo {
     playStartTime: number;
     startTimestamp: number;
     pageDuration: number;
+    /** Playback speed: show seconds per second */
+    rate: number;
 }
 
 // Global reference to store playback start info, used for calculating live playback position
@@ -48,113 +68,151 @@ export const playbackStartInfoRef = {
 // Global reference to store the AudioContext, used for getting timestamp
 export let audioContextRef: AudioContext | null = null;
 
-/** Departure time (end of page) used when paused — matches clock and Web Audio start. */
-export const getPausedPlaybackSeconds = (page: Page | null): number => {
-    if (!page) return 0;
-    return page.timestamp + page.duration;
-};
-
-export const seekWaveSurferToPausedPosition = (
-    ws: ReturnType<typeof WaveSurfer.create>,
-    page: Page | null,
-    duration: number,
-): void => {
-    if (duration <= 0) return;
-    const seconds = getPausedPlaybackSeconds(page);
-    const progress = Math.max(0, Math.min(1, seconds / duration));
-    ws.seekTo(progress);
-};
-
 // Function to get the current live playback position in seconds
 export const getLivePlaybackPosition = (): number => {
     if (!audioContextRef || !playbackStartInfoRef.current) {
         return 0;
     }
 
-    const { playStartTime, startTimestamp, pageDuration } =
+    const { playStartTime, startTimestamp, pageDuration, rate } =
         playbackStartInfoRef.current;
     return (
         startTimestamp +
         pageDuration +
-        (audioContextRef.currentTime - playStartTime) +
-        PLAYBACK_DELAY +
-        0.01
+        (audioContextRef.currentTime - playStartTime + LIVE_LEAD) * rate
     );
 };
 
+/** The speed playback is running at, 1 while stopped */
+export const getLivePlaybackRate = (): number =>
+    playbackStartInfoRef.current?.rate ?? 1;
+
 /**
- * The audio player handles playback via Web Audio API.
+ * Moves the live playback position to `seconds` now, without waiting for the audio to restart
+ * (timeline mode's loop, UI-9). The audio player restarts its sources from the playhead on the same
+ * seek and then replaces this start info with its own. Does nothing while nothing is playing.
+ */
+export const restartLivePlaybackAt = (seconds: number): void => {
+    if (!audioContextRef || !playbackStartInfoRef.current) return;
+    const { rate } = playbackStartInfoRef.current;
+    playbackStartInfoRef.current = {
+        playStartTime: audioContextRef.currentTime,
+        startTimestamp: seconds - LIVE_LEAD * rate,
+        pageDuration: 0,
+        rate,
+    };
+};
+
+/** The worklet that plays the music and metronome at any speed, and each one's gain */
+interface PlaybackEngine {
+    node: AudioWorkletNode;
+    musicGain: GainNode;
+    metronomeGain: GainNode;
+    send: (message: StretchMessage, transfer?: Transferable[]) => void;
+}
+
+// Ramps a gain to `value` at `at`, after holding what it had until then
+function rampGain(gain: GainNode, value: number, from: number, to: number) {
+    gain.gain.cancelScheduledValues(from);
+    gain.gain.setValueAtTime(gain.gain.value, from);
+    gain.gain.linearRampToValueAtTime(value, to);
+}
+
+// A volume or mute change while playing. Before the start lands it replaces the gain set for the
+// start, which would otherwise undo it then; the fade-out of a restart isn't cut short
+function setLiveGain(gain: GainNode, value: number, now: number) {
+    const at = Math.max(now, playbackStartInfoRef.current?.playStartTime ?? 0);
+    gain.gain.cancelScheduledValues(at);
+    gain.gain.setValueAtTime(value, at);
+}
+
+// The metronome's gain for the current settings
+function metronomeGainValue(audioVolume: number): number {
+    const masterVolume = calculateMasterVolume(audioVolume, false);
+    const { isMetronomeOn, volume } = useMetronomeStore.getState();
+    return isMetronomeOn && masterVolume > 0
+        ? volumeAdjustment(volume) * masterVolume
+        : 0;
+}
+
+/**
+ * The audio player handles playback via Web Audio API, at the playback speed
+ * (`PlaybackSpeedStore`) through the time-stretch worklet, which keeps the music's pitch.
  * Metronome controls are managed by MetronomeModal.
+ *
+ * It runs only the engine: the AudioContext, the music and metronome sources, the live playback
+ * clock and the timeline's waveform envelope. It renders nothing, since the timeline draws its own
+ * waveform lane and playhead.
  */
 // eslint-disable-next-line max-lines-per-function
 export default function AudioPlayer() {
-    const { t } = useTolgee();
-    const { theme } = useTheme();
-    const { uiSettings } = useUiSettingsStore();
-    const audioMuted = uiSettings.audioMuted;
-    const audioVolume = uiSettings.audioVolume;
+    const { t } = useTranslate();
+    const audioMuted = useUiSettingsStore((s) => s.uiSettings.audioMuted);
+    const audioVolume = useUiSettingsStore((s) => s.uiSettings.audioVolume);
     const selectedPageContext = useSelectedPage();
     const isPlayingContext = useIsPlaying();
     const selectedAudioFileContext = useSelectedAudioFile();
-    const { beats, measures, pages } = useTimingObjects();
+    const {
+        beats: storedBeats,
+        measures: storedMeasures,
+        pages,
+        countGrid,
+    } = useTimingObjects();
+    // The metronome counts on past the stored counts, up to where playing on stops (EC-6)
+    const stopBeat = usePlaybackStopBeat();
+    const beats = useMemo(
+        () => metronomeBeats(countGrid, storedBeats, stopBeat).slice(),
+        [countGrid, storedBeats, stopBeat],
+    );
+    const measures = useMemo(
+        () =>
+            // Only the measures the clicks reach: none past the stop point (EC-6)
+            measuresThrough(countGrid, storedMeasures, beats).filter(
+                (measure) => measure.startBeat.index < beats.length,
+            ),
+        [beats, countGrid, storedMeasures],
+    );
     const { data: workspaceSettings } = useQuery(
         workspaceSettingsQueryOptions(),
     );
-    const audioOffsetSeconds = workspaceSettings?.audioOffsetSeconds ?? 0;
+    // Tempo mode: the offset in the show's history, else the workspace setting
+    const audioOffsetSeconds = useAudioOffsetSeconds();
+    void workspaceSettings;
     const contextsReady =
         !!selectedPageContext &&
         !!isPlayingContext &&
         !!selectedAudioFileContext;
-    const selectedPage = selectedPageContext?.selectedPage ?? null;
     const isPlaying = isPlayingContext?.isPlaying ?? false;
     const selectedAudioFile =
         selectedAudioFileContext?.selectedAudioFile ?? null;
     // Metronome state management
     const { isMetronomeOn, accentFirstBeat, firstBeatOnly, volume, beatStyle } =
         useMetronomeStore();
-    const beatIdsOnPages = useMemo(() => {
-        return new Set(pages.map((page) => page.beats[0].id));
-    }, [pages]);
 
-    // Audio playback state management
-    const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
-    const audioNode = useRef<AudioBufferSourceNode | null>(null);
-    const audioGainNode = useRef<GainNode | null>(null);
-    const [audioDuration, setAudioDuration] = useState<number>(0);
+    // The music and metronome are loaded into the engine; they play once both are
+    const [audioLoaded, setAudioLoaded] = useState<boolean>(false);
+    const [audioEnvelopeState, setAudioEnvelopeState] =
+        useState<AudioEnvelope | null>(null);
     const [isAudioProcessing, setIsAudioProcessing] = useState<boolean>(false);
-
-    // Metronome playback state management
-    const [metronomeBuffer, setMetronomeBuffer] = useState<AudioBuffer | null>(
-        null,
-    );
-    const metroNode = useRef<AudioBufferSourceNode | null>(null);
-    const metroGainNode = useRef<GainNode | null>(null);
-
-    // Refs for WaveSurfer and timing markers
-    const waveformRef = useRef<HTMLDivElement>(null);
-    const [waveSurfer, setWaveSurfer] = useState<WaveSurfer | null>(null);
-    const [waveformBuffer, setWaveformBuffer] = useState<ArrayBuffer | null>(
-        null,
-    );
+    const [metronomeLoaded, setMetronomeLoaded] = useState<boolean>(false);
 
     // AudioContext state management
     const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
-    const [playbackTimestamp, setPlaybackTimestamp] = useState<number>(0);
-    const selectedPageRef = useRef(selectedPage);
-    const audioDurationRef = useRef(audioDuration);
-    const isPlayingRef = useRef(isPlaying);
-
-    useEffect(() => {
-        selectedPageRef.current = selectedPage;
-    }, [selectedPage]);
-
-    useEffect(() => {
-        audioDurationRef.current = audioDuration;
-    }, [audioDuration]);
-
-    useEffect(() => {
-        isPlayingRef.current = isPlaying;
-    }, [isPlaying]);
+    const [engine, setEngine] = useState<PlaybackEngine | null>(null);
+    // UI-9, UI-11: play starts at the playback cursor (or the playhead when there is none), not
+    // the selected page. Every cursor or playhead write restarts playback from it, which is how a
+    // preview loops back to its start.
+    // Only read while playing (where playback starts, and each restart); paused, a scrub's seeks
+    // don't re-render the player
+    const playheadBeat = useTimelineSelectionStore((s) =>
+        isPlaying ? displayedBeat(s) : 0,
+    );
+    const playheadRevision = useTimelineSelectionStore((s) =>
+        isPlaying ? s.playheadRevision : -1,
+    );
+    const startSeconds = countGrid.timeAtBeat(playheadBeat);
+    const restartKey = playheadRevision;
+    const playbackSpeed = usePlaybackSpeedStore(effectivePlaybackSpeed);
 
     // Set up AudioContext on the first mount
     useEffect(() => {
@@ -173,37 +231,85 @@ export default function AudioPlayer() {
         }
     }, [audioContext, setAudioContext, t]);
 
+    // Load the time-stretch worklet once the context exists
+    useEffect(() => {
+        if (!audioContext) return;
+        let cancelled = false;
+        let created: PlaybackEngine | null = null;
+        audioContext.audioWorklet
+            .addModule(timeStretchWorkletUrl)
+            .then(() => {
+                if (cancelled) return;
+                const node = new AudioWorkletNode(
+                    audioContext,
+                    TIME_STRETCH_PROCESSOR,
+                    {
+                        numberOfInputs: 0,
+                        numberOfOutputs: 2,
+                        outputChannelCount: [2, 1],
+                    },
+                );
+                const musicGain = audioContext.createGain();
+                const metronomeGain = audioContext.createGain();
+                musicGain.gain.value = 0;
+                metronomeGain.gain.value = 0;
+                node.connect(musicGain, 0).connect(audioContext.destination);
+                node.connect(metronomeGain, 1).connect(
+                    audioContext.destination,
+                );
+                created = {
+                    node,
+                    musicGain,
+                    metronomeGain,
+                    send: (message, transfer) =>
+                        node.port.postMessage(message, transfer ?? []),
+                };
+                setEngine(created);
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                console.error("Audio worklet error", error);
+                toast.error(t("audio.context.error"));
+            });
+        return () => {
+            cancelled = true;
+            // Ends the processor, which would otherwise run on holding the show's music
+            created?.send({ type: "dispose" });
+            created?.node.disconnect();
+            created?.musicGain.disconnect();
+            created?.metronomeGain.disconnect();
+            setEngine(null);
+            setAudioLoaded(false);
+            setMetronomeLoaded(false);
+        };
+    }, [audioContext, t]);
+
     // Populate metronome audio track when beats or measures change
     useEffect(() => {
-        if (!audioContext || !beats.length) return;
+        if (!engine || !beats.length) return;
 
-        const float32Array = createMetronomeWav(
+        const track = createMetronomeWav(
             measures,
             beats,
             accentFirstBeat,
             firstBeatOnly,
             beatStyle,
         );
-        const newBuffer = audioContext.createBuffer(
-            1,
-            float32Array.length,
-            audioContext.sampleRate,
+        // Where each click starts, so the engine can play them unstretched at any speed
+        const firstBeats = new Set(
+            measures.map((m) => m.beats[0]?.index).filter((i) => i != null),
         );
-        // React Native typings expect `Float32Array<ArrayBuffer>` but our metronome util returns
-        // `Float32Array<ArrayBufferLike>`. Explicitly cast so TS understands we are providing the
-        // correct view.
-        void newBuffer.copyToChannel(float32Array as any, 0);
-
-        // Set the metronome buffer in state
-        setMetronomeBuffer(newBuffer);
-    }, [
-        audioContext,
-        beats,
-        measures,
-        firstBeatOnly,
-        beatStyle,
-        accentFirstBeat,
-    ]);
+        const onsets = Float64Array.from(
+            beats
+                .filter((b) => !firstBeatOnly || firstBeats.has(b.index))
+                .map((b) => b.timestamp),
+        ).sort();
+        engine.send({ type: "metronome", track, onsets }, [
+            track.buffer as ArrayBuffer,
+            onsets.buffer,
+        ]);
+        setMetronomeLoaded(true);
+    }, [engine, beats, measures, firstBeatOnly, beatStyle, accentFirstBeat]);
 
     const largestMinimumDuration = useRef(0);
     const minimumAudioDuration = useMemo(() => {
@@ -213,9 +319,21 @@ export default function AudioPlayer() {
         return largestMinimumDuration.current;
     }, [pages]);
 
+    // The timeline's waveform lane (UI-12) reads the offset audio's envelope
+    useEffect(() => {
+        const { setEnvelope } = useAudioEnvelopeStore.getState();
+        setEnvelope(
+            audioEnvelopeState && selectedAudioFile ? audioEnvelopeState : null,
+        );
+    }, [audioEnvelopeState, selectedAudioFile]);
+    useEffect(
+        () => () => useAudioEnvelopeStore.getState().setEnvelope(null),
+        [],
+    );
+
     // Populate audio data when selectedAudioFile changes
     useEffect(() => {
-        if (!audioContext || !selectedAudioFile) return;
+        if (!audioContext || !engine || !selectedAudioFile) return;
         let isCancelled = false;
         let worker: Worker | null = null;
 
@@ -247,31 +365,33 @@ export default function AudioPlayer() {
                         if (isCancelled) return;
 
                         if (e.data.type === "audioProcessed") {
-                            // Reconstruct the AudioBuffer from the worker's response
-                            const { audioBuffer: bufferData, waveformBuffer } =
-                                e.data;
+                            const { audioBuffer: bufferData, musicLength } =
+                                e.data as {
+                                    audioBuffer: {
+                                        numberOfChannels: number;
+                                        length: number;
+                                        sampleRate: number;
+                                        channelData: Float32Array[];
+                                    };
+                                    musicLength: number;
+                                };
+                            const channels = bufferData.channelData;
 
-                            const newBuffer = audioContext.createBuffer(
-                                bufferData.numberOfChannels,
-                                bufferData.length,
-                                bufferData.sampleRate,
+                            // The envelope first: the channels then move to the engine. Its
+                            // length is the music's, not the silence padded after it
+                            setAudioEnvelopeState({
+                                ...audioEnvelope({
+                                    ...bufferData,
+                                    getChannelData: (channel) =>
+                                        channels[channel]!,
+                                }),
+                                seconds: musicLength / bufferData.sampleRate,
+                            });
+                            engine.send(
+                                { type: "music", channels },
+                                channels.map((c) => c.buffer as ArrayBuffer),
                             );
-
-                            // Copy channel data back into the AudioBuffer
-                            for (
-                                let i = 0;
-                                i < bufferData.numberOfChannels;
-                                i++
-                            ) {
-                                newBuffer.copyToChannel(
-                                    bufferData.channelData[i],
-                                    i,
-                                );
-                            }
-
-                            setAudioBuffer(newBuffer);
-                            setAudioDuration(newBuffer.duration);
-                            setWaveformBuffer(waveformBuffer);
+                            setAudioLoaded(true);
                             setIsAudioProcessing(false);
 
                             // Clean up worker
@@ -311,6 +431,8 @@ export default function AudioPlayer() {
                             },
                             offsetSeconds: audioOffsetSeconds,
                             minimumDuration: minimumAudioDuration,
+                            // Nothing reads the WAV copy
+                            encodeWaveform: false,
                         },
                         transferList,
                     );
@@ -332,106 +454,67 @@ export default function AudioPlayer() {
         };
     }, [
         audioContext,
+        engine,
         selectedAudioFile,
         audioOffsetSeconds,
         minimumAudioDuration,
         t,
     ]);
 
-    // Sync audio and store playback position with the selected page
-    useEffect(() => {
-        if (!selectedPage || isPlaying) return;
-
-        setPlaybackTimestamp(getPausedPlaybackSeconds(selectedPage));
-    }, [selectedPage, isPlaying, setPlaybackTimestamp]);
-
     // Play/pause audio when isPlaying changes
     useEffect(() => {
         if (
             !audioContext ||
-            !audioBuffer ||
-            !metronomeBuffer ||
+            !engine ||
+            !audioLoaded ||
+            !metronomeLoaded ||
             isAudioProcessing
         )
             return;
 
-        // Helper to stop playback
+        // Fades both out, then stops the engine, so a stop or restart doesn't click
         const stopPlayback = () => {
-            if (audioNode.current) {
-                try {
-                    audioNode.current.stop();
-                } catch (e) {
-                    // Audio already stopped or not playing, ignore
-                }
-                audioNode.current.disconnect();
-                audioNode.current = null;
-            }
-            if (audioGainNode.current) {
-                audioGainNode.current.disconnect();
-                audioGainNode.current = null;
-            }
-            if (metroNode.current) {
-                try {
-                    metroNode.current.stop();
-                } catch (e) {
-                    // Metronome already stopped or not playing, ignore
-                }
-                metroNode.current.disconnect();
-                metroNode.current = null;
-            }
+            const now = audioContext.currentTime;
+            rampGain(engine.musicGain, 0, now, now + STOP_FADE);
+            rampGain(engine.metronomeGain, 0, now, now + STOP_FADE);
+            engine.send({ type: "stop", at: now + STOP_FADE });
         };
 
-        // If started playback, create a new source node
         if (isPlaying) {
-            stopPlayback();
-
+            // A browser starts a context made before any click suspended. Starting a buffer
+            // source used to resume it; the worklet has none, so Play resumes it (Play always
+            // follows a click or key, so the browser allows it). The clock holds while suspended,
+            // so the start below still lands PLAYBACK_DELAY after the audio runs
+            if (audioContext.state === "suspended") void audioContext.resume();
             const startAt = audioContext.currentTime + PLAYBACK_DELAY;
-
-            const audioSource = audioContext.createBufferSource();
-            audioSource.buffer = audioBuffer;
-            audioGainNode.current = audioContext.createGain();
-            audioGainNode.current.gain.value = calculateMasterVolume(
-                audioVolume,
-                audioMuted,
+            const rate = effectivePlaybackSpeed(
+                usePlaybackSpeedStore.getState(),
             );
-            audioSource
-                .connect(audioGainNode.current)
-                .connect(audioContext.destination);
-
-            const metroSource = audioContext.createBufferSource();
-            metroGainNode.current = audioContext.createGain();
-            const masterVolume = calculateMasterVolume(audioVolume, audioMuted);
-            // Read metronome settings at playback start, live changes update gain below without restarting
-            const { isMetronomeOn: metronomeOn, volume: metronomeVolume } =
-                useMetronomeStore.getState();
-            metroGainNode.current.gain.value =
-                metronomeOn && masterVolume > 0
-                    ? volumeAdjustment(metronomeVolume) * masterVolume
-                    : 0;
-            metroSource.buffer = metronomeBuffer;
-            metroSource
-                .connect(metroGainNode.current)
-                .connect(audioContext.destination);
-
-            audioSource.start(startAt, playbackTimestamp);
-            metroSource.start(startAt, playbackTimestamp);
-
-            // Only clear the ref if it still points at this source, a restart may have replaced it
-            audioSource.onended = () => {
-                if (audioNode.current === audioSource) audioNode.current = null;
-            };
-            metroSource.onended = () => {
-                if (metroNode.current === metroSource) metroNode.current = null;
-            };
-
-            audioNode.current = audioSource;
-            metroNode.current = metroSource;
+            const { audioVolume: volume, audioMuted: muted } =
+                useUiSettingsStore.getState().uiSettings;
+            // The volume scales both; mute silences the music only, so the metronome can count
+            // through it (UI-12). Live changes update the gains below without restarting
+            engine.musicGain.gain.setValueAtTime(
+                calculateMasterVolume(volume, muted),
+                startAt,
+            );
+            engine.metronomeGain.gain.setValueAtTime(
+                metronomeGainValue(volume),
+                startAt,
+            );
+            engine.send({
+                type: "play",
+                at: startAt,
+                from: startSeconds,
+                rate,
+            });
 
             // Store playback tracking info for live position
             playbackStartInfoRef.current = {
                 playStartTime: startAt,
-                startTimestamp: selectedPage?.timestamp ?? 0,
-                pageDuration: selectedPage?.duration ?? 0,
+                startTimestamp: startSeconds,
+                pageDuration: 0,
+                rate,
             };
         } else {
             // If not playing, stop any existing playback
@@ -447,148 +530,61 @@ export default function AudioPlayer() {
         };
     }, [
         isPlaying,
-        audioBuffer,
+        engine,
+        audioLoaded,
         audioContext,
         isAudioProcessing,
-        metronomeBuffer,
-        playbackTimestamp,
-        audioVolume,
-        audioMuted,
+        metronomeLoaded,
+        startSeconds,
+        restartKey,
     ]);
 
-    // Initialize WaveSurfer and load waveform data
+    // A speed change while playing keeps the show's position: the engine and the live clock
+    // both change speed from now
     useEffect(() => {
-        if (!waveformRef.current || !waveformBuffer) return;
-
-        // Clean up previous instance
-        if (waveSurfer) {
-            waveSurfer.destroy();
-            setWaveSurfer(null);
+        const info = playbackStartInfoRef.current;
+        if (!audioContext || !engine || !info || info.rate === playbackSpeed)
+            return;
+        const now = audioContext.currentTime;
+        if (now < info.playStartTime) {
+            // Not started yet: it starts at the new speed
+            engine.send({
+                type: "rate",
+                at: info.playStartTime,
+                rate: playbackSpeed,
+            });
+            playbackStartInfoRef.current = { ...info, rate: playbackSpeed };
+            return;
         }
-
-        // Create WaveSurfer instance
-        const ws = WaveSurfer.create({
-            container: waveformRef.current,
-            height: WAVEFORM_HEIGHT,
-            barWidth: 2,
-            barGap: 1,
-            barRadius: 2,
-            waveColor: waveColor,
-            progressColor:
-                theme === "dark" ? darkProgressColor : lightProgressColor,
-            interact: false,
-            hideScrollbar: true,
-            autoScroll: false,
-        });
-
-        const seekToPausedPosition = () => {
-            if (isPlayingRef.current) return;
-            seekWaveSurferToPausedPosition(
-                ws,
-                selectedPageRef.current,
-                audioDurationRef.current,
-            );
+        // Where the audio is now, behind the live position by its lead
+        const audioSeconds = getLivePlaybackPosition() - LIVE_LEAD * info.rate;
+        engine.send({ type: "rate", at: now, rate: playbackSpeed });
+        playbackStartInfoRef.current = {
+            playStartTime: now,
+            startTimestamp: audioSeconds,
+            pageDuration: 0,
+            rate: playbackSpeed,
         };
-
-        ws.on("decode", seekToPausedPosition);
-
-        // Load the audio data for visualization
-        const blob = new Blob([waveformBuffer], { type: "audio/wav" });
-        void ws.loadBlob(blob);
-
-        keepWaveformFromScrolling(ws);
-        setWaveSurfer(ws);
-
-        return () => {
-            ws.un("decode", seekToPausedPosition);
-            ws.destroy();
-            setWaveSurfer(null);
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [waveformRef, waveformBuffer, theme]);
+    }, [audioContext, engine, playbackSpeed]);
 
     // Update metronome on/off state and volume
     useEffect(() => {
-        if (metroGainNode.current) {
-            const masterVolume = calculateMasterVolume(audioVolume, audioMuted);
-            metroGainNode.current.gain.value =
-                isMetronomeOn && masterVolume > 0
-                    ? volumeAdjustment(volume) * masterVolume
-                    : 0;
-        }
-    }, [audioMuted, audioVolume, isMetronomeOn, volume]);
-
-    useEffect(() => {
-        if (audioGainNode.current) {
-            audioGainNode.current.gain.value = calculateMasterVolume(
-                audioVolume,
-                audioMuted,
+        if (audioContext && engine && playbackStartInfoRef.current)
+            setLiveGain(
+                engine.metronomeGain,
+                metronomeGainValue(audioVolume),
+                audioContext.currentTime,
             );
-        }
-    }, [audioMuted, audioVolume]);
+    }, [audioContext, engine, audioVolume, isMetronomeOn, volume]);
 
-    // Snap WaveSurfer to correct position when paused
     useEffect(() => {
-        if (!waveSurfer || !audioBuffer || isPlaying) return;
-
-        seekWaveSurferToPausedPosition(waveSurfer, selectedPage, audioDuration);
-    }, [waveSurfer, audioBuffer, audioDuration, selectedPage, isPlaying]);
-
-    // Animate WaveSurfer progress bar when playing
-    useEffect(() => {
-        if (!waveSurfer || !audioBuffer || !isPlaying) return;
-
-        let isActive = true;
-        let rafId: number;
-
-        const update = () => {
-            if (!isActive) return;
-            const livePlayback = getLivePlaybackPosition();
-            const progress = Math.max(
-                0,
-                Math.min(1, livePlayback / audioDuration),
+        if (audioContext && engine && playbackStartInfoRef.current)
+            setLiveGain(
+                engine.musicGain,
+                calculateMasterVolume(audioVolume, audioMuted),
+                audioContext.currentTime,
             );
-            waveSurfer.seekTo(progress);
-            rafId = requestAnimationFrame(update);
-        };
-
-        update();
-
-        return () => {
-            isActive = false;
-            cancelAnimationFrame(rafId);
-        };
-    }, [waveSurfer, audioBuffer, audioDuration, isPlaying]);
-
-    const measuresDuration = useMemo(() => {
-        if (!measures.length) {
-            return 0;
-        }
-        const lastMeasure = measures[measures.length - 1];
-        return lastMeasure.timestamp + lastMeasure.duration;
-    }, [measures]);
-
-    const renderedDuration = Math.max(audioDuration, measuresDuration);
-
-    const audioWaveformWidth = useMemo(() => {
-        if (audioDuration <= 0) return 0;
-        return audioDuration * uiSettings.timelinePixelsPerSecond;
-    }, [audioDuration, uiSettings.timelinePixelsPerSecond]);
-
-    // Update WaveSurfer style if duration or zoom changes
-    useEffect(() => {
-        if (waveSurfer) {
-            waveSurfer.setOptions({
-                minPxPerSec: uiSettings.timelinePixelsPerSecond,
-                width: audioWaveformWidth,
-            });
-        }
-    }, [waveSurfer, audioWaveformWidth, uiSettings.timelinePixelsPerSecond]);
-
-    const waveformWidth =
-        renderedDuration > 0
-            ? renderedDuration * uiSettings.timelinePixelsPerSecond
-            : 0;
+    }, [audioContext, engine, audioMuted, audioVolume]);
 
     if (!contextsReady) {
         console.warn(
@@ -597,53 +593,5 @@ export default function AudioPlayer() {
         return null;
     }
 
-    return (
-        <div className="w-fit pl-[40px]">
-            <div
-                className="relative pt-12"
-                style={{
-                    width: waveformWidth || undefined,
-                    height: WAVEFORM_HEIGHT,
-                }}
-            >
-                {isAudioProcessing && (
-                    <div className="absolute inset-0 z-10 flex items-center justify-start pl-4">
-                        <CircleNotchIcon
-                            size={16}
-                            className="text-text animate-spin"
-                        />
-                    </div>
-                )}
-                <div
-                    id="waveform"
-                    ref={waveformRef}
-                    className="-z-10 h-full"
-                    style={{
-                        width: audioWaveformWidth || undefined,
-                        height: WAVEFORM_HEIGHT,
-                    }}
-                ></div>
-                {waveformWidth > audioWaveformWidth && (
-                    <div
-                        className="bg-fg-1/40 dark:bg-bg-1/40 pointer-events-none absolute top-0 bottom-0"
-                        style={{
-                            left: audioWaveformWidth,
-                            width: waveformWidth - audioWaveformWidth,
-                        }}
-                    >
-                        <div className="border-stroke h-full border-l border-dashed opacity-60" />
-                    </div>
-                )}
-                <WaveformTimingOverlay
-                    beats={beats}
-                    measures={measures}
-                    beatIdsOnPages={beatIdsOnPages}
-                    duration={renderedDuration}
-                    pixelsPerSecond={uiSettings.timelinePixelsPerSecond}
-                    height={WAVEFORM_HEIGHT}
-                    width={waveformWidth}
-                />
-            </div>
-        </div>
-    );
+    return null;
 }

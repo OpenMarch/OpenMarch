@@ -35,7 +35,17 @@ runs the main process's database code in a Web Worker:
 | Settings          | electron-store             | `localStorage` (`renderer/handlers.ts`)                                                       |
 | File dialogs      | Native                     | File pickers and downloads (`renderer/handlers.ts`)                                           |
 | Settings window   | A second `BrowserWindow`   | A full-screen sheet over the app (`src/components/WebSettingsSheet.tsx`)                      |
+| 3D View window    | A second `BrowserWindow`   | A pop-up window at `?view=3d` that reads through the editor tab                               |
 | Node modules      | `fs`, `path`, `crypto`     | Stand-ins in `worker/`                                                                        |
+
+The 3D View window opens as a pop-up rather than a tab, so the editor stays
+visible: browsers stop animation frames in a hidden tab, and the editor's
+playback runs on them. The show is in the editor tab's worker, so the editor
+tab answers the window's reads and relays its clock, selection and requests
+over a `BroadcastChannel` (`renderer/view3d.ts`), as main does in Electron.
+The window closes when the editor closes the show, or about ten seconds after
+the editor tab closes. "Open the 3D View with the show" is hidden, since
+browsers block a window opened without a click.
 
 `vite.web.config.mts` points `electron` at `worker/electron.ts` for
 main-process code and at `renderer/electron.ts` for the preload.
@@ -43,13 +53,65 @@ main-process code and at `renderer/electron.ts` for the preload.
 In the app's own code, `isWebBuild` (`src/utilities/webBuild.ts`) turns off
 what has no meaning in a browser: the window buttons and native menu in the
 title bar (replaced by `WebFileMenu`), the update check, and the new-show
-wizard's file location, every export but video (and mobile upload), and the settings for
-privacy, developer tools and file repair. "Save a copy" backs up the file;
+wizard's file location, every export but video and mobile upload, and the
+settings for privacy, developer tools and file repair. "Save a copy" backs up the file;
 ⌘/Ctrl+S and ⌘/Ctrl+O are bound, since there is no native menu to bind
 them, so swapping marchers moves to ⌘/Ctrl+Shift+S.
 
 There is no analytics or error reporting on the web: PostHog has no key,
 Sentry is stubbed, and the opt-in prompt never shows.
+
+### Sign-in
+
+Mobile upload needs an OpenMarch account. `web/renderer/auth.ts` answers the
+`auth:*` channels the desktop app's main process handles, so `useAuth`, the
+API clients and Mobile export are the same code as on the desktop.
+
+- Signing in happens on Clerk's hosted pages (`accounts.openmarch.com`), as
+  in the desktop app and on app.openmarch.com, never in the editor. They open
+  in a new tab, so the editor (and a show kept only in memory) stays put.
+  Clerk then sends that tab to `auth-done.html` (`web/public/`), which tells
+  the editor's tab over a BroadcastChannel and closes. If pop-ups are
+  blocked, the editor's own tab goes, after the usual question about
+  unsaved changes.
+- ClerkJS loads from the Clerk instance (`clerk.openmarch.com`), without its
+  UI, the first time something asks about sign-in (pointing at or opening
+  Mobile export), not when the editor starts.
+  The session is Clerk's own, shared by every app on openmarch.com, and the
+  API gets Clerk's short-lived session token. om-online's editor API allows
+  the editor's origins (CORS).
+- The sites (stable, nightly, preview.openmarch.com and lab) sign in with
+  the production Clerk instance, which only runs on openmarch.com (so not on
+  the `workers.dev` URL of a branch). Its publishable key is
+  `VITE_CLERK_PUBLISHABLE_KEY` in `.env.production`, and their builds refuse
+  a development key. The examples build has none. Where sign-in can't run,
+  the Mobile tab says mobile upload isn't available there and links to
+  editor.openmarch.com.
+- A Home Screen app (iPad) signs in in its own window, since iOS keeps its
+  cookies apart from Safari's.
+
+#### Signing in during development
+
+The production instance won't run on localhost, so `pnpm run web:dev` signs
+in only with a Clerk **development** instance's key (`pk_test_…`). Its
+accounts are test accounts, separate from real ones, and only an API that
+trusts that instance accepts its tokens: om-online running locally, not
+dev-app.openmarch.com or app.openmarch.com. In
+`apps/desktop/.env.development.local` (git ignores it):
+
+```bash
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_…   # om-online's local CLERK_PUBLISHABLE_KEY
+VITE_EDITOR_API_URL=http://localhost:3000/api/editor/
+```
+
+Without a development key, a dev build can't sign in and the Mobile tab
+says so.
+
+### Page zoom
+
+A trackpad pinch or Ctrl + scroll zooms the field or the timeline, never the
+page: anywhere else it is cancelled (`renderer/touchGestures.ts`). Keyboard
+zoom (Cmd/Ctrl with + and −) and the browser's zoom menu still work.
 
 ### Tablets
 
@@ -132,7 +194,8 @@ page through IndexedDB (`renderer/handoff.ts`). A tab whose storage fails
 while adding a show (e.g. it's full) becomes memory-only the same way; the
 library keeps its other shows. A stored show this build can't open stays in
 the library and says so. Storage is namespaced by channel, for builds that
-share an origin (such as local `web:dev` and `web:preview`).
+share an origin (such as local `web:dev` and `web:preview`); a lab build
+namespaces it by its test id instead (`renderer/channel.ts`).
 
 **Limits.** No sync between devices or browsers, no cloud copy, and no
 recovery of shows lost with cleared site data. Versions are whole copies of
@@ -176,8 +239,11 @@ WebCodecs); the page answers `export:videoStart`, `export:videoChunk` and
 These are hidden, or answer the way the app expects when they're
 unavailable:
 
-- PDF and mobile export (they use Electron's `printToPDF` and sign-in)
-- Sign-in, automatic updates, analytics
+- PDF export (it uses Electron's `printToPDF`)
+- Mobile upload where sign-in can't run: off openmarch.com (the examples
+  build, a branch's `workers.dev` URL) and in dev without a development key
+  (see "Sign-in")
+- Automatic updates, analytics
 - Recent files, repairing a file, and backups before migrating
 
 ## Deploying
@@ -224,4 +290,44 @@ pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.j
 ```
 
 `WEB_CHANNEL` (`stable`, `nightly`, or `dev` by default) names a build's
-channel.
+channel. `preview` is the editor on preview.openmarch.com, at `/editor/`, next to
+the website (`apps/website/preview/README.md`). The fork adds `examples` and
+`lab` (below).
+
+### The fork's examples build
+
+This fork also deploys a build of the editor with example shows, with a few changes:
+
+- `WEB_CHANNEL=examples` adds an "Or open an example show" list to the start
+  page, with the shows in `web/public/demos/` (listed in `web/demos.ts`),
+  so a tester doesn't need a `.dots` file of their own. The `lab` channel
+  offers them too; other channels leave the shows out of the build.
+- It is one Worker, `openmarch-editor-preview`, on `workers.dev`
+  (`web/wrangler.preview.jsonc`), with preview URLs on.
+
+Set it up in the Cloudflare dashboard under **Workers & Pages → Create →
+Import a repository**, pointing at this fork, with the repo root as the root
+directory, `main` as the production branch, builds for non-production
+branches turned on, and:
+
+```bash
+# build
+pnpm turbo run build --filter="@openmarch/desktop^..." && pnpm --filter @openmarch/desktop run web:build
+# deploy (main)
+pnpm --filter @openmarch/desktop exec wrangler deploy -c web/wrangler.preview.jsonc
+# non-production branch deploy (every other branch and pull request)
+pnpm --filter @openmarch/desktop exec wrangler versions upload -c web/wrangler.preview.jsonc
+```
+
+with the build variables `WEB_CHANNEL=examples` and `NODE_VERSION=24`.
+(This channel was called `preview` until preview.openmarch.com took the name.) The
+Worker's name in the dashboard must match `openmarch-editor-preview`.
+
+### The fork's lab builds
+
+The OpenMarch lab (lab.openmarch.com) publishes this build for each test,
+with `WEB_CHANNEL=lab` and `LAB_TEST_ID=<test id>`: it opens straight into
+an example show (the one the test's manifest names), skipping the welcome
+flow and the "Web" notice, and has relative URLs so it runs from the lab's
+`/x/<test id>/` folder, and storage of its own on the lab's shared origin. See `LAB.md`. Like the examples build,
+it is fork-only.

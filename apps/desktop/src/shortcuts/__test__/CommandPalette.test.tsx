@@ -13,14 +13,28 @@ import CommandPalette from "../palette/CommandPalette";
 import { registerPaletteSource } from "../palette/sources";
 import { registerActionHandler, runAction } from "../registry";
 import { getPaletteUsageScores, recordPaletteUsage } from "../palette/usage";
+import { useInputModeStore } from "@/stores/InputModeStore";
+import { resetKeyboardSeen } from "@/stores/KeyboardSeenStore";
+import {
+    SETTINGS_SECTION_STORAGE_KEY,
+    SHORTCUT_TO_RECORD_STORAGE_KEY,
+} from "@/settings/openSettingsAt";
 
 const offs: Array<() => void> = [];
+/** A handler; a disabled one gives a reason unless `reason` is null (then it isn't listed) */
 function handle(
     id: Parameters<typeof registerActionHandler>[0],
     enabled = true,
+    reason: string | null = "Not now, for a test",
 ) {
     const run = vi.fn();
-    offs.push(registerActionHandler(id, { run, isEnabled: () => enabled }));
+    offs.push(
+        registerActionHandler(id, {
+            run,
+            isEnabled: () => enabled,
+            disabledReason: () => reason ?? undefined,
+        }),
+    );
     return run;
 }
 
@@ -77,6 +91,73 @@ describe("CommandPalette", () => {
         expect(screen.queryByRole("combobox")).toBeNull();
     });
 
+    it("opens Settings › Shortcuts on a row from its gear, without running it (#1496)", async () => {
+        const run = handle("exportVideo");
+        const openSettings = handle("openSettings");
+        const input = renderPalette();
+        fireEvent.change(input, { target: { value: "video" } });
+        const option = screen.getByRole("option", { name: /Export video/ });
+        const gear = within(option).getByTestId("change-shortcut-button");
+        // A mouse aid only: the row's name stays the command's (e2e finds rows by exact name)
+        expect(gear).toHaveAttribute("aria-hidden", "true");
+        expect(gear).not.toHaveAttribute("aria-label");
+        fireEvent.click(gear);
+        await vi.waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+        expect(run).not.toHaveBeenCalled();
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(localStorage.getItem(SETTINGS_SECTION_STORAGE_KEY)).toBe(
+            "shortcuts",
+        );
+        expect(
+            JSON.parse(localStorage.getItem(SHORTCUT_TO_RECORD_STORAGE_KEY)!),
+        ).toMatchObject({ action: "exportVideo" });
+    });
+
+    it("opens the highlighted row's menu with Shift+F10, keeping the gear out of Tab (#1496)", async () => {
+        handle("exportVideo");
+        const openSettings = handle("openSettings");
+        const input = renderPalette();
+        fireEvent.change(input, { target: { value: "video" } });
+        const option = screen.getByRole("option", { name: /Export video/ });
+        expect(
+            within(option).getByTestId("change-shortcut-button"),
+        ).toHaveAttribute("tabindex", "-1");
+        fireEvent.keyDown(input, { key: "F10", shiftKey: true });
+        fireEvent.click(
+            await screen.findByRole("menuitem", { name: "Change shortcut…" }),
+        );
+        await vi.waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+    });
+
+    it("has no gear before a keyboard is used on a tablet (#1496)", () => {
+        handle("exportVideo");
+        useInputModeStore.setState({ mode: "touch" });
+        resetKeyboardSeen();
+        try {
+            renderPalette();
+            expect(screen.queryByTestId("change-shortcut-button")).toBeNull();
+        } finally {
+            useInputModeStore.setState({ mode: "pointer" });
+        }
+    });
+
+    it("has Change shortcut… on a row's right-click menu (#1496)", async () => {
+        handle("exportVideo");
+        const openSettings = handle("openSettings");
+        const input = renderPalette();
+        fireEvent.change(input, { target: { value: "video" } });
+        fireEvent.contextMenu(
+            screen.getByRole("option", { name: /Export video/ }),
+        );
+        fireEvent.click(
+            await screen.findByRole("menuitem", { name: "Change shortcut…" }),
+        );
+        await vi.waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+        expect(
+            JSON.parse(localStorage.getItem(SHORTCUT_TO_RECORD_STORAGE_KEY)!),
+        ).toMatchObject({ action: "exportVideo" });
+    });
+
     it("moves the selection with the arrow keys", () => {
         handle("exportVideo");
         handle("exportDrillCharts");
@@ -103,8 +184,22 @@ describe("CommandPalette", () => {
         const last = options[options.length - 1];
         expect(last).toHaveTextContent(/Export video/);
         expect(last).toHaveAttribute("aria-disabled", "true");
+        expect(last).toHaveTextContent(/Not now, for a test/);
         fireEvent.click(last);
         expect(run).not.toHaveBeenCalled();
+    });
+
+    it("doesn't list a disabled action that can't say why", () => {
+        handle("exportVideo", false, null);
+        handle("exportDrillCharts");
+        const input = renderPalette();
+        fireEvent.change(input, { target: { value: "export" } });
+        expect(
+            screen.queryByRole("option", { name: /Export video/ }),
+        ).toBeNull();
+        expect(
+            screen.getByRole("option", { name: /Export drill charts/ }),
+        ).toBeTruthy();
     });
 
     it("includes items from registered sources", async () => {
@@ -131,7 +226,7 @@ describe("CommandPalette", () => {
     it("opens with curated suggestions first", () => {
         handle("nextPage");
         handle("swapMarchers");
-        handle("createCircle");
+        handle("alignHorizontally");
         renderPalette();
         const suggested = screen.getByRole("group", { name: "Suggested" });
         expect(
@@ -139,14 +234,14 @@ describe("CommandPalette", () => {
                 .getAllByRole("option")
                 .map((o) => o.textContent),
         ).toEqual([
-            expect.stringMatching(/^Create circle/),
+            expect.stringMatching(/^Align horizontally/),
             expect.stringMatching(/^Swap two marchers/),
         ]);
         expect(optionLabels()[2]).toMatch(/^Next page/);
     });
 
     it("puts runnable suggestions before unavailable ones", () => {
-        handle("createCircle", false);
+        handle("alignHorizontally", false);
         handle("swapMarchers");
         renderPalette();
         const suggested = screen.getByRole("group", { name: "Suggested" });
@@ -172,7 +267,7 @@ describe("CommandPalette", () => {
 
     it("puts frequently used commands first", () => {
         handle("nextPage");
-        handle("createCircle");
+        handle("alignHorizontally");
         recordPaletteUsage("action:nextPage");
         recordPaletteUsage("action:nextPage");
         renderPalette();

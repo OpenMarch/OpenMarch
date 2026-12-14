@@ -1,6 +1,9 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { getActionPaletteItems } from "../palette/actionSource";
 import {
+    actionDisabledReason,
+    actionIgnoresRepeat,
     hasActionHandler,
     isActionEnabled,
     registerActionHandler,
@@ -38,15 +41,15 @@ describe("registry", () => {
     it("passes definition args and respects enabled", () => {
         const run = vi.fn();
         let enabled = false;
-        const off = registerActionHandler("timelineTapBeats4", {
+        const off = registerActionHandler("exportCoordinateSheets", {
             run,
             isEnabled: () => enabled,
         });
-        expect(isActionEnabled("timelineTapBeats4")).toBe(false);
-        expect(runAction("timelineTapBeats4")).toBe(false);
+        expect(isActionEnabled("exportCoordinateSheets")).toBe(false);
+        expect(runAction("exportCoordinateSheets")).toBe(false);
         enabled = true;
-        runAction("timelineTapBeats4");
-        expect(run).toHaveBeenCalledWith({ count: 4 });
+        runAction("exportCoordinateSheets");
+        expect(run).toHaveBeenCalledWith({ tab: "coordinate-sheets" });
         off();
     });
 
@@ -81,14 +84,16 @@ describe("useActionHandler", () => {
         const run = vi.fn();
         const { unmount } = renderHook(() =>
             useActionHandlerGroup(
-                ["timelineTapBeats1", "timelineTapBeats2"],
+                ["exportCoordinateSheets", "exportDrillCharts"],
                 run,
             ),
         );
-        runAction("timelineTapBeats2");
-        expect(run).toHaveBeenCalledWith("timelineTapBeats2", { count: 2 });
+        runAction("exportDrillCharts");
+        expect(run).toHaveBeenCalledWith("exportDrillCharts", {
+            tab: "drill-charts",
+        });
         unmount();
-        expect(hasActionHandler("timelineTapBeats1")).toBe(false);
+        expect(hasActionHandler("exportCoordinateSheets")).toBe(false);
     });
 
     it("group with no ids registers nothing", () => {
@@ -100,5 +105,88 @@ describe("useActionHandler", () => {
         expect(listener).not.toHaveBeenCalled();
         unmount();
         off();
+    });
+
+    it("reads an ignoreRepeat function at each repeat", () => {
+        let busy = false;
+        const { unmount } = renderHook(() =>
+            useActionHandler("performUndo", () => {}, {
+                ignoreRepeat: () => busy,
+            }),
+        );
+        expect(actionIgnoresRepeat("performUndo")).toBe(false);
+        busy = true;
+        expect(actionIgnoresRepeat("performUndo")).toBe(true);
+        unmount();
+    });
+
+    it("shows a handler's label in the palette while it gives one, the definition's otherwise", () => {
+        const t = (key: string) => key;
+        const labelOf = () =>
+            getActionPaletteItems({ t }, {}).find(
+                (item) => item.id === "action:lockX",
+            )?.label;
+        const { rerender, unmount } = renderHook(
+            ({ label }: { label?: string }) =>
+                useActionHandler("lockX", () => {}, { label }),
+            { initialProps: { label: "Lock X on Page 3" } },
+        );
+        expect(labelOf()).toBe("Lock X on Page 3");
+        rerender({ label: undefined });
+        expect(labelOf()).toBe("actions.alignment.lockX");
+        unmount();
+    });
+
+    it("reads a label or enabled given as a function only when asked, not on render (#573 review)", () => {
+        const t = (key: string) => key;
+        const label = vi.fn(() => "Lock X on Page 4");
+        const enabled = vi.fn(() => false);
+        // A disabled action is listed only with a reason
+        const disabledReason = () => "Not now";
+        const { rerender, unmount } = renderHook(() =>
+            useActionHandler("lockX", () => {}, {
+                label,
+                enabled,
+                disabledReason,
+            }),
+        );
+        rerender();
+        expect(label).not.toHaveBeenCalled();
+        expect(enabled).not.toHaveBeenCalled();
+
+        const item = getActionPaletteItems({ t }, {}).find(
+            (i) => i.id === "action:lockX",
+        );
+        expect(item?.label).toBe("Lock X on Page 4");
+        expect(isActionEnabled("lockX")).toBe(false);
+        expect(runAction("lockX")).toBe(false);
+        unmount();
+    });
+
+    it("gives a greyed-out action's reason to the palette, read only while it's disabled", () => {
+        const t = (key: string) => key;
+        const reason = vi.fn(() => "Select 2 marchers to swap them");
+        const { rerender, unmount } = renderHook(
+            ({ on }: { on: boolean }) =>
+                useActionHandler("lockX", () => {}, {
+                    enabled: on,
+                    disabledReason: reason,
+                }),
+            { initialProps: { on: true } },
+        );
+        const item = () =>
+            getActionPaletteItems({ t }, {}).find(
+                (i) => i.id === "action:lockX",
+            );
+        expect(item()?.disabledReason).toBeUndefined();
+        expect(reason).not.toHaveBeenCalled();
+
+        rerender({ on: false });
+        expect(item()?.disabled).toBe(true);
+        expect(item()?.disabledReason).toBe("Select 2 marchers to swap them");
+        expect(actionDisabledReason("lockX")).toBe(
+            "Select 2 marchers to swap them",
+        );
+        unmount();
     });
 });

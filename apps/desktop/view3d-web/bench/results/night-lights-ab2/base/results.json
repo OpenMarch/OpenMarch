@@ -1,0 +1,3065 @@
+{
+    "meta": {
+        "startedAt": "2026-11-29T08:17:18.133Z",
+        "t0": 1795940238133,
+        "machine": {
+            "cpu": "Apple M1 Pro",
+            "gpuCores": 14,
+            "gpu": "Apple M1 Pro",
+            "macos": "26.6.2",
+            "power": "on AC power",
+            "onAc": true,
+            "hostMemGB": 32
+        },
+        "loadAvg": [1.94189453125, 1.65234375, 1.525390625],
+        "loadAvgEnd": [1.47216796875, 1.38818359375, 1.3857421875],
+        "cpuCount": 10,
+        "chromium": "156.0.8078.4",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+        "show": {
+            "performers": 300,
+            "atMs": 39230.76923076924
+        },
+        "options": {
+            "venues": ["hs-night", "college-night"],
+            "quality": ["high"],
+            "dpr": [1, 2],
+            "cameras": ["pressBox", "field", "wide"],
+            "rounds": 3,
+            "frames": 60,
+            "syncedFrames": 30,
+            "batches": 5,
+            "warmup": 30,
+            "warmMs": 1500,
+            "performers": 300,
+            "page": 8,
+            "fraction": 0.5,
+            "width": 1920,
+            "height": 1080,
+            "idleMs": 3000,
+            "shots": true,
+            "gif": false
+        },
+        "hero": {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1
+        },
+        "warnings": [],
+        "label": "base 3d_perf-harness-67ab4571",
+        "tree": {
+            "name": "67ab4571d617",
+            "sha": "67ab4571d6171bbc599dd56cff6b688f525e7086",
+            "branch": "3d/perf-harness",
+            "dirty": false
+        },
+        "durationS": 1222.656
+    },
+    "warnings": [],
+    "scenarios": [
+        {
+            "id": "hs-night--high--dpr1--pressBox",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "pressBox",
+            "ms": {
+                "still": {
+                    "median": 5.63,
+                    "min": 5.62,
+                    "max": 5.65,
+                    "spreadPct": 0.41,
+                    "rounds": [5.65, 5.63, 5.62]
+                },
+                "playing": {
+                    "median": 5.62,
+                    "min": 5.61,
+                    "max": 5.63,
+                    "spreadPct": 0.44,
+                    "rounds": [5.62, 5.63, 5.61]
+                },
+                "stillSynced": {
+                    "median": 6.64,
+                    "min": 6.6,
+                    "max": 6.65,
+                    "spreadPct": 0.66,
+                    "rounds": [6.65, 6.64, 6.6]
+                },
+                "playingSynced": {
+                    "median": 6.59,
+                    "min": 6.58,
+                    "max": 6.61,
+                    "spreadPct": 0.46,
+                    "rounds": [6.59, 6.61, 6.58]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.21,
+                    "min": 0.2,
+                    "max": 0.21,
+                    "spreadPct": 0.98,
+                    "rounds": [0.21, 0.21, 0.2]
+                },
+                "playing": {
+                    "median": 0.21,
+                    "min": 0.2,
+                    "max": 0.21,
+                    "spreadPct": 2.44,
+                    "rounds": [0.2, 0.21, 0.21]
+                },
+                "stillSynced": {
+                    "median": 0.33,
+                    "min": 0.31,
+                    "max": 0.33,
+                    "spreadPct": 5.15,
+                    "rounds": [0.33, 0.33, 0.31]
+                },
+                "playingSynced": {
+                    "median": 0.32,
+                    "min": 0.31,
+                    "max": 0.32,
+                    "spreadPct": 3.1,
+                    "rounds": [0.32, 0.31, 0.32]
+                }
+            },
+            "info": {
+                "calls": 69,
+                "triangles": 1127144,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 69,
+                "trianglesWithShadowPass": 1127144,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "hs-night--high--dpr1--field",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "field",
+            "ms": {
+                "still": {
+                    "median": 6.79,
+                    "min": 6.77,
+                    "max": 6.79,
+                    "spreadPct": 0.31,
+                    "rounds": [6.79, 6.79, 6.77]
+                },
+                "playing": {
+                    "median": 6.8,
+                    "min": 6.78,
+                    "max": 6.81,
+                    "spreadPct": 0.44,
+                    "rounds": [6.78, 6.8, 6.81]
+                },
+                "stillSynced": {
+                    "median": 7.56,
+                    "min": 7.55,
+                    "max": 7.56,
+                    "spreadPct": 0.13,
+                    "rounds": [7.56, 7.55, 7.56]
+                },
+                "playingSynced": {
+                    "median": 7.56,
+                    "min": 7.54,
+                    "max": 7.61,
+                    "spreadPct": 0.89,
+                    "rounds": [7.54, 7.61, 7.56]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.2,
+                    "min": 0.2,
+                    "max": 0.2,
+                    "spreadPct": 1.52,
+                    "rounds": [0.2, 0.2, 0.2]
+                },
+                "playing": {
+                    "median": 0.2,
+                    "min": 0.2,
+                    "max": 0.2,
+                    "spreadPct": 1,
+                    "rounds": [0.2, 0.2, 0.2]
+                },
+                "stillSynced": {
+                    "median": 0.33,
+                    "min": 0.31,
+                    "max": 0.34,
+                    "spreadPct": 9.17,
+                    "rounds": [0.34, 0.31, 0.33]
+                },
+                "playingSynced": {
+                    "median": 0.31,
+                    "min": 0.31,
+                    "max": 0.33,
+                    "spreadPct": 5.43,
+                    "rounds": [0.31, 0.33, 0.31]
+                }
+            },
+            "info": {
+                "calls": 73,
+                "triangles": 2860670,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 73,
+                "trianglesWithShadowPass": 2860670,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "hs-night--high--dpr1--wide",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "wide",
+            "ms": {
+                "still": {
+                    "median": 4.99,
+                    "min": 4.98,
+                    "max": 5,
+                    "spreadPct": 0.34,
+                    "rounds": [4.99, 4.98, 5]
+                },
+                "playing": {
+                    "median": 4.98,
+                    "min": 4.98,
+                    "max": 4.99,
+                    "spreadPct": 0.2,
+                    "rounds": [4.98, 4.99, 4.98]
+                },
+                "stillSynced": {
+                    "median": 6.05,
+                    "min": 6.01,
+                    "max": 6.08,
+                    "spreadPct": 1.16,
+                    "rounds": [6.08, 6.01, 6.05]
+                },
+                "playingSynced": {
+                    "median": 6.02,
+                    "min": 5.98,
+                    "max": 6.03,
+                    "spreadPct": 0.93,
+                    "rounds": [5.98, 6.02, 6.03]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.2,
+                    "min": 0.2,
+                    "max": 0.21,
+                    "spreadPct": 5.94,
+                    "rounds": [0.2, 0.21, 0.2]
+                },
+                "playing": {
+                    "median": 0.2,
+                    "min": 0.2,
+                    "max": 0.2,
+                    "spreadPct": 2.46,
+                    "rounds": [0.2, 0.2, 0.2]
+                },
+                "stillSynced": {
+                    "median": 0.29,
+                    "min": 0.28,
+                    "max": 0.3,
+                    "spreadPct": 7.85,
+                    "rounds": [0.3, 0.28, 0.29]
+                },
+                "playingSynced": {
+                    "median": 0.28,
+                    "min": 0.28,
+                    "max": 0.31,
+                    "spreadPct": 12.72,
+                    "rounds": [0.28, 0.28, 0.31]
+                }
+            },
+            "info": {
+                "calls": 70,
+                "triangles": 1127182,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 70,
+                "trianglesWithShadowPass": 1127182,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "hs-night--high--dpr2--pressBox",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "pressBox",
+            "ms": {
+                "still": {
+                    "median": 13.6,
+                    "min": 13.57,
+                    "max": 13.64,
+                    "spreadPct": 0.54,
+                    "rounds": [13.6, 13.57, 13.64]
+                },
+                "playing": {
+                    "median": 13.66,
+                    "min": 13.57,
+                    "max": 13.7,
+                    "spreadPct": 0.95,
+                    "rounds": [13.7, 13.66, 13.57]
+                },
+                "stillSynced": {
+                    "median": 13.99,
+                    "min": 13.96,
+                    "max": 14.03,
+                    "spreadPct": 0.5,
+                    "rounds": [14.03, 13.96, 13.99]
+                },
+                "playingSynced": {
+                    "median": 14,
+                    "min": 13.97,
+                    "max": 14.02,
+                    "spreadPct": 0.4,
+                    "rounds": [14.02, 14, 13.97]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.21,
+                    "min": 0.2,
+                    "max": 0.21,
+                    "spreadPct": 4.33,
+                    "rounds": [0.21, 0.21, 0.2]
+                },
+                "playing": {
+                    "median": 0.21,
+                    "min": 0.21,
+                    "max": 0.21,
+                    "spreadPct": 0.48,
+                    "rounds": [0.21, 0.21, 0.21]
+                },
+                "stillSynced": {
+                    "median": 0.36,
+                    "min": 0.34,
+                    "max": 0.36,
+                    "spreadPct": 4.72,
+                    "rounds": [0.36, 0.36, 0.34]
+                },
+                "playingSynced": {
+                    "median": 0.35,
+                    "min": 0.34,
+                    "max": 0.37,
+                    "spreadPct": 8.57,
+                    "rounds": [0.37, 0.35, 0.34]
+                }
+            },
+            "info": {
+                "calls": 69,
+                "triangles": 1127144,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 69,
+                "trianglesWithShadowPass": 1127144,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "hs-night--high--dpr2--field",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "field",
+            "ms": {
+                "still": {
+                    "median": 15.17,
+                    "min": 15.16,
+                    "max": 15.18,
+                    "spreadPct": 0.1,
+                    "rounds": [15.18, 15.16, 15.17]
+                },
+                "playing": {
+                    "median": 15.14,
+                    "min": 15.13,
+                    "max": 15.14,
+                    "spreadPct": 0.08,
+                    "rounds": [15.13, 15.14, 15.14]
+                },
+                "stillSynced": {
+                    "median": 15.46,
+                    "min": 15.27,
+                    "max": 15.51,
+                    "spreadPct": 1.55,
+                    "rounds": [15.51, 15.46, 15.27]
+                },
+                "playingSynced": {
+                    "median": 15.24,
+                    "min": 15.23,
+                    "max": 15.44,
+                    "spreadPct": 1.36,
+                    "rounds": [15.24, 15.44, 15.23]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.21,
+                    "min": 0.21,
+                    "max": 0.21,
+                    "spreadPct": 2.4,
+                    "rounds": [0.21, 0.21, 0.21]
+                },
+                "playing": {
+                    "median": 0.21,
+                    "min": 0.2,
+                    "max": 0.21,
+                    "spreadPct": 4.76,
+                    "rounds": [0.21, 0.21, 0.2]
+                },
+                "stillSynced": {
+                    "median": 0.41,
+                    "min": 0.35,
+                    "max": 0.45,
+                    "spreadPct": 24.21,
+                    "rounds": [0.45, 0.41, 0.35]
+                },
+                "playingSynced": {
+                    "median": 0.36,
+                    "min": 0.33,
+                    "max": 0.41,
+                    "spreadPct": 23.25,
+                    "rounds": [0.36, 0.41, 0.33]
+                }
+            },
+            "info": {
+                "calls": 73,
+                "triangles": 2860670,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 73,
+                "trianglesWithShadowPass": 2860670,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "hs-night--high--dpr2--wide",
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "wide",
+            "ms": {
+                "still": {
+                    "median": 13.33,
+                    "min": 13.3,
+                    "max": 13.37,
+                    "spreadPct": 0.53,
+                    "rounds": [13.33, 13.3, 13.37]
+                },
+                "playing": {
+                    "median": 13.35,
+                    "min": 13.33,
+                    "max": 13.4,
+                    "spreadPct": 0.55,
+                    "rounds": [13.4, 13.35, 13.33]
+                },
+                "stillSynced": {
+                    "median": 13.69,
+                    "min": 13.63,
+                    "max": 13.8,
+                    "spreadPct": 1.24,
+                    "rounds": [13.8, 13.69, 13.63]
+                },
+                "playingSynced": {
+                    "median": 13.62,
+                    "min": 13.61,
+                    "max": 13.73,
+                    "spreadPct": 0.9,
+                    "rounds": [13.73, 13.62, 13.61]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.21,
+                    "min": 0.21,
+                    "max": 0.22,
+                    "spreadPct": 2.82,
+                    "rounds": [0.22, 0.21, 0.21]
+                },
+                "playing": {
+                    "median": 0.21,
+                    "min": 0.21,
+                    "max": 0.22,
+                    "spreadPct": 6.13,
+                    "rounds": [0.22, 0.21, 0.21]
+                },
+                "stillSynced": {
+                    "median": 0.38,
+                    "min": 0.35,
+                    "max": 0.43,
+                    "spreadPct": 20.26,
+                    "rounds": [0.43, 0.38, 0.35]
+                },
+                "playingSynced": {
+                    "median": 0.35,
+                    "min": 0.32,
+                    "max": 0.39,
+                    "spreadPct": 18.98,
+                    "rounds": [0.39, 0.35, 0.32]
+                }
+            },
+            "info": {
+                "calls": 70,
+                "triangles": 1127182,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 70,
+                "trianglesWithShadowPass": 1127182,
+                "geometries": 94,
+                "textures": 25,
+                "programs": 85,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 275.5,
+                "textureCount": 29,
+                "renderBufferMB": 3,
+                "bufferMB": 21.7,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr1--pressBox",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "pressBox",
+            "ms": {
+                "still": {
+                    "median": 6.33,
+                    "min": 6.32,
+                    "max": 6.35,
+                    "spreadPct": 0.36,
+                    "rounds": [6.32, 6.33, 6.35]
+                },
+                "playing": {
+                    "median": 6.33,
+                    "min": 6.32,
+                    "max": 6.34,
+                    "spreadPct": 0.32,
+                    "rounds": [6.32, 6.33, 6.34]
+                },
+                "stillSynced": {
+                    "median": 7.25,
+                    "min": 7.23,
+                    "max": 7.42,
+                    "spreadPct": 2.58,
+                    "rounds": [7.23, 7.42, 7.25]
+                },
+                "playingSynced": {
+                    "median": 7.23,
+                    "min": 7.22,
+                    "max": 7.44,
+                    "spreadPct": 3,
+                    "rounds": [7.23, 7.44, 7.22]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.18,
+                    "min": 0.17,
+                    "max": 0.18,
+                    "spreadPct": 2.81,
+                    "rounds": [0.17, 0.18, 0.18]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 1.74,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "stillSynced": {
+                    "median": 0.29,
+                    "min": 0.27,
+                    "max": 0.35,
+                    "spreadPct": 28.62,
+                    "rounds": [0.29, 0.35, 0.27]
+                },
+                "playingSynced": {
+                    "median": 0.29,
+                    "min": 0.28,
+                    "max": 0.39,
+                    "spreadPct": 37.93,
+                    "rounds": [0.29, 0.39, 0.28]
+                }
+            },
+            "info": {
+                "calls": 62,
+                "triangles": 1307940,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 62,
+                "trianglesWithShadowPass": 1307940,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr1--field",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "field",
+            "ms": {
+                "still": {
+                    "median": 7.68,
+                    "min": 7.66,
+                    "max": 7.71,
+                    "spreadPct": 0.57,
+                    "rounds": [7.66, 7.68, 7.71]
+                },
+                "playing": {
+                    "median": 7.67,
+                    "min": 7.67,
+                    "max": 7.68,
+                    "spreadPct": 0.2,
+                    "rounds": [7.67, 7.68, 7.67]
+                },
+                "stillSynced": {
+                    "median": 8.28,
+                    "min": 8.28,
+                    "max": 8.31,
+                    "spreadPct": 0.36,
+                    "rounds": [8.31, 8.28, 8.28]
+                },
+                "playingSynced": {
+                    "median": 8.24,
+                    "min": 8.24,
+                    "max": 8.25,
+                    "spreadPct": 0.12,
+                    "rounds": [8.24, 8.24, 8.25]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.16,
+                    "min": 0.16,
+                    "max": 0.17,
+                    "spreadPct": 1.84,
+                    "rounds": [0.17, 0.16, 0.16]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.16,
+                    "max": 0.17,
+                    "spreadPct": 2.99,
+                    "rounds": [0.17, 0.17, 0.16]
+                },
+                "stillSynced": {
+                    "median": 0.28,
+                    "min": 0.28,
+                    "max": 0.3,
+                    "spreadPct": 4.95,
+                    "rounds": [0.28, 0.3, 0.28]
+                },
+                "playingSynced": {
+                    "median": 0.26,
+                    "min": 0.26,
+                    "max": 0.28,
+                    "spreadPct": 6.46,
+                    "rounds": [0.26, 0.26, 0.28]
+                }
+            },
+            "info": {
+                "calls": 67,
+                "triangles": 3041508,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 67,
+                "trianglesWithShadowPass": 3041508,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr1--wide",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "camera": "wide",
+            "ms": {
+                "still": {
+                    "median": 6,
+                    "min": 5.99,
+                    "max": 6.03,
+                    "spreadPct": 0.6,
+                    "rounds": [5.99, 6, 6.03]
+                },
+                "playing": {
+                    "median": 6,
+                    "min": 5.99,
+                    "max": 6.03,
+                    "spreadPct": 0.68,
+                    "rounds": [5.99, 6, 6.03]
+                },
+                "stillSynced": {
+                    "median": 6.74,
+                    "min": 6.7,
+                    "max": 7.09,
+                    "spreadPct": 5.87,
+                    "rounds": [6.7, 6.74, 7.09]
+                },
+                "playingSynced": {
+                    "median": 6.73,
+                    "min": 6.68,
+                    "max": 6.99,
+                    "spreadPct": 4.52,
+                    "rounds": [6.68, 6.73, 6.99]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 1.79,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.18,
+                    "spreadPct": 5.88,
+                    "rounds": [0.17, 0.17, 0.18]
+                },
+                "stillSynced": {
+                    "median": 0.24,
+                    "min": 0.23,
+                    "max": 0.41,
+                    "spreadPct": 75.95,
+                    "rounds": [0.24, 0.23, 0.41]
+                },
+                "playingSynced": {
+                    "median": 0.25,
+                    "min": 0.22,
+                    "max": 0.38,
+                    "spreadPct": 62.06,
+                    "rounds": [0.22, 0.25, 0.38]
+                }
+            },
+            "info": {
+                "calls": 62,
+                "triangles": 1307940,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 62,
+                "trianglesWithShadowPass": 1307940,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [1920, 1079],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 71.1,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr2--pressBox",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "pressBox",
+            "ms": {
+                "still": {
+                    "median": 14.56,
+                    "min": 14.56,
+                    "max": 14.57,
+                    "spreadPct": 0.07,
+                    "rounds": [14.56, 14.56, 14.57]
+                },
+                "playing": {
+                    "median": 14.56,
+                    "min": 14.54,
+                    "max": 14.58,
+                    "spreadPct": 0.25,
+                    "rounds": [14.54, 14.56, 14.58]
+                },
+                "stillSynced": {
+                    "median": 14.36,
+                    "min": 14.32,
+                    "max": 14.36,
+                    "spreadPct": 0.3,
+                    "rounds": [14.32, 14.36, 14.36]
+                },
+                "playingSynced": {
+                    "median": 14.35,
+                    "min": 14.33,
+                    "max": 14.43,
+                    "spreadPct": 0.72,
+                    "rounds": [14.35, 14.33, 14.43]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 2.35,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 1.18,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "stillSynced": {
+                    "median": 0.32,
+                    "min": 0.3,
+                    "max": 0.33,
+                    "spreadPct": 9.46,
+                    "rounds": [0.3, 0.33, 0.32]
+                },
+                "playingSynced": {
+                    "median": 0.3,
+                    "min": 0.3,
+                    "max": 0.33,
+                    "spreadPct": 10.89,
+                    "rounds": [0.3, 0.3, 0.33]
+                }
+            },
+            "info": {
+                "calls": 62,
+                "triangles": 1307940,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 62,
+                "trianglesWithShadowPass": 1307940,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr2--field",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "field",
+            "ms": {
+                "still": {
+                    "median": 16.14,
+                    "min": 16.12,
+                    "max": 16.18,
+                    "spreadPct": 0.36,
+                    "rounds": [16.18, 16.12, 16.14]
+                },
+                "playing": {
+                    "median": 16.18,
+                    "min": 16.15,
+                    "max": 16.24,
+                    "spreadPct": 0.59,
+                    "rounds": [16.15, 16.24, 16.18]
+                },
+                "stillSynced": {
+                    "median": 15.22,
+                    "min": 15.22,
+                    "max": 15.23,
+                    "spreadPct": 0.11,
+                    "rounds": [15.22, 15.23, 15.22]
+                },
+                "playingSynced": {
+                    "median": 15.16,
+                    "min": 15.15,
+                    "max": 15.18,
+                    "spreadPct": 0.18,
+                    "rounds": [15.18, 15.15, 15.16]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 2.99,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.17,
+                    "spreadPct": 1.76,
+                    "rounds": [0.17, 0.17, 0.17]
+                },
+                "stillSynced": {
+                    "median": 0.27,
+                    "min": 0.26,
+                    "max": 0.28,
+                    "spreadPct": 7.41,
+                    "rounds": [0.26, 0.27, 0.28]
+                },
+                "playingSynced": {
+                    "median": 0.27,
+                    "min": 0.27,
+                    "max": 0.28,
+                    "spreadPct": 1.47,
+                    "rounds": [0.27, 0.28, 0.27]
+                }
+            },
+            "info": {
+                "calls": 67,
+                "triangles": 3041508,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 67,
+                "trianglesWithShadowPass": 3041508,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        },
+        {
+            "id": "college-night--high--dpr2--wide",
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "camera": "wide",
+            "ms": {
+                "still": {
+                    "median": 14.21,
+                    "min": 14.21,
+                    "max": 14.24,
+                    "spreadPct": 0.21,
+                    "rounds": [14.21, 14.21, 14.24]
+                },
+                "playing": {
+                    "median": 14.22,
+                    "min": 14.2,
+                    "max": 14.25,
+                    "spreadPct": 0.32,
+                    "rounds": [14.2, 14.25, 14.22]
+                },
+                "stillSynced": {
+                    "median": 13.82,
+                    "min": 13.74,
+                    "max": 14.04,
+                    "spreadPct": 2.19,
+                    "rounds": [14.04, 13.82, 13.74]
+                },
+                "playingSynced": {
+                    "median": 13.76,
+                    "min": 13.76,
+                    "max": 14.08,
+                    "spreadPct": 2.35,
+                    "rounds": [14.08, 13.76, 13.76]
+                }
+            },
+            "submitMs": {
+                "still": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.18,
+                    "spreadPct": 4.62,
+                    "rounds": [0.18, 0.17, 0.17]
+                },
+                "playing": {
+                    "median": 0.17,
+                    "min": 0.17,
+                    "max": 0.18,
+                    "spreadPct": 4.65,
+                    "rounds": [0.18, 0.17, 0.17]
+                },
+                "stillSynced": {
+                    "median": 0.29,
+                    "min": 0.29,
+                    "max": 0.41,
+                    "spreadPct": 40.96,
+                    "rounds": [0.41, 0.29, 0.29]
+                },
+                "playingSynced": {
+                    "median": 0.28,
+                    "min": 0.28,
+                    "max": 0.42,
+                    "spreadPct": 51.07,
+                    "rounds": [0.42, 0.28, 0.28]
+                }
+            },
+            "info": {
+                "calls": 62,
+                "triangles": 1307940,
+                "points": 0,
+                "lines": 0,
+                "callsWithShadowPass": 62,
+                "trianglesWithShadowPass": 1307940,
+                "geometries": 91,
+                "textures": 24,
+                "programs": 61,
+                "drawingBuffer": [3840, 2159],
+                "textureMB": 245.1,
+                "textureCount": 28,
+                "renderBufferMB": 3,
+                "bufferMB": 26.9,
+                "canvasMB": 284.6,
+                "canvasSamples": 4
+            }
+        }
+    ],
+    "venueLoads": [
+        {
+            "key": "hs-night--high--dpr1",
+            "readyAtMs": {
+                "median": 1962.2,
+                "min": 1954.6,
+                "max": 1973.3,
+                "spreadPct": 0.95,
+                "rounds": [1973.3, 1954.6, 1962.2]
+            },
+            "firstFrameMs": {
+                "median": 143.6,
+                "min": 142.6,
+                "max": 145.3,
+                "spreadPct": 1.88,
+                "rounds": [143.6, 145.3, 142.6]
+            },
+            "compileFramesMs": {
+                "median": 258.1,
+                "min": 253.5,
+                "max": 261.8,
+                "spreadPct": 3.22,
+                "rounds": [258.1, 261.8, 253.5]
+            },
+            "programs": 85,
+            "idleDraws": [0, 0, 0],
+            "idleOk": true
+        },
+        {
+            "key": "hs-night--high--dpr2",
+            "readyAtMs": {
+                "median": 1964.4,
+                "min": 1960.5,
+                "max": 1971,
+                "spreadPct": 0.53,
+                "rounds": [1971, 1964.4, 1960.5]
+            },
+            "firstFrameMs": {
+                "median": 144,
+                "min": 143.9,
+                "max": 146.4,
+                "spreadPct": 1.74,
+                "rounds": [146.4, 143.9, 144]
+            },
+            "compileFramesMs": {
+                "median": 265.4,
+                "min": 259,
+                "max": 267.1,
+                "spreadPct": 3.05,
+                "rounds": [259, 267.1, 265.4]
+            },
+            "programs": 85,
+            "idleDraws": [0, 0, 0],
+            "idleOk": true
+        },
+        {
+            "key": "college-night--high--dpr1",
+            "readyAtMs": {
+                "median": 1581.3,
+                "min": 1552.1,
+                "max": 1584.9,
+                "spreadPct": 2.07,
+                "rounds": [1584.9, 1581.3, 1552.1]
+            },
+            "firstFrameMs": {
+                "median": 143.3,
+                "min": 142.1,
+                "max": 144.1,
+                "spreadPct": 1.4,
+                "rounds": [143.3, 144.1, 142.1]
+            },
+            "compileFramesMs": {
+                "median": 230.1,
+                "min": 223.4,
+                "max": 238.4,
+                "spreadPct": 6.52,
+                "rounds": [223.4, 238.4, 230.1]
+            },
+            "programs": 61,
+            "idleDraws": [0, 0, 0],
+            "idleOk": true
+        },
+        {
+            "key": "college-night--high--dpr2",
+            "readyAtMs": {
+                "median": 1567.9,
+                "min": 1549,
+                "max": 1568.7,
+                "spreadPct": 1.26,
+                "rounds": [1568.7, 1549, 1567.9]
+            },
+            "firstFrameMs": {
+                "median": 142.4,
+                "min": 140.2,
+                "max": 142.9,
+                "spreadPct": 1.9,
+                "rounds": [142.4, 142.9, 140.2]
+            },
+            "compileFramesMs": {
+                "median": 232.9,
+                "min": 228.8,
+                "max": 235,
+                "spreadPct": 2.66,
+                "rounds": [232.9, 235, 228.8]
+            },
+            "programs": 61,
+            "idleDraws": [0, 0, 0],
+            "idleOk": true
+        }
+    ],
+    "contexts": [
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 0,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1973.3,
+                "firstFrameMs": 143.6,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 258.1,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.909
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 5.645,
+                        "submitMs": 0.205,
+                        "batches": [5.72, 5.625, 5.608, 5.767, 5.645]
+                    },
+                    "playing": {
+                        "wallMs": 5.62,
+                        "submitMs": 0.203,
+                        "batches": [5.62, 5.612, 5.618, 5.788, 5.627]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.647,
+                        "submitMs": 0.33,
+                        "batches": [6.647, 6.573, 6.553, 6.703, 6.653]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.587,
+                        "submitMs": 0.323,
+                        "batches": [6.547, 6.583, 7.143, 6.623, 6.587]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 6.793,
+                        "submitMs": 0.198,
+                        "batches": [6.877, 6.793, 6.8, 6.787, 6.772]
+                    },
+                    "playing": {
+                        "wallMs": 6.782,
+                        "submitMs": 0.198,
+                        "batches": [6.852, 6.782, 6.78, 6.792, 6.78]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.56,
+                        "submitMs": 0.337,
+                        "batches": [7.61, 7.56, 7.64, 7.527, 7.443]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.54,
+                        "submitMs": 0.31,
+                        "batches": [7.683, 7.59, 7.5, 7.54, 7.513]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 4.993,
+                        "submitMs": 0.198,
+                        "batches": [4.99, 4.993, 4.992, 4.993, 4.993]
+                    },
+                    "playing": {
+                        "wallMs": 4.98,
+                        "submitMs": 0.198,
+                        "batches": [4.975, 4.988, 4.995, 4.975, 4.98]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.077,
+                        "submitMs": 0.303,
+                        "batches": [6.077, 6.027, 6.073, 6.103, 6.077]
+                    },
+                    "playingSynced": {
+                        "wallMs": 5.977,
+                        "submitMs": 0.283,
+                        "batches": [5.943, 5.97, 5.997, 5.977, 5.99]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 0,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1971,
+                "firstFrameMs": 146.4,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 259,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.895
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 13.597,
+                        "submitMs": 0.212,
+                        "batches": [13.76, 13.597, 13.575, 13.52, 13.633]
+                    },
+                    "playing": {
+                        "wallMs": 13.702,
+                        "submitMs": 0.208,
+                        "batches": [13.717, 13.663, 13.702, 13.632, 13.713]
+                    },
+                    "stillSynced": {
+                        "wallMs": 14.027,
+                        "submitMs": 0.36,
+                        "batches": [13.98, 14.007, 14.027, 14.033, 14.077]
+                    },
+                    "playingSynced": {
+                        "wallMs": 14.023,
+                        "submitMs": 0.373,
+                        "batches": [14.023, 14.42, 14.027, 13.997, 13.993]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 15.175,
+                        "submitMs": 0.208,
+                        "batches": [15.175, 15.048, 15.3, 15.105, 15.25]
+                    },
+                    "playing": {
+                        "wallMs": 15.125,
+                        "submitMs": 0.213,
+                        "batches": [15.207, 15.125, 15.233, 14.955, 15.095]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.513,
+                        "submitMs": 0.45,
+                        "batches": [15.293, 15.73, 15.327, 15.517, 15.513]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.243,
+                        "submitMs": 0.357,
+                        "batches": [15.237, 15.243, 15.14, 15.37, 15.287]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 13.332,
+                        "submitMs": 0.218,
+                        "batches": [12.35, 13.362, 13.285, 13.413, 13.332]
+                    },
+                    "playing": {
+                        "wallMs": 13.403,
+                        "submitMs": 0.223,
+                        "batches": [13.542, 13.385, 13.363, 13.403, 13.46]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.803,
+                        "submitMs": 0.427,
+                        "batches": [13.803, 13.607, 13.65, 13.99, 14.097]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.73,
+                        "submitMs": 0.387,
+                        "batches": [13.77, 13.593, 13.573, 13.73, 13.793]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 0,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1584.9,
+                "firstFrameMs": 143.3,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 223.4,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.61
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 6.322,
+                        "submitMs": 0.173,
+                        "batches": [6.322, 6.333, 6.32, 6.323, 6.31]
+                    },
+                    "playing": {
+                        "wallMs": 6.322,
+                        "submitMs": 0.17,
+                        "batches": [6.333, 6.445, 6.313, 6.322, 6.32]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.233,
+                        "submitMs": 0.29,
+                        "batches": [7.263, 7.207, 7.207, 7.243, 7.233]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.227,
+                        "submitMs": 0.29,
+                        "batches": [7.187, 7.163, 7.233, 7.24, 7.227]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 7.663,
+                        "submitMs": 0.165,
+                        "batches": [7.688, 7.663, 7.703, 7.615, 7.66]
+                    },
+                    "playing": {
+                        "wallMs": 7.665,
+                        "submitMs": 0.167,
+                        "batches": [7.647, 7.678, 7.615, 7.665, 7.697]
+                    },
+                    "stillSynced": {
+                        "wallMs": 8.31,
+                        "submitMs": 0.283,
+                        "batches": [8.357, 8.243, 8.31, 8.713, 8.207]
+                    },
+                    "playingSynced": {
+                        "wallMs": 8.24,
+                        "submitMs": 0.263,
+                        "batches": [8.243, 8.323, 8.223, 8.183, 8.24]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 5.992,
+                        "submitMs": 0.168,
+                        "batches": [5.992, 5.985, 5.987, 6.01, 6.023]
+                    },
+                    "playing": {
+                        "wallMs": 5.992,
+                        "submitMs": 0.17,
+                        "batches": [6.01, 5.987, 6.03, 5.953, 5.992]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.697,
+                        "submitMs": 0.237,
+                        "batches": [6.67, 6.727, 6.763, 6.673, 6.697]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.683,
+                        "submitMs": 0.22,
+                        "batches": [6.763, 6.69, 6.637, 6.683, 6.657]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 0,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1568.7,
+                "firstFrameMs": 142.4,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 232.9,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.62
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 14.56,
+                        "submitMs": 0.168,
+                        "batches": [14.628, 14.457, 14.56, 14.65, 14.403]
+                    },
+                    "playing": {
+                        "wallMs": 14.543,
+                        "submitMs": 0.17,
+                        "batches": [14.578, 14.532, 14.543, 14.577, 14.493]
+                    },
+                    "stillSynced": {
+                        "wallMs": 14.317,
+                        "submitMs": 0.3,
+                        "batches": [14.317, 14.64, 14.293, 14.303, 14.437]
+                    },
+                    "playingSynced": {
+                        "wallMs": 14.35,
+                        "submitMs": 0.297,
+                        "batches": [14.37, 14.277, 14.35, 14.35, 14.31]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 16.175,
+                        "submitMs": 0.167,
+                        "batches": [16.188, 16.175, 16.272, 16.007, 16.017]
+                    },
+                    "playing": {
+                        "wallMs": 16.147,
+                        "submitMs": 0.17,
+                        "batches": [16.227, 16.147, 16.357, 16.048, 16.077]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.217,
+                        "submitMs": 0.263,
+                        "batches": [15.19, 15.563, 15.257, 15.15, 15.217]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.177,
+                        "submitMs": 0.273,
+                        "batches": [15.173, 15.203, 15.19, 15.1, 15.177]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 14.212,
+                        "submitMs": 0.18,
+                        "batches": [14.247, 13.442, 14.173, 14.232, 14.212]
+                    },
+                    "playing": {
+                        "wallMs": 14.202,
+                        "submitMs": 0.178,
+                        "batches": [14.2, 14.233, 14.268, 14.202, 14.068]
+                    },
+                    "stillSynced": {
+                        "wallMs": 14.04,
+                        "submitMs": 0.407,
+                        "batches": [14.04, 14.017, 14.023, 14.067, 14.11]
+                    },
+                    "playingSynced": {
+                        "wallMs": 14.08,
+                        "submitMs": 0.42,
+                        "batches": [14.827, 14.057, 14.047, 14.09, 14.08]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 1,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1954.6,
+                "firstFrameMs": 145.3,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 261.8,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.898
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 5.628,
+                        "submitMs": 0.205,
+                        "batches": [5.637, 5.628, 5.618, 5.617, 5.748]
+                    },
+                    "playing": {
+                        "wallMs": 5.63,
+                        "submitMs": 0.208,
+                        "batches": [5.628, 5.623, 5.63, 5.645, 5.847]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.64,
+                        "submitMs": 0.33,
+                        "batches": [6.597, 6.657, 6.64, 6.58, 7.51]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.61,
+                        "submitMs": 0.313,
+                        "batches": [6.61, 6.563, 6.57, 6.67, 6.743]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 6.792,
+                        "submitMs": 0.198,
+                        "batches": [6.795, 6.905, 6.792, 6.792, 6.787]
+                    },
+                    "playing": {
+                        "wallMs": 6.797,
+                        "submitMs": 0.2,
+                        "batches": [6.787, 6.797, 6.792, 6.823, 6.803]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.553,
+                        "submitMs": 0.307,
+                        "batches": [7.55, 7.667, 7.553, 7.56, 7.537]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.607,
+                        "submitMs": 0.327,
+                        "batches": [7.68, 7.537, 7.76, 7.607, 7.52]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 4.978,
+                        "submitMs": 0.21,
+                        "batches": [4.978, 4.982, 4.975, 4.982, 4.977]
+                    },
+                    "playing": {
+                        "wallMs": 4.99,
+                        "submitMs": 0.203,
+                        "batches": [4.987, 5.012, 4.99, 4.985, 5.063]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.007,
+                        "submitMs": 0.28,
+                        "batches": [6.003, 5.983, 6.007, 6.217, 6.223]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.02,
+                        "submitMs": 0.277,
+                        "batches": [6.007, 6.007, 6.04, 6.377, 6.02]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 1,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1964.4,
+                "firstFrameMs": 143.9,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 267.1,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.911
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 13.567,
+                        "submitMs": 0.208,
+                        "batches": [13.742, 13.56, 13.567, 13.545, 13.622]
+                    },
+                    "playing": {
+                        "wallMs": 13.662,
+                        "submitMs": 0.208,
+                        "batches": [13.672, 13.662, 13.592, 13.638, 13.705]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.957,
+                        "submitMs": 0.36,
+                        "batches": [13.957, 14.053, 13.923, 14.04, 13.95]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.997,
+                        "submitMs": 0.35,
+                        "batches": [13.99, 14.01, 14, 13.997, 13.943]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 15.16,
+                        "submitMs": 0.205,
+                        "batches": [15.16, 15.187, 15.042, 15.21, 15.08]
+                    },
+                    "playing": {
+                        "wallMs": 15.135,
+                        "submitMs": 0.21,
+                        "batches": [15.135, 15.14, 15.068, 15.168, 14.955]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.46,
+                        "submitMs": 0.413,
+                        "batches": [15.247, 15.537, 15.403, 15.677, 15.46]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.44,
+                        "submitMs": 0.413,
+                        "batches": [15.213, 15.493, 15.447, 15.407, 15.44]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 13.297,
+                        "submitMs": 0.213,
+                        "batches": [13.392, 13.48, 13.247, 13.26, 13.297]
+                    },
+                    "playing": {
+                        "wallMs": 13.35,
+                        "submitMs": 0.212,
+                        "batches": [13.417, 12.59, 13.35, 13.395, 13.327]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.69,
+                        "submitMs": 0.38,
+                        "batches": [13.713, 13.707, 13.58, 13.69, 13.573]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.62,
+                        "submitMs": 0.353,
+                        "batches": [13.62, 13.597, 13.63, 13.523, 13.697]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 1,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1581.3,
+                "firstFrameMs": 144.1,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 238.4,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.643
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 6.328,
+                        "submitMs": 0.178,
+                        "batches": [6.328, 6.298, 6.413, 6.355, 6.31]
+                    },
+                    "playing": {
+                        "wallMs": 6.325,
+                        "submitMs": 0.172,
+                        "batches": [6.32, 6.43, 6.34, 6.325, 6.325]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.42,
+                        "submitMs": 0.353,
+                        "batches": [7.513, 7.43, 7.42, 7.377, 7.383]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.437,
+                        "submitMs": 0.387,
+                        "batches": [7.45, 7.297, 7.387, 7.477, 7.437]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 7.678,
+                        "submitMs": 0.163,
+                        "batches": [7.682, 7.678, 7.608, 7.683, 7.677]
+                    },
+                    "playing": {
+                        "wallMs": 7.68,
+                        "submitMs": 0.168,
+                        "batches": [7.68, 7.737, 7.675, 7.675, 7.725]
+                    },
+                    "stillSynced": {
+                        "wallMs": 8.283,
+                        "submitMs": 0.297,
+                        "batches": [8.36, 8.283, 8.277, 8.353, 8.197]
+                    },
+                    "playingSynced": {
+                        "wallMs": 8.243,
+                        "submitMs": 0.263,
+                        "batches": [8.243, 8.2, 8.297, 8.243, 8.193]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 6.003,
+                        "submitMs": 0.165,
+                        "batches": [6.018, 6.007, 6.003, 6, 5.997]
+                    },
+                    "playing": {
+                        "wallMs": 6.003,
+                        "submitMs": 0.165,
+                        "batches": [6.007, 6.003, 5.998, 6.025, 5.96]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.743,
+                        "submitMs": 0.233,
+                        "batches": [6.697, 6.743, 6.853, 6.767, 6.65]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.733,
+                        "submitMs": 0.253,
+                        "batches": [6.717, 6.733, 6.797, 6.693, 6.807]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 1,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1549,
+                "firstFrameMs": 142.9,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 235,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.644
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 14.558,
+                        "submitMs": 0.17,
+                        "batches": [14.653, 14.575, 14.522, 14.558, 14.527]
+                    },
+                    "playing": {
+                        "wallMs": 14.555,
+                        "submitMs": 0.168,
+                        "batches": [14.488, 14.568, 14.585, 14.482, 14.555]
+                    },
+                    "stillSynced": {
+                        "wallMs": 14.357,
+                        "submitMs": 0.33,
+                        "batches": [14.357, 14.267, 14.577, 14.333, 14.613]
+                    },
+                    "playingSynced": {
+                        "wallMs": 14.33,
+                        "submitMs": 0.303,
+                        "batches": [14.33, 14.34, 14.28, 14.317, 14.37]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 16.117,
+                        "submitMs": 0.17,
+                        "batches": [16.373, 16.168, 16.117, 14.932, 15.937]
+                    },
+                    "playing": {
+                        "wallMs": 16.243,
+                        "submitMs": 0.167,
+                        "batches": [16.185, 16.243, 16.08, 16.328, 16.518]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.233,
+                        "submitMs": 0.27,
+                        "batches": [15.243, 15.233, 15.153, 15.233, 15.187]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.15,
+                        "submitMs": 0.277,
+                        "batches": [15.137, 15.117, 15.15, 15.527, 15.227]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 14.208,
+                        "submitMs": 0.173,
+                        "batches": [14.243, 14.145, 14.053, 14.387, 14.208]
+                    },
+                    "playing": {
+                        "wallMs": 14.248,
+                        "submitMs": 0.17,
+                        "batches": [14.248, 14.253, 14.182, 14.182, 14.25]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.823,
+                        "submitMs": 0.293,
+                        "batches": [13.727, 13.777, 13.823, 14.037, 13.887]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.757,
+                        "submitMs": 0.28,
+                        "batches": [13.723, 13.737, 14, 13.757, 13.877]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 2,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1962.2,
+                "firstFrameMs": 142.6,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 253.5,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.902
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 5.622,
+                        "submitMs": 0.203,
+                        "batches": [5.622, 5.632, 5.64, 5.605, 5.603]
+                    },
+                    "playing": {
+                        "wallMs": 5.605,
+                        "submitMs": 0.205,
+                        "batches": [5.617, 5.605, 5.603, 5.595, 5.615]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.603,
+                        "submitMs": 0.313,
+                        "batches": [6.617, 6.563, 6.623, 6.603, 6.587]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.58,
+                        "submitMs": 0.323,
+                        "batches": [6.61, 6.627, 6.56, 6.573, 6.58]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 6.772,
+                        "submitMs": 0.195,
+                        "batches": [6.792, 6.76, 6.718, 6.787, 6.772]
+                    },
+                    "playing": {
+                        "wallMs": 6.812,
+                        "submitMs": 0.2,
+                        "batches": [6.788, 6.872, 6.812, 6.818, 6.778]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.563,
+                        "submitMs": 0.327,
+                        "batches": [7.563, 7.6, 7.507, 7.623, 7.49]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.557,
+                        "submitMs": 0.313,
+                        "batches": [7.557, 7.533, 7.593, 7.563, 7.52]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 4.995,
+                        "submitMs": 0.202,
+                        "batches": [4.993, 5, 5, 4.995, 4.977]
+                    },
+                    "playing": {
+                        "wallMs": 4.983,
+                        "submitMs": 0.203,
+                        "batches": [4.987, 4.983, 4.998, 4.98, 4.97]
+                    },
+                    "stillSynced": {
+                        "wallMs": 6.05,
+                        "submitMs": 0.293,
+                        "batches": [6.043, 6.053, 6.05, 6.05, 6.06]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.033,
+                        "submitMs": 0.313,
+                        "batches": [6.017, 6.027, 6.077, 6.033, 6.033]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "hs-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 2,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1960.5,
+                "firstFrameMs": 144,
+                "programsAtFirstFrame": 29,
+                "compileFrames": 3,
+                "compileFramesMs": 265.4,
+                "programsSettled": 85,
+                "settled": true,
+                "wallToSettledS": 6.899
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 13.64,
+                        "submitMs": 0.203,
+                        "batches": [13.677, 13.65, 13.622, 13.602, 13.64]
+                    },
+                    "playing": {
+                        "wallMs": 13.572,
+                        "submitMs": 0.207,
+                        "batches": [13.64, 13.572, 13.555, 13.505, 13.617]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.993,
+                        "submitMs": 0.343,
+                        "batches": [14.03, 14.057, 13.973, 13.993, 13.97]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.967,
+                        "submitMs": 0.343,
+                        "batches": [13.967, 14.27, 13.96, 13.953, 14.08]
+                    },
+                    "info": {
+                        "calls": 69,
+                        "triangles": 1127144,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 69,
+                        "trianglesWithShadowPass": 1127144,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 15.172,
+                        "submitMs": 0.21,
+                        "batches": [15.05, 15.19, 15.218, 15.138, 15.172]
+                    },
+                    "playing": {
+                        "wallMs": 15.137,
+                        "submitMs": 0.203,
+                        "batches": [15.198, 15.097, 15.143, 15.137, 15.115]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.273,
+                        "submitMs": 0.35,
+                        "batches": [15.29, 15.227, 15.327, 15.273, 15.193]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.233,
+                        "submitMs": 0.33,
+                        "batches": [15.273, 15.44, 15.21, 15.233, 15.21]
+                    },
+                    "info": {
+                        "calls": 73,
+                        "triangles": 2860670,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 73,
+                        "trianglesWithShadowPass": 2860670,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "hs-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 13.368,
+                        "submitMs": 0.212,
+                        "batches": [13.378, 13.413, 13.368, 13.062, 13.213]
+                    },
+                    "playing": {
+                        "wallMs": 13.33,
+                        "submitMs": 0.21,
+                        "batches": [13.302, 13.33, 13.318, 13.37, 13.387]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.633,
+                        "submitMs": 0.35,
+                        "batches": [13.633, 13.643, 13.613, 13.587, 13.64]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.607,
+                        "submitMs": 0.32,
+                        "batches": [13.623, 13.607, 13.63, 13.537, 13.53]
+                    },
+                    "info": {
+                        "calls": 70,
+                        "triangles": 1127182,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 70,
+                        "trianglesWithShadowPass": 1127182,
+                        "geometries": 94,
+                        "textures": 25,
+                        "programs": 85,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 275.5,
+                        "textureCount": 29,
+                        "renderBufferMB": 3,
+                        "bufferMB": 21.7,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 1,
+            "round": 2,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1552.1,
+                "firstFrameMs": 142.1,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 230.1,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.606
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 6.345,
+                        "submitMs": 0.178,
+                        "batches": [6.345, 6.278, 6.438, 6.32, 6.353]
+                    },
+                    "playing": {
+                        "wallMs": 6.342,
+                        "submitMs": 0.173,
+                        "batches": [6.342, 6.4, 6.342, 6.412, 6.332]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.247,
+                        "submitMs": 0.27,
+                        "batches": [7.29, 7.207, 7.247, 7.27, 7.207]
+                    },
+                    "playingSynced": {
+                        "wallMs": 7.22,
+                        "submitMs": 0.277,
+                        "batches": [7.187, 7.23, 7.307, 7.203, 7.22]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 7.707,
+                        "submitMs": 0.162,
+                        "batches": [7.76, 7.707, 7.677, 7.702, 7.763]
+                    },
+                    "playing": {
+                        "wallMs": 7.673,
+                        "submitMs": 0.163,
+                        "batches": [7.63, 7.658, 7.673, 7.708, 7.73]
+                    },
+                    "stillSynced": {
+                        "wallMs": 8.28,
+                        "submitMs": 0.283,
+                        "batches": [8.287, 8.287, 8.243, 8.28, 8.147]
+                    },
+                    "playingSynced": {
+                        "wallMs": 8.25,
+                        "submitMs": 0.28,
+                        "batches": [8.25, 8.263, 8.317, 8.25, 8.247]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 1,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 6.028,
+                        "submitMs": 0.168,
+                        "batches": [6.03, 6.005, 6.01, 6.143, 6.028]
+                    },
+                    "playing": {
+                        "wallMs": 6.033,
+                        "submitMs": 0.175,
+                        "batches": [6.003, 6.008, 6.225, 6.033, 6.18]
+                    },
+                    "stillSynced": {
+                        "wallMs": 7.093,
+                        "submitMs": 0.413,
+                        "batches": [7.093, 6.977, 7.54, 7.223, 6.69]
+                    },
+                    "playingSynced": {
+                        "wallMs": 6.987,
+                        "submitMs": 0.377,
+                        "batches": [6.987, 6.787, 7.527, 6.917, 7.08]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [1920, 1079],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 71.1,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        },
+        {
+            "venue": "college-night",
+            "quality": "high",
+            "dpr": 2,
+            "round": 2,
+            "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+            "load": {
+                "readyAtMs": 1567.9,
+                "firstFrameMs": 140.2,
+                "programsAtFirstFrame": 21,
+                "compileFrames": 3,
+                "compileFramesMs": 228.8,
+                "programsSettled": 61,
+                "settled": true,
+                "wallToSettledS": 6.631
+            },
+            "idleDraws": 0,
+            "performers": 300,
+            "cameras": [
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "pressBox",
+                    "still": {
+                        "wallMs": 14.568,
+                        "submitMs": 0.172,
+                        "batches": [14.575, 14.523, 14.598, 14.568, 14.433]
+                    },
+                    "playing": {
+                        "wallMs": 14.58,
+                        "submitMs": 0.17,
+                        "batches": [14.58, 14.68, 14.488, 14.527, 14.658]
+                    },
+                    "stillSynced": {
+                        "wallMs": 14.36,
+                        "submitMs": 0.317,
+                        "batches": [14.36, 15.543, 14.67, 14.33, 14.337]
+                    },
+                    "playingSynced": {
+                        "wallMs": 14.433,
+                        "submitMs": 0.33,
+                        "batches": [14.52, 14.433, 14.76, 14.34, 14.32]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "field",
+                    "still": {
+                        "wallMs": 16.142,
+                        "submitMs": 0.165,
+                        "batches": [16.158, 16.117, 16.167, 16.142, 16.13]
+                    },
+                    "playing": {
+                        "wallMs": 16.175,
+                        "submitMs": 0.17,
+                        "batches": [16.175, 16.245, 16.188, 16.127, 16.05]
+                    },
+                    "stillSynced": {
+                        "wallMs": 15.217,
+                        "submitMs": 0.283,
+                        "batches": [15.18, 15.16, 15.227, 15.24, 15.217]
+                    },
+                    "playingSynced": {
+                        "wallMs": 15.163,
+                        "submitMs": 0.273,
+                        "batches": [15.187, 15.137, 15.163, 15.183, 15.067]
+                    },
+                    "info": {
+                        "calls": 67,
+                        "triangles": 3041508,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 67,
+                        "trianglesWithShadowPass": 3041508,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                },
+                {
+                    "venue": "college-night",
+                    "quality": "high",
+                    "dpr": 2,
+                    "camera": "wide",
+                    "still": {
+                        "wallMs": 14.238,
+                        "submitMs": 0.172,
+                        "batches": [14.217, 14.238, 14.248, 14.248, 14.115]
+                    },
+                    "playing": {
+                        "wallMs": 14.22,
+                        "submitMs": 0.172,
+                        "batches": [14.138, 14.063, 14.223, 14.22, 14.278]
+                    },
+                    "stillSynced": {
+                        "wallMs": 13.737,
+                        "submitMs": 0.287,
+                        "batches": [13.81, 13.72, 13.69, 13.763, 13.737]
+                    },
+                    "playingSynced": {
+                        "wallMs": 13.757,
+                        "submitMs": 0.277,
+                        "batches": [13.727, 13.757, 13.787, 13.73, 13.78]
+                    },
+                    "info": {
+                        "calls": 62,
+                        "triangles": 1307940,
+                        "points": 0,
+                        "lines": 0,
+                        "callsWithShadowPass": 62,
+                        "trianglesWithShadowPass": 1307940,
+                        "geometries": 91,
+                        "textures": 24,
+                        "programs": 61,
+                        "drawingBuffer": [3840, 2159],
+                        "textureMB": 245.1,
+                        "textureCount": 28,
+                        "renderBufferMB": 3,
+                        "bufferMB": 26.9,
+                        "canvasMB": 284.6,
+                        "canvasSamples": 4
+                    }
+                }
+            ],
+            "logs": [
+                "warning: THREE.Clock: This module has been deprecated. Please use THREE.Timer instead."
+            ]
+        }
+    ]
+}

@@ -4,9 +4,15 @@
  */
 
 import { FieldProperties } from "@openmarch/core";
-import MarcherPage from "@/global/classes/MarcherPage";
+import MarcherPage, {
+    type ModifiedMarcherPageArgs,
+} from "@/global/classes/MarcherPage";
 import { UiSettings } from "@/stores/UiSettingsStore";
-import { ModifiedMarcherPageArgs } from "@/db-functions";
+import {
+    fieldRoundingLinesOf,
+    nearestLine,
+    type FieldLines,
+} from "@/field/editor/linePull";
 
 /**
  * Any type that contains an x and y coordinate, primarily used for MarcherPages
@@ -18,6 +24,14 @@ export type CoordinateLike = {
 };
 
 /**
+ * The fields of a MarcherPage these helpers read, built from the resolver's positions (P7.2).
+ */
+export type CoordinateRecord = Pick<
+    MarcherPage,
+    "marcher_id" | "page_id" | "x" | "y" | "notes"
+>;
+
+/**
  * A safety check to ensure that all the marcherPages are on the same page.
  *
  * Prints a console.error if the marcherPages are not all on the same page.
@@ -26,7 +40,7 @@ export type CoordinateLike = {
  * @returns True if all the marcherPages are on the same page, false otherwise.
  */
 export function checkMarcherPagesAreSamePage(
-    marcherPages: MarcherPage[],
+    marcherPages: CoordinateRecord[],
     printError = true,
 ): boolean {
     if (marcherPages.length === 0) return false;
@@ -42,11 +56,15 @@ export function checkMarcherPagesAreSamePage(
 
 const EPSILON = 10e2; // round to 3 decimal places to prevent floating point errors
 
+/** `value` to 3 decimal places, as every rounded coordinate is saved: no 44.99999999999999 */
+export const roundToThousandths = (value: number): number =>
+    Math.round(value * EPSILON) / EPSILON;
+
 /**
  * Creates an array of rounded coordinates of the marcherPages with the given marcher_id and page_id
  * to the nearest multiple of the denominator.
  *
- * After you call this, you will need to call updateMarcherPages(changes) to apply the changes.
+ * After you call this, you will need to write the changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  *
  * Example: if the denominator is 10, the coordinates will be rounded to the nearest .1.
  * If the denominator is 4, the coordinates will be rounded to the nearest .25.
@@ -64,7 +82,7 @@ export function getRoundCoordinates({
     xAxis = true,
     yAxis = true,
 }: {
-    marcherPages: MarcherPage[];
+    marcherPages: CoordinateRecord[];
     denominatorX: number;
     denominatorY: number;
     fieldProperties: FieldProperties;
@@ -112,8 +130,28 @@ export function getRoundCoordinates({
     return changes;
 }
 
+/**
+ * The lines Coordinate Rounding's Lines option rounds onto, when `fieldProperties` is a whole
+ * field (it has checkpoints); null for a bare grid (just a center and a step size), which has no
+ * lines to round onto.
+ */
+export function roundingLinesOf(
+    fieldProperties: Pick<
+        FieldProperties,
+        "centerFrontPoint" | "pixelsPerStep"
+    >,
+): FieldLines | null {
+    return "xCheckpoints" in fieldProperties
+        ? fieldRoundingLinesOf(fieldProperties as FieldProperties)
+        : null;
+}
+
 /** More general implementation of getRoundCoordinates.
  * This is a really bad name for this function, feel free to change it if you think of something better :)
+ *
+ * An axis set to the field's lines (`toLinesX` / `toLinesY`) lands on the nearest of them:
+ * checkpoints and half lines ({@link roundingLinesOf}), with no offset. That needs a whole field;
+ * with a bare grid the axis isn't rounded.
  */
 export function getRoundCoordinates2({
     coordinate,
@@ -134,9 +172,17 @@ export function getRoundCoordinates2({
 
     if (uiSettings.coordinateRounding) {
         const stepsPerPixel = 1 / fieldProperties.pixelsPerStep;
-        const { nearestXSteps, nearestYSteps } = uiSettings.coordinateRounding;
+        const { nearestXSteps, nearestYSteps, toLinesX, toLinesY } =
+            uiSettings.coordinateRounding;
+        const lines =
+            toLinesX || toLinesY ? roundingLinesOf(fieldProperties) : null;
 
-        if (nearestXSteps) {
+        if (toLinesX) {
+            if (lines)
+                output.xPixels =
+                    Math.round(nearestLine(output.xPixels, lines.x) * EPSILON) /
+                    EPSILON;
+        } else if (nearestXSteps) {
             const referenceX =
                 uiSettings.coordinateRounding.referencePointX ?? 0;
 
@@ -153,7 +199,12 @@ export function getRoundCoordinates2({
                 output.xPixels = Math.round(output.xPixels * EPSILON) / EPSILON;
             }
         }
-        if (nearestYSteps) {
+        if (toLinesY) {
+            if (lines)
+                output.yPixels =
+                    Math.round(nearestLine(output.yPixels, lines.y) * EPSILON) /
+                    EPSILON;
+        } else if (nearestYSteps) {
             const referenceY =
                 uiSettings.coordinateRounding.referencePointY ?? 0;
 
@@ -184,7 +235,7 @@ export function getRoundCoordinates2({
 export function alignVertically({
     marcherPages,
 }: {
-    marcherPages: MarcherPage[];
+    marcherPages: CoordinateRecord[];
 }): ModifiedMarcherPageArgs[] {
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
@@ -217,7 +268,7 @@ export function alignVertically({
 export function alignHorizontally({
     marcherPages,
 }: {
-    marcherPages: MarcherPage[];
+    marcherPages: CoordinateRecord[];
 }): ModifiedMarcherPageArgs[] {
     const changes: ModifiedMarcherPageArgs[] = [];
     checkMarcherPagesAreSamePage(marcherPages);
@@ -247,14 +298,14 @@ export function alignHorizontally({
  * @param marcherPages - The marcherPages to evenly distribute horizontally.
  * @param sortingThreshold - In steps. If the X difference between two marcher's is less than this threshold, they will be sorted by Y coordinate. By default, this is .1 steps.
  * @returns - The changes to be made to the marcherPages to evenly distribute them horizontally.
- *           Pass these changes to updateMarcherPages(changes) to apply the changes.
+ *           Write these changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  */
 export function evenlyDistributeHorizontally({
     marcherPages,
     sortingThreshold = 0.1,
     fieldProperties,
 }: {
-    marcherPages: MarcherPage[];
+    marcherPages: CoordinateRecord[];
     sortingThreshold?: number;
     fieldProperties: FieldProperties;
 }): ModifiedMarcherPageArgs[] {
@@ -314,14 +365,14 @@ export function evenlyDistributeHorizontally({
  * @param marcherPages - The marcherPages to evenly distribute vertically.
  * @param sortingThreshold - In steps. If the Y difference between two marcher's is less than this threshold, they will be sorted by X coordinate. By default, this is .1 steps.
  * @returns - The changes to be made to the marcherPages to evenly distribute them vertically.
- *           Pass these changes to updateMarcherPages(changes) to apply the changes.
+ *           Write these changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  */
 export function evenlyDistributeVertically({
     marcherPages,
     sortingThreshold = 0.1,
     fieldProperties,
 }: {
-    marcherPages: MarcherPage[];
+    marcherPages: CoordinateRecord[];
     sortingThreshold?: number;
     fieldProperties: FieldProperties;
 }): ModifiedMarcherPageArgs[] {
@@ -374,80 +425,6 @@ export function evenlyDistributeVertically({
     );
 
     return changes;
-}
-/**
- * Moves the given marcherPages in the specified direction by the specified distance.
- * If snap is true, the coordinates will be snapped to the grid.
- *
- * @param marcherPages - The marcherPages to move.
- * @param direction - The direction to move the marcherPages in. Can be "up", "down", "left", or "right".
- * @param distance - The distance to move the marcherPages in steps. Default is 1 step.
- * @param snap - Whether to snap the coordinates to the grid. Default is false.
- * @param fieldProperties - The field properties to use for snapping.
- * @param snapDenominatorX - The denominator for snapping on the X axis. Default is 1 (grid).
- * @param snapDenominatorY - The denominator for snapping on the Y axis. Default is 1 (grid).
- * @returns The modified marcherPages with updated coordinates.
- */
-export function moveMarchersXY({
-    marcherPages,
-    direction,
-    distance = 1,
-    snap = false,
-    fieldProperties,
-    snapDenominatorX = 1, // default for grid
-    snapDenominatorY = 1,
-}: {
-    marcherPages: MarcherPage[];
-    direction: "up" | "down" | "left" | "right";
-    distance?: number;
-    snap?: boolean;
-    fieldProperties: FieldProperties;
-    snapDenominatorX?: number;
-    snapDenominatorY?: number;
-}): ModifiedMarcherPageArgs[] {
-    checkMarcherPagesAreSamePage(marcherPages);
-
-    // calculate actual distance to move
-    const stepSize = fieldProperties.pixelsPerStep * distance;
-
-    // Move all marchers
-    const movedPages = marcherPages.map((page) => {
-        let { x, y } = page;
-        switch (direction) {
-            case "up":
-                y -= stepSize;
-                break;
-            case "down":
-                y += stepSize;
-                break;
-            case "left":
-                x -= stepSize;
-                break;
-            case "right":
-                x += stepSize;
-                break;
-        }
-        return { ...page, x, y };
-    });
-
-    if (snap) {
-        return getRoundCoordinates({
-            marcherPages: movedPages,
-            denominatorX: snapDenominatorX,
-            denominatorY: snapDenominatorY,
-            fieldProperties,
-            xAxis: direction === "left" || direction === "right",
-            yAxis: direction === "up" || direction === "down",
-        });
-    }
-
-    return movedPages.map((page) => ({
-        marcher_id: page.marcher_id,
-        page_id: page.page_id,
-        x: page.x as number,
-        y: page.y as number,
-        notes: page.notes || undefined,
-    }));
 }
 // type Point = {
 //     x: number;
@@ -521,10 +498,15 @@ export const getCenterFromCoordinates = (
     return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
 };
 
+/**
+ * The marchers mirrored side to side about a line through `around` (the selection's pivot when it
+ * was moved: the Arrange section's pivot, dragged or picked), or through their own center
+ */
 export const flipHorizontal = (
-    marcherPages: MarcherPage[],
+    marcherPages: CoordinateRecord[],
+    around?: { x: number; y: number },
 ): ModifiedMarcherPageArgs[] => {
-    const center = getCenterFromCoordinates(marcherPages);
+    const center = around ?? getCenterFromCoordinates(marcherPages);
 
     return marcherPages.map((marcherPage) => ({
         marcher_id: marcherPage.marcher_id,
@@ -535,10 +517,12 @@ export const flipHorizontal = (
     }));
 };
 
+/** The marchers mirrored front to back about a line through `around`, or their own center */
 export const flipVertical = (
-    marcherPages: MarcherPage[],
+    marcherPages: CoordinateRecord[],
+    around?: { x: number; y: number },
 ): ModifiedMarcherPageArgs[] => {
-    const center = getCenterFromCoordinates(marcherPages);
+    const center = around ?? getCenterFromCoordinates(marcherPages);
 
     return marcherPages.map((marcherPage) => ({
         marcher_id: marcherPage.marcher_id,

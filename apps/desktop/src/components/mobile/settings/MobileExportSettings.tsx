@@ -8,14 +8,16 @@ import {
 import { GearSixIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentProduction } from "../queries/useProductions";
+import { useProductionEnsemble } from "../queries/useProductionEnsemble";
 import DetachButton from "../DetachButton";
 import { AudioFileSettings } from "./AudioFileSettings";
 import { getGetApiEditorV1ProductionsIdQueryKey } from "@/api/generated/productions/productions";
 import { getGetApiEditorV1ProductionsProductionIdAudioFilesQueryOptions } from "@/api/generated/audio-files/audio-files";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
+import { useId } from "react";
 
 export const MobileExportSettingsDialog = () => {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const prefetchSettingsData = usePrefetchSettingsDataFunction();
     return (
         <Dialog>
@@ -52,9 +54,12 @@ const usePrefetchSettingsDataFunction = () => {
 };
 
 const MobileExportSettingsContent = () => {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
+    const backgroundHeadingId = useId();
+    const detachHeadingId = useId();
     const queryClient = useQueryClient();
     const { data: production } = useCurrentProduction();
+    const ensemble = useProductionEnsemble(production);
 
     if (!production)
         return <div>{t("mobileExport.settings.noProduction")}</div>;
@@ -63,6 +68,11 @@ const MobileExportSettingsContent = () => {
         <div className="flex flex-col gap-16">
             <AudioFileSettings
                 production={production}
+                expiredOn={
+                    ensemble?.expired
+                        ? (ensemble.expires_on ?? undefined)
+                        : undefined
+                }
                 setDefaultAudioFileId={() => {
                     void queryClient.invalidateQueries({
                         queryKey: getGetApiEditorV1ProductionsIdQueryKey(
@@ -73,9 +83,12 @@ const MobileExportSettingsContent = () => {
             />
             <section
                 className="flex flex-col gap-8"
-                aria-describedby="Background image"
+                aria-labelledby={backgroundHeadingId}
             >
-                <h3 className="text-body text-text-subtitle font-medium">
+                <h3
+                    id={backgroundHeadingId}
+                    className="text-body text-text-subtitle font-medium"
+                >
                     {t("mobileExport.settings.backgroundImage.title")}
                 </h3>
                 {production.background_image_url ? (
@@ -95,9 +108,12 @@ const MobileExportSettingsContent = () => {
             </section>
             <section
                 className="flex flex-col gap-8"
-                aria-describedby="Detach production"
+                aria-labelledby={detachHeadingId}
             >
-                <h3 className="text-body text-text-subtitle font-medium">
+                <h3
+                    id={detachHeadingId}
+                    className="text-body text-text-subtitle font-medium"
+                >
                     {t("mobileExport.settings.detach.title")}
                 </h3>
                 <DetachButton variant="secondary" />

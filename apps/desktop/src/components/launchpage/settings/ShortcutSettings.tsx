@@ -7,31 +7,58 @@ import {
     useState,
 } from "react";
 import { T, useTolgee } from "@tolgee/react";
-import { Button, Input } from "@openmarch/ui";
+import { Button } from "@openmarch/ui";
 import {
     ArrowCounterClockwiseIcon,
-    MagnifyingGlassIcon,
     PlusIcon,
     XIcon,
 } from "@phosphor-icons/react";
-import {
-    bindingFromEvent,
-    formatBinding,
-    formatBindingKeys,
-} from "@/shortcuts/bindings";
+import { bindingFromEvent, formatBinding } from "@/shortcuts/bindings";
 import {
     ACTION_IDS,
-    TAP_BEATS_ACTION_IDS,
+    isActionId,
+    SCOPE_NOTE_KEYS,
     getActionDefinition,
     type ActionCategory,
     type ActionId,
 } from "@/shortcuts/definitions";
+import {
+    familyOf,
+    foldFamilies,
+    foldedFamilyOf,
+    rowsChanged,
+    rowsOnKey,
+    type RowFamilyId,
+} from "@/shortcuts/editorList";
 import { findBindingOwners, getDisplayBindings } from "@/shortcuts/keymap";
 import { getActionLabel, type Translate } from "@/shortcuts/labels";
-import { isMacPlatform } from "@/shortcuts/platform";
+import {
+    currentShortcutOS,
+    isMacPlatform,
+    type ShortcutOS,
+} from "@/shortcuts/platform";
+import {
+    OS_NAMES,
+    reservedBindingCaps,
+    reservedUse,
+    systemKeyCap,
+    type ReservedUse,
+} from "@/shortcuts/reserved";
 import { searchItems } from "@/shortcuts/search";
-import Keycaps from "@/components/ui/Keycaps";
+import Shortcut from "@/components/ui/Shortcut";
+import {
+    ShortcutFamilyRow,
+    ShortcutFilterChips,
+    ShortcutSearchField,
+    type KeySearch,
+    type ShortcutFilter,
+} from "./ShortcutListControls";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
+import {
+    SHORTCUT_TO_RECORD_EVENT,
+    SHORTCUT_TO_RECORD_STORAGE_KEY,
+    takeShortcutToRecord,
+} from "@/settings/openSettingsAt";
 
 /** What the settings view shows as one group; the command palette still groups by raw category. */
 const DISPLAY_GROUPS: readonly {
@@ -47,17 +74,34 @@ const DISPLAY_GROUPS: readonly {
     { id: "select", categories: ["select"] },
     { id: "cursor", categories: ["cursor"] },
     { id: "shape", categories: ["shape"] },
+    { id: "path", categories: ["path"] },
+    { id: "field", categories: ["field"] },
     { id: "ui", categories: ["ui"] },
 ];
-
-const TAP_BEATS_ROW_ID = "tapBeats";
-const TAP_BEATS_DIGITS = Array.from({ length: 9 }, (_, i) => String(i + 1));
 
 interface PendingConflict {
     id: ActionId;
     binding: string;
     owners: ActionId[];
 }
+
+/** A key the system keeps for itself, pressed while recording: refused, and the recorder stays open. */
+interface Refusal {
+    id: ActionId;
+    binding: string;
+    use: ReservedUse;
+}
+
+const REFUSAL_KEYS: Readonly<Record<ReservedUse, string>> = {
+    quit: "settings.shortcuts.reserved.quit",
+    hideApp: "settings.shortcuts.reserved.hideApp",
+    hideOthers: "settings.shortcuts.reserved.hideOthers",
+    minimize: "settings.shortcuts.reserved.minimize",
+    closeWindow: "settings.shortcuts.reserved.closeWindow",
+    switchApps: "settings.shortcuts.reserved.switchApps",
+    spotlight: "settings.shortcuts.reserved.spotlight",
+    systemKey: "settings.shortcuts.reserved.systemKey",
+};
 
 /** Captures the next key press, ahead of the shortcut dispatcher and any dialog's Escape handling. */
 function useKeyRecorder(
@@ -97,26 +141,16 @@ function useKeyRecorder(
     }, [active, isMac]);
 }
 
+const NO_KEY_SEARCH: KeySearch = { listening: false, key: null };
+
 interface Row {
-    /** The nine "tap N beats" actions are folded into one read-only row. */
-    id: ActionId | typeof TAP_BEATS_ROW_ID;
+    id: ActionId;
     category: ActionCategory;
     label: string;
+    /** Where its keys work, for keys that work in one place ("in a cue lane", #1493) */
+    note?: string;
     bindings: string[];
     formatted: string[];
-}
-
-function TapBeatsRow({ row }: { row: Row }) {
-    return (
-        <li className="flex min-h-[48px] items-center justify-between gap-16 py-12">
-            <span className="text-body text-text">{row.label}</span>
-            <div className="flex items-center gap-4">
-                <Keycaps keys={["1–9"]} />
-                {/* Matches the hidden remove (16px + 2px gap) and add (22px) buttons on other rows, so keycaps line up. */}
-                <span aria-hidden className="h-[22px] w-[40px] shrink-0" />
-            </div>
-        </li>
-    );
 }
 
 function ShortcutRow({
@@ -124,7 +158,10 @@ function ShortcutRow({
     isOverridden,
     isRecording,
     conflict,
+    refusal,
+    os,
     t,
+    language,
     isMac,
     onStartRecording,
     onRemove,
@@ -136,7 +173,12 @@ function ShortcutRow({
     isOverridden: boolean;
     isRecording: boolean;
     conflict: PendingConflict | null;
+    refusal: Refusal | null;
+    /** The running system, which a refusal names */
+    os: ShortcutOS;
     t: Translate;
+    /** The app's language, for the list of conflicting actions */
+    language: string;
     isMac: boolean;
     onStartRecording: () => void;
     onRemove: (binding: string) => void;
@@ -145,70 +187,130 @@ function ShortcutRow({
     onDismissConflict: () => void;
 }) {
     return (
-        <li className="group/row flex flex-col gap-4 py-12">
-            <div className="flex min-h-[24px] items-center justify-between gap-16">
-                <span className="text-body text-text min-w-0">{row.label}</span>
+        <li
+            className="group/row hover:bg-text/10 rounded-4 -mx-8 flex flex-col gap-4 px-8 py-4 duration-150 ease-out"
+            data-shortcut-row={row.id}
+        >
+            <div className="flex min-h-24 items-center justify-between gap-16">
+                <span className="text-body text-text min-w-0">
+                    {row.label}
+                    {row.note && (
+                        <span className="text-text-subtitle text-sub ml-6">
+                            {row.note}
+                        </span>
+                    )}
+                </span>
                 <div className="flex flex-wrap items-center justify-end gap-4">
                     {row.bindings.map((binding, i) => (
                         <span key={binding} className="flex items-center gap-2">
-                            <Keycaps keys={formatBindingKeys(binding, isMac)} />
+                            <Shortcut
+                                binding={binding}
+                                size="md"
+                                isMac={isMac}
+                            />
                             <button
                                 type="button"
-                                className="hover:text-red text-text-subtitle touch:flex touch:size-44 touch:items-center touch:justify-center touch:opacity-100 rounded-full p-2 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+                                className="text-text-subtitle hover:text-text hover:bg-text/10 touch:size-44 touch:opacity-100 flex size-24 items-center justify-center rounded-full opacity-0 duration-150 ease-out group-hover/row:opacity-100 focus-visible:opacity-100"
                                 aria-label={t("settings.shortcuts.remove", {
                                     binding: row.formatted[i],
                                 })}
                                 onClick={() => onRemove(binding)}
                             >
-                                <XIcon size={12} />
+                                <XIcon size={16} />
                             </button>
                         </span>
                     ))}
                     {isRecording ? (
                         <span
                             role="status"
-                            className="border-accent text-accent rounded-6 text-sub border px-6 py-2"
+                            className="border-accent text-accent text-sub rounded-full border px-8 py-2"
                         >
-                            <T keyName="settings.shortcuts.recording" />
+                            <T
+                                keyName="settings.shortcuts.recordingHint"
+                                params={{
+                                    keys: () => (
+                                        <Shortcut
+                                            binding="Escape"
+                                            isMac={isMac}
+                                        />
+                                    ),
+                                }}
+                            />
                         </span>
                     ) : (
                         <button
                             type="button"
-                            className={`hover:text-accent text-text-subtitle rounded-6 touch:flex touch:size-44 touch:items-center touch:justify-center p-4 ${row.bindings.length > 0 ? "touch:opacity-100 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100" : ""}`}
+                            // Shown on the row's hover or focus, like Remove; always on touch
+                            className="text-text-subtitle hover:text-text hover:bg-text/10 touch:size-44 touch:opacity-100 flex size-24 items-center justify-center rounded-full opacity-0 duration-150 ease-out group-hover/row:opacity-100 focus-visible:opacity-100"
                             aria-label={t("settings.shortcuts.add", {
                                 action: row.label,
                             })}
+                            data-shortcut-add
                             onClick={onStartRecording}
                         >
-                            <PlusIcon size={14} />
+                            <PlusIcon size={16} />
                         </button>
                     )}
                     {isOverridden && (
                         <button
                             type="button"
-                            className="hover:text-accent text-text-subtitle rounded-6 touch:flex touch:size-44 touch:items-center touch:justify-center p-4"
+                            className="text-text-subtitle hover:text-text hover:bg-text/10 touch:size-44 flex size-24 items-center justify-center rounded-full duration-150 ease-out"
                             aria-label={t("settings.shortcuts.reset", {
                                 action: row.label,
                             })}
                             onClick={onReset}
                         >
-                            <ArrowCounterClockwiseIcon size={14} />
+                            <ArrowCounterClockwiseIcon size={16} />
                         </button>
                     )}
                 </div>
             </div>
+            {refusal && (
+                <p
+                    role="alert"
+                    className="bg-fg-2 rounded-6 text-sub text-text px-8 py-6"
+                >
+                    <T
+                        keyName={REFUSAL_KEYS[refusal.use]}
+                        params={{
+                            os: OS_NAMES[os],
+                            keys: () => (
+                                <Shortcut
+                                    keys={reservedBindingCaps(
+                                        refusal.binding,
+                                        os,
+                                    )}
+                                />
+                            ),
+                            key: () => <Shortcut keys={[systemKeyCap(os)]} />,
+                        }}
+                    />
+                </p>
+            )}
             {conflict && (
                 <div
                     role="alert"
                     className="bg-fg-2 rounded-6 flex flex-wrap items-center justify-between gap-8 px-8 py-6"
                 >
                     <span className="text-sub text-text">
-                        {t("settings.shortcuts.conflict", {
-                            binding: formatBinding(conflict.binding, isMac),
-                            actions: conflict.owners
-                                .map((owner) => getActionLabel(owner, t))
-                                .join(", "),
-                        })}
+                        <T
+                            keyName="settings.shortcuts.conflictWith"
+                            params={{
+                                keys: () => (
+                                    <Shortcut
+                                        binding={conflict.binding}
+                                        isMac={isMac}
+                                    />
+                                ),
+                                actions: new Intl.ListFormat(language, {
+                                    type: "conjunction",
+                                }).format(
+                                    conflict.owners.map((owner) =>
+                                        getActionLabel(owner, t),
+                                    ),
+                                ),
+                            }}
+                        />
                     </span>
                     <div className="flex gap-6">
                         <Button size="compact" onClick={onReassign}>
@@ -229,23 +331,115 @@ function ShortcutRow({
 }
 
 export default function ShortcutSettings() {
-    const { t: tolgeeT } = useTolgee();
+    const { t: tolgeeT, getLanguage } = useTolgee(["language"]);
+    const language = getLanguage() ?? "en";
     const t: Translate = useCallback(
         (key, params) => tolgeeT(key, params as never),
         [tolgeeT],
     );
     const isMac = isMacPlatform();
+    const os = currentShortcutOS();
     const { overrides, addBinding, removeBinding, resetAction, resetAll } =
         useShortcutOverridesStore();
     const [query, setQuery] = useState("");
     const [recording, setRecording] = useState<ActionId | null>(null);
     const [pending, setPending] = useState<PendingConflict | null>(null);
+    const [refusal, setRefusal] = useState<Refusal | null>(null);
+    // The row "Change shortcut…" opened on, scrolled to once it shows
+    const [scrollTo, setScrollTo] = useState<ActionId | null>(null);
+    const [filter, setFilter] = useState<ShortcutFilter>("all");
+    const [keySearch, setKeySearch] = useState<KeySearch>(NO_KEY_SEARCH);
+    // The folded families the user opened (#1495)
+    const [openFamilies, setOpenFamilies] = useState<readonly RowFamilyId[]>(
+        [],
+    );
+    const root = useRef<HTMLDivElement>(null);
+    // The row just reset, to put the keyboard back on once the list has redrawn
+    const [focusAfterReset, setFocusAfterReset] = useState<ActionId | null>(
+        null,
+    );
+    useEffect(() => {
+        if (focusAfterReset === null) return;
+        const row = root.current?.querySelector<HTMLElement>(
+            `[data-shortcut-row="${focusAfterReset}"]`,
+        );
+        // The row's Add button; a row the reset took out of the list (Changed) leaves the
+        // keyboard on the search field
+        const target =
+            row?.querySelector<HTMLElement>("[data-shortcut-add]") ??
+            root.current?.querySelector<HTMLElement>(
+                'input[type="search"], [data-key-search-record]',
+            );
+        target?.focus();
+        setFocusAfterReset(null);
+    }, [focusAfterReset]);
+
+    // "Change shortcut…" in the command palette or the `?` list (#1496): this row, recording.
+    // Taken when the section opens, and when it's asked for while already showing.
+    useEffect(() => {
+        const take = () => {
+            const action = takeShortcutToRecord();
+            if (action === null || !isActionId(action)) return;
+            setQuery("");
+            setFilter("all");
+            setKeySearch(NO_KEY_SEARCH);
+            // A row folded into its family shows once the family is open. One that sits outside
+            // its group (it has the user's keys) leaves the group as it is.
+            const current = useShortcutOverridesStore.getState().overrides;
+            const family = foldedFamilyOf(
+                {
+                    id: action,
+                    bindings: getDisplayBindings(
+                        action,
+                        current,
+                        isMacPlatform(),
+                    ),
+                },
+                current,
+            );
+            if (family)
+                setOpenFamilies((open) =>
+                    open.includes(family.id) ? open : [...open, family.id],
+                );
+            setPending(null);
+            setRefusal(null);
+            setRecording(action);
+            setScrollTo(action);
+        };
+        take();
+        const onStorage = (event: StorageEvent) => {
+            if (
+                event.key === SHORTCUT_TO_RECORD_STORAGE_KEY &&
+                event.newValue !== null
+            )
+                take();
+        };
+        window.addEventListener("storage", onStorage);
+        window.addEventListener(SHORTCUT_TO_RECORD_EVENT, take);
+        return () => {
+            window.removeEventListener("storage", onStorage);
+            window.removeEventListener(SHORTCUT_TO_RECORD_EVENT, take);
+        };
+    }, []);
+    useEffect(() => {
+        if (scrollTo === null) return;
+        document
+            .querySelector(`[data-shortcut-row="${scrollTo}"]`)
+            ?.scrollIntoView?.({ block: "center" });
+        setScrollTo(null);
+    }, [scrollTo]);
 
     useKeyRecorder(
         recording !== null,
         isMac,
         (binding) => {
             if (!recording) return;
+            const use = reservedUse(binding, os);
+            if (use) {
+                setRefusal({ id: recording, binding, use });
+                return;
+            }
+            setRefusal(null);
             const owners = findBindingOwners(
                 recording,
                 binding,
@@ -257,72 +451,204 @@ export default function ShortcutSettings() {
             else addBinding(recording, binding);
             setRecording(null);
         },
-        () => setRecording(null),
+        () => {
+            setRefusal(null);
+            setRecording(null);
+        },
     );
 
+    // Key search: the same recorder, looking the pressed key up instead of saving it
+    useKeyRecorder(
+        keySearch.listening,
+        isMac,
+        (binding) => setKeySearch({ listening: false, key: binding }),
+        () => setKeySearch(NO_KEY_SEARCH),
+    );
+    // Escape leaves a listed key too, ahead of anything that would close Settings. A row being
+    // recorded takes Escape itself.
+    const showsKey = keySearch.key !== null && !keySearch.listening;
+    useEffect(() => {
+        if (!showsKey || recording !== null) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (
+                event.key !== "Escape" ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                event.shiftKey
+            )
+                return;
+            // A field elsewhere in Settings keeps its own Escape (the sidebar's search clears)
+            const target = event.target;
+            if (
+                target instanceof HTMLElement &&
+                target.matches("input, textarea, select, [contenteditable]") &&
+                !root.current?.contains(target)
+            )
+                return;
+            event.preventDefault();
+            event.stopPropagation();
+            setKeySearch(NO_KEY_SEARCH);
+        };
+        window.addEventListener("keydown", onKeyDown, { capture: true });
+        return () =>
+            window.removeEventListener("keydown", onKeyDown, {
+                capture: true,
+            });
+    }, [showsKey, recording]);
+
     const rows = useMemo<Row[]>(
-        () => [
-            ...ACTION_IDS.filter(
-                (id) => !TAP_BEATS_ACTION_IDS.includes(id),
-            ).map((id) => {
+        () =>
+            ACTION_IDS.map((id) => {
                 const bindings = getDisplayBindings(id, overrides, isMac);
+                const { category, scope } = getActionDefinition(id);
+                const noteKey = SCOPE_NOTE_KEYS[scope];
                 return {
                     id,
-                    category: getActionDefinition(id).category,
+                    category,
                     label: getActionLabel(id, t),
+                    note: noteKey ? t(noteKey) : undefined,
                     bindings,
                     formatted: bindings.map((b) => formatBinding(b, isMac)),
                 };
             }),
-            {
-                id: TAP_BEATS_ROW_ID,
-                category: "timeline",
-                label: t("settings.shortcuts.tapBeats"),
-                bindings: TAP_BEATS_DIGITS,
-                formatted: TAP_BEATS_DIGITS,
-            },
-        ],
         [overrides, isMac, t],
     );
 
-    const visible = searchItems(rows, query, (row) => [
-        row.label,
-        ...row.formatted,
-    ]);
+    const searchKey = keySearch.key;
+    /** The list as drawn: each display group's rows, its families folded unless searching */
+    const groups = useMemo(() => {
+        const listed =
+            filter === "changed" ? rowsChanged(rows, overrides) : rows;
+        const visible =
+            searchKey !== null
+                ? rowsOnKey(listed, searchKey, isMac)
+                : searchItems(listed, query, (row) => [
+                      row.label,
+                      ...(row.note ? [row.note] : []),
+                      ...row.formatted,
+                  ]);
+        // A search lists its matches as plain rows, so it reaches the rows inside a folded family
+        const searching = searchKey !== null || query.trim() !== "";
+        return DISPLAY_GROUPS.map(({ id, categories }) => {
+            const groupRows = categories.flatMap((category) =>
+                visible.filter((row) => row.category === category),
+            );
+            return {
+                id,
+                items: searching
+                    ? groupRows.map((row) => ({ kind: "row" as const, row }))
+                    : foldFamilies(groupRows, overrides),
+            };
+        }).filter((group) => group.items.length > 0);
+    }, [rows, overrides, filter, query, searchKey, isMac]);
+    const emptyKey =
+        keySearch.key !== null
+            ? filter === "changed"
+                ? "settings.shortcuts.keySearch.noneChanged"
+                : "settings.shortcuts.keySearch.none"
+            : filter !== "changed"
+              ? "settings.shortcuts.noResults"
+              : Object.keys(overrides).length === 0
+                ? "settings.shortcuts.noChanges"
+                : "settings.shortcuts.noChangedResults";
+
+    /** A row waiting for its key stops: what hides it must not leave it recording unseen */
+    const stopRecording = () => {
+        setRecording(null);
+        setPending(null);
+        setRefusal(null);
+    };
+
+    const toggleFamily = (id: RowFamilyId) => {
+        stopRecording();
+        setOpenFamilies((open) =>
+            open.includes(id)
+                ? open.filter((other) => other !== id)
+                : [...open, id],
+        );
+    };
+
+    const resetRow = (id: ActionId) => {
+        resetAction(id);
+        // Back on its defaults, a family's member folds into its group: open the group so the
+        // row doesn't vanish, and keep the keyboard on it (its Reset button is gone)
+        const family = familyOf(id);
+        if (family)
+            setOpenFamilies((open) =>
+                open.includes(family.id) ? open : [...open, family.id],
+            );
+        setFocusAfterReset(id);
+    };
+
+    const renderRow = (row: Row) => (
+        <ShortcutRow
+            key={row.id}
+            row={row}
+            isOverridden={overrides[row.id] !== undefined}
+            isRecording={recording === row.id}
+            conflict={pending?.id === row.id ? pending : null}
+            refusal={refusal?.id === row.id ? refusal : null}
+            os={os}
+            t={t}
+            language={language}
+            isMac={isMac}
+            onStartRecording={() => {
+                setPending(null);
+                setRefusal(null);
+                setKeySearch((search) =>
+                    search.listening ? { ...search, listening: false } : search,
+                );
+                setRecording(row.id);
+            }}
+            onRemove={(binding) => removeBinding(row.id, binding)}
+            onReset={() => resetRow(row.id)}
+            onReassign={() => {
+                if (!pending) return;
+                addBinding(pending.id, pending.binding, pending.owners);
+                setPending(null);
+            }}
+            onDismissConflict={() => setPending(null)}
+        />
+    );
 
     return (
-        <div className="flex flex-col gap-24">
-            <div className="bg-bg-1 sticky top-0 z-10 flex items-center gap-8 pb-8 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-16 after:bg-gradient-to-b after:from-[var(--color-bg-1)] after:to-transparent after:content-['']">
-                <div className="relative grow">
-                    <MagnifyingGlassIcon
-                        size={16}
-                        aria-hidden
-                        className="text-text-subtitle pointer-events-none absolute top-1/2 left-12 -translate-y-1/2"
-                    />
-                    <Input
-                        type="search"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder={t("settings.shortcuts.search")}
-                        aria-label={t("settings.shortcuts.search")}
-                        // Hide WebKit's built-in blue clear button; ours below matches the theme.
-                        className="w-full pr-36 pl-36 [&::-webkit-search-cancel-button]:appearance-none"
-                    />
-                    {query !== "" && (
-                        <button
-                            type="button"
-                            className="text-text-subtitle hover:text-text absolute top-1/2 right-8 -translate-y-1/2 rounded-full p-4"
-                            aria-label={t("settings.shortcuts.clearSearch")}
-                            onClick={() => setQuery("")}
-                        >
-                            <XIcon size={14} />
-                        </button>
-                    )}
-                </div>
+        <div ref={root} className="@container flex flex-col gap-24">
+            {/* The panel's own look (bg-1 under fg-1), so the bar sits on it unseen. fg-1 is a
+                gradient over the panel's height: stretched like that, the bar's slice matches
+                the panel around it instead of running its whole gradient in 48 px. */}
+            <div className="bg-bg-1 bg-fg-1 sticky top-0 z-10 flex flex-wrap items-center gap-8 bg-[length:100%_640px] pb-8">
+                <ShortcutFilterChips
+                    filter={filter}
+                    onChange={(next) => {
+                        stopRecording();
+                        setFilter(next);
+                    }}
+                    t={t}
+                />
+                <ShortcutSearchField
+                    query={query}
+                    onQueryChange={setQuery}
+                    keySearch={keySearch}
+                    onStartKeySearch={() => {
+                        // One recorder at a time: a row waiting for its key gives way
+                        stopRecording();
+                        setQuery("");
+                        setKeySearch((search) => ({
+                            ...search,
+                            listening: true,
+                        }));
+                    }}
+                    onEndKeySearch={() => setKeySearch(NO_KEY_SEARCH)}
+                    isMac={isMac}
+                    t={t}
+                />
                 {Object.keys(overrides).length > 0 && (
                     <Button
                         variant="secondary"
                         size="compact"
+                        // Beside the chips while the bar is too narrow for the search field too
+                        className="order-2 ml-auto @[32rem]:order-3 @[32rem]:ml-0"
                         onClick={() => {
                             setPending(null);
                             resetAll();
@@ -333,77 +659,50 @@ export default function ShortcutSettings() {
                 )}
             </div>
 
-            {visible.length === 0 && (
+            {groups.length === 0 && (
                 <p className="text-body text-text-subtitle px-8 py-8">
-                    <T keyName="settings.shortcuts.noResults" />
+                    <T
+                        keyName={emptyKey}
+                        params={{
+                            keys: () =>
+                                keySearch.key !== null && (
+                                    <Shortcut
+                                        binding={keySearch.key}
+                                        isMac={isMac}
+                                    />
+                                ),
+                        }}
+                    />
                 </p>
             )}
 
-            {DISPLAY_GROUPS.map(({ id: groupId, categories }) => {
-                const groupRows = categories.flatMap((category) =>
-                    visible.filter((row) => row.category === category),
-                );
-                if (groupRows.length === 0) return null;
-                return (
-                    // Same look as SettingsPanel, but a list, so the rows stay <li>s.
-                    <div key={groupId} className="flex flex-col gap-8">
-                        <h2 className="text-sub text-text-subtitle font-medium">
-                            <T
-                                keyName={`settings.shortcuts.category.${groupId}`}
-                            />
-                        </h2>
-                        <ul className="bg-fg-1 rounded-6 divide-stroke flex flex-col divide-y px-16">
-                            {groupRows.map((row) =>
-                                row.id === TAP_BEATS_ROW_ID ? (
-                                    <TapBeatsRow key={row.id} row={row} />
-                                ) : (
-                                    <ShortcutRow
-                                        key={row.id}
-                                        row={row as Row & { id: ActionId }}
-                                        isOverridden={
-                                            overrides[row.id as ActionId] !==
-                                            undefined
-                                        }
-                                        isRecording={recording === row.id}
-                                        conflict={
-                                            pending?.id === row.id
-                                                ? pending
-                                                : null
-                                        }
-                                        t={t}
-                                        isMac={isMac}
-                                        onStartRecording={() => {
-                                            setPending(null);
-                                            setRecording(row.id as ActionId);
-                                        }}
-                                        onRemove={(binding) =>
-                                            removeBinding(
-                                                row.id as ActionId,
-                                                binding,
-                                            )
-                                        }
-                                        onReset={() =>
-                                            resetAction(row.id as ActionId)
-                                        }
-                                        onReassign={() => {
-                                            if (!pending) return;
-                                            addBinding(
-                                                pending.id,
-                                                pending.binding,
-                                                pending.owners,
-                                            );
-                                            setPending(null);
-                                        }}
-                                        onDismissConflict={() =>
-                                            setPending(null)
-                                        }
-                                    />
-                                ),
-                            )}
-                        </ul>
-                    </div>
-                );
-            })}
+            {groups.map(({ id: groupId, items }) => (
+                // Same look as SettingsPanel, but a list, so the rows stay <li>s.
+                <section key={groupId} className="flex flex-col gap-4">
+                    <h2 className="text-h5 text-text mb-4">
+                        <T keyName={`settings.shortcuts.category.${groupId}`} />
+                    </h2>
+                    <ul className="flex flex-col">
+                        {items.map((item) =>
+                            item.kind === "row" ? (
+                                renderRow(item.row)
+                            ) : (
+                                <ShortcutFamilyRow
+                                    key={item.family.id}
+                                    family={item.family}
+                                    count={item.rows.length}
+                                    open={openFamilies.includes(item.family.id)}
+                                    onToggle={() =>
+                                        toggleFamily(item.family.id)
+                                    }
+                                >
+                                    {item.rows.map(renderRow)}
+                                </ShortcutFamilyRow>
+                            ),
+                        )}
+                    </ul>
+                </section>
+            ))}
         </div>
     );
 }

@@ -6,38 +6,49 @@ import {
     DropdownMenuTrigger,
 } from "@radix-ui/react-dropdown-menu";
 import { ListIcon } from "@phosphor-icons/react";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 import { useSyncExternalStore } from "react";
 import type { ActionId } from "@/shortcuts/definitions";
-import { getActionLabel, getActionShortcutLabel } from "@/shortcuts/labels";
+import { getActionLabel } from "@/shortcuts/labels";
+import Shortcut from "@/components/ui/Shortcut";
 import {
     isActionEnabled,
     runAction,
     subscribeToActionHandlers,
 } from "@/shortcuts/registry";
-import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useWebLibraryStore } from "@/stores/WebLibraryStore";
+import {
+    MENU_CONTENT_CLASS,
+    MENU_ITEM_CLASS,
+    MENU_SEPARATOR_CLASS,
+} from "@/components/ui/popupClasses";
+import { twMerge } from "tailwind-merge";
 
-const itemClass =
-    "rounded-4 text-body data-[highlighted]:bg-fg-2 flex cursor-pointer items-center justify-between gap-24 px-8 py-4 outline-hidden data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+// The shared entry, with its shortcut pushed to the right edge
+const itemClass = twMerge(
+    MENU_ITEM_CLASS,
+    "justify-between gap-24 data-[disabled]:pointer-events-none",
+);
 
 const FILE_ACTIONS: ActionId[] = [
     "launchNewFileDialogue",
     "launchLoadFileDialogue",
     "launchSaveFileDialogue",
+    "importDrillIntoShow",
     "closeFile",
     "openSettings",
+    "openHelp",
 ];
 
 /**
  * The web build's stand-in for the native app menu: the file actions, with
  * "Save a copy" as Back up (share or download the file: the show is already
- * saved in the browser) and the show's Versions.
+ * saved in the browser) and the show's Versions. Help is here too: on a tablet the
+ * title bar's ? gives its room to the toolbar tabs (fork #1075).
  */
 export default function WebFileMenu() {
-    const { t } = useTolgee();
-    const overrides = useShortcutOverridesStore((s) => s.overrides);
+    const { t } = useTranslate();
     // No ⌘O / Ctrl+, on a tablet until a keyboard has been used
     const showHints = useShowShortcutHints();
     const openId = useWebLibraryStore((state) => state.library?.openId ?? null);
@@ -55,11 +66,7 @@ export default function WebFileMenu() {
             onSelect={() => runAction(action)}
         >
             <span>{label}</span>
-            {showHints && (
-                <span className="text-sub text-text-subtitle">
-                    {getActionShortcutLabel(action, { overrides })}
-                </span>
-            )}
+            {showHints && <Shortcut action={action} />}
         </DropdownMenuItem>
     );
 
@@ -78,11 +85,12 @@ export default function WebFileMenu() {
             <DropdownMenuContent
                 align="start"
                 sideOffset={8}
-                className="rounded-6 border-stroke bg-bg-1 text-text z-50 flex min-w-[220px] flex-col border p-4 shadow-lg"
+                className={`${MENU_CONTENT_CLASS} min-w-220`}
             >
                 {item("launchNewFileDialogue")}
                 {item("launchLoadFileDialogue")}
                 {item("launchSaveFileDialogue", t("web.backUp"))}
+                {item("importDrillIntoShow")}
                 {openId && (
                     <DropdownMenuItem
                         className={itemClass}
@@ -92,9 +100,11 @@ export default function WebFileMenu() {
                     </DropdownMenuItem>
                 )}
                 {item("exportVideo")}
+                {item("exportToMobile")}
                 {item("closeFile")}
-                <DropdownMenuSeparator className="bg-stroke my-4 h-px" />
+                <DropdownMenuSeparator className={MENU_SEPARATOR_CLASS} />
                 {item("openSettings")}
+                {item("openHelp")}
             </DropdownMenuContent>
         </DropdownMenu>
     );

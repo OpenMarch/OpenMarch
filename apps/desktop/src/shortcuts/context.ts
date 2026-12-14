@@ -17,12 +17,14 @@ const OPEN_MODAL_LAYER_SELECTOR = [
     '[role="listbox"][data-state="open"]',
 ].join(", ");
 
-export function readShortcutContext(
-    baseScope: ShortcutContext["baseScope"],
-): ShortcutContext {
+/** Whether a menu, list or dialog is open now, however the page's pointer events are set */
+export function layerIsOpen(): boolean {
+    return document.querySelector(OPEN_MODAL_LAYER_SELECTOR) !== null;
+}
+
+export function readShortcutContext(): ShortcutContext {
     const active = document.activeElement;
     return {
-        baseScope,
         inTextInput:
             active instanceof Element &&
             (active.matches(TEXT_INPUT_SELECTOR) ||

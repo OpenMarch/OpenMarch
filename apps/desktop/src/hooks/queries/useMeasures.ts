@@ -1,10 +1,11 @@
+import { withTimelinePageRipple } from "@/db-functions/timelineRipple";
 import { db } from "@/global/database/db";
 import {
     queryOptions,
     mutationOptions,
     QueryClient,
 } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { conToastError } from "@/utilities/utils";
 import {
     DbConnection,
@@ -22,6 +23,9 @@ import {
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { beatKeys } from "./useBeats";
+import { cueKeys } from "./useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
+import { itemGeometryKeys } from "./useItems";
 import tolgee from "@/global/singletons/Tolgee";
 
 const KEY_BASE = "measures";
@@ -67,11 +71,7 @@ export const createMeasuresMutationOptions = (qc: QueryClient) => {
             });
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("measures.createFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("measures.addFailed"), e, variables);
         },
     });
 };
@@ -112,12 +112,14 @@ export const createMeasuresAndBeatsMutationOptions = (qc: QueryClient) => {
                 db,
                 "createMeasuresAndBeats",
                 async (tx) =>
-                    createMeasuresAndBeatsInTransaction({
-                        tx,
-                        beatArgs,
-                        startingPosition,
-                        quantity,
-                    }),
+                    await withTimelinePageRipple(tx, () =>
+                        createMeasuresAndBeatsInTransaction({
+                            tx,
+                            beatArgs,
+                            startingPosition,
+                            quantity,
+                        }),
+                    ),
             );
         },
         onSettled: () => {
@@ -133,11 +135,7 @@ export const createMeasuresAndBeatsMutationOptions = (qc: QueryClient) => {
                 });
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("measures.createFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("measures.addFailed"), e, variables);
         },
     });
 };
@@ -160,11 +158,7 @@ export const updateMeasuresMutationOptions = (qc: QueryClient) => {
             });
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("measures.updateFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("measures.changeFailed"), e, variables);
         },
     });
 };
@@ -179,11 +173,7 @@ export const deleteMeasuresMutationOptions = (qc: QueryClient) => {
             });
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("measures.deleteFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("measures.removeFailed"), e, variables);
         },
     });
 };
@@ -194,12 +184,15 @@ export const deleteMeasuresAndBeatsMutationOptions = (qc: QueryClient) => {
             return transactionWithHistory(
                 db,
                 "deleteMeasuresAndBeats",
-                async (tx) => {
-                    await deleteMeasuresAndBeatsInTransaction({
+                async (tx) =>
+                    await withTimelinePageRipple(
                         tx,
-                        measureIds,
-                    });
-                },
+                        async () =>
+                            await deleteMeasuresAndBeatsInTransaction({
+                                tx,
+                                measureIds,
+                            }),
+                    ),
             );
         },
         onSettled: () => {
@@ -213,13 +206,13 @@ export const deleteMeasuresAndBeatsMutationOptions = (qc: QueryClient) => {
                         queryKey: beatKeys.all(),
                     });
                 });
+            // Item Outline changes and cues on the deleted beats were carried to other beats
+            void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
+            void qc.invalidateQueries({ queryKey: cueKeys.all() });
+            void qc.invalidateQueries({ queryKey: cameraCutKeys.all() });
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("measures.deleteFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("measures.removeFailed"), e, variables);
         },
     });
 };

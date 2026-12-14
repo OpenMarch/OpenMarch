@@ -1,3 +1,4 @@
+import Shortcut from "@/components/ui/Shortcut";
 import { TempoGroup } from "@/components/music/TempoGroup/TempoGroup";
 import { useMemo, useState } from "react";
 import { PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
@@ -14,9 +15,10 @@ import {
 } from "@openmarch/ui";
 import { AlertDialog } from "@openmarch/ui";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { T, useTolgee } from "@tolgee/react";
-import { TouchCaption } from "@/components/ui/InfoTip";
+import { T, useTranslate } from "@tolgee/react";
 import { useCascadeDeleteMeasures } from "@/global/classes/Measure";
+import { getEffectiveBindings } from "@/shortcuts/keymap";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 
 export default function TempoGroupCard({
     tempoGroup,
@@ -57,7 +59,9 @@ function StaticTempoGroupCard({
     setNewGroupFormIndex: (index: number) => void;
     index: number;
 }) {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
+    const overrides = useShortcutOverridesStore((s) => s.overrides);
+    const hasUndo = getEffectiveBindings("performUndo", overrides).length > 0;
     const { mutate: cascadeDeleteMeasures, isPending: isDeleting } =
         useCascadeDeleteMeasures();
     const isManualTempo = useMemo(
@@ -103,25 +107,31 @@ function StaticTempoGroupCard({
                         <div>
                             <h3 className="text-h3">
                                 {tempoGroup.tempo}{" "}
-                                <span className="text-text-subtitle text-sm">
+                                <span className="text-text-subtitle text-body">
                                     {isMixedMeter ? "♩ " : ""}
-                                    bpm
+                                    {t("music.bpmUnit")}
                                 </span>
                             </h3>
                         </div>
                     )}
                     {tempoGroup.measureRangeString && (
-                        <p className="text-text-subtitle text-sm">
-                            {tempoGroup.measureRangeString}
-                            {tempoGroup.numOfRepeats > 1 &&
-                                ` (${tempoGroup.numOfRepeats}x)`}
+                        <p className="text-text-subtitle text-body">
+                            {tempoGroup.numOfRepeats > 1
+                                ? t(
+                                      "music.tempoGroupCard.measureRangeRepeats",
+                                      {
+                                          range: tempoGroup.measureRangeString,
+                                          count: tempoGroup.numOfRepeats,
+                                      },
+                                  )
+                                : tempoGroup.measureRangeString}
                         </p>
                     )}
                 </div>
                 <div className="flex flex-col items-end justify-between gap-4">
                     <h4 className="text-h4 flex items-center gap-8">
                         <div
-                            className="bg-fg-1 rounded-6 border-stroke h-fit border px-6 text-sm"
+                            className="bg-fg-1 rounded-6 border-stroke text-body h-fit border px-6"
                             hidden={!isMixedMeter}
                         >
                             {Array.from({
@@ -176,9 +186,18 @@ function StaticTempoGroupCard({
                                             <T keyName="music.deleteAllMeasures" />
                                         </Button>
                                     </AlertDialogAction>
-                                    <div className="text-sub text-text-subtitle">
-                                        <T keyName="music.undoWithCtrlZ" />
-                                    </div>
+                                    {hasUndo && (
+                                        <div className="text-sub text-text-subtitle">
+                                            <T
+                                                keyName="music.undoWithShortcut"
+                                                params={{
+                                                    keys: () => (
+                                                        <Shortcut action="performUndo" />
+                                                    ),
+                                                }}
+                                            />
+                                        </div>
+                                    )}
                                     <AlertDialogCancel asChild>
                                         <Button
                                             variant="secondary"
@@ -205,9 +224,6 @@ function StaticTempoGroupCard({
                                     className="hover:text-accent text-text touch:min-h-44 flex items-center gap-4 duration-150 ease-out"
                                 >
                                     <PlusIcon size={24} />
-                                    <TouchCaption>
-                                        <T keyName="music.addAfterCaption" />
-                                    </TouchCaption>
                                 </button>
                             </Tooltip.Trigger>
                             <Tooltip.Portal>

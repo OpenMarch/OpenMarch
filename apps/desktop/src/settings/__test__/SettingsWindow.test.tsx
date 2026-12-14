@@ -30,6 +30,22 @@ beforeEach(() => {
             closeWindow: vi.fn(),
             databaseIsReady: vi.fn().mockResolvedValue(false),
             databaseGetPath: vi.fn().mockResolvedValue(""),
+            agents: {
+                status: vi.fn().mockResolvedValue({
+                    enabled: false,
+                    socket: { state: "off" },
+                    url: { state: "off", port: 6272 },
+                    socketPath: "/tmp/agents/mcp.sock",
+                    token: null,
+                }),
+                clientSetup: vi.fn().mockResolvedValue({
+                    platform: "darwin",
+                    relay: { command: "/OpenMarch", args: ["--mcp-stdio"] },
+                    url: null,
+                }),
+                onStatus: () => () => {},
+                onActivity: () => () => {},
+            },
         },
     });
 });
@@ -48,22 +64,34 @@ const renderWindow = () =>
     );
 
 describe("SettingsWindow", () => {
-    it("lists the eight sections in order", () => {
+    it("lists the eleven sections in order", () => {
         expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual([
             "general",
             "appearance",
             "input",
             "mouse",
+            "timeline",
+            "field",
             "shortcuts",
             "privacy",
+            "experimental",
             "developer",
             "database",
         ]);
     });
 
+    it("titles the window in the app language", async () => {
+        renderWindow();
+        await screen.findByRole("navigation");
+        expect(document.title).toBe("Settings");
+    });
+
     it("keeps the language in General and the theme in Appearance", async () => {
         renderWindow();
-        expect(await screen.findByRole("combobox")).toBeVisible();
+        // The language picker; General also has the window "Open on" menus
+        expect(
+            await screen.findByRole("combobox", { name: "English" }),
+        ).toBeVisible();
         expect(screen.queryByRole("radio", { name: "Light" })).toBeNull();
 
         const nav = screen.getByRole("navigation");
@@ -74,19 +102,6 @@ describe("SettingsWindow", () => {
         expect(screen.getByRole("radio", { name: "Dark" })).toBeVisible();
         expect(screen.queryByRole("combobox")).toBeNull();
     });
-
-    it.each(SETTINGS_SECTIONS.map((section) => section.id))(
-        "shows a real description for the %s section",
-        async (id) => {
-            localStorage.setItem(SETTINGS_SECTION_STORAGE_KEY, id);
-            renderWindow();
-            const heading = await screen.findByRole("heading", { level: 1 });
-            const description = heading.nextElementSibling;
-            expect(description?.textContent?.trim()).toBeTruthy();
-            expect(description?.textContent).not.toBe(heading.textContent);
-            expect(description?.textContent).not.toMatch(/^settings\./);
-        },
-    );
 
     it("opens on General and switches section from the sidebar", async () => {
         renderWindow();

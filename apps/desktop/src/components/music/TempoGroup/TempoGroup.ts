@@ -1,3 +1,4 @@
+import { withTimelinePageRipple } from "@/db-functions/timelineRipple";
 import Measure from "../../../global/classes/Measure";
 import Beat, {
     assertValidTempoBpm,
@@ -5,7 +6,6 @@ import Beat, {
     fromDatabaseBeat,
 } from "../../../global/classes/Beat";
 import type { NewMeasureArgs } from "@/global/classes/Measure";
-import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import {
     createBeatsInTransaction,
@@ -156,9 +156,14 @@ export const measureIsMixedMeter = (measure: Measure) => {
 
 const measureRangeString = (startMeasure: Measure, endMeasure?: Measure) => {
     if (!endMeasure || startMeasure.number === endMeasure.number) {
-        return `m ${startMeasure.number}`;
+        return tolgee.t("music.tempoGroupCard.measure", "m {measure}", {
+            measure: String(startMeasure.number),
+        });
     }
-    return `m ${startMeasure.number}-${endMeasure.number}`;
+    return tolgee.t("music.tempoGroupCard.measureRange", "m {start}-{end}", {
+        start: String(startMeasure.number),
+        end: String(endMeasure.number),
+    });
 };
 
 /**
@@ -409,15 +414,11 @@ export const getNewMeasuresFromCreatedBeats = ({
 const useTempoGroupMutation = <TArgs>(
     mutationFn: (args: TArgs) => Promise<void>,
     errorKey: string,
-    successKey?: string,
     callback?: () => void,
 ) => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn,
-        onSuccess: async () => {
-            if (successKey) toast.success(tolgee.t(successKey));
-        },
         onSettled: () => {
             // Invalidate all relevant queries
             // BEATS MUST BE INVALIDATED FIRST - if not, the measures will be incorrect
@@ -442,7 +443,6 @@ export const useCreateFromTempoGroup = (callback?: () => void) => {
     return useTempoGroupMutation(
         _createFromTempoGroup,
         "tempoGroup.createNewBeatsError",
-        "music.tempoGroupCreated",
         callback,
     );
 };
@@ -464,14 +464,19 @@ export const _createFromTempoGroup = async ({
         assertValidTempoBpm(endTempo);
     }
 
-    await transactionWithHistory(db, "createFromTempoGroup", async (tx) => {
-        await _createFromTempoGroupInTransaction({
-            tx,
-            tempoGroup,
-            endTempo,
-            startingPosition,
-        });
-    });
+    await transactionWithHistory(
+        db,
+        "createFromTempoGroup",
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                await _createFromTempoGroupInTransaction({
+                    tx,
+                    tempoGroup,
+                    endTempo,
+                    startingPosition,
+                });
+            }),
+    );
 };
 
 export const _createFromTempoGroupInTransaction = async ({
@@ -522,7 +527,6 @@ export const useUpdateTempoGroup = () => {
     return useTempoGroupMutation(
         _updateTempoGroup,
         "tempoGroup.errorUpdatingTempoGroup",
-        "music.tempoGroupUpdated",
     );
 };
 
@@ -566,34 +570,39 @@ export const _updateTempoGroup = async ({
         });
     }
 
-    await transactionWithHistory(db, "updateTempoGroup", async (tx) => {
-        await updateBeatsInTransaction({
-            tx,
-            modifiedBeats: updatedBeats,
-        });
+    await transactionWithHistory(
+        db,
+        "updateTempoGroup",
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                await updateBeatsInTransaction({
+                    tx,
+                    modifiedBeats: updatedBeats,
+                });
 
-        if (
-            tempoGroup.measures &&
-            newName !== tempoGroup.measures[0].rehearsalMark
-        ) {
-            await updateMeasuresInTransaction({
-                tx,
-                modifiedItems: [
-                    {
-                        id: tempoGroup.measures![0].id,
-                        rehearsal_mark: newName.trim() === "" ? null : newName,
-                    },
-                ],
-            });
-        }
-    });
+                if (
+                    tempoGroup.measures &&
+                    newName !== tempoGroup.measures[0].rehearsalMark
+                ) {
+                    await updateMeasuresInTransaction({
+                        tx,
+                        modifiedItems: [
+                            {
+                                id: tempoGroup.measures![0].id,
+                                rehearsal_mark:
+                                    newName.trim() === "" ? null : newName,
+                            },
+                        ],
+                    });
+                }
+            }),
+    );
 };
 
 export const useUpdateManualTempos = () => {
     return useTempoGroupMutation(
         _updateManualTempos,
-        "tempoGroup.differentBeatsError",
-        "music.tempoGroupUpdated",
+        "tempoGroup.temposFailed",
     );
 };
 
@@ -623,12 +632,17 @@ export const _updateManualTempos = async ({
         });
     }
 
-    await transactionWithHistory(db, "updateManualTempos", async (tx) => {
-        await updateBeatsInTransaction({
-            tx,
-            modifiedBeats: updatedBeats,
-        });
-    });
+    await transactionWithHistory(
+        db,
+        "updateManualTempos",
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                await updateBeatsInTransaction({
+                    tx,
+                    modifiedBeats: updatedBeats,
+                });
+            }),
+    );
 };
 
 /**

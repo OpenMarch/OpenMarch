@@ -82,18 +82,17 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4.1.0
 
-      ############ LINUX ############
-      - name: Install Snapcraft (Ubuntu x64)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo snap install snapcraft --classic
-
-      - name: Validate Snapcraft credentials on Linux release
-        if: matrix.os == 'ubuntu-latest'
-        run: snapcraft whoami -q
-        env:
-          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-
       ############ MACOS ############
+      # The app icon (build/icon.icon) compiles with Xcode 26's actool; the image's default
+      # Xcode is older, so pick the newest installed Xcode 26
+      - name: Use Xcode 26
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -ivE 'beta|release_candidate' | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner; build/icon.icon needs it"; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcrun actool --version
+
       - name: Prepare for app notarization
         if: startsWith(matrix.os, 'macos')
         run: |
@@ -114,7 +113,7 @@ jobs:
           ADBLOCK: true
 
       - name: Build for production
-        run: pnpm run build --filter=\!@openmarch/website
+        run: pnpm turbo run build --filter='@openmarch/desktop...'
 
       - name: Replace package name in package.json - ubuntu
         working-directory: apps/desktop
@@ -130,7 +129,9 @@ jobs:
           release: true
           mac_certs: ${{ secrets.mac_certs }}
           mac_certs_password: ${{ secrets.mac_certs_password }}
-          args: ${{ matrix.os == 'ubuntu-24.04-arm' && '--linux AppImage' || '' }}
+          # Linux publishes the AppImage and .deb here and the Snap in its own steps below, so a
+          # Snap Store problem can't stop them or their update feed
+          args: ${{ startsWith(matrix.os, 'ubuntu') && '--linux AppImage deb' || '' }}
           max_attempts: 5
         env:
           APPLE_API_KEY: "~/private_keys/apple_api_key.p8"
@@ -143,25 +144,35 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: true
           # For releasing
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      ############ SNAP (x64) ############
+      # Only OpenMarch/OpenMarch holds the Snap Store login. arm64 has no Snap yet (fork #1732).
+      - name: Install Snapcraft
+        if: matrix.os == 'ubuntu-latest' && github.repository == 'OpenMarch/OpenMarch'
+        run: sudo snap install snapcraft --classic
+
+      - name: Check the Snap Store login
+        if: matrix.os == 'ubuntu-latest' && github.repository == 'OpenMarch/OpenMarch'
+        # Print only when the login expires, not the account's email address
+        run: snapcraft whoami | grep -i '^expires' || { echo "::error::The Snap Store login (SNAPCRAFT_STORE_CREDENTIALS) doesn't work"; exit 1; }
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+
+      # The tag picks the channels: a beta goes to beta and edge, a final version to stable and
+      # everything below it (scripts/snap-channels.sh). The store never moves a revision to a
+      # more stable channel by itself.
+      - name: Build and publish the Snap
+        if: matrix.os == 'ubuntu-latest' && github.repository == 'OpenMarch/OpenMarch'
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          CHANNELS=$(../../scripts/snap-channels.sh "$TAG")
+          echo "Releasing the Snap to: $CHANNELS"
+          pnpm exec electron-builder --linux snap --publish always "-c.snap.publish.channels=$CHANNELS"
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
           SNAPCRAFT_BUILD_ENVIRONMENT: lxd
-
-      # - name: Promote snap to stable channel
-      #   if: matrix.os == 'ubuntu-latest'
-      #   shell: bash
-      #   run: |
-      #     # Get the latest revision for this architecture
-      #     ARCH=$(dpkg --print-architecture)
-      #     REVISION=$(snapcraft list-revisions openmarch --arch=$ARCH | head -n 2 | tail -n 1 | awk '{print $1}')
-      #     if [ -n "$REVISION" ]; then
-      #       echo "Promoting revision $REVISION to stable channel for arch $ARCH"
-      #       snapcraft release openmarch "$REVISION" stable
-      #     else
-      #       echo "No revision found to promote"
-      #       exit 1
-      #     fi
-      #   env:
-      #     SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -208,7 +219,7 @@ jobs:
           ADBLOCK: true
 
       - name: Build for production
-        run: pnpm run build --filter "!@openmarch/website"
+        run: pnpm turbo run build --filter="@openmarch/desktop..."
 
       - name: Build/release Electron app for Windows
         run: |
@@ -229,3 +240,29 @@ jobs:
           path: apps/desktop/release/*
           retention-days: 30
           if-no-files-found: warn
+
+  # Prereleases only. Updaters on a prerelease version ignore the per-arch channel the builds
+  # publish and ask for <prerelease id>-mac.yml, <id>.yml, <id>-linux.yml and
+  # <id>-linux-arm64.yml (see scripts/prerelease-update-feed.sh). Without them, beta testers
+  # can't update (v0.2.0-beta.4).
+  prerelease-update-feed:
+    needs: [build-and-release, windows-build-and-release]
+    if: ${{ !cancelled() && contains(github.event.inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: Publish the prerelease update feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          # v0.2.0-beta.4 -> beta, like semver.prerelease(tag)[0] in electron-updater
+          CHANNEL=$(echo "$TAG" | sed -nE 's/^v?[0-9]+\.[0-9]+\.[0-9]+-([0-9A-Za-z-]+).*/\1/p')
+          [ -n "$CHANNEL" ] || { echo "::error::can't read a prerelease id from $TAG"; exit 1; }
+          gh release download "$TAG" --pattern 'latest-*.yml' --dir feeds
+          scripts/prerelease-update-feed.sh feeds out "$CHANNEL"
+          gh release upload "$TAG" out/*.yml --clobber

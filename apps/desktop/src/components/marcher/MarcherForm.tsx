@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Marcher from "@/global/classes/Marcher";
 import {
+    drillNumberClashes,
+    lowestUnusedDrillNumber,
+    nextDrillNumbers,
+} from "@/global/drillNumbers";
+import {
     getSectionObjectByName,
     SECTIONS,
     getTranslatedSectionName,
@@ -15,20 +20,24 @@ import {
     Button,
     Input,
     TextArea,
+    Tabs,
+    TabsList,
+    TabItem,
+    TabContent,
 } from "@openmarch/ui";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MarcherListContents } from "./MarchersModal";
 import FormField from "../ui/FormField";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-    allMarchersQueryOptions,
+    allMarcherRowsQueryOptions,
     marcherQueryByIdOptions,
     createMarchersMutationOptions,
     updateMarchersMutationOptions,
 } from "@/hooks/queries";
 import { ModifiedMarcherArgs, NewMarcherArgs } from "@/db-functions";
-import { CaretLeftIcon, FileCsvIcon } from "@phosphor-icons/react";
+import { FileCsvIcon } from "@phosphor-icons/react";
 import MarcherCsvImportForm from "./csv/MarcherCsvImportForm";
 
 export type MarcherAddMethod = "manual" | "csv";
@@ -45,8 +54,8 @@ export interface MarcherFormProps {
     initialAddMethod?: MarcherAddMethod;
 }
 
-const defaultSection = (t: (key: string) => string) =>
-    getTranslatedSectionName("Other", t) || "Other";
+/** The stored section name (never the translated one: it's saved with each marcher) */
+const defaultSection = () => SECTIONS.Other.name;
 
 const defaultDrillPrefix = "-";
 const defaultDrillOrder = 1;
@@ -87,8 +96,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
         useState<boolean>(false);
     const [drillOrderError, setDrillOrderError] = useState<string>("");
     const queryClient = useQueryClient();
+    // Items too: a performer can't take a prop's drill number
     const { data: dbMarchers, isSuccess: dbMarchersLoaded } = useQuery({
-        ...allMarchersQueryOptions(),
+        ...allMarcherRowsQueryOptions(),
         enabled: !existingMarchers && !wizardMode,
     });
     const marchers = existingMarchers ?? dbMarchers;
@@ -112,16 +122,16 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     const isEditMode = marcherIdToEdit !== undefined;
     const isEditReady = !isEditMode || !!existingMarcher;
 
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     useEffect(() => {
-        setSection(defaultSection(t));
-    }, [t]);
+        setSection(defaultSection());
+    }, []);
 
     const resetForm = (preserveSection = false) => {
         setQuantityInput(String(defaultQuantity));
         if (!preserveSection) {
-            setSection(defaultSection(t));
+            setSection(defaultSection());
             setDrillPrefix(defaultDrillPrefix);
             setDrillPrefixTouched(false);
         }
@@ -141,7 +151,6 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setContent(<MarcherListContents />, "marchers");
         }
         event.preventDefault();
-        let newDrillOrderOffset = 0;
         const existingDrillOrders = new Set<number>(
             (marchers || [])
                 .filter(
@@ -165,22 +174,15 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
 
                 updateMarchers([updatedMarcher]);
             } else if (!isEditMode) {
-                const newMarchers: NewMarcherArgs[] = [];
-                for (let i = 0; i < quantity; i++) {
-                    // Check to see if the drill order already exists
-                    let newDrillOrder = drillOrder + newDrillOrderOffset;
-                    while (existingDrillOrders.has(newDrillOrder)) {
-                        newDrillOrder++;
-                    }
-                    newDrillOrderOffset = newDrillOrder - drillOrder;
-                    existingDrillOrders.add(newDrillOrder);
-
-                    newMarchers.push({
-                        section: section || "Other",
-                        drill_prefix: drillPrefix,
-                        drill_order: newDrillOrder,
-                    });
-                }
+                const newMarchers: NewMarcherArgs[] = nextDrillNumbers(
+                    existingDrillOrders,
+                    drillOrder,
+                    quantity,
+                ).map((drill_order) => ({
+                    section: section || "Other",
+                    drill_prefix: drillPrefix,
+                    drill_order,
+                }));
                 if (onMarchersCreate) {
                     onMarchersCreate(newMarchers);
                 } else if (!wizardMode) {
@@ -201,7 +203,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             setSectionError("");
         } else {
             console.error("Section not found");
-            setSection(defaultSection(t));
+            setSection(defaultSection());
             setSectionError(t("marchers.sectionError.chooseSection"));
         }
     };
@@ -219,15 +221,15 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
 
     const validateDrillOrder = useCallback(
         (drillOrder: number) => {
-            const existingMarchers = (marchers || []).filter(
-                (marcher: Marcher) => marcher.drill_prefix === drillPrefix,
-            );
+            // Shared with `edit_marchers`; a new marcher (no id yet) is checked against everyone
             if (
-                existingMarchers.some(
-                    (marcher: Marcher) =>
-                        marcher.drill_order === drillOrder &&
-                        marcher.id !== marcherIdToEdit,
-                )
+                drillNumberClashes(marchers || [], [
+                    {
+                        id: marcherIdToEdit ?? -1,
+                        drill_prefix: drillPrefix,
+                        drill_order: drillOrder,
+                    },
+                ]).length > 0
             ) {
                 setDrillOrderError(t("marchers.drillOrderError.exists"));
             } else {
@@ -249,19 +251,16 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
             return existingMarcher.drill_order;
         }
 
-        // this is an object to avoid an unsafe reference warning
-        const i = { newOrder: 1 };
-        const existingMarchers = (marchers || []).filter(
-            (marcher: Marcher) => marcher.drill_prefix === drillPrefix,
+        const newDrillOrder = lowestUnusedDrillNumber(
+            new Set(
+                (marchers || [])
+                    .filter(
+                        (marcher: Marcher) =>
+                            marcher.drill_prefix === drillPrefix,
+                    )
+                    .map((marcher: Marcher) => marcher.drill_order),
+            ),
         );
-        while (
-            existingMarchers.some(
-                (marcher: Marcher) => marcher.drill_order === i.newOrder,
-            )
-        ) {
-            i.newOrder++;
-        }
-        const newDrillOrder = i.newOrder;
         setDrillOrder(newDrillOrder);
         return newDrillOrder;
     }, [existingMarcher, section, marchers, drillPrefix]);
@@ -340,183 +339,178 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     const waitingForMarchers =
         !wizardMode && existingMarchers == null && !dbMarchersLoaded;
 
-    return (
-        <div className="flex h-full flex-col gap-16">
-            {showCsvImport ? (
-                <>
-                    <Button
-                        variant="ghost"
-                        size="compact"
-                        className="-ml-8"
-                        onClick={() => setAddMethod("manual")}
+    const manualForm = (
+        <Form.Root
+            onSubmit={handleSubmit}
+            id="marcherForm"
+            ref={formRef}
+            className="flex h-full flex-col gap-16"
+        >
+            <div className="flex flex-col gap-16">
+                {!isEditMode && (
+                    <FormField label={t("marchers.quantity")}>
+                        <Input
+                            type="number"
+                            value={quantityInput}
+                            onChange={handleQuantityChange}
+                            step={1}
+                            min={1}
+                            max={100}
+                        />
+                    </FormField>
+                )}
+                <FormField label={t("marchers.section")}>
+                    <Select
+                        value={section}
+                        onValueChange={handleSectionChange}
+                        required
                     >
-                        <CaretLeftIcon size={16} />
-                        <T keyName="marchers.addMethod.manual" />
-                    </Button>
-                    <MarcherCsvImportForm
-                        existing={marchers ?? []}
-                        importDisabled={
-                            disabledProp ||
-                            waitingForMarchers ||
-                            createMarchersMutation.isPending
-                        }
-                        resetAfterImport={onMarchersCreate != null}
-                        showInfoNote={!hideInfoNote}
-                        onImport={handleCsvImport}
-                    />
-                </>
-            ) : (
-                <Form.Root
-                    onSubmit={handleSubmit}
-                    id="marcherForm"
-                    ref={formRef}
-                    className="flex h-full flex-col gap-16"
-                >
-                    <div className="flex flex-col gap-16">
-                        {!isEditMode && (
-                            <FormField label={t("marchers.quantity")}>
-                                <Input
-                                    type="number"
-                                    value={quantityInput}
-                                    onChange={handleQuantityChange}
-                                    step={1}
-                                    min={1}
-                                    max={100}
-                                />
-                            </FormField>
-                        )}
-                        <FormField label={t("marchers.section")}>
-                            <Select
-                                value={section}
-                                onValueChange={handleSectionChange}
-                                required
-                            >
-                                <SelectTriggerButton
-                                    label={section || t("marchers.section")}
-                                />
-                                <SelectContent>
-                                    {Object.values(SECTIONS).map((section) => {
-                                        return (
-                                            <SelectItem
-                                                key={section.name}
-                                                value={section.name}
-                                            >
-                                                {getTranslatedSectionName(
-                                                    section.name,
-                                                    t,
-                                                )}
-                                            </SelectItem>
-                                        );
-                                    })}
-                                </SelectContent>
-                            </Select>
-                        </FormField>
-                        {isEditMode && existingMarcher && (
-                            <>
-                                <FormField label={t("marchers.name")}>
-                                    <Input
-                                        type="text"
-                                        placeholder="-"
-                                        aria-label="Marcher name input"
-                                        title="Marcher name input"
-                                        onChange={(event) =>
-                                            setName(event.target.value)
-                                        }
-                                        value={name}
-                                    />
-                                </FormField>
-                                <FormField label={t("marchers.year")}>
-                                    <Input
-                                        type="text"
-                                        placeholder="-"
-                                        aria-label="Marcher year input"
-                                        title="Marcher year input"
-                                        onChange={(event) =>
-                                            setYear(event.target.value)
-                                        }
-                                        value={year}
-                                    />
-                                </FormField>
-                            </>
-                        )}
-                        <FormField label={t("marchers.drillPrefix")}>
+                        <SelectTriggerButton
+                            label={
+                                section
+                                    ? getTranslatedSectionName(section, t)
+                                    : t("marchers.section")
+                            }
+                        />
+                        <SelectContent>
+                            {Object.values(SECTIONS).map((section) => {
+                                return (
+                                    <SelectItem
+                                        key={section.name}
+                                        value={section.name}
+                                    >
+                                        {getTranslatedSectionName(
+                                            section.name,
+                                            t,
+                                        )}
+                                    </SelectItem>
+                                );
+                            })}
+                        </SelectContent>
+                    </Select>
+                </FormField>
+                {isEditMode && existingMarcher && (
+                    <>
+                        <FormField label={t("marchers.name")}>
                             <Input
                                 type="text"
                                 placeholder="-"
-                                onChange={handlePrefixChange}
-                                value={drillPrefix}
-                                required
-                                maxLength={3}
+                                aria-label={t("marchers.nameInput")}
+                                title={t("marchers.nameInput")}
+                                onChange={(event) =>
+                                    setName(event.target.value)
+                                }
+                                value={name}
                             />
                         </FormField>
-                        <FormField label={t("marchers.drillOrder")}>
+                        <FormField label={t("marchers.year")}>
                             <Input
-                                type="number"
+                                type="text"
                                 placeholder="-"
-                                onChange={handleOrderChange}
-                                value={drillOrder}
-                                required
-                                maxLength={3}
+                                aria-label={t("marchers.yearInput")}
+                                title={t("marchers.yearInput")}
+                                onChange={(event) =>
+                                    setYear(event.target.value)
+                                }
+                                value={year}
                             />
                         </FormField>
-                        {isEditMode && existingMarcher && (
-                            <FormField label={t("marchers.notes")}>
-                                <TextArea
-                                    className="max-w-[60%]"
-                                    rows={5}
-                                    placeholder={t("marchers.notesPlaceholder")}
-                                    aria-label="Marcher notes input"
-                                    title="Marcher notes input"
-                                    onChange={(event) =>
-                                        setNotes(event.target.value)
-                                    }
-                                    value={notes}
-                                />
-                            </FormField>
-                        )}
-                    </div>
+                    </>
+                )}
+                <FormField label={t("marchers.drillPrefix")}>
+                    <Input
+                        type="text"
+                        placeholder="-"
+                        onChange={handlePrefixChange}
+                        value={drillPrefix}
+                        required
+                        maxLength={3}
+                    />
+                </FormField>
+                <FormField label={t("marchers.drillOrder")}>
+                    <Input
+                        type="number"
+                        placeholder="-"
+                        onChange={handleOrderChange}
+                        value={drillOrder}
+                        required
+                        maxLength={3}
+                    />
+                </FormField>
+                {isEditMode && existingMarcher && (
+                    <FormField label={t("marchers.notes")}>
+                        <TextArea
+                            className="max-w-[60%]"
+                            rows={5}
+                            placeholder={t("marchers.notesPlaceholder")}
+                            aria-label={t("marchers.notesInput")}
+                            title={t("marchers.notesInput")}
+                            onChange={(event) => setNotes(event.target.value)}
+                            value={notes}
+                        />
+                    </FormField>
+                )}
+            </div>
 
-                    <div className="flex flex-col gap-8">
-                        <Button
-                            type="submit"
-                            className="w-full"
-                            aria-label="Create Marcher Button"
-                            disabled={
-                                submitIsDisabled || disabledProp || !isEditReady
-                            }
-                        >
-                            {makeButtonString(
-                                quantity,
-                                getTranslatedSectionName(section || "Other", t),
-                            )}
-                        </Button>
-                        {!hideInfoNote && (
-                            <InfoNote>
-                                <T keyName="marchers.createInfo" />
-                            </InfoNote>
-                        )}
-                    </div>
-                    {!isEditMode && (
-                        <div className="flex flex-col gap-16">
-                            <div className="text-sub text-text/60 flex items-center gap-8">
-                                <span className="bg-stroke h-px flex-1" />
-                                <T keyName="marchers.addMethod.or" />
-                                <span className="bg-stroke h-px flex-1" />
-                            </div>
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                className="w-full"
-                                onClick={() => setAddMethod("csv")}
-                            >
-                                <FileCsvIcon size={20} />
-                                <T keyName="marchers.csv.title" />
-                            </Button>
-                        </div>
+            <div className="flex flex-col gap-8">
+                <Button
+                    type="submit"
+                    className="w-full"
+                    data-testid="create-marcher-button"
+                    disabled={submitIsDisabled || disabledProp || !isEditReady}
+                >
+                    {makeButtonString(
+                        quantity,
+                        getTranslatedSectionName(section || "Other", t),
                     )}
-                </Form.Root>
-            )}
-        </div>
+                </Button>
+                {!hideInfoNote && (
+                    <InfoNote>
+                        <T keyName="marchers.createInfo" />
+                    </InfoNote>
+                )}
+            </div>
+        </Form.Root>
+    );
+
+    if (isEditMode) {
+        return <div className="flex h-full flex-col gap-16">{manualForm}</div>;
+    }
+
+    return (
+        <Tabs
+            value={showCsvImport ? "csv" : "manual"}
+            onValueChange={(value) => setAddMethod(value as MarcherAddMethod)}
+            className="h-full gap-16"
+        >
+            <TabsList>
+                <TabItem value="manual">
+                    <T keyName="marchers.addMethod.manual" />
+                </TabItem>
+                <TabItem value="csv">
+                    <span className="flex items-center gap-6">
+                        <FileCsvIcon size={18} />
+                        <T keyName="marchers.csv.title" />
+                    </span>
+                </TabItem>
+            </TabsList>
+            <TabContent value="manual" className="flex-1" tabIndex={-1}>
+                {manualForm}
+            </TabContent>
+            <TabContent value="csv" className="flex-1" tabIndex={-1}>
+                <MarcherCsvImportForm
+                    existing={marchers ?? []}
+                    importDisabled={
+                        disabledProp ||
+                        waitingForMarchers ||
+                        createMarchersMutation.isPending
+                    }
+                    resetAfterImport={onMarchersCreate != null}
+                    showInfoNote={!hideInfoNote}
+                    onImport={handleCsvImport}
+                />
+            </TabContent>
+        </Tabs>
     );
 };
 

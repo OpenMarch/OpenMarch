@@ -1,18 +1,15 @@
-import {
-    marcherPagesByMarcherQueryOptions,
-    fieldPropertiesQueryOptions,
-} from "@/hooks/queries";
+import { fieldPropertiesQueryOptions } from "@/hooks/queries";
 import React, { useEffect, useState } from "react";
 import Marcher from "@/global/classes/Marcher";
 import Page, { measureRangeString } from "@/global/classes/Page";
-import MarcherPage from "@/global/classes/MarcherPage";
+import type { PagePosition } from "./utils/exportPagePositions";
 import { FieldProperties } from "@openmarch/core";
 import { ReadableCoords } from "@/global/classes/ReadableCoords";
 import Measure from "@/global/classes/Measure";
-import { useTimingObjects } from "@/hooks";
 import Beat from "@/global/classes/Beat";
 import { T } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
+import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import { useQuery } from "@tanstack/react-query";
 
 const FullPageSheetColumnWidths = {
@@ -32,32 +29,25 @@ const QuarterSheetColumnWidths = {
 };
 
 interface MarcherCoordinateSheetProps {
-    marcher?: Marcher;
     includeMeasures?: boolean;
     roundingDenominator?: number;
-    example?: boolean;
     terse?: boolean;
     useXY?: boolean;
 }
 
+/** A coordinate sheet for an example marcher on three example pages, to preview the options. */
 export default function MarcherCoordinateSheetPreview({
-    marcher,
     includeMeasures = true,
     roundingDenominator = 4,
-    example = false,
     terse = false,
     useXY = false,
 }: MarcherCoordinateSheetProps) {
-    const { pages } = useTimingObjects()!;
-    const { data: marcherPages, isSuccess: marcherPagesLoaded } = useQuery(
-        marcherPagesByMarcherQueryOptions(marcher?.id || -1),
-    );
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const [marcherToUse, setMarcherToUse] = useState<Marcher>();
     const [pagesToUse, setPagesToUse] = useState<Page[]>([]);
-    const [marcherPagesToUse, setMarcherPagesToUse] = useState<
-        Pick<MarcherPage, "id" | "marcher_id" | "page_id" | "x" | "y">[]
-    >([]);
+    const [marcherPagesToUse, setMarcherPagesToUse] = useState<PagePosition[]>(
+        [],
+    );
 
     const t = tolgee.t;
 
@@ -68,15 +58,7 @@ export default function MarcherCoordinateSheetPreview({
             );
             return;
         }
-        if (!marcherPagesLoaded) {
-            console.error(
-                "Marcher pages not loaded in MarcherCoordinateSheet.tsx",
-            );
-            return;
-        }
-        const pixelsPerStep = fieldProperties
-            ? fieldProperties.pixelsPerStep
-            : 0;
+        const pixelsPerStep = fieldProperties.pixelsPerStep;
         const measures = Array.from({ length: 12 }, (_, i) => {
             return {
                 id: i + 1,
@@ -98,132 +80,101 @@ export default function MarcherCoordinateSheetPreview({
                 timestamp: i * 4,
             } satisfies Measure;
         });
-        if (example && fieldProperties) {
-            setMarcherToUse({
+        setMarcherToUse({
+            id: 1,
+            name: t("exportCoordinates.exampleMarcherName"),
+            section: t("exportCoordinates.exampleMarcherSection"),
+            drill_prefix: "B",
+            drill_order: 1,
+            drill_number: "B1",
+            year: null,
+            notes: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            home_x: 0,
+            home_y: 0,
+            type: "marcher",
+        });
+        const pages = [
+            {
                 id: 1,
-                name: t("exportCoordinates.exampleMarcherName"),
-                section: t("exportCoordinates.exampleMarcherSection"),
-                drill_prefix: "B",
-                drill_order: 1,
-                drill_number: "B1",
-                year: null,
+                name: "1",
+                counts: 16,
+                order: 1,
+                nextPageId: 2,
+                previousPageId: null,
+                isSubset: false,
+                duration: 16,
+                beats: [],
+                measureBeatToStartOn: 1,
+                measureBeatToEndOn: 5,
                 notes: null,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-            });
-            const pages = [
-                {
-                    id: 1,
-                    name: "1",
-                    counts: 16,
-                    order: 1,
-                    nextPageId: 2,
-                    previousPageId: null,
-                    isSubset: false,
-                    duration: 16,
-                    beats: [],
-                    measureBeatToStartOn: 1,
-                    measureBeatToEndOn: 5,
-                    notes: null,
-                    timestamp: 0,
-                    measures: [
-                        measures[0],
-                        measures[1],
-                        measures[2],
-                        measures[3],
-                    ],
-                } satisfies Page,
-                {
-                    id: 2,
-                    name: "2",
-                    counts: 15,
-                    order: 2,
-                    nextPageId: 3,
-                    previousPageId: 1,
-                    isSubset: false,
-                    duration: 16,
-                    beats: [],
-                    measureBeatToStartOn: 1,
-                    measureBeatToEndOn: 3,
-                    notes: null,
-                    timestamp: 16,
-                    measures: [
-                        measures[4],
-                        measures[5],
-                        measures[6],
-                        measures[7],
-                    ],
-                } satisfies Page,
-                {
-                    id: 3,
-                    name: "2A",
-                    counts: 13,
-                    order: 3,
-                    nextPageId: null,
-                    previousPageId: 2,
-                    isSubset: false,
-                    duration: 16,
-                    beats: [],
-                    measureBeatToStartOn: 4,
-                    measureBeatToEndOn: 5,
-                    notes: null,
-                    timestamp: 32,
-                    measures: [
-                        measures[7],
-                        measures[8],
-                        measures[9],
-                        measures[10],
-                    ],
-                } satisfies Page,
-            ];
-            setPagesToUse(pages);
-            setMarcherPagesToUse([
-                {
-                    id: 1,
-                    marcher_id: 1,
-                    page_id: 1,
-                    x: fieldProperties.centerFrontPoint.xPixels,
-                    y: fieldProperties.centerFrontPoint.yPixels,
-                },
-                {
-                    id: 2,
-                    marcher_id: 1,
-                    page_id: 2,
-                    x:
-                        fieldProperties.centerFrontPoint.xPixels +
-                        2.1 * pixelsPerStep,
-                    y:
-                        fieldProperties.centerFrontPoint.yPixels +
-                        2 * pixelsPerStep,
-                },
-                {
-                    id: 3,
-                    marcher_id: 1,
-                    page_id: 3,
-                    x:
-                        fieldProperties.centerFrontPoint.xPixels -
-                        5.21 * pixelsPerStep,
-                    y:
-                        fieldProperties.centerFrontPoint.yPixels +
-                        (fieldProperties.yCheckpoints[0].stepsFromCenterFront *
-                            pixelsPerStep -
-                            2.32 * pixelsPerStep),
-                },
-            ]);
-        } else {
-            setMarcherToUse(marcher);
-            setPagesToUse(pages);
-            setMarcherPagesToUse(Object.values(marcherPages));
-        }
-    }, [
-        marcher,
-        marcherPages,
-        pages,
-        example,
-        fieldProperties,
-        t,
-        marcherPagesLoaded,
-    ]);
+                timestamp: 0,
+                measures: [measures[0], measures[1], measures[2], measures[3]],
+            } satisfies Page,
+            {
+                id: 2,
+                name: "2",
+                counts: 15,
+                order: 2,
+                nextPageId: 3,
+                previousPageId: 1,
+                isSubset: false,
+                duration: 16,
+                beats: [],
+                measureBeatToStartOn: 1,
+                measureBeatToEndOn: 3,
+                notes: null,
+                timestamp: 16,
+                measures: [measures[4], measures[5], measures[6], measures[7]],
+            } satisfies Page,
+            {
+                id: 3,
+                name: "2A",
+                counts: 13,
+                order: 3,
+                nextPageId: null,
+                previousPageId: 2,
+                isSubset: false,
+                duration: 16,
+                beats: [],
+                measureBeatToStartOn: 4,
+                measureBeatToEndOn: 5,
+                notes: null,
+                timestamp: 32,
+                measures: [measures[7], measures[8], measures[9], measures[10]],
+            } satisfies Page,
+        ];
+        setPagesToUse(pages);
+        setMarcherPagesToUse([
+            {
+                marcher_id: 1,
+                page_id: 1,
+                x: fieldProperties.centerFrontPoint.xPixels,
+                y: fieldProperties.centerFrontPoint.yPixels,
+            },
+            {
+                marcher_id: 1,
+                page_id: 2,
+                x:
+                    fieldProperties.centerFrontPoint.xPixels +
+                    2.1 * pixelsPerStep,
+                y: fieldProperties.centerFrontPoint.yPixels + 2 * pixelsPerStep,
+            },
+            {
+                marcher_id: 1,
+                page_id: 3,
+                x:
+                    fieldProperties.centerFrontPoint.xPixels -
+                    5.21 * pixelsPerStep,
+                y:
+                    fieldProperties.centerFrontPoint.yPixels +
+                    (fieldProperties.yCheckpoints[0].stepsFromCenterFront *
+                        pixelsPerStep -
+                        2.32 * pixelsPerStep),
+            },
+        ]);
+    }, [fieldProperties, t]);
     return (
         <StaticMarcherCoordinateSheet
             marcher={marcherToUse!}
@@ -241,10 +192,8 @@ export default function MarcherCoordinateSheetPreview({
 interface StaticCoordinateSheetProps {
     marcher: Marcher;
     pages: Page[];
-    marcherPages: Pick<
-        MarcherPage,
-        "id" | "marcher_id" | "page_id" | "x" | "y"
-    >[];
+    /** The marcher's position on each page, in page order (resolver samples) */
+    marcherPages: PagePosition[];
     fieldProperties: FieldProperties;
     includeMeasures?: boolean;
 
@@ -382,20 +331,16 @@ export function StaticMarcherCoordinateSheet({
             ) : (
                 <>
                     <div
-                        title="header container"
-                        aria-label="marcher header"
+                        data-testid="marcher-header"
                         className="sheetHeader"
                         style={{
                             backgroundColor: "#ddd",
                             display: "flex",
                         }}
                     >
-                        <div
-                            title="drill number header"
-                            style={headingContainerStyle}
-                        >
+                        <div style={headingContainerStyle}>
                             <h4
-                                aria-label="marcher drill number"
+                                data-testid="marcher-drill-number"
                                 style={h4Style}
                             >
                                 {marcherState.drill_number}
@@ -403,32 +348,32 @@ export function StaticMarcherCoordinateSheet({
                         </div>
                         {marcherState.name && marcherState.name.trim() && (
                             <div
-                                title="marcher name header"
                                 style={{
                                     flexGrow: 1,
                                     ...leftBorderStyle,
                                     ...headingContainerStyle,
                                 }}
                             >
-                                <h4 aria-label="marcher name" style={h4Style}>
+                                <h4 data-testid="marcher-name" style={h4Style}>
                                     {marcherState.name}
                                 </h4>
                             </div>
                         )}
                         <div
-                            title="section header"
                             style={{
                                 ...leftBorderStyle,
                                 ...headingContainerStyle,
                             }}
                         >
-                            <h4 aria-label="marcher section" style={h4Style}>
-                                {marcherState.section}
+                            <h4 data-testid="marcher-section" style={h4Style}>
+                                {sectionDisplayName(marcherState.section, t)}
                             </h4>
                         </div>
                     </div>
                     <table
-                        aria-label="individual marcher coordinates table"
+                        aria-label={t("coordinateSheet.tableLabel", {
+                            drillNumber: marcherState.drill_number,
+                        })}
                         style={{
                             tableLayout: "fixed",
                             width: "100%",
@@ -461,31 +406,34 @@ export function StaticMarcherCoordinateSheet({
                             />
                         </colgroup>
                         <thead /* style={{ width: "100%" }} */>
-                            <tr aria-label="coordinates header row">
+                            <tr>
                                 <th
                                     className="text-center"
-                                    aria-label="page header"
+                                    aria-label={t(
+                                        "coordinateSheet.pageColumnLabel",
+                                    )}
                                     style={{
                                         ...thTdStyle,
                                         fontWeight: "bold",
                                     }}
                                 >
-                                    Pg
+                                    {t("coordinateSheet.pageAbbreviation")}
                                 </th>
                                 <th
                                     className="text-center"
-                                    aria-label="counts header"
+                                    aria-label={t(
+                                        "coordinateSheet.countsColumnLabel",
+                                    )}
                                     style={{
                                         ...thTdStyle,
                                         fontWeight: "bold",
                                     }}
                                 >
-                                    Ct
+                                    {t("coordinateSheet.countAbbreviation")}
                                 </th>
                                 {includeMeasuresState && (
                                     <th
                                         className="text-center"
-                                        aria-label="measure header"
                                         style={{
                                             ...thTdStyle,
                                             fontWeight: "bold",
@@ -495,27 +443,39 @@ export function StaticMarcherCoordinateSheet({
                                     </th>
                                 )}
                                 <th
-                                    aria-label="x header"
+                                    aria-label={
+                                        useXYState
+                                            ? t(
+                                                  "exportCoordinates.sideToSideHeader",
+                                              )
+                                            : undefined
+                                    }
                                     style={{
                                         ...thTdStyle,
                                         fontWeight: "bold",
                                     }}
                                 >
                                     {useXYState
-                                        ? "X"
+                                        ? t("coordinateSheet.xHeader")
                                         : t(
                                               "exportCoordinates.sideToSideHeader",
                                           )}
                                 </th>
                                 <th
-                                    aria-label="y header"
+                                    aria-label={
+                                        useXYState
+                                            ? t(
+                                                  "exportCoordinates.frontToBackHeader",
+                                              )
+                                            : undefined
+                                    }
                                     style={{
                                         ...thTdStyle,
                                         fontWeight: "bold",
                                     }}
                                 >
                                     {useXYState
-                                        ? "Y"
+                                        ? t("coordinateSheet.yHeader")
                                         : t(
                                               "exportCoordinates.frontToBackHeader",
                                           )}
@@ -539,10 +499,9 @@ export function StaticMarcherCoordinateSheet({
                                 if (!page || !rCoords) return null;
 
                                 return (
-                                    <tr key={marcherPage.id}>
+                                    <tr key={marcherPage.page_id}>
                                         <td
                                             className="text-center"
-                                            aria-label="page name"
                                             style={{
                                                 ...thTdStyle,
                                             }}
@@ -551,7 +510,6 @@ export function StaticMarcherCoordinateSheet({
                                         </td>
                                         <td
                                             className="text-center"
-                                            aria-label="page counts"
                                             style={{
                                                 ...thTdStyle,
                                             }}
@@ -561,7 +519,6 @@ export function StaticMarcherCoordinateSheet({
                                         {includeMeasuresState && (
                                             <td
                                                 className="text-center"
-                                                aria-label="page measures"
                                                 style={{
                                                     ...thTdStyle,
                                                 }}
@@ -570,7 +527,6 @@ export function StaticMarcherCoordinateSheet({
                                             </td>
                                         )}
                                         <td
-                                            aria-label="x coordinate"
                                             style={{
                                                 ...thTdStyle,
                                                 textAlign: "left",
@@ -581,7 +537,6 @@ export function StaticMarcherCoordinateSheet({
                                                 : rCoords.toVerboseStringX()}
                                         </td>
                                         <td
-                                            aria-label="y coordinate"
                                             style={{
                                                 ...thTdStyle,
                                                 textAlign: "left",
@@ -609,7 +564,8 @@ export function StaticMarcherCoordinateSheet({
 interface StaticQuarterMarcherSheetProps {
     marcher: Marcher;
     pages: Page[];
-    marcherPages: MarcherPage[];
+    /** The marcher's position on each page, in page order (resolver samples) */
+    marcherPages: PagePosition[];
     fieldProperties: FieldProperties;
     roundingDenominator?: number;
     terse?: boolean;
@@ -653,7 +609,7 @@ export function StaticQuarterMarcherSheet({
     const [fieldPropertiesState, setFieldPropertiesState] =
         useState<FieldProperties>(fieldProperties);
     const [marcherPagesState, setMarcherPagesState] =
-        useState<MarcherPage[]>(marcherPages);
+        useState<PagePosition[]>(marcherPages);
     const [pagesState, setPagesState] = useState<Page[]>(pages);
     const [useXYState, setUseXY] = useState<boolean>(useXY);
     const [includeMeasuresState, setIncludeMeasures] =
@@ -675,14 +631,12 @@ export function StaticQuarterMarcherSheet({
 
     return (
         <div
-            title="Marcher Coordinate Sheet Container"
             style={{
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
             }}
         >
             <div
-                title="header container"
-                aria-label="marcher header"
+                data-testid="marcher-header"
                 className="sheetHeader"
                 style={{
                     backgroundColor: "#ddd",
@@ -690,7 +644,6 @@ export function StaticQuarterMarcherSheet({
                 }}
             >
                 <div
-                    title="drill number header"
                     style={{
                         backgroundColor: "#ddd",
                         padding: "0.5rem",
@@ -699,7 +652,7 @@ export function StaticQuarterMarcherSheet({
                     }}
                 >
                     <h4
-                        aria-label="marcher drill number"
+                        data-testid="marcher-drill-number"
                         style={{
                             margin: 0,
                             padding: 0,
@@ -711,7 +664,6 @@ export function StaticQuarterMarcherSheet({
                 </div>
                 {marcherState.name && marcherState.name.trim() && (
                     <div
-                        title="marcher name header"
                         style={{
                             flexGrow: 1,
                             borderLeft: "1px dotted #888",
@@ -722,7 +674,7 @@ export function StaticQuarterMarcherSheet({
                         }}
                     >
                         <h4
-                            aria-label="marcher name"
+                            data-testid="marcher-name"
                             style={{
                                 margin: 0,
                                 padding: 0,
@@ -734,7 +686,6 @@ export function StaticQuarterMarcherSheet({
                     </div>
                 )}
                 <div
-                    title="quarter-page number header"
                     style={{
                         borderLeft: "1px dotted #888",
                         backgroundColor: "#ddd",
@@ -744,19 +695,23 @@ export function StaticQuarterMarcherSheet({
                     }}
                 >
                     <h4
-                        aria-label="quarter page number"
+                        data-testid="quarter-page-number"
                         style={{
                             margin: 0,
                             padding: 0,
                             fontSize: "1rem",
                         }}
                     >
-                        Page {quarterPageNumber}
+                        {t("coordinateSheet.page", {
+                            page: quarterPageNumber,
+                        })}
                     </h4>
                 </div>
             </div>
             <table
-                aria-label="individual marcher coordinates table"
+                aria-label={t("coordinateSheet.tableLabel", {
+                    drillNumber: marcherState.drill_number,
+                })}
                 style={{
                     tableLayout: "fixed",
                     width: "100%",
@@ -777,9 +732,9 @@ export function StaticQuarterMarcherSheet({
                     <col style={{ width: QuarterSheetColumnWidths.y }} />
                 </colgroup>
                 <thead /* style={{ width: "100%" }} */>
-                    <tr aria-label="coordinates header row">
+                    <tr>
                         <th
-                            aria-label="page header"
+                            aria-label={t("coordinateSheet.pageColumnLabel")}
                             style={{
                                 border: "1px solid #888",
                                 padding: "2px 4px",
@@ -790,10 +745,10 @@ export function StaticQuarterMarcherSheet({
                                 lineHeight: 1.1,
                             }}
                         >
-                            Pg.
+                            {t("coordinateSheet.quarterPageAbbreviation")}
                         </th>
                         <th
-                            aria-label="counts header"
+                            aria-label={t("coordinateSheet.countsColumnLabel")}
                             style={{
                                 border: "1px solid #888",
                                 padding: "2px 4px",
@@ -804,11 +759,10 @@ export function StaticQuarterMarcherSheet({
                                 lineHeight: 1.1,
                             }}
                         >
-                            Ct
+                            {t("coordinateSheet.countAbbreviation")}
                         </th>
                         {includeMeasuresState && (
                             <th
-                                aria-label="measure header"
                                 style={{
                                     border: "1px solid #888",
                                     padding: "2px 4px",
@@ -823,7 +777,11 @@ export function StaticQuarterMarcherSheet({
                             </th>
                         )}
                         <th
-                            aria-label="side to side header"
+                            aria-label={
+                                useXYState
+                                    ? t("exportCoordinates.sideToSideHeader")
+                                    : undefined
+                            }
                             style={{
                                 border: "1px solid #888",
                                 padding: "2px 4px",
@@ -834,11 +792,15 @@ export function StaticQuarterMarcherSheet({
                             }}
                         >
                             {useXYState
-                                ? "X"
+                                ? t("coordinateSheet.xHeader")
                                 : t("exportCoordinates.sideToSideHeader")}
                         </th>
                         <th
-                            aria-label="front to back header"
+                            aria-label={
+                                useXYState
+                                    ? t("exportCoordinates.frontToBackHeader")
+                                    : undefined
+                            }
                             style={{
                                 border: "1px solid #888",
                                 padding: "2px 4px",
@@ -849,14 +811,14 @@ export function StaticQuarterMarcherSheet({
                             }}
                         >
                             {useXYState
-                                ? "Y"
+                                ? t("coordinateSheet.yHeader")
                                 : t("exportCoordinates.frontToBackHeader")}
                         </th>
                     </tr>
                 </thead>
                 <tbody>
                     {marcherPagesState.map(
-                        (marcherPage: MarcherPage, index) => {
+                        (marcherPage: PagePosition, index) => {
                             if (!fieldPropertiesState) return null;
                             const page = pagesState.find(
                                 (p) => p.id === marcherPage.page_id,
@@ -888,7 +850,7 @@ export function StaticQuarterMarcherSheet({
 
                             return (
                                 <tr
-                                    key={marcherPage.id}
+                                    key={marcherPage.page_id}
                                     style={{
                                         backgroundColor: isEven
                                             ? "#f0f0f0"

@@ -1,25 +1,30 @@
+import Shortcut from "@/components/ui/Shortcut";
 import { Description as DialogDescription } from "@radix-ui/react-dialog";
 import { Button, Dialog, DialogContent, DialogTitle } from "@openmarch/ui";
-import { useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { useWebWelcomeStore } from "@/stores/WebWelcomeStore";
+import { useWelcomeFlowStore } from "@/stores/WelcomeFlowStore";
+import { webChannel } from "@/utilities/webBuild";
 
 /**
  * Explains the web build. Opens once per device when the app first starts,
- * and again from the "Web" badge in the title bar.
+ * and again from the "Web" badge in the title bar. It waits while the welcome
+ * flow is on screen.
  */
 export default function WebWelcomeModal() {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const { open, setOpen } = useWebWelcomeStore();
-    const save = window.electron.isMacOS ? "⌘S" : "Ctrl+S";
+    const welcomeFlowShowing = useWelcomeFlowStore((s) => s.showing);
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open && !welcomeFlowShowing} onOpenChange={setOpen}>
             <DialogContent className="w-[40rem]">
                 <DialogTitle>{t("welcome.title")}</DialogTitle>
-                <div className="text-text-subtitle flex flex-col gap-16 text-sm">
+                <div className="text-text-subtitle text-body flex flex-col gap-16">
                     <DialogDescription asChild>
                         <p className="text-text">{t("web.welcome.intro")}</p>
                     </DialogDescription>
+                    {webChannel === "lab" && <p>{t("web.welcome.labIntro")}</p>}
                     <section className="flex flex-col gap-4">
                         <h3 className="text-text font-medium">
                             {t("web.welcome.savedTitle")}
@@ -30,7 +35,16 @@ export default function WebWelcomeModal() {
                         <h3 className="text-text font-medium">
                             {t("web.welcome.backUpTitle")}
                         </h3>
-                        <p>{t("web.welcome.backUpBody", { save })}</p>
+                        <p>
+                            <T
+                                keyName="web.welcome.backUpBody"
+                                params={{
+                                    keys: () => (
+                                        <Shortcut action="launchSaveFileDialogue" />
+                                    ),
+                                }}
+                            />
+                        </p>
                     </section>
                     <section className="flex flex-col gap-4">
                         <h3 className="text-text font-medium">

@@ -1,158 +1,100 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createCircle } from "@openmarch/core";
-import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
-import { useCreateMarcherShape } from "@/global/classes/canvasObjects/MarcherShape";
-import type OpenMarchCanvas from "@/global/classes/canvasObjects/OpenMarchCanvas";
+import { useItemDrawingStore } from "@/stores/ItemDrawingStore";
 import {
-    updateMarcherPagesMutationOptions,
-    useUpdateSelectedMarchersOnSelectedPage,
-} from "@/hooks/queries";
-import { useAlignmentEventStore } from "@/stores/AlignmentEventStore";
-import { useSelectionStore } from "@/stores/SelectionStore";
+    useFieldSelectToolStore,
+    useShowsSelectTool,
+} from "@/field/fieldSelectTool";
+import tolgee from "@/global/singletons/Tolgee";
+import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
+import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { useSelectBy } from "@/selection/useSelectBy";
+import { useSelectByPaletteSource } from "@/selection/useSelectByPaletteSource";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 
-// eslint-disable-next-line max-lines-per-function
 export function useCursorActionHandlers() {
-    const queryClient = useQueryClient();
-    const { selectedPage, ready, selectedMarchers } = useEditorReadiness();
+    const { ready } = useEditorReadiness();
+    const showsSelectTool = useShowsSelectTool();
     const selectedMarchersContext = useSelectedMarchers();
     const setSelectedMarchers =
         selectedMarchersContext?.setSelectedMarchers ?? (() => {});
-    const { mutate: updateMarcherPages } = useMutation(
-        updateMarcherPagesMutationOptions(queryClient),
-    );
-    const { mutate: createMarcherShape } = useCreateMarcherShape();
-    const selectionStore = useSelectionStore();
-    const setSelectedShapePageIds =
-        selectionStore?.setSelectedShapePageIds ?? (() => {});
-    const alignmentEventStore = useAlignmentEventStore();
-    const resetAlignmentEvent =
-        alignmentEventStore?.resetAlignmentEvent ?? (() => {});
-    const setAlignmentEvent =
-        alignmentEventStore?.setAlignmentEvent ?? (() => {});
-    const setAlignmentEventMarchers =
-        alignmentEventStore?.setAlignmentEventMarchers ?? (() => {});
-    const alignmentEventNewMarcherPages =
-        alignmentEventStore?.alignmentEventNewMarcherPages ?? [];
-    const alignmentEventMarchers =
-        alignmentEventStore?.alignmentEventMarchers ?? [];
-    const { mutate: updateSelectedMarchers } =
-        useUpdateSelectedMarchersOnSelectedPage();
 
-    // Not gated on `ready`: resetting the alignment event is what clears a half-drawn line
-    // (via the listener swap in Canvas), and that must work even while page data is loading.
+    // Not gated on `ready`: deselecting must work even while page data is loading
     useActionHandler("cancelAlignmentUpdates", () => {
-        if (alignmentEventMarchers.length > 0) {
-            setSelectedMarchers(alignmentEventMarchers);
-            resetAlignmentEvent();
-        } else {
-            // Deselect all shapes and marchers
-            setSelectedMarchers([]);
-            setSelectedShapePageIds([]);
+        // Drawing a prop (C2.1): Escape turns the prop tool off, and nothing else
+        const propTool = useItemDrawingStore.getState();
+        if (propTool.drawingMode) {
+            propTool.resetDrawingState();
+            return;
         }
+        // Deselect all marchers
+        setSelectedMarchers([]);
     });
-
-    useActionHandler(
-        "applyQuickShape",
-        () => {
-            updateMarcherPages(
-                alignmentEventNewMarcherPages.map((marcherPage) => ({
-                    marcher_id: marcherPage.marcher_id,
-                    page_id: marcherPage.page_id,
-                    x: marcherPage.x as number,
-                    y: marcherPage.y as number,
-                    notes: marcherPage.notes || undefined,
-                })),
-            );
-            resetAlignmentEvent();
-        },
-        { enabled: ready && alignmentEventNewMarcherPages.length > 0 },
-    );
-
-    useActionHandler(
-        "createMarcherShape",
-        () => {
-            const firstMarcherPage = alignmentEventNewMarcherPages[0];
-            const lastMarcherPage =
-                alignmentEventNewMarcherPages[
-                    alignmentEventNewMarcherPages.length - 1
-                ];
-            const marcherIds = alignmentEventNewMarcherPages.map(
-                (marcherPage) => marcherPage.marcher_id,
-            );
-            createMarcherShape({
-                marcherIds,
-                start: firstMarcherPage,
-                end: lastMarcherPage,
-                pageId: selectedPage!.id,
-            });
-            resetAlignmentEvent();
-        },
-        { enabled: ready && alignmentEventNewMarcherPages.length > 0 },
-    );
-
-    useActionHandler(
-        "alignmentEventDefault",
-        () => {
-            resetAlignmentEvent();
-        },
-        { enabled: ready },
-    );
-
-    useActionHandler(
-        "alignmentEventLine",
-        () => {
-            if (selectedMarchers.length < 2) {
-                console.error(
-                    "Not enough marchers selected to create a line. Need at least 2 marchers selected.",
-                );
-                return;
-            }
-            setAlignmentEvent("line");
-            setAlignmentEventMarchers(selectedMarchers);
-            setSelectedMarchers([]);
-        },
-        { enabled: ready && selectedMarchers.length >= 2 },
-    );
 
     useActionHandler(
         "selectAllMarchers",
         () => {
-            const canvas = window.canvas as OpenMarchCanvas | undefined;
-            if (!canvas) {
-                return;
-            }
-
-            canvas.setActiveObjects(canvas.getCanvasMarchers());
+            // The field selects through its editor
+            activeFieldEditor()?.selectAll();
         },
         { enabled: ready },
     );
 
+    // Everyone in the selected performers' sections, through the Select tab's own selecting:
+    // `add` (Shift, or Add on a tablet, in the field menu) adds them to the selection
+    const selectBy = useSelectBy();
+    const anySelected =
+        (selectedMarchersContext?.selectedMarchers.length ?? 0) > 0;
     useActionHandler(
-        "createCircle",
-        () => {
-            updateSelectedMarchers(({ currentCoordinates }) => {
-                const updatedCoordinates = createCircle(
-                    currentCoordinates.map((mp) => ({
-                        id: mp.marcher_id,
-                        x: mp.x,
-                        y: mp.y,
-                    })),
-                    {
-                        centerX: 0,
-                        centerY: 0,
-                        radius: 10,
-                    },
-                );
-
-                return updatedCoordinates.map((coordinate) => ({
-                    marcher_id: coordinate.id,
-                    x: coordinate.x,
-                    y: coordinate.y,
-                }));
-            });
+        "selectSameSection",
+        (args) =>
+            selectBy.selectIds(selectBy.sameSectionIds(), args?.add === true),
+        {
+            enabled: ready && anySelected,
+            disabledReason: anySelected
+                ? undefined
+                : tolgee.t("actions.select.sameSectionNone"),
         },
-        { enabled: ready && selectedMarchers.length > 0 },
+    );
+
+    // A whole section, family or tag, the one `args` names, as the Select tab picks it: `add`
+    // (Shift, or Add on a tablet) adds it to the selection. The palette lists each group
+    useActionHandler(
+        "selectSection",
+        (args) => {
+            if (typeof args?.section === "string")
+                selectBy.selectSection(args.section, args.add === true);
+        },
+        { enabled: ready },
+    );
+    useActionHandler(
+        "selectFamily",
+        (args) => {
+            if (typeof args?.family === "string")
+                selectBy.selectFamily(args.family, args.add === true);
+        },
+        { enabled: ready },
+    );
+    useActionHandler(
+        "selectTag",
+        (args) => {
+            if (typeof args?.tag === "number")
+                selectBy.selectTag(args.tag, args.add === true);
+        },
+        { enabled: ready && selectBy.tagsKnown },
+    );
+    useSelectByPaletteSource(selectBy);
+
+    // Box to Lasso, or back, as the field's Select bar does. The palette names the tool it picks.
+    // Not in the touch layout, which hides the bar: there the pill's drag modes pick
+    useActionHandler(
+        "toggleLassoSelect",
+        () => useFieldSelectToolStore.getState().toggle(),
+        {
+            label: () =>
+                useFieldSelectToolStore.getState().tool === "lasso"
+                    ? tolgee.t("actions.select.useBox")
+                    : tolgee.t("actions.select.useLasso"),
+        },
+        showsSelectTool,
     );
 }

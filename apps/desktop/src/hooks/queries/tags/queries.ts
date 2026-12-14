@@ -39,8 +39,9 @@ export const tagKeys = {
     allMarcherTags: () => [MARCHER_TAGS_KEY] as const,
 };
 
-export const invalidateTagQueries = (qc: QueryClient) => {
-    void Promise.all([
+/** Refreshes every tag query, then the marchers' looks; resolves once done (agent commands) */
+export async function refreshTagQueries(qc: QueryClient): Promise<void> {
+    await Promise.all([
         qc.invalidateQueries({ queryKey: [KEY_BASE] }),
         qc.invalidateQueries({
             queryKey: [MARCHER_TAGS_KEY],
@@ -48,11 +49,14 @@ export const invalidateTagQueries = (qc: QueryClient) => {
         qc.invalidateQueries({
             queryKey: [TAG_APPEARANCES_KEY],
         }),
-    ]).then(() => {
-        void qc.invalidateQueries({
-            queryKey: marcherAppearancesKeys.all(),
-        });
+    ]);
+    await qc.invalidateQueries({
+        queryKey: marcherAppearancesKeys.all(),
     });
+}
+
+export const invalidateTagQueries = (qc: QueryClient) => {
+    void refreshTagQueries(qc);
 };
 
 export const invalidateTagQueriesByPage = (qc: QueryClient, pageId: number) => {

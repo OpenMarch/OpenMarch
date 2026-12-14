@@ -1,0 +1,90 @@
+---
+title: Record a path
+description: Drag marchers live while the music plays, and what you drag becomes the path they walk (record a path, record a take).
+type: how-to
+covers:
+  - apps/desktop/src/pathways/RecordPath.tsx
+  - apps/desktop/src/pathways/recordPathStore.ts
+  - apps/desktop/src/pathways/recordPathMode.ts
+  - apps/desktop/src/pathways/recordedPath.ts
+  - apps/desktop/src/pathways/recordCountIn.ts
+  - apps/desktop/src/pathways/recordSmooth.ts
+  - action:recordPath
+  - i18n:pathways.record
+  - i18n:pathways.toolbar.record
+sidebar:
+  order: 9
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select the marchers, then select <Ui k="toolbar.pathsTab" plain /> › <Ui k="pathways.toolbar.record" /> (<Kbd action="recordPath" />), press <Kbd keys="Space" /> and drag them on the field while the music plays.</InShort>
+
+Recording is a way to write a path by feel: the music plays over the counts you choose, you drag marchers across the field in time with it, and each one walks what you dragged.
+
+## Before you start
+
+The counts a recording covers are the ones a drag on the field edits: from the <Term id="start-flag">start flag</Term> to the <Term id="playhead">playhead</Term>. Selecting a page on the timeline sets both to that page. The playhead has to be after the start flag.
+
+## Record marchers
+
+<Steps>
+
+1. Select the marchers to record.
+2. Select the <Ui k="toolbar.pathsTab" plain /> tab in the toolbar, then <Ui k="pathways.toolbar.record" />. The app goes into <Ui k="pathways.record.mode" plain />: a red band sweeps across the counts on the timeline, and the field shows where the marchers stand at the first of those counts.
+3. Select <Ui k="pathways.record.take" />, or press <Kbd keys="Space" />. The count-in plays, then the music over those counts.
+4. Press anywhere on the field and drag. The selected marchers move with the pointer from where they are. Let go to leave them standing; press again to pick them up from there.
+5. The take ends at the last count. To end it sooner and keep it, select <Ui k="pathways.record.stopLabel" /> or press <Kbd keys="Space" />. To throw it away, select <Ui k="pathways.record.discardLabel" /> or press <Kbd keys="Escape" />.
+
+</Steps>
+
+Each marcher you dragged now walks its new path, and where it stood at the last count is its new spot. A marcher you didn't drag keeps its path. The whole take is one step to undo.
+
+<Media
+  id="timeline-record-mode"
+  alt="Record mode on Page 2: B3 and B4 ringed in red at their first-count spots, each with a short line to a dashed circle where it ends now. A red line runs along the top of the field, and the bar over the field reads Record mode, Page 2, counts 1–8, 8 counts, 2 marchers, Pick the marchers to record on the field, with Smooth and Exact, Count-in 1 measure, Play, Record take and Done."
+/>
+
+## Record more marchers over the same counts
+
+After a take you stay in <Ui k="pathways.record.mode" plain />, so you can record the next marchers straight away. The marchers you've recorded keep their new paths drawn, and the bar names the ones you recorded last.
+
+Select other marchers on the field (hold <Kbd keys="Shift" /> to add or take one away), then select <Ui k="pathways.record.take" /> again. To record the same marchers again, select <Ui k="pathways.record.take" /> without changing them.
+
+While you're recording, only the field and its bar respond; the rest of the window is greyed out. Select <Ui k="pathways.record.doneLabel" /> or press <Kbd keys="Escape" /> to finish.
+
+## Smooth or exact
+
+The bar's <Ui k="pathways.record.smooth" /> and <Ui k="pathways.record.exact" /> choose how a take becomes a path.
+
+- <Ui k="pathways.record.smooth" />, the default, keeps where you dragged but smooths out the wobble of your hand, and the marcher walks it at one steady step size from start to end. Your timing and any pauses are left out.
+- <Ui k="pathways.record.exact" /> keeps the drag exactly as you made it, speeding up, slowing down and stopping where you did.
+
+Change it before a take to record the next ones that way. Right after a take, changing it also saves that take again the other way, until you select <Ui k="pathways.record.doneLabel" />; each change is its own step to undo. After that the path stays as it is: to change it, record it again.
+
+## Watch what you recorded
+
+Select <Ui k="pathways.record.play" /> on the bar, or press <Kbd keys="Shift+Space" />, to play the counts once with the music. The field then goes back to the first count, ready for the next take. Nothing plays by itself after a take.
+
+## Choose the count-in
+
+The count-in is the music, with a click every count, that plays before a take records. Set its length in the bar's <Ui k="pathways.record.countInLabel" plain /> box, in measures or counts. In a show without measures it's in counts. Enter 0 for none. The length is kept for the next time.
+
+## On a tablet
+
+Every step has a button: <Ui k="pathways.record.take" />, <Ui k="pathways.record.play" /> and <Ui k="pathways.record.doneLabel" /> on the bar, and <Ui k="pathways.record.stopLabel" /> and <Ui k="pathways.record.discardLabel" /> while a take plays. Tap marchers to choose who records.
+
+## When a marcher isn't recorded
+
+A marcher can't take a recorded path where it follows the leader, or where its move doesn't cover the same counts (for example, when it holds before the last count). It's left as it was and a message says why; the others in the take are still saved.
+
+## Related
+
+- [See where marchers go](/guides/timeline/see-where-marchers-go/): show the path each marcher walks.
+- [How the timeline works](/guides/timeline/how-the-timeline-works/#the-playhead-and-the-start-flag): the start flag and the playhead.
+- [Moves](/guides/timeline/moves/): what a recorded take changes on the timeline.

@@ -64,7 +64,7 @@ export const contextBridge = {
     },
 };
 
-/** A plain page is never zoomed by Electron. */
+/** The page has no Electron zoom of its own here, so its zoom is always 1. */
 export const webFrame = {
     getZoomFactor: () => 1,
 };

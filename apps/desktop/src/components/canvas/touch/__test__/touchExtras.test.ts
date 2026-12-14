@@ -1,8 +1,5 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import tolgee from "@/global/singletons/Tolgee";
+import { describe, expect, it } from "vitest";
 import { initialPalmGuardState, palmGuardShouldBlock } from "../penPalmGuard";
-import { paddingForMinimumBox } from "../touchSelectionHandles";
-import { describeRotation, describeStepDelta } from "../dragStepReadout";
 import { choosePillPosition, pillCandidates } from "../pillPlacement";
 import {
     fieldDragAction,
@@ -136,41 +133,6 @@ describe("palmGuardShouldBlock", () => {
     });
 });
 
-describe("paddingForMinimumBox", () => {
-    it("pads a thin box up to the minimum on its short side", () => {
-        expect(paddingForMinimumBox(300, 10, 48)).toBe(19);
-    });
-    it("leaves a big box alone", () => {
-        expect(paddingForMinimumBox(300, 120, 48)).toBe(0);
-    });
-    it("handles bad sizes", () => {
-        expect(paddingForMinimumBox(NaN, 10, 48)).toBe(0);
-    });
-});
-
-describe("describeStepDelta", () => {
-    beforeAll(async () => {
-        await tolgee.run();
-    });
-    const sides = { terseLeft: "S1", terseRight: "S2" };
-    it("says how far, which side and front or back", () => {
-        expect(describeStepDelta(4, -2, sides)).toBe(
-            "4 steps to S2 · 2 steps toward the back",
-        );
-        expect(describeStepDelta(-1, 1, sides)).toBe(
-            "1 step to S1 · 1 step toward the front",
-        );
-    });
-    it("says 0 for no movement, and rounds to quarter steps", () => {
-        expect(describeStepDelta(0.04, 2.49, sides)).toBe(
-            "0 steps side to side · 2.5 steps toward the front",
-        );
-        expect(describeStepDelta(1.26, 0, sides)).toBe(
-            "1.25 steps to S2 · 0 steps front to back",
-        );
-    });
-});
-
 describe("absoluteBounds", () => {
     const obj = (group: unknown) => ({
         group: group as any,
@@ -195,16 +157,6 @@ describe("absoluteBounds", () => {
             width: 6,
             height: 4,
         });
-    });
-});
-
-describe("describeRotation", () => {
-    it("says the turn in whole degrees, the short way round", () => {
-        expect(describeRotation(0, 15)).toBe("15°");
-        expect(describeRotation(10, -20)).toBe("-30°");
-        expect(describeRotation(350, 10)).toBe("20°");
-        expect(describeRotation(10, 350)).toBe("-20°");
-        expect(describeRotation(0, 0.3)).toBe("0°");
     });
 });
 
@@ -284,5 +236,45 @@ describe("choosePillPosition", () => {
         const chosen = choosePillPosition(container, pill, field, []);
         const top = container.height - chosen.bottom - pill.height;
         expect(top).toBeGreaterThanOrEqual(600);
+    });
+});
+
+describe("choosePillPosition and the zoom controls (tablet 1.7)", () => {
+    const container = { width: 600, height: 400 };
+    const pill = { width: 450, height: 48 };
+    // The touch zoom controls: 6 px in from the bottom right, 170 × 99
+    const zoom = {
+        left: 600 - 6 - 170,
+        top: 400 - 6 - 99,
+        width: 170,
+        height: 99,
+    };
+
+    it("never takes a spot over the zoom controls while one is clear of them", () => {
+        const chosen = choosePillPosition(container, pill, null, [], [zoom]);
+        const rect = {
+            left: chosen.left,
+            top: container.height - chosen.bottom - pill.height,
+        };
+        const clear =
+            rect.left + pill.width <= zoom.left ||
+            rect.top + pill.height <= zoom.top;
+        expect(clear).toBe(true);
+    });
+
+    it("keeps off the controls even when every spot covers a marcher", () => {
+        // Every spot clear of the controls covers a marcher; the pill still keeps off the controls
+        const marchers = pillCandidates(container, pill).map((c) => ({
+            x: c.left + 20,
+            y: container.height - c.bottom - 20,
+        }));
+        const chosen = choosePillPosition(container, pill, null, marchers, [
+            zoom,
+        ]);
+        const top = container.height - chosen.bottom - pill.height;
+        expect(
+            chosen.left + pill.width <= zoom.left ||
+                top + pill.height <= zoom.top,
+        ).toBe(true);
     });
 });

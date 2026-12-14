@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** The web build (`isWebBuild`) changes some default bindings; load them as it does. */
@@ -29,5 +30,7 @@ describe("web build shortcuts", () => {
             "$mod+O",
         ]);
         expect(getEffectiveBindings("swapMarchers")).toEqual(["$mod+Shift+S"]);
+        // No working copies on the web: Save now has no key to fight the download's
+        expect(getEffectiveBindings("saveNow")).toEqual([]);
     });
 });

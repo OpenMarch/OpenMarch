@@ -1,159 +1,211 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { useTolgee } from "@tolgee/react";
-import {
-    swapMarchersMutationOptions,
-    updateMarcherPagesMutationOptions,
-} from "@/hooks/queries";
+import { useTranslate } from "@tolgee/react";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import * as CoordinateActions from "@/utilities/CoordinateActions";
+import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
+import { anchorPoint } from "@/field/editor/selectionPivot";
+import { getCenterFromCoordinates } from "@/utilities/CoordinateActions";
+import { boundsOf } from "@/field/editor/groupTransform";
+import { runCommand } from "@/commands/runCommand";
+import { swapMarchersCommand } from "@/commands/swapMarchers";
+import { arrangePerformersCommand, type ArrangeOp } from "@/commands/arrange";
+import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import { useActionHandler } from "../useActionHandler";
 import { useEditorReadiness } from "./useEditorReadiness";
 
+/**
+ * What Flip mirrors the marchers at `pages` about: the selection's pivot when it was moved off the
+ * center (the Arrange section's pivot grid, or dragged onto a marcher or a spot), worked out from
+ * the positions being flipped; undefined for their own center. A marcher outside the selection
+ * stays where the field draws it.
+ */
+function pivotOf(
+    pages: readonly { marcher_id: number; x: number; y: number }[],
+): { x: number; y: number } | undefined {
+    const editor = activeFieldEditor();
+    const anchor = editor?.selectionPivotAnchor();
+    const box = boundsOf(pages);
+    if (!editor || !anchor || !box) return undefined;
+    const byId = new Map(pages.map((p) => [p.marcher_id, p]));
+    return anchorPoint(
+        anchor,
+        box,
+        (id) => byId.get(id) ?? editor.selectionPivot()?.at,
+    );
+}
+
+/**
+ * What Flip mirrors the selection about: the pivot when one was set (`pivotOf`), else the center
+ * of everything selected, locked items included, as Flip always did (the command leaves locked
+ * items out of what it moves, not out of the center). `pin` pins a pivot set on a cell of the
+ * box to that spot once the flip has been written, so flipping again or undoing goes about the
+ * same line rather than the far edge of the flipped box.
+ */
+function flipAround(
+    pages: readonly { marcher_id: number; x: number; y: number }[],
+): { around: { x: number; y: number } | undefined; pin: () => void } {
+    const pivot = pivotOf(pages);
+    const around =
+        pivot ??
+        (pages.length > 0 ? getCenterFromCoordinates([...pages]) : undefined);
+    return {
+        around,
+        pin: () => {
+            const editor = activeFieldEditor();
+            if (pivot && editor?.selectionPivotAnchor()?.kind === "box")
+                editor.pinSelectionPivot(pivot);
+        },
+    };
+}
+
 // eslint-disable-next-line max-lines-per-function
 export function useAlignmentActionHandlers() {
-    const { t } = useTolgee();
-    const queryClient = useQueryClient();
+    const { t } = useTranslate();
     const {
-        selectedPage,
         fieldProperties,
         ready,
         getSelectedMarcherPages,
         selectedMarchers,
+        selectedEditable,
     } = useEditorReadiness();
-    const { uiSettings, setUiSettings } = useUiSettingsStore();
-    const hasSelection = ready && selectedMarchers.length > 0;
-    const { mutate: swapMarchers } = useMutation(
-        swapMarchersMutationOptions(queryClient),
-    );
-    const { mutate: updateMarcherPages } = useMutation(
-        updateMarcherPagesMutationOptions(queryClient),
-    );
+    // Read when an action runs, so a settings change (such as a timeline zoom save) doesn't
+    // re-render the handlers
+    const setUiSettings = useUiSettingsStore((s) => s.setUiSettings);
+    // Align, distribute and swap line up marchers and props alike; a locked item stays put
+    const hasEditable = ready && selectedEditable.length > 0;
+    // Why they're greyed out: nothing selected, or only locked items
+    const noSelection = ready
+        ? t("actions.shape.noMarchersSelected")
+        : undefined;
+    const noEditable =
+        ready && selectedMarchers.length > 0
+            ? t("actions.alignment.lockedOnly")
+            : noSelection;
+    const forEditable = {
+        enabled: hasEditable,
+        disabledReason: noEditable,
+    };
+    /**
+     * Runs Arrange (`arrangePerformersCommand`, the command agents call too) on the selection
+     * where the timeline edits; a refusal is toasted as these tools always did
+     */
+    const arrange = (
+        op: ArrangeOp,
+        pivotPixels?: { x: number; y: number },
+        onWritten?: () => void,
+    ) => {
+        const pivot =
+            pivotPixels && fieldProperties
+                ? {
+                      x_steps:
+                          (pivotPixels.x -
+                              fieldProperties.centerFrontPoint.xPixels) /
+                          fieldProperties.pixelsPerStep,
+                      y_steps:
+                          (fieldProperties.centerFrontPoint.yPixels -
+                              pivotPixels.y) /
+                          fieldProperties.pixelsPerStep,
+                  }
+                : undefined;
+        void runCommand(
+            arrangePerformersCommand,
+            { op, ...(pivot ? { pivot } : {}) },
+            { surface: "person" },
+        ).then(({ result, detail }) => {
+            if (result.ok) {
+                onWritten?.();
+                return;
+            }
+            // Parameters come from the selection: a refusal of them (nothing editable left) is
+            // no edit to report, as before. The timeline's refusals are toasted
+            if (result.code !== "invalid_params" && detail !== undefined)
+                toastTimelineError(detail, t("marcherPages.errors.move"));
+        });
+    };
 
     useActionHandler(
         "snapToNearestCustomFraction",
-        () => {
-            if (!fieldProperties) return;
-            const safeDenominatorX =
-                uiSettings.coordinateRounding?.nearestXSteps === 0 ||
-                uiSettings.coordinateRounding?.nearestXSteps === undefined
-                    ? 0
-                    : 1 / uiSettings.coordinateRounding?.nearestXSteps;
-            const safeDenominatorY =
-                uiSettings.coordinateRounding?.nearestYSteps === 0 ||
-                uiSettings.coordinateRounding?.nearestYSteps === undefined
-                    ? 0
-                    : 1 / uiSettings.coordinateRounding?.nearestYSteps;
-            const roundedCoords = CoordinateActions.getRoundCoordinates({
-                marcherPages: getSelectedMarcherPages(),
-                fieldProperties: fieldProperties,
-                denominatorX: safeDenominatorX,
-                denominatorY: safeDenominatorY,
-                xAxis: !uiSettings.lockX,
-                yAxis: !uiSettings.lockY,
-            });
-            updateMarcherPages(roundedCoords);
-        },
-        { enabled: ready },
+        () => arrange("round_to_grid"),
+        // Nothing to round (nothing selected, or only locked items): greyed out, saying why
+        forEditable,
     );
 
     useActionHandler("lockX", () => {
+        const { uiSettings } = useUiSettingsStore.getState();
         setUiSettings({ ...uiSettings, lockX: !uiSettings.lockX }, "lockX");
     });
 
     useActionHandler("lockY", () => {
+        const { uiSettings } = useUiSettingsStore.getState();
         setUiSettings({ ...uiSettings, lockY: !uiSettings.lockY }, "lockY");
     });
 
+    useActionHandler("toggleSnap", () =>
+        useUiSettingsStore.getState().setSnap(),
+    );
+
     useActionHandler(
         "alignVertically",
-        () => {
-            const alignedCoords = CoordinateActions.alignVertically({
-                marcherPages: getSelectedMarcherPages(),
-            });
-            updateMarcherPages(alignedCoords);
-        },
-        { enabled: hasSelection },
+        () => arrange("line_side_to_side"),
+        forEditable,
     );
 
     useActionHandler(
         "alignHorizontally",
-        () => {
-            const alignedCoords = CoordinateActions.alignHorizontally({
-                marcherPages: getSelectedMarcherPages(),
-            });
-            updateMarcherPages(alignedCoords);
-        },
-        { enabled: hasSelection },
+        () => arrange("line_front_to_back"),
+        forEditable,
     );
 
     useActionHandler(
         "evenlyDistributeVertically",
-        () => {
-            if (!fieldProperties) return;
-            const distributedCoords =
-                CoordinateActions.evenlyDistributeVertically({
-                    marcherPages: getSelectedMarcherPages(),
-                    fieldProperties,
-                });
-            updateMarcherPages(distributedCoords);
-        },
-        { enabled: hasSelection },
+        () => arrange("space_front_to_back"),
+        forEditable,
     );
 
     useActionHandler(
         "evenlyDistributeHorizontally",
-        () => {
-            if (!fieldProperties) return;
-            const distributedCoords =
-                CoordinateActions.evenlyDistributeHorizontally({
-                    marcherPages: getSelectedMarcherPages(),
-                    fieldProperties,
-                });
-            updateMarcherPages(distributedCoords);
-        },
-        { enabled: hasSelection },
+        () => arrange("space_side_to_side"),
+        forEditable,
     );
 
     useActionHandler(
         "flipHorizontal",
         () => {
-            const flippedCoords = CoordinateActions.flipHorizontal(
-                getSelectedMarcherPages(),
-            );
-            updateMarcherPages(flippedCoords);
+            const { around, pin } = flipAround(getSelectedMarcherPages());
+            arrange("mirror_side_to_side", around, pin);
         },
-        { enabled: hasSelection },
+        // Only locked items selected: nothing would flip, so it's greyed out, saying why
+        forEditable,
     );
 
     useActionHandler(
         "flipVertical",
         () => {
-            const flippedCoords = CoordinateActions.flipVertical(
-                getSelectedMarcherPages(),
-            );
-            updateMarcherPages(flippedCoords);
+            const { around, pin } = flipAround(getSelectedMarcherPages());
+            arrange("mirror_front_to_back", around, pin);
         },
-        { enabled: hasSelection },
+        // Only locked items selected: nothing would flip, so it's greyed out, saying why
+        forEditable,
     );
 
     useActionHandler(
         "swapMarchers",
         () => {
-            if (selectedMarchers.length !== 2) {
-                console.error(
-                    "Can only swap 2 marchers. Selected marchers:",
-                    selectedMarchers,
-                );
-                toast.error(t("actions.swap.mustSelectTwo"));
-                return;
-            }
-            swapMarchers({
-                pageId: selectedPage!.id,
-                marcher1Id: selectedMarchers[0].id,
-                marcher2Id: selectedMarchers[1].id,
+            // Greyed out otherwise, saying why
+            if (selectedEditable.length !== 2) return;
+            // Each marcher takes the other's position where the selection edits: the command
+            // agents call too (fork #1503), on the two selected
+            void runCommand(
+                swapMarchersCommand,
+                {},
+                { surface: "person" },
+            ).then(({ result, detail }) => {
+                // Refused by the selection or the timeline: say why, as the other tools do
+                if (!result.ok && detail !== undefined)
+                    toastTimelineError(detail, t("marcherPages.errors.move"));
             });
         },
-        { enabled: ready && selectedMarchers.length === 2 },
+        {
+            enabled: ready && selectedEditable.length === 2,
+            disabledReason: ready ? t("actions.swap.selectTwo") : undefined,
+        },
     );
 }

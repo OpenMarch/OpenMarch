@@ -1,12 +1,23 @@
 import { drizzle, SQLiteProxyTransaction } from "drizzle-orm/sqlite-proxy";
 import * as schema from "../../../electron/database/migrations/schema";
 import { ExtractTablesWithRelations } from "drizzle-orm/relations";
-import { createRendererSqlProxyQueue } from "./sqlProxyQueue";
+import { createRendererSqlCallbacks } from "./rendererSql";
 
-const queuedSqlProxy = createRendererSqlProxyQueue(
-    async (sql, params, method) =>
-        window.electron.sqlProxy(sql, params, method),
-);
+// The 3D View window has no `window.electron`; it reads through its read-only
+// preload's snapshot batch (#243), so the editor's query options work there unchanged.
+const { proxy: queuedSqlProxy, batch: sqlReadBatch } =
+    createRendererSqlCallbacks(() =>
+        window.electron
+            ? {
+                  kind: "editor",
+                  sqlProxy: window.electron.sqlProxy,
+                  sqlReadBatch: window.electron.sqlReadBatch,
+              }
+            : {
+                  kind: "view3d",
+                  sqlReadBatch: window.view3d.sqlReadBatch,
+              },
+    );
 
 // Create the Drizzle database instance using the SQLite proxy
 export const db = drizzle(
@@ -22,6 +33,7 @@ export const db = drizzle(
             throw error;
         }
     },
+    sqlReadBatch,
     { schema, casing: "snake_case" },
 );
 

@@ -59,22 +59,30 @@ a finger selects by pressing and holding, then dragging. In the words the app us
 then drag, to select an area." The pill's "Drag: Auto ▾" menu offers **Box**, **Lasso**
 and **Pan** as overrides that apply to finger and pen alike; the choice is kept in
 `localStorage` (`openmarch:fieldDragMode`, an old stored "box" is read as Auto once).
-Drags that start on a marcher dot or the selection always move it, and two fingers
-always pan and zoom. The desktop layout has no pill, so there the drag mode is always
-Auto (`components/canvas/touch/fieldDragMode.ts`).
+Box and Lasso are the "finger selects" option of tablet decision 1: one finger draws a
+box or lasso, two fingers navigate. Drags that start on a marcher dot or the selection
+always move it, and two fingers always pan and zoom. The desktop layout has no pill, so
+there the drag mode is always Auto (`components/canvas/touch/fieldDragMode.ts`). On the
+three.js field the finger's choice is `field/three/fieldDragModes.ts`, fed to the
+gesture adapter's `singleFinger` and `holdDrag`; the pen's goes through
+`fieldPointerInput.ts` (Pan moves the view, Lasso draws a lasso, Auto and Box leave the
+pen to the editor as a mouse).
 
 Other field behavior:
 
 - **Floating pill** (`components/canvas/touch/TouchModifierButtons.tsx`):
-  "Drag: … ▾" mode menu, **Add** (on-screen Shift: add to selection, axis lock),
-  **No snap** (on-screen Alt/Shift-for-snapping), and **?** (explains the gestures).
+  **Fine**, **Equal** and **From center** (role toggles, tap to latch or hold),
+  **Add** (add to selection, like Shift at the press), **Subtract** (a box or
+  lasso takes what it covers out of the selection, like Alt; latching Add or
+  Subtract lets go of the other), **Snap off** (the Snap toggle), **?** (explains
+  the gestures) and the "Drag: … ▾" mode menu (above).
   Long press on any pill control explains it. It places itself where it covers the
   fewest marchers (`pillPlacement.ts`) and can be dragged by its grip.
 - **Handles**: a press on a marcher dot always wins over a selection handle (all
   pointer types). In touch mode handles sit 20 px outside the dots, the box is at
   least 48 px, and the rotate handle is 96 px out. Flat selections (a row or a
   column) hide the scale handles for the flat axis.
-- **Rounding**: dragging a group moves it in whole steps of the coordinate rounding setting (e.g. 2 steps at a time), keeping its shape, the way a single marcher snaps to the grid; No snap moves freely. This also applies to the desktop layout.
+- **Rounding**: dragging a group moves it in whole steps of the coordinate rounding setting (e.g. 2 steps at a time), keeping its shape, the way a single marcher snaps to the grid; Snap off moves freely. This also applies to the desktop layout.
 - **Readouts**: a live step readout while dragging marchers ("4 steps to S2 · 2 steps
   toward the back", after rounding) and an angle readout while rotating (snaps to 15°). Both also
   show for the mouse.
@@ -144,6 +152,8 @@ Other field behavior:
 
 - Page pinch-zoom, double-tap zoom, rubber-banding and the tap highlight are off
   (`styles/index.css`, `web/renderer/touchGestures.ts`).
+- On a computer, a trackpad pinch or Ctrl + scroll zooms only the field
+  and the timeline, never the page (`web/renderer/touchGestures.ts`).
 - Home-screen app: manifest and icons in `web/public/`, tags injected by
   `vite.web.config.mts`.
   The status bar style is "default": with "black-translucent", iPadOS 17
@@ -197,6 +207,8 @@ These were judged improvements for everyone:
 - Undo/redo double-check the database before saying there's nothing to undo.
 
 ## Parity rule
+
+The full guide for new features is [tablet parity](conventions/tablet-parity.md).
 
 Every feature must be reachable in both layouts, even if differently (a toolbar
 button in one, a panel in the other). When adding a control, check:

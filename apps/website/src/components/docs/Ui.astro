@@ -1,0 +1,26 @@
+---
+/**
+ * A label exactly as the app shows it, read from the app's English strings
+ * (apps/desktop/i18n/en.json), in bold. A key that no longer exists fails the build, so a
+ * renamed button can't leave the guide behind.
+ *
+ *   Select <Ui k="timeline.clipMenu.split" />.
+ *   <Ui k="actions.alignment.lockX" />
+ *
+ * Placeholders such as {held} are filled from the hold terms (src/data/generated/terms.json);
+ * pass others as `values`. A trailing "…" is dropped, the way UI names are written in prose.
+ */
+import { uiText } from "./uiText";
+
+interface Props {
+    k: string;
+    values?: Record<string, string | number>;
+    /** Plain text instead of bold (inside a heading or a table cell that's already a label) */
+    plain?: boolean;
+}
+
+const { k, values, plain } = Astro.props;
+const text = uiText(k, values);
+---
+
+{plain ? text : <strong>{text}</strong>}

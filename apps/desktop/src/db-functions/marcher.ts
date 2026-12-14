@@ -1,10 +1,16 @@
-import { FieldProperties } from "@openmarch/core";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { DbConnection, DbTransaction } from "./types";
 import { schema } from "@/global/database/db";
-import { getSectionObjectByName } from "@/global/classes/Sections";
 import { transactionWithHistory, createAllUndoTriggers } from "./history";
-import { ModifiedMarcherPageArgs } from "@/db-functions";
+import {
+    giveNewMarchersHomesInTransaction,
+    removeDeletedMarchersFromTimelinesInTransaction,
+} from "./timelineMarchers";
+import { deleteEmptyRecipes, hasShapeRecipes } from "./shapeRecipes";
+import {
+    cueIdsOfMarchersInTransaction,
+    deleteCuesLeftEmptyInTransaction,
+} from "./cues";
 
 type DatabaseMarcher = typeof schema.marchers.$inferSelect;
 
@@ -18,6 +24,8 @@ export interface NewMarcherArgs {
     drill_order: number;
     year?: string | null;
     notes?: string | null;
+    /** `item` for a prop or piece of equipment (`createItems`); a performer by default */
+    type?: "marcher" | "item";
 }
 
 /**
@@ -36,22 +44,6 @@ export interface ModifiedMarcherArgs {
     notes?: string | null;
 }
 
-type StartingData = {
-    point: {
-        x: number;
-        y: number;
-    };
-    spacing: number;
-};
-
-const DEFAULT_STARTING_DATA: StartingData = {
-    point: {
-        x: 100,
-        y: 100,
-    },
-    spacing: 25,
-};
-
 const undoTriggersReadyMap = new WeakMap<DbConnection, Promise<void>>();
 
 const ensureUndoTriggers = async (db: DbConnection) => {
@@ -66,73 +58,36 @@ const ensureUndoTriggers = async (db: DbConnection) => {
     await undoTriggersReady;
 };
 
-const calculateStartingData = async (
-    tx: DbTransaction,
-    currentPageId: number,
-): Promise<StartingData> => {
-    const fieldPropertiesResult = await tx.query.field_properties.findFirst();
-    if (!fieldPropertiesResult) {
-        console.warn(
-            "Field properties not found, using default starting point",
-        );
-        return DEFAULT_STARTING_DATA;
-    }
-    const fieldProperties = new FieldProperties(
-        JSON.parse(fieldPropertiesResult.json_data),
-    );
-    const pixelsPerStep = fieldProperties.pixelsPerStep;
-    const _stepInterval = 2;
-    const intervalInPixels = _stepInterval * pixelsPerStep;
-
-    // start 4 steps in front of and inside the top left corner of the field
-    let startingPoint = {
-        x: 8 * pixelsPerStep,
-        y: 8 * pixelsPerStep,
-    };
-
-    const getExistingMarcherPageWithCoordinates = async (startingPoint: {
-        x: number;
-        y: number;
-    }) =>
-        await tx.query.marcher_pages.findFirst({
-            where: (table, { and, eq }) =>
-                and(
-                    eq(table.page_id, currentPageId),
-                    eq(table.x, startingPoint.x),
-                    eq(table.y, startingPoint.y),
-                ),
-            columns: {
-                id: true,
-            },
-        });
-    let existingMarcherPageWithCoordinates =
-        await getExistingMarcherPageWithCoordinates(startingPoint);
-    while (
-        existingMarcherPageWithCoordinates &&
-        existingMarcherPageWithCoordinates?.id != null
-    ) {
-        startingPoint.y += pixelsPerStep * 2;
-        existingMarcherPageWithCoordinates =
-            await getExistingMarcherPageWithCoordinates(startingPoint);
-    }
-
-    return {
-        point: startingPoint,
-        spacing: intervalInPixels,
-    };
-};
-
 /**
- * @param db The database connection, or undefined to create a new connection
- * @returns An array of all marchers in the database
+ * The performers in the show: every marchers row except items, the props and equipment that are
+ * marchers rows of type `item` (props-spec section 4). Most code means performers when it says
+ * "every marcher"; the few places that need items too use {@link getMarcherRowsIncludingItems}.
+ *
+ * @param db The database connection
+ * @returns The performers, in row order
  */
 export async function getMarchers({
     db,
 }: {
     db: DbConnection;
 }): Promise<DatabaseMarcher[]> {
-    const response = await db.select().from(schema.marchers);
-    return response;
+    return await db
+        .select()
+        .from(schema.marchers)
+        .where(ne(schema.marchers.type, "item"));
+}
+
+/**
+ * Every marchers row, items (props and equipment) included: for the field, which draws and
+ * selects items, item writes, history and repair. Anything that means performers uses
+ * {@link getMarchers}.
+ */
+export async function getMarcherRowsIncludingItems({
+    db,
+}: {
+    db: DbConnection;
+}): Promise<DatabaseMarcher[]> {
+    return await db.select().from(schema.marchers);
 }
 
 export async function createMarchersInTransaction({
@@ -155,59 +110,6 @@ export async function createMarchersInTransaction({
         throw new Error("Failed to create marchers");
     }
 
-    // Create a marcherPage for each marcher and page
-    const allPages = await tx.query.pages.findMany();
-
-    // Create a marcherPage for each marcher
-    const newMarcherPages: ModifiedMarcherPageArgs[] = [];
-
-    // Each section gets its own row, ordered the way the app orders sections (family, then score)
-    const sectionRows = new Map<string, typeof createdMarchers>();
-    for (const marcher of createdMarchers) {
-        const row = sectionRows.get(marcher.section) ?? [];
-        row.push(marcher);
-        sectionRows.set(marcher.section, row);
-    }
-    const orderedRows = [...sectionRows.entries()]
-        .sort(([a], [b]) =>
-            getSectionObjectByName(a).compareTo(getSectionObjectByName(b)),
-        )
-        .map(([, row]) => row);
-
-    for (const page of allPages) {
-        const startingData = await calculateStartingData(tx, page.id);
-        // Rows that already hold marchers on this page are skipped so new rows start empty
-        const occupiedYs = (
-            await tx.query.marcher_pages.findMany({
-                where: (table, { eq }) => eq(table.page_id, page.id),
-                columns: { y: true },
-            })
-        ).map((mp) => mp.y);
-        const rowIsFree = (y: number) =>
-            !occupiedYs.some((other) => Math.abs(other - y) < 1);
-
-        let y = startingData.point.y;
-        for (const row of orderedRows) {
-            while (!rowIsFree(y)) y += startingData.spacing;
-            for (const [index, marcher] of row.entries()) {
-                newMarcherPages.push({
-                    marcher_id: marcher.id,
-                    page_id: page.id,
-                    x: startingData.point.x + index * startingData.spacing,
-                    y,
-                });
-            }
-            y += startingData.spacing;
-        }
-    }
-    const marcherPagePromises: Promise<unknown>[] = [];
-    for (const marcherPage of newMarcherPages) {
-        marcherPagePromises.push(
-            tx.insert(schema.marcher_pages).values(marcherPage),
-        );
-    }
-    await Promise.all(marcherPagePromises);
-
     return createdMarchers;
 }
 
@@ -216,6 +118,9 @@ export async function createMarchersInTransaction({
  *
  * THIS SHOULD ALWAYS BE CALLED RATHER THAN 'db.insert' DIRECTLY.
  *
+ *
+ * The new marchers also get a home in the same edit and no moves, so they stand at home until
+ * moved (`giveNewMarchersHomesInTransaction`, P7.3 and UI-9).
  *
  * @param newMarchers Array of NewMarcherArgs containing the marcher data to create
  * @param db The database connection
@@ -233,16 +138,21 @@ export async function createMarchers({
         db,
         "createMarchers",
         async (tx) => {
-            return await createMarchersInTransaction({
+            const created = await createMarchersInTransaction({
                 newMarchers,
                 tx,
             });
+            await giveNewMarchersHomesInTransaction({
+                tx,
+                marcherIds: created.map((m) => m.id),
+            });
+            return created;
         },
     );
     return transactionResult;
 }
 
-const updateMarchersInTransaction = async ({
+export const updateMarchersInTransaction = async ({
     modifiedMarchers,
     tx,
 }: {
@@ -316,8 +226,47 @@ const deleteMarchersInTransaction = async ({
 };
 
 /**
+ * Deletes the given marchers along with their timeline assignments, emptied cues, and emptied
+ * shape recipes inside an existing transaction. Shared by {@link deleteMarchers} and the
+ * `removeMarchers` command so both perform the exact same delete in one undo step.
+ */
+export async function removeMarchersInTransaction({
+    marcherIds,
+    tx,
+}: {
+    marcherIds: Set<number>;
+    tx: DbTransaction;
+}): Promise<DatabaseMarcher[]> {
+    await removeDeletedMarchersFromTimelinesInTransaction({
+        tx,
+        marcherIds: [...marcherIds],
+    });
+    // The cues these marchers are in: one left with no performers goes too, in
+    // the same edit (ADR 0004 D-2)
+    const cueIds = await cueIdsOfMarchersInTransaction({
+        tx,
+        marcherIds,
+    });
+    const deleted = await deleteMarchersInTransaction({
+        marcherIds,
+        tx,
+    });
+    await deleteCuesLeftEmptyInTransaction({ tx, cueIds });
+    // A shape (ADR 0006) whose last marcher went goes too; a database from before
+    // shapes has none
+    if (await hasShapeRecipes(tx)) await deleteEmptyRecipes(tx);
+    return deleted;
+}
+
+/**
  * Deletes the marchers with the given ids and all of their marcherPages.
  * CAUTION - This will also delete all of the marcherPages associated with the marchers.
+ *
+ * In timeline mode (the file's flag, read inside the edit), the marchers' assignments are deleted
+ * first, with their own one-slot transitions (timelines stay, UI-9), and the slots they leave in
+ * shared transitions are compacted where that moves no one, in the same edit
+ * (`removeDeletedMarchersFromTimelinesInTransaction`, P7.3 and P8.14). In page mode the
+ * assignments go with the marcher through the foreign-key cascade, as before.
  *
  * @param marcherIds Set of marcher IDs to delete
  * @param db The database connection
@@ -334,12 +283,7 @@ export async function deleteMarchers({
     const deleteResponse = await transactionWithHistory(
         db,
         "deleteMarchers",
-        async (tx) => {
-            return await deleteMarchersInTransaction({
-                marcherIds,
-                tx,
-            });
-        },
+        async (tx) => removeMarchersInTransaction({ marcherIds, tx }),
     );
     return deleteResponse;
 }

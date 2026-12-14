@@ -1,0 +1,29 @@
+---
+title: Known issues
+description: Problems in OpenMarch 0.2 that you might run into, and what to do about each one.
+type: reference
+covers:
+  - apps/desktop/src/db-functions/timelinePointMoves.ts
+  - apps/desktop/src/field
+sidebar:
+  order: 4
+---
+
+import Kbd from "@/components/docs/Kbd.astro";
+
+These are problems we know about in OpenMarch 0.2, with a way around each one. If you run into something that isn't here, please [report it](/guides/start/get-help/).
+
+## Basic can take a marcher out of a move made in Expert
+
+If you split some marchers off a page into a move of their own in Expert, and then in Basic move one of them partway through the page, that marcher goes back into the page's own move. Nothing tells you it happened. Moving it at the end of the page keeps its own move.
+
+What to do: edit marchers you split off in Expert while you're in Expert. If it already happened, undo the change in Basic.
+
+## No message after a drag moves a hold on earlier pages
+
+In Basic, dragging a marcher inside a hold moves the whole hold, so a hold that starts on an earlier page moves there too ([Drag marchers that are Held](/guides/timeline/defined-held-not-defined/#drag-marchers-that-are-held)). The hold's line lights up while you drag, but nothing says so after you let go. Check the earlier pages, and undo (<Kbd action="performUndo" />) if they shouldn't have changed.
+
+## Related
+
+- [Export to On the Move](/guides/files/on-the-move/#what-the-phone-app-shows): why the phone draws straight lines between pages.
+- [Get help and send feedback](/guides/start/get-help/): report a problem that isn't here.

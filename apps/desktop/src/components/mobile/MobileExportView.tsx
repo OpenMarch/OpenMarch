@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useId } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -15,6 +15,7 @@ import {
     DeviceMobileIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { reportMilestone } from "@/analytics/usageEvents";
 import {
     Production,
     RevisionPreview,
@@ -22,9 +23,13 @@ import {
 } from "./queries/useProductions";
 import { getGetApiEditorV1ProductionsIdQueryKey } from "@/api/generated/productions/productions";
 import { twMerge } from "tailwind-merge";
+import { clsx } from "clsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { animated, useTransition } from "@react-spring/web";
 import { MobileExportSettingsDialog } from "./settings/MobileExportSettings";
+import PageLinesNote from "./PageLinesNote";
+import MovesPastEndWarning from "@/components/exporting/MovesPastEndWarning";
+import { simplifiedOnPhonesMessage } from "./utilities/simplifiedMessage";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import AudioFile, {
     computePlaceholderAudioDurationFromPages,
@@ -50,8 +55,15 @@ import {
     getFieldProperties,
     getFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
+import { formatLocale } from "@/utilities/formatLocale";
+import { getGetApiEditorV1EnsemblesQueryKey } from "@/api/generated/ensembles/ensembles";
+import { useProductionEnsemble } from "./queries/useProductionEnsemble";
+import { editorApiStatus } from "@/api/editor-client";
+import { ExpiryNotice } from "./EnsembleExpiry";
+import { formatExpiryDate } from "./utilities/ensembleExpiry";
+import { useMobileUploadDraftStore } from "./mobileUploadDraftStore";
 
 type UploadStatus = "idle" | "loading" | "error";
 
@@ -63,14 +75,26 @@ export default function MobileExportView({
 }: {
     currentProduction: Production;
 }) {
+    const ensemble = useProductionEnsemble(currentProduction);
     return (
         <section className="animate-scale-in flex h-full w-full flex-col">
             <div className="flex grow flex-col gap-16 overflow-y-auto">
+                {ensemble && !ensemble.expired && (
+                    <ExpiryNotice ensemble={ensemble} />
+                )}
+                {/* The phone's copy ends at the show's end too (endless counts rule 9) */}
+                <MovesPastEndWarning className="mb-0" />
                 <SubmitRevisionForm
                     isFirstRevision={currentProduction.revisions.length === 0}
                     productionId={currentProduction.id}
                     currentProduction={currentProduction}
+                    expiredOn={
+                        ensemble?.expired
+                            ? (ensemble.expires_on ?? undefined)
+                            : undefined
+                    }
                 />
+                <PageLinesNote />
                 <RevisionsList
                     revisions={currentProduction.revisions}
                     activeRevisionId={currentProduction.active_revision_id}
@@ -98,12 +122,6 @@ function toDisplayError(fullError: string): string {
     return `${fullError.slice(0, MAX_ERROR_DISPLAY_LENGTH)}…`;
 }
 
-const getOrdinal = (n: number): string => {
-    const s = ["th", "st", "nd", "rd"];
-    const v = n % 100;
-    return n + (s[(v - 20) % 10] || s[v] || s[0]);
-};
-
 const formatRevisionDate = (dateString: string): string => {
     const date = new Date(dateString);
     const now = new Date();
@@ -129,37 +147,64 @@ const formatRevisionDate = (dateString: string): string => {
         return tolgee.t("mobileExport.date.daysAgo", { count: diffDays });
     }
 
-    const month = new Intl.DateTimeFormat(tolgee.getLanguage(), {
-        month: "long",
+    const language = formatLocale();
+    const day = new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(
+        date,
+    );
+    const time = new Intl.DateTimeFormat(language, {
+        timeStyle: "short",
     }).format(date);
-    const day = getOrdinal(date.getDate());
-    const year = date.getFullYear();
-    const hours = date.getHours();
-    const minutes = date.getMinutes();
-    const amOrPm = hours >= 12 ? "PM" : "AM";
-    const displayHours = hours % 12 || 12;
-    const displayMinutes = minutes.toString().padStart(2, "0");
-    const time = `${displayHours}:${displayMinutes}${amOrPm}`;
 
-    return tolgee.t("mobileExport.date.full", { month, day, year, time });
+    return tolgee.t("mobileExport.date.dateTime", { date: day, time });
 };
+
+/** The notice that something was left out of the phone's copy: one at a time, replaced by the next */
+const LEFT_OUT_TOAST_ID = "mobile-export-left-out";
 
 export const SubmitRevisionForm = ({
     isFirstRevision,
     productionId,
     currentProduction,
+    expiredOn,
 }: {
     isFirstRevision: boolean;
     productionId: number;
     currentProduction?: Production;
+    /**
+     * Set when the production's ensemble has expired: the ensemble's last
+     * valid day (ISO date). The server refuses new revisions, so pushing is off.
+     */
+    expiredOn?: string;
 }) => {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
+    const expiredBannerId = useId();
+    const [flashExpiredBanner, setFlashExpiredBanner] = useState(false);
+    useEffect(() => {
+        if (!flashExpiredBanner) return;
+        const timer = setTimeout(() => setFlashExpiredBanner(false), 2000);
+        return () => clearTimeout(timer);
+    }, [flashExpiredBanner]);
     const [uploadStatus, setUploadStatus] = useState<UploadStatus>("idle");
     const [uploadError, setUploadError] = useState<string>("");
+    /** What the last upload left out of the phone's copy, kept in the panel until the next one */
+    const [leftOutNote, setLeftOutNote] = useState<string | null>(null);
     const [revisionTitle, setRevisionTitle] = useState<string>(
         isFirstRevision ? t("mobileExport.revision.initialTitle") : "",
     );
     const [titleError, setTitleError] = useState<string>("");
+    const draftNonce = useMobileUploadDraftStore((s) => s.nonce);
+    const draftTitle = useMobileUploadDraftStore((s) => s.pendingTitle);
+    const consumeDraftTitle = useMobileUploadDraftStore(
+        (s) => s.consumePendingTitle,
+    );
+    useEffect(() => {
+        if (draftTitle === null) return;
+        const consumed = consumeDraftTitle();
+        if (consumed !== null) {
+            setRevisionTitle(consumed);
+            setTitleError("");
+        }
+    }, [draftNonce, draftTitle, consumeDraftTitle]);
     const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
     const [audioSyncResult, setAudioSyncResult] =
         useState<AudioSyncResult | null>(null);
@@ -349,10 +394,29 @@ export const SubmitRevisionForm = ({
     const { mutate: uploadRevision } = useMutation(
         uploadRevisionMutationOptions({
             queryClient,
-            onSuccess: async () => {
+            onSuccess: async (result) => {
                 setUploadStatus("idle");
                 setRevisionTitle("");
-                toast.success(t("mobileExport.revision.uploadSuccess"));
+                reportMilestone("export finished", { kind: "mobile" });
+                // Parts left out of the phone's copy (they broke a rule): say whose, in a
+                // notice that stays until it's dismissed, and in the panel until the next upload
+                const simplified = simplifiedOnPhonesMessage(
+                    result.success ? result : undefined,
+                );
+                setLeftOutNote(simplified);
+                if (simplified)
+                    toast.warning(simplified, {
+                        id: LEFT_OUT_TOAST_ID,
+                        duration: Infinity,
+                        action: {
+                            label: t("mobileExport.revision.leftOutDismiss"),
+                            onClick: () => {},
+                        },
+                    });
+                else {
+                    toast.dismiss(LEFT_OUT_TOAST_ID);
+                    toast.success(t("mobileExport.revision.uploadSuccess"));
+                }
                 await Promise.all([
                     syncActiveAudioAfterUpload(),
                     syncBackgroundImageAfterUpload(),
@@ -362,6 +426,14 @@ export const SubmitRevisionForm = ({
                 const errorMessage =
                     error instanceof Error ? error.message : String(error);
                 console.error("Upload error:", error);
+                reportMilestone("export failed", { kind: "mobile" });
+                // 403: the ensemble expired since it was loaded. Refetch so
+                // the expired banner replaces the push button's normal state.
+                if (editorApiStatus(error) === 403) {
+                    void queryClient.invalidateQueries({
+                        queryKey: getGetApiEditorV1EnsemblesQueryKey(),
+                    });
+                }
                 const display = toDisplayError(errorMessage);
                 setUploadStatus("error");
                 setUploadError(display);
@@ -380,6 +452,7 @@ export const SubmitRevisionForm = ({
         setTitleError("");
         setUploadStatus("loading");
         setUploadError("");
+        setLeftOutNote(null);
 
         const title = isFirstRevision
             ? t("mobileExport.revision.initialTitle")
@@ -396,8 +469,20 @@ export const SubmitRevisionForm = ({
         backgroundImageUploadLoading ||
         backgroundSyncLoading;
 
+    const isExpired = expiredOn !== undefined;
+    const expiredReason = isExpired
+        ? t("mobileExport.expired.pushDisabled", {
+              date: formatExpiryDate(expiredOn),
+          })
+        : undefined;
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        // The button stays clickable so a click can point at the reason
+        if (isExpired) {
+            setFlashExpiredBanner(true);
+            return;
+        }
         if (isFirstRevision) {
             setConfirmPublishOpen(true);
             return;
@@ -419,6 +504,28 @@ export const SubmitRevisionForm = ({
 
     return (
         <>
+            {isExpired && (
+                <div
+                    id={expiredBannerId}
+                    role="status"
+                    data-testid="expired-push-banner"
+                    className={clsx(
+                        "rounded-6 bg-red/10 text-body text-red flex items-start gap-8 p-12 transition-shadow duration-300",
+                        flashExpiredBanner && "ring-red ring-2",
+                    )}
+                >
+                    <WarningCircleIcon
+                        size={16}
+                        className="mt-2 shrink-0"
+                        aria-hidden
+                    />
+                    <span>
+                        {t("mobileExport.expired.banner", {
+                            date: formatExpiryDate(expiredOn),
+                        })}
+                    </span>
+                </div>
+            )}
             {/* New Revision Section */}
             <form onSubmit={handleSubmit} className="flex flex-col gap-12">
                 <div className="flex flex-col gap-6" hidden={isFirstRevision}>
@@ -430,7 +537,7 @@ export const SubmitRevisionForm = ({
                             "mobileExport.revision.titlePlaceholder",
                         )}
                         value={revisionTitle}
-                        disabled={isUploading}
+                        disabled={isUploading || isExpired}
                         onChange={handleTitleChange}
                         className={twMerge(
                             "w-full",
@@ -445,7 +552,18 @@ export const SubmitRevisionForm = ({
                     <Button
                         type="submit"
                         disabled={disableUpload}
-                        className="flex-1"
+                        // Not `disabled` when expired: a click flashes the
+                        // banner that says why, and the tooltip repeats it
+                        aria-disabled={isExpired || undefined}
+                        aria-describedby={
+                            isExpired ? expiredBannerId : undefined
+                        }
+                        tooltipText={expiredReason}
+                        data-testid="push-revision-button"
+                        className={twMerge(
+                            "flex-1",
+                            isExpired && "cursor-not-allowed opacity-50",
+                        )}
                     >
                         {isUploading ? (
                             <span className="flex items-center gap-8">
@@ -488,8 +606,24 @@ export const SubmitRevisionForm = ({
                 </div>
             </form>
 
-            {/* Error Display */}
-            {hasError && uploadError && (
+            {/* What the last upload left out of the phone's copy */}
+            {leftOutNote && !hasError && (
+                <p
+                    role="status"
+                    className="text-sub text-text-subtitle flex items-start gap-8"
+                    data-testid="left-out-note"
+                >
+                    <WarningCircleIcon
+                        size={16}
+                        className="text-yellow mt-2 shrink-0"
+                        aria-hidden
+                    />
+                    <span>{leftOutNote}</span>
+                </p>
+            )}
+
+            {/* Error Display; the expired banner already says why a push failed */}
+            {hasError && uploadError && !isExpired && (
                 <div className="rounded-6 bg-red/10 text-body text-red flex items-center gap-8 p-12">
                     <WarningCircleIcon size={16} />
                     <span>{uploadError}</span>
@@ -542,6 +676,7 @@ export const RevisionsList = ({
     revisions: RevisionPreview[];
     activeRevisionId: number | null;
 }) => {
+    const headingId = useId();
     const sortedRevisions = useMemo(
         () =>
             [...revisions].sort(
@@ -577,7 +712,7 @@ export const RevisionsList = ({
         return (
             <h4
                 className="text-text-subtitle text-body text-center"
-                aria-label="No revisions message"
+                data-testid="no-revisions-message"
             >
                 <T keyName="mobileExport.revisions.emptyMessage" />
             </h4>
@@ -585,8 +720,8 @@ export const RevisionsList = ({
     }
 
     return (
-        <section className="flex flex-col gap-6" aria-label="Revisions list">
-            <h2 className="text-body text-text-subtitle">
+        <section className="flex flex-col gap-6" aria-labelledby={headingId}>
+            <h2 id={headingId} className="text-body text-text-subtitle">
                 <T keyName="mobileExport.revisions.listHeading" />
             </h2>
             <div

@@ -12,6 +12,26 @@ adds what is specific to the Electron + React app.
 - New desktop e2e files must be `apps/desktop/e2e/tests/*.spec.mts`; Playwright support files in that suite use `.mts`/`.mjs`.
 - Browser scenario tests (`apps/desktop/e2e/browser/tests/*.spec.mts`) run the renderer in headless Chromium against the real database handlers, with no Electron build or display: `pnpm run build:browser`, then `pnpm run e2e:browser`. Prefer them for user workflows inside an open show; keep Electron e2e for what only Electron does. The same scenarios run in Electron with `pnpm run e2e:scenarios:electron`. See `e2e/browser/README.md`.
 
+## UI Text
+
+- Write all user-facing text through Tolgee: add the key and English text to `i18n/en.json`, a translator note to `i18n-meta/context.json` (written for someone without the code; update it whenever the text or its behavior changes), and show it with `t()` or `<T>`. Only English is needed; the other languages are translated afterwards (localization doc, "Translating"). `pnpm check:i18n` enforces this; read [localization](../../docs/conventions/localization.md) for string rules, exceptions and the baseline.
+- Show every keyboard shortcut with `Shortcut` (`src/components/ui/Shortcut.tsx`), never as plain text or hand-built keycaps. It is one cap holding the keys the way each system writes them, "⇧⌘Z" on a Mac and "Ctrl+Shift+Z" elsewhere, with words for screen readers. Give it `action` for an action's own shortcut (it follows the user's custom bindings), `binding` for other keys ("Escape", "Shift + Q", "Mod + Drag"; gestures are drag, scroll and click), or `keys` for display keys such as `["1–9"]`. Use `size="md"` only in lists of shortcuts (palette, Settings, the Shortcuts dialog); the default `sm` goes in tooltips, menus and text, never inside a button (a button's shortcut goes in its tooltip: `tip`/`action` on `EditorButton`/`IconButton`). In tooltips pass `action` or `shortcut` to `ShortcutTooltip`/`Tip` rather than writing a `title`. Inside translated text, put a tag in the string (`zoom out with <keys></keys>`) and render it with `<T params={{ keys: () => <Shortcut … /> }}>`. Plain text only where markup can't go (an aria-label, a native menu): `formatBinding` or `getActionShortcutLabel`.
+
+## UI Styling
+
+- Follow [UI styling](../../docs/conventions/ui-styling.md): `rounded-6` for surfaces and inputs, `rounded-4` for rows inside them, `rounded-full` for buttons; `text-body` and `text-sub` (`text-micro` only for labels inside timeline and tempo lanes); spacing classes are pixels (`p-8` is 8 px).
+- Build popovers and menus from `src/components/ui/popupClasses.ts` and buttons from `Button`/`getButtonClassName` in `@openmarch/ui`, rather than restyling them by hand. Lint rejects `text-[Npx]` and non-theme radii.
+
+## Field
+
+- The field is `src/field/`: a renderer-free editor (`editor/`) and a React Three Fiber renderer (`three/`) with an SVG overlay ([ADR 0005](../../docs/adr/0005-three-field-renderer.md), [docs/field](../../docs/field/README.md)). Keep editing rules in the editor, with Vitest tests there, and check behavior through browser scenarios that read the field test API (`window.fieldTest`) and saved data, never three.js objects.
+- Features started on the old Fabric field port by [docs/field/porting-fabric-features.md](../../docs/field/porting-fabric-features.md).
+- A task that is only about a few marchers (picking who goes where by hand) puts them in the field's spotlight: `src/field/fieldSpotlight.ts` is the rule and the one faint level, `useFieldSpotlight.ts` reads it from the app's state. It is derived, never switched on and off. A new field layer asks `useFieldSpotlight()` and fades with `spotlightOpacity` (per-marcher layers get it through `FieldDimming`); the field's own markings never fade.
+
+## Shapes
+
+- The shape tool lives in `src/shapes/` (spec [08-shape-system-ux.md](../../docs/timeline/research/shapes/08-shape-system-ux.md)). Read `src/shapes/AGENTS.md` for the map, the shape host contract and the test seams before changing it.
+
 ## Web Editor
 
 - `web/` and `vite.web.config.mts` build the app for the browser (editor.openmarch.com): the main process's database code runs in a worker. Read `web/README.md` before changing the preload, IPC channels, `database.services.ts`, or anything that opens or saves files.
@@ -31,6 +51,11 @@ adds what is specific to the Electron + React app.
 - Unit tests should use real database/package behavior; avoid mocks for packages or database operations except React context providers needed to render hook-dependent components.
 - Multi-query hooks should put transformation logic in an exported stable combine function prefixed with `_`; do not pass inline `combine` functions to `useQueries`.
 - `src/global/classes` is moving away from classes toward readonly interfaces plus pure exported functions; avoid adding new class-style data models there.
+
+## Fork-only Code
+
+- `apps/desktop/view3d-web/` (the 3D View web preview, with real demo shows) and the `view3d-web:*` scripts in `package.json` are fork-only. They may sit on the fork's `main`, but delete them from any branch before opening a PR to `OpenMarch/OpenMarch`; `view3d-web/README.md` lists everything to remove.
+- Lab test versions are fork-only: `src/lab/labVariant.ts`, `web/variants.ts`, the `labVariants()` / `__LAB_VARIANTS__` wiring in `vite.web.config.mts` (with its `yaml` devDependency), `LAB_MANIFEST` in `.github/workflows/lab-deploy.yaml`, and the `lab/*/experiment.md` manifests. Delete them, and the `initVariants`/`mountVariantSwitch` calls in `web/renderer/index.ts`, from any branch before opening a PR to `OpenMarch/OpenMarch`.
 
 ## Generated Or Derived Files
 

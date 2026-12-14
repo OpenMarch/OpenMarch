@@ -4,6 +4,7 @@ import {
 } from "@/global/classes/FieldProperties";
 import { FieldPropertiesSchema } from "./fieldPropertiesSchema";
 import type { ZodError } from "zod";
+import tolgee from "@/global/singletons/Tolgee";
 
 /**
  * Extracts detailed field error messages from Zod validation errors
@@ -18,10 +19,44 @@ function formatZodError(error: ZodError): string {
     });
 
     if (issues.length === 0) {
-        return "Unknown validation error";
+        return tolgee.t("fieldProperties.errors.unknownValidation");
     }
 
-    return `The following fields have errors:\n${issues.join("\n")}`;
+    return tolgee.t("fieldProperties.errors.fieldsHaveErrors", {
+        issues: issues.join("\n"),
+    });
+}
+
+/**
+ * Reads a `.fieldots` file's text into the field properties JSON to store, or the message to
+ * show when it isn't a valid field file.
+ */
+export function parseFieldFile(
+    text: string,
+): { ok: true; json: string } | { ok: false; message: string } {
+    let parsedJson;
+    try {
+        parsedJson = JSON.parse(text);
+    } catch (parseError) {
+        console.error("JSON parsing error:", parseError);
+        return {
+            ok: false,
+            message: tolgee.t("fieldProperties.errors.invalidJson"),
+        };
+    }
+
+    const result = FieldPropertiesSchema.safeParse(parsedJson);
+    if (!result.success) {
+        const errorDetails = formatZodError(result.error);
+        console.error("Field properties validation error:", errorDetails);
+        return {
+            ok: false,
+            message: tolgee.t("fieldProperties.errors.invalidFile", {
+                details: errorDetails,
+            }),
+        };
+    }
+    return { ok: true, json: JSON.stringify(result.data) };
 }
 
 /**
@@ -47,35 +82,12 @@ export const handleFileInputChange = async (
     if (!file) return;
 
     try {
-        const text = await file.text();
-
-        // Parse JSON - first try-catch block for JSON parsing errors
-        let parsedJson;
-        try {
-            parsedJson = JSON.parse(text);
-        } catch (parseError) {
-            console.error("JSON parsing error:", parseError);
-            alert(
-                "Invalid JSON file.\n\nPlease ensure the file contains valid JSON syntax.",
-            );
-            throw new Error("Invalid JSON file.");
+        const result = parseFieldFile(await file.text());
+        if (!result.ok) {
+            alert(result.message);
+            throw new Error(result.message);
         }
-
-        // Validate with Zod schema - second try-catch block for validation errors
-        const result = FieldPropertiesSchema.safeParse(parsedJson);
-
-        if (!result.success) {
-            // If validation fails, provide detailed error information
-            const errorDetails = formatZodError(result.error);
-            console.error("Field properties validation error:", errorDetails);
-            alert(
-                `Invalid field properties file.\n\n${errorDetails}\n\nPlease ensure the file contains all required fields with correct values.`,
-            );
-            throw new Error(errorDetails);
-        }
-
-        // Validation succeeded, proceed with import
-        const validatedJson = JSON.stringify(result.data);
+        const validatedJson = result.json;
 
         // Update field properties with validated data
         await updateFieldsPropertiesJSON(validatedJson);

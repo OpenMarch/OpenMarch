@@ -1,17 +1,26 @@
 import { toast } from "sonner";
-import { T, useTolgee } from "@tolgee/react";
+import { reportMilestone } from "@/analytics/usageEvents";
+import { T, useTranslate } from "@tolgee/react";
 import { AlertDialogAction, AlertDialogCancel, Button } from "@openmarch/ui";
 import { CircleNotchIcon } from "@phosphor-icons/react";
 import AudioFile from "@/global/classes/AudioFile";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import { useAlertModalStore } from "@/stores/AlertModalStore";
+import { useHelpDialogStore } from "@/stores/HelpDialogStore";
 import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
 import { isWebBuild } from "@/utilities/webBuild";
+import { canSendReports, openReport } from "@/feedback/openReport";
 import { useActionHandler } from "../useActionHandler";
+import { MY_REPORTS_URL } from "@/feedback/reportsApi";
+import { saveShowNow } from "@/components/workingCopy/saveShowNow";
+import { chooseDrillToAdd } from "@/drillImport/AddDrillDialog";
+
+/** One "Saved" toast however often Cmd/Ctrl+S is pressed */
+const SAVED_TOAST = "save-now-saved";
 
 // eslint-disable-next-line max-lines-per-function
 export function useFileActionHandlers() {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const {
         setTitle: setAlertModalTitle,
         setContent: setAlertModalContent,
@@ -26,6 +35,43 @@ export function useFileActionHandlers() {
         void window.electron.openSettingsWindow();
     });
 
+    useActionHandler("openHelp", () =>
+        useHelpDialogStore.getState().setOpen(true),
+    );
+
+    // Web builds that can't sign in have no report form (fork #801)
+    useActionHandler("reportFeedback", () => openReport(), {
+        enabled: canSendReports,
+    });
+    useActionHandler("viewMyReports", () => {
+        window.open(MY_REPORTS_URL, "_blank", "noopener,noreferrer");
+    });
+
+    // Cmd/Ctrl+S (fork #1491): writes a working copy's changes, or says there are none waiting.
+    // A failed write shows in the title bar's save state, not here (`saveShowNow`); the error
+    // toast is for a request that couldn't be sent at all. The web has no working copies, and
+    // saves by downloading (`launchSaveFileDialogue`).
+    useActionHandler(
+        "saveNow",
+        () => {
+            saveShowNow()
+                .then((result) => {
+                    if (result === "alreadySaved")
+                        toast.success(t("workingCopy.status.saved"), {
+                            id: SAVED_TOAST,
+                        });
+                })
+                .catch((err: Error) =>
+                    toast.error(
+                        t("fileTab.toasts.errorWithDetails", {
+                            error: err.message,
+                        }),
+                    ),
+                );
+        },
+        { enabled: !isWebBuild },
+    );
+
     useActionHandler("launchLoadFileDialogue", () => {
         void window.electron.databaseLoad();
     });
@@ -33,13 +79,13 @@ export function useFileActionHandlers() {
     useActionHandler("launchSaveFileDialogue", () => {
         if (isWebBuild) {
             // On the web, saving is downloading: there is no copy to explain.
-            window.electron
-                .databaseSave()
-                .catch((err: Error) =>
-                    toast.error(
-                        `${t("fileTab.toasts.error")}. Error ${err.message}`,
-                    ),
-                );
+            window.electron.databaseSave().catch((err: Error) =>
+                toast.error(
+                    t("fileTab.toasts.errorWithDetails", {
+                        error: err.message,
+                    }),
+                ),
+            );
             return;
         }
         // Set alert modal with help text to confirm the user wants to save a copy
@@ -87,7 +133,9 @@ export function useFileActionHandlers() {
                                 .catch((err: Error) => {
                                     setAlertModalOpen(false);
                                     toast.error(
-                                        `${t("fileTab.toasts.error")}. Error ${err.message}`,
+                                        t("fileTab.toasts.errorWithDetails", {
+                                            error: err.message,
+                                        }),
                                     );
                                 });
                         }}
@@ -112,20 +160,33 @@ export function useFileActionHandlers() {
         void requestOpenNewShowDialog();
     });
 
+    useActionHandler("importDrillIntoShow", () => {
+        void window.electron.databaseIsReady().then((dbReady) => {
+            if (!dbReady) {
+                toast.error(t("fileTab.toasts.noFileOpen"));
+                return;
+            }
+            return chooseDrillToAdd();
+        });
+    });
+
     useActionHandler("launchInsertAudioFileDialogue", () => {
         window.electron
             .databaseIsReady()
             .then(async (dbReady) => {
                 if (!dbReady) {
-                    toast.error(
-                        "No file is open. Create or open a show first.",
-                    );
+                    toast.error(t("fileTab.toasts.noFileOpen"));
                     return;
                 }
 
                 const response =
                     await window.electron.launchInsertAudioFileDialogue();
+                if (response?.cancelled) return;
                 if (response?.success) {
+                    reportMilestone("music imported", {
+                        kind: "audio",
+                        source: "editor",
+                    });
                     AudioFile.getSelectedAudioFile().then((audioFile) => {
                         const selectedAudioFileWithoutAudio = {
                             ...audioFile,
@@ -134,11 +195,10 @@ export function useFileActionHandlers() {
                         setSelectedAudioFile(selectedAudioFileWithoutAudio);
                     });
                     window.dispatchEvent(new CustomEvent("audioFilesUpdated"));
-                    toast.success("Audio file uploaded successfully");
                 } else {
                     const errorMessage =
                         response?.error?.message ||
-                        "Failed to upload audio file";
+                        t("fileTab.toasts.audioUploadFailed");
                     toast.error(errorMessage);
                     console.error(
                         "Error uploading audio file:",
@@ -154,7 +214,7 @@ export function useFileActionHandlers() {
                 toast.error(
                     error instanceof Error
                         ? error.message
-                        : "Failed to upload audio file",
+                        : t("fileTab.toasts.audioUploadFailed"),
                 );
             });
     });

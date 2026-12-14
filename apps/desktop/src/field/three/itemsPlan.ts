@@ -1,0 +1,220 @@
+import type { FieldTheme } from "@openmarch/core";
+import { rgbaOf, type Rgba, type StrokePlan } from "@/field/timelineOverlays";
+import type { Pt } from "@/items/itemOutlines";
+import type { DrawnItemOutline } from "./fieldItems";
+import { SELECTION_RGBA01 } from "./selectionRing";
+import { PIXELS_PER_METER } from "@/items/itemOutlines";
+import type { PlacedPitPlan } from "@/view3d/core/pit/pitPlan";
+
+/** An Outline's line, in CSS px: thicker while selected. */
+export const ITEM_STROKE_WIDTH = 1.5;
+export const SELECTED_ITEM_STROKE_WIDTH = 2.5;
+/** An Outline's fill: the theme's line color, faint enough for the field to show through. */
+export const ITEM_FILL_ALPHA = 0.25;
+/**
+ * A prop with its own color: filled with it, strong enough to read as that color on both themes'
+ * fields, still letting the grid show through. Its line stays the theme's, so a pale color keeps
+ * an edge on a light field.
+ */
+export const COLORED_ITEM_FILL_ALPHA = 0.6;
+/** A dimmed item (outside an isolated move), as dimmed marchers. */
+export const DIMMED_ITEM_ALPHA = 0.3;
+
+/** A filled polygon, in field units. */
+export type FillPlan = { readonly points: readonly Pt[]; readonly color: Rgba };
+
+/**
+ * Equipment drawn from its model (`DrawnItemOutline.plan`): the silhouette filled fainter than an
+ * Outline, since the edges inside it carry the detail, and outlined as an Outline is.
+ */
+export const EQUIPMENT_FILL_ALPHA = 0.12;
+/**
+ * The edges seen from above appear once the field shows at least this many CSS px per meter
+ * (about 1.2× the field's own scale), when they have room to read; below it the silhouette alone
+ * is drawn, as clean as a drill chart wants.
+ */
+export const EQUIPMENT_DETAIL_PX_PER_M = 24;
+/** The edges' line: thin and fainter than the silhouette's */
+export const EQUIPMENT_DETAIL_WIDTH = 1;
+export const EQUIPMENT_DETAIL_ALPHA = 0.55;
+/**
+ * The facing mark: a small triangle past the front edge, pointing the way the equipment faces,
+ * this many CSS px wide (never smaller than 14 cm), drawn with the edges.
+ */
+export const FACING_MARK_PX = 7;
+const FACING_MARK_MIN_M = 0.14;
+/** Points around a circle drawn as a polygon */
+const CIRCLE_POINTS = 24;
+
+/**
+ * What the items layer draws: each Outline's fill, then its line. Line widths are CSS px. A pit instrument's playing spot
+ * isn't drawn (owner, 2026-11-15: where its player stands is plain from the drawing).
+ */
+export type ItemsPlan = {
+    readonly fills: readonly FillPlan[];
+    readonly strokes: readonly StrokePlan[];
+};
+
+const faded = (color: Rgba, alpha: number): Rgba => [
+    color[0],
+    color[1],
+    color[2],
+    color[3] * alpha,
+];
+
+/**
+ * The items layer's plan: every Outline filled in its prop's color (or
+ * faintly in the theme's line color) and outlined in the theme's line color,
+ * a selected one outlined in the selection color, at `zoom` (CSS px per
+ * field unit, 1 by default). A locked item looks like any other: a click on
+ * it shows that it's locked (`LockedItemTag`, props epic step 2).
+ */
+export function planItems(
+    outlines: readonly DrawnItemOutline[],
+    {
+        theme,
+        selected,
+        isDimmed,
+        dimmedAlpha = DIMMED_ITEM_ALPHA,
+        zoom = 1,
+    }: {
+        theme: FieldTheme;
+        selected: ReadonlySet<number>;
+        isDimmed: (id: number) => boolean;
+        /** How faint a dimmed item is: fainter than usual outside a spotlight (`fieldSpotlight.ts`) */
+        dimmedAlpha?: number;
+        zoom?: number;
+    },
+): ItemsPlan {
+    const line = rgbaOf(theme.primaryStroke);
+    const selection = SELECTION_RGBA01 as unknown as Rgba;
+    const fills: FillPlan[] = [];
+    const strokes: StrokePlan[] = [];
+    // The badges and marks go over every Outline
+    const badgeFills: FillPlan[] = [];
+    const markStrokes: StrokePlan[] = [];
+    // A model's edges go under its silhouette's line
+    const detailStrokes: StrokePlan[] = [];
+    for (const outline of outlines) {
+        const alpha = isDimmed(outline.id) ? dimmedAlpha : 1;
+        const isSelected = selected.has(outline.id);
+        const fillAlpha = outline.plan ? EQUIPMENT_FILL_ALPHA : ITEM_FILL_ALPHA;
+        const look: ItemLook = {
+            fill: outline.color
+                ? rgbaOf(outline.color, COLORED_ITEM_FILL_ALPHA * alpha)
+                : faded(line, fillAlpha * alpha),
+            stroke: {
+                color: faded(isSelected ? selection : line, alpha),
+                width: isSelected
+                    ? SELECTED_ITEM_STROKE_WIDTH
+                    : ITEM_STROKE_WIDTH,
+            },
+            line: faded(line, alpha),
+            zoom,
+        };
+        const drawn = outline.plan
+            ? planEquipment(outline.plan, look)
+            : planOutline(outline, look);
+        fills.push(...drawn.fills);
+        strokes.push(...drawn.strokes);
+        detailStrokes.push(...drawn.details);
+        badgeFills.push(...drawn.marks);
+    }
+    return {
+        fills: [...fills, ...badgeFills],
+        strokes: [...detailStrokes, ...strokes, ...markStrokes],
+    };
+}
+
+/** How an item is drawn: its fill, its line, the theme's line color, and the zoom */
+type ItemLook = {
+    fill: Rgba;
+    stroke: { color: Rgba; width: number };
+    line: Rgba;
+    zoom: number;
+};
+
+/** One item's part of the plan: what goes under, the lines, and the marks over everything */
+type ItemDrawing = {
+    fills: FillPlan[];
+    strokes: StrokePlan[];
+    details: StrokePlan[];
+    marks: FillPlan[];
+};
+
+/** An item drawn as its Outline: filled and outlined, closed unless it's an open path */
+function planOutline(
+    { points, closed }: DrawnItemOutline,
+    { fill, stroke }: ItemLook,
+): ItemDrawing {
+    return {
+        fills: [{ points, color: fill }],
+        strokes: [
+            {
+                points: closed ? [...points, points[0]] : points,
+                ...stroke,
+                dash: null,
+                round: true,
+            },
+        ],
+        details: [],
+        marks: [],
+    };
+}
+
+/**
+ * Equipment drawn as its model from above: its silhouette filled with `fill` and outlined with
+ * `stroke`, and when zoomed in enough the edges seen from above and a facing mark in `line`.
+ */
+function planEquipment(
+    plan: PlacedPitPlan,
+    { fill, stroke, line, zoom }: ItemLook,
+): ItemDrawing {
+    const fills: FillPlan[] = [];
+    const strokes: StrokePlan[] = [];
+    const details: StrokePlan[] = [];
+    const marks: FillPlan[] = [];
+    for (const ring of plan.outlines) {
+        fills.push({ points: ring, color: fill });
+        strokes.push({
+            points: [...ring, ring[0]],
+            ...stroke,
+            dash: null,
+            round: true,
+        });
+    }
+    if (zoom * PIXELS_PER_METER >= EQUIPMENT_DETAIL_PX_PER_M) {
+        const detail = faded(line, EQUIPMENT_DETAIL_ALPHA);
+        for (const points of plan.details)
+            details.push({
+                points,
+                color: detail,
+                width: EQUIPMENT_DETAIL_WIDTH,
+                dash: null,
+                round: false,
+            });
+        marks.push({ points: facingMark(plan, zoom), color: line });
+    }
+    return { fills, strokes, details, marks };
+}
+
+/**
+ * The facing mark of equipment drawn from its model: a triangle just past its front edge, pointing
+ * away from it (toward the audience before the item turns), `FACING_MARK_PX` wide on screen.
+ */
+function facingMark(plan: PlacedPitPlan, zoom: number): Pt[] {
+    const width = Math.max(
+        FACING_MARK_PX / zoom,
+        FACING_MARK_MIN_M * PIXELS_PER_METER,
+    );
+    const gap = width * 0.3;
+    const radians = (plan.rotation * Math.PI) / 180;
+    // The item's own axes on the field: across, and toward its front
+    const across = { x: Math.cos(radians), y: Math.sin(radians) };
+    const ahead = { x: -Math.sin(radians), y: Math.cos(radians) };
+    const at = (a: number, f: number): Pt => ({
+        x: plan.front.x + across.x * a + ahead.x * f,
+        y: plan.front.y + across.y * a + ahead.y * f,
+    });
+    return [at(-width / 2, gap), at(width / 2, gap), at(0, gap + width * 0.7)];
+}

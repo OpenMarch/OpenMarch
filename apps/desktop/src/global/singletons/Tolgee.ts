@@ -1,11 +1,12 @@
 import {
     Tolgee,
+    TolgeeCore,
     FormatSimple,
     TolgeeInstance,
     PluginTools,
     TolgeePlugin,
 } from "@tolgee/react";
-import { FormatIcu } from "@tolgee/format-icu";
+import { CachedFormatIcu } from "./cachedFormatIcu";
 
 const TOLGEE_API_URL = "https://app.tolgee.io";
 
@@ -33,13 +34,22 @@ const isPlaywrightSession = (): boolean => {
     }
 };
 
-/** Vitest and other non-browser test runners: avoid Tolgee dev backend window listeners. */
-const isUnitTestEnvironment = (): boolean => import.meta.env.VITEST === true;
+/**
+ * Vitest and other non-browser test runners: avoid Tolgee dev backend window listeners.
+ * Vite exposes env flags as strings, so VITEST is "true", not the boolean.
+ */
+const isUnitTestEnvironment = (): boolean => !!import.meta.env.VITEST;
 
 const isOfflineTolgeeEnvironment = (): boolean =>
     isPlaywrightSession() || isUnitTestEnvironment();
 
-const tolgeeBuilder = Tolgee().use(FormatSimple()).use(FormatIcu());
+// ICU formatting with its results cached (see cachedFormatIcu.ts).
+// Tolgee() adds the browser-extension handshake, which retries on 300ms timers for
+// ~1.2s after run(). In tests nothing answers it, and a timer outliving its test
+// file's jsdom throws "window is not defined" and fails the run. Skip it offline.
+const tolgeeBuilder = (isOfflineTolgeeEnvironment() ? TolgeeCore() : Tolgee())
+    .use(FormatSimple())
+    .use(CachedFormatIcu());
 
 if (isOfflineTolgeeEnvironment()) {
     tolgeeBuilder.use(RemoveInContextTools());
@@ -56,6 +66,12 @@ const tolgee = tolgeeBuilder.init({
         fr: () => import("../../../i18n/fr.json"),
         "pt-BR": () => import("../../../i18n/pt-BR.json"),
         ja: () => import("../../../i18n/ja.json"),
+        id: () => import("../../../i18n/id.json"),
+        ms: () => import("../../../i18n/ms.json"),
+        fil: () => import("../../../i18n/fil.json"),
+        "zh-Hans": () => import("../../../i18n/zh-Hans.json"),
+        "zh-Hant": () => import("../../../i18n/zh-Hant.json"),
+        th: () => import("../../../i18n/th.json"),
     },
 });
 

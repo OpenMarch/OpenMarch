@@ -4,6 +4,7 @@
  * stands in for the main process (`../worker/index.ts`).
  */
 import type { FromWorker, ToWorker, WorkerStatus } from "../protocol";
+import { workerErrorText } from "./workerErrors";
 
 type Handler = (...args: any[]) => unknown;
 type Listener = (event: unknown, ...args: any[]) => void;
@@ -66,10 +67,13 @@ export function invokeWorker<T = unknown>(
 /** Starts the worker and resolves once it has reopened the last show, if any. */
 export function startWorker(): Promise<WorkerStatus> {
     return new Promise((resolve, reject) => {
-        worker = new Worker(new URL("../worker/index.ts", import.meta.url), {
-            type: "module",
-            name: "openmarch-main",
-        });
+        worker = new Worker(
+            new URL("../worker/backend.worker.ts", import.meta.url),
+            {
+                type: "module",
+                name: "openmarch-main",
+            },
+        );
         let ready = false;
         // After `ready`, an uncaught error leaves the worker running (calls
         // still get answers), so only a failure to start ends it.
@@ -104,7 +108,10 @@ export function startWorker(): Promise<WorkerStatus> {
                         pending.delete(message.id);
                         if (!call) break;
                         if (message.ok) call.resolve(message.value);
-                        else call.reject(new Error(message.error));
+                        else
+                            call.reject(
+                                new Error(workerErrorText(message.error)),
+                            );
                         break;
                     }
                 }

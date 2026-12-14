@@ -1,31 +1,13 @@
-import { ReactNode, createContext, useContext, useState } from "react";
+import { ReactNode, useEffect } from "react";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
 
-// Define the type for the context value
-type IsPlayingContextProps = {
-    isPlaying: boolean;
-    setIsPlaying: (isPlaying: boolean) => void;
-};
-
-const IsPlayingContext = createContext<IsPlayingContextProps | undefined>(
-    undefined,
-);
-
+/** Stops playback in the store (`IsPlayingStore`) when the show closes (this unmounts). */
 export function IsPlayingProvider({ children }: { children: ReactNode }) {
-    const [isPlaying, setIsPlaying] = useState<boolean>(false);
-
-    // Create the context value object
-    const contextValue: IsPlayingContextProps = {
-        isPlaying,
-        setIsPlaying,
-    };
-
-    return (
-        <IsPlayingContext.Provider value={contextValue}>
-            {children}
-        </IsPlayingContext.Provider>
-    );
+    useEffect(() => () => useIsPlayingStore.getState().setIsPlaying(false), []);
+    return children;
 }
 
+/** Whether the show is playing and its setter, from `IsPlayingStore`. */
 export function useIsPlaying() {
-    return useContext(IsPlayingContext);
+    return useIsPlayingStore();
 }

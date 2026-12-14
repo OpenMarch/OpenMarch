@@ -3,10 +3,13 @@ import {
     CursorClickIcon,
     DatabaseIcon,
     GearSixIcon,
+    GridFourIcon,
     HandPointingIcon,
     KeyboardIcon,
     PaletteIcon,
+    FlaskIcon,
     ShieldCheckIcon,
+    WaveformIcon,
     WrenchIcon,
     type Icon,
 } from "@phosphor-icons/react";
@@ -15,20 +18,27 @@ import { getActionLabel, type Translate } from "@/shortcuts/labels";
 import GeneralSettings from "@/components/launchpage/settings/GeneralSettings";
 import AppearanceSettings from "@/components/launchpage/settings/AppearanceSettings";
 import MouseSettings from "@/components/launchpage/settings/MouseSettings";
+import FieldSettings from "@/components/launchpage/settings/FieldSettings";
+import TimelineSettings from "@/components/launchpage/settings/TimelineSettings";
 import InputSettings from "@/components/launchpage/settings/InputSettings";
 import ShortcutSettings from "@/components/launchpage/settings/ShortcutSettings";
 import PrivacySettings from "@/components/launchpage/settings/PrivacySettings";
 import DeveloperSettings from "@/components/launchpage/settings/DeveloperSettings";
 import DatabaseRepairSettings from "@/components/launchpage/settings/DatabaseRepairSettings";
+import ExperimentalSettings from "@/components/launchpage/settings/ExperimentalSettings";
 import { isWebBuild } from "@/utilities/webBuild";
+import { SETTINGS_SECTION_STORAGE_KEY } from "./openSettingsAt";
 
 export type SettingsSectionId =
     | "general"
     | "appearance"
     | "input"
     | "mouse"
+    | "timeline"
+    | "field"
     | "shortcuts"
     | "privacy"
+    | "experimental"
     | "developer"
     | "database";
 
@@ -41,11 +51,16 @@ export interface SettingsSection {
     descriptionKey: string;
     /** i18n keys of the labels of the settings in this section, matched by the sidebar search. */
     searchKeys: readonly string[];
+    /**
+     * Options of a setting whose keys don't sit under its own key, by the setting's key: the user
+     * guide's settings data lists them as that setting's options (`scripts/docs-reference`).
+     */
+    searchOptions?: Readonly<Record<string, readonly string[]>>;
     /** Extra searchable labels that need translating at runtime, e.g. one per keyboard action. */
     searchLabels?: (t: Translate) => readonly string[];
 }
 
-export const SETTINGS_SECTION_STORAGE_KEY = "openmarch:settingsSection";
+export { SETTINGS_SECTION_STORAGE_KEY };
 
 /*
  * Grouping, once there are enough sections to need it: give each section an optional
@@ -53,7 +68,12 @@ export const SETTINGS_SECTION_STORAGE_KEY = "openmarch:settingsSection";
  * render each group as a collapsible heading above its sections. Not implemented yet
  * because there are only a few sections.
  */
-const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
+/**
+ * Every section, as in the desktop app. The user guide's settings data is generated from this
+ * list (`scripts/docs-reference/generate.mts`), and its check fails on a setting in `searchKeys`
+ * that no guide page describes, so list each setting's label key here.
+ */
+export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
     {
         id: "general",
         labelKey: "settings.general",
@@ -63,7 +83,16 @@ const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
         searchKeys: [
             "settings.general.language",
             // Not in the web build, where there's nothing to update
-            ...(isWebBuild ? [] : ["settings.general.automaticUpdates"]),
+            ...(isWebBuild
+                ? []
+                : [
+                      "settings.general.updates",
+                      "settings.general.checkForUpdates",
+                      "settings.general.automaticDownload",
+                      "settings.general.openView3dWithShow",
+                      "settings.general.editorDisplay",
+                      "settings.general.view3dDisplay",
+                  ]),
         ],
     },
     {
@@ -73,11 +102,19 @@ const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
         Component: AppearanceSettings,
         descriptionKey: "settings.appearance.description",
         searchKeys: [
-            "settings.general.appearance",
+            "settings.appearance.theme",
             "settings.general.appearance.light",
             "settings.general.appearance.dark",
             "settings.general.showFullDatabasePath",
+            "settings.general.performanceMode",
         ],
+        // Light and Dark keep their older keys (the welcome flow and exports use them too)
+        searchOptions: {
+            "settings.appearance.theme": [
+                "settings.general.appearance.light",
+                "settings.general.appearance.dark",
+            ],
+        },
     },
     {
         id: "input",
@@ -101,7 +138,39 @@ const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
             "settings.mouse.zoomSensitivity",
             "settings.mouse.trackpadMode",
             "settings.mouse.trackpadPanSensitivity",
-            "settings.mouse.panSensitivity",
+        ],
+    },
+    {
+        id: "timeline",
+        labelKey: "settings.timeline",
+        Icon: WaveformIcon,
+        Component: TimelineSettings,
+        descriptionKey: "settings.timeline.description",
+        searchKeys: [
+            "settings.general.editorMode",
+            "settings.general.editorMode.basic",
+            "settings.general.editorMode.expert",
+            "settings.timeline.waveformStyle",
+            "settings.timeline.waveformStyle.simplified",
+            "settings.timeline.waveformStyle.precise",
+            "settings.timeline.waveformStyle.hidden",
+        ],
+    },
+    {
+        id: "field",
+        labelKey: "settings.field",
+        Icon: GridFourIcon,
+        Component: FieldSettings,
+        descriptionKey: "settings.field.description",
+        searchKeys: [
+            "settings.field.gridLines",
+            "settings.field.halfLines",
+            "settings.field.labelSize",
+            "settings.field.labelPosition",
+            "settings.field.iconPlace",
+            "fieldDisplay.venueLook",
+            "toolbar.view.venueAround",
+            "settings.field.stepSizeWarnings",
         ],
     },
     {
@@ -130,7 +199,29 @@ const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
         descriptionKey: "settings.privacy.description",
         searchKeys: [
             "settings.privacy.analytics",
-            "settings.privacy.analytics.toggle",
+            // Not in the web build, which can't reach the Discord app
+            ...(isWebBuild
+                ? []
+                : [
+                      "settings.privacy.discord",
+                      "settings.privacy.discord.toggle",
+                      "settings.privacy.discord.showName",
+                  ]),
+        ],
+    },
+    {
+        // Features still being built; AI agents (ADR 0022) is its first group
+        id: "experimental",
+        labelKey: "settings.experimental",
+        Icon: FlaskIcon,
+        Component: ExperimentalSettings,
+        descriptionKey: "settings.experimental.description",
+        searchKeys: [
+            "settings.experimental.agents",
+            "agents.settings.toggle",
+            "agents.settings.connect",
+            "agents.settings.url.toggle",
+            "agents.settings.folders",
         ],
     },
     {
@@ -151,9 +242,11 @@ const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
     },
 ];
 
-/** Sections for things the web build doesn't have: analytics, Tolgee tools, file repair. */
+/** Sections for things the web build doesn't have: analytics, agents, Tolgee tools, file repair. */
 const WEB_HIDDEN_SECTIONS: ReadonlySet<string> = new Set([
     "privacy",
+    // Its only group, AI agents, connects to the desktop app only (ADR 0022 §1)
+    "experimental",
     "developer",
     "database",
 ]);

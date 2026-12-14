@@ -1,6 +1,7 @@
 import { BrowserWindow, screen, shell } from "electron";
 import type Store from "electron-store";
 import { handleWindowOpen } from "./window-open-policy";
+import { t } from "./i18n";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import {
     fitBounds,
@@ -12,6 +13,18 @@ import {
 const BOUNDS_KEY = "settingsWindowBounds";
 
 let settingsWindow: BrowserWindow | null = null;
+
+/** Whether `contents` belongs to the open Settings window. */
+export function isSettingsWindowContents(
+    contents: Electron.WebContents | null | undefined,
+): boolean {
+    return (
+        contents != null &&
+        settingsWindow !== null &&
+        !settingsWindow.isDestroyed() &&
+        settingsWindow.webContents === contents
+    );
+}
 
 interface OpenOptions {
     store: Store;
@@ -56,7 +69,7 @@ export function openSettingsWindow({
         ...bounds,
         minWidth: SETTINGS_MIN.width,
         minHeight: SETTINGS_MIN.height,
-        title: "Settings",
+        title: t("settings.title"),
         show: false,
         autoHideMenuBar: true,
         frame,

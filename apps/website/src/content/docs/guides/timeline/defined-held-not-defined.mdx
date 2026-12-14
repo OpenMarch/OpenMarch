@@ -1,0 +1,107 @@
+---
+title: Defined, Held, Not defined
+description: Why marchers move, or stay put, on later pages when you change an earlier one. A marcher's state on each page (Defined, Moving, Held or Not defined), and how the timeline and the field show it.
+type: concept
+covers:
+  - apps/desktop/src/timeline/holdTerms.ts
+  - apps/desktop/src/timeline/marcherState.ts
+  - apps/desktop/src/components/timeline/TimelineKeyframes.tsx
+  - apps/desktop/src/timeline/timelineHoldBars.ts
+  - apps/desktop/src/components/timeline/TimelineHoldBars.tsx
+  - apps/desktop/src/components/inspector/TimelineHoldLine.tsx
+  - apps/desktop/src/field/three/fieldNotDefined.ts
+  - i18n:timeline.terms
+  - i18n:timeline.keep
+  - i18n:timeline.keyframes
+  - i18n:timeline.heldBar
+  - i18n:timeline.notDefinedBar
+  - i18n:timeline.departure
+  - i18n:inspector.marcher.timeline
+sidebar:
+  order: 5
+---
+
+import Media from "@/components/docs/Media.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+
+On every page, each marcher is <Ui k="timeline.terms.defined" />, <Ui k="timeline.terms.moving" />, <Ui k="timeline.terms.held" /> or <Ui k="timeline.terms.notDefined" />. The state decides what happens to the marcher on this page when you change an earlier one. Most of the time you don't need to think about it: a marcher you move on a page is Defined there, and one you haven't moved yet is Not defined. A marcher that is partway through a longer move on a page is Moving.
+
+<Media
+  id="timeline-held"
+  alt="Pages 3 to 5A of the timeline with four trumpet marchers selected. Filled diamonds sit on the flags of Pages 2, 3 and 5, where they're Defined. Under Page 4 a solid line runs from the diamond at Page 3's flag to a short upright tick at Page 4's flag, where they move again: they're Held on Page 4. A dashed line under Page 5A marks where they're Not defined."
+/>
+
+## The four states
+
+- <Ui k="timeline.terms.defined" />: you've set the marcher's position on this page, with a <Term id="keyframe">keyframe</Term>: a move of its own ends on this page, at the page's flag or at a count partway through it. It reaches that spot at that count, wherever it was before. Changing an earlier page changes how it gets here, not where it ends up.
+- <Ui k="timeline.terms.moving" />: the marcher is partway through a move that ends on a later page. It's walking through this page on its way to that keyframe, so it has no keyframe here and nothing is saved for this page. Changing an earlier page changes where it sets off from, and so where it is on this page, but not where it lands.
+- <Ui k="timeline.terms.notDefined" />: nothing has been decided for the marcher on this page. It stands where it last was, and when you change that earlier position, it moves here too. Every marcher on a new page is Not defined, and so is every marcher you add: they stand where the last set left them.
+- <Ui k="timeline.terms.held" />: you've chosen to keep the marcher still, with a hold. A hold grows out of whatever last put the marcher there: the keyframe where it last arrived, or its starting spot if it hasn't moved since the start of the show. Like a Not defined marcher, it follows changes to that keyframe. The difference is what a drag does: see [Drag marchers that are Held](#drag-marchers-that-are-held). A shape shown on later pages doesn't hold its marchers by itself: until you hold it, those pages are Not defined.
+
+Use Held when the marcher's standing still is part of the drill and should stay that way. Use Not defined, the default, for marchers you haven't got to yet. [Make marchers stand still](/guides/timeline/holds/) shows how to hold them, and [Reset or lock marchers on a page](/guides/timeline/reset-marchers/) how to make them Defined or Not defined by hand.
+
+## How you can tell
+
+Select marchers, and the timeline marks their states along the bottom edge of the page row, as in the picture above:
+
+- A diamond marks each count where they have a keyframe. It's filled when every selected marcher has one there, and hollow when only some do.
+- A thin line runs from a keyframe over the counts where they stand still: solid where they're Held, dashed where they're Not defined. Where some are Held and some Not defined over the same counts, it's dashed.
+- A short upright tick marks where they move again.
+
+On the field, a marcher is drawn with a dashed outline where it's Not defined at the playhead, and solid otherwise. A marcher's label is bold at its keyframes and lighter between them.
+
+<Media
+  id="timeline-not-defined"
+  alt="Close up on the trumpets on a new page at the end of the show. T1, T2 and T3 have been dragged there, so they're Defined: solid dots with bold labels. T4, T8, T9 and the marchers around them are Not defined: their dots have dashed outlines and lighter labels."
+  maxWidth={420}
+/>
+
+The inspector says it in words, for example <Ui k="inspector.marcher.timeline.heldSince" values={{ held: "Held", page: 3 }} plain />, with a link to that page. For a marcher that's walking through the page, it names the page where the move lands: <Ui k="inspector.marcher.timeline.movingLandsOn" values={{ moving: "Moving", page: 5 }} plain />.
+
+<Media
+  id="timeline-not-defined-line"
+  alt="The inspector's line for a marcher that's Not defined on the page: Not defined · showing Page 9, with an arrow to go to Page 9."
+  maxWidth={360}
+/>
+
+<Media
+  id="timeline-moving-line"
+  alt="The inspector's line for a marcher that's Moving on the page: Moving · lands on Page 5, with an arrow to go to Page 5."
+  maxWidth={360}
+/>
+
+When only some of the selection is Held, the editing line over the field says how many, for example "Editing Page 4's move <Ui k="timeline.windowLine.held" values={{ count: 1, total: 2, held: "Held" }} plain />", and a drag edits each marcher by its own state.
+
+## Later pages keep where they were
+
+When you change a page, later pages where the marchers are Defined keep them where they were. Later pages where they're Not defined or Held show the change, since those pages follow the last keyframe. When you drag marchers that already had a position on the page and later pages follow, a message names those pages, with a button to keep them as before.
+
+While you drag marchers on the field, the lines of the later pages that will change grow thicker and turn the accent color, so you can see what moves before you let go.
+
+<Media
+  id="timeline-later-pages"
+  alt="Page 17 selected, with a new Page 18 after it where the trumpets are Not defined. As four trumpets are dragged on the field, the dashed line under Page 18 grows thick and turns the accent color, because Page 18 will follow the change; on release it goes back to a thin dashed line."
+/>
+
+Commands that take a position away (<Ui k="timeline.terms.clearThisPage" />, <Ui k="timeline.terms.removeKeyframe" />, both in [Reset or lock marchers on a page](/guides/timeline/reset-marchers/)) leave later pages where they were too. Where a later page showed the position you're taking away, the menu offers a second item ending in "move back too", which lets those pages go back with it; pointing at it lights up the lines of those pages.
+
+## Drag marchers that are Held
+
+A drag on a page inside a hold moves the whole hold, including the keyframe it grows out of: the marchers stand at the new spot from that keyframe, or from the start of the show, to the end of the hold. While you drag, the whole line lights up. For example, in Basic, trumpets Held on Pages 4 and 5 and dragged on Page 5 move on Page 4 too; if they were Not defined on Page 5, the drag would give them a move into Page 5 instead.
+
+In Expert, the start flag decides it. A drag whose start flag is at or before the hold's start moves the whole hold, as above; selecting the hold's first page puts the start flag there. A drag whose start flag is later than the hold's start, such as on a later page of a hold over several pages, ends the hold at the start flag and adds a move from there to the playhead. While you drag, the line stays dark before the start flag and lights from it on, so you can see which will happen.
+
+<Media
+  id="timeline-hold-drag"
+  maxWidth={640}
+  alt="Trumpets Held over Pages 4 and 5, with Page 5 selected so the start flag is on Page 4's flag. As the trumpets are dragged on the field, the hold's line under Page 4 stays dark, while the part under Page 5, after the start flag, lights up, and so does the dashed line under Page 5A, which will follow: the hold ends at the start flag and they get a move into Page 5."
+/>
+
+## Related
+
+- [Reset or lock marchers on a page](/guides/timeline/reset-marchers/): clear a page's positions, remove one, or define marchers where they stand.
+- [Make marchers stand still](/guides/timeline/holds/): hold marchers, change how long a hold lasts, and choose whether they mark time.
+- [How the timeline works](/guides/timeline/how-the-timeline-works/): keyframes, pages and moves.
+- [Move marchers](/guides/marchers/move-marchers/): drag and nudge marchers, which makes them Defined.
+- [See where marchers go](/guides/timeline/see-where-marchers-go/): each marcher's path to its next keyframe.

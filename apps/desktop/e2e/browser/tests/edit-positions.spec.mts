@@ -4,16 +4,18 @@ import {
     expectCanvasMatchesShow,
     selectedDrillNumbers,
 } from "../app.mjs";
+import { savedPositions, type Position } from "../positions.mjs";
+import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // Four trumpets on two pages, spread out near the middle of the field so all
 // of them are in view.
-const PAGE_0 = [
+const PAGE_0: SeedPosition[] = [
     [1, 500, 300],
     [2, 600, 350],
     [3, 700, 280],
     [4, 800, 400],
 ];
-const PAGE_1 = [
+const PAGE_1: SeedPosition[] = [
     [1, 520, 450],
     [2, 640, 470],
     [3, 760, 430],
@@ -21,18 +23,17 @@ const PAGE_1 = [
 ];
 
 test.use({
-    seedSql: [
-        `INSERT INTO beats (id, duration, position)
-         VALUES ${Array.from({ length: 32 }, (_, i) => `(${i + 1}, 0.5, ${i + 1})`).join(", ")}`,
-        `INSERT INTO pages (id, start_beat) VALUES (1, 16)`,
-        `INSERT INTO marchers (id, section, drill_prefix, drill_order)
-         VALUES ${PAGE_0.map(([id]) => `(${id}, 'Trumpet', 'T', ${id})`).join(", ")}`,
-        `INSERT INTO marcher_pages (marcher_id, page_id, x, y)
-         VALUES ${[
-             ...PAGE_0.map(([id, x, y]) => `(${id}, 0, ${x}, ${y})`),
-             ...PAGE_1.map(([id, x, y]) => `(${id}, 1, ${x}, ${y})`),
-         ].join(", ")}`,
-    ],
+    seedSql: seedShowSql({
+        beats: 32,
+        pageStarts: [16],
+        marchers: PAGE_0.map(([id]) => ({
+            id,
+            section: "Trumpet",
+            prefix: "T",
+            order: id,
+        })),
+        positions: [PAGE_0, PAGE_1],
+    }),
 });
 
 // A shortcut pressed before the page's positions load is dropped, so wait for
@@ -46,13 +47,8 @@ async function goToPage1(show: Show) {
     await expectCanvasMatchesShow(show);
 }
 
-type Position = { id: number; x: number; y: number };
-const positions = (show: Show, pageId: number) =>
-    show.query<Position>(
-        "SELECT marcher_id AS id, x, y FROM marcher_pages WHERE page_id = ? ORDER BY marcher_id",
-        pageId,
-    );
-const asPositions = (rows: number[][]): Position[] =>
+const positions = savedPositions;
+const asPositions = (rows: readonly SeedPosition[]): Position[] =>
     rows.map(([id, x, y]) => ({ id, x, y }));
 
 test("select all, then align to one line", async ({ show }) => {
@@ -91,8 +87,8 @@ test("swap two marchers", async ({ show }) => {
     await clickMarcher(page, "T3", { add: true });
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
 
-    // Ctrl+S used to move both a step down before swapping them.
-    await page.keyboard.press("Control+s");
+    // Cmd/Ctrl+Shift+S: Cmd/Ctrl+S saves (fork #1491)
+    await page.keyboard.press("ControlOrMeta+Shift+s");
 
     const [t1, t2, t3, t4] = asPositions(PAGE_0);
     await expect
@@ -106,7 +102,33 @@ test("swap two marchers", async ({ show }) => {
     await expectCanvasMatchesShow(show);
 });
 
-test("copy every position from the previous page", async ({ show }) => {
+test("Cmd/Ctrl+S says Saved and leaves the selected marchers where they are", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+
+    await clickMarcher(page, "T1");
+    await clickMarcher(page, "T3", { add: true });
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
+
+    // It swapped these two before fork #1491. This harness's host has no working copies (no
+    // working-copy status to ask), so Save now finds nothing waiting and the key answers "Saved".
+    await page.keyboard.press("ControlOrMeta+s");
+    const saved = page.locator("[data-sonner-toast]", { hasText: "Saved" });
+    await expect(saved).toBeVisible();
+    // Pressed again, it's still the one message
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saved).toHaveCount(1);
+
+    expect(await positions(show, 0)).toEqual(asPositions(PAGE_0));
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
+    await expectCanvasMatchesShow(show);
+});
+
+test("Clear this page for every marcher shows the previous page's positions", async ({
+    show,
+}) => {
     const { page } = show;
     await goToPage1(show);
 
@@ -119,11 +141,30 @@ test("copy every position from the previous page", async ({ show }) => {
     await expect.poll(() => positions(show, 1)).toEqual(asPositions(PAGE_1));
 });
 
-test("copy only the selected marcher from the previous page", async ({
+/** Who has a row over page 1's counts (from beat 16), and its moves' slot counts. */
+const page1Rows = (show: Show) =>
+    show.readSnapshot(async (query) => ({
+        marchers: (
+            await query<{ marcher_id: number }>(
+                "SELECT DISTINCT marcher_id FROM timeline_assignments WHERE end_beat > 16 ORDER BY marcher_id",
+            )
+        ).map((r) => r.marcher_id),
+        slots: (
+            await query<{ slot_count: number }>(
+                "SELECT slot_count FROM timeline_transitions WHERE end_beat > 16 ORDER BY id",
+            )
+        ).map((r) => r.slot_count),
+    }));
+
+test("Clear this page for the selected marcher takes it out of the page's shared move (holds 4)", async ({
     show,
 }) => {
     const { page } = show;
     await goToPage1(show);
+    expect(await page1Rows(show)).toEqual({
+        marchers: [1, 2, 3, 4],
+        slots: [4],
+    });
 
     await clickMarcher(page, "T2");
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T2"]);
@@ -132,5 +173,15 @@ test("copy only the selected marcher from the previous page", async ({
     const expected = asPositions(PAGE_1);
     expected[1] = asPositions(PAGE_0)[1];
     await expect.poll(() => positions(show, 1)).toEqual(expected);
+    // Not set on page 1: no move of its own there, and its slot compacted
+    expect(await page1Rows(show)).toEqual({ marchers: [1, 3, 4], slots: [3] });
     await expectCanvasMatchesShow(show);
+
+    // One undo puts it back in the move
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => positions(show, 1)).toEqual(asPositions(PAGE_1));
+    expect(await page1Rows(show)).toEqual({
+        marchers: [1, 2, 3, 4],
+        slots: [4],
+    });
 });

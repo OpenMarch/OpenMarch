@@ -1,0 +1,82 @@
+---
+title: Open the 3D View
+description: Watch the show in 3D from the stands, in a window of its own that plays along with the editor; then choose a stadium and a seat.
+type: how-to
+covers:
+  - apps/desktop/src/view3d/window
+  - apps/desktop/src/view3d/sync
+  - apps/desktop/src/components/toolbar/View3dButton.tsx
+  - action:openView3d
+  - i18n:view3d
+  - i18n:settings.view3d
+  - i18n:view3d.settings.tabs.preferences
+sidebar:
+  order: 1
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+
+<InShort>With a show open, select <Ui k="view3d.open" /> at the right end of the toolbar, beside the Editor and Preview switch.</InShort>
+
+The 3D View shows the show from the stands: the band in uniform on a lit field, with instruments, flags and a crowd. It opens in a window of its own and follows the editor, so you can write drill in one window and watch it in the other. To watch from a stadium, choose it under <Ui k="view3d.overlay.venue" plain /> in View settings ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)); to watch from a seat, use <Ui k="view3d.overlay.pickSeat" plain /> in the camera menu ([Move the camera](/guides/3d-view/cameras/#sit-in-the-stands)).
+
+The 3D View opens on the first camera in its camera menu, at the same moment as the editor. While it's open, the <Ui k="view3d.open" plain /> button leaves the toolbar; use your system's window switcher to bring the window forward. You can also open it from the command palette (<Kbd action="openCommandPalette" />), or in the desktop app from **View › Open 3D View** in the app menu. To close it, close its window or press <Kbd keys="Mod+W" /> in it; the editor stays open.
+
+<Media
+  id="3d-window"
+  alt="The 3D View window: the band on a high school field seen from the press box, with the camera menu at the top left, the fullscreen and 3D View settings buttons at the top right, and the playback controls and page and count readout at the bottom left."
+/>
+
+In the web editor the 3D View opens in a new browser window. If nothing opens, the browser blocked the pop-up: allow pop-ups for the site and select <Ui k="view3d.open" plain /> again.
+
+## While it loads
+
+The field shows first, with a simple figure for each marcher in their uniform color, facing the way they face. You can play, scrub and move the camera straight away. The stadium, the crowd and the full 3D marchers load behind it and take their places as they arrive; until the stadium is in, plain ground surrounds the field.
+
+While anything is still loading, a small notice in the bottom right corner of the 3D View says what's left, starting with <Ui k="view3d.loading.field" plain /> and then <Ui k="view3d.loading.venueAndPerformers" plain />, and goes away when everything is in. It comes back while a new stadium loads after you choose one.
+
+If you start playing before loading finishes, the field's finest detail waits until you pause, so playback stays smooth. On a computer drawing without its graphics card, or with one that can't prepare the stadium in the background, the stadium and crowd wait for a pause too.
+
+## Open it with every show
+
+The first time the 3D View opens with a show, it asks <Ui k="view3d.autoOpenPrompt.title" plain />. Choose <Ui k="view3d.autoOpenPrompt.yes" /> to have it open whenever you open a show, or <Ui k="view3d.autoOpenPrompt.no" /> to open it yourself. To change your answer later, turn <Ui k="settings.general.openView3dWithShow" /> on or off at the top of <Ui k="view3d.settings.panelTitle" plain /> › <Ui k="view3d.settings.tabs.preferences" plain /> in the 3D View, or in [Settings](/guides/reference/settings/#windows). The web editor never opens it by itself, because browsers block windows that open without a click.
+
+## Choose its screen
+
+In the desktop app the 3D View opens where you last left it: the same monitor, the same size, and maximized or full screen if it was. To show it on a projector or second screen every time, choose that screen in [Settings](/guides/reference/settings/#windows) under <Ui k="settings.general.view3dDisplay" plain />. If the 3D View is open, it moves there straight away (unless it's full screen: then it moves the next time it opens). When it opens by itself with a show, it opens maximized rather than full screen, so it doesn't take over your screen. <Ui k="settings.general.editorDisplay" plain /> does the same for the editor.
+
+## Play the show in 3D
+
+The 3D View has no playback of its own: play, pause, scrub or change pages in either window and both move together. The window has the editor's play, previous and next buttons and the playback speed. The editor's keys for playing, pages, counts and speed work in it too (<Kbd action="playPause" />, <Kbd action="previousPage" /> and <Kbd action="nextPage" />, <Kbd keys="Home" /> and <Kbd keys="End" />, <Kbd action="holdSlowerPlayback" /> and <Kbd action="holdFasterPlayback" />); they're explained in [Play the show](/guides/timeline/play-the-show/). <Kbd keys="C" /> is different: in the 3D View it turns the crowd on or off, not the loop. <Ui k="view3d.settings.panelTitle" plain /> (the gear) lists every key the 3D View takes on its <Ui k="view3d.settings.tabs.preferences" plain /> tab, under <Ui k="view3d.settings.shortcuts" plain />.
+
+<Media
+  id="3d-controls"
+  alt="The 3D View's bottom left corner: previous, play and next buttons, the playback speed 1×, the footprints button, and the readout Page 3, Count 5 of 10, 0:23.462."
+  maxWidth={460}
+/>
+
+Next to the controls, the readout shows the page, the count within the page and the show time. Past the last page it shows how many counts past the end the playhead is.
+
+## See the marchers mid-step when paused
+
+While the show is paused, the marchers stand in the closed position: at attention, feet together, on their dots at that moment, even in the middle of a move. To see them as they actually are at that moment, mid-step, select <Ui k="view3d.pausedPose.label" /> (the footprints button next to the playback speed) or press <Kbd keys="S" /> in the 3D View. Do it again to go back to the closed position. The choice is kept on this computer. While the show plays, the marchers always march.
+
+## Fill the screen
+
+Select <Ui k="view3d.overlay.enterFullscreen" /> in the 3D View, or press <Kbd keys="F" />. In fullscreen the controls fade out when the pointer is still and the readout grows, which suits a projector at rehearsal. Move the pointer to bring the controls back, and press <Kbd keys="F" /> or <Kbd keys="Escape" /> to leave fullscreen.
+
+## If the 3D View is slow
+
+Lower <Ui k="settings.view3d.quality" plain /> to <Ui k="settings.view3d.quality.low" plain />, or <Ui k="settings.view3d.resolution" plain /> to <Ui k="settings.view3d.resolution.fast" plain />, on the <Ui k="view3d.settings.tabs.preferences" plain /> tab of <Ui k="view3d.settings.panelTitle" /> (the gear) in the 3D View. These are kept on this computer, not in the show. When the 3D View drops to Low by itself, a notice says so: choose <Ui k="view3d.quality.useHigh" /> to go back to High and stay there, or <Ui k="view3d.quality.keepLow" />.
+
+If it's still slow on Low, your computer is drawing without its graphics card: update the graphics drivers and restart OpenMarch. In the web editor, turn on the browser's graphics acceleration and restart the browser.
+
+## Related
+
+- [Move the camera](/guides/3d-view/cameras/): pan, orbit and zoom, sit in the stands, and save your own camera positions.
+- [Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/): the stadium, lighting, crowd and uniforms.
+- [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): what each marcher carries, and how they step.
+- [Play the show](/guides/timeline/play-the-show/): playback in the editor, which the 3D View follows.

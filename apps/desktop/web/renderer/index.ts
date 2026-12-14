@@ -4,8 +4,9 @@
  * before a reload, then load the app's own preload and renderer, in that
  * order, as Electron loads them.
  *
- * The settings tab (`#settings`, Electron's settings window) needs no show,
- * so it runs without a worker.
+ * The settings window (`#settings`, as in Electron) needs no show,
+ * so it runs without a worker. Nor does the 3D View window (`?view=3d`),
+ * which reads the show through the editor tab that opened it (./view3d.ts).
  */
 import {
     registerPageHandlers,
@@ -32,6 +33,9 @@ import tolgee from "../../src/global/singletons/Tolgee";
 import { useWebWelcomeStore } from "../../src/stores/WebWelcomeStore";
 import { storageKey } from "./channel";
 import { invokeWorker, ipcRenderer, startWorker } from "./ipc";
+import { installView3dApi, registerView3dHost } from "./view3d";
+import { initVariants, mountVariantSwitch } from "../variants";
+import { isLabBuild, keepLabWidgetOut, startLabBuild } from "./lab";
 import {
     WEB_CHANNELS,
     WEB_EVENTS,
@@ -77,7 +81,10 @@ function suppressBrowserContextMenu() {
     });
 }
 
-/** A bar along the bottom of the page, for problems the person should know about. */
+/**
+ * A bar along the bottom of the page, for problems the person should know about. Call it once the
+ * translations have started (`showTranslatedNotice`).
+ */
 function showNotice(text: string) {
     const bar = document.createElement("div");
     bar.setAttribute("role", "status");
@@ -88,7 +95,7 @@ function showNotice(text: string) {
     bar.textContent = text;
     const close = document.createElement("button");
     close.textContent = "×";
-    close.setAttribute("aria-label", "Dismiss");
+    close.setAttribute("aria-label", tolgee.t("web.noticeDismiss"));
     close.style.cssText =
         "position:absolute;right:8px;top:4px;background:none;border:0;color:inherit;font-size:18px;cursor:pointer";
     close.onclick = () => bar.remove();
@@ -107,6 +114,21 @@ function showTranslatedNotice(key: string) {
             console.error("Couldn't load the translations:", error),
         )
         .then(() => showNotice(tolgee.t(key)));
+}
+
+/**
+ * What the page says when the app can't start: in the app's language, once the translations
+ * load, or in English when they can't.
+ */
+async function startFailedText(error: string): Promise<string> {
+    try {
+        await tolgee.run();
+        return tolgee.t("web.startFailed", { error });
+    } catch (translationError) {
+        console.error("Couldn't load the translations:", translationError);
+        // i18n-ignore: the translations failed to load, so English is the only text there is
+        return `OpenMarch couldn't start in this browser: ${error}`;
+    }
 }
 
 /**
@@ -164,18 +186,23 @@ function warnAboutStorage(status: WorkerStatus) {
         const remindedKey = storageKey("reminded");
         const welcomeSeenKey = storageKey("welcomeSeen");
         try {
-            const offerHomeScreen = shouldOfferHomeScreen({
-                appleTouch: isAppleTouchDevice(),
-                standalone: isStandalone(),
-                alreadyShown: !!localStorage.getItem(HOME_SCREEN_PROMPT_KEY),
-            });
+            // A lab test build opens straight into its show (./lab.ts).
+            const offerHomeScreen =
+                !isLabBuild &&
+                shouldOfferHomeScreen({
+                    appleTouch: isAppleTouchDevice(),
+                    standalone: isStandalone(),
+                    alreadyShown: !!localStorage.getItem(
+                        HOME_SCREEN_PROMPT_KEY,
+                    ),
+                });
             if (offerHomeScreen) {
                 localStorage.setItem(HOME_SCREEN_PROMPT_KEY, "1");
                 sessionStorage.setItem(remindedKey, "1");
                 useWebLibraryStore
                     .getState()
                     .set({ homeScreenPromptOpen: true });
-            } else if (!localStorage.getItem(welcomeSeenKey)) {
+            } else if (!isLabBuild && !localStorage.getItem(welcomeSeenKey)) {
                 // Once per device: a Home Screen app starts a new session
                 // on every launch. The "Web" badge reopens it any time.
                 localStorage.setItem(welcomeSeenKey, "1");
@@ -237,16 +264,25 @@ async function start() {
     window.__openmarchPlatform = detectPlatform();
     suppressBrowserContextMenu();
     startTouchGestureGuard();
+    if (new URLSearchParams(window.location.search).get("view") === "3d") {
+        // Like Electron's 3D View window: its own API and no preload. A lab
+        // build's feedback stays in the editor tab.
+        keepLabWidgetOut();
+        installView3dApi();
+        await import("@/main");
+        return;
+    }
     const isSettingsTab = window.location.hash === "#settings";
     registerPageHandlers({ isSettingsTab });
 
     if (!isSettingsTab) {
+        // A lab test comparing versions (../LAB.md); nothing otherwise
+        initVariants();
+        mountVariantSwitch();
         ipcRenderer.on(WEB_EVENTS.changed, markChanged);
         ipcRenderer.on(WEB_EVENTS.storageLost, () => {
             storageLost();
-            showNotice(
-                "This browser couldn't store your show (it may be out of space), so it's only kept in this tab until you close or reload it. Download it to keep your changes.",
-            );
+            showTranslatedNotice("web.storageNotice.lost");
         });
         try {
             const status = await startWorker();
@@ -254,11 +290,13 @@ async function start() {
             followLibrary(status);
             // Also with storage: one that failed hands its show off too.
             await reopenHandedOffShow();
+            if (isLabBuild) await startLabBuild();
             warnAboutStorage(status);
+            registerView3dHost();
         } catch (error) {
-            document.body.textContent = `OpenMarch couldn't start in this browser: ${
-                error instanceof Error ? error.message : String(error)
-            }`;
+            document.body.textContent = await startFailedText(
+                error instanceof Error ? error.message : String(error),
+            );
             throw error;
         }
     }

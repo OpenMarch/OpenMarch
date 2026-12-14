@@ -14,7 +14,10 @@ import {
     getGetApiEditorV1ProductionsIdQueryKey,
 } from "@/api/generated/productions/productions";
 import { workspaceSettingsQueryOptions } from "@/hooks/queries/useWorkspaceSettings";
-import { uploadDatabaseToServer } from "../utilities/upload-service";
+import {
+    uploadDatabaseToServer,
+    type UploadResult,
+} from "../utilities/upload-service";
 import { db } from "@/global/database/db";
 
 export const currentProductionQueryOptions = (
@@ -79,13 +82,14 @@ export const uploadRevisionMutationOptions = ({
     onError,
 }: {
     queryClient: QueryClient;
-    onSuccess?: () => void;
+    /** Called with the upload's result, which names what was left out (`simplified`) */
+    onSuccess?: (result: UploadResult) => void;
     onError?: (error: Error) => void;
 }) => {
     return mutationOptions({
         mutationFn: async ({ title }: { title: string }) =>
             uploadDatabaseToServer(db, title),
-        onSuccess: async () => {
+        onSuccess: async (result) => {
             // Prefix-invalidate the full ensembles tree (includes
             // productions-by-ensemble) and the productions tree (includes
             // production-by-id and audio-files-by-production).
@@ -97,7 +101,7 @@ export const uploadRevisionMutationOptions = ({
                     queryKey: [getGetApiEditorV1ProductionsIdQueryKey(0)[0]],
                 }),
             ]);
-            onSuccess?.();
+            onSuccess?.(result);
         },
         onError: (error) => {
             console.error("Failed to upload revision", error);

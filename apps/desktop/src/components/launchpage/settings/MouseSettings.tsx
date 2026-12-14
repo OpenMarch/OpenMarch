@@ -1,13 +1,30 @@
 import { useEffect, useState } from "react";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useShallow } from "zustand/react/shallow";
 import { Switch, Slider } from "@openmarch/ui";
-import { T, useTranslate } from "@tolgee/react";
+import { T, useTolgee, useTranslate } from "@tolgee/react";
 import SettingRow from "@/settings/SettingRow";
 import SettingsPanel from "@/settings/SettingsPanel";
+import { formatLocale } from "@/utilities/formatLocale";
 
 export default function MouseSettings() {
-    const { uiSettings, setUiSettings } = useUiSettingsStore();
+    const setUiSettings = useUiSettingsStore((s) => s.setUiSettings);
+    // Only the fields shown here; a change writes over the latest settings at that moment
+    const uiSettings = useUiSettingsStore(
+        useShallow((s) => ({
+            mouseSettings: s.uiSettings.mouseSettings,
+        })),
+    );
     const { t } = useTranslate();
+    const language = formatLocale(useTolgee(["language"]).getLanguage());
+    /** A sensitivity as a multiplier, e.g. "1.5x", with the language's decimal mark */
+    const multiplier = (value: number) =>
+        t("settings.mouse.multiplier", {
+            value: value.toLocaleString(language, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+            }),
+        });
     const [zoomValue, setZoomValue] = useState(
         uiSettings.mouseSettings.zoomSensitivity,
     );
@@ -32,7 +49,7 @@ export default function MouseSettings() {
                 htmlFor="zoomSensitivity"
             >
                 <div className="flex items-center gap-12">
-                    <div className="w-[clamp(140px,20vw,240px)] shrink-0">
+                    <div className="w-200 shrink-0">
                         <Slider
                             className="w-full"
                             id="zoomSensitivity"
@@ -43,7 +60,7 @@ export default function MouseSettings() {
                             onValueChange={([value]) => setZoomValue(value)}
                             onValueCommit={([value]) =>
                                 setUiSettings({
-                                    ...uiSettings,
+                                    ...useUiSettingsStore.getState().uiSettings,
                                     mouseSettings: {
                                         ...uiSettings.mouseSettings,
                                         zoomSensitivity: value,
@@ -55,7 +72,7 @@ export default function MouseSettings() {
                     </div>
                     <div className="w-48 shrink-0 text-right">
                         <span className="text-body text-text tabular-nums">
-                            {zoomValue.toFixed(1)}x
+                            {multiplier(zoomValue)}
                         </span>
                     </div>
                 </div>
@@ -71,7 +88,7 @@ export default function MouseSettings() {
                     checked={uiSettings.mouseSettings.trackpadMode}
                     onCheckedChange={(checked) =>
                         setUiSettings({
-                            ...uiSettings,
+                            ...useUiSettingsStore.getState().uiSettings,
                             mouseSettings: {
                                 ...uiSettings.mouseSettings,
                                 trackpadMode: checked,
@@ -90,7 +107,7 @@ export default function MouseSettings() {
                     htmlFor="trackpadPanSensitivity"
                 >
                     <div className="flex items-center gap-12">
-                        <div className="w-[clamp(140px,20vw,240px)] shrink-0">
+                        <div className="w-200 shrink-0">
                             <Slider
                                 className="w-full"
                                 id="trackpadPanSensitivity"
@@ -103,7 +120,8 @@ export default function MouseSettings() {
                                 }
                                 onValueCommit={([value]) =>
                                     setUiSettings({
-                                        ...uiSettings,
+                                        ...useUiSettingsStore.getState()
+                                            .uiSettings,
                                         mouseSettings: {
                                             ...uiSettings.mouseSettings,
                                             trackpadPanSensitivity: value,
@@ -117,7 +135,7 @@ export default function MouseSettings() {
                         </div>
                         <div className="w-48 shrink-0 text-right">
                             <span className="text-body text-text tabular-nums">
-                                {trackpadPanValue.toFixed(1)}x
+                                {multiplier(trackpadPanValue)}
                             </span>
                         </div>
                     </div>

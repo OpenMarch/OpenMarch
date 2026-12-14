@@ -64,3 +64,7 @@ packages/metronome/
 
 *.tmp.dots
 *.tmp.dots-journal
+
+# Claude Code work trees (claude --worktree, scripts/timeline)
+.claude/worktrees/
+__pycache__/

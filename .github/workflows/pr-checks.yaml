@@ -2,7 +2,7 @@ name: PR Checks
 
 on:
   pull_request:
-    branches: ["main"]
+    branches: ["main", "field-renderer", "prerelease/**"]
 
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
           - format:check
           - lint
           - spellcheck
+          - check:i18n
       fail-fast: false
     runs-on: ubuntu-latest
     steps:
@@ -80,33 +81,102 @@ jobs:
       - name: Build project
         run: pnpm run build
 
-      - name: Test all packages
-        run: pnpm run test
+      # Desktop's unit tests run in the desktop-test and desktop-history jobs
+      - name: Test other packages
+        run: pnpm turbo run test --filter='!@openmarch/desktop'
 
-      - name: Test desktop with history
-        working-directory: apps/desktop
-        run: pnpm run test:history $(find . -type f -name "*.test.*" -exec grep -l "getTestWithHistory" {} +) --silent
-
-  desktop-e2e:
+  # Desktop unit tests, split in four so they run side by side
+  desktop-test:
     needs: check-changes
     if: needs.check-changes.outputs.desktop == 'true'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: desktop-test (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
 
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4.1.0
+          cache: pnpm
 
       - name: Install project dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps
+      - name: Build workspace packages
+        run: pnpm turbo run build --filter=@openmarch/desktop^...
+
+      - name: Test desktop
+        working-directory: apps/desktop
+        run: pnpm exec vitest run --silent --shard=${{ matrix.shard }}/4
+
+  # The undo/redo checks (src/test/history.ts) on the files that use them, next to the
+  # plain run so each reports on its own
+  desktop-history:
+    needs: check-changes
+    if: needs.check-changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install project dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm turbo run build --filter=@openmarch/desktop^...
+
+      - name: Test desktop with history
+        working-directory: apps/desktop
+        run: pnpm run test:history $(find . -type f -name "*.test.*" -not -path "*/node_modules/*" -exec grep -l "getTestWithHistory" {} +) --silent
+
+  # The packaged app under Xvfb. Linux runners start right away; macOS ones queued for
+  # minutes on the free tier.
+  desktop-e2e:
+    needs: check-changes
+    if: needs.check-changes.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install project dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      # Electron needs no Playwright browser, only the shared libraries and Xvfb
+      - name: Install Electron system dependencies
+        run: |
+          pnpm exec playwright install-deps chromium
+          sudo apt-get install -y xvfb
+
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox uses, so
+      # Electron would abort at launch
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # cspell:disable-line
 
       - name: Build monorepo
         run: pnpm run build
@@ -121,7 +191,7 @@ jobs:
 
       - name: Run E2E tests
         working-directory: apps/desktop
-        run: pnpm run e2e
+        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" pnpm run e2e
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -130,144 +200,110 @@ jobs:
           path: apps/desktop/playwright-report/
           retention-days: 30
 
-  desktop-build:
+  # Browser scenarios: the renderer in headless Chromium.
+  desktop-browser-e2e:
     needs: check-changes
     if: needs.check-changes.outputs.desktop == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    # Two shards of the scenarios (#316): the 345 tests that ran here before took about 16
+    # minutes, and all of them would take about 25
     strategy:
+      fail-fast: false
       matrix:
-        os:
-          - macos-latest
-          - macos-15-intel # x86 (Intel) macOS
-          - ubuntu-latest
-          - ubuntu-24.04-arm
-
+        shard: [1, 2]
+    name: desktop-browser-e2e (${{ matrix.shard }}/2)
+    # Each shard's scenarios take about 13 minutes, and installing system packages from apt
+    # (FFmpeg, Chromium's libraries) anywhere from under a minute to 15 on a slow mirror (#1115);
+    # 20 cancelled them
+    timeout-minutes: 30
     steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.1.0
 
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: pnpm
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4.1.0
+      - name: Install project dependencies
+        run: pnpm install --no-frozen-lockfile
 
-      ############ LINUX ############
-      - name: Install Snapcraft (Ubuntu x64)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo snap install snapcraft --classic
-
-      - name: Create Sentry env file
+      # Keyed on Playwright's version, not the whole lockfile, so an unrelated dependency change
+      # doesn't download Chromium again (#1115)
+      - name: Read the Playwright version
+        id: playwright-version
         working-directory: apps/desktop
-        shell: bash
-        run: echo "SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}" > .env.sentry-build-plugin
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
-      - name: Install pnpm dependencies
-        run: pnpm install
-        env:
-          CI: true
-          ADBLOCK: true
-
-      - name: Set PR build version
-        working-directory: apps/desktop
-        shell: bash
-        run: |
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = pkg.version + '-PR${{ github.event.pull_request.number }}';
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
-
-      - name: Build for production
-        run: pnpm run build --filter=\!@openmarch/website
-
-      - name: Replace package name in package.json - ubuntu
-        working-directory: apps/desktop
-        if: startsWith(matrix.os, 'ubuntu')
-        # needed to prevent "⨯ expected argument for flag '--executable' " error on linux
-        run: |
-          sed -i 's/"name": "@openmarch\/desktop"/"name": "OpenMarch"/g' package.json
-
-      - name: Build Electron app (no release)
-        uses: ./actions/desktop-deploy
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
         with:
-          github_token: ${{ secrets.github_token }}
-          release: false
-          mac_certs: ${{ secrets.mac_certs }}
-          mac_certs_password: ${{ secrets.mac_certs_password }}
-          args: ${{ matrix.os == 'ubuntu-24.04-arm' && '--linux AppImage' || '' }}
-          max_attempts: 3
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false # No code signing on PRs
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ matrix.os }}-artifacts-pr-${{ github.event.pull_request.number }}
-          path: apps/desktop/release/*
-          retention-days: 7
-          if-no-files-found: warn
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
 
-  desktop-build-windows:
-    needs: check-changes
-    if: needs.check-changes.outputs.desktop == 'true'
-    runs-on: windows-latest
-    steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v4
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      # video-export.spec reads the exported file's frames with ffmpeg and ffprobe
+      - name: Install FFmpeg
+        run: command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4.1.0
+      - name: Build workspace packages
+        run: pnpm turbo run build --filter=@openmarch/desktop^...
 
-      - name: Create Sentry env file
+      # The uniform pack builder against the app's own import, in Chromium (#1260). The
+      # desktop-test shards have no browser, so these run here; REQUIRED makes a missing
+      # Chromium fail instead of skip
+      - name: Uniform pack builder smoke tests
+        if: matrix.shard == 1
         working-directory: apps/desktop
-        shell: bash
-        run: echo "SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}" > .env.sentry-build-plugin
-
-      - name: Install pnpm dependencies
-        run: pnpm install
         env:
-          CI: true
-          ADBLOCK: true
+          UNIFORM_SMOKE_REQUIRED: "1"
+        run: pnpm exec vitest run scripts/uniform-pack/lib/__test__/browserSmoke.test.ts
 
-      - name: Set PR build version
+      - name: Build browser harness
         working-directory: apps/desktop
-        shell: bash
+        run: pnpm run build:browser
+
+      # Every scenario, split across the two shards. render-compare.spec only runs with
+      # RENDER_COMPARE set; the render project (e2e/browser/render) writes images for a person to
+      # compare, so only its pixel checks run here (below).
+      - name: Run browser scenarios
+        working-directory: apps/desktop
         run: |
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = pkg.version + '-PR${{ github.event.pull_request.number }}';
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
+          specs=$(ls e2e/browser/tests/*.spec.mts)
+          echo "Specs: $specs"
+          start=$(date +%s)
+          status=0
+          pnpm run e2e:browser --shard=${{ matrix.shard }}/2 $specs || status=$?
+          elapsed=$(( $(date +%s) - start ))
+          echo "Browser scenarios (shard ${{ matrix.shard }}/2) took $(( elapsed / 60 ))m $(( elapsed % 60 ))s"
+          exit $status
 
-      - name: Build for production
-        run: pnpm run build --filter "!@openmarch/website"
+      # The render project's one pass/fail check (#316): the Not defined look's pixels, counted on
+      # the field (not-defined-look.spec's three "measured" tests, about 20 seconds). On the
+      # second shard, which has no uniform pack smoke tests; its own output folder, so the
+      # scenarios' failures stay in the report
+      - name: Run Not defined look pixel checks
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        working-directory: apps/desktop
+        run: pnpm exec playwright test --project=render not-defined-look --grep "measured" --output=playwright-report/render
 
-      - name: Build Electron app for Windows (no release)
-        run: |
-          cd apps/desktop
-          pnpm exec .\node_modules\.bin\electron-builder -w --publish=never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false # Skip code signing on PRs
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
         with:
-          name: windows-latest-artifacts-pr-${{ github.event.pull_request.number }}
-          path: apps/desktop/release/*
-          retention-days: 7
-          if-no-files-found: warn
+          name: desktop-browser-playwright-report-${{ github.run_number }}-${{ matrix.shard }}
+          path: apps/desktop/playwright-report/
+          retention-days: 14
 
   # Summary job for required status checks
   # Mark THIS job as required in GitHub branch protection settings
@@ -277,24 +313,27 @@ jobs:
     needs:
       - basic-checks
       - test
+      - desktop-test
+      - desktop-history
       - desktop-e2e
-      - desktop-build
-      - desktop-build-windows
+      - desktop-browser-e2e
     steps:
       - name: Check all job results
         run: |
           echo "basic-checks: ${{ needs.basic-checks.result }}"
           echo "test: ${{ needs.test.result }}"
+          echo "desktop-test: ${{ needs.desktop-test.result }}"
+          echo "desktop-history: ${{ needs.desktop-history.result }}"
           echo "desktop-e2e: ${{ needs.desktop-e2e.result }}"
-          echo "desktop-build: ${{ needs.desktop-build.result }}"
-          echo "desktop-build-windows: ${{ needs.desktop-build-windows.result }}"
+          echo "desktop-browser-e2e: ${{ needs.desktop-browser-e2e.result }}"
 
           # Fail if any job failed (skipped jobs are OK)
           if [[ "${{ needs.basic-checks.result }}" != "success" && "${{ needs.basic-checks.result }}" != "skipped" ]] || \
              [[ "${{ needs.test.result }}" != "success" && "${{ needs.test.result }}" != "skipped" ]] || \
+             [[ "${{ needs.desktop-test.result }}" != "success" && "${{ needs.desktop-test.result }}" != "skipped" ]] || \
+             [[ "${{ needs.desktop-history.result }}" != "success" && "${{ needs.desktop-history.result }}" != "skipped" ]] || \
              [[ "${{ needs.desktop-e2e.result }}" != "success" && "${{ needs.desktop-e2e.result }}" != "skipped" ]] || \
-             [[ "${{ needs.desktop-build.result }}" != "success" && "${{ needs.desktop-build.result }}" != "skipped" ]] || \
-             [[ "${{ needs.desktop-build-windows.result }}" != "success" && "${{ needs.desktop-build-windows.result }}" != "skipped" ]]; then
+             [[ "${{ needs.desktop-browser-e2e.result }}" != "success" && "${{ needs.desktop-browser-e2e.result }}" != "skipped" ]]; then
             echo "One or more jobs failed or were cancelled"
             exit 1
           fi

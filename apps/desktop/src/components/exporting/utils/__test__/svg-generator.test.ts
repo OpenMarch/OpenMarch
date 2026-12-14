@@ -1,20 +1,18 @@
 import {
-    generateMarcherPages,
     generateMarchers,
     generateTimingObjects,
 } from "@/__mocks__/generators";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
-import { pageToDatabasePage } from "@/global/classes/Page";
 import { describe, expect, it } from "vitest";
 import {
     generateDrillChartExportSVGs,
     OPENMARCH_FIELD_IMAGE_PLACEHOLDER,
-    replaceImageDataWithPlaceholder,
 } from "../svg-generator";
-import { marcherPageMapFromArray } from "@/global/classes/MarcherPageIndex";
+import { pagePositionMapFromRows } from "../exportPagePositions";
+import { generatePagePositions } from "../../__test__/pagePositions";
 import { seedObj } from "@/test/base";
-import MarcherPage from "@/global/classes/MarcherPage";
 import type { MarcherAppearancesByPageId } from "../exportAppearances";
+import { pageEndBeat } from "@/timeline/pageEndBeat";
 
 describe("svgGenerator", () => {
     describe("generateDrillChartExportSVGs - should generate SVGs for each page", () => {
@@ -24,17 +22,15 @@ describe("svgGenerator", () => {
                 numberOfBeats: 64,
                 seed,
             });
-            const marcherPages = generateMarcherPages({
+            const positions = generatePagePositions({
                 marchers,
-                pages: timingObjects.pages.map(pageToDatabasePage),
+                pages: timingObjects.pages,
                 fieldProperties:
                     FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
                 seed,
             });
 
-            const marcherPagesMap = marcherPageMapFromArray(
-                marcherPages as unknown as MarcherPage[],
-            );
+            const marcherPagesMap = pagePositionMapFromRows(positions);
 
             const output = await generateDrillChartExportSVGs({
                 marchers,
@@ -68,17 +64,15 @@ describe("svgGenerator", () => {
                 numberOfBeats: 16,
                 seed,
             });
-            const marcherPages = generateMarcherPages({
+            const positions = generatePagePositions({
                 marchers,
-                pages: timingObjects.pages.map(pageToDatabasePage),
+                pages: timingObjects.pages,
                 fieldProperties:
                     FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
                 seed,
             });
 
-            const marcherPagesMap = marcherPageMapFromArray(
-                marcherPages as unknown as MarcherPage[],
-            );
+            const marcherPagesMap = pagePositionMapFromRows(positions);
 
             const output = await generateDrillChartExportSVGs({
                 marchers,
@@ -118,15 +112,13 @@ describe("svgGenerator", () => {
             const [pageWithCoords, pageWithoutCoords] = timingObjects.pages;
             const fieldProperties =
                 FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
-            const marcherPages = generateMarcherPages({
+            const positions = generatePagePositions({
                 marchers,
-                pages: [pageToDatabasePage(pageWithCoords)],
+                pages: [pageWithCoords],
                 fieldProperties,
                 seed: 1,
             });
-            const marcherPagesMap = marcherPageMapFromArray(
-                marcherPages as unknown as MarcherPage[],
-            );
+            const marcherPagesMap = pagePositionMapFromRows(positions);
 
             const output = await generateDrillChartExportSVGs({
                 marchers,
@@ -158,15 +150,13 @@ describe("svgGenerator", () => {
             const page = timingObjects.pages[0];
             const fieldProperties =
                 FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
-            const marcherPages = generateMarcherPages({
+            const positions = generatePagePositions({
                 marchers,
-                pages: timingObjects.pages.map(pageToDatabasePage),
+                pages: timingObjects.pages,
                 fieldProperties,
                 seed: 3,
             });
-            const marcherPagesMap = marcherPageMapFromArray(
-                marcherPages as unknown as MarcherPage[],
-            );
+            const marcherPagesMap = pagePositionMapFromRows(positions);
             const tagFill = { r: 200, g: 50, b: 75, a: 1 };
             const marcherAppearancesByPageId: MarcherAppearancesByPageId =
                 new Map([
@@ -214,30 +204,113 @@ describe("svgGenerator", () => {
             expect(svg).toContain("rgb(200,50,75)");
         });
     });
+
+    describe("generateDrillChartExportSVGs - Visible cues (fork #1245)", () => {
+        it("leaves out who's off the field at each page's end, on every chart", async () => {
+            const marchers = generateMarchers({ numberOfMarchers: 2, seed: 4 });
+            const timingObjects = generateTimingObjects({
+                numberOfBeats: 16,
+                seed: 4,
+            });
+            const pages = timingObjects.pages.slice(0, 2);
+            const fieldProperties =
+                FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
+            const marcherPagesMap = pagePositionMapFromRows(
+                generatePagePositions({
+                    marchers,
+                    pages,
+                    fieldProperties,
+                    seed: 4,
+                }),
+            );
+            const [shown, off] = marchers;
+            // Off from the second page's end on
+            const secondEnd = pageEndBeat(pages[1]!);
+            const seen: number[] = [];
+            const offFieldAt = (id: number, beat: number) => {
+                seen.push(beat);
+                return id === off!.id && beat >= secondEnd;
+            };
+            const args = {
+                marchers,
+                marcherPagesMap,
+                sortedPages: pages,
+                fieldProperties,
+                sectionAppearances: [],
+                gridLines: false,
+                halfLines: false,
+                offFieldAt,
+            };
+            const dotOf = (id: number) => `data-marcher-id="${id}"`;
+
+            const overview = await generateDrillChartExportSVGs({
+                ...args,
+                individualCharts: false,
+            });
+            expect(overview.SVGs[0]![0]).toContain(dotOf(off!.id));
+            expect(overview.SVGs[0]![1]).toContain(dotOf(shown!.id));
+            expect(overview.SVGs[0]![1]).not.toContain(dotOf(off!.id));
+            expect(overview.SVGs[0]![1]).not.toContain(
+                `>${off!.drill_number}<`,
+            );
+            expect(new Set(seen)).toEqual(
+                new Set(pages.map((page) => pageEndBeat(page))),
+            );
+
+            // The off performer still gets every page of their own chart, with their coordinates
+            const individual = await generateDrillChartExportSVGs({
+                ...args,
+                individualCharts: true,
+            });
+            const offIndex = marchers.indexOf(off!);
+            expect(individual.SVGs[offIndex]).toHaveLength(2);
+            expect(individual.coords[offIndex]).toHaveLength(2);
+            expect(individual.SVGs[offIndex]![1]).not.toContain(dotOf(off!.id));
+        });
+    });
 });
 
-describe("replaceImageDataWithPlaceholder", () => {
-    const testString = `pre-svg-pages <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="440" height="320" viewBox="-40 -40 440 320" xml:space="preserve">
-<desc>Created with Fabric.js 5.5.2</desc>
-<defs>
-</defs>
-<g transform="matrix(1 0 0 1 180.25 121.55)"  >
-<g style=""   >
-		<g transform="matrix(1 0 0 1 0.25 -1.05)"  >
-<rect style="stroke: none; stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: rgb(255,255,255); fill-rule: nonzero; opacity: 1;"  x="-180" y="-120" rx="0" ry="0" width="360" height="240" />
-</g>
-		<g transform="matrix(0.23 0 0 0.23 -0.25 -1.55)"  >
-	<image style="stroke: none; stroke-width: 0; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: rgb(0,0,0); fill-rule: nonzero; opacity: 1;"  xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABgAAAAQACAIAAACoEw8PSv/j8yTeftbttDFOSNhVyc3eorTHCpkOoZjhmcmE1QyIiJEIbwaUAJqRjgNogEYBMhyICSOGOBGomBOZBZcEY4YYyGbioJWNH/Mfqdz/89tOL0HasPorHlYJQ5la1GzKYRqolOgevqQu2wcEYQ4OJS2nqe3o0aSGYkH0f47JXTHtHQB0ZM2tloHBnTBfGhCTnoOgWY/BcQap3H27Loak5aVLNbjHVSp5FJMCn03x+exWUw+nm9fnNNE3bHnWS6KGXNwneWhsjorIA0h45FQcHgPTkTA8tUxmr1amNblmihqTANrQSMRfduqcJIRBPpah1RAmEDORCkeDbPh8WRWWHcNa+l9NBNUptRBZ7dzNBcs8UTEtiAqD/Adx58g/vb+JFAAAAAElFTkSuQmCC" x="-768" y="-512" width="1536" height="1024"></image>
-</g>
-		<g transform="matrix(1 0 0 1 0.25 -1.55)"  >
-<line style="stroke: rgb(221,221,221); stroke-width: 1; stroke-dasharray: none; stroke-linecap: butt; stroke-dashoffset: 0; stroke-linejoin: miter; stroke-miterlimit: 4; fill: rgb(0,0,0); fill-rule: nonzero; opacity: 1;"  x1="0" y1="-120" x2="0" y2="120" />
-</g>`;
+describe("generateDrillChartExportSVGs - field image", () => {
+    const image = {
+        href: "data:image/png;base64,AAAA",
+        width: 400,
+        height: 200,
+    };
+    const render = async (useImagePlaceholder?: boolean) => {
+        const marchers = generateMarchers({ numberOfMarchers: 2, seed: 4 });
+        const { pages } = generateTimingObjects({ numberOfBeats: 8, seed: 4 });
+        const fieldProperties =
+            FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
+        const marcherPagesMap = pagePositionMapFromRows(
+            generatePagePositions({
+                marchers,
+                pages,
+                fieldProperties,
+                seed: 4,
+            }),
+        );
+        const output = await generateDrillChartExportSVGs({
+            marchers,
+            marcherPagesMap,
+            sortedPages: pages,
+            fieldProperties,
+            backgroundImage: image,
+            individualCharts: false,
+            useImagePlaceholder,
+        });
+        return output.SVGs[0]![0]!;
+    };
 
-    it("replaces the image with the placeholder", () => {
-        const result = replaceImageDataWithPlaceholder(testString);
+    it("writes the placeholder the PDF export fills in", async () => {
+        const svg = await render();
+        expect(svg).toContain(
+            `xlink:href="${OPENMARCH_FIELD_IMAGE_PLACEHOLDER}"`,
+        );
+        expect(svg).not.toContain(image.href);
+    });
 
-        expect(result).toContain(OPENMARCH_FIELD_IMAGE_PLACEHOLDER);
+    it("embeds the image itself for previews", async () => {
+        const svg = await render(false);
+        expect(svg).toContain(`xlink:href="${image.href}"`);
     });
 });

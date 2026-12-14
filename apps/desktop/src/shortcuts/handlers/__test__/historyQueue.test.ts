@@ -1,10 +1,14 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
 import {
+    historyStepsPending,
     queueHistoryAction,
     queueHistoryStep,
     setHistoryPerformer,
     type HistoryDirection,
 } from "../historyQueue";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
+import type Marcher from "@/global/classes/Marcher";
 
 describe("queueHistoryAction", () => {
     let uninstall = () => {};
@@ -43,6 +47,26 @@ describe("queueHistoryAction", () => {
         expect(results).toEqual([true, true, true, true]);
         expect(done).toEqual(["undo", "undo", "undo", "redo"]);
         expect(maxRunning()).toBe(1);
+    });
+
+    // Fork #1547: a page or marchers chosen while a press waits win over where it goes
+    it("hands each press what the user had when it was queued, not when it runs", async () => {
+        const seen: (string | undefined)[] = [];
+        uninstall = setHistoryPerformer(async (_direction, issued) => {
+            await new Promise((r) => setTimeout(r, 5));
+            seen.push(issued?.selection);
+            return true;
+        });
+        setSelectedMarchers([{ id: 1 }] as Marcher[]);
+        const presses = Promise.all([
+            queueHistoryAction("undo"),
+            queueHistoryAction("undo"),
+        ]);
+        // Chosen while both wait
+        setSelectedMarchers([{ id: 2 }] as Marcher[]);
+        await presses;
+        expect(seen).toEqual(["1", "1"]);
+        setSelectedMarchers([]);
     });
 
     it("tells each press whether it undid anything", async () => {
@@ -101,5 +125,19 @@ describe("queueHistoryAction", () => {
         }, "fallback");
         expect(await failed).toBe("fallback");
         expect(await queueHistoryAction("undo")).toBe(true);
+    });
+
+    it("says a step is pending from when it's queued until it's done, thrown or not", async () => {
+        install(1);
+        expect(historyStepsPending()).toBe(false);
+        const failed = queueHistoryStep(async () => {
+            throw new Error("boom");
+        }, null);
+        const press = queueHistoryAction("undo");
+        expect(historyStepsPending()).toBe(true);
+        await failed;
+        expect(historyStepsPending()).toBe(true);
+        await press;
+        expect(historyStepsPending()).toBe(false);
     });
 });

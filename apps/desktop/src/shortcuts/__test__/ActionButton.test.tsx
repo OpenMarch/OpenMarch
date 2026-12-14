@@ -11,8 +11,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import ActionButton from "../ActionButton";
 import { Button } from "@openmarch/ui";
-import { getActionLabel, getActionTooltip } from "../labels";
-import { registerActionHandler } from "../registry";
+import { getActionLabel, getActionShortcutLabel } from "../labels";
+import { notifyRefusedPress, registerActionHandler } from "../registry";
 import { useActionHandler } from "../useActionHandler";
 import { useInputModeStore } from "@/stores/InputModeStore";
 
@@ -33,25 +33,22 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
 );
 
 describe("labels", () => {
-    it("builds suffix and param labels", () => {
+    it("builds suffix labels", () => {
         expect(getActionLabel("moveSelectedMarchersUpFine", t)).toBe(
-            "actions.movement.moveUp (actions.movement.variants.fine)",
-        );
-        expect(getActionLabel("timelineTapBeats2", t)).toBe(
-            'actions.timeline.tapBeats:{"count":2}',
+            'actions.labelWithVariant:{"label":"actions.movement.moveUp","variant":"actions.movement.variants.fine"}',
         );
     });
 
-    it("tooltip uses toggle key and platform binding", () => {
-        expect(
-            getActionTooltip("lockX", t, { toggleState: "on", isMac: false }),
-        ).toBe("actions.alignment.lockXOn [Y]");
-        expect(getActionTooltip("performUndo", t, { isMac: true })).toBe(
-            "actions.edit.undo [⌘Z]",
+    it("writes an action's shortcut as plain text the way each system does", () => {
+        expect(getActionShortcutLabel("performUndo", { isMac: true })).toBe(
+            "⌘Z",
+        );
+        expect(getActionShortcutLabel("performRedo", { isMac: false })).toBe(
+            "Ctrl+Shift+Z",
         );
         expect(
-            getActionTooltip("launchLoadFileDialogue", t, { isMac: false }),
-        ).toBe("actions.file.loadDialogue");
+            getActionShortcutLabel("launchLoadFileDialogue", { isMac: false }),
+        ).toBeUndefined();
     });
 });
 
@@ -60,6 +57,160 @@ describe("ActionButton", () => {
         await tolgee.run();
     });
     afterEach(() => cleanup());
+
+    it("greyed out with a reason: stays focusable, says why, and a click does nothing", () => {
+        const run = vi.fn();
+        const off = registerActionHandler("swapMarchers", {
+            run,
+            isEnabled: () => false,
+            disabledReason: () => "Select 2 marchers to swap them",
+        });
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        const button = screen.getByRole("button", { name: "Swap" });
+        // Not the native disabled: that can't be hovered or focused to read the reason
+        expect(button).not.toBeDisabled();
+        expect(button).toHaveAttribute("aria-disabled", "true");
+        expect(button).toHaveAccessibleDescription(
+            "Select 2 marchers to swap them",
+        );
+        fireEvent.click(button);
+        expect(run).not.toHaveBeenCalled();
+        // A click shows why, as a press on a menu's entry does
+        expect(
+            screen.getAllByText("Select 2 marchers to swap them").length,
+        ).toBeGreaterThan(1);
+        off();
+    });
+
+    it("a clicked reason closes on Escape, which goes no further, and when the mouse leaves", () => {
+        const off = registerActionHandler("swapMarchers", {
+            run: vi.fn(),
+            isEnabled: () => false,
+            disabledReason: () => "Select 2 marchers to swap them",
+        });
+        const beyond = vi.fn();
+        window.addEventListener("keydown", beyond);
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        const button = screen.getByRole("button", { name: "Swap" });
+        const shown = () =>
+            screen.queryAllByText("Select 2 marchers to swap them").length;
+        const hidden = shown();
+        fireEvent.click(button);
+        expect(shown()).toBeGreaterThan(hidden);
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(shown()).toBe(hidden);
+        expect(beyond).not.toHaveBeenCalled();
+
+        fireEvent.click(button);
+        expect(shown()).toBeGreaterThan(hidden);
+        // React makes its pointer leave from a pointerout to outside the button
+        const out = new MouseEvent("pointerout", {
+            bubbles: true,
+            relatedTarget: document.body,
+        });
+        Object.defineProperty(out, "pointerType", { value: "mouse" });
+        fireEvent(button, out);
+        expect(shown()).toBe(hidden);
+        window.removeEventListener("keydown", beyond);
+        off();
+    });
+
+    it("a refused key press lights the button up and shows why, for a moment", () => {
+        vi.useFakeTimers();
+        const off = registerActionHandler("swapMarchers", {
+            run: vi.fn(),
+            isEnabled: () => false,
+            disabledReason: () => "Select 2 marchers to swap them",
+        });
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        const button = screen.getByRole("button", { name: "Swap" });
+        const shown = () =>
+            screen.queryAllByText("Select 2 marchers to swap them").length;
+        const hidden = shown();
+        // Another action's refusal isn't this button's
+        act(() => {
+            notifyRefusedPress("flipHorizontal");
+        });
+        expect(shown()).toBe(hidden);
+        act(() => {
+            notifyRefusedPress("swapMarchers");
+        });
+        expect(shown()).toBeGreaterThan(hidden);
+        expect(button.className).toMatch(/ring-2/);
+        act(() => {
+            vi.advanceTimersByTime(2100);
+        });
+        expect(shown()).toBe(hidden);
+        expect(button.className).not.toMatch(/ring-2/);
+        vi.useRealTimers();
+        off();
+    });
+
+    it("Escape after a refused key closes the reason and still reaches the app", () => {
+        const off = registerActionHandler("swapMarchers", {
+            run: vi.fn(),
+            isEnabled: () => false,
+            disabledReason: () => "Select 2 marchers to swap them",
+        });
+        const beyond = vi.fn();
+        window.addEventListener("keydown", beyond);
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        const shown = () =>
+            screen.queryAllByText("Select 2 marchers to swap them").length;
+        const hidden = shown();
+        let showedIt = false;
+        act(() => {
+            showedIt = notifyRefusedPress("swapMarchers");
+        });
+        expect(showedIt).toBe(true);
+        expect(shown()).toBeGreaterThan(hidden);
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(shown()).toBe(hidden);
+        expect(beyond).toHaveBeenCalledOnce();
+        window.removeEventListener("keydown", beyond);
+        off();
+    });
+
+    it("a button with no reason to show doesn't light up for a refused key", () => {
+        const off = registerActionHandler("swapMarchers", {
+            run: vi.fn(),
+            isEnabled: () => false,
+        });
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        let showedIt = true;
+        act(() => {
+            showedIt = notifyRefusedPress("swapMarchers");
+        });
+        expect(showedIt).toBe(false);
+        expect(
+            screen.getByRole("button", { name: "Swap" }).className,
+        ).not.toMatch(/ring-2/);
+        off();
+    });
+
+    it("greyed out with no reason stays plainly disabled", () => {
+        const off = registerActionHandler("swapMarchers", {
+            run: vi.fn(),
+            isEnabled: () => false,
+        });
+        render(<ActionButton action="swapMarchers">Swap</ActionButton>, {
+            wrapper: Providers,
+        });
+        const button = screen.getByRole("button", { name: "Swap" });
+        expect(button).toBeDisabled();
+        expect(button).not.toHaveAttribute("aria-disabled");
+        off();
+    });
 
     it("runs the action on click", () => {
         const run = vi.fn();
@@ -111,6 +262,28 @@ describe("ActionButton", () => {
         );
         expect(screen.getByRole("button", { name: "Flip" })).toBeDisabled();
         off();
+    });
+
+    it("names an icon-only button with its action, and has no browser title", () => {
+        render(
+            <ActionButton action="flipHorizontal">
+                <svg />
+            </ActionButton>,
+            { wrapper: Providers },
+        );
+        const button = screen.getByRole("button", {
+            name: /^Flip horizontally/,
+        });
+        expect(button).not.toHaveAttribute("title");
+    });
+
+    it("keeps a button's own text as its name", () => {
+        render(<ActionButton action="flipHorizontal">Flip</ActionButton>, {
+            wrapper: Providers,
+        });
+        expect(
+            screen.getByRole("button", { name: "Flip" }),
+        ).not.toHaveAttribute("aria-label");
     });
 
     it("a caption names the button and shows only in touch mode", () => {

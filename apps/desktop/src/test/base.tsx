@@ -17,18 +17,25 @@ import {
     handleSqlProxyWithDbBetterSqlite,
     handleSqlProxyWithDbSqlJs,
 } from "./sqlProxyTestUtil";
+import {
+    convertFixtureFile,
+    pageEraBlankPath,
+    timelineFixtureMode,
+} from "./timelineMode";
+import { copyCachedDatabase } from "./fixtureCache";
 import { drizzle as drizzleSqliteProxy } from "drizzle-orm/sqlite-proxy";
-import { JSX } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@radix-ui/react-tooltip";
-import { IsPlayingProvider } from "@/context/IsPlayingContext";
-import { SelectedAudioFileProvider } from "@/context/SelectedAudioFileContext";
-import { SelectedMarchersProvider } from "@/context/SelectedMarchersContext";
-import { SelectedPageProvider } from "@/context/SelectedPageContext";
+import type { JSX } from "react";
 import { createRendererSqlProxyQueue } from "@/global/database/sqlProxyQueue";
+import { createSqlReadBatch } from "@/global/database/sqlReadBatch";
+import {
+    handleSqlReadBatchWithDb,
+    type SqlBatchQuery,
+    type SqlReadBatchResult,
+} from "@/../electron/database/sqlProxy";
 
 // Needs to be here for an import error
 import { schema as electronSchema } from "@/../electron/database/db";
+import type * as pageEraSchema from "@/../electron/database/migrations/pageEraSchema";
 export const schema = electronSchema;
 
 /**
@@ -61,10 +68,7 @@ const getTempDotsPath = (task: Readonly<{ id: string }>) => {
     return path.join(tempDotsDir, `${process.pid}-${taskId}.tmp.dots`);
 };
 
-const getTempDb = async (task: Readonly<{ id: string }>) => {
-    // Get the path to the temporary database file
-    const dbPath = getTempDotsPath(task);
-
+const getTempDb = async (dbPath: string) => {
     // ✅ Assert database file exists
     if (!fs.existsSync(dbPath)) {
         throw new Error(`Expected DB file at ${dbPath} to exist`);
@@ -89,6 +93,9 @@ const getTempDb = async (task: Readonly<{ id: string }>) => {
     return { db: db, dbPath: dbPath, orm: orm };
 };
 
+/** The SQL files each test's data fixtures loaded, by task id, in order. */
+const loadedSqlFiles = new Map<string, string[]>();
+
 /**
  * Utility function to load and apply SQL to a database file
  * @param testInfo - Test info object containing outputDir
@@ -106,33 +113,42 @@ const loadSqlIntoDatabase = async (
         throw new Error(`SQL file not found at ${sqlPath}`);
     }
 
-    // ✅ Load and apply SQL using sql.js
-    const sql = fs.readFileSync(sqlPath, "utf-8");
+    // The page show goes into a page-era file, which replaces the blank timeline file. A test can
+    // use several data fixtures (`beats` and `marchers`); the previous one's file is already
+    // converted, so the page-era file gets every fixture's SQL so far, in order
+    const loaded = [...(loadedSqlFiles.get(task.id) ?? []), sqlPath];
+    loadedSqlFiles.set(task.id, loaded);
+    const timeline = timelineFixtureMode();
+    const key = `${timeline ? "timeline" : "page"}-${loaded.map((file) => path.basename(file, ".sql")).join("+")}`;
+    await copyCachedDatabase(key, getTempDotsPath(task), async (dbPath) => {
+        await fs.copyFile(await pageEraBlankPath(), dbPath);
+        const { db, orm } = await getTempDb(dbPath);
 
-    // Get the path to the temporary database file
-    const { db, dbPath, orm } = await getTempDb(task);
-
-    // drop all triggers
-    await dropAllUndoTriggers(orm as unknown as any);
-    await db.exec(sql);
-    await createAllUndoTriggers(orm as unknown as any);
-    const updatedDbBuffer = db.export();
-    fs.writeFileSync(dbPath, updatedDbBuffer);
-    db.close();
+        // drop all triggers
+        await dropAllUndoTriggers(orm as unknown as any);
+        for (const file of loaded)
+            await db.exec(fs.readFileSync(file, "utf-8"));
+        await createAllUndoTriggers(orm as unknown as any);
+        const updatedDbBuffer = db.export();
+        fs.writeFileSync(dbPath, updatedDbBuffer);
+        db.close();
+        // Like opening an older show in the app: convert it to timelines (see ./timelineMode.ts)
+        if (timeline) await convertFixtureFile(dbPath);
+    });
 };
 
 /********* FIXTURES *********/
 type beats = {
     expectedBeats: Omit<
         typeof schema.beats.$inferSelect,
-        "created_at" | "updated_at"
+        "created_at" | "updated_at" | "tempo_hold" | "tempo_change"
     >[];
 };
 
 type pages = {
     expectedBeats: Omit<
         typeof schema.beats.$inferSelect,
-        "created_at" | "updated_at"
+        "created_at" | "updated_at" | "tempo_hold" | "tempo_change"
     >[];
     expectedPages: Omit<
         typeof schema.pages.$inferSelect,
@@ -143,7 +159,7 @@ type pages = {
 type marchersAndPages = {
     expectedBeats: Omit<
         typeof schema.beats.$inferSelect,
-        "created_at" | "updated_at"
+        "created_at" | "updated_at" | "tempo_hold" | "tempo_change"
     >[];
     expectedMarchers: Omit<
         typeof schema.marchers.$inferSelect,
@@ -153,8 +169,9 @@ type marchersAndPages = {
         typeof schema.pages.$inferSelect,
         "created_at" | "updated_at"
     >[];
+    /** The page show's positions, from before the fixture converted it to timelines */
     expectedMarcherPages: Omit<
-        typeof schema.marcher_pages.$inferSelect,
+        typeof pageEraSchema.marcher_pages.$inferSelect,
         "created_at" | "updated_at"
     >[];
 };
@@ -187,7 +204,8 @@ type DbTestAPI = {
 /**
  * Base test fixture that sets up a temporary database file before each test function.
  *
- * The database file is created by copying the blank database file from the migrations folder.
+ * The database file is a copy of the blank database file from the migrations folder with the
+ * undo triggers added, built once per run (./fixtureCache.ts).
  * After each test function, the database file is deleted.
  */
 const baseFixture = baseTest.extend<BaseApi>({
@@ -201,20 +219,27 @@ const baseFixture = baseTest.extend<BaseApi>({
             const tempDatabaseFile = getTempDotsPath(task);
 
             try {
-                await fs.copyFile(blankDatabaseFile, tempDatabaseFile);
-                const { orm, db } = await getTempDb(task);
+                await copyCachedDatabase(
+                    "blank",
+                    tempDatabaseFile,
+                    async (dbPath) => {
+                        await fs.copyFile(blankDatabaseFile, dbPath);
+                        const { orm, db } = await getTempDb(dbPath);
 
-                // create the undo triggers and save the database
-                await createAllUndoTriggers(orm as unknown as any);
-                const updatedDbBuffer = db.export();
+                        // create the undo triggers and save the database
+                        await createAllUndoTriggers(orm as unknown as any);
+                        const updatedDbBuffer = db.export();
 
-                fs.writeFileSync(tempDatabaseFile, updatedDbBuffer);
-                db.close();
+                        fs.writeFileSync(dbPath, updatedDbBuffer);
+                        db.close();
+                    },
+                );
                 await use();
             } catch (error) {
                 console.error("Error setting up database:", error);
                 throw error;
             } finally {
+                loadedSqlFiles.delete(task.id);
                 await fs.remove(tempDatabaseFile);
                 console.log(
                     "Cleaned up temporary database file:",
@@ -226,6 +251,23 @@ const baseFixture = baseTest.extend<BaseApi>({
     ],
     // eslint-disable-next-line no-empty-pattern
     wrapper: async ({}, use) => {
+        // Imported here, so the many DB tests that never render don't load React Query, Radix
+        // and the app's providers
+        const [
+            { QueryClient, QueryClientProvider },
+            { TooltipProvider },
+            { IsPlayingProvider },
+            { SelectedAudioFileProvider },
+            { SelectedMarchersProvider },
+            { SelectedPageProvider },
+        ] = await Promise.all([
+            import("@tanstack/react-query"),
+            import("@radix-ui/react-tooltip"),
+            import("@/context/IsPlayingContext"),
+            import("@/context/SelectedAudioFileContext"),
+            import("@/context/SelectedMarchersContext"),
+            import("@/context/SelectedPageContext"),
+        ]);
         const queryClient = new QueryClient();
         const wrapper = ({ children }: { children: React.ReactNode }) => {
             return (
@@ -275,6 +317,7 @@ function setUpGlobalMocks<T>(
         params: any[],
         method: "all" | "run" | "get" | "values",
     ) => Promise<{ rows: any[] }>,
+    readBatch?: (db: T, queries: SqlBatchQuery[]) => SqlReadBatchResult,
 ) {
     const queuedSqlProxy = createRendererSqlProxyQueue(
         async (
@@ -283,6 +326,12 @@ function setUpGlobalMocks<T>(
             method: "all" | "run" | "get" | "values",
         ) => dbFunction(db, sql, params, method),
     );
+    // As main's `sql:read-batch` does, on the test's connection
+    const sqlReadBatch = async (queries: SqlBatchQuery[]) => {
+        if (!readBatch)
+            throw new Error("This test database has no batch reads");
+        return readBatch(db, queries);
+    };
 
     // Check if window.electron already exists, if so update it, otherwise create it
     if (window.electron) {
@@ -291,6 +340,7 @@ function setUpGlobalMocks<T>(
             params: any[],
             method: "all" | "run" | "get" | "values",
         ) => queuedSqlProxy(sql, params, method);
+        window.electron.sqlReadBatch = sqlReadBatch;
     } else {
         Object.defineProperty(window, "electron", {
             value: {
@@ -299,6 +349,7 @@ function setUpGlobalMocks<T>(
                     params: any[],
                     method: "all" | "run" | "get" | "values",
                 ) => queuedSqlProxy(sql, params, method),
+                sqlReadBatch,
                 log: (
                     level: "log" | "info" | "warn" | "error",
                     message: string,
@@ -378,11 +429,18 @@ const betterSqliteTestWithProxy: TestAPI<DbTestAPI> = baseFixture.extend<{
 
         const db = new DatabaseSync(tempDatabaseFile);
 
-        setUpGlobalMocks(db, handleSqlProxyWithDbBetterSqlite);
+        setUpGlobalMocks(
+            db,
+            handleSqlProxyWithDbBetterSqlite,
+            handleSqlReadBatchWithDb,
+        );
         await use(
             sqliteProxyDrizzle(
                 async (sql, params, method) =>
                     handleSqlProxyWithDbBetterSqlite(db, sql, params, method),
+                createSqlReadBatch(async (queries) =>
+                    handleSqlReadBatchWithDb(db, queries),
+                ),
                 {
                     schema,
                     casing: "snake_case",
@@ -451,6 +509,7 @@ const describeDbTests = (
 };
 
 export {
+    getTempDotsPath,
     sqlJsTest,
     betterSqliteTestWithProxy,
     describeDbTests,

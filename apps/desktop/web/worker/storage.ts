@@ -2,8 +2,9 @@
  * Claims this release channel's folder in the browser's origin private file
  * system (OPFS), where the show library lives (see `./library.ts`).
  *
- * One tab per release channel holds a Web Lock on it. Another tab keeps its
- * show in memory only, rather than writing over the first tab's library.
+ * One tab per storage namespace (see `../renderer/channel.ts`) holds a Web
+ * Lock on it. Another tab keeps its show in memory only, rather than writing
+ * over the first tab's library.
  */
 import { opfsDir, type Dir } from "./dir";
 import type { StorageProblem } from "../protocol";
@@ -26,10 +27,10 @@ function holdLock(name: string): Promise<boolean> {
 }
 
 /**
- * Claims this release channel's storage.
+ * Claims this build's storage.
  *
- * @param namespace keeps each release channel's shows apart, for builds
- * served from one origin (see `../renderer/channel.ts`).
+ * @param namespace keeps each release channel's (or lab test's) shows apart,
+ * for builds served from one origin (see `../renderer/channel.ts`).
  */
 export async function claimStorage(namespace: string): Promise<StorageStatus> {
     if (

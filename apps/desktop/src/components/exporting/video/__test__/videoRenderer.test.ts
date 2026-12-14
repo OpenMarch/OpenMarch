@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { FieldProperties } from "@openmarch/core";
 import { exportVideo } from "../videoRenderer";
+import { ResolverFrameSampler } from "@/timeline/timelineExport";
 
 const minimalExportArgs = {
     fieldProperties: { width: 1600, height: 900 } as FieldProperties,
     marchers: [],
     sortedPages: [],
-    marcherTimelines: new Map(),
-    gridLines: false,
-    halfLines: false,
+    frameSampler: new ResolverFrameSampler(
+        { marcherIds: () => [], positionsAt: () => {} },
+        [],
+    ),
+    appearanceSteps: undefined,
+    backgroundImage: null,
     audioData: new ArrayBuffer(0),
     audioOffsetSeconds: 0,
     width: 1920,

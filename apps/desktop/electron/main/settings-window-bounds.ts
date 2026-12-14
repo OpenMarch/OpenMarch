@@ -8,7 +8,8 @@ export interface Rectangle {
 
 export const SETTINGS_MIN = { width: 640, height: 420 };
 export const SETTINGS_DEFAULT = { width: 760, height: 560 };
-const SETTINGS_DEFAULT_MAX = { width: 1200, height: 900 };
+// 1024 wide fits the settings exactly: SettingsBody caps its sidebar and panel at max-w-1024
+const SETTINGS_DEFAULT_MAX = { width: 1024, height: 900 };
 
 const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), max);

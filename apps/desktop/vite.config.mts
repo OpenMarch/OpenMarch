@@ -1,3 +1,4 @@
+// cspell:words ndarray mcpb
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
@@ -7,6 +8,9 @@ import renderer from "vite-plugin-electron-renderer";
 import pkg from "./package.json";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
+import { thirdPartyNotices } from "./vite.notices.mjs";
+import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
+import { relayBuild } from "./vite.relay.mjs";
 
 // https://vitejs.dev/config/
 // eslint-disable-next-line max-lines-per-function
@@ -23,13 +27,31 @@ export default defineConfig(({ command }) => {
 
     return {
         resolve: {
-            alias: electronAlias,
+            alias: [
+                ...Object.entries(electronAlias).map(([find, replacement]) => ({
+                    find,
+                    replacement,
+                })),
+                ...ndarrayAliases,
+            ],
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
+        build: {
+            rollupOptions: {
+                input: {
+                    main: path.join(__dirname, "index.html"),
+                    view3d: path.join(__dirname, "view3d.html"),
+                },
+            },
+        },
+        // The model import worker's Draco decoder (fork #998)
+        worker: { plugins: () => [modelImportWorker()] },
         plugins: [
+            modelImportWorker(),
             // Keep tailwindcss here for the main renderer process
             tailwindcss(),
             react(),
+            thirdPartyNotices(),
             sentryVitePlugin({
                 authToken: process.env.SENTRY_AUTH_TOKEN,
                 org: "openmarch-llc",
@@ -37,8 +59,9 @@ export default defineConfig(({ command }) => {
             }),
             electron([
                 {
-                    // Main-Process entry file of the Electron App.
-                    entry: "electron/main/index.ts",
+                    // Main-Process entry file of the Electron App: `start.ts` checks for the
+                    // agents relay (`--mcp-stdio`) before the app's own startup (`index.ts`) loads
+                    entry: { index: "electron/main/start.ts" },
                     onstart(options) {
                         if (process.env.VSCODE_DEBUG) {
                             console.log(
@@ -73,7 +96,55 @@ export default defineConfig(({ command }) => {
                     },
                 },
                 {
-                    entry: "electron/preload/index.ts",
+                    // The convert-on-open worker thread (P9.8). The main process starts it from
+                    // `dist-electron/worker/convertOnOpenWorker.js` (`convertWorkerHost.ts`).
+                    // Also the bug report's show-copy worker (fork #801), reportCopyWorker.js.
+                    entry: [
+                        "electron/database/convertOnOpenWorker.ts",
+                        "electron/database/reportCopyWorker.ts",
+                    ],
+                    onstart() {
+                        // Each conversion starts a fresh worker, so a rebuild needs no restart.
+                    },
+                    vite: {
+                        resolve: {
+                            alias: electronAlias,
+                        },
+                        build: {
+                            sourcemap,
+                            minify: isBuild,
+                            outDir: "dist-electron/worker",
+                            rollupOptions: {
+                                external: [
+                                    "electron",
+                                    "node",
+                                    "node:sqlite",
+                                ].concat(
+                                    Object.keys(
+                                        "dependencies" in pkg
+                                            ? pkg.dependencies
+                                            : {},
+                                    ),
+                                ),
+                            },
+                        },
+                    },
+                },
+                // The agents relay for Claude Desktop's `.mcpb`, built alone as one file
+                relayBuild({
+                    outDir: "dist-electron/relay",
+                    sourcemap,
+                    minify: isBuild,
+                    alias: electronAlias,
+                }),
+                {
+                    // The editor's preload, and the 3D View window's. The 3D
+                    // View preload runs sandboxed, so it must import only
+                    // `electron` and share no chunk with the editor's.
+                    entry: {
+                        index: "electron/preload/index.ts",
+                        view3d: "electron/preload/view3d.ts",
+                    },
                     onstart(options) {
                         // Notify the Renderer-Process to reload the page when the Preload-Scripts build is complete,
                         // instead of restarting the entire Electron App.

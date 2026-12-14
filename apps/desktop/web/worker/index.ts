@@ -19,13 +19,25 @@ import "./process";
 import * as DatabaseServices from "@om-electron/database/database.services";
 import { getOrm } from "@om-electron/database/db";
 import { DrizzleMigrationService } from "@om-electron/database/services/DrizzleMigrationService";
+import {
+    applyFileVersionDecision,
+    PAGE_MODEL_USER_VERSION,
+    readUserVersion,
+} from "@om-electron/database/fileVersion";
+import { initializeNewFileAsTimeline } from "@om-electron/database/convertOnOpenGate";
+import { convertFileOnOpen } from "@om-electron/database/convertOnOpen";
 import * as schema from "@om-electron/database/migrations/schema";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
 import { readPreviousDotsFile } from "@om-electron/main/services/previous-dots-import-service";
+import {
+    isReadOnlySql,
+    isView3dSqlReadMethod,
+} from "@om-electron/main/view3dSql";
 import { ipcHandlers, ipcListeners, ipcMain } from "./electron";
 import { MIGRATIONS_FOLDER } from "./fs";
 import {
     changeState,
+    DatabaseSync,
     deleteDatabase,
     exportDatabase,
     listDatabases,
@@ -33,13 +45,16 @@ import {
     renameDatabase,
     writeDatabase,
 } from "./sqlite";
+import { scrubAndCompact } from "@om-electron/database/reportCopy";
 import { claimStorage } from "./storage";
+import { STORAGE_NAMESPACE } from "../renderer/channel";
 import { hasUnsavedChanges } from "./saveState";
 import { isFullError, Library } from "./library";
 import { cleanName } from "@/utilities/webLibrary";
 import {
     WEB_CHANNELS,
     WEB_EVENTS,
+    WORKER_ERRORS,
     type FromWorker,
     type LibraryState,
     type SaveStatus,
@@ -74,9 +89,11 @@ function showPath(name: string): string {
 }
 
 /**
- * Opens the show at `path` the way `setActiveDb` in `electron/main/index.ts`
- * does: check the file, set up a new one, apply pending migrations. There is
- * no backup before migrating: the person's own copy is the file they opened.
+ * Opens the show at `path` the way `openShowDatabase` in
+ * `electron/main/openShow.ts` does: check the file, then set up a new one as
+ * a timeline file, convert a page-era file (version 7) to timelines, or
+ * migrate a timeline file. There is no backup and no question first: the
+ * person's own copy is the file they opened, and it is left as it was.
  */
 async function openShowAt(path: string, isNewFile: boolean): Promise<number> {
     const status = DatabaseServices.setDbPath(path, isNewFile);
@@ -86,27 +103,44 @@ async function openShowAt(path: string, isNewFile: boolean): Promise<number> {
     try {
         const orm = getOrm(db);
         const migrator = new DrizzleMigrationService(orm, db);
-        if (isNewFile)
-            db.prepare(
-                `PRAGMA user_version = ${DatabaseServices.DB_USER_VERSION}`,
-            ).run();
-        await migrator.applyPendingMigrations(MIGRATIONS_FOLDER);
-        if (isNewFile)
+        if (isNewFile) {
+            // A new, empty file starts at the timeline version (ADR 0012 §6).
+            applyFileVersionDecision(db, true);
+            await migrator.applyPendingMigrations(MIGRATIONS_FOLDER);
             await DrizzleMigrationService.initializeDatabase(orm, db);
+            initializeNewFileAsTimeline(db);
+            return 200;
+        }
+        // A parked floor-model file (9) is written back as the timeline file it is (8).
+        applyFileVersionDecision(db, false);
+        if (readUserVersion(db) === PAGE_MODEL_USER_VERSION) {
+            const result = await convertFileOnOpen(
+                path,
+                db,
+                MIGRATIONS_FOLDER,
+                { backupPath: "" },
+                {
+                    backup: () => ({
+                        ok: true,
+                        backupPath: "",
+                        userVersion: 7,
+                    }),
+                },
+            );
+            if (result.status === "conversion-failed") throw result.error;
+        }
+        await migrator.applyPendingMigrations(MIGRATIONS_FOLDER);
         // Shows from before workspace settings have no row, and the app adds
         // one as it loads (initializeWorkspaceSettings), which would count as
         // a change the person must download. Adding it while opening, as a
         // migration would, keeps an untouched show unchanged.
-        else
-            await orm
-                .insert(schema.workspace_settings)
-                .values({
-                    id: 1,
-                    json_data: JSON.stringify(
-                        workspaceSettingsSchema.parse({}),
-                    ),
-                })
-                .onConflictDoNothing();
+        await orm
+            .insert(schema.workspace_settings)
+            .values({
+                id: 1,
+                json_data: JSON.stringify(workspaceSettingsSchema.parse({})),
+            })
+            .onConflictDoNothing();
         return 200;
     } catch (error) {
         console.error("Error opening show:", error);
@@ -341,12 +375,9 @@ async function ensureSaved(): Promise<void> {
     const isSaved = () =>
         savedCopy?.path === path && savedCopy.changes === state.changes;
     if (isSaved()) return;
-    if (!state.idle)
-        throw new Error(
-            "The show is in the middle of a change. Try again in a moment.",
-        );
+    if (!state.idle) throw new Error(WORKER_ERRORS.midChange.messageKey);
     await saveCopy();
-    if (!isSaved()) throw new Error("The latest changes couldn't be saved.");
+    if (!isSaved()) throw new Error(WORKER_ERRORS.notSaved.messageKey);
 }
 
 /** Messages and timed saves run one at a time, in order. */
@@ -375,6 +406,37 @@ function registerMainHandlers() {
             ?.replace(/\.dots$/, ""),
     );
     ipcMain.handle("file:exists", () => false);
+    // Opens are never refused after a reload, and page-era shows convert
+    // without asking (see `openShowAt`).
+    ipcMain.handle("load-file:takeRefusal", () => null);
+    ipcMain.handle("conversion:getPending", () => null);
+    // The 3D View tab's reads, relayed by the editor tab (see
+    // `../renderer/view3d.ts`), with the checks electron/main/view3dWindow.ts
+    // makes.
+    ipcMain.handle(
+        "view3d:sql-read",
+        (_, sql: unknown, params: unknown, method: unknown) => {
+            if (!isReadOnlySql(sql))
+                throw new Error(
+                    "3D View: only SELECT or WITH statements are allowed",
+                );
+            if (!isView3dSqlReadMethod(method))
+                throw new Error(
+                    `3D View: unsupported SQL method ${String(method)}`,
+                );
+            if (!Array.isArray(params))
+                throw new Error("3D View: SQL params must be an array");
+            return DatabaseServices.handleReadOnlySqlProxy(
+                sql as string,
+                params,
+                method,
+            );
+        },
+    );
+    // One consistent snapshot of several reads (#224); the batch is checked like the reads above.
+    ipcMain.handle("view3d:sql-read-batch", (_, queries: unknown) =>
+        DatabaseServices.handleSqlReadBatch(queries),
+    );
 }
 
 /** The new-show wizard writes into a draft, then names it. */
@@ -440,7 +502,7 @@ function closeOpenShow() {
 }
 
 function requireLibrary(): Library {
-    if (!library) throw new Error("This tab doesn't keep shows in the browser");
+    if (!library) throw new Error(WORKER_ERRORS.noLibrary.messageKey);
     return library;
 }
 
@@ -484,7 +546,7 @@ function registerLibraryHandlers() {
     ipcMain.handle(WEB_CHANNELS.exportStored, async (_, id: string) => {
         const lib = requireLibrary();
         const entry = lib.current.shows.find((show) => show.id === id);
-        if (!entry) throw new Error(`No show ${id}`);
+        if (!entry) throw new Error(WORKER_ERRORS.noShow.messageKey);
         const path = DatabaseServices.getDbPath();
         const bytes =
             id === openId && path
@@ -609,6 +671,36 @@ function registerWebHandlers() {
         markDownloaded();
         return { name: path.split("/").pop()!, bytes };
     });
+    // Bug reports (fork #801): the show is scrubbed here, before it leaves the browser
+    const openShowName = () =>
+        DatabaseServices.getDbPath()?.split("/").pop() || null;
+    ipcMain.handle(WEB_CHANNELS.reportShowInfo, () => {
+        const fileName = openShowName();
+        return fileName ? { fileName } : null;
+    });
+    ipcMain.handle(
+        WEB_CHANNELS.reportCopy,
+        (
+            _,
+            expectedFileName: string,
+            includeAudio: boolean,
+            includeAssets: boolean,
+        ) => {
+            const path = DatabaseServices.getDbPath();
+            if (!path || openShowName() !== expectedFileName) return null;
+            const copyPath = `/report/${crypto.randomUUID()}.dots`;
+            writeDatabase(copyPath, exportDatabase(path));
+            try {
+                scrubAndCompact(new DatabaseSync(copyPath), {
+                    includeAudio,
+                    includeAssets: !!includeAssets,
+                });
+                return exportDatabase(copyPath);
+            } finally {
+                deleteDatabase(copyPath);
+            }
+        },
+    );
     ipcMain.handle(
         WEB_CHANNELS.readPreviousDots,
         async (_, bytes: Uint8Array) => {
@@ -628,7 +720,7 @@ function registerWebHandlers() {
                 return new DatabaseServices.LegacyDatabaseResponse(
                     false,
                     undefined,
-                    new Error("No file is open. Create or open a show first."),
+                    new Error(WORKER_ERRORS.noFileOpen.messageKey),
                 );
             return DatabaseServices.insertAudioFile({
                 data,
@@ -691,9 +783,7 @@ async function handle(message: ToWorker) {
 
 async function start() {
     await loadSqlite();
-    const storage = await claimStorage(
-        import.meta.env.VITE_PUBLIC_WEB_CHANNEL || "dev",
-    );
+    const storage = await claimStorage(STORAGE_NAMESPACE);
     if (storage.storage === "opfs") {
         try {
             library = await Library.open(storage.dir);

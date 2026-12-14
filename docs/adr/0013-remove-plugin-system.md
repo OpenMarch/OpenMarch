@@ -14,8 +14,8 @@ renderer. The Plugins settings section listed plugins from the
 file through `plugins:install`.
 
 Nobody uses it. The plugins repository has a handful of examples, and the
-only API they had was the Fabric canvas on `window.canvas`, which the field
-renderer replacement removes. Meanwhile it costs:
+only API they had was the Fabric canvas on `window.canvas`, which the three.js
+field renderer (ADR 0005) removed. Meanwhile it costs:
 
 - **Security.** Any file in that folder runs with the editor window's
   privileges, `plugins:get` reads any path the renderer passes it, and
@@ -45,7 +45,7 @@ a sandbox, recorded in its own ADR.
 - Installed plugins stop loading after the update, with no notice in the app.
 - The renderer can no longer ask the main process to read an arbitrary path
   or download a file into user data through these channels.
-- The settings window has eight sections instead of nine.
+- The settings window no longer has a Plugins section.
 - The 2025-06-12 blog post announcing plugins carries a note that they were
   removed.
 

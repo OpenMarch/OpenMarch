@@ -1,19 +1,22 @@
+import { withTimelinePageRipple } from "@/db-functions/timelineRipple";
 import Beat, { beatsDuration, compareBeats, tempBeat } from "./Beat";
 import { db, schema } from "../database/db";
 import {
     allDatabasePagesQueryOptions,
     beatKeys,
+    itemGeometryKeys,
     measureKeys,
     pageKeys,
 } from "@/hooks/queries";
-import { queryClient } from "@/App";
+import { cueKeys } from "@/hooks/queries/useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
+import { queryClient } from "@/global/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "../singletons/Tolgee";
-import { toast } from "sonner";
 import { deleteMeasuresInTransaction } from "@/db-functions/measures";
 import {
-    deleteBeatsInTransaction,
+    deleteBeatsCarryingItemChangesInTransaction,
     deletePagesInTransaction,
     keepSecondBeatPageInTransaction,
     transactionWithHistory,
@@ -69,7 +72,14 @@ type BeatWithIndex = Beat & { index: number };
  * @returns A sorted array of `Measure` objects representing the measures in the piece.
  */
 export const fromDatabaseMeasures = (args: {
-    databaseMeasures: DatabaseMeasure[];
+    databaseMeasures: (Omit<
+        DatabaseMeasure,
+        "number_override" | "meter" | "grouping"
+    > & {
+        number_override?: number | null;
+        meter?: string | null;
+        grouping?: string | null;
+    })[];
     allBeats: Beat[];
     measurementNumberOffset?: number;
 }): Measure[] => {
@@ -88,6 +98,10 @@ export const fromDatabaseMeasures = (args: {
     });
     const createdMeasures = sortedDbMeasures.map((measure, i) => {
         const startBeat = beatMap.get(measure.start_beat) ?? tempBeat;
+        // Tempo mode: a number set by hand; the measures after count on from it
+        const override = measure.number_override;
+        if (override !== undefined && override !== null)
+            currentMeasureNumber = override;
         const nextMeasure = sortedDbMeasures[i + 1] || null;
         const nextBeat = nextMeasure
             ? (beatMap.get(nextMeasure.start_beat) ?? tempBeat)
@@ -121,25 +135,30 @@ export const _cascadeDeleteMeasures = async (measures: Measure[]) => {
     );
     const measureIdsToDelete = new Set(measures.map((m) => m.id));
 
-    await transactionWithHistory(db, "cascadeDeleteMeasures", async (tx) => {
-        await keepSecondBeatPageInTransaction({
-            tx,
-            operation: async () => {
-                await deleteMeasuresInTransaction({
+    return await transactionWithHistory(
+        db,
+        "cascadeDeleteMeasures",
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () =>
+                keepSecondBeatPageInTransaction({
                     tx,
-                    itemIds: measureIdsToDelete,
-                });
-                await deletePagesInTransaction({
-                    tx,
-                    pageIds: pageIdsToDelete,
-                });
-                await deleteBeatsInTransaction({
-                    tx,
-                    beatIds: beatIdsToDelete,
-                });
-            },
-        });
-    });
+                    operation: async () => {
+                        await deleteMeasuresInTransaction({
+                            tx,
+                            itemIds: measureIdsToDelete,
+                        });
+                        await deletePagesInTransaction({
+                            tx,
+                            pageIds: pageIdsToDelete,
+                        });
+                        await deleteBeatsCarryingItemChangesInTransaction({
+                            tx,
+                            beatIds: beatIdsToDelete,
+                        });
+                    },
+                }),
+            ),
+    );
 };
 
 export const useCascadeDeleteMeasures = () => {
@@ -147,10 +166,17 @@ export const useCascadeDeleteMeasures = () => {
         mutationFn: (measuresToDelete: Measure[]) =>
             _cascadeDeleteMeasures(measuresToDelete),
         onSuccess: async () => {
-            toast.success(tolgee.t("tempoGroup.deletedSuccessfully"));
             await queryClient.invalidateQueries({ queryKey: beatKeys.all() });
             void queryClient.invalidateQueries({ queryKey: pageKeys.all() });
             void queryClient.invalidateQueries({ queryKey: measureKeys.all() });
+            // Item Outline changes and cues on the deleted beats were carried to other beats
+            void queryClient.invalidateQueries({
+                queryKey: itemGeometryKeys.all(),
+            });
+            void queryClient.invalidateQueries({ queryKey: cueKeys.all() });
+            void queryClient.invalidateQueries({
+                queryKey: cameraCutKeys.all(),
+            });
         },
         onError: () => {
             conToastError(tolgee.t("tempoGroup.deleteFailed"));

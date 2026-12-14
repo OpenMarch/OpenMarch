@@ -18,8 +18,7 @@ import {
 } from "@openmarch/ui";
 import ActionButton from "@/shortcuts/ActionButton";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { toast } from "sonner";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 
 export default function AudioSelector() {
     const [audioFiles, setAudioFiles] = useState<AudioFile[]>([]);
@@ -28,7 +27,7 @@ export default function AudioSelector() {
         selectedAudioFileContext?.selectedAudioFile ?? null;
     const setSelectedAudioFile =
         selectedAudioFileContext?.setSelectedAudioFile ?? (() => {});
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     const refreshAudioFiles = useCallback(() => {
         AudioFile.getAudioFilesDetails().then((audioFiles) => {
@@ -56,18 +55,8 @@ export default function AudioSelector() {
                 }
                 refreshAudioFiles();
             });
-            toast.success(
-                t("music.deleteSuccess", {
-                    fileName: selectedAudioFile?.nickname,
-                }),
-            );
         },
-        [
-            refreshAudioFiles,
-            selectedAudioFile?.nickname,
-            setSelectedAudioFile,
-            t,
-        ],
+        [refreshAudioFiles, setSelectedAudioFile],
     );
 
     useEffect(() => {
@@ -116,7 +105,7 @@ export default function AudioSelector() {
                                 {audioFiles.map((audioFile) => (
                                     <div
                                         key={audioFile.id}
-                                        className="grid grid-cols-2 text-xs text-wrap"
+                                        className="text-sub grid grid-cols-2 text-wrap"
                                     >
                                         <SelectItem value={`${audioFile.id}`}>
                                             {audioFile.nickname}
@@ -154,7 +143,7 @@ export default function AudioSelector() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             <T keyName="music.deleteAudioFileDescription" />
-                            <div className="border-border bg-bg-1 border-stroke text-text overflow-auto rounded-md border p-16 font-mono text-wrap">
+                            <div className="border-border bg-bg-1 border-stroke text-text rounded-6 overflow-auto border p-16 font-mono text-wrap">
                                 {selectedAudioFile?.nickname}
                             </div>
                         </AlertDialogDescription>

@@ -1,14 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdtempSync, renameSync, rmSync } from "fs";
+import {
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    readlinkSync,
+    realpathSync,
+    renameSync,
+    rmSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { Worker } from "node:worker_threads";
 import {
     closePersistentConnection,
+    handleReadOnlySqlProxy,
+    getSelectedAudioFile,
     handleSqlProxy,
     handleSqlProxyWithDb,
+    handleSqlReadBatch,
     insertAudioFile,
+    resumeSqlProxy,
     setDbPath,
+    suspendSqlProxy,
 } from "../database.services";
 
 describe("Database Services", () => {
@@ -120,6 +134,188 @@ describe("Database Services", () => {
             expect(existsSync(renamedPath)).toBe(true);
             expect(existsSync(dbPath)).toBe(false);
         });
+
+        /** The process's open handles to `path` (Linux only: read from /proc/self/fd). */
+        const openHandlesTo = (path: string) => {
+            const target = realpathSync(path);
+            return readdirSync("/proc/self/fd").filter((fd) => {
+                try {
+                    return readlinkSync(`/proc/self/fd/${fd}`) === target;
+                } catch {
+                    return false;
+                }
+            }).length;
+        };
+
+        it.skipIf(!existsSync("/proc/self/fd"))(
+            "closes the shared connection when the show closes, so Windows doesn't keep the file locked",
+            async () => {
+                await handleSqlProxy(null, "SELECT 1", [], "get");
+                expect(openHandlesTo(dbPath)).toBeGreaterThan(0);
+
+                // Exit File clears the path this way (closeCurrentFile).
+                setDbPath("", false);
+
+                expect(openHandlesTo(dbPath)).toBe(0);
+            },
+        );
+
+        it.skipIf(!existsSync("/proc/self/fd"))(
+            "closes the previous show's connection when another file fails to open",
+            async () => {
+                await handleSqlProxy(null, "SELECT 1", [], "get");
+
+                expect(setDbPath(join(tempDir, "missing.dots"))).toBe(404);
+
+                expect(openHandlesTo(dbPath)).toBe(0);
+            },
+        );
+
+        describe("read-only proxy (3D View)", () => {
+            it("reads through the shared connection", async () => {
+                await handleSqlProxy(
+                    null,
+                    "INSERT INTO test (name) VALUES (?)",
+                    ["a"],
+                    "run",
+                );
+                const result = await handleReadOnlySqlProxy(
+                    "SELECT name FROM test",
+                    [],
+                    "all",
+                );
+                expect(result).toEqual({ rows: [["a"]] });
+            });
+
+            it("refuses writes, even behind a WITH", async () => {
+                await expect(
+                    handleReadOnlySqlProxy(
+                        "WITH x AS (SELECT 1) INSERT INTO test (name) VALUES ('b')",
+                        [],
+                        "all",
+                    ),
+                ).rejects.toThrow(/readonly|read-only|query_only/i);
+
+                const rows = await handleReadOnlySqlProxy(
+                    "SELECT COUNT(*) FROM test",
+                    [],
+                    "get",
+                );
+                expect(rows).toEqual({ rows: [0] });
+            });
+
+            it("is refused while an open suspends the renderer's SQL (P9.8)", async () => {
+                const token = suspendSqlProxy("a file is being opened");
+                try {
+                    await expect(
+                        handleReadOnlySqlProxy("SELECT 1", [], "get"),
+                    ).rejects.toThrow(/not available: a file is being opened/);
+                } finally {
+                    resumeSqlProxy(token);
+                }
+                await expect(
+                    handleReadOnlySqlProxy("SELECT 1", [], "get"),
+                ).resolves.toEqual({ rows: [1] });
+            });
+
+            it("leaves the editor's proxy writable afterwards", async () => {
+                await handleReadOnlySqlProxy("SELECT 1", [], "get");
+                await expect(
+                    handleSqlProxy(
+                        null,
+                        "INSERT INTO test (name) VALUES (?)",
+                        ["c"],
+                        "run",
+                    ),
+                ).resolves.toEqual({ rows: [] });
+            });
+        });
+
+        describe("read batch (#224)", () => {
+            const select = (sql: string) => ({
+                sql,
+                params: [],
+                method: "all" as const,
+            });
+
+            it("runs every read on the shared connection and answers in order", async () => {
+                await handleSqlProxy(
+                    null,
+                    "INSERT INTO test (name) VALUES (?)",
+                    ["a"],
+                    "run",
+                );
+                expect(
+                    handleSqlReadBatch([
+                        select("SELECT name FROM test"),
+                        select("SELECT COUNT(*) FROM test"),
+                    ]),
+                ).toEqual({
+                    busy: false,
+                    results: [{ rows: [["a"]] }, { rows: [[1]] }],
+                });
+            });
+
+            it("is busy and runs nothing while a transaction is open, then reads the committed state", async () => {
+                await handleSqlProxy(null, "BEGIN", [], "run");
+                await handleSqlProxy(
+                    null,
+                    "INSERT INTO test (name) VALUES (?)",
+                    ["uncommitted"],
+                    "run",
+                );
+                expect(
+                    handleSqlReadBatch([select("SELECT name FROM test")]),
+                ).toEqual({ busy: true });
+                await handleSqlProxy(null, "ROLLBACK", [], "run");
+                expect(
+                    handleSqlReadBatch([select("SELECT name FROM test")]),
+                ).toEqual({ busy: false, results: [{ rows: [] }] });
+            });
+
+            it("refuses anything but reads, and leaves the editor's proxy writable", async () => {
+                expect(() =>
+                    handleSqlReadBatch([
+                        select("SELECT 1"),
+                        select("DELETE FROM test"),
+                    ]),
+                ).toThrow(/only SELECT or WITH/);
+                expect(() =>
+                    handleSqlReadBatch([
+                        { ...select("SELECT 1"), method: "run" },
+                    ]),
+                ).toThrow(/unsupported SQL method run/);
+                expect(() => handleSqlReadBatch("SELECT 1")).toThrow(
+                    /expected an array/,
+                );
+                expect(() =>
+                    handleSqlReadBatch([
+                        select(
+                            "WITH x AS (SELECT 1) INSERT INTO test (name) VALUES ('b')",
+                        ),
+                    ]),
+                ).toThrow(/readonly|read-only|query_only/i);
+                await expect(
+                    handleSqlProxy(
+                        null,
+                        "INSERT INTO test (name) VALUES (?)",
+                        ["c"],
+                        "run",
+                    ),
+                ).resolves.toEqual({ rows: [] });
+            });
+
+            it("is refused while an open suspends the renderer's SQL (P9.8)", () => {
+                const token = suspendSqlProxy("a file is being opened");
+                try {
+                    expect(() =>
+                        handleSqlReadBatch([select("SELECT 1")]),
+                    ).toThrow(/not available: a file is being opened/);
+                } finally {
+                    resumeSqlProxy(token);
+                }
+            });
+        });
     });
 
     describe("audio files", () => {
@@ -178,6 +374,48 @@ describe("Database Services", () => {
                 nickname: "test.mp3",
                 selected: 1,
             });
+        });
+
+        it("are refused while an open suspends the renderer's SQL, and work again after (P9.8)", async () => {
+            const token = suspendSqlProxy("a file is being opened");
+            try {
+                await expect(
+                    insertAudioFile({ path: "/tmp/a.mp3" }),
+                ).rejects.toThrow(/not available: a file is being opened/);
+                await expect(getSelectedAudioFile()).rejects.toThrow(
+                    /not available/,
+                );
+            } finally {
+                resumeSqlProxy(token);
+            }
+            expect(
+                (await insertAudioFile({ path: "/tmp/a.mp3" })).success,
+            ).toBe(true);
+        });
+
+        it("wait for another connection's lock instead of failing at once", async () => {
+            // Another thread holds a write lock for 300 ms (as the conversion worker would).
+            const holder = new Worker(
+                `const { DatabaseSync } = require("node:sqlite");
+                const { parentPort, workerData } = require("node:worker_threads");
+                const db = new DatabaseSync(workerData);
+                db.exec("BEGIN IMMEDIATE");
+                parentPort.postMessage("locked");
+                const end = Date.now() + 300;
+                while (Date.now() < end) {}
+                db.exec("COMMIT");
+                db.close();`,
+                { eval: true, workerData: dbPath },
+            );
+            await new Promise((resolve) => holder.once("message", resolve));
+            const exited = new Promise((resolve) =>
+                holder.once("exit", resolve),
+            );
+
+            expect(
+                (await insertAudioFile({ path: "/tmp/b.mp3" })).success,
+            ).toBe(true);
+            await exited;
         });
     });
 });

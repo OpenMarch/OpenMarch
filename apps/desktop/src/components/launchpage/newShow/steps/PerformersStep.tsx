@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import MarcherForm from "@/components/marcher/MarcherForm";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import Marcher from "@/global/classes/Marcher";
 import * as RadixCollapsible from "@radix-ui/react-collapsible";
 import { CaretDownIcon, CaretUpIcon, TrashIcon } from "@phosphor-icons/react";
@@ -24,7 +24,7 @@ export default function PerformersStep({
     onChange,
 }: PerformersStepProps) {
     const [openSections, setOpenSections] = useState<Set<string>>(new Set());
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const marchersList = performers?.marchers ?? [];
 
     const marchers = useMemo<WizardMarcher[]>(() => {
@@ -43,6 +43,9 @@ export default function PerformersStep({
                 notes: m.notes ?? null,
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
+                home_x: 0,
+                home_y: 0,
+                type: "marcher",
             };
         });
     }, [marchersList]);
@@ -90,9 +93,6 @@ export default function PerformersStep({
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-24">
             <div className="grid grid-cols-1 gap-24 lg:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-12">
-                    <h5 className="text-body font-medium">
-                        <T keyName="launchpage.newShow.steps.performers.addNew" />
-                    </h5>
                     <MarcherForm
                         hideInfoNote
                         skipSidebarContent
@@ -102,9 +102,6 @@ export default function PerformersStep({
                     />
                 </div>
                 <div className="flex flex-col gap-12">
-                    <h5 className="text-body font-medium">
-                        <T keyName="launchpage.newShow.steps.performers.added" />
-                    </h5>
                     {marchers.length === 0 ? (
                         <div className="rounded-12 bg-fg-1 border-stroke border p-16">
                             <p className="text-body text-text/60">
@@ -140,8 +137,13 @@ export default function PerformersStep({
                                     >
                                         <RadixCollapsible.Trigger className="border-stroke rounded-8 bg-fg-1 hover:bg-fg-2 flex w-full items-center justify-between border px-12 py-8">
                                             <span className="text-body font-medium">
-                                                {sectionLabel} (
-                                                {sectionMarchers.length})
+                                                {t(
+                                                    "launchpage.newShow.steps.performers.sectionCount",
+                                                    {
+                                                        section: sectionLabel,
+                                                        count: sectionMarchers.length,
+                                                    },
+                                                )}
                                             </span>
                                             {isOpen ? (
                                                 <CaretUpIcon size={18} />
@@ -171,6 +173,13 @@ export default function PerformersStep({
                                                         variant="secondary"
                                                         size="compact"
                                                         content="icon"
+                                                        aria-label={t(
+                                                            "launchpage.newShow.steps.performers.removeMarcher",
+                                                            {
+                                                                marcher:
+                                                                    marcher.drill_number,
+                                                            },
+                                                        )}
                                                         onClick={() =>
                                                             handleDeleteMarcher(
                                                                 marcher.tempId,

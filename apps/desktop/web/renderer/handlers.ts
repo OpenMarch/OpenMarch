@@ -10,9 +10,25 @@
  */
 import { WEB_CHANNELS, type FlushResult } from "../protocol";
 import { leaveDecision, leaveQuestion } from "./leave";
+import { workerErrorText } from "./workerErrors";
 import { emit, handleInPage, invokeWorker, listenInPage } from "./ipc";
-import { storageKey } from "./channel";
+import { STORAGE_NAMESPACE, storageKey } from "./channel";
+import { createWebAuth } from "./auth";
+import {
+    WEB_CLERK_PUBLISHABLE_KEY,
+    isSignInEnabled,
+} from "../../src/global/auth/constants";
 import { handOffShow } from "./handoff";
+import { registerReportHandlers, rememberWebDrillFile } from "./report";
+import { webChannel, webExampleShows } from "../../src/utilities/webBuild";
+import { isStandalone } from "../../src/utilities/homeScreen";
+import { GPU_CRASHED_CHANNEL } from "../../electron/main/gpu";
+import {
+    AGENTS_TURN_OFF_CHANNEL,
+    ANALYTICS_SET_CONSENT_CHANNEL,
+    SETTINGS_SET_FROM_AGENT_CHANNEL,
+} from "../../src/settings/settingsChannels";
+import { checkAudioBytes } from "../../electron/main/audioBytes";
 import { useWebLibraryStore } from "../../src/stores/WebLibraryStore";
 import { requestOpenSettings } from "../../src/utilities/settingsSheet";
 import tolgee from "../../src/global/singletons/Tolgee";
@@ -30,7 +46,7 @@ import {
 } from "./videoExport";
 
 const SETTINGS_KEY = storageKey("settings");
-/** Tells this build's other tabs (e.g. the settings tab) about a change. */
+/** Tells this build's other pages (e.g. the settings window) about a change. */
 const settingsBroadcast =
     typeof BroadcastChannel === "function"
         ? new BroadcastChannel(SETTINGS_KEY)
@@ -79,6 +95,21 @@ export function reloadPage() {
     reloading = true;
     window.location.reload();
 }
+
+/**
+ * Leaves for another page after the app already asked (`confirmLeave`), so
+ * the browser doesn't ask again.
+ */
+function leavePage(url: string) {
+    reloading = true;
+    window.location.assign(url);
+}
+
+// Back from the page `leavePage` went to, out of the back-forward cache: the
+// show is open again, so leaving should ask again.
+window.addEventListener("pageshow", (event) => {
+    if (event.persisted) reloading = false;
+});
 
 /** Whether the page is reloading itself, so leaving loses nothing. */
 export const isReloadingOnPurpose = () => reloading;
@@ -359,6 +390,43 @@ async function confirmLeave(): Promise<{ go: boolean; force: boolean }> {
     return { go, force: go };
 }
 
+/**
+ * Sign-in (for Mobile export): Clerk's hosted pages in a new tab, see
+ * `./auth.ts`. Builds or sites that can't sign in (examples, dev without a
+ * development key, a branch's URL off openmarch.com) stay signed out, as
+ * does the Settings tab, which has no Mobile export.
+ */
+function registerAuthHandlers(isSettingsTab: boolean) {
+    if (!isSignInEnabled || isSettingsTab) {
+        handleInPage("auth:get-state", () => ({
+            isAuthenticated: false,
+            isLoading: false,
+            user: null,
+            error: null,
+        }));
+        handleInPage("auth:get-access-token", () => ({ token: null }));
+        return;
+    }
+    const doneUrl = new URL(
+        `${import.meta.env.BASE_URL}auth-done.html`,
+        window.location.href,
+    );
+    doneUrl.searchParams.set("channel", STORAGE_NAMESPACE);
+    const handlers = createWebAuth({
+        publishableKey: WEB_CLERK_PUBLISHABLE_KEY,
+        namespace: STORAGE_NAMESPACE,
+        emit,
+        doneUrl: doneUrl.href,
+        confirmLeave: async () => (await confirmLeave()).go,
+        leave: leavePage,
+        sameTabOnly: isStandalone(),
+        // The lab's feedback widget loads the same ClerkJS.
+        sharedLoad: webChannel === "lab",
+    });
+    for (const [channel, handler] of Object.entries(handlers))
+        handleInPage(channel, handler);
+}
+
 async function closeShow() {
     const { go, force } = await confirmLeave();
     if (!go) {
@@ -381,6 +449,35 @@ async function closeShow() {
     return 200;
 }
 
+/** Opens one of an examples build's example shows. 404 if `path` isn't one. */
+async function openExampleShow(path: string): Promise<number> {
+    const example = webExampleShows.find((show) => show.file === path);
+    if (!example) return 404;
+    const response = await fetch(example.file);
+    if (!response.ok) return response.status;
+    const name = example.file.split("/").pop() ?? `${example.id}.dots`;
+    return openShowFile(new File([await response.blob()], name));
+}
+
+/** Stores audio as the selected audio file, in the worker; worded for the page */
+async function insertAudio(data: ArrayBuffer, name: string) {
+    const response = await invokeWorker<{
+        success: boolean;
+        error?: { message?: string };
+    }>(WEB_CHANNELS.insertAudio, data, name);
+    // The worker sends a key for the page to word (`WORKER_ERRORS`)
+    const message = response.error?.message;
+    return message === undefined
+        ? response
+        : {
+              ...response,
+              error: {
+                  ...response.error,
+                  message: workerErrorText(message),
+              },
+          };
+}
+
 // eslint-disable-next-line max-lines-per-function
 export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // Settings, theme and language, from electron/main/index.ts.
@@ -391,6 +488,13 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     listenInPage("settings:set", (values: Record<string, unknown>) =>
         setSettings(values),
     );
+    listenInPage(AGENTS_TURN_OFF_CHANNEL, () => {});
+    listenInPage(ANALYTICS_SET_CONSENT_CHANNEL, () => {});
+    handleInPage(SETTINGS_SET_FROM_AGENT_CHANNEL, () => ({
+        ok: false,
+        code: "setting_protected",
+        rejectedKeys: [],
+    }));
     handleInPage("get-theme", () => settings.get("theme") ?? "light");
     handleInPage("set-theme", (theme: string) => setSettings({ theme }));
     handleInPage("get-language", () => settings.get("language") ?? "en");
@@ -402,6 +506,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         isCI: false,
         isPlaywrightSession: false,
     }));
+    // The browser owns its GPU process: the field reads the GL renderer itself
+    handleInPage(GPU_CRASHED_CHANNEL, () => false);
     handleInPage("log:print", (level: string, ...rest: unknown[]) => {
         if (level === "error" || level === "warn")
             console[level]("[Renderer]", ...rest);
@@ -413,8 +519,8 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         window.open(url, "_blank", "noopener,noreferrer");
     });
 
-    // Windows: the browser owns them. Settings open in their own tab, as
-    // they open in their own window in Electron.
+    // Windows: the browser owns them. Settings open in a pop-up window of
+    // their own, centered on the editor, as they open in Electron.
     for (const channel of ["window:minimize", "window:maximize", "menu:open"])
         listenInPage(channel, () => {});
     listenInPage("window:close", () => window.close());
@@ -434,18 +540,19 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
         "recent-files:clear-missing",
     ])
         handleInPage(channel, () => undefined);
-    handleInPage("recent-files:open", () => 404);
+    // An examples build's start page opens its example shows by path, the
+    // way a recent file opens (see ExampleShows.tsx).
+    handleInPage("recent-files:open", (path: string) =>
+        isSettingsTab ? 404 : openExampleShow(path),
+    );
     handleInPage("newShow:getPending", () => false);
     handleInPage("newShow:clearPending", () => undefined);
-    handleInPage("auth:get-state", () => ({
-        isAuthenticated: false,
-        isLoading: false,
-        user: null,
-        error: null,
-    }));
-    handleInPage("auth:get-access-token", () => ({ token: null }));
+    registerAuthHandlers(isSettingsTab);
 
     if (isSettingsTab) return;
+
+    // Bug reports (fork #801): a sheet over the editor, sent from the page
+    if (isSignInEnabled) registerReportHandlers();
 
     // Files: there is one show, kept in this browser. Opening one is a file
     // picker, saving is a download, and the new-show wizard's file location
@@ -490,6 +597,15 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             new Uint8Array(await file.arrayBuffer()),
         );
     });
+    // A drill from another app: the renderer reads it (@openmarch/drill-interop)
+    handleInPage("newShow:chooseDrillFile", async () => {
+        const file = await pickFile(".drl,.3dz");
+        if (!file) return null;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        // A drill import report can send it later
+        rememberWebDrillFile({ name: file.name, bytes });
+        return { path: file.name, bytes };
+    });
     // The wizard needs a location to be valid; the worker names the show
     // from its title, so any will do, and the wizard doesn't show it.
     handleInPage("getDefaultDocumentsPath", () => "/");
@@ -529,19 +645,21 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
                 file = null;
             }
         }
-        if (!file)
+        if (!file) return { success: false, cancelled: true };
+        return insertAudio(await file.arrayBuffer(), file.name);
+    });
+    // A drill's music, already in the page: no picker. Refused as on desktop
+    // (`checkAudioBytes`), in the same error shape
+    handleInPage("audio:insertBytes", (audio: unknown) => {
+        const checked = checkAudioBytes(audio);
+        if (!checked.ok)
             return {
                 success: false,
                 error: {
-                    message:
-                        "insertAudioFile: Operation was cancelled or no audio file was provided",
+                    message: tolgee.t(checked.messageKey, checked.params),
                 },
             };
-        return invokeWorker(
-            WEB_CHANNELS.insertAudio,
-            await file.arrayBuffer(),
-            file.name,
-        );
+        return insertAudio(checked.data.slice().buffer, checked.name);
     });
     // Video export: the renderer encodes, the file goes to browser storage
     // and is saved from a tap (see ./videoExport.ts).
@@ -572,6 +690,6 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     );
 
     handleInPage("database:repair", () => {
-        throw new Error("Repairing a file isn't available on the web yet");
+        throw new Error(tolgee.t("web.repairUnavailable"));
     });
 }

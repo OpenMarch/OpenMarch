@@ -1,11 +1,12 @@
 import ToolbarSection from "@/components/toolbar/ToolbarSection";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useCollisionStore } from "@/stores/CollisionStore";
 import { useMemo } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { WarningIcon, CaretDownIcon } from "@phosphor-icons/react";
-import { useCanvasStore } from "@/stores/CanvasStore";
+import { zoomToCollisions } from "@/field/zoomToCollisions";
+import { useIsPlaying } from "@/context/IsPlayingContext";
 import { Button } from "@openmarch/ui";
 
 export function CollisionsTab() {
@@ -17,8 +18,8 @@ export function CollisionsTab() {
             const [a, b] = collision.label.split(",");
             return {
                 ...collision,
-                marcher1Label: a,
-                marcher2Label: b,
+                marcher1Label: a?.trim(),
+                marcher2Label: b?.trim(),
             };
         });
     }, [currentCollisions]);
@@ -34,38 +35,43 @@ export function CollisionsTab() {
 }
 
 function CollisionsToolbar({ collisionInfo }: { collisionInfo: any[] }) {
-    const { t } = useTolgee();
-    const { zoomToCollisions } = useCanvasStore();
+    const { t } = useTranslate();
+    const isPlaying = useIsPlaying()?.isPlaying ?? false;
 
     return (
         <ToolbarSection aria-label={t("toolbar.collisions.collisionsToolbar")}>
             <div className="flex items-center gap-6">
                 <WarningIcon size={18} className="text-yellow" />
                 <span className="font-medium">
-                    {collisionInfo.length} Collision
-                    {collisionInfo.length !== 1 ? "s" : ""} Found
+                    {t("toolbar.collisions.found", {
+                        count: collisionInfo.length,
+                    })}
                 </span>
             </div>
             <Popover.Root>
                 <Popover.Trigger className="hover:text-accent flex items-center gap-6 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:opacity-50">
-                    Review
+                    {t("toolbar.collisions.review")}
                     <CaretDownIcon size={18} />
                 </Popover.Trigger>
                 <Popover.Portal>
                     <Popover.Content className="bg-modal text-text rounded-6 shadow-modal backdrop-blur-32 border-stroke z-50 m-8 flex max-w-sm flex-col items-start gap-0 border p-8 select-text">
                         <div className="flex flex-col gap-8">
                             <h4 className="text-h5 leading-none">
-                                {collisionInfo.length} Collision
-                                {collisionInfo.length !== 1 ? "s" : ""}
+                                {t("toolbar.collisions.title", {
+                                    count: collisionInfo.length,
+                                })}
                             </h4>
                             <p className="text-body text-text-subtitle">
-                                Found {collisionInfo.length} collision
-                                {collisionInfo.length !== 1 ? "s" : ""} on the
-                                next page
+                                {t("toolbar.collisions.foundOnNextPage", {
+                                    count: collisionInfo.length,
+                                })}
                             </p>
 
-                            <Button size="compact" onClick={zoomToCollisions}>
-                                Review
+                            <Button
+                                size="compact"
+                                onClick={() => zoomToCollisions(isPlaying)}
+                            >
+                                {t("toolbar.collisions.zoomToReview")}
                             </Button>
 
                             <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto">
@@ -79,14 +85,21 @@ function CollisionsToolbar({ collisionInfo }: { collisionInfo: any[] }) {
                                                 {collision.marcher1Label} ↔{" "}
                                                 {collision.marcher2Label}
                                             </div>
-                                            <div className="text-text-subtitle font-mono text-sm">
-                                                {collision.distance.toFixed(1)}{" "}
-                                                steps
+                                            <div className="text-text-subtitle text-body font-mono">
+                                                {t(
+                                                    "toolbar.collisions.distance",
+                                                    {
+                                                        distance:
+                                                            collision.distance,
+                                                    },
+                                                )}
                                             </div>
                                         </div>
-                                        <div className="text-text-subtitle text-sm">
-                                            Position: ({collision.x.toFixed(1)},{" "}
-                                            {collision.y.toFixed(1)})
+                                        <div className="text-text-subtitle text-body">
+                                            {t("toolbar.collisions.position", {
+                                                x: collision.x,
+                                                y: collision.y,
+                                            })}
                                         </div>
                                     </div>
                                 ))}

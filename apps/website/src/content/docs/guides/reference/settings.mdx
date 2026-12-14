@@ -1,0 +1,136 @@
+---
+title: Settings
+description: Every app setting in the Settings window (preferences) and what each option does, from the editor mode to the 3D View's controls.
+type: reference
+covers:
+  - apps/desktop/src/settings
+  - apps/desktop/src/components/launchpage/settings
+  - apps/desktop/electron/main/settings-window.ts
+  - action:openSettings
+  - i18n:settings
+sidebar:
+  order: 2
+---
+
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+
+The Settings window holds how OpenMarch looks and behaves on this computer. These settings belong to the app, not to a show: they stay the same whichever show you open, and a show you send to someone else doesn't carry them. Settings that belong to a show, such as its field and the number its first page starts at, are in the show's own panels; see [Show settings](/guides/field/show-settings/).
+
+To open Settings, select <Ui k="toolbar.settings" /> on the toolbar's <Ui k="inspector.shape.fileTab" /> tab or <Ui k="launchpage.settings.title" /> on the start page, or press <Kbd action="openSettings" />. In the desktop app, <Ui k="menu.settings" plain /> in the app menu (the OpenMarch menu on a Mac, File on Windows and Linux) opens it too, from any window. In the web editor, it's in the <Ui k="web.fileMenu" /> menu and opens over the editor instead of in its own window.
+
+Type in <Ui k="settings.search" /> to find a setting by name. Changes apply as soon as you make them; there's no Save button. Settings opens on the section you used last.
+
+## General
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.general.language" plain /> | The language of the app. Some languages are translated with AI help; the note under the list says so and links to where you can help check it. |
+| <Ui k="settings.general.updates" plain /> | The installed version and what the updater is doing, with <Ui k="settings.general.checkForUpdates" plain /> to look for a new version now. Desktop app only; the Snap Store version is updated by the Snap Store. See [Update OpenMarch](/guides/start/install/#update-openmarch). |
+| <Ui k="settings.general.automaticDownload" plain /> | On (the default): a new version downloads by itself as soon as it's found. Off: the update button asks first. Either way it installs when you quit, or straight away with <Ui k="updates.action.updateNow" plain /> (the Linux `.deb` installs only with <Ui k="updates.action.updateNow" plain />). Desktop app only. |
+| <Ui k="settings.general.workingCopySaves" plain /> | On (the default): changes go to a private copy inside OpenMarch, and the show file is updated a few seconds after you stop editing, all at once, which is safe in folders a sync app keeps. Off: every change is written to the show file as you make it, as in earlier versions. Applies to the next show you open. Desktop app only. See [How the desktop app saves](/guides/files/save-and-open/#how-the-desktop-app-saves). |
+
+### Windows
+
+The editor and 3D View windows. Desktop app only. On Linux under Wayland the system decides where windows open, so <Ui k="settings.general.editorDisplay" plain /> and <Ui k="settings.general.view3dDisplay" plain /> aren't shown there.
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.general.openView3dWithShow" plain /> | On: the 3D View opens in its own window whenever you open a show. The 3D View asks this the first time you open it, and has the same switch at the top of its own settings. |
+| <Ui k="settings.general.editorDisplay" plain /> | Which monitor the editor opens on. <Ui k="settings.general.windowDisplay.last" plain /> (the default): it opens on the monitor you last left it on. Choose a monitor to open it there every time; an open window moves there straight away, unless it's full screen (then it moves the next time it opens). Either way it keeps the size you left it at, maximized or not. If the chosen monitor isn't plugged in, it opens where you left it. |
+| <Ui k="settings.general.view3dDisplay" plain /> | The same for the 3D View window, for example to always show it on a projector or second screen. |
+
+## Appearance
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.appearance.theme" plain /> | <Ui k="settings.general.appearance.light" plain /> or <Ui k="settings.general.appearance.dark" plain />. |
+| <Ui k="settings.general.showFullDatabasePath" plain /> | The title bar shows the open show's full file path instead of only its name. Off by default. |
+| <Ui k="settings.general.performanceMode" plain /> | Draws the field with less detail so it stays smooth on slower computers. The field also switches to this on its own when the computer draws graphics in software. Off by default. |
+
+## Touch & Input
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.input.interface" plain /> | <Ui k="settings.input.interface.auto" plain /> uses the tablet layout on a tablet and the desktop layout on a computer. <Ui k="settings.input.interface.touch" plain /> always uses the tablet layout, with larger controls for fingers and a pen; choose it on a laptop with a touch screen. <Ui k="settings.input.interface.mouse" plain /> always uses the desktop layout. See [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/). |
+
+## Mouse & Trackpad
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.mouse.zoomSensitivity" plain /> | How fast the scroll wheel and a pinch zoom the field, from 0.5x to 4.0x. 1.0x by default. |
+| <Ui k="settings.mouse.trackpadMode" plain /> | On: scrolling with two fingers moves the field, and you zoom with a pinch or by holding <Kbd keys="Mod" /> while you scroll. Off: the scroll wheel zooms the field. On by default. |
+| <Ui k="settings.mouse.trackpadPanSensitivity" plain /> | How far a two-finger scroll moves the field, from 0.1x to 3.0x. Shown only when trackpad mode is on. 0.5x by default. |
+
+[Move around the field](/guides/workspace/move-around-the-field/) has every way to pan and zoom.
+
+## Timeline
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.general.editorMode" plain /> | <Ui k="settings.general.editorMode.basic" plain /> or <Ui k="settings.general.editorMode.expert" plain />. Switching doesn't change the open show. See [Basic and Expert](/guides/start/basic-and-expert/). |
+| <Ui k="settings.timeline.waveformStyle" plain /> | How the music looks on the timeline. <Ui k="settings.timeline.waveformStyle.simplified" plain /> (the default): rounded bars at an even spacing, scaled to the loudest moment. <Ui k="settings.timeline.waveformStyle.precise" plain />: square bars locked to each beat, scaled so quiet passages show their detail. <Ui k="settings.timeline.waveformStyle.hidden" plain />: no waveform, so the timeline takes less room; the music still plays. |
+
+## Field
+
+These change how the field is drawn in the editor, not the field itself. To change the field's size and markings, see [Edit the field](/guides/field/edit-the-field/).
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.field.gridLines" plain /> | Draws a light grid with a line at every step, side to side and front to back. On by default. |
+| <Ui k="settings.field.halfLines" plain /> | Draws darker lines at the half-line spacing the field sets, usually halfway between yard lines and between the hashes. On by default. |
+| <Ui k="settings.field.labelSize" plain /> | The size of the marchers' drill numbers: <Ui k="settings.field.labelSize.auto" plain /> (the starting choice: normal, made smaller together where performers stand close enough that they'd touch), <Ui k="settings.field.labelSize.small" plain />, <Ui k="settings.field.labelSize.normal" plain /> or <Ui k="settings.field.labelSize.large" plain />. Whether they show at all is in <Ui k="fieldDisplay.overlays" plain /> ([The window](/guides/workspace/the-window/#choose-what-the-field-shows)). |
+| <Ui k="settings.field.labelPosition" plain /> | Where a marcher's drill number sits: <Ui k="settings.field.labelPosition.above" plain /> or <Ui k="settings.field.labelPosition.beside" plain />. |
+| <Ui k="settings.field.iconPlace" plain /> | Where equipment icons go: <Ui k="settings.field.iconPlace.beside" plain />, <Ui k="settings.field.iconPlace.dot" plain /> or <Ui k="settings.field.iconPlace.label" plain />. See [Change what performers hold](/guides/marchers/equipment/). |
+| <Ui k="fieldDisplay.venueLook" plain /> | How the venue looks under the field while it's shown: <Ui k="settings.field.venueLook.faint" plain />, <Ui k="settings.field.venueLook.soft" plain />, <Ui k="settings.field.venueLook.markings" plain /> or <Ui k="settings.field.venueLook.full" plain />. See [See the venue on the field](/guides/3d-view/venue-on-the-field/). |
+| <Ui k="toolbar.view.venueAround" plain /> | What of the venue shows past the field's edges: <Ui k="settings.field.venueAround.field" plain />, <Ui k="settings.field.venueAround.edge" plain /> (stadiums only) or <Ui k="settings.field.venueAround.stands" plain />. |
+| <Ui k="settings.field.stepSizeWarnings" plain /> | Marks moves whose steps are too large to march, and always shows their paths. Off by default. See [Step size warnings](/guides/field/step-size-warnings/). |
+
+## 3D View
+
+How the 3D View draws and moves on this computer, not saved in the show. These aren't in the Settings window: they're on the <Ui k="view3d.settings.tabs.preferences" plain /> tab of <Ui k="view3d.settings.panelTitle" plain /> (the gear) in the 3D View. Its other tabs, the venue and the performers' look, are saved with the show; see [Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/).
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="settings.view3d.controls" plain /> | How the mouse and trackpad move the camera. <Ui k="settings.view3d.controls.orbit" plain /> (the default): dragging orbits, dragging with the right mouse button pans, and scrolling zooms. <Ui k="settings.view3d.controls.map" plain />: dragging moves across the field, dragging with the right mouse button orbits, and scrolling zooms. <Ui k="settings.view3d.controls.trackpad" plain />: scrolling and dragging orbit, a pinch zooms, and the right mouse button pans. |
+| <Ui k="settings.view3d.quality" plain /> | <Ui k="settings.view3d.quality.auto" plain /> (the default) starts on High. If the view stutters, it first draws heavy imported models as their Light copies ([The review](/guides/3d-view/props/#the-review)), then switches to Low if it still stutters. <Ui k="settings.view3d.quality.high" plain />: shadows and a full crowd. <Ui k="settings.view3d.quality.low" plain />: no shadows and a lighter crowd, for older or battery-powered computers. |
+| <Ui k="settings.view3d.resolution" plain /> | <Ui k="settings.view3d.resolution.sharp" plain /> (the default): full detail on high-resolution screens. <Ui k="settings.view3d.resolution.balanced" plain />: three-quarters of that detail, a little softer and less work for the graphics card. <Ui k="settings.view3d.resolution.fast" plain />: half the detail, softest, for older computers. On a screen that isn't high-resolution, all three look the same. |
+
+## Keyboard shortcuts
+
+Change the keys for any action. See [Change a shortcut](/guides/reference/keyboard-shortcuts/#change-a-shortcut).
+
+## Privacy
+
+<Ui k="settings.privacy.analytics" />: when on, OpenMarch shares usage data, error logs and session recordings with the OpenMarch team, so they can see how the app is used and find bugs. The team only uses this data to improve OpenMarch, never to train AI models that generate drill or other content. You answer this the first time you open OpenMarch, and can change it here at any time. Desktop app only; the web editor shares nothing.
+
+<Ui k="settings.privacy.discord" plain />: with <Ui k="settings.privacy.discord.toggle" /> on (the default), your Discord status says you're using OpenMarch while Discord is open on the same computer: <Ui k="discord.presence.launchPage" plain /> on the launch page, or <Ui k="discord.presence.designing" plain /> and how long the show has been open. Turn on <Ui k="settings.privacy.discord.showName" /> to add the open show's file name too; it's off unless you turn it on, and works only while the Discord status is on. Your Discord friends and the people in your servers can see it. Desktop app only.
+
+## Experimental
+
+Features still being built. They may change or go away in a later version. Desktop app only.
+
+### AI agents
+
+Lets AI agent apps on this computer, such as Claude, Cursor or VS Code, work on the open show. Desktop app only. See [Let an AI agent work on your show](/guides/workspace/agents/).
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="agents.settings.toggle" plain /> | Off (the default). On: agent apps you've set up can connect, read the open show and change it, each change one undo step. Turning it off disconnects every agent at once. |
+| <Ui k="agents.settings.connect" plain /> | How to add OpenMarch to each agent app: an **Add to** button that opens the app's own install window (Cursor, VS Code, and Claude Desktop on a Mac), or a command or settings to copy. |
+| <Ui k="agents.settings.url.toggle" plain /> | Off (the default). On: apps that can only connect to a web address can reach OpenMarch on this computer, with the <Ui k="agents.settings.url.token" plain /> shown here. For a computer only you use. |
+| <Ui k="agents.settings.folders" plain /> | Folders agents may read files from, such as pictures to import. Empty by default: agents ask you to pick each file. |
+
+## Developer Settings
+
+<Ui k="settings.tolgeeDevToolsToggle" />: for people translating OpenMarch, who edit the app's text in place with a translation key. Desktop app only.
+
+## Database
+
+<Ui k="settings.repairDotsFile.title" plain /> makes a repaired copy of the open show: select <Ui k="settings.repairDotsFile.open" />, then <Ui k="settings.repairDotsFile.confirm" />. It's only there while a show is open, and only in the desktop app. See [Repair a show file](/troubleshooting/repair-a-file/).
+
+## Related
+
+- [Keyboard shortcuts](/guides/reference/keyboard-shortcuts/): the shortcuts, and how to change one.
+- [Show settings](/guides/field/show-settings/): settings saved in the show.
+- [Basic and Expert](/guides/start/basic-and-expert/): the two editor modes.

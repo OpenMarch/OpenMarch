@@ -1,0 +1,161 @@
+---
+title: Draw a line or curve
+description: Stand the selected marchers along a straight line, a line with corners, or a smooth curve you click or draw by hand, at the interval you choose.
+type: how-to
+covers:
+  - apps/desktop/src/shapes/line
+  - action:shapeLine
+  - action:shapeCurve
+  - action:shapeRemoveLastPoint
+  - action:applyShape
+  - i18n:shapes.kinds.line
+  - i18n:shapes.kinds.curve
+  - i18n:shapes.groups
+  - i18n:shapes.edit.order
+sidebar:
+  order: 3
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select the marchers, press <Kbd action="shapeLine" />, drag on the field from one end of the line to the other (or click each point and double-click the last), then select <Ui k="shapes.edit.place" /> (<Kbd action="applyShape" />).</InShort>
+
+A line stands the selected marchers along a path: a straight line from one end to the other, or a line through points you click, with corners where it turns. A curve is the same line with smooth points, so it bends round instead of turning sharply, and you can draw it by hand.
+
+**Before you start:** select the marchers who go on the line, and put the <Term id="playhead">playhead</Term> on the count where they should stand on it.
+
+## Draw a straight line
+
+<Steps>
+
+1. In the toolbar's <Ui k="inspector.shape.shapesTab" /> tab, select <Ui k="shapes.kinds.line.label" />, or press <Kbd action="shapeLine" />.
+
+2. Drag on the field from one end of the line to the other. One marcher stands on each end, and the rest are spaced evenly between them.
+
+3. Select <Ui k="shapes.edit.place" />, or press <Kbd action="applyShape" />.
+
+</Steps>
+
+<Media
+  id="shapes-draw-straight-line"
+  alt="L is pressed, and one drag on empty field draws a straight line of spots, one on each end and the rest spaced evenly between. The pointer moves to Place and clicks it, and the trumpets move onto the line."
+/>
+
+A line drawn diagonally from one yard line to another starts measured side to side, so each marcher is the same distance across from the next: the usual way to write a diagonal.
+
+## Draw a line with corners
+
+<Steps>
+
+1. Select <Ui k="shapes.kinds.line.label" />, or press <Kbd action="shapeLine" />.
+
+2. Click where the line starts, then click each point it turns at. The next part of the line follows the pointer until you click.
+
+3. Double-click the last point, or press <Kbd keys="Enter" />, to finish the line.
+
+4. Select <Ui k="shapes.edit.place" />, or press <Kbd action="applyShape" />.
+
+</Steps>
+
+<Media
+  id="shapes-draw-line"
+  alt="L is pressed, then three clicks on empty field draw a line that rises to a corner and runs flat to the right, with a spot on each end, one on the corner and the rest spaced along it. The pointer moves to Place and clicks it, and the trumpets move onto the line."
+/>
+
+While you're clicking, a right-click or <Kbd action="shapeRemoveLastPoint" /> takes the last point back, and <Kbd action="cancelAlignmentUpdates" /> cancels the line. Click the first point again to close the line into a loop.
+
+On a tablet, tap the points. Buttons at the top of the field stand in for the keys: <Ui k="shapes.edit.undoPoint" /> takes the last point back, and <Ui k="shapes.edit.finish" /> (or a double-tap) ends the line.
+
+Every corner holds a marcher, so each stretch between corners is spaced on its own. To space the marchers evenly along the whole line instead, choose <Ui k="shapes.kinds.line.corners.off" /> from the corners menu on the editor's first row.
+
+## Draw a curve
+
+<Steps>
+
+1. In the <Ui k="inspector.shape.shapesTab" /> tab, select <Ui k="shapes.kinds.curve.toolLabel" />.
+
+2. Draw the curve on the field. You can mix these in one curve:
+   - Drag and bend the drag as you go: the curve follows your hand, smoothed into a few points. Bring it back round to where you started to close it into a loop.
+   - Drag in a straight line: a gentle bow, bending to the left of the way you dragged.
+   - Click point after point: the curve passes smoothly through each one. Double-click the last point, or press <Kbd keys="Enter" />, to finish.
+
+3. Select <Ui k="shapes.edit.place" />, or press <Kbd action="applyShape" />.
+
+</Steps>
+
+<Media
+  id="shapes-draw-curve"
+  alt="Curve / Draw is selected in the Shapes tab. Two clicks on empty field start a curve, then a drag from the last point draws a wave by hand. A click after the wave adds a straight stretch to a last point, Enter finishes, and the trumpets move onto the curve when Place is clicked."
+/>
+
+After clicking points, drag from the last one to carry on by hand. A drag that starts somewhere else first adds a point where you pressed. The end of a stretch drawn on this way is a corner, so a click after it draws a straight stretch; double-click that corner afterwards to round it. A right-click or <Kbd action="shapeRemoveLastPoint" /> takes back a whole drawn stretch at once.
+
+A curve's points don't hold a marcher of their own, only its two ends do, unless you choose so in a point's menu. Once placed, a curve is a line with smooth points, and you edit it as one.
+
+## Change the points
+
+Every point of a line is a handle, and so is the middle of each part between two points.
+
+- Drag a point to move it. Drag the handle in the middle of a part to add a point there.
+- Double-click a point to switch it between a corner and a smooth point.
+- Click a smooth point to select it. A short bar through it shows the way the line runs; drag the bar's ends to make the bend rounder or tighter.
+- Right-click a point for its menu: switch it between <Ui k="shapes.kinds.line.menu.corner" /> and <Ui k="shapes.kinds.line.menu.smooth" />, choose whether a marcher stands on it, <Ui k="shapes.kinds.line.menu.delete" />, or open or close the line there.
+- Right-click the middle of a part to <Ui k="shapes.kinds.line.menu.add" />, or to make that part <Ui k="shapes.kinds.line.menu.straight" /> or <Ui k="shapes.kinds.line.menu.curved" />.
+
+To move the whole line, drag the white dot halfway between its ends. On a line with corners or bends, that dot can sit off the line. To turn the line, drag the yellow knob on the short stem beside the dot.
+
+<Media
+  id="shapes-curve-bend"
+  alt="An open curve rising to a peak on empty field. The point at the peak is clicked and a short bar appears through it; the bar's right end is dragged further out, and the top of the curve becomes broader and flatter."
+/>
+
+## Set the interval
+
+<Media
+  id="shapes-line-editor"
+  alt="The left part of an open line's floating editor. First row: the interval, about 3½ to 3.68 steps, with a lock beside it; then the menus Open, Fit, Along the path, Marcher on every corner and Rows. Second row: Who goes where set to Least travel, a greyed Recalculate icon, and Preview with its slider and a pathways button."
+/>
+
+On a line with corners, each stretch between corners is spaced on its own, so the interval can show as a range, such as ≈ 3½–3.68: the smallest and the largest. After the interval, the first row's menus are, in order, the line's ends, its spacing, what the interval measures, its corners and its rows. <Ui k="shapes.edit.order.label" plain />, <Ui k="shapes.edit.recalculate.label" plain /> and <Ui k="shapes.edit.preview.label" plain /> are on the second row, with <Ui k="shapes.edit.place" plain /> at its end. Where the field is too narrow for the whole row, the first four of those menus fold into one button named Line; <Ui k="shapes.rows.label" plain /> stays on the row.
+
+A new line is drawn to fit: you choose where its ends go, and the floating editor shows the interval that spaces the marchers between them. Typing an interval there makes the line longer or shorter to match. Dragging an end changes the interval, in whole steps, or half steps when you're zoomed in far.
+
+To keep the interval while you drag the ends, select the lock beside it. The <Ui k="shapes.kinds.line.spacing.label" /> menu has these choices:
+
+| Spacing                                              | What stays fixed                                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| <Ui k="shapes.kinds.line.spacing.fit" plain />           | The line as drawn. The interval is whatever spaces the marchers along it.                                    |
+| <Ui k="shapes.kinds.line.spacing.keep" plain />          | The interval, and so the line's length. Dragging an end swings the line round its other end.               |
+| <Ui k="shapes.kinds.line.spacing.pathStart" plain />, <Ui k="shapes.kinds.line.spacing.pathCenter" plain />, <Ui k="shapes.kinds.line.spacing.pathEnd" plain /> | Both the line and the interval. The marchers run from the start of the line, from its center out, or from its end, and whatever line they don't need stays empty. |
+
+The <Ui k="shapes.kinds.line.measured.label" /> menu says what the interval measures. <Ui k="shapes.kinds.line.measured.along" /> is the length of line between neighbors. <Ui k="shapes.kinds.line.measured.straight" /> is the straight distance from marcher to marcher. <Ui k="shapes.kinds.line.measured.x" /> and <Ui k="shapes.kinds.line.measured.y" /> measure only across or only up and down the field. <Ui k="shapes.kinds.line.measured.offset" />, on a line with no corners, sets both: how far each marcher is across and up the field from the one before.
+
+### Different intervals in one line
+
+In the editor's interval box, type a list instead of one interval to space groups of marchers differently. Each group is a count of marchers, `*`, and their interval, with `+` between groups. `2*3+4*2` puts the first 2 marchers 3 steps apart and the next 4 at 2 steps. One group can leave out its count to take everyone else: `2*3+2` is 2 marchers at 3 steps, then the rest at 2. Each group then shows in the editor as its own count and interval, which you can change there.
+
+## Who goes where
+
+Marchers take their spots by <Ui k="shapes.edit.order.fit" plain />, or in order along the line when they all come from one placed line or have a set order. The <Ui k="shapes.edit.order.label" /> menu on the editor's second row has the other ways to choose: least travel, reverse the order, inside out, a zipper of two lines, or each section together. See [Choose how marchers are matched to spots](/guides/shapes/#choose-how-marchers-are-matched-to-spots). To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/).
+
+## Split the line into rows
+
+To stand the marchers in several rows alongside the line, such as ranks behind a diagonal or lanes along a curve, select <Ui k="shapes.rows.label" /> on the editor's first row. See [Split a line into rows](/guides/shapes/split-into-rows/).
+
+## Close and fill a line
+
+A closed line is a loop with a marcher on every corner. Close it by clicking its first point while you draw, by dropping one end on the other, or by choosing <Ui k="shapes.kinds.line.ends.closed" /> from its <Ui k="shapes.kinds.line.ends.label" /> menu. A closed line can be filled from its <Ui k="shapes.edit.mode.label" /> menu: <Ui k="shapes.edit.mode.outline" /> is the line itself, and <Ui k="shapes.edit.mode.files" /> and <Ui k="shapes.edit.mode.spread" /> fill the inside of the outline you drew, as they do for a [box](/guides/shapes/draw-a-box/#choose-how-the-box-is-filled).
+
+## Related
+
+- [How shapes work](/guides/shapes/): points, paths and spots.
+- [Draw an arc](/guides/shapes/draw-an-arc/): a curve that is part of a circle.
+- [Split a line into rows](/guides/shapes/split-into-rows/): rows of marchers alongside the line.
+- [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): draw lines at 45°, and land points on yard lines.
+- [Change a placed shape](/guides/shapes/place-marchers/): change a line after it's placed, or [split it in two](/guides/shapes/place-marchers/#split-a-line-in-two).
+- [Follow the leader](/guides/paths/follow-the-leader/): walk a placed line along a trail behind its leader, or ripple it into the next form.

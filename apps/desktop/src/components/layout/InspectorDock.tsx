@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    noteFieldLayersChanged,
+    useFieldLayerRef,
+} from "@/components/canvas/fieldLayers";
 import clsx from "clsx";
 import { useTranslate } from "@tolgee/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
@@ -33,12 +37,15 @@ export default function InspectorDock({
     layout,
     onOpenChange,
     className,
+    inert,
     children,
 }: {
     layout: InspectorLayout;
     onOpenChange: (open: boolean) => void;
     /** Added to the panel and its tab (e.g. dimming). */
     className?: string;
+    /** No presses or focus inside it (e.g. while tempo mode is open). */
+    inert?: boolean;
     children: ReactNode;
 }) {
     const { presentation, open } = layout;
@@ -69,6 +76,7 @@ export default function InspectorDock({
             <div
                 id="inspector-dock"
                 data-presentation={presentation}
+                inert={inert}
                 className={clsx(
                     // `contents` has no box, so opacity there would do nothing:
                     // in the fixed layout the panel takes the class instead.
@@ -157,9 +165,13 @@ function InspectorTab({
         ? t("layout.hideInspector", "Hide inspector")
         : t("layout.showInspector", "Show inspector");
     const Icon = open ? CaretRightIcon : CaretLeftIcon;
+    const layerRef = useFieldLayerRef<HTMLButtonElement>();
+    // Opening or closing moves it without changing its size: the field's layers are placed again
+    useEffect(() => noteFieldLayersChanged(), [open]);
     return (
         // The button is the finger-sized hit area; the tab inside is what shows.
         <button
+            ref={layerRef}
             type="button"
             onClick={onToggle}
             aria-label={label}
@@ -167,6 +179,8 @@ function InspectorTab({
             aria-controls="inspector-panel"
             title={label}
             data-testid="inspector-tab"
+            // #927: the shape editor bar and the pill keep off it where it hangs over the field
+            data-field-layer="control"
             data-hint={hint || undefined}
             className={clsx(
                 "group touch:min-h-88 touch:w-44 touch:h-auto touch:py-8 flex h-64 w-20 shrink-0 items-center justify-end",
@@ -181,10 +195,6 @@ function InspectorTab({
                 )}
             >
                 <Icon size={16} weight="bold" />
-                {/* In touch mode the tab says what it opens, written down the edge */}
-                <span className="text-sub touch:block hidden font-medium [writing-mode:vertical-rl]">
-                    {t("inspector.title", "Inspector")}
-                </span>
                 {hint && (
                     <span className="bg-accent absolute top-6 left-4 size-6 rounded-full" />
                 )}
