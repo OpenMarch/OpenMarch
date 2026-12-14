@@ -16,7 +16,9 @@ snapcraft export-login <credentials-filename>
 # Add the contents of this new file to the github secret `SNAPCRAFT_STORE_CREDENTIALS`
 ```
 
-> NOTE - These credentials expire after one year
+> NOTE - These credentials expire after one year. The release log's "Check the Snap Store login" step prints when.
+
+The secret only exists on `OpenMarch/OpenMarch`, so the Snap steps of `desktop-release.yaml` run only there. The release tag picks the Snap Store channels (`scripts/snap-channels.sh`): a beta goes to `beta` and `edge`, a final version to `stable`, `candidate`, `beta` and `edge`. The Snap builds after the AppImage has published, so a store problem doesn't stop the AppImage.
 
 ## Nightly builds
 
