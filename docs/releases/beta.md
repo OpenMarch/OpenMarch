@@ -10,7 +10,7 @@ How to ship a new public beta of OpenMarch (0.2 betas today). Development happen
 | ------------ | -------------------------------------------------- | ------------------------------------------------------------------------- |
 | Nightly      | every push to fork `main` (unsigned)               | anyone who downloads it; installs as "OpenMarch Nightly"                  |
 | Beta         | a `v0.2.0-beta.N` tag on `prerelease/0.2`          | Discord testers; beta installs update to newer betas on their own         |
-| Release      | a `v0.2.0` tag on the main repository's `main`     | everyone; 0.1.7 installs update to it                                     |
+| Release      | a `v0.2.0` tag on the main repository's `main`     | everyone; see [Who gets updates](#who-gets-updates)                       |
 | Preview site | `prerelease/0.2`, built by Cloudflare on each push | preview.openmarch.com: website, guide and web editor for the current beta |
 
 ## Version numbers and tags
@@ -84,13 +84,13 @@ On the [releases page](https://github.com/OpenMarch/OpenMarch/releases), edit th
 - Tick **Set as a pre-release**. Leave **Set as the latest release** off.
 - Publish.
 
-The draft starts as a normal release. **If it's published without the pre-release box ticked, every 0.1.7 install updates to the beta.** If that happens, edit the release and tick the box straight away; installs that already updated stay on the beta.
+The draft starts as a normal release. **If it's published without the pre-release box ticked, every 0.1.7 install is told to download the beta.** If that happens, edit the release and tick the box straight away; installs that already updated stay on the beta.
 
 ### 7. Check it and tell testers
 
 - Install it on macOS and Windows: it opens without a signing warning.
 - A beta install from the previous beta offers the update.
-- A 0.1.7 install doesn't.
+- A 0.1.7 install doesn't show a "new version" notice.
 - Post the notes in #beta-testers on Discord.
 
 ## When something goes wrong
@@ -107,7 +107,8 @@ The draft starts as a normal release. **If it's published without the pre-releas
 
 The desktop app checks GitHub releases with electron-updater:
 
-- **A release install (0.1.7)** only looks at the newest full release. Pre-releases are invisible to it, which is why step 6 matters.
+- **A 0.1.7 install never updates itself.** Its updater crashes when the app starts, before it checks (`electronUpdater.default` is undefined in packaged builds; fixed in beta.3). What it does have is a "new version" notice, which reads the newest full release from `api.github.com/repos/OpenMarch/OpenMarch/releases/latest`, shows that release's notes, and offers download buttons for the `.exe`, the `.dmg` (x64 or arm64) and the `.AppImage`. The user installs by hand. So a full release must be marked latest, keep those file names, and have notes written for someone coming from 0.1.7. Pre-releases are invisible to it, which is why step 6 matters.
+- **Earlier 0.1.x versions, beta.1 and beta.2** have the same crash, so they don't update themselves either.
 - **A beta install** looks at the newest release in the feed, beta or full, and updates if it's newer. It only looks at the single newest one, though. If a `0.1.x` patch is published after the latest beta, beta installs see `0.1.8`, which is older than they are, and stop finding updates until the next beta is published.
 - **Nightlies** never auto-update.
 - **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases). Testers use the editor on preview.openmarch.com instead.
@@ -122,8 +123,45 @@ For 0.3:
 
 ## Ending the beta: releasing 0.2.0
 
-1. Bump to `0.2.0` on fork main.
-2. Open a pull request from the fork into the main repository's `main`. It's fully gated.
-3. Tag `v0.2.0` on the merged commit and publish it as a normal, latest release. 0.1.7 installs update to it, and so do beta installs.
-4. `web-editor.yaml` deploys editor.openmarch.com. Promote the snap from `edge` to `stable` by hand.
-5. openmarch.com should switch to the 0.2 guide at the same time (fork issue #746).
+0.2.0 goes into the main repository's `main` as **one squash commit with a commit message written by hand**. Fork main keeps being where work lands for a while after that, so each step below also keeps fork main and the main repository's `main` in step for the next sync.
+
+**Why the message must be written by hand:** the main repository's squash default puts every commit message from the pull request into the commit (`squash_merge_commit_message: COMMIT_MESSAGES`). Fork commits say `Closes #n` with fork numbers, and those numbers are different issues on the main repository. Landing them on `main` would close those issues. Keep `Closes`, `Fixes` and `Resolves` followed by `#n` out of both the commit message and the pull request description.
+
+1. **Bring the main repository's `main` into fork main** with a pull request on the fork, merged with **Create a merge commit** (not squash, or the merge is lost). The main repository's ruleset requires a pull request to be up to date with `main`, so fork main has to contain it.
+2. **Bump to `0.2.0`** on fork main in its own pull request, as for a beta.
+3. **Open the pull request into `main`** from a branch made for it, like a beta's sync pull request:
+
+   ```bash
+   git fetch timeline main
+   git push timeline timeline/main:refs/heads/release/0.2.0
+   gh pr create -R OpenMarch/OpenMarch --base main --head AlexDumo:release/0.2.0 \
+     --title "OpenMarch 0.2.0" --body-file <description with no closing keywords>
+   ```
+
+   Wait for `all-checks-passed` and CodeQL.
+
+4. **Squash-merge it with a message you wrote**: a short summary of 0.2, a link to the release notes, and a line saying the full history is on `AlexDumo/OpenMarch-timeline` and the `0.2-history` tag.
+
+   ```bash
+   gh pr merge <number> -R OpenMarch/OpenMarch --squash --subject "OpenMarch 0.2.0" --body-file <message>
+   ```
+
+5. **Record the squash on fork main straight away.** The squash commit has exactly the files of the pull request's head (the ruleset made the head up to date first), and fork main already contains that head, so merging it with the `ours` strategy is safe and changes no files. It makes the next sync start from the squash instead of conflicting with it.
+
+   ```bash
+   git fetch origin main && git fetch timeline main
+   git merge-base --is-ancestor timeline/release/0.2.0 timeline/main || echo "STOP: fork main doesn't contain the pull request's head"
+   git diff --quiet origin/main timeline/release/0.2.0 || echo "STOP: the squash doesn't match the pull request's head"
+   git switch -c sync/record-0.2.0 timeline/main
+   git merge -s ours origin/main -m "Record the 0.2.0 squash on OpenMarch/OpenMarch main"
+   ```
+
+   Open that as a fork pull request and merge it with **Create a merge commit**. If either check prints STOP (for example, someone pressed **Update branch** on the pull request, or something else landed on `main` with the squash), merge `origin/main` normally instead.
+
+6. **Push the `0.2-history` tag** at the pull request's head so the full history can be found from the main repository: `git push origin timeline/release/0.2.0:refs/tags/0.2-history`.
+7. **Check nothing was closed**: public issues #300, #379, #392, #393, #514, #634, #876, #980, #990 and #1084 share numbers with fork issues that fork commits close. Reopen any that closed.
+8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them.
+9. `web-editor.yaml` deploys editor.openmarch.com. Promote the snap from `edge` to `stable` by hand.
+10. openmarch.com should switch to the 0.2 guide at the same time (fork issue #746).
+
+Later syncs from fork main into `main` repeat steps 1 and 3 to 5.
