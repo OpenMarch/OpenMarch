@@ -3513,12 +3513,6 @@
             "skip": "Lewati",
             "slide": "Slide",
             "slides": {
-                "pathways": {
-                    "label": "Jalur",
-                    "media": "Gambar sementara: klip Pena jalur belum direkam.",
-                    "text": "Gambar jalur bersudut untuk pemain dengan Pena jalur, dan pemain akan menempuhnya alih-alih garis lurus.",
-                    "title": "Jalur"
-                },
                 "props": {
                     "label": "Properti",
                     "media": "Di Tampilan 3D, sebuah riser berwarna kuning tua bergeser di sepanjang bagian belakang lapangan lalu berputar, tanpa mengenai marching band.",

@@ -3513,12 +3513,6 @@
             "skip": "Omitir",
             "slide": "Diapositiva",
             "slides": {
-                "pathways": {
-                    "label": "Trayectorias",
-                    "media": "Imagen provisional: el clip de la pluma de trayectorias aún no está grabado.",
-                    "text": "Dibuja una trayectoria con esquinas para un integrante con la pluma de trayectorias, y la recorrerá en lugar de ir en línea recta.",
-                    "title": "Trayectorias"
-                },
                 "props": {
                     "label": "Utilería",
                     "media": "En la vista 3D, una tarima ámbar se desliza por el fondo del campo y gira, sin chocar con la banda.",

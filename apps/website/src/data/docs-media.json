@@ -1260,6 +1260,13 @@
         "width": 1600,
         "height": 924
     },
+    "whats-new-follow": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.45
+    },
     "window-command-palette": {
         "chapter": "workspace",
         "kind": "still",
@@ -1340,5 +1347,19 @@
         "kind": "still",
         "width": 360,
         "height": 136
+    },
+    "whats-new-copy": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 6.98
+    },
+    "whats-new-mirror": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.3
     }
 }

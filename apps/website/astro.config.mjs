@@ -165,6 +165,8 @@ export default defineConfig({
         "/guides/reverting": "/troubleshooting/open-in-an-older-version/",
         "/guides/repairing-database": "/troubleshooting/repair-a-file/",
         "/guides/submitting-feedback": "/guides/start/get-help/",
+        // The 0.2 beta testers' page, removed when 0.2 shipped
+        "/guides/start/testing-0-2": "/guides/start/get-help/",
         // The app's Learn page links here
         "/guides/music": "/guides/music/counts-and-music/",
         "/privacy": "/legal/privacy",

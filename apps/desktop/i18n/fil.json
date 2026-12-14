@@ -3513,12 +3513,6 @@
             "skip": "Laktawan",
             "slide": "Slide",
             "slides": {
-                "pathways": {
-                    "label": "Mga daanan",
-                    "media": "Pansamantalang larawan: hindi pa nare-record ang clip ng Path pen.",
-                    "text": "Gumuhit ng daanang may mga kanto para sa isang miyembro gamit ang Path pen, at iyon ang lalakaran niya sa halip na tuwid na linya.",
-                    "title": "Mga daanan"
-                },
                 "props": {
                     "label": "Mga prop",
                     "media": "Sa 3D View, dumudulas sa likod ng field ang isang amber na riser at umiikot, malayo sa marching band.",

@@ -812,39 +812,4 @@ export const CLIPS = [
             await film.hold(8 + 0.6);
         },
     },
-    {
-        name: "pathways",
-        // TODO(#674): check the selectors once the Path pen is on main, then record with
-        // `record.mjs pathways` and add pathways.mp4 to the slide (whatsNewSlides.ts).
-        pending: "#674",
-        async prepare({ page, frameAround }) {
-            await tidy(page);
-            await seekInPage(page, 3, 0.02);
-            const { ms, bounds } = await compactSection(page);
-            // The pen draws for one marcher
-            await page.mouse.click(ms[0].x, ms[0].y);
-            this.start = ms[0];
-            return { box: frameAround(grow(bounds, 160), 720) };
-        },
-        async perform({ page, film }) {
-            const { x, y } = this.start;
-            await film.freeze();
-            // P, click the corners, Enter; then play the move along the path
-            await page.keyboard.press("p");
-            for (const [dx, dy] of [
-                [60, -60],
-                [140, -60],
-                [140, 40],
-                [220, 40],
-            ]) {
-                await page.mouse.click(x + dx, y + dy);
-                await film.hold(0.4);
-            }
-            await page.keyboard.press("Enter");
-            await page.waitForTimeout(600);
-            await film.hold(0.3);
-            await playFrom(page, 3);
-            await film.hold(4);
-        },
-    },
 ];

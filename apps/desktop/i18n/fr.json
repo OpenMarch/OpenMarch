@@ -3513,12 +3513,6 @@
             "skip": "Passer",
             "slide": "Diapositive",
             "slides": {
-                "pathways": {
-                    "label": "Trajets",
-                    "media": "Image provisoire : la vidéo du stylo de trajet n'est pas encore enregistrée.",
-                    "text": "Dessinez un trajet avec des angles pour un marcheur avec le stylo de trajet : il le suit au lieu d'aller en ligne droite.",
-                    "title": "Trajets"
-                },
                 "props": {
                     "label": "Accessoires",
                     "media": "Dans la vue 3D, une estrade ambre glisse le long du fond du terrain et pivote, sans gêner la fanfare.",

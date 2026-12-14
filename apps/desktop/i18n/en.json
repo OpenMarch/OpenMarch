@@ -5006,11 +5006,23 @@
             "skip": "Skip",
             "slide": "Slide",
             "slides": {
-                "pathways": {
-                    "label": "Pathways",
-                    "media": "Placeholder picture: the clip of the Path pen isn't recorded yet.",
-                    "text": "Draw a path of corners for a marcher with the Path pen, and they walk it instead of a straight line.",
-                    "title": "Pathways"
+                "copy": {
+                    "label": "Copy & paste",
+                    "media": "Copy and paste on the field: a curve of marchers is copied, a loose group of marchers is selected and the curve is pasted onto them, and placing it moves them into the curve.",
+                    "text": "Copy where a group of marchers stands and paste it onto other marchers, who take the same formation.",
+                    "title": "Copy and paste formations"
+                },
+                "follow": {
+                    "label": "Paths",
+                    "media": "Follow the leader on the field: a long line of marchers is selected, a trail is dragged out of the leader's end and finished, and the show plays: each marcher follows the one ahead along the trail.",
+                    "text": "Drag a trail out of the end of a line, and the whole line follows its leader along it, turning at the same corners.",
+                    "title": "Follow the leader"
+                },
+                "mirror": {
+                    "label": "Mirror",
+                    "media": "Paste mirrored on the field: a curve of marchers is copied and pasted mirrored onto another group. The mirror point is dragged to choose the line it mirrors across, the mirror is switched between side to side, front to back and both, and the group is placed.",
+                    "text": "Paste a formation's mirror image onto other marchers, across the 50 or any line you choose.",
+                    "title": "Paste mirrored"
                 },
                 "props": {
                     "label": "Props",

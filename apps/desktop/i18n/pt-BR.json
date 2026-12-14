@@ -3513,12 +3513,6 @@
             "skip": "Pular",
             "slide": "Slide",
             "slides": {
-                "pathways": {
-                    "label": "Trajetos",
-                    "media": "Imagem provisória: o vídeo da Caneta de trajeto ainda não foi gravado.",
-                    "text": "Desenhe um trajeto com cantos para um integrante usando a Caneta de trajeto, e ele o percorre em vez de seguir em linha reta.",
-                    "title": "Trajetos"
-                },
                 "props": {
                     "label": "Adereços",
                     "media": "Na Visualização 3D, um praticável âmbar desliza pelo fundo do campo e gira, sem esbarrar na banda.",
