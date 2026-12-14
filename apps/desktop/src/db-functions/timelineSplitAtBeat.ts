@@ -8,6 +8,7 @@ import {
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import { readTimelineTables } from "@/timeline/timelineRows";
+import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere, countsText, moveName } from "@/timeline/timelineRangeWords";
 import { text, timelineTextForLog } from "@/timeline/timelineText";
 import type { DbConnection, DbTransaction } from "./types";
@@ -527,7 +528,8 @@ async function refuseUnlessSplitAllowed(
         refuse(
             `${timelineTextForLog(name)} can only be split on a whole count, not ${beat}`,
         );
-    if (!(s0 < beat && beat < e0))
+    // Show time 0 is beat 1 (fork #1764): a part ending there would have no counts
+    if (!(Math.max(s0, SHOW_START_BEAT) < beat && beat < e0))
         refuse(
             text.t("timeline.refusals.splitAt.outside", { where, move: name }),
         );

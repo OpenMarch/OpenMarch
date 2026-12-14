@@ -89,6 +89,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { recoverParkedFloorInTransaction } from "./parkedFloor";
 import { propTurnsPending } from "./propTurnsToFacing";
 import { hiddenAppearancesPending } from "./hiddenAppearancesToVisible";
+import { movesBeforeShowStartPending } from "./movesBeforeShowStart";
 
 /** Version of a page-model file. */
 export const PAGE_MODEL_USER_VERSION = 7;
@@ -308,14 +309,16 @@ export function markOrderModelIfOrdered(db: DatabaseSync): void {
 
 /**
  * Whether opening the file would raise its version (`markLaneModelIfLaned`,
- * `markOrderModelIfOrdered`) although no migration is pending: the open backs it up first, as it
- * does before migrating, so the person keeps a copy an older version opens.
+ * `markOrderModelIfOrdered`), or change its rows (`movePropTurnsToFacing`,
+ * `moveHiddenAppearancesToVisible`, `dropMovesBeforeShowStart`), although no migration is pending:
+ * the open backs it up first, as it does before migrating, so the person keeps a copy as it was.
  */
 export function versionMarkPending(db: DatabaseSync): boolean {
     return (
         laneMarkPending(db) ||
         orderMarkPending(db) ||
         propTurnsPending(db) ||
-        hiddenAppearancesPending(db)
+        hiddenAppearancesPending(db) ||
+        movesBeforeShowStartPending(db)
     );
 }

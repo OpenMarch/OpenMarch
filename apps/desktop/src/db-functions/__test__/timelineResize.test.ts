@@ -216,6 +216,28 @@ describe("timelineResizeLimits (pure)", () => {
     );
 
     plainIt(
+        "a move from the show's start keeps a count: its end stays after beat 1, show time 0 (fork #1764)",
+        () => {
+            const limits = timelineResizeLimits({
+                timelineId: 1,
+                start: 0,
+                end: 9,
+                own: [row(1, 0, 9)],
+                others: [],
+                taken: [],
+            });
+            expect(limits.endEdge.min).toEqual({
+                beat: 2,
+                stop: { kind: "minimum" },
+            });
+            expect(say(timelineResizeRefusal(limits, 0, 1))).toBe(
+                "A move is at least 1 count long.",
+            );
+            expect(timelineResizeRefusal(limits, 0, 2)).toBeNull();
+        },
+    );
+
+    plainIt(
         "grows over a page's own moves on any layer, and raises its rows above them (owner, 2026-10-16)",
         () => {
             const page = (start: number, end: number, layer = 0) => ({
@@ -694,6 +716,36 @@ describeDbTests("resizing a timeline", (it) => {
             delta: box.start - box.end,
         });
         expect(await rangeOf(db, newer)).toEqual([box.start, box.end]);
+    });
+
+    it("refuses a resize or clip move that would end the move before the show starts, at beat 1 (fork #1764)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await converted(db);
+        const marcherId = await firstMarcher(db);
+        // A one-count move on the first count, and one from Home
+        const first = await addTimeline(db, {
+            marcherId,
+            start: 1,
+            end: 2,
+            layer: 3,
+        });
+        const fromHome = await addTimeline(db, {
+            marcherId,
+            start: 0,
+            end: 4,
+            layer: 4,
+        });
+        const moved = await expectRefused(db, () =>
+            shiftTimeline({ db, timelineId: first, delta: -1 }),
+        );
+        expect(refusalText(moved)).toMatch(/can't move 1 beat earlier/);
+        await expectRefused(db, () =>
+            resizeTimeline({ db, timelineId: fromHome, start: 0, end: 1 }),
+        );
+        expect(await rangeOf(db, first)).toEqual([1, 2]);
+        expect(await rangeOf(db, fromHome)).toEqual([0, 4]);
     });
 
     it("writes nothing for an unchanged range (an edge dropped where it started)", async ({

@@ -1,4 +1,5 @@
 import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { schema } from "@/global/database/db";
 import { TimelineEditRefusedError } from "@/timeline/timelineEditRefusals";
 import {
@@ -285,7 +286,14 @@ export async function cutMoveAtBeatInTransaction({
     const move = await readTimeline(tx, timelineId);
     let idStaysWith: SplitIdKeeper = "after";
     if (move && Number.isInteger(beat)) {
-        if (!(move.start_beat < beat && beat < move.end_beat)) return null;
+        // Nothing comes before show time 0 (beat 1, fork #1764), so no cut there either
+        if (
+            !(
+                Math.max(move.start_beat, SHOW_START_BEAT) < beat &&
+                beat < move.end_beat
+            )
+        )
+            return null;
         const rows = await rowsIn(tx, timelineId);
         if (
             !rows.some((r) => r.row.start_beat < beat) ||
@@ -447,10 +455,18 @@ async function partOfShapes(
     return ascending([...out]);
 }
 
-/** The counts of `range`'s ends that `leaving`'s rows cross, so the move is cut there. */
+/**
+ * The counts of `range`'s ends that `leaving`'s rows cross, so the move is cut there. Never at or
+ * before show time 0 (beat 1): the part before it would have no counts (fork #1764), and the
+ * range already covers the whole move in time.
+ */
 const cutBeats = (leaving: readonly MoveRow[], range: BeatRange): number[] =>
-    [range.start, range.end].filter((beat) =>
-        leaving.some((r) => r.row.start_beat < beat && beat < r.row.end_beat),
+    [range.start, range.end].filter(
+        (beat) =>
+            beat > SHOW_START_BEAT &&
+            leaving.some(
+                (r) => r.row.start_beat < beat && beat < r.row.end_beat,
+            ),
     );
 
 /**
