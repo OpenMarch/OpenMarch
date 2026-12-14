@@ -27,6 +27,12 @@ const prereleaseTagPrefix = `v${desktopVersion.split(".").slice(0, 2).join(".")}
 const downloadUrl = isPreview
     ? `https://github.com/OpenMarch/OpenMarch/releases/download/v${desktopVersion}`
     : "https://github.com/OpenMarch/OpenMarch/releases/latest/download";
+/**
+ * Releases have a Linux .deb from 0.2.0-beta.9 on (fork #1731). The preview site links this
+ * version's own release; openmarch.com links the latest release, which only has one once this
+ * code ships as a final version (0.1.7 has none).
+ */
+const hasDeb = isPreview || !desktopVersion.includes("-");
 
 /**
  * The user guide's chapters, in the order the sidebar and the llms.txt files show them. Each is a
@@ -350,6 +356,7 @@ export default defineConfig({
         define: {
             "import.meta.env.PUBLIC_SITE_CHANNEL": JSON.stringify(siteChannel),
             "import.meta.env.PUBLIC_DOWNLOAD_URL": JSON.stringify(downloadUrl),
+            "import.meta.env.PUBLIC_HAS_DEB": JSON.stringify(hasDeb),
             "import.meta.env.PUBLIC_PRERELEASE_TAG_PREFIX":
                 JSON.stringify(prereleaseTagPrefix),
         },

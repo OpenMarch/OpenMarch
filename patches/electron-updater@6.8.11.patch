@@ -1,0 +1,17 @@
+diff --git a/out/DebUpdater.js b/out/DebUpdater.js
+index cb55d12dfd89db27ed77fecf504c529a0bf43f67..005be90e2f1e5df5ba59f3de028a6c750644b9a6 100644
+--- a/out/DebUpdater.js
++++ b/out/DebUpdater.js
+@@ -56,6 +56,12 @@ class DebUpdater extends LinuxUpdater_1.LinuxUpdater {
+                 commandRunner(["dpkg", "-i", installerPath]);
+             }
+             catch (error) {
++                // OpenMarch patch (fork #1731): pkexec exits 126 when the password prompt is
++                // cancelled and 127 when it isn't authorized. Don't ask a second time for
++                // apt-get: the person said no, and nothing was installed.
++                if (/exited with code 12[67]$/.test(String((_a = error === null || error === void 0 ? void 0 : error.message) !== null && _a !== void 0 ? _a : ""))) {
++                    throw error;
++                }
+                 // Handle missing dependencies via apt-get
+                 logger.warn((_a = error.message) !== null && _a !== void 0 ? _a : error);
+                 logger.warn("dpkg installation failed, trying to fix broken dependencies with apt-get");

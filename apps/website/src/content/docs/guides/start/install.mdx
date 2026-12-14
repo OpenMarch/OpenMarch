@@ -29,7 +29,10 @@ OpenMarch is free. The desktop app, for a Mac, Windows or Linux, and the web edi
 2. Choose the download for your computer:
    - Windows: the `.exe` installer.
    - macOS: **Download for Apple Silicon** for a Mac with an M-series chip, or **Download for Intel** for an older Mac. Open the `.dmg` and drag OpenMarch into the Applications folder.
-   - Linux: the AppImage for your processor (x64 or ARM), or OpenMarch from the Snap Store. Before you run an AppImage, allow it to run as a program in its file properties, or run `chmod +x` on it.
+   - Linux, one of these for your processor (x64 or ARM). Pick one and stick with it: each keeps its own copy of the app.
+     - The `.deb`, for Debian, Ubuntu, Linux Mint and their relatives. Open it with your software installer, or run `sudo apt install ./OpenMarch-linux-amd64.deb` (`arm64` in place of `amd64` on ARM). OpenMarch then appears in your apps menu and opens `.dots` files.
+     - The AppImage, which runs on any Linux without installing. Before you run it, allow it to run as a program in its file properties, or run `chmod +x` on it.
+     - OpenMarch from the Snap Store, on Ubuntu and other systems with Snaps.
 3. Open OpenMarch. The first time, it asks for your language and light or dark, shows what's new, and asks how you want to work: [Basic or Expert](/guides/start/basic-and-expert/).
 
 The download page also lists earlier releases; see [Open a show in an older version](/troubleshooting/open-in-an-older-version/).
@@ -63,6 +66,7 @@ The desktop app looks for a new version when it starts and every hour after. Whe
 - Updates download on their own. To be asked first, turn off <Ui k="settings.general.automaticDownload" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />; the button then shows <Ui k="updates.pill.available" /> and offers <Ui k="updates.action.download" />, followed by the download's progress.
 - On a Mac, OpenMarch can only update itself from the Applications folder. Run from anywhere else, the button offers <Ui k="updates.action.moveToApplications" />.
 - If an update fails, the button turns red and offers <Ui k="updates.action.downloadInstaller" />, which opens the release page so you can install the new version yourself.
+- On Linux, the `.deb` doesn't install updates when you quit: select the button and then <Ui k="updates.action.updateNow" />, and enter your computer's password when it asks.
 - The Snap Store version updates through the Snap Store instead.
 
 ## Related

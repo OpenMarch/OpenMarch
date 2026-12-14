@@ -76,9 +76,12 @@ function UpdateStatus({ state }: { state: UpdateState }) {
         case "downloaded":
             return (
                 <>
-                    {t("settings.general.updates.ready", {
-                        version: phase.version,
-                    })}
+                    {t(
+                        state.installsOnQuit === false
+                            ? "settings.general.updates.readyUpdateNowOnly"
+                            : "settings.general.updates.ready",
+                        { version: phase.version },
+                    )}
                 </>
             );
         case "error":

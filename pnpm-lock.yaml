@@ -30,6 +30,9 @@ patchedDependencies:
   canvas:
     hash: cbe6ad11ca8470108282514a34931732726ed7ea9376666ba672d81e688df32f
     path: patches/canvas.patch
+  electron-updater@6.8.11:
+    hash: 123e427292f77b80793a078d678d5636426998afc3586efab40a1d908a206de5
+    path: patches/electron-updater@6.8.11.patch
 
 importers:
 
@@ -315,7 +318,7 @@ importers:
         version: 8.2.0
       electron-updater:
         specifier: ^6.8.11
-        version: 6.8.11
+        version: 6.8.11(patch_hash=123e427292f77b80793a078d678d5636426998afc3586efab40a1d908a206de5)
       fflate:
         specifier: 0.8.3
         version: 0.8.3
@@ -22063,7 +22066,7 @@ snapshots:
 
   electron-to-chromium@1.5.468: {}
 
-  electron-updater@6.8.11:
+  electron-updater@6.8.11(patch_hash=123e427292f77b80793a078d678d5636426998afc3586efab40a1d908a206de5):
     dependencies:
       builder-util-runtime: 9.7.0
       fs-extra: 10.1.0

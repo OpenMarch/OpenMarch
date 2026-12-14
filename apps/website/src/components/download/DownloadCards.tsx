@@ -90,6 +90,28 @@ export default function DownloadCards() {
                                 Download AppImage (ARM)
                             </Button>
                         </a>
+                        {import.meta.env.PUBLIC_HAS_DEB && (
+                            <>
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-amd64.deb`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary">
+                                        Download .deb (x64)
+                                    </Button>
+                                </a>
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.deb`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary">
+                                        Download .deb (ARM)
+                                    </Button>
+                                </a>
+                            </>
+                        )}
                         <a href="https://snapcraft.io/openmarch">
                             <Button variant="secondary">Go to Snapcraft</Button>
                         </a>
