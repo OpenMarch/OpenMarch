@@ -58,9 +58,12 @@ export default function Nav({ pathname }: { pathname: string }) {
     const [isOpen, setIsOpen] = useState<boolean>(false);
 
     const linkClassName = (href: string) =>
-        clsx("text-body text-text hover:text-accent duration-150 ease-out", {
-            "text-accent!": pathname === href,
-        });
+        clsx(
+            "text-body w-fit text-text hover:text-accent duration-150 ease-out",
+            {
+                "text-accent!": pathname === href,
+            },
+        );
 
     return (
         <nav className="sticky top-8 z-99 flex h-56 w-full max-w-1200 min-w-0 flex-col gap-8">
@@ -163,7 +166,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                             href={link.href}
                                             onClick={() => setIsOpen(false)}
                                             className={clsx(
-                                                "text-h3 text-text hover:text-accent leading-none duration-150 ease-out",
+                                                "text-h3 text-text hover:text-accent w-fit leading-none duration-150 ease-out",
                                                 {
                                                     "border-accent text-accent!":
                                                         pathname === link.href,
