@@ -1,0 +1,50 @@
+# Posts OpenMarch's weekly stats to Discord every Sunday at noon Eastern: unique users from
+# PostHog and the latest release's downloads. This used to run in n8n.
+#
+# Cron is UTC only, so there's a daylight-time and a standard-time cron. The script posts from
+# the one that lands on noon Eastern and skips the other.
+#
+# Setup (repository secrets):
+#   DISCORD_STATS_WEBHOOK_URL  webhook of the channel that gets the Sunday stats
+#   POSTHOG_API_KEY            PostHog personal API key with query:read
+#
+# A failed or dropped run isn't retried, and GitHub emails only whoever last changed the cron
+# lines. To post a missed report, run this workflow by hand with "dry run" off. GitHub also
+# pauses schedules in a repository with no activity for 60 days.
+name: Discord Reports
+
+on:
+  schedule:
+    # Off the top of the hour: GitHub delays, and sometimes drops, runs at :00 under load.
+    - cron: "17 16 * * 0" # noon EDT
+    - cron: "17 17 * * 0" # noon EST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the message in the log instead of posting it
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  weekly-stats:
+    # Forks get the schedule too; only the main repository posts.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'OpenMarch/OpenMarch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node .github/scripts/discord-reports.mjs
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DISCORD_STATS_WEBHOOK_URL: ${{ secrets.DISCORD_STATS_WEBHOOK_URL }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
