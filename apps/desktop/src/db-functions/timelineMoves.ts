@@ -3,6 +3,7 @@ import { createResolver, validateDestination, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { pageEndBeat } from "@/timeline/timelineCanvas";
+import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { ensureCountsInTransaction } from "./endlessCounts";
@@ -839,6 +840,13 @@ export const moveMarchersInRangeInTransaction = async ({
         convertedTransitionIds: [],
     };
     if (moves.length === 0) return result;
+    // Beat 1 is show time 0, as beat 0 is: a window ending there is Home, whose edits set the
+    // starting spots. A move over it would have no counts and only change where the show starts
+    // (fork #1764)
+    if (range.end <= SHOW_START_BEAT)
+        refuse(
+            `a move over [${range.start}, ${range.end}) ends before the show starts; edit Home instead`,
+        );
     refuseDuplicateMarchers(moves);
     for (const m of moves)
         assertValid(validateDestination([m.x, m.y]), "position");

@@ -37,6 +37,7 @@ import {
     readMoveWords,
 } from "./timelineMoveNames";
 import { text } from "@/timeline/timelineText";
+import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { createTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import {
@@ -131,6 +132,14 @@ export const shiftTimelineInTransaction = async ({
     };
     if (delta === 0) return { ...result, startBeat: s, endBeat: e };
     if (s + delta < 0)
+        refuse(
+            text.t("timeline.refusals.moveTimeline.tooEarly", {
+                start: s,
+                count: -delta,
+            }),
+        );
+    // Beat 1 is show time 0, as beat 0 is: a move ending there has no counts (fork #1764)
+    if (e + delta <= SHOW_START_BEAT)
         refuse(
             text.t("timeline.refusals.moveTimeline.tooEarly", {
                 start: s,

@@ -70,7 +70,7 @@ It skips steps that are already done, so if it stops partway you can run it agai
 
 ### 5. Wait for the build
 
-`desktop-release.yaml` builds, signs and notarizes macOS (Apple Silicon and Intel), Windows and Linux (x64 and arm64), and uploads them to a **draft** release. It usually takes 20 to 40 minutes. The Linux snap goes to the Snap Store's `edge` channel.
+`desktop-release.yaml` builds, signs and notarizes macOS (Apple Silicon and Intel), Windows and Linux (x64 and arm64), and uploads them to a **draft** release. It usually takes 20 to 40 minutes. The Linux Snap (x64 only so far) goes straight to the Snap Store's `beta` and `edge` channels, without waiting for the draft: `snap install openmarch --beta` gets it. The tag picks the channels (`scripts/snap-channels.sh`). A Snap Store failure fails only the Snap steps; the AppImage still publishes.
 
 The push to `prerelease/0.2` also rebuilds preview.openmarch.com; its badge shows the new version within a few minutes.
 
@@ -181,7 +181,7 @@ For 0.3:
 6. **Push the `0.2-history` tag** at the pull request's head so the full history can be found from the main repository: `git push origin "$HEAD_SHA":refs/tags/0.2-history`. Only org admins can create tags there.
 7. **Check nothing was closed**: every issue in `issues-to-check.txt` (from step 3) should still be open. For 0.2.0 the list is #300, #379, #392, #393, #514, #634, #876, #980, #990 and #1084. Reopen any that closed.
 8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them.
-9. `web-editor.yaml` deploys editor.openmarch.com. Promote the snap from `edge` to `stable` by hand.
+9. `web-editor.yaml` deploys editor.openmarch.com. The `v0.2.0` tag already released the Snap to `stable`, `candidate`, `beta` and `edge` when it built.
 10. openmarch.com should switch to the 0.2 guide at the same time (fork issue #746).
 
 Later syncs from fork main into `main` repeat steps 1, 3 to 5 and 7, with a new branch name each time.
