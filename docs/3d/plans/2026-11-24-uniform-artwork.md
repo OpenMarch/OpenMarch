@@ -75,8 +75,8 @@ Anyone can pick up a step, with or without agents.
 
 1. Check #1274 and the issue. If someone is assigned and the issue is In progress, talk to them
    first.
-2. Claim the issue: `scripts/om-claim <n> --branch uniforms/step-<n>-<name>`. See
-   [docs/agents/work-tracking.md](../../agents/work-tracking.md).
+2. Claim the issue: assign yourself, as
+   [docs/agents/work-tracking.md](../../agents/work-tracking.md) says.
 3. Branch from `uniforms/host`, after `main` has been merged into it, and open the pull request
    **into `uniforms/host`**, never into `main`.
 4. Read [../uniform-artwork.md](../uniform-artwork.md) and the issue. The study's prototype and

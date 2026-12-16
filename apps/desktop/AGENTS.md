@@ -52,10 +52,10 @@ adds what is specific to the Electron + React app.
 - Multi-query hooks should put transformation logic in an exported stable combine function prefixed with `_`; do not pass inline `combine` functions to `useQueries`.
 - `src/global/classes` is moving away from classes toward readonly interfaces plus pure exported functions; avoid adding new class-style data models there.
 
-## Fork-only Code
+## Preview And Lab Code
 
-- `apps/desktop/view3d-web/` (the 3D View web preview, with real demo shows) and the `view3d-web:*` scripts in `package.json` are fork-only. They may sit on the fork's `main`, but delete them from any branch before opening a PR to `OpenMarch/OpenMarch`; `view3d-web/README.md` lists everything to remove.
-- Lab test versions are fork-only: `src/lab/labVariant.ts`, `web/variants.ts`, the `labVariants()` / `__LAB_VARIANTS__` wiring in `vite.web.config.mts` (with its `yaml` devDependency), `LAB_MANIFEST` in `.github/workflows/lab-deploy.yaml`, and the `lab/*/experiment.md` manifests. Delete them, and the `initVariants`/`mountVariantSwitch` calls in `web/renderer/index.ts`, from any branch before opening a PR to `OpenMarch/OpenMarch`.
+- `apps/desktop/view3d-web/` (the 3D View web preview, with real demo shows) and the `view3d-web:*` scripts in `package.json` are temporary tools for trying the 3D View in a browser. They reached `main` with 0.2.0; `view3d-web/README.md` lists everything to remove when they go.
+- Lab test versions (`src/lab/labVariant.ts`, `web/variants.ts`, the `labVariants()` / `__LAB_VARIANTS__` wiring in `vite.web.config.mts`, `LAB_MANIFEST` in `.github/workflows/lab-deploy.yaml`, and the `lab/*/experiment.md` manifests) are on `main` too, but `lab-deploy.yaml` still publishes only from the fork `AlexDumo/OpenMarch-timeline`. Pull requests on `OpenMarch/OpenMarch` can't be lab-tested until OpenMarch/OpenMarch#1101 moves it.
 
 ## Generated Or Derived Files
 
