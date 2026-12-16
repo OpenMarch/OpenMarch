@@ -1,8 +1,18 @@
+import {
+    type HistoryIssue,
+    issueHistoryAction,
+} from "@/stores/HistoryFocusStore";
+
 export type HistoryDirection = "undo" | "redo";
 
-/** Undoes or redoes once; resolves whether anything was undone or redone. */
+/**
+ * Undoes or redoes once; resolves whether anything was undone or redone. `issued` is what the user
+ * had when the press was queued, so a page or marchers they choose while it waits win over where
+ * it goes (fork #1547).
+ */
 export type HistoryPerformer = (
     direction: HistoryDirection,
+    issued?: HistoryIssue,
 ) => Promise<boolean>;
 
 let performer: HistoryPerformer | null = null;
@@ -27,7 +37,8 @@ export function setHistoryPerformer(next: HistoryPerformer): () => void {
 export function queueHistoryAction(
     direction: HistoryDirection,
 ): Promise<boolean> {
-    return queueHistoryStep((perform) => perform(direction), false);
+    const issued = issueHistoryAction();
+    return queueHistoryStep((perform) => perform(direction, issued), false);
 }
 
 /**
@@ -43,8 +54,8 @@ export function queueHistoryStep<T>(
     pending++;
     const run = tail
         .then(() =>
-            step(async (direction) =>
-                performer ? await performer(direction) : false,
+            step(async (direction, issued) =>
+                performer ? await performer(direction, issued) : false,
             ),
         )
         .finally(() => {

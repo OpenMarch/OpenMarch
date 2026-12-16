@@ -1,123 +1,76 @@
-import {
-    ReactNode,
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
-import Page from "@/global/classes/Page";
+import { ReactNode, useEffect, useRef } from "react";
 import { useTimingObjects } from "@/hooks";
+import {
+    putSelectedPage,
+    selectedPageSync,
+    useSelectedPageStore,
+} from "@/stores/SelectedPageStore";
+import { setPendingHistoryFocus } from "@/stores/HistoryFocusStore";
 
-// Define the type for the context value
-type SelectedPageContextProps = {
-    selectedPage: Page | null;
-    /** Selects the page, or waits for it if it isn't listed yet; true if it was selected now */
-    setSelectedPage: (page: { id: number }) => boolean;
-    /**
-     * A page to select after once it exists. This is good for selecting a page right after it is created,
-     * as it might not be immediately available in the pages list.
-     */
-    setPageToSelect: (page: { id: number }) => void;
-};
-
-const SelectedPageContext = createContext<SelectedPageContextProps | undefined>(
-    undefined,
-);
-
-/** How long a selection waits for its page to appear in the page list */
-const PENDING_SELECTION_MS = 2000;
-
+/**
+ * Keeps the page selection store (`SelectedPageStore`) in step with the open show: hands it the
+ * latest page list, refreshes the selected page when the list changes, selects a page asked for
+ * before it was listed, and clears the selection when the show closes (this unmounts).
+ */
 export function SelectedPageProvider({ children }: { children: ReactNode }) {
     const { pages } = useTimingObjects();
-    const [selectedPage, setSelectedPage] = useState<Page | null>(null);
-    // `expires` is set only for a selection waiting on a page that isn't listed yet
-    const pageToSelectRef = useRef<{ id: number; expires?: number } | null>(
-        null,
+    // A show opening drops a page asked for while none was open, before any child can ask
+    const opened = useRef(false);
+    if (!opened.current) {
+        opened.current = true;
+        selectedPageSync.pageToSelect = null;
+        // An undo's page from another show, too (not reactive until a show is open)
+        setPendingHistoryFocus(null);
+    }
+    // The latest page list, for a setter called through an older render's closure
+    selectedPageSync.pages = pages;
+
+    // A show that closes (this unmounts) takes its selection with it
+    useEffect(
+        () => () => {
+            selectedPageSync.pages = [];
+            selectedPageSync.pageToSelect = null;
+            setPendingHistoryFocus(null);
+            putSelectedPage(null);
+        },
+        [],
     );
-    const setPageToSelect = useCallback((page: { id: number }) => {
-        pageToSelectRef.current = page;
-    }, []);
 
     // Update the selected page if the pages list changes. This refreshes the information of the selected page
     useEffect(() => {
+        // Again here: StrictMode's mount check runs the cleanup below without rendering again
+        selectedPageSync.pages = pages;
         let pageWasSet = false;
-        const pageToSelect = pageToSelectRef.current;
+        const pageToSelect = selectedPageSync.pageToSelect;
         if (
             pageToSelect?.expires !== undefined &&
             Date.now() > pageToSelect.expires
         )
-            pageToSelectRef.current = null;
+            selectedPageSync.pageToSelect = null;
         else if (pageToSelect) {
             const page = pages.find((p) => p.id === pageToSelect.id);
             if (page) {
-                setSelectedPage(page);
+                putSelectedPage(page);
                 pageWasSet = true;
-                pageToSelectRef.current = null;
+                selectedPageSync.pageToSelect = null;
             }
         }
         // From the latest selection, not this render's: a child's effect may have selected a
         // page in this same commit (the timeline page bridge selecting a page + just added), and
         // refreshing the page this render saw would undo that
-        if (!pageWasSet)
-            setSelectedPage((current) =>
-                current
-                    ? pages.find((page) => page.id === current.id) || null
-                    : current,
-            );
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (!pageWasSet) {
+            const current = useSelectedPageStore.getState().selectedPage;
+            if (current)
+                putSelectedPage(
+                    pages.find((page) => page.id === current.id) || null,
+                );
+        }
     }, [pages]);
 
-    // The latest page list, for a setter called through an older render's closure
-    const pagesRef = useRef(pages);
-    pagesRef.current = pages;
-    const setSelectedPageFromId = useCallback((newPage: { id: number }) => {
-        const page = pagesRef.current.find((p) => p.id === newPage.id);
-        if (page) {
-            setSelectedPage(page);
-            // A later choice wins over one still waiting for its page
-            pageToSelectRef.current = null;
-            return true;
-        } else {
-            // Not in the page list yet (an undo that just restored it, seen first by the
-            // caller): select it if it appears soon, so a page that never comes back can't be
-            // selected by a much later undo
-            console.debug(
-                `Page with id ${newPage.id} not found yet. Selecting it once it is.`,
-            );
-            // While this provider's page list hasn't loaded yet (each `useTimingObjects` caller
-            // gets the data in its own commit; StateInitializer selects the first page on load),
-            // wait for it without a deadline
-            pageToSelectRef.current = {
-                id: newPage.id,
-                expires:
-                    pagesRef.current.length === 0
-                        ? undefined
-                        : Date.now() + PENDING_SELECTION_MS,
-            };
-            return false;
-        }
-    }, []);
-
-    // Memoised so a provider render that changes none of these doesn't re-render every consumer
-    const contextValue: SelectedPageContextProps = useMemo(
-        () => ({
-            selectedPage,
-            setSelectedPage: setSelectedPageFromId,
-            setPageToSelect,
-        }),
-        [selectedPage, setSelectedPageFromId, setPageToSelect],
-    );
-
-    return (
-        <SelectedPageContext.Provider value={contextValue}>
-            {children}
-        </SelectedPageContext.Provider>
-    );
+    return children;
 }
 
+/** The selected page and its setters, from `SelectedPageStore`. */
 export function useSelectedPage() {
-    return useContext(SelectedPageContext);
+    return useSelectedPageStore();
 }

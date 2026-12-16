@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Group } from "three";
 import type { OverlayPlan } from "@/field/timelineOverlays";
 import { useFieldDraw } from "../fieldDrawContext";
+import { uprightAngle } from "../fieldView";
 import { DotBatch, StrokeBatch } from "../overlayBatches";
 import { TextBatch, type GlyphAtlas } from "../sdfText";
 
@@ -19,12 +20,18 @@ export default function OverlayLayer({
     plan,
     renderOrder,
     atlas,
+    opacity = 1,
 }: {
     /** What to draw; null draws nothing. */
     plan: OverlayPlan | null;
     renderOrder: number;
     /** The labels' font, for a plan with labels. */
     atlas?: GlyphAtlas;
+    /**
+     * How opaque the whole layer is, over the plan's own colors: 1 unless it steps back outside
+     * a spotlight (`fieldSpotlight.ts`). A change sets three uniforms; the plan isn't rewritten.
+     */
+    opacity?: number;
 }) {
     const invalidate = useThree((s) => s.invalidate);
     const draw = useFieldDraw();
@@ -56,9 +63,20 @@ export default function OverlayLayer({
         drawn.current = undefined;
         invalidate();
     }, [plan, batches, invalidate]);
+    useEffect(() => {
+        batches.strokes.setOpacity(opacity);
+        batches.dots.setOpacity(opacity);
+        if (batches.text) batches.text.opacity = opacity;
+        invalidate();
+    }, [opacity, batches, invalidate]);
 
     useFrame(({ gl }) => {
-        const { zoom } = draw.view.getState();
+        const view = draw.view.getState();
+        const { zoom } = view;
+        // Centered on their points, the labels and markers read upright under a turned camera
+        const angle = uprightAngle(view);
+        if (batches.text) batches.text.upright = angle;
+        batches.dots.upright = angle;
         const unit = plan?.units === "screen" ? 1 / zoom : 1;
         const pixel = 1 / (zoom * gl.getPixelRatio());
         batches.strokes.setScale(unit, pixel);

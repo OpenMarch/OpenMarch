@@ -666,21 +666,20 @@ test("with the Box tool armed, the first drag on the field draws (#936)", async 
         .toBe(HOME.length);
     const pill = page.getByTestId("touch-modifier-buttons");
     await settledAt(page, pill);
-    // A spot on the field near its top, where the pill's top spots are
-    const start = await emptyFieldPoint(page, [
-        [0.25, 0.2],
-        [0.5, 0.2],
-        [0.75, 0.2],
-        [0.25, 0.35],
-        [0.5, 0.35],
-    ]);
-
     await page.keyboard.press("b");
     const hint = page.getByTestId("shape-tool-hint");
     await expect(hint).toBeVisible();
     await pillClearOf(page, hint);
-    // Once the pill has found its spot
+    // Once the pill has found its spot: with a selection's handles along the bottom it takes a
+    // top spot (#939), and the hint pushes it down, so the first drag starts below that
     await pillSettled(page);
+    const start = await emptyFieldPoint(page, [
+        [0.25, 0.35],
+        [0.5, 0.35],
+        [0.75, 0.35],
+        [0.25, 0.2],
+        [0.5, 0.2],
+    ]);
     expect(await topmostAtPoint(page, start)).toBe("canvas");
 
     await touchDrag(

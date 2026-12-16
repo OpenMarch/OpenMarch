@@ -223,7 +223,7 @@ export const toTimelineSelection = (
  */
 export default function TimelineModePanel() {
     const { beats, pages, measures, countGrid } = useTimingObjects()!;
-    // Shift+T and tempo mode's key guard, whichever transport is shown (tablet 3.5)
+    // Tempo mode's key guard, whichever transport is shown (tablet 3.5)
     useTempoModeKeys();
     // UI-19: Basic is this timeline with its page boxes holding the music, and none of the
     // Expert parts (clips, the loop, isolation, moves): docs/timeline/research/basic-mode

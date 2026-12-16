@@ -23,6 +23,8 @@ import {
     itemOutlineChanges,
     type ItemOutlineChanges,
 } from "@/items/itemOutlineTimeline";
+import type { PropTurns } from "@/items/propTurns";
+import { usePropTurns } from "@/items/usePropTurns";
 import type { PropInput } from "@/view3d/core/props/propLayout";
 import { podiumStandAt, podiumStandTop } from "@/view3d/core/pit/pitModels";
 import { isPlayedPitModel } from "@/view3d/core/pit/playingSpot";
@@ -45,6 +47,7 @@ const NO_PROPS: PropInput[] = [];
 const NO_INSTRUMENTS: PlayedInstrumentInput[] = [];
 const NONE_HIDDEN: ReadonlySet<number> = new Set();
 const NO_LIBRARY: ReadonlyMap<string, LibraryModel> = new Map();
+const NO_TURNS: PropTurns = new Map();
 
 /**
  * The props among the items, with their Outline changes by marchers row, and the podium items
@@ -62,6 +65,7 @@ export function propInputs(
     outlines: ItemOutlineChanges,
     hidden: ReadonlySet<number> = NONE_HIDDEN,
     library: ReadonlyMap<string, LibraryModel> = NO_LIBRARY,
+    turns: PropTurns = NO_TURNS,
 ): PropInput[] {
     return items.flatMap((item): PropInput[] => {
         if (hidden.has(item.id)) return [];
@@ -76,6 +80,7 @@ export function propInputs(
                     id: item.marcher_id,
                     surface: item.surface_type,
                     changes,
+                    turnAt: turns.get(item.marcher_id),
                     ...(stand?.stand
                         ? {
                               standTop: stand.stand.topM,
@@ -208,6 +213,7 @@ let shared: {
     combined: CombinedProps;
     hidden: ReadonlySet<number>;
     library: ReadonlyMap<string, LibraryModel>;
+    turns: PropTurns;
     props: PropInput[];
     instruments: PlayedInstrumentInput[];
 } | null = null;
@@ -220,22 +226,26 @@ function sharedProps(
     combined: CombinedProps,
     hidden: ReadonlySet<number>,
     library: ReadonlyMap<string, LibraryModel>,
+    turns: PropTurns,
 ): { props: PropInput[]; instruments: PlayedInstrumentInput[] } {
     if (!combined) return { props: NO_PROPS, instruments: NO_INSTRUMENTS };
     if (
         shared?.combined !== combined ||
         shared.hidden !== hidden ||
-        shared.library !== library
+        shared.library !== library ||
+        shared.turns !== turns
     )
         shared = {
             combined,
             hidden,
             library,
+            turns,
             props: propInputs(
                 combined.items,
                 combined.outlines,
                 hidden,
                 library,
+                turns,
             ),
             instruments: playedInstrumentInputs(
                 combined.items,
@@ -264,6 +274,12 @@ export function useShowProps(
     });
     const { data: assets } = useQuery(showAssetsQueryOptions());
     const library = useMemo(() => sharedLibrary(assets), [assets]);
-    const { props, instruments } = sharedProps(combined, hidden, library);
+    const turns = usePropTurns(combined?.items);
+    const { props, instruments } = sharedProps(
+        combined,
+        hidden,
+        library,
+        turns,
+    );
     return { props, instruments, isLoading, hasError };
 }

@@ -32,7 +32,9 @@ import { beatKeys } from "@/hooks/queries/useBeats";
 import { pageKeys } from "@/hooks/queries/usePages";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
 import { cueKeys } from "@/hooks/queries/useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
 import { remapCuesOntoReplacementBeatsInTransaction } from "@/db-functions/cues";
+import { remapCameraCutsOntoReplacementBeatsInTransaction } from "@/db-functions/cameraCuts";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import tolgee from "@/global/singletons/Tolgee";
 
@@ -406,6 +408,10 @@ export const _performDatabaseOperationsInTransaction = async ({
             tx,
             beatIds: beatIdsToDelete,
         });
+        await remapCameraCutsOntoReplacementBeatsInTransaction({
+            tx,
+            beatIds: beatIdsToDelete,
+        });
         await deleteBeatsInTransaction({
             tx,
             beatIds: beatIdsToDelete,
@@ -452,6 +458,9 @@ const useAudioPlayerMutation = <TArgs>(
                 queryKey: itemGeometryKeys.all(),
             });
             void queryClient.invalidateQueries({ queryKey: cueKeys.all() });
+            void queryClient.invalidateQueries({
+                queryKey: cameraCutKeys.all(),
+            });
         },
         onError: (error) => {
             // Timeline refusals get their own message (P8.6); anything else the generic one

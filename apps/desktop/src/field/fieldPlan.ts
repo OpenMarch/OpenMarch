@@ -35,7 +35,7 @@ export type FieldPlanLine = {
 };
 
 export type FieldPlanText = {
-    role: "checkpointLabel" | "yardNumber";
+    role: "checkpointLabel" | "yardNumber" | "audienceMark";
     text: string;
     /** Where `anchor` puts the text horizontally. */
     x: number;
@@ -133,6 +133,12 @@ export type FieldPlanOptions = {
     viewFrom?: FieldViewFrom;
     /** Markings the surface under the grid already paints, left out here. */
     painted?: PaintedMarkings;
+    /**
+     * The audience mark's words ("AUDIENCE"), off the field past the front sideline's labels, so a
+     * chart or video seen from the performers' side shows where the audience is. Left out when
+     * missing; callers pass it only for the performers' view.
+     */
+    audienceMark?: string;
 };
 
 const GRID_STROKE = FieldProperties.GRID_STROKE_WIDTH;
@@ -355,6 +361,7 @@ export function planField2d(
         image,
         viewFrom = "audience",
         painted = NOTHING_PAINTED,
+        audienceMark,
     }: FieldPlanOptions,
 ): FieldPlan2d {
     const fp = fieldProperties;
@@ -467,7 +474,11 @@ export function planField2d(
         background: theme.background,
         image: planFieldImage(fp, image),
         lines,
-        texts: [...checkpointLabels(fp), ...numbers.texts],
+        texts: [
+            ...checkpointLabels(fp),
+            ...numbers.texts,
+            ...(audienceMark ? [audienceMarkText(fp, audienceMark)] : []),
+        ],
         shapes: numbers.shapes,
         border: painted.kinds.has("border")
             ? null
@@ -528,6 +539,48 @@ function thinLabels<T>(
         out.push(label);
     }
     return labels.filter((label) => out.includes(label));
+}
+
+/** The audience mark's size and letter spacing (in em), and the gap past the labels before it */
+const AUDIENCE_MARK_FONT_SIZE = 24;
+const AUDIENCE_MARK_SPACING = 0.25;
+const AUDIENCE_MARK_GAP = 10;
+
+/** How far the audience mark's box starts past the front sideline: beyond the checkpoint labels */
+function audienceMarkStart(fp: FieldProperties): number {
+    const labels = fp.bottomLabelsVisible ? 5 + TEXT_BOX * LABEL_FONT_SIZE : 0;
+    return labels + AUDIENCE_MARK_GAP;
+}
+
+/**
+ * How far past the front sideline the audience mark reaches, so a drill chart's margin can hold it
+ * (`drillChartSvg`).
+ */
+export function audienceMarkReach(fp: FieldProperties): number {
+    return audienceMarkStart(fp) + TEXT_BOX * AUDIENCE_MARK_FONT_SIZE;
+}
+
+/**
+ * The audience mark: `text` in spaced capitals off the field at its center, past the checkpoint
+ * labels beyond the front sideline. Turned with the rest of the plan for the performers' view, so
+ * it lands at the top, upright.
+ */
+function audienceMarkText(fp: FieldProperties, text: string): FieldPlanText {
+    const { centerFrontPoint, theme } = fp;
+    const fontSize = AUDIENCE_MARK_FONT_SIZE;
+    const top = centerFrontPoint.yPixels + audienceMarkStart(fp);
+    return {
+        role: "audienceMark",
+        text: text.toLocaleUpperCase(),
+        x: centerFrontPoint.xPixels,
+        y: top + BASELINE_FROM_TOP * fontSize,
+        fontSize,
+        fontFamily: LABEL_FONT,
+        anchor: "middle",
+        color: theme.primaryStroke,
+        letterSpacing: AUDIENCE_MARK_SPACING * fontSize,
+        flipped: false,
+    };
 }
 
 /** The checkpoint labels outside the field, thinned so none overlap (`thinLabels`) */

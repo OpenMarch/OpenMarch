@@ -13,7 +13,7 @@ import { buildCoordinateSheets } from "../utils/coordinateSheets";
 import { buildMarcherAppearancesByPageId } from "../utils/exportAppearances";
 import { generateDrillChartExportSVGs } from "../utils/svg-generator";
 import { pageEndBeat } from "@/timeline/pageEndBeat";
-import { followingAt, marcherSetBeats } from "@/timeline/timelineSetFollowing";
+import { isKeyframeAt, marcherKeyframes } from "@/timeline/marcherState";
 import { readTimelinePageSnapshot } from "@/timeline/timelinePagePositions";
 import { resolverSpans } from "@/timeline/timelineStore";
 
@@ -140,25 +140,27 @@ describeDbTests("coordinate sheet and drill chart exports", (it) => {
         });
     });
 
-    it("drill charts draw Following marchers solid, as the show looks", async ({
+    it("drill charts draw marchers off a keyframe solid, as the show looks", async ({
         db,
         marchersAndPages: _,
     }) => {
         // The editor draws a marcher with no coordinate of its own on a page's
         // count dashed (#300); a printed chart draws every dot solid (#302)
         const { resolver, pages } = await readTimelinePageSnapshot(db);
-        const setBeats = new Map(
+        const keyframes = new Map(
             resolver
                 .marcherIds()
                 .map((id) => [
                     id,
-                    marcherSetBeats(resolverSpans(resolver, id)),
+                    marcherKeyframes(resolverSpans(resolver, id)),
                 ]),
         );
-        const anyFollowing = pages.some(
-            (page) => followingAt(setBeats, pageEndBeat(page)).size > 0,
+        const anyOffKeyframe = pages.some((page) =>
+            [...keyframes.values()].some(
+                (own) => !isKeyframeAt(own, pageEndBeat(page)),
+            ),
         );
-        expect(anyFollowing).toBe(true);
+        expect(anyOffKeyframe).toBe(true);
 
         const { SVGs } = await exportShow(db);
         const dots = SVGs.flat().flatMap(

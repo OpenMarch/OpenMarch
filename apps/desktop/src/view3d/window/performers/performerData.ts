@@ -6,7 +6,13 @@
  * Every function writes into arrays the caller allocated once per show, so
  * the per-frame path allocates nothing here.
  */
-import type { FieldProperties, FieldTheme, RgbaColor } from "@openmarch/core";
+import {
+    visibleAt,
+    type CompiledCues,
+    type FieldProperties,
+    type FieldTheme,
+    type RgbaColor,
+} from "@openmarch/core";
 import {
     appearanceIsHidden,
     type AppearanceComponentOptional,
@@ -117,6 +123,25 @@ export function writePerformerLooks(
 }
 
 /** Reused by {@link writePerformerPositions}, so it allocates nothing. */
+/**
+ * Writes into `shown` which performers are drawn at count clock `count`: those their look shows
+ * (`visible`) that are on the field there (Visible cues, fork #1245). `compiled` null, or a show
+ * with no Visible cue (`anyVisibleCue` false), keeps the looks alone.
+ */
+export function writeShownPerformers(
+    ids: readonly number[],
+    visible: Uint8Array,
+    compiled: CompiledCues | null,
+    anyVisibleCue: boolean,
+    count: number,
+    shown: Uint8Array,
+): void {
+    shown.set(visible);
+    if (!compiled || !anyVisibleCue) return;
+    for (let i = 0; i < ids.length; i++)
+        if (shown[i] && !visibleAt(compiled, ids[i], count)) shown[i] = 0;
+}
+
 const scratchPoint = { x: 0, z: 0 };
 
 /**

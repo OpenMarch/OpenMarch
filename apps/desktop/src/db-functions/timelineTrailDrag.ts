@@ -39,6 +39,7 @@ import { trailShapeRecipe } from "./timelineTrailShape";
 import { followRememberedOrderAt } from "./rememberedOrder";
 import {
     followTrailInTransaction,
+    followTrailRefusal,
     lineOrder,
     trailRefusal,
     type FollowTrailResult,
@@ -480,7 +481,7 @@ export interface TrailDragResult extends FollowTrailResult {
  * start and end beats, or the window when there's none (Keep end spots then refuses, `noSpots`).
  */
 async function keptMoveSpan(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     input: Pick<TrailDragInput, "window" | "marcherIds" | "keepMove">,
 ): Promise<{ start: number; end: number }> {
     const move =
@@ -501,7 +502,7 @@ async function keptMoveSpan(
 
 /** AP-T8's reads and refusals, with nothing written. */
 async function planDragInTransaction(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     input: TrailDragInput,
     /** False before anything is drawn: the trail's length isn't asked about yet */
     drawn = true,
@@ -583,7 +584,7 @@ async function planDragInTransaction(
  * nothing.
  */
 export async function trailDragRefusalFor(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     window: TrailWindow,
     marcherIds: readonly number[],
     leaderId: number,
@@ -612,6 +613,31 @@ export async function trailDragRefusalFor(
         )
             refuse(trailDragRefusal.noSpots());
         return null;
+    } catch (error) {
+        if (error instanceof TimelineWriteError && error.text)
+            return error.text;
+        throw error;
+    }
+}
+
+/**
+ * Why `dragTrailInTransaction` would refuse `input`, asked without writing (an agent's dry run
+ * asks it of the connection, with no transaction), or null. From trail: AP-T8's refusals for the
+ * trail drawn. Keep end spots: those, no spots to follow into, and AP-T1's for the move followed
+ * into, where a line that already follows a trail is refused rather than drawn again, as Follow
+ * refuses it when it opens. The one refusal only the range writer finds (`notOneMove`) isn't asked.
+ */
+export async function trailDragInputRefusal(
+    db: DbConnection | DbTransaction,
+    input: TrailDragInput,
+): Promise<TimelineText | null> {
+    try {
+        const { line } = await planDragInTransaction(db, input);
+        if (input.ends !== "keep") return null;
+        const move =
+            input.keepMove ?? (await windowMoveOf(db, input.window, line));
+        if (move === null) refuse(trailDragRefusal.noSpots());
+        return await followTrailRefusal(db, move, line, { newLineOnly: true });
     } catch (error) {
         if (error instanceof TimelineWriteError && error.text)
             return error.text;

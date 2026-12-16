@@ -95,7 +95,9 @@ export function TapTempo(props: {
                                     keyName="tempoMode.tap.instructions"
                                     defaultValue="Tap <key></key> or the button on each beat"
                                     params={{
-                                        key: () => <Shortcut binding="T" />,
+                                        key: () => (
+                                            <Shortcut action="tapTempo" />
+                                        ),
                                     }}
                                 />
                             </span>

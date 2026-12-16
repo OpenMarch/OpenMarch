@@ -96,22 +96,89 @@ export function setTokensDiscardedCallback(
 }
 
 /**
- * Encrypts and stores tokens securely.
+ * Counts writes to the encrypted store, so a slow encryption that finishes
+ * after a newer write (or a sign-out) doesn't overwrite it.
+ */
+let writeCount = 0;
+
+/**
+ * The stored tokens being read from disk, shared by every caller. Set once:
+ * after it resolves, `cachedTokens` is the source of truth.
+ */
+let restoring: Promise<void> | null = null;
+
+/**
+ * Keeps tokens for this session and saves them encrypted for the next one.
+ * Saving is asynchronous (Electron recommends the async `safeStorage` calls;
+ * the synchronous ones are deprecated in 45 and removed in 46); the tokens
+ * are usable at once.
  */
 export function storeTokens(tokens: AuthTokens): void {
     cachedTokens = tokens;
     scheduleTokenRefresh(tokens);
+    void persistTokens(tokens);
+}
 
-    if (!safeStorage.isEncryptionAvailable()) {
-        console.warn(
-            "[Auth] Encryption not available; tokens kept in memory for this session only",
+/** Encrypts the tokens and writes them, unless something newer was written meanwhile. */
+async function persistTokens(tokens: AuthTokens): Promise<void> {
+    const write = ++writeCount;
+    const generation = tokenGeneration;
+    try {
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+            console.warn(
+                "[Auth] Encryption not available; tokens kept in memory for this session only",
+            );
+            return;
+        }
+        const encrypted = await safeStorage.encryptStringAsync(
+            JSON.stringify(tokens),
         );
-        return;
+        if (write !== writeCount || generation !== tokenGeneration) return;
+        authStore.set("encryptedTokens", encrypted.toString("base64"));
+    } catch (error) {
+        console.error("[Auth] Failed to save tokens:", error);
     }
+}
 
-    const tokenString = JSON.stringify(tokens);
-    const encrypted = safeStorage.encryptString(tokenString);
-    authStore.set("encryptedTokens", encrypted.toString("base64"));
+/**
+ * Reads the tokens saved by an earlier session into memory, once. Call (and
+ * await) before reading tokens with `getStoredTokens`; tokens stored or
+ * cleared while it runs win over the saved ones.
+ */
+export function restoreStoredTokens(): Promise<void> {
+    restoring ??= (async () => {
+        const encrypted = authStore.get("encryptedTokens");
+        if (!encrypted || cachedTokens) return;
+        const generation = tokenGeneration;
+        const write = writeCount;
+        try {
+            if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+                // Not available yet (asked before the app was ready, or the
+                // keyring is locked): let a later call try again.
+                restoring = null;
+                return;
+            }
+            const { result, shouldReEncrypt } =
+                await safeStorage.decryptStringAsync(
+                    Buffer.from(encrypted, "base64"),
+                );
+            // Signed in, out or refreshed while decrypting: that wins.
+            if (
+                cachedTokens ||
+                generation !== tokenGeneration ||
+                write !== writeCount
+            )
+                return;
+            const tokens = JSON.parse(result) as AuthTokens;
+            cachedTokens = tokens;
+            scheduleTokenRefresh(tokens);
+            if (shouldReEncrypt) void persistTokens(tokens);
+        } catch (error) {
+            console.error("[Auth] Failed to decrypt tokens:", error);
+            if (generation === tokenGeneration && !cachedTokens) clearTokens();
+        }
+    })();
+    return restoring;
 }
 
 /**
@@ -125,38 +192,11 @@ export function beginSession(tokens: AuthTokens): void {
 }
 
 /**
- * Retrieves and decrypts stored tokens.
+ * The tokens for this session, or null when signed out. Tokens saved by an
+ * earlier session show up here once `restoreStoredTokens` has finished.
  */
 export function getStoredTokens(): AuthTokens | null {
-    if (cachedTokens) {
-        return cachedTokens;
-    }
-
-    if (!safeStorage.isEncryptionAvailable()) {
-        return null;
-    }
-
-    const encrypted = authStore.get("encryptedTokens");
-    if (!encrypted) {
-        return null;
-    }
-
-    try {
-        const buffer = Buffer.from(encrypted, "base64");
-        const tokenString = safeStorage.decryptString(buffer);
-
-        cachedTokens = JSON.parse(tokenString);
-
-        if (cachedTokens) {
-            scheduleTokenRefresh(cachedTokens);
-        }
-
-        return cachedTokens;
-    } catch (error) {
-        console.error("[Auth] Failed to decrypt tokens:", error);
-        clearTokens();
-        return null;
-    }
+    return cachedTokens;
 }
 
 /**
@@ -288,6 +328,8 @@ async function refreshTokens(tokens: AuthTokens): Promise<AuthTokens | null> {
  * token expired and couldn't be refreshed (for example while offline).
  */
 export async function getValidAccessToken(): Promise<string | null> {
+    // Tokens in memory are newer than any saved ones: no need to wait.
+    if (!cachedTokens) await restoreStoredTokens();
     const tokens = getStoredTokens();
 
     if (!tokens) {

@@ -279,6 +279,10 @@ describe("new camera ids and names", () => {
                 { kind: "kit", id: "view3" },
             ]),
         ).toBe("view2");
+        // An id a cut still names is skipped, so the cut keeps reading Missing camera
+        expect(
+            newCameraId([{ kind: "kit", id: "view1" }], ["view2", null]),
+        ).toBe("view3");
         expect(
             newCameraName(["Camera 1", "Press box"], (n) => `Camera ${n}`),
         ).toBe("Camera 2");

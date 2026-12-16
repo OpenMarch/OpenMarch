@@ -21,9 +21,9 @@ on:
       - "**/*.md"
   workflow_dispatch:
 
-# Only the newest push matters; a newer one replaces an in-progress build.
+# Only the newest push on a ref matters; a newer one replaces an in-progress build.
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Build for production
         shell: bash
-        run: pnpm run build --filter='!@openmarch/website'
+        run: pnpm turbo run build --filter='@openmarch/desktop...'
 
       - name: Replace package name in package.json - ubuntu
         working-directory: apps/desktop
@@ -108,6 +108,16 @@ jobs:
         # needed to prevent "⨯ expected argument for flag '--executable' " error on linux
         run: |
           sed -i 's/"name": "@openmarch\/desktop"/"name": "OpenMarch"/g' package.json
+
+      # The app icon (build/icon.icon) compiles with Xcode 26's actool; the image's default
+      # Xcode is older, so pick the newest installed Xcode 26
+      - name: Use Xcode 26
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -ivE 'beta|release_candidate' | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "::error::No Xcode 26 on this runner; build/icon.icon needs it"; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcrun actool --version
 
       - name: Prepare for app notarization
         if: needs.version.outputs.signed == 'true' && startsWith(matrix.os, 'macos')
@@ -158,6 +168,9 @@ jobs:
 
   release:
     needs: [version, build]
+    # Only main publishes the rolling nightly release; manual runs on other branches still build
+    # and upload artifacts without touching the tag or release.
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

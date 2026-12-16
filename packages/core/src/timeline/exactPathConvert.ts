@@ -229,6 +229,31 @@ function chooseKeys(
     return out;
 }
 
+/**
+ * One line or arc across the whole span walks at one speed, so its ends are the only keys EP-C3's
+ * samples would keep. Most moves are this, and sampling every tick is the cost. Null otherwise.
+ */
+function oneSpeedKeys(
+    segments: readonly WalkedSegment[],
+    start: Beat,
+    end: Beat,
+    total: number,
+    N: number,
+): ExactKey[] | null {
+    const only = segments.length === 1 ? segments[0]! : null;
+    if (
+        !only ||
+        (only.kind !== "line" && only.kind !== "arc") ||
+        Math.abs(only.start - start) > 1e-12 ||
+        Math.abs(only.end - end) > 1e-12
+    )
+        return null;
+    return [
+        { tick: 0, u: 0 },
+        { tick: total, u: N },
+    ];
+}
+
 /** The exact path of one span's walked segments, or null when it goes nowhere (EP-6). */
 export function exactPathOfSegments(
     segments: readonly WalkedSegment[],
@@ -259,10 +284,12 @@ export function exactPathOfSegments(
     const N = pieces.length;
     const L = cum[N]!;
     if (!(L >= EXACT_MIN_LENGTH)) return null;
+    const total = Math.max(1, Math.round((end - start) * TICKS_PER_BEAT));
+    const steady = oneSpeedKeys(segments, start, end, total, N);
+    if (steady) return { v: 1, from: segments[0]!.from, shapes, keys: steady };
     const distanceAt = distanceFunction(segments, cum);
 
     // samples: every whole tick, plus every place the walk's speed may change (checked only)
-    const total = Math.max(1, Math.round((end - start) * TICKS_PER_BEAT));
     const extra: number[] = [];
     const tickOf = (b: Beat) => (b - start) * TICKS_PER_BEAT;
     for (const seg of segments) {
@@ -297,10 +324,11 @@ export function exactPathOfSegments(
         tick: ticks[j]!,
         u: placeAt(D[j]!),
     }));
-    keys[0] = { tick: 0, u: keys[0]!.u };
+    // EP-5: the first key is tick 0 at place 0. A walk that starts later than the span already
+    // stands there; one whose first segment starts a hair before it (the 1e-12 beat the converter
+    // lets through) would sample a place just past 0, and a second key at tick 0 breaks EP-5.
+    keys[0] = { tick: 0, u: 0 };
     keys[keys.length - 1] = { tick: total, u: N };
-    // a walk that starts later than the span stands at its start: place 0 exactly
-    if (keys[0]!.u !== 0) keys.unshift({ tick: 0, u: 0 });
     for (let i = 1; i < keys.length; i++)
         if (keys[i]!.u < keys[i - 1]!.u) keys[i]!.u = keys[i - 1]!.u;
     return { v: 1, from: segments[0]!.from, shapes, keys };
@@ -315,16 +343,70 @@ export function exactPathsOf(
     resolver: WalkResolver & { marcherIds(): readonly number[] },
     options: ExactPathsOptions = {},
 ): ExactMove[] {
+    const converter = createExactPathConverter(host, resolver, options);
+    const out: ExactMove[] = [];
+    for (const marcherId of options.marcherIds ?? resolver.marcherIds())
+        out.push(...converter.movesOf(marcherId));
+    return out;
+}
+
+/** EP-C one marcher at a time (see {@link createExactPathConverter}). */
+export interface ExactPathConverter {
+    /**
+     * The marcher's exact paths, in beat order (EP-C1). Each is converted as it's asked for, so a
+     * caller can yield between moves.
+     */
+    movesOf(marcherId: number): Iterable<ExactMove>;
+}
+
+/**
+ * {@link exactPathsOf} one marcher, and one move, at a time, so a caller can yield between moves
+ * or set one marcher aside when its walk can't be converted. What marchers share (a group's path,
+ * a follow the leader order) is worked out once for all of them.
+ */
+export function createExactPathConverter(
+    host: TimelineSnapshot,
+    resolver: WalkResolver,
+    options: Pick<ExactPathsOptions, "tolerance"> = {},
+): ExactPathConverter {
     const tolerance = options.tolerance ?? EXACT_DEFAULT_TOLERANCE;
     const walked = createWalkedPaths(host, resolver);
-    const out: ExactMove[] = [];
-    for (const marcherId of options.marcherIds ?? resolver.marcherIds()) {
-        for (const span of resolver.spanInfos(marcherId)) {
-            const move = exactMoveOfSpan(walked, marcherId, span, tolerance);
-            if (move) out.push(move);
-        }
-    }
-    return out;
+    return {
+        *movesOf(marcherId) {
+            for (const span of resolver.spanInfos(marcherId)) {
+                const move = exactMoveOfSpan(
+                    walked,
+                    marcherId,
+                    span,
+                    tolerance,
+                );
+                if (move) yield move;
+            }
+        },
+    };
+}
+
+/**
+ * EP-C6: a span that plays a stored exact path from its first tick to its last gets that path,
+ * with its ends on the span's spots (EP-F), instead of a sampled one: it is what the resolver
+ * walks, so nothing is lost to the key budget, and no tick is sampled. Null when the span plays
+ * no stored path, only part of one, or one whose length isn't the span's in ticks (the resolver
+ * plays that stretched, EP-S1, which whole ticks can't say): those are sampled like any walk.
+ */
+function storedExactMove(
+    walked: ReturnType<typeof createWalkedPaths>,
+    span: SpanInfo,
+): ExactMove | null {
+    if (span.transitionId === null) return null;
+    const path = walked.storedExactOf(span);
+    if (!path) return null;
+    return {
+        marcherId: span.marcherId,
+        transitionId: span.transitionId,
+        start: span.start,
+        end: span.end,
+        path,
+    };
 }
 
 function exactMoveOfSpan(
@@ -336,6 +418,8 @@ function exactMoveOfSpan(
     if (span.kind === "hold" || span.transitionId === null) return null;
     if (!Number.isFinite(span.start) || !Number.isFinite(span.end)) return null;
     if (!(span.end > span.start)) return null;
+    const stored = storedExactMove(walked, span);
+    if (stored) return stored;
     const segments = walked
         .path(marcherId, span.start, span.end)
         .segments.filter(

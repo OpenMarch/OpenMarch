@@ -32,7 +32,7 @@ describe("defaultSettingsSize", () => {
     it("scales with a large screen but stays within a readable maximum", () => {
         expect(
             defaultSettingsSize({ x: 0, y: 0, width: 3008, height: 1692 }),
-        ).toEqual({ width: 1200, height: 900 });
+        ).toEqual({ width: 1024, height: 900 });
     });
 
     it("uses a share of a laptop screen", () => {

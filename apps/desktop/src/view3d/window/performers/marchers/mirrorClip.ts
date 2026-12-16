@@ -103,17 +103,24 @@ export function stillClip(
  * swap sides (both moves of a direction change, `place_8to5__slideL8to5`).
  */
 export function mirrorName(name: string): string {
-    return name
-        .replace(
-            /slide([LR])/g,
-            (_, s: string) => `slide${s === "L" ? "R" : "L"}`,
-        )
-        .replace(
-            /crab([LR])/g,
-            (_, s: string) => `crab${s === "L" ? "R" : "L"}`,
-        )
-        .replace(
-            /_([LR])(45|90)/g,
-            (_, s: string, d: string) => `_${s === "L" ? "R" : "L"}${d}`,
-        );
+    return (
+        name
+            .replace(
+                /slide([LR])/g,
+                (_, s: string) => `slide${s === "L" ? "R" : "L"}`,
+            )
+            .replace(
+                /crab([LR])/g,
+                (_, s: string) => `crab${s === "L" ? "R" : "L"}`,
+            )
+            .replace(
+                /_([LR])(45|90)/g,
+                (_, s: string, d: string) => `_${s === "L" ? "R" : "L"}${d}`,
+            )
+            // a live change's legs' turns (`liveChange.ts`)
+            .replace(
+                /@([LR])(\d+)/g,
+                (_, s: string, d: string) => `@${s === "L" ? "R" : "L"}${d}`,
+            )
+    );
 }

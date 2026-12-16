@@ -30,11 +30,17 @@ import {
     undo,
     type ToolState,
 } from "../../tool/toolMachine";
-import { orderChoiceOf, type AssignMarcher } from "../../assign";
+import {
+    NEW_SHAPE_ORDER,
+    orderChoiceOf,
+    orderFields,
+    type AssignMarcher,
+} from "../../assign";
 import type { ShapeContext, XY } from "../../types";
 
 /**
- * Who goes where on a Line (#528, spec #522): Least travel by default, Keep order when every
+ * Who goes where on a Line (#528, spec #522): a new shape's own by default (Best fit,
+ * `NEW_SHAPE_ORDER`; Least travel before 2026-12-05), Keep order when every
  * selected marcher is a member of one placed Line (they keep their order along it), and Reverse
  * order, which flips which end gets the first marcher. Driven through the shape session with the real
  * Line kind, and read back from recipes as the database keeps them.
@@ -135,9 +141,9 @@ function alongOrder(t: ToolState): number[] {
 }
 
 describe("the order on a line", () => {
-    it("is Least travel on marchers that aren't from a placed line, with Keep order not offered", () => {
+    it("is a new shape's own on marchers that aren't from a placed line, with Keep order not offered", () => {
         const t = intoNewLine(standing([], [1, 2, 3, 4, 5]));
-        expect(t.order).toBe("nearest");
+        expect(t.order).toBe(NEW_SHAPE_ORDER);
         expect(keepOrderOffered(t)).toBe(false);
     });
 
@@ -164,14 +170,14 @@ describe("the order on a line", () => {
         expect(alongOrder(t)).toEqual([1, 2, 3, 4, 5]);
     });
 
-    it("is Least travel when the marchers come from two placed lines, or one isn't on any", () => {
+    it("is a new shape's own when the marchers come from two placed lines, or one isn't on any", () => {
         const two = [placedLine(1, [1, 2, 3]), placedLine(2, [4, 5], 300)];
         const mixed = intoNewLine(fromLine([1, 2, 3, 4, 5], two));
         expect(keepOrderOffered(mixed)).toBe(false);
-        expect(mixed.order).toBe("nearest");
+        expect(mixed.order).toBe(NEW_SHAPE_ORDER);
         const stray = intoNewLine(fromLine([1, 2, 3, 6]));
         expect(keepOrderOffered(stray)).toBe(false);
-        expect(stray.order).toBe("nearest");
+        expect(stray.order).toBe(NEW_SHAPE_ORDER);
     });
 
     it("isn't kept from a placed box", () => {
@@ -270,13 +276,12 @@ describe("Recalculate on a line", () => {
         expect(canRecalculate(t, ctx)).toBe(false);
     });
 
-    it("is Least travel for a kind with no order of its own", () => {
+    it("is a new shape's own for a kind with no order of its own", () => {
         const boxed = switchKind(intoNewLine(fromLine()), boxTool, ctx, env);
         expect(boxed.order).toBe("keep");
-        expect(placementOf(boxed, ctx)!.recipe).toMatchObject({
-            orderMode: "nearest",
-            reverse: false,
-        });
+        expect(placementOf(boxed, ctx)!.recipe).toMatchObject(
+            orderFields(NEW_SHAPE_ORDER),
+        );
         // Back to a line, the order is kept again
         const back = switchKind(boxed, lineTool, ctx, env);
         expect(alongOrder(back)).toEqual([1, 2, 3, 4, 5]);

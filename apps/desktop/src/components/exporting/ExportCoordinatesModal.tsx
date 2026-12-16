@@ -46,7 +46,7 @@ import "../../styles/shimmer.css";
 import { T } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { formatFixed } from "@/utilities/formatLocale";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { assert } from "@/utilities/utils";
 import {
@@ -61,16 +61,24 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
+import { cameraLaneAvailable } from "@/cameraLane/available";
+import PictureChoice, {
+    FIELD_PICTURE,
+    QualityChoice,
+    type Quality3d,
+    type VideoPicture,
+} from "./video/PictureChoice";
+import { exportVideo3d } from "./video/exportVideo3d";
+import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
 import { showEndTime } from "@/timeline/timeMap";
 import {
-    acquireExportResolver,
+    readExportSnapshot,
     ResolverFrameSampler,
 } from "@/timeline/timelineExport";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import AudioFile from "@/global/classes/AudioFile";
 import { exportVideo } from "./video/videoRenderer";
 import {
-    DEFAULT_OVERLAY_PLACEMENT,
     OverlayOptions,
     OverlayState,
     OverlayTimeline,
@@ -78,7 +86,8 @@ import {
 import OverlayPreview from "./video/OverlayPreview";
 import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
-import type { FieldViewFrom } from "@/field/fieldViewFrom";
+import { useOffFieldAt } from "@/cues/useFieldPresence";
+import { useShowFieldItems } from "@/hooks/useShowFieldItems";
 import type { VideoTheme } from "./video/videoTheme";
 import {
     clampFieldFraming,
@@ -88,9 +97,14 @@ import {
     MAX_FIELD_SCALE,
     MIN_FIELD_OFFSET,
     MIN_FIELD_SCALE,
-    type FieldFraming,
     type VideoRenderContext,
 } from "./video/videoFrameRenderer";
+import {
+    useExportOptionsStore,
+    type CoordinateRoundingDenominator,
+    type VideoFrameRate,
+    type VideoResolutionLabel,
+} from "./exportOptionsStore";
 import { useTheme } from "@/context/ThemeContext";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MobileExportModalContents } from "@/components/mobile/MobileExportModal";
@@ -100,7 +114,6 @@ import { isSignInEnabled } from "@/global/auth/constants";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { hasOpfs, isAppleTouchDevice } from "@/utilities/device";
 import {
-    defaultVideoFrameRate,
     defaultVideoResolution,
     keepScreenAwake,
     useEncodingSupport,
@@ -108,6 +121,10 @@ import {
     type EncodingSupport,
 } from "./video/exportSettings";
 import { formatList } from "@/utilities/formatList";
+import {
+    liveTotal,
+    useLiveProgressStore,
+} from "@/view3d/window/performers/liveProgressStore";
 
 /** The error message `readExportPositions` throws when the show changed mid-export (P7.7). */
 const showChangedMessage = () =>
@@ -138,12 +155,29 @@ const mobileExportScreenshotUrls = [2, 3, 4, 5].map(
 
 // eslint-disable-next-line max-lines-per-function
 function CoordinateSheetExport() {
-    const [isTerse, setIsTerse] = useState(false);
-    const [includeMeasures, setIncludeMeasures] = useState(true);
-    const [useXY, setUseXY] = useState(false);
-    const [roundingDenominator, setRoundingDenominator] = useState(4);
-    const [organizeBySection, setOrganizeBySection] = useState(false);
-    const [quarterPages, setQuarterPages] = useState(false);
+    const {
+        isTerse,
+        includeMeasures,
+        useXY,
+        roundingDenominator,
+        organizeBySection,
+        quarterPages,
+    } = useExportOptionsStore((s) => s.coordinateSheets);
+    const setCoordinateSheetOptions = useExportOptionsStore(
+        (s) => s.setCoordinateSheetOptions,
+    );
+    const setIsTerse = (next: boolean) =>
+        setCoordinateSheetOptions({ isTerse: next });
+    const setIncludeMeasures = (next: boolean) =>
+        setCoordinateSheetOptions({ includeMeasures: next });
+    const setUseXY = (next: boolean) =>
+        setCoordinateSheetOptions({ useXY: next });
+    const setRoundingDenominator = (next: CoordinateRoundingDenominator) =>
+        setCoordinateSheetOptions({ roundingDenominator: next });
+    const setOrganizeBySection = (next: boolean) =>
+        setCoordinateSheetOptions({ organizeBySection: next });
+    const setQuarterPages = (next: boolean) =>
+        setCoordinateSheetOptions({ quarterPages: next });
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
     );
@@ -479,7 +513,11 @@ function CoordinateSheetExport() {
                     <Select
                         value={roundingDenominator.toString()}
                         onValueChange={(value: string) =>
-                            setRoundingDenominator(parseInt(value))
+                            setRoundingDenominator(
+                                parseInt(
+                                    value,
+                                ) as CoordinateRoundingDenominator,
+                            )
                         }
                     >
                         <SelectTriggerButton
@@ -593,7 +631,23 @@ function CoordinateSheetExport() {
 
 // eslint-disable-next-line max-lines-per-function
 function DrillChartExport() {
-    const { pages } = useTimingObjects()!;
+    const { pages, beats } = useTimingObjects()!;
+    // Who's off the field on each page (Visible cues), left out of the charts
+    const offFieldAt = useOffFieldAt();
+    // The props, drawn at their size and turn as on the field (#1589)
+    const showItems = useShowFieldItems(beats);
+    const chartItems = useMemo(
+        () =>
+            !showItems.isLoading && !showItems.hasError
+                ? { data: showItems.data, labels: showItems.labels }
+                : undefined,
+        [
+            showItems.isLoading,
+            showItems.hasError,
+            showItems.data,
+            showItems.labels,
+        ],
+    );
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
@@ -656,14 +710,19 @@ function DrillChartExport() {
 
     const t = tolgee.t;
 
-    // Export options
-    const [individualCharts, setIndividualCharts] = useState(false);
-    const [includeNotesAppendix, setIncludeNotesAppendix] = useState(true);
-    // The view each kind of chart is drawn from. A performer reads their own chart, so
-    // individual charts start in the performers' view; the full-field chart in the audience's (#1268)
-    const [viewFromByKind, setViewFromByKind] = useState<
-        Record<"individual" | "overview", FieldViewFrom>
-    >({ individual: "performer", overview: "audience" });
+    // Export options (shared in exportOptionsStore so agents can pre-fill before the person exports)
+    const { individualCharts, includeNotesAppendix, viewFromByKind } =
+        useExportOptionsStore((s) => s.drillCharts);
+    const setDrillChartOptions = useExportOptionsStore(
+        (s) => s.setDrillChartOptions,
+    );
+    const setDrillChartViewFrom = useExportOptionsStore(
+        (s) => s.setDrillChartViewFrom,
+    );
+    const setIndividualCharts = (next: boolean) =>
+        setDrillChartOptions({ individualCharts: next });
+    const setIncludeNotesAppendix = (next: boolean) =>
+        setDrillChartOptions({ includeNotesAppendix: next });
     const chartKind = individualCharts ? "individual" : "overview";
     const viewFrom = viewFromByKind[chartKind];
 
@@ -784,7 +843,9 @@ function DrillChartExport() {
         fieldProperties &&
         pages.length > 1 &&
         marchers &&
-        marchers.length > 0
+        marchers.length > 0 &&
+        // Without the props rather than leave them off unannounced
+        !showItems.hasError
     );
 
     /**
@@ -831,6 +892,8 @@ function DrillChartExport() {
                 halfLines: uiSettings.halfLines,
                 individualCharts: individualCharts,
                 viewFrom,
+                offFieldAt,
+                items: chartItems,
             }));
         } catch (error) {
             toast.error(
@@ -927,6 +990,8 @@ function DrillChartExport() {
         uiSettings.halfLines,
         individualCharts,
         viewFrom,
+        offFieldAt,
+        chartItems,
         exportMarcherSVGs,
     ]);
 
@@ -999,12 +1064,7 @@ function DrillChartExport() {
                 </div>
                 <ViewFromChoice
                     value={viewFrom}
-                    onChange={(next) =>
-                        setViewFromByKind((current) => ({
-                            ...current,
-                            [chartKind]: next,
-                        }))
-                    }
+                    onChange={(next) => setDrillChartViewFrom(chartKind, next)}
                 />
             </Form.Root>
 
@@ -1032,6 +1092,8 @@ function DrillChartExport() {
                                 halfLines={uiSettings.halfLines}
                                 individualCharts={individualCharts}
                                 viewFrom={viewFrom}
+                                offFieldAt={offFieldAt}
+                                items={chartItems}
                             />
                         </div>
                     </div>
@@ -1041,7 +1103,11 @@ function DrillChartExport() {
                             <T keyName="exportCoordinates.exportNotAvailable" />
                         </h4>
                         <p className="text-body max-w-md text-center text-gray-600">
-                            <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                            {showItems.hasError ? (
+                                <T keyName="exportCoordinates.chartPropsFailed" />
+                            ) : (
+                                <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                            )}
                         </p>
                         <div className="text-sub text-center text-gray-500">
                             <div>
@@ -1072,7 +1138,14 @@ function DrillChartExport() {
                 <Button
                     size="compact"
                     onClick={handleExport}
-                    disabled={isLoading || !canExport}
+                    // Waits for the cues and the props, so the charts leave out who's off the
+                    // field and draw the props
+                    disabled={
+                        isLoading ||
+                        !canExport ||
+                        offFieldAt === undefined ||
+                        !chartItems
+                    }
                 >
                     {isLoading
                         ? t("exportCoordinates.exporting")
@@ -1147,6 +1220,22 @@ function VideoExport() {
     );
     // Each marcher's appearance over the show, as the field draws it (#207)
     const appearanceSteps = useMarcherAppearanceSteps(true);
+    // Who's off the field at each frame (Visible cues), left out of the video
+    const offFieldAt = useOffFieldAt();
+    // The props, drawn at their size and turn as on the field (#1265); hidden ones left out
+    const showItems = useShowFieldItems(beats);
+    const videoItems = useMemo(
+        () =>
+            !showItems.isLoading && !showItems.hasError
+                ? { data: showItems.data, labels: showItems.labels }
+                : undefined,
+        [
+            showItems.isLoading,
+            showItems.hasError,
+            showItems.data,
+            showItems.labels,
+        ],
+    );
     const fieldImage = useFieldImage();
     // Tempo mode: the offset in the show's history, else the workspace setting
     const audioOffsetSeconds = useAudioOffsetSeconds();
@@ -1158,14 +1247,25 @@ function VideoExport() {
             ) ?? null,
     });
     const { theme } = useTheme();
+    const queryClient = useQueryClient();
+    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
+    const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
+    const is3d = picture.kind !== "field";
+    const [quality3d, setQuality3d] = useState<Quality3d>("full");
 
     const isTouch = useIsTouchMode();
-    const [resolution, setResolution] = useState<string>(() =>
-        defaultVideoResolution(isWebBuild, isTouch),
+    const videoOptions = useExportOptionsStore((s) => s.video);
+    const setVideoOptions = useExportOptionsStore((s) => s.setVideoOptions);
+    const setFieldFraming = useExportOptionsStore(
+        (s) => s.setVideoFieldFraming,
     );
-    const [frameRate, setFrameRate] = useState<number>(() =>
-        defaultVideoFrameRate(isWebBuild),
-    );
+    const resolution =
+        videoOptions.resolution ?? defaultVideoResolution(isWebBuild, isTouch);
+    const setResolution = (next: string) =>
+        setVideoOptions({ resolution: next as VideoResolutionLabel });
+    const frameRate = videoOptions.frameRate;
+    const setFrameRate = (next: VideoFrameRate) =>
+        setVideoOptions({ frameRate: next });
     const selectedResolution =
         VIDEO_RESOLUTIONS.find((r) => r.label === resolution) ??
         VIDEO_RESOLUTIONS[0];
@@ -1181,19 +1281,29 @@ function VideoExport() {
         hasAudio: boolean;
     } | null>(null);
     const [savingVideo, setSavingVideo] = useState(false);
-    const [videoTheme, setVideoTheme] = useState<VideoTheme>(() =>
-        theme === "light" ? "light" : "dark",
-    );
-    const [showSetCounts, setShowSetCounts] = useState(true);
-    const [showMeasures, setShowMeasures] = useState(true);
-    const [showTempo, setShowTempo] = useState(false);
-    const [showClock, setShowClock] = useState(true);
-    const [placement, setPlacement] = useState(DEFAULT_OVERLAY_PLACEMENT);
-    const [fieldFraming, setFieldFraming] = useState<FieldFraming>(
-        DEFAULT_FIELD_FRAMING,
-    );
-    // The video follows the whole show, so it starts in the audience's view (#1265)
-    const [viewFrom, setViewFrom] = useState<FieldViewFrom>("audience");
+    const videoTheme: VideoTheme =
+        videoOptions.videoTheme ?? (theme === "light" ? "light" : "dark");
+    const setVideoTheme = (next: VideoTheme) =>
+        setVideoOptions({ videoTheme: next });
+    const showSetCounts = videoOptions.showSetCounts;
+    const setShowSetCounts = (next: boolean) =>
+        setVideoOptions({ showSetCounts: next });
+    const showMeasures = videoOptions.showMeasures;
+    const setShowMeasures = (next: boolean) =>
+        setVideoOptions({ showMeasures: next });
+    const showTempo = videoOptions.showTempo;
+    const setShowTempo = (next: boolean) =>
+        setVideoOptions({ showTempo: next });
+    const showClock = videoOptions.showClock;
+    const setShowClock = (next: boolean) =>
+        setVideoOptions({ showClock: next });
+    const placement = videoOptions.placement;
+    const setPlacement = (next: typeof videoOptions.placement) =>
+        setVideoOptions({ placement: next });
+    const fieldFraming = videoOptions.fieldFraming;
+    const viewFrom = videoOptions.viewFrom;
+    const setViewFrom = (next: typeof videoOptions.viewFrom) =>
+        setVideoOptions({ viewFrom: next });
     const [fieldRenderContext, setFieldRenderContext] =
         useState<VideoRenderContext | null>(null);
     // Why the new field couldn't start off screen for the preview, if it couldn't
@@ -1204,6 +1314,11 @@ function VideoExport() {
     const [isLoading, setIsLoading] = useState(false);
     const [progress, setProgress] = useState(0);
     const [currentStep, setCurrentStep] = useState("");
+    // A 3D export is loading its scene: the step shows direction changes built so far
+    const [loading3d, setLoading3d] = useState(false);
+    // A 3D export filmed with some direction changes that didn't fit: they snap
+    const [noRoomNote, setNoRoomNote] = useState<string | null>(null);
+    const liveProgress = useLiveProgressStore();
     const progressRef = useRef<HTMLDivElement>(null);
     const isCancelled = useRef(false);
     const t = tolgee.t;
@@ -1259,7 +1374,9 @@ function VideoExport() {
                 pages.length < 1 ||
                 !previewSampler ||
                 !fieldImage.loaded ||
-                !appearanceSteps
+                !appearanceSteps ||
+                offFieldAt === undefined ||
+                !videoItems
             ) {
                 setPreviewError(null);
                 return;
@@ -1276,6 +1393,8 @@ function VideoExport() {
                     width: 1,
                     height: 1,
                     viewFrom,
+                    offFieldAt,
+                    items: videoItems,
                 });
                 if (cancelled) {
                     ctx.dispose();
@@ -1308,6 +1427,8 @@ function VideoExport() {
         pages,
         previewSampler,
         appearanceSteps,
+        offFieldAt,
+        videoItems,
         fieldImage.loaded,
         fieldImage.image,
         viewFrom,
@@ -1377,7 +1498,16 @@ function VideoExport() {
         };
     }, [pages, measures]);
 
-    const canExport =
+    const { data: cameraCuts } = useQuery({
+        ...cameraCutsQueryOptions(),
+        enabled: is3d,
+    });
+    const canExport3d =
+        pages.length > 1 &&
+        (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
+        !noWebGL &&
+        (!isWebBuild || encodingSupport.state === "ok");
+    const canExport2d =
         !!(
             fieldProperties &&
             pages.length > 1 &&
@@ -1386,9 +1516,14 @@ function VideoExport() {
             fieldImage.loaded &&
             // The video would draw every marcher in the theme's default look
             appearanceSteps &&
+            // ...and everyone, off the field or not
+            offFieldAt !== undefined &&
+            // ...and without the props, or with them unturned
+            videoItems &&
             !noWebGL
         ) &&
         (!isWebBuild || encodingSupport.state === "ok");
+    const canExport = is3d ? canExport3d : canExport2d;
 
     // eslint-disable-next-line max-lines-per-function
     const handleExport = useCallback(async () => {
@@ -1397,7 +1532,9 @@ function VideoExport() {
         setProgress(0);
         setCurrentStep(t("exportCoordinates.videoRendering"));
         setFinishedVideo(null);
+        setNoRoomNote(null);
         let finishedOnWeb = false;
+        let noRoom: string | null = null;
         // Tablets dim and lock the screen, which stops the export
         const wakeLock = isWebBuild ? keepScreenAwake() : null;
 
@@ -1412,33 +1549,72 @@ function VideoExport() {
 
             const audioFile = await AudioFile.getSelectedAudioFile();
             assert(audioFile.data, t("exportCoordinates.videoAudioNoData"));
-            // The store's resolver when ready, else one cold-built for this export (P7.8)
-            const frameSampler = new ResolverFrameSampler(
-                await acquireExportResolver(db),
-                beats,
-            );
+            // The 2D field's own resolver and beats, read in one snapshot (P7.8, #244)
+            const frameSampler2d = async () => {
+                const snapshot = await readExportSnapshot(db);
+                return new ResolverFrameSampler(
+                    snapshot.resolver,
+                    snapshot.beats,
+                );
+            };
 
-            const result = await exportVideo({
-                fieldProperties,
-                marchers,
-                sortedPages: pages,
-                frameSampler,
-                appearanceSteps,
-                backgroundImage: fieldImage.image,
-                audioData: audioFile.data,
-                audioOffsetSeconds,
-                width,
-                height,
-                fps: frameRate,
-                videoTheme,
-                fieldFraming,
-                viewFrom,
-                overlay: overlayEnabled
-                    ? { measures, options: overlayOptions, placement }
-                    : undefined,
-                onProgress: (fraction) => setProgress(fraction * 100),
-                isCancelled: () => isCancelled.current,
-            });
+            const result = is3d
+                ? await exportVideo3d({
+                      picture,
+                      quality: quality3d,
+                      sortedPages: pages,
+                      beats,
+                      queryClient,
+                      audioData: audioFile.data,
+                      audioOffsetSeconds,
+                      width,
+                      height,
+                      fps: frameRate,
+                      videoTheme,
+                      onProgress: (fraction) => setProgress(fraction * 100),
+                      onNoRoom: (count, total) => {
+                          // Frames draw once their changes are built; these had no room
+                          noRoom = t("exportCoordinates.video3dNoRoom", {
+                              count,
+                              total,
+                          });
+                          setNoRoomNote(noRoom);
+                      },
+                      onLoading: (loading) => {
+                          setLoading3d(loading);
+                          setCurrentStep(
+                              t(
+                                  loading
+                                      ? "exportCoordinates.video3dLoading"
+                                      : "exportCoordinates.videoRendering",
+                              ),
+                          );
+                      },
+                      isCancelled: () => isCancelled.current,
+                  })
+                : await exportVideo({
+                      fieldProperties,
+                      marchers,
+                      sortedPages: pages,
+                      frameSampler: await frameSampler2d(),
+                      appearanceSteps,
+                      backgroundImage: fieldImage.image,
+                      audioData: audioFile.data,
+                      audioOffsetSeconds,
+                      width,
+                      height,
+                      fps: frameRate,
+                      videoTheme,
+                      fieldFraming,
+                      viewFrom,
+                      offFieldAt,
+                      items: videoItems,
+                      overlay: overlayEnabled
+                          ? { measures, options: overlayOptions, placement }
+                          : undefined,
+                      onProgress: (fraction) => setProgress(fraction * 100),
+                      isCancelled: () => isCancelled.current,
+                  });
 
             if (result.state === "cancelled") {
                 setCurrentStep(t("exportCoordinates.cancelledByUser"));
@@ -1462,6 +1638,7 @@ function VideoExport() {
                 return;
             }
             toast.success(t("exportCoordinates.videoExported"), {
+                description: noRoom ?? undefined,
                 duration: ACTION_TOAST_DURATION_MS,
                 action: {
                     label: t("exportCoordinates.openVideo"),
@@ -1482,6 +1659,7 @@ function VideoExport() {
                 }),
             );
         } finally {
+            setLoading3d(false);
             wakeLock?.release();
             if (finishedOnWeb) {
                 isCancelled.current = false;
@@ -1496,13 +1674,14 @@ function VideoExport() {
         }
     }, [
         t,
-        beats,
         marchersLoaded,
         fieldProperties,
         selectedResolution,
         pages,
         marchers,
         appearanceSteps,
+        offFieldAt,
+        videoItems,
         fieldImage.image,
         audioOffsetSeconds,
         frameRate,
@@ -1513,11 +1692,30 @@ function VideoExport() {
         placement,
         fieldFraming,
         viewFrom,
+        is3d,
+        picture,
+        quality3d,
+        queryClient,
+        beats,
     ]);
 
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
+                {cameraLaneAvailable() && (
+                    <PictureChoice
+                        value={picture}
+                        onChange={setPicture}
+                        className="col-span-2"
+                    />
+                )}
+                {is3d && (
+                    <QualityChoice
+                        value={quality3d}
+                        onChange={setQuality3d}
+                        className="col-span-2"
+                    />
+                )}
                 <Form.Field
                     name="resolution"
                     className="flex w-full items-center justify-between gap-12"
@@ -1553,7 +1751,7 @@ function VideoExport() {
                     <Select
                         value={frameRate.toString()}
                         onValueChange={(value: string) =>
-                            setFrameRate(parseInt(value))
+                            setFrameRate(parseInt(value) as VideoFrameRate)
                         }
                     >
                         <SelectTriggerButton
@@ -1606,209 +1804,219 @@ function VideoExport() {
                         </ToggleGroup.Item>
                     </ToggleGroup.Root>
                 </Form.Field>
-                <ViewFromChoice
-                    value={viewFrom}
-                    onChange={(next) => {
-                        if (next === viewFrom) return;
-                        // The field turns about the frame's center: keep the same part in view
-                        setFieldFraming((framing) => ({
-                            ...framing,
-                            offsetX: -framing.offsetX,
-                            offsetY: -framing.offsetY,
-                        }));
-                        setViewFrom(next);
-                    }}
-                    className="col-span-2"
-                />
+                {!is3d && (
+                    <ViewFromChoice
+                        value={viewFrom}
+                        onChange={(next) => {
+                            if (next === viewFrom) return;
+                            // The field turns about the frame's center: keep the same part in view
+                            setFieldFraming((framing) => ({
+                                ...framing,
+                                offsetX: -framing.offsetX,
+                                offsetY: -framing.offsetY,
+                            }));
+                            setViewFrom(next);
+                        }}
+                        className="col-span-2"
+                    />
+                )}
             </Form.Root>
 
-            {/* Overlay options */}
-            <div className="flex flex-col gap-8">
-                <h5 className="text-h5">
-                    <T keyName="exportCoordinates.videoOverlay" />
-                </h5>
-                <OverlayPreview
-                    state={previewState}
-                    options={overlayOptions}
-                    placement={placement}
-                    onPlacementChange={setPlacement}
-                    videoTheme={videoTheme}
-                    fieldRenderContext={fieldRenderContext}
-                    fieldFraming={fieldFraming}
-                    onFieldFramingChange={setFieldFraming}
-                    previewTimeSeconds={0}
-                    durationSeconds={Math.max(durationSeconds, 0.001)}
-                    isLoading={previewLoading}
-                    redrawKey={resolverVersion}
-                    loadingLabel={t(
-                        previewError
-                            ? "exportCoordinates.exportNotAvailable"
-                            : "exportCoordinates.videoPreviewLoading",
-                    )}
-                />
-                <div className="flex flex-col gap-12">
-                    <h6 className="text-sub text-text/80">
-                        <T keyName="exportCoordinates.videoFieldFraming" />
-                    </h6>
-                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-16 gap-y-12">
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldScale" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.scale]}
-                            min={MIN_FIELD_SCALE}
-                            max={MAX_FIELD_SCALE}
-                            step={0.05}
-                            onValueChange={([scale]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        scale,
-                                    }),
-                                )
-                            }
-                            aria-label={t("exportCoordinates.videoFieldScale")}
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {formatFixed(fieldFraming.scale, 2)}×
-                        </span>
+            {/* Overlay options; the 3D View's picture has none (fork #1522) */}
+            {!is3d && (
+                <div className="flex flex-col gap-8">
+                    <h5 className="text-h5">
+                        <T keyName="exportCoordinates.videoOverlay" />
+                    </h5>
+                    <OverlayPreview
+                        state={previewState}
+                        options={overlayOptions}
+                        placement={placement}
+                        onPlacementChange={setPlacement}
+                        videoTheme={videoTheme}
+                        fieldRenderContext={fieldRenderContext}
+                        fieldFraming={fieldFraming}
+                        onFieldFramingChange={setFieldFraming}
+                        previewTimeSeconds={0}
+                        durationSeconds={Math.max(durationSeconds, 0.001)}
+                        isLoading={previewLoading}
+                        redrawKey={resolverVersion}
+                        loadingLabel={t(
+                            previewError
+                                ? "exportCoordinates.exportNotAvailable"
+                                : "exportCoordinates.videoPreviewLoading",
+                        )}
+                    />
+                    <div className="flex flex-col gap-12">
+                        <h6 className="text-sub text-text/80">
+                            <T keyName="exportCoordinates.videoFieldFraming" />
+                        </h6>
+                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-16 gap-y-12">
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldScale" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.scale]}
+                                min={MIN_FIELD_SCALE}
+                                max={MAX_FIELD_SCALE}
+                                step={0.05}
+                                onValueChange={([scale]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            scale,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldScale",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.scale, 2)}×
+                            </span>
 
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldOffsetX" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.offsetX]}
-                            min={MIN_FIELD_OFFSET}
-                            max={MAX_FIELD_OFFSET}
-                            step={0.01}
-                            onValueChange={([offsetX]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        offsetX,
-                                    }),
-                                )
-                            }
-                            aria-label={t(
-                                "exportCoordinates.videoFieldOffsetX",
-                            )}
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {formatFixed(fieldFraming.offsetX, 2)}
-                        </span>
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldOffsetX" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.offsetX]}
+                                min={MIN_FIELD_OFFSET}
+                                max={MAX_FIELD_OFFSET}
+                                step={0.01}
+                                onValueChange={([offsetX]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            offsetX,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldOffsetX",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.offsetX, 2)}
+                            </span>
 
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldOffsetY" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.offsetY]}
-                            min={MIN_FIELD_OFFSET}
-                            max={MAX_FIELD_OFFSET}
-                            step={0.01}
-                            onValueChange={([offsetY]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        offsetY,
-                                    }),
-                                )
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldOffsetY" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.offsetY]}
+                                min={MIN_FIELD_OFFSET}
+                                max={MAX_FIELD_OFFSET}
+                                step={0.01}
+                                onValueChange={([offsetY]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            offsetY,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldOffsetY",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.offsetY, 2)}
+                            </span>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            className="w-fit"
+                            onClick={() =>
+                                setFieldFraming(DEFAULT_FIELD_FRAMING)
                             }
-                            aria-label={t(
-                                "exportCoordinates.videoFieldOffsetY",
-                            )}
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {formatFixed(fieldFraming.offsetY, 2)}
-                        </span>
+                        >
+                            <T keyName="exportCoordinates.videoFieldResetFraming" />
+                        </Button>
                     </div>
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        className="w-fit"
-                        onClick={() => setFieldFraming(DEFAULT_FIELD_FRAMING)}
-                    >
-                        <T keyName="exportCoordinates.videoFieldResetFraming" />
-                    </Button>
+                    {(overlayEnabled || !previewLoading) && (
+                        <p className="text-sub text-text/60">
+                            <T keyName="exportCoordinates.videoOverlayPreviewHint" />
+                        </p>
+                    )}
+                    <Form.Root className="grid grid-cols-2 gap-y-16">
+                        <Form.Field
+                            name="overlaySetCounts"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showSetCounts}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowSetCounts(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlaySetCounts" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayMeasures"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={
+                                        showMeasures && measures.length > 0
+                                    }
+                                    disabled={measures.length === 0}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowMeasures(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayMeasures" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayTempo"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showTempo}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowTempo(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayTempo" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayClock"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showClock}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowClock(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayClock" />
+                            </Form.Label>
+                        </Form.Field>
+                    </Form.Root>
                 </div>
-                {(overlayEnabled || !previewLoading) && (
-                    <p className="text-sub text-text/60">
-                        <T keyName="exportCoordinates.videoOverlayPreviewHint" />
-                    </p>
-                )}
-                <Form.Root className="grid grid-cols-2 gap-y-16">
-                    <Form.Field
-                        name="overlaySetCounts"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showSetCounts}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowSetCounts(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlaySetCounts" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayMeasures"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showMeasures && measures.length > 0}
-                                disabled={measures.length === 0}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowMeasures(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayMeasures" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayTempo"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showTempo}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowTempo(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayTempo" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayClock"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showClock}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowClock(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayClock" />
-                        </Form.Label>
-                    </Form.Field>
-                </Form.Root>
-            </div>
+            )}
 
             <p className="text-body text-text/75">
                 {selectedAudioFile
@@ -1828,6 +2036,8 @@ function VideoExport() {
                     <p className="text-body max-w-md text-center text-gray-600">
                         {noWebGL ? (
                             <T keyName="exportCoordinates.videoNoWebGL" />
+                        ) : showItems.hasError ? (
+                            <T keyName="exportCoordinates.videoPropsFailed" />
                         ) : (
                             <T keyName="exportCoordinates.exportNotAvailableDescription" />
                         )}
@@ -1862,6 +2072,7 @@ function VideoExport() {
             {isWebBuild && finishedVideo && (
                 <WebFinishedVideo
                     video={finishedVideo}
+                    note={noRoomNote}
                     saving={savingVideo}
                     setSaving={setSavingVideo}
                 />
@@ -1876,7 +2087,15 @@ function VideoExport() {
                 >
                     <div className="flex items-center justify-between gap-12">
                         <span className="text-body text-text/75">
-                            {currentStep}
+                            {loading3d && liveProgress.waiting > 0
+                                ? t(
+                                      "exportCoordinates.video3dBuildingChanges",
+                                      {
+                                          built: liveProgress.built,
+                                          total: liveTotal(liveProgress),
+                                      },
+                                  )
+                                : currentStep}
                         </span>
                         <span className="flex items-center gap-12">
                             <span className="text-sub text-text/60">
@@ -1909,6 +2128,9 @@ function VideoExport() {
                             }}
                         />
                     </div>
+                    {noRoomNote && (
+                        <p className="text-sub text-text/75">{noRoomNote}</p>
+                    )}
                 </div>
             )}
         </div>
@@ -1946,10 +2168,13 @@ function WebVideoNotes({ support }: { support: EncodingSupport }) {
  */
 function WebFinishedVideo({
     video,
+    note,
     saving,
     setSaving,
 }: {
     video: { path: string; hasAudio: boolean };
+    /** Direction changes that didn't fit and snap in this video */
+    note: string | null;
     saving: boolean;
     setSaving: (saving: boolean) => void;
 }) {
@@ -1986,6 +2211,7 @@ function WebFinishedVideo({
                     {t("exportCoordinates.videoWebReadySilent")}
                 </p>
             )}
+            {note && <p className="text-sub text-text/75">{note}</p>}
             {isAppleTouchDevice() && (
                 <p className="text-sub text-text/75">
                     {t("exportCoordinates.videoWebSaveHintApple")}
@@ -2128,6 +2354,14 @@ function ExportModalContents({
 export default function ExportCoordinatesModal() {
     const { exportOpen: open, setExportOpen: setOpen } = useAppDialogStore();
     const { setContent, setOpen: setSidebarOpen } = useSidebarModalStore();
+    const wasOpenRef = useRef(open);
+
+    useEffect(() => {
+        if (wasOpenRef.current && !open) {
+            useExportOptionsStore.getState().reset();
+        }
+        wasOpenRef.current = open;
+    }, [open]);
 
     const handleMobileExportClick = useCallback(() => {
         setOpen(false);

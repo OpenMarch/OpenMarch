@@ -1010,6 +1010,37 @@ test("Paste mirrored opens the copy's mirror image across the 50, follows its pi
     expect(await savedAt(show, [1, 2, 3, 4])).toEqual(copied);
 });
 
+for (const key of ["Space", "Enter"]) {
+    test(`${key} activates a keyboard-focused Mirror segment without ending the paste preview`, async ({
+        show,
+    }) => {
+        const { page } = show;
+        await select(page, [1, 2, 3, 4]);
+        await page.keyboard.press("ControlOrMeta+c");
+        await expect(chip(page)).toContainText("4 marchers");
+        await select(page, [5, 6, 7, 8]);
+        await page.keyboard.press("ControlOrMeta+Alt+v");
+        await expect(preview(page)).toBeVisible();
+
+        await page.getByTestId("shape-editor-mirror-across").focus();
+        await page.keyboard.press("ArrowRight");
+        const deep = page.getByTestId("shape-editor-mirror-deep");
+        await expect(deep).toBeFocused();
+        await page.keyboard.press(key);
+        await expect(deep).toHaveAttribute("aria-checked", "true");
+        await expect(preview(page)).toBeVisible();
+        const overlay = (await shapeOverlay(page))!;
+        expect(overlay.mirror).toMatchObject({ across: false, deep: true });
+
+        await blur(page);
+        await page.keyboard.press("Enter");
+        await expect(preview(page)).toBeHidden();
+        await expect
+            .poll(async () => sorted(await savedAt(show, [5, 6, 7, 8])))
+            .toEqual(sorted(overlay.spots));
+    });
+}
+
 test("an open paste switches between Paste, Paste exactly and Paste mirrored from the chip's switch or any paste's keys, and Enter places it as one undo step", async ({
     show,
 }) => {

@@ -182,6 +182,17 @@ export function MenuItemWithReason({
                             </Tooltip.Root>
                         </Tooltip.Provider>
                     </>
+                ) : checked ? (
+                    <>
+                        {children}
+                        {/* The answer chosen (padding on the icon itself would squeeze it to nothing) */}
+                        <span
+                            aria-hidden="true"
+                            className="text-accent ml-auto shrink-0 pl-16"
+                        >
+                            <CheckIcon size={14} />
+                        </span>
+                    </>
                 ) : (
                     children
                 )}

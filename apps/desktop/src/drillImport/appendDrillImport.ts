@@ -15,11 +15,12 @@
  * Refused, before anything is written, when a move runs past the show's last page (new counts
  * would cut it) or when a drill number the drill uses names two marchers in the show.
  */
-import { asc } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { createResolver, generatePageNames } from "@openmarch/core";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { schema } from "@/global/database/db";
 import { createBeatsInTransaction } from "@/db-functions/beat";
+import { PROP_DRILL_PREFIX } from "@/db-functions/items";
 import {
     createPagesInTransaction,
     updateLastPageCounts,
@@ -32,9 +33,17 @@ import {
 } from "@/db-functions/timelineRipple";
 import { showEndBeat } from "@/db-functions/timelinePageGrid";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
+import { transactionWithHistory } from "@/db-functions/history";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import {
+    makePropPictureModels,
+    type PropPictureModelDeps,
+} from "./drillPropPictures";
+import {
+    pictureNotices,
     planDrillImport,
+    withPropModels,
+    sizeInferredNotices,
     type DrillImportNotice,
     type DrillImportPlan,
     type PlannedPage,
@@ -43,6 +52,7 @@ import {
 import {
     writeCastInTransaction,
     writeCuesInTransaction,
+    writeItemTurnsInTransaction,
     writeMovesInTransaction,
     type DrillImportResult,
 } from "./writeDrillImport";
@@ -50,6 +60,11 @@ import {
 export interface DrillAppendOptions {
     /** Counts to walk from the show's last page to the drill's first set */
     leadInCounts: number;
+    /**
+     * Prop id -> the model its picture was made into (`drillPropPictures.ts`), for the props
+     * the drill adds; a prop matched to the show's own keeps its model
+     */
+    propModels?: ReadonlyMap<string, string>;
 }
 
 export interface DrillAppendPlan {
@@ -70,7 +85,7 @@ const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
 export async function planDrillAppendInTransaction(
     tx: DbConnection | DbTransaction,
     show: DrillShow,
-    { leadInCounts }: DrillAppendOptions,
+    { leadInCounts, propModels }: DrillAppendOptions,
 ): Promise<DrillAppendPlan> {
     if (!Number.isInteger(leadInCounts) || leadInCounts < 1)
         throw new Error("The drill needs at least one count to walk in");
@@ -89,23 +104,46 @@ export async function planDrillAppendInTransaction(
         generatePageNames([...pagesBefore, false], offset)[
             pagesBefore.length
         ] ?? "";
-    const drill = planDrillImport(show, {
-        centerFront: [
-            field.centerFrontPoint.xPixels,
-            field.centerFrontPoint.yPixels,
-        ],
-        pixelsPerStep: field.pixelsPerStep,
-        stepSizeInches: field.stepSizeInches,
-        pageNumberOffset: offset,
-        pagesBefore,
-    });
+    const lastProp = await t
+        .select({
+            max: sql<number>`coalesce(max(${schema.marchers.drill_order}), 0)`,
+        })
+        .from(schema.marchers)
+        .where(eq(schema.marchers.drill_prefix, PROP_DRILL_PREFIX))
+        .get();
+    const firstPropNumber = (lastProp?.max ?? 0) + 1;
+    const drill = withPropModels(
+        planDrillImport(show, {
+            centerFront: [
+                field.centerFrontPoint.xPixels,
+                field.centerFrontPoint.yPixels,
+            ],
+            pixelsPerStep: field.pixelsPerStep,
+            stepSizeInches: field.stepSizeInches,
+            pageNumberOffset: offset,
+            pagesBefore,
+            firstPropNumber,
+        }),
+        show,
+        propModels ?? new Map(),
+        firstPropNumber,
+    );
     const plan = landAfter(drill, end, leadInCounts);
 
-    const { matched, notices, refusals } = await matchByDrillNumber(
-        t,
-        drill,
-        pageName,
-    );
+    const match = await matchByDrillNumber(t, drill, pageName);
+    const { matched, refusals } = match;
+    // A prop the show already has keeps its own size and look: only the props it adds count
+    const notices = [
+        ...match.notices.filter(
+            (n) => n.kind !== "sizeInferred" && !n.kind.startsWith("picture"),
+        ),
+        ...sizeInferredNotices(show.props.filter((p) => !matched.has(p.id))),
+        ...pictureNotices(
+            show,
+            firstPropNumber,
+            new Set([...matched.keys(), ...(propModels?.keys() ?? [])]),
+        ),
+    ];
     const late = await t
         .select({ endBeat: schema.timelines.end_beat })
         .from(schema.timelines)
@@ -233,6 +271,13 @@ function landAfter(
                 endBeat: p.endBeat + shift,
             })),
         ],
+        items: drill.items.map((i) => ({
+            ...i,
+            turns: i.turns.map(([page, turn]): [number, number] => [
+                page + 1,
+                turn,
+            ]),
+        })),
         routes: later(drill.routes),
         trails: later(drill.trails),
         exactPaths: later(drill.exactPaths),
@@ -301,8 +346,39 @@ export async function appendDrillInTransaction(
     const fresh = plan.marchers.filter((m) => !matched.has(m.key));
     const freshItems = plan.items.filter((i) => !matched.has(i.key));
     await writeCastInTransaction(tx, fresh, freshItems, marcherIds);
+    // Only the new props turn: the show's own keep their Outline. Section colors stay the show's
+    await writeItemTurnsInTransaction(tx, freshItems, plan.pages, marcherIds);
     for (const m of [...fresh, ...freshItems]) start.set(m.key, m.home);
     const moves = await writeMovesInTransaction(tx, plan, start, marcherIds);
     const cueCount = await writeCuesInTransaction(tx, plan.cues, marcherIds);
     return { ...append, marcherIds, ...moves, cueCount };
+}
+
+/**
+ * Adds `show` after the last page of the show in `db` as one undo step, the props it adds wearing
+ * their pictures. It is planned first, reading only, and refused with every refusal before
+ * anything is stored; the pictures are then made into models and stored (outside undo history)
+ * for the props the drill adds, never for one matched to the show's own, and the drill is added.
+ * Models stored before a failure in the adding itself stay in the show, unused.
+ */
+export async function addDrillToShow(
+    db: DbConnection,
+    show: DrillShow,
+    {
+        leadInCounts,
+        pictureDeps,
+    }: { leadInCounts: number; pictureDeps?: PropPictureModelDeps },
+): Promise<DrillImportResult & DrillAppendPlan> {
+    const planned = await planDrillAppendInTransaction(db, show, {
+        leadInCounts,
+    });
+    if (planned.refusals.length > 0)
+        throw new Error(planned.refusals.join("\n"));
+    const propModels = await makePropPictureModels(show, {
+        skip: new Set(planned.matched.keys()),
+        deps: pictureDeps,
+    });
+    return transactionWithHistory(db, "importDrill", (tx) =>
+        appendDrillInTransaction(tx, show, { leadInCounts, propModels }),
+    );
 }

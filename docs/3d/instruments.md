@@ -286,8 +286,10 @@ as the vendor README requires. Until then the app patches the shader's
 extends the material.
 
 **Bones.** Horns ride `DEF-hand.R`, with the left hand's grip placed by the
-hold so the hand lands on the instrument. Drums ride `DEF-spine.002` (the
-carrier is a chest plate: a drum and its carrier are one rigid piece).
+hold so the hand lands on the instrument. Drums ride `DEF-spine.003`, the
+chest (the carrier is a chest plate: a drum and its carrier are one rigid
+piece), so they stay square to the shoulders and the hands on the sticks
+while the waist twists under them with the march.
 Flutes and clarinets ride `DEF-hand.R`, saxes ride `DEF-spine.003` by the
 strap.
 

@@ -2,13 +2,14 @@ import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { toggleFacingArrows } from "@/cues/useFieldFacing";
+import { toggleHiddenOnField } from "@/cues/useFieldPresence";
 import { isFieldShown, toggleFieldShown } from "./fieldShow";
 
 const settings = () => useUiSettingsStore.getState().uiSettings;
 
 /**
  * Show on field's switches as actions (fork #1332): Drill numbers, Equipment icons, Facing,
- * Figures, Shape outlines and the 3D View's camera. The panel's switches, the View menu's ticks and the palette
+ * Hidden, Figures, Shape outlines and the 3D View's camera. The panel's switches, the View menu's ticks and the palette
  * all run these; each is checked while on (the menu's tick), and the palette names what it will
  * do ("Show drill numbers" or "Hide drill numbers"). A switch with a choice beside it turns back
  * on to the choice it last showed (`fieldShow.ts`).
@@ -58,6 +59,19 @@ export function useFieldShowActionHandlers() {
                 settings().facingArrows === true
                     ? "actions.ui.hideFacingArrows"
                     : "actions.ui.showFacingArrows",
+            ),
+    });
+    // Marchers and props off the field, drawn faint (fork #1245)
+    const hiddenOn = useUiSettingsStore(
+        (s) => s.uiSettings.showHiddenOnField === true,
+    );
+    useActionHandler("toggleHiddenOnField", toggleHiddenOnField, {
+        checked: hiddenOn,
+        label: () =>
+            tolgee.t(
+                settings().showHiddenOnField === true
+                    ? "actions.ui.hideHiddenOnField"
+                    : "actions.ui.showHiddenOnField",
             ),
     });
     // Performers as figures seen from above (fork #1319)

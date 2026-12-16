@@ -31,6 +31,8 @@ import {
     poseLooking,
 } from "./cameraWedge";
 import { useFieldCameraStore } from "./fieldCameraStore";
+import { OUTSIDE_SPOTLIGHT_OPACITY } from "@/field/fieldSpotlight";
+import { useFieldSpotlight } from "@/field/useFieldSpotlight";
 
 /** The camera chip's radius, and the gap before the line of sight starts, in CSS pixels. */
 const CHIP_RADIUS = 14;
@@ -105,9 +107,15 @@ function ShownCamera({
             zoom: s.zoom,
             width: s.width,
             height: s.height,
+            turn: s.turn,
+            angle: s.angle,
+            field: s.field,
         })),
     );
     const dragging = useFieldCameraStore((s) => s.dragging);
+    // While who goes where is picked by hand the camera steps back and can't be grabbed, so a
+    // pick near it lands on the field (`fieldSpotlight.ts`)
+    const steppedBack = useFieldSpotlight() !== null;
     const [hover, setHover] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     // A drag cut short by the camera going away (the window closed) ends with it
@@ -196,6 +204,9 @@ function ShownCamera({
         <div
             ref={root}
             className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+            style={
+                steppedBack ? { opacity: OUTSIDE_SPOTLIGHT_OPACITY } : undefined
+            }
             data-testid="fieldView3dCamera"
         >
             {apart && (
@@ -239,7 +250,12 @@ function ShownCamera({
                     aria-label={t("field.view3dCamera.aim")}
                     data-testid="fieldView3dCameraAim"
                     onPointerDown={startDrag("aim")}
-                    className="pointer-events-auto absolute flex size-32 -translate-x-1/2 -translate-y-1/2 cursor-crosshair touch-none items-center justify-center"
+                    className={clsx(
+                        "absolute flex size-32 -translate-x-1/2 -translate-y-1/2 cursor-crosshair touch-none items-center justify-center",
+                        steppedBack
+                            ? "pointer-events-none"
+                            : "pointer-events-auto",
+                    )}
                     style={{ left: aim.x, top: aim.y }}
                 >
                     <span className="border-accent bg-bg-1/70 size-16 rounded-full border-2" />
@@ -254,7 +270,8 @@ function ShownCamera({
                 onPointerEnter={() => setHover(true)}
                 onPointerLeave={() => setHover(false)}
                 className={clsx(
-                    "bg-accent text-text-invert border-bg-1 shadow-modal pointer-events-auto absolute flex size-28 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2",
+                    "bg-accent text-text-invert border-bg-1 shadow-modal absolute flex size-28 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2",
+                    steppedBack ? "pointer-events-none" : "pointer-events-auto",
                     dragging ? "cursor-grabbing" : "cursor-grab",
                 )}
                 style={{ left: at.x, top: at.y }}

@@ -111,7 +111,8 @@ describe("a placed circle", () => {
             mode: "outline",
             oddGap: { side: "back", at: null, style: "spread" },
         });
-        expect(placedBoxSummary(placed, STEP)).toBe("2 steps");
+        // Eight marchers on a radius of 25: 1.91 steps between neighbors
+        expect(placedBoxSummary(placed, STEP)).toBe("1.91 steps");
     });
 
     it("isn't read back by an app without the circle", () => {
@@ -119,7 +120,7 @@ describe("a placed circle", () => {
         expect(readBack([recipeOf(t)], [padTool])).toEqual([]);
     });
 
-    it("its radius handle changes the interval, each member keeping their spot round it", () => {
+    it("its radius handle sets the radius in half steps, each member keeping their spot round it", () => {
         const { placed } = placedCircle();
         const handle = circleTool.handles(placed.params, N)[0]!;
         let live = pressLive(openLive(placed), handle.at, env)!;
@@ -132,17 +133,21 @@ describe("a placed circle", () => {
         const out = releaseLive(live);
         expect(out.changed).toBe(true);
         const params = out.live.params as CircleParams;
-        expect(params.interval).toBe(30);
+        // A radius of 40 puts the eight 3.06 steps apart
+        expect(params.interval).toBeCloseTo(2 * 40 * Math.sin(Math.PI / N), 9);
         expect(params.center).toEqual(placed.params.center);
         const { members, spots } = liveTargets(placed, params, ctx);
         expect(spots).toBe(N);
-        // Everyone keeps their slot, now 3 steps from the next one round
+        // Everyone keeps their slot, now 3.06 steps from the next one round
         expect(members.map((m) => m.slot)).toEqual(
             placed.recipe.members.map((m) => m.slot),
         );
         const bySlot = [...members].sort((a, b) => a.slot - b.slot);
         for (let i = 0; i < N; i++)
-            expect(dist(bySlot[i]!, bySlot[(i + 1) % N]!)).toBeCloseTo(30, 9);
+            expect(dist(bySlot[i]!, bySlot[(i + 1) % N]!)).toBeCloseTo(
+                params.interval,
+                9,
+            );
     });
 
     it("goes inside on a double-click of its radius handle, which takes no double-click", () => {
@@ -198,10 +203,11 @@ describe("a placed circle", () => {
 
     it("keeps a hole when a member leaves, and the summary counts it", () => {
         const { placed } = placedCircle();
+        const hole = placed.recipe.members.find((m) => m.marcherId === 3)!.slot;
         const recipe = withoutMembers(placed.recipe, [3]);
         const [holed] = readBack([recipe]) as PlacedBox<CircleParams>[];
         expect(holed!.spots).toBe(N);
-        expect(placedBoxSummary(holed!, STEP)).toBe("2 steps · 1 empty");
+        expect(placedBoxSummary(holed!, STEP)).toBe("1.91 steps · 1 empty");
         const handle = circleTool.handles(holed!.params, N)[0]!;
         const live = moveLive(
             pressLive(openLive(holed!), handle.at, env)!,
@@ -214,7 +220,7 @@ describe("a placed circle", () => {
             ctx,
         );
         expect(spots).toBe(N);
-        expect(members.map((m) => m.slot)).not.toContain(2);
+        expect(members.map((m) => m.slot)).not.toContain(hole);
     });
 
     it("a flip keeps everyone on their spot, and a bigger interval makes it bigger", () => {

@@ -13,7 +13,7 @@ import {
     startFlagLevelsDrawAnything,
     type StartFlagLevels,
 } from "@/timeline/startFlagLevels";
-import { marcherSetBeats } from "@/timeline/timelineSetFollowing";
+import { marcherKeyframes } from "@/timeline/marcherState";
 import {
     resolverSpans,
     useTimelineResolverStore,
@@ -37,14 +37,14 @@ const sameDeps = (a: readonly unknown[], b: readonly unknown[] | null) =>
 /**
  * Each marcher's dot (and route, with its squares) kept per resolver version, window and
  * warnings, so changing the selection or the levels only samples the marchers that weren't
- * sampled yet. A marcher's Set beats (for its route squares) are kept per resolver version, so
+ * sampled yet. A marcher's keyframes (for its route squares) are kept per resolver version, so
  * moving the window doesn't work them out again.
  */
 class StartFlagPieces {
     private context: readonly unknown[] | null = null;
     private readonly pieces = new Map<string, StartFlagMarcherPlan | null>();
-    private setBeatsContext: readonly unknown[] | null = null;
-    private readonly setBeats = new Map<number, readonly number[]>();
+    private keyframesContext: readonly unknown[] | null = null;
+    private readonly keyframes = new Map<number, readonly number[]>();
 
     plan(input: {
         window: StartFlagWindow & { readonly resolver: Resolver };
@@ -58,13 +58,13 @@ class StartFlagPieces {
         shapeOf?: (marcherId: number) => MarkerShape;
     }): StartFlagOverlay {
         const { window, levels, selectedIds } = input;
-        const setBeatsContext = [window.resolver, input.version];
-        if (!sameDeps(setBeatsContext, this.setBeatsContext)) {
-            this.setBeats.clear();
-            this.setBeatsContext = setBeatsContext;
+        const keyframesContext = [window.resolver, input.version];
+        if (!sameDeps(keyframesContext, this.keyframesContext)) {
+            this.keyframes.clear();
+            this.keyframesContext = keyframesContext;
         }
         const context = [
-            ...setBeatsContext,
+            ...keyframesContext,
             window.fromBeat,
             window.toBeat,
             window.stepSizeWarnings,
@@ -90,7 +90,7 @@ class StartFlagPieces {
                     window,
                     marcherId,
                     withPath,
-                    squares ? this.setBeatsOf(window, marcherId) : null,
+                    squares ? this.keyframesOf(window, marcherId) : null,
                 );
                 this.pieces.set(key, piece);
             }
@@ -101,14 +101,14 @@ class StartFlagPieces {
         return startFlagOverlayOf(marchers);
     }
 
-    private setBeatsOf(
+    private keyframesOf(
         { resolver }: { readonly resolver: Resolver },
         marcherId: number,
     ): readonly number[] {
-        let beats = this.setBeats.get(marcherId);
+        let beats = this.keyframes.get(marcherId);
         if (!beats) {
-            beats = marcherSetBeats(resolverSpans(resolver, marcherId));
-            this.setBeats.set(marcherId, beats);
+            beats = marcherKeyframes(resolverSpans(resolver, marcherId));
+            this.keyframes.set(marcherId, beats);
         }
         return beats;
     }

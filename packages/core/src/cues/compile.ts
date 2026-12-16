@@ -1,6 +1,7 @@
 import {
     EQUIPMENT_USUAL,
     GUARD_CARRIES,
+    VISIBLE_OFF,
     cueSettings,
     cueValueLookup,
     defaultCueValue,
@@ -29,6 +30,33 @@ import {
 } from "./types";
 
 const segmentKey = (marcherId: number, type: CueType) => `${marcherId}:${type}`;
+
+/** The cue types a prop takes (ADR 0015, 2026-12-05 amendment): its turn is its Facing. */
+const PROP_CUE_TYPES: readonly CueType[] = ["facing", "visible"];
+
+const isProp = (marcher: CueMarcher) => marcher.type === "prop";
+
+/**
+ * Whether a cue of `type` reaches `marcher`: every type reaches a performer, Facing and Visible a
+ * prop too.
+ */
+const takesCue = (marcher: CueMarcher, type: CueType) =>
+    !isItem(marcher) || (isProp(marcher) && PROP_CUE_TYPES.includes(type));
+
+/** A prop's defaults: it holds nothing and faces front (0°) until its first Facing cue. */
+function propDefaults(): PerformerDefaults {
+    return {
+        equipment: {
+            source: "marcher_carries",
+            value: defaultCueValue("equipment", "none"),
+            holds: "none",
+        },
+        facing: { source: "library", value: "builtin:facing.front" },
+        silk: { source: "library", value: null },
+        look: { source: "library", value: null },
+        holds: [{ at: 0, holds: "none" }],
+    };
+}
 
 /** A cue this build can compile, on its count. */
 interface PlacedCue {
@@ -396,6 +424,8 @@ interface CompileState {
     lookup: CueValueLookup;
     /** The performers, in the input's order. */
     performers: readonly CueMarcher[];
+    /** The props, in the input's order: they take Facing and Visible only. */
+    props: readonly CueMarcher[];
     results: Map<string, TypeResult>;
     /** Flags raised while resolving each type (clashes, overlaps, cuts). */
     typeFlags: Map<CueType, FlagCollector<CueFlagKind>>;
@@ -510,6 +540,18 @@ export function cueValueAt(
         if (seg.kind !== "transition" || seg.to <= count) landed = seg.value;
     }
     return landed;
+}
+
+/**
+ * Whether a marcher or prop is on the field at count clock `count` (fork #1245): their Visible
+ * value, on before any cue. A Visible change is instant: it holds from its count's click.
+ */
+export function visibleAt(
+    compiled: CompiledCues,
+    marcherId: number,
+    count: number,
+): boolean {
+    return cueValueAt(compiled, marcherId, "visible", count) !== VISIBLE_OFF;
 }
 
 /**
@@ -806,12 +848,16 @@ function newPass(
     const reused = (type: CueType) =>
         previous !== undefined && !edited.has(type);
     const performers = input.marchers.filter((m) => !isItem(m));
-    const performerIds = new Set(performers.map((m) => m.id));
+    const props = input.marchers.filter(isProp);
+    const entities = new Map(
+        [...performers, ...props].map((m) => [m.id, m] as const),
+    );
     const placed = placeAll(input, lookup, flags);
     const cuesOf = new Map<string, PlacedCue[]>();
     for (const p of placed)
         for (const marcherId of new Set(p.cue.marcherIds)) {
-            if (!performerIds.has(marcherId)) continue;
+            const entity = entities.get(marcherId);
+            if (!entity || !takesCue(entity, p.type)) continue;
             const key = segmentKey(marcherId, p.type);
             const list = cuesOf.get(key);
             if (list) list.push(p);
@@ -827,6 +873,7 @@ function newPass(
         state: {
             lookup,
             performers,
+            props,
             results: new Map(),
             typeFlags: new Map(
                 CUE_TYPES.map((type) => [
@@ -993,6 +1040,7 @@ export function compileCues(
         );
         state.defaults.set(marcher.id, defaults);
     }
+    for (const prop of state.props) state.defaults.set(prop.id, propDefaults());
     checkCues(pass, flags, notes);
     for (const marcher of state.performers) {
         const defaults = state.defaults.get(marcher.id)!;
@@ -1003,6 +1051,14 @@ export function compileCues(
                     : resolve(pass, marcher, type, defaults);
             byKey.set(segmentKey(marcher.id, type), result.segments);
         }
+    }
+    for (const prop of state.props) {
+        const defaults = state.defaults.get(prop.id)!;
+        for (const type of PROP_CUE_TYPES)
+            byKey.set(
+                segmentKey(prop.id, type),
+                resolve(pass, prop, type, defaults).segments,
+            );
     }
 
     const holds = holdStyles(input);
@@ -1079,13 +1135,13 @@ function checkCues(
             const marcher = marchers.get(id);
             return marcher ? [marcher] : [];
         });
-        const performers = named.filter((m) => !isItem(m));
+        const performers = named.filter((m) => takesCue(m, placed.type));
         const fits = (m: CueMarcher) =>
             fitsHolding(
                 placed,
                 holdsAt(state.defaults.get(m.id)!, placed.count),
             );
-        // A cue naming only items reaches nobody.
+        // A cue naming only items it doesn't reach reaches nobody.
         if (!performers.some(fits))
             for (const m of performers.length > 0 ? performers : named)
                 flags.add("fits_nobody", [placed.cue.id], m.id);

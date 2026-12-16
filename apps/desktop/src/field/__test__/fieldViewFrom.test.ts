@@ -2,7 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
-import { planField2d, textCenterY, turnFieldPlan } from "../fieldPlan";
+import {
+    audienceMarkReach,
+    planField2d,
+    textCenterY,
+    turnFieldPlan,
+} from "../fieldPlan";
 import {
     pointSeenFrom,
     turnedPositionSource,
@@ -152,5 +157,46 @@ describe("planField2d from the performers' side", () => {
             a.height,
             a.opacity,
         ]);
+    });
+});
+
+describe("the audience mark", () => {
+    const mark = (viewFrom: "audience" | "performer") =>
+        planField2d(base, {
+            ...lines,
+            viewFrom,
+            audienceMark: "Audience",
+        }).texts.find((t) => t.role === "audienceMark");
+
+    it("is left out unless asked for", () => {
+        const plan = planField2d(base, lines);
+        expect(plan.texts.some((t) => t.role === "audienceMark")).toBe(false);
+    });
+
+    it("sits off the field at the center, past the front sideline's labels", () => {
+        const m = mark("audience")!;
+        expect(m.text).toBe("AUDIENCE");
+        expect(m.x).toBe(base.centerFrontPoint.xPixels);
+        expect(m.anchor).toBe("middle");
+        // The checkpoint labels' baseline there, and the mark's box wholly beyond them
+        const labels = planField2d(base, lines).texts.filter(
+            (t) =>
+                t.role === "checkpointLabel" &&
+                t.y > base.centerFrontPoint.yPixels,
+        );
+        const labelsBottom = Math.max(...labels.map((t) => t.y));
+        expect(textCenterY(m) - m.fontSize / 2).toBeGreaterThan(labelsBottom);
+        expect(textCenterY(m) + m.fontSize / 2).toBeLessThan(
+            base.centerFrontPoint.yPixels + audienceMarkReach(base),
+        );
+    });
+
+    it("moves to the top from the performers' side and stays upright", () => {
+        const m = mark("performer")!;
+        expect(m.flipped).toBe(false);
+        expect(textCenterY(m)).toBeCloseTo(
+            base.height - textCenterY(mark("audience")!),
+        );
+        expect(textCenterY(m)).toBeLessThan(0);
     });
 });

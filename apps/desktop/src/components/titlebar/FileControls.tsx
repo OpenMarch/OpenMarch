@@ -4,6 +4,7 @@ import {
     ArrowUUpRightIcon,
 } from "@phosphor-icons/react";
 import { useIsPreviewMode } from "@/stores/PreviewModeStore";
+import { historyActionLabel, useHistorySteps } from "@/agents/historyLabels";
 import { useQuery } from "@tanstack/react-query";
 import {
     canRedoQueryOptions,
@@ -105,6 +106,8 @@ const buttonClassName =
 
 export default function FileControls() {
     const { t } = useTranslate();
+    // Undo and Redo name the step and, for an agent's, who made it (ADR 0022 §2)
+    useHistorySteps();
     // Preview edits nothing, so it has nothing to undo
     const preview = useIsPreviewMode();
     const databaseReady = useDatabaseReady();
@@ -129,7 +132,10 @@ export default function FileControls() {
                     <HistoryButton
                         can={canUndo}
                         direction="undo"
-                        label={t("actions.edit.undo")}
+                        label={
+                            historyActionLabel("undo", t) ??
+                            t("actions.edit.undo")
+                        }
                         reason={t("actions.edit.noUndoAvailable")}
                     >
                         <ArrowUUpLeftIcon size={18} />
@@ -137,7 +143,10 @@ export default function FileControls() {
                     <HistoryButton
                         can={canRedo}
                         direction="redo"
-                        label={t("actions.edit.redo")}
+                        label={
+                            historyActionLabel("redo", t) ??
+                            t("actions.edit.redo")
+                        }
                         reason={t("actions.edit.noRedoAvailable")}
                     >
                         <ArrowUUpRightIcon size={18} />

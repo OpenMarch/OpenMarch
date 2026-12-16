@@ -100,20 +100,19 @@ function playerSectionOf(model: string | null): string | null {
     return PIT_PLAYER_SECTIONS[variant.family] ?? null;
 }
 
-/**
- * Where a performer stands to play or stand on each item the previous preset created, at the
- * start of the show, in canvas units, with the section that does: an instrument's playing spot,
- * a podium's standing point.
- */
-async function previousPresetSpotsInTransaction(
-    tx: DbTransaction,
-): Promise<PlayerSpot[]> {
-    const rows = await tx
+async function readPresetItemRows(conn: DbConnection | DbTransaction) {
+    return await conn
         .select({
+            id: schema.marchers.id,
+            itemId: schema.items.id,
+            drill_prefix: schema.marchers.drill_prefix,
+            drill_order: schema.marchers.drill_order,
+            name: schema.marchers.name,
+            kind: schema.items.kind,
+            surface_type: schema.items.surface_type,
             model: schema.items.model,
             x: schema.marchers.home_x,
             y: schema.marchers.home_y,
-            itemId: schema.items.id,
         })
         .from(schema.items)
         .innerJoin(
@@ -122,12 +121,28 @@ async function previousPresetSpotsInTransaction(
         )
         .where(eq(schema.items.from_preset, true))
         .all();
+}
+
+/**
+ * Where a performer stands to play or stand on each item the previous preset created, at the
+ * start of the show, in canvas units, with the section that does: an instrument's playing spot,
+ * a podium's standing point.
+ */
+async function presetSpotsOfRows(
+    conn: DbConnection | DbTransaction,
+    rows: readonly {
+        itemId: number;
+        model: string | null;
+        x: number;
+        y: number;
+    }[],
+): Promise<PlayerSpot[]> {
     const spots: PlayerSpot[] = [];
     for (const row of rows) {
         const section = playerSectionOf(row.model);
         if (!section) continue;
         // Its first Outline: a locked item has only that one
-        const geometry = await tx
+        const geometry = await conn
             .select({
                 depth: schema.item_geometry.depth,
                 rotation: schema.item_geometry.rotation,
@@ -165,6 +180,12 @@ async function previousPresetSpotsInTransaction(
         }
     }
     return spots;
+}
+
+async function previousPresetSpotsInTransaction(
+    conn: DbConnection | DbTransaction,
+): Promise<PlayerSpot[]> {
+    return presetSpotsOfRows(conn, await readPresetItemRows(conn));
 }
 
 /** A performer in the show, where they start, and whether they have drill moves */
@@ -216,7 +237,7 @@ export function reseatPlayers<T extends PitPresetPerformerArgs>(
 /**
  * Moves the previous preset's players onto this one's spots and removes those left without an
  * instrument (`reseatPlayers`), before counting who is missing; with no performers asked for,
- * nobody is moved or removed. Returns who stays, where they now stand, and who was removed.
+ * nobody is moved or removed. Returns who stays, where they now stand, who moved, and who was removed.
  */
 async function reseatPlayersInTransaction(
     tx: DbTransaction,
@@ -227,6 +248,7 @@ async function reseatPlayersInTransaction(
 ): Promise<{
     staying: ShowPerformer[];
     leftovers: number[];
+    movedIds: number[];
 }> {
     const { moves, leftovers } =
         performers.length > 0
@@ -245,24 +267,22 @@ async function reseatPlayersInTransaction(
     const staying = existing
         .filter((p) => !leftovers.includes(p.id))
         .map((p) => ({ ...p, home: moved.get(p.id) ?? p.home }));
-    return { staying, leftovers };
+    return { staying, leftovers, movedIds: moves.map((m) => m.id) };
 }
 
-/** The show's performers, where they start, and whether they have drill moves */
-async function showPerformersInTransaction(
-    tx: DbTransaction,
-): Promise<ShowPerformer[]> {
+/** The show's performers, where they start, whether they have drill moves, and their display fields */
+async function showPerformersInTransaction(conn: DbConnection | DbTransaction) {
     // Who has drill moves: a leftover player with moves stays rather than being removed
     const moving = new Set(
         (
-            await tx
+            await conn
                 .selectDistinct({ id: schema.timeline_assignments.marcher_id })
                 .from(schema.timeline_assignments)
                 .all()
         ).map((row) => row.id),
     );
     return (
-        await tx
+        await conn
             .select()
             .from(schema.marchers)
             .where(eq(schema.marchers.type, "marcher"))
@@ -272,7 +292,92 @@ async function showPerformersInTransaction(
         section: m.section,
         home: [m.home_x, m.home_y] as XY,
         hasMoves: moving.has(m.id),
+        drill_prefix: m.drill_prefix,
+        drill_order: m.drill_order,
+        name: m.name ?? null,
     }));
+}
+
+export interface PitPresetPlannedItem {
+    readonly id: number;
+    readonly drill_prefix: string;
+    readonly drill_order: number;
+    readonly name: string | null;
+    readonly kind: "prop" | "equipment";
+    readonly surface_type: "floor" | "platform" | "obstacle" | null;
+    readonly model: string | null;
+}
+
+export interface PitPresetPlannedPerformer {
+    readonly id: number;
+    readonly drill_prefix: string;
+    readonly drill_order: number;
+    readonly name: string | null;
+    readonly section: string;
+}
+
+export interface PitPresetPlannedImpact {
+    /** Previous preset items (`from_preset = true`) that applying this preset would remove */
+    readonly removedItems: PitPresetPlannedItem[];
+    /** Previous preset players with no drill moves who would be removed */
+    readonly removedPerformers: PitPresetPlannedPerformer[];
+    /** Previous preset players who would be re-homed onto the new preset's spots */
+    readonly movedPerformers: PitPresetPlannedPerformer[];
+}
+
+/**
+ * Computes the exact items and performers applying a preset would remove or move, without writing.
+ * Uses the same spot and reseat logic as `applyPitPresetInTransaction`.
+ */
+export async function planPitPresetImpact(
+    conn: DbConnection | DbTransaction,
+    {
+        performers,
+        performerReach,
+    }: Pick<ApplyPitPresetArgs, "performers" | "performerReach">,
+): Promise<PitPresetPlannedImpact> {
+    const presetRows = await readPresetItemRows(conn);
+    const removedItems: PitPresetPlannedItem[] = presetRows.map((r) => ({
+        id: r.id,
+        drill_prefix: r.drill_prefix,
+        drill_order: r.drill_order,
+        name: r.name ?? null,
+        kind: r.kind,
+        surface_type: r.surface_type ?? null,
+        model: r.model ?? null,
+    }));
+    if (performers.length === 0 || presetRows.length === 0) {
+        return { removedItems, removedPerformers: [], movedPerformers: [] };
+    }
+    const [oldSpots, existing] = await Promise.all([
+        presetSpotsOfRows(conn, presetRows),
+        showPerformersInTransaction(conn),
+    ]);
+    if (oldSpots.length === 0) {
+        return { removedItems, removedPerformers: [], movedPerformers: [] };
+    }
+    const { moves, leftovers } = reseatPlayers(
+        existing,
+        oldSpots,
+        performers,
+        performerReach,
+    );
+    const byId = new Map(existing.map((p) => [p.id, p]));
+    const toPlanned = (id: number): PitPresetPlannedPerformer => {
+        const p = byId.get(id)!;
+        return {
+            id: p.id,
+            drill_prefix: p.drill_prefix,
+            drill_order: p.drill_order,
+            name: p.name,
+            section: p.section,
+        };
+    };
+    return {
+        removedItems,
+        removedPerformers: leftovers.map(toPlanned),
+        movedPerformers: moves.map((m) => toPlanned(m.id)),
+    };
 }
 
 /** Deletes marchers rows as `deleteMarchers` does: their moves first, then the rows */
@@ -348,6 +453,8 @@ export interface AppliedPitPreset {
     removedMarcherIds: number[];
     /** The previous preset's players whose instruments this one doesn't have, removed with them */
     removedPerformerIds: number[];
+    /** The previous preset's players moved onto the new preset's spots */
+    movedPerformerIds: number[];
 }
 
 /** Applies a preset: removes the previous preset's items, adds this one's and its performers */
@@ -379,7 +486,7 @@ export async function applyPitPresetInTransaction({
     const items = await createItemsInTransaction({ tx, newItems });
 
     const existing = await showPerformersInTransaction(tx);
-    const { staying, leftovers } = await reseatPlayersInTransaction(
+    const { staying, leftovers, movedIds } = await reseatPlayersInTransaction(
         tx,
         existing,
         oldSpots,
@@ -421,6 +528,7 @@ export async function applyPitPresetInTransaction({
         performers: createdPerformers,
         removedMarcherIds,
         removedPerformerIds: leftovers,
+        movedPerformerIds: movedIds,
     };
 }
 

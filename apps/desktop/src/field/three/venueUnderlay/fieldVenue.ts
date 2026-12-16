@@ -239,6 +239,75 @@ export function washedColor(
     return { r: out[0], g: out[1], b: out[2] };
 }
 
+/** A 0..1 RGB color, as the layer's shader takes it. */
+export type Rgb = [number, number, number];
+
+/** How the layer's shader washes a surface (`VenueUnderlayLayer`'s fragment shader). */
+export interface Wash {
+    amount: number;
+    saturation: number;
+    detail: number;
+    ink: boolean;
+    /** What the wash fades toward on the field. */
+    background: Rgb;
+    /**
+     * What it fades toward past the field. In dark mode that's the page the turf edge feathers
+     * into (#1228): the field's own background is the show's theme, light even in dark mode, so
+     * turf washed toward it glows against a dark page. In light mode it stays the field's.
+     */
+    edgeBackground: Rgb;
+}
+
+/**
+ * The field surface's wash: toward the field's background, and in dark mode toward the page
+ * past the field. Light mode keeps the field's background all the way out, as before #1228.
+ */
+export function fieldWash(
+    look: VenueLook,
+    fieldBackground: { r: number; g: number; b: number },
+    page: Rgb,
+    dark: boolean,
+): Wash {
+    const background: Rgb = [
+        fieldBackground.r / 255,
+        fieldBackground.g / 255,
+        fieldBackground.b / 255,
+    ];
+    return {
+        amount: look.amount,
+        saturation: look.saturation,
+        detail: look.detail,
+        ink: look.ink,
+        background,
+        edgeBackground: dark ? page : background,
+    };
+}
+
+/** The stands' wash: toward the page everywhere, grey under Markings only. */
+export function standsWash(look: VenueLook, page: Rgb): Wash {
+    return {
+        amount: look.aroundAmount,
+        saturation: look.ink ? 0 : look.saturation,
+        detail: 0,
+        ink: false,
+        background: page,
+        edgeBackground: page,
+    };
+}
+
+/**
+ * What the wash fades toward at `outside`: 0 on the field's line and 1 a short way past it (the
+ * layer's `EDGE_EASE`), eased between so there's no hard seam at the line. The shader's `washBg`
+ * does the same per pixel.
+ */
+export function washBackground(wash: Wash, outside: number): Rgb {
+    const t = Math.min(Math.max(outside, 0), 1);
+    const s = t * t * (3 - 2 * t);
+    return wash.background.map(
+        (c, i) => c + (wash.edgeBackground[i] - c) * s,
+    ) as Rgb;
+}
+
 const WHITE = (a: number) => ({ r: 255, g: 255, b: 255, a });
 
 /**

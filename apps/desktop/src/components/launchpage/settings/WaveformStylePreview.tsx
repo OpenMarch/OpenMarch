@@ -65,7 +65,7 @@ export default function WaveformStylePreview({
                 className="flex items-center justify-center"
                 style={{ width: WIDTH, height: HEIGHT }}
             >
-                <EyeSlashIcon size={20} />
+                <EyeSlashIcon size={24} />
             </span>
         );
     return (

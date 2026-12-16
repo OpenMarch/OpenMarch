@@ -594,15 +594,35 @@ function shiftRow(p: P, index: number, by: -1 | 0 | 1): P {
     return withRowsSet(p, { ...rows, list });
 }
 
-/** The box sizes the menu offers: 2, 3 and 4 rows, so many in each and the back row the rest */
-function picks(n: number): { perRow: number; rows: number; last: number }[] {
-    const out: { perRow: number; rows: number; last: number }[] = [];
+type Pick = { perRow: number; rows: number; last: number; label: string };
+
+/**
+ * The box sizes the menu offers: 2, 3 and 4 rows, so many in each and the back row the rest.
+ * Each is labeled as what it lays out, in the Box layout picker's words: "6 × 3" when every row
+ * is full, "5 × 4, 2 short" when the back row is short, never a bare "5 × 4" for 18 marchers,
+ * which reads as 20 (#1351).
+ */
+function picks(n: number): Pick[] {
+    const out: Pick[] = [];
     for (const r of [2, 3, 4]) {
         const perRow = Math.ceil(n / r);
         const last = n - perRow * (r - 1);
         if (perRow < 2 || last < 1 || out.some((x) => x.perRow === perRow))
             continue;
-        out.push({ perRow, rows: r, last });
+        // The same keys as the Box picker's versions, so both menus name a size alike
+        const label =
+            last === perRow
+                ? tolgee.t(
+                      "shapes.distribute.version.size",
+                      "{across} × {deep}",
+                      { across: perRow, deep: r },
+                  )
+                : tolgee.t(
+                      "shapes.distribute.version.short",
+                      "{across} × {deep}, {short} short",
+                      { across: perRow, deep: r, short: perRow - last },
+                  );
+        out.push({ perRow, rows: r, last, label });
     }
     return out;
 }

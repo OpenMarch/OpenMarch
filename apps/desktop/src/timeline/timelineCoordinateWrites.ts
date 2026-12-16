@@ -275,6 +275,8 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
     setAll = false,
     keepPlayhead = false,
     onWritten,
+    quiet = false,
+    beforeWrite,
 }: {
     db: DbConnection;
     marcherIds: readonly number[];
@@ -299,6 +301,10 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
     setAll?: boolean;
     /** Given what the edit wrote, once it's written (who it left alone, say) */
     onWritten?: (result: TimelineMoveResult) => void;
+    /** An agent's edit: nothing toasted or offered (`moveMarchersAndOfferFollowUp`) */
+    quiet?: boolean;
+    /** Called inside the edit, under the history lock, before it writes; a throw rolls it back */
+    beforeWrite?: () => void;
 }): Promise<R[]> {
     if (!plan.ok) throw plan.error;
     if (!keepPlayhead) snapIsolatedPlayheadToEnd();
@@ -312,6 +318,8 @@ export async function transformMarchersInSelection<R extends MarcherXY>({
         moves,
         afterWrite,
         writesShapes,
+        quiet,
+        beforeWrite,
         ...(setUnmoved && {
             setUnmovedFrom: new Map(current.map((c) => [c.marcher_id, c])),
             setAll,

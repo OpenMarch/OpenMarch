@@ -2,11 +2,15 @@
 import {
     MENU_ACTION_CHANNEL,
     MENU_CHECKED_CHANNEL,
+    MENU_HISTORY_CHANNEL,
     parseMenuChecked,
+    parseMenuHistory,
+    type MenuHistoryLabels,
 } from "../../src/global/menuActions";
 import {
     app,
     autoUpdater as nativeAutoUpdater,
+    type BaseWindow,
     BrowserWindow,
     shell,
     ipcMain,
@@ -14,6 +18,10 @@ import {
     dialog,
 } from "electron";
 import Store from "electron-store";
+import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
+import { closeActionFor } from "./close-window";
+import { createLaunchFile } from "./launchFile";
+import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
 import { release } from "node:os";
 import {
@@ -22,6 +30,10 @@ import {
     isGpuCrash,
     isWindows7,
 } from "./gpu";
+import {
+    MACOS_12_NOTICE_CHANNEL,
+    shouldShowMacOS12Notice,
+} from "./macOS12Notice";
 import { randomUUID } from "node:crypto";
 import {
     isSameFile,
@@ -33,6 +45,7 @@ import {
 import {
     WORKING_COPY_SETTING,
     createWorkingCopyHost,
+    showsSaveNow,
     workingCopySavesEnabled,
     type RecoverChoice,
     type WorkingCopyOpen,
@@ -61,6 +74,7 @@ import { VIEW3D_AUTO_OPEN_SETTING } from "../../src/view3d/sync/protocol";
 import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
+import { checkAudioBytes } from "./audioBytes";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
     createDiscordPresence,
@@ -72,9 +86,20 @@ import {
     discordPresenceEnabled,
     discordShowNameEnabled,
 } from "../../src/discord/discordPresenceSettings";
+import { relaunchApp } from "./relaunch";
 import { textContextMenuTemplate } from "./textContextMenu";
-import { openSettingsWindow } from "./settings-window";
-import { registerReports } from "./reports";
+import {
+    isSettingsWindowContents,
+    openSettingsWindow,
+} from "./settings-window";
+import { createSettingsGate } from "./settingsGate";
+import {
+    AGENTS_TURN_OFF_CHANNEL,
+    ANALYTICS_SET_CONSENT_CHANNEL,
+    SETTINGS_SET_FROM_AGENT_CHANNEL,
+    WORKING_COPY_SET_SAVES_CHANNEL,
+} from "../../src/settings/settingsChannels";
+import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
 import { PDFExportService } from "./services/export-service";
@@ -86,6 +111,7 @@ import {
     clearRecentFiles,
     updateRecentFileSvgPreview,
     clearMissingRecentFiles,
+    onRecentFilesChange,
 } from "./services/recent-files-service";
 import type AudioFile from "../../src/global/classes/AudioFile";
 import {
@@ -106,6 +132,7 @@ import {
     createUpdateController,
     getAutoUpdater,
     type InstallAttempt,
+    installsOnQuit,
     type UpdateController,
     updateUnsupportedReason,
 } from "./update";
@@ -176,7 +203,6 @@ import {
 import type { WindowDefaults } from "./window-placement";
 import {
     LIST_DISPLAYS_CHANNEL,
-    WINDOW_OPEN_ON_SETTINGS,
     type DisplaysResponse,
 } from "../../src/settings/windowPlacementSettings";
 import { withAppCsp } from "./workerCsp";
@@ -191,6 +217,7 @@ import {
     electronStorageMoveDeps,
     moveRendererStorage,
 } from "./rendererStorageMove";
+import { startAgentsHost, type AgentsHost } from "./agents/agentsHost";
 import {
     initAuthBeforeReady,
     initAuthAfterReady,
@@ -214,9 +241,11 @@ let windowIsClosing = false;
 const store = new Store();
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
-// Native dialogs follow the saved app language from the start: on macOS a file can arrive
-// (`open-file`) before the app is ready, and its dialogs would otherwise be in English
+// Native dialogs follow the saved app language from the start, before the ready callback sets
+// it again. A file macOS sends (`open-file`) before startup is held, not opened (`launchFile`)
 setMainLanguage(store.get("language"));
+/** The show a double-click in Finder launched the app with, opened by startup */
+const launchFile = createLaunchFile();
 
 /** Active new-show draft file in userData/new-show-drafts (not in recent files until finalized). */
 let currentNewShowDraftPath: string | null = null;
@@ -281,50 +310,58 @@ const discordPresence = createDiscordPresence({
 });
 onMainLanguageChange(() => discordPresence.refresh());
 
-ipcMain.on("settings:set", (event, settings) => {
-    for (const [key, value] of Object.entries(settings)) {
-        store.set(key, value);
-    }
-    broadcastSettingsChanged(event.sender, settings);
-
-    // A display just chosen in Settings: an open window moves there now
-    if (WINDOW_OPEN_ON_SETTINGS.editor in settings)
-        moveToChosenDisplay(store, "editor", win, EDITOR_WINDOW_DEFAULTS);
-    if (WINDOW_OPEN_ON_SETTINGS.view3d in settings)
+const settingsGate = createSettingsGate<Electron.WebContents>({
+    store,
+    isSettingsWindow: (sender) => isSettingsWindowContents(sender),
+    isEditorWindow: (sender) =>
+        win !== null && !win.isDestroyed() && win.webContents === sender,
+    broadcastToOthers: (sender, change) =>
+        broadcastSettingsChanged(sender, change),
+    broadcastToAll: (change) => broadcastSettingsChangedToAll(change),
+    onEditorDisplayChanged: () =>
+        moveToChosenDisplay(store, "editor", win, EDITOR_WINDOW_DEFAULTS),
+    onView3dDisplayChanged: () =>
         moveToChosenDisplay(
             store,
             "view3d",
             getView3dWindow(),
             VIEW3D_WINDOW_DEFAULTS,
-        );
-
-    if (Object.prototype.hasOwnProperty.call(settings, "language")) {
-        setMainLanguage(settings.language);
-    }
-
-    // Basic leaves Play On and Loop out of the Playback menu; Save Now follows working-copy saves
-    if (
-        Object.prototype.hasOwnProperty.call(settings, "editorMode") ||
-        Object.prototype.hasOwnProperty.call(settings, WORKING_COPY_SETTING)
-    )
-        showApplicationMenu();
-
+        ),
+    onLanguageChanged: (language) => setMainLanguage(language),
+    // Basic leaves Play On and Loop out of the Playback menu. Save Now follows the open show's
+    // working copy, not this setting (see onSessionChange).
+    onEditorModeChanged: () => showApplicationMenu(),
     // Turning working-copy saves off publishes the open show now. It keeps its working copy
     // until it closes; the next open edits in place. Unpublished changes from earlier sessions
     // are still offered (ADR 0018).
-    if (settings[WORKING_COPY_SETTING] === false)
-        void workingCopies.current?.flush("setting-off");
+    onWorkingCopyDisabled: () =>
+        void workingCopies.current?.flush("setting-off"),
+    onAutomaticUpdatesChanged: (enabled) =>
+        updates?.setAutomaticDownload(enabled),
+    onDiscordSettingsChanged: () => discordPresence.refresh(),
+    // The Agents switches (ADR 0022): off closes every agent connection at once
+    onAgentsSettingsChanged: () => agents?.applySettings(),
+    onRefused: (message) => console.warn(message),
+});
 
-    if (Object.prototype.hasOwnProperty.call(settings, "automaticUpdates"))
-        updates?.setAutomaticDownload(
-            automaticUpdatesAreEnabled(settings.automaticUpdates),
-        );
+ipcMain.on("settings:set", (event, settings) => {
+    settingsGate.setFromRenderer(event.sender, settings);
+});
 
-    if (
-        DISCORD_PRESENCE_SETTING in settings ||
-        DISCORD_SHOW_NAME_SETTING in settings
-    )
-        discordPresence.refresh();
+ipcMain.handle(SETTINGS_SET_FROM_AGENT_CHANNEL, (event, settings) => {
+    return settingsGate.setFromAgent(event.sender, settings);
+});
+
+ipcMain.on(AGENTS_TURN_OFF_CHANNEL, (event) => {
+    settingsGate.turnOffAgents(event.sender);
+});
+
+ipcMain.on(ANALYTICS_SET_CONSENT_CHANNEL, (event, optOut) => {
+    settingsGate.setAnalyticsConsent(event.sender, optOut);
+});
+
+ipcMain.handle(WORKING_COPY_SET_SAVES_CHANNEL, (event, enabled) => {
+    return settingsGate.setWorkingCopySaves(event.sender, enabled);
 });
 
 ipcMain.handle("settings:get", (_, key) => {
@@ -383,6 +420,17 @@ app.on("child-process-gone", (_event, details) => {
         window.webContents.send(GPU_PROCESS_GONE_CHANNEL);
 });
 ipcMain.handle(GPU_CRASHED_CHANNEL, () => gpuCrashed);
+
+// The launch page's note that updates for macOS 12 end (macOS12Notice.ts)
+ipcMain.handle(MACOS_12_NOTICE_CHANNEL, () =>
+    shouldShowMacOS12Notice({
+        platform: process.platform,
+        systemVersion: process.getSystemVersion(),
+        osRelease: release(),
+        isPackaged: app.isPackaged,
+        env: process.env,
+    }),
+);
 
 // Set application name for Windows 10+ notifications
 if (process.platform === "win32") app.setAppUserModelId(app.getName());
@@ -493,6 +541,9 @@ async function createWindow(title?: string) {
         void win.loadURL(APP_INDEX_URL);
     }
 
+    // Agent calls go to this window's editor (ADR 0022 §4.3)
+    agents?.attachWindow(win);
+
     // Test actively push message to the Electron-Renderer
     win.webContents.on("did-finish-load", () => {
         // Every open and close of a show reloads the page
@@ -579,9 +630,15 @@ async function createWindow(title?: string) {
 }
 
 function resolveStartupDatabasePath(): string {
-    let pathToOpen = store.get("databasePath") as string;
-    const pathFromArgs = process.argv.find((arg) => arg.endsWith(".dots"));
-    if (pathFromArgs) pathToOpen = pathFromArgs;
+    const { path: pathToOpen, forgetRemembered } = startupShowToOpen({
+        remembered: store.get("databasePath") as string | undefined,
+        fromLaunch:
+            launchFile.takeAtStartup() ??
+            process.argv.find((arg) => arg.endsWith(".dots")),
+        isPageEraFile,
+    });
+    // Just updated from 0.1: the launch page shows it in recent files instead
+    if (forgetRemembered) store.delete("databasePath");
     console.log(
         "Show to open at startup:",
         pathToOpen ? `one in ${whereIs(pathToOpen)}` : "none",
@@ -613,7 +670,14 @@ async function showSaveDialogHandler(options: Electron.SaveDialogOptions) {
             filePath: process.env.PLAYWRIGHT_NEW_FILE_PATH,
         };
     }
-    return await dialog.showSaveDialog(win, options);
+    const result = await dialog.showSaveDialog(win, {
+        ...options,
+        defaultPath:
+            options.defaultPath ||
+            dialogDefaultPath({ nearFile: DatabaseServices.getDbPath() }),
+    });
+    if (!result.canceled) rememberDialogFolder(result.filePath);
+    return result;
 }
 
 /**
@@ -812,12 +876,18 @@ function initDatabaseIpcHandlers() {
     );
     ipcMain.handle("newShow:getDraftPath", () => currentNewShowDraftPath);
     ipcMain.handle("newShow:choosePreviousDotsFile", async () =>
-        choosePreviousDotsFile(win, showFileDialogFilters()),
+        choosePreviousDotsFile(
+            win,
+            showFileDialogFilters(),
+            dialogDefaultPath(),
+            rememberDialogFolder,
+        ),
     );
     // A drill from another drill-design app: the renderer reads it (@openmarch/drill-interop)
     ipcMain.handle("newShow:chooseDrillFile", async () => {
         if (!win) return null;
         const result = await dialog.showOpenDialog(win, {
+            defaultPath: dialogDefaultPath(),
             filters: [
                 {
                     name: t("fileDialog.filters.drillFile"),
@@ -829,6 +899,9 @@ function initDatabaseIpcHandlers() {
         });
         const filePath = result.filePaths[0];
         if (result.canceled || !filePath) return null;
+        rememberDialogFolder(filePath);
+        // A drill import report can send it later, even after the window reloads
+        rememberDrillFile(filePath);
         return {
             path: filePath,
             bytes: new Uint8Array(await fs.promises.readFile(filePath)),
@@ -867,6 +940,13 @@ function initDatabaseIpcHandlers() {
             DatabaseServices.noteDatabaseActivity();
         }
     });
+    ipcMain.handle("audio:insertBytes", async (_, audio: unknown) => {
+        try {
+            return await insertAudioBytes(audio);
+        } finally {
+            DatabaseServices.noteDatabaseActivity();
+        }
+    });
     ipcMain.handle("conversion:getPending", () => conversionQuestion.current());
     ipcMain.handle("load-file:takeRefusal", () => {
         const resCode = refusalAfterReload;
@@ -899,7 +979,7 @@ function initIpcHandlers() {
     initRecentFilesIpcHandlers();
 }
 
-void app.whenReady().then(async () => {
+const startup = app.whenReady().then(async () => {
     app.setName("OpenMarch");
     clearSaveScratch();
     console.log("NODE:", process.versions.node);
@@ -912,6 +992,14 @@ void app.whenReady().then(async () => {
 
     // The menu and native dialogs follow the app language the renderer saves
     setMainLanguage(store.get("language"));
+
+    // Agents (ADR 0022): off until the person turns it on in Settings. Started before a show
+    // opens, so a question at startup doesn't hold up the relay's "turn on Agents" answer
+    agents = startAgentsHost({
+        userData: app.getPath("userData"),
+        version: app.getVersion(),
+        getSetting: (key) => store.get(key),
+    });
     showApplicationMenu();
     onMainLanguageChange(showApplicationMenu);
 
@@ -970,9 +1058,14 @@ void app.whenReady().then(async () => {
 
     updates = startUpdates();
 });
+// A startup that failed before choosing its show still lets later files open (`launchFile`);
+// after a normal startup this does nothing
+void startup.finally(() => launchFile.takeAtStartup());
 
 /** Set once the app is ready (fork #404): the updater the title bar and Settings drive */
 let updates: UpdateController | null = null;
+/** Set once the app is ready: the agents server (ADR 0022), off unless its setting is on */
+let agents: AgentsHost | null = null;
 const INSTALL_ATTEMPT_KEY = "updateInstallAttempt";
 
 /** Set once the app starts quitting, for whatever reason */
@@ -981,9 +1074,24 @@ app.on("before-quit", () => {
     appIsQuitting = true;
 });
 // Not before-quit: a quit can still be cancelled then, and the status would be gone
-app.on("will-quit", () => discordPresence.stop());
+app.on("will-quit", () => {
+    discordPresence.stop();
+    void agents?.close();
+});
 /** Linux: where the update put the new AppImage, if it named it differently */
 let installedAppImage: string | undefined;
+
+/** Linux: "deb" when installed from our .deb (electron-builder writes `resources/package-type`) */
+function linuxPackageType(): string | null {
+    if (process.platform !== "linux" || !app.isPackaged) return null;
+    try {
+        return fs
+            .readFileSync(join(process.resourcesPath, "package-type"), "utf8")
+            .trim();
+    } catch {
+        return null;
+    }
+}
 
 function startUpdates(): UpdateController {
     getAutoUpdater().on("appimage-filename-updated", (path: string) => {
@@ -993,6 +1101,7 @@ function startUpdates(): UpdateController {
         for (const window of BrowserWindow.getAllWindows())
             window.webContents.send(UPDATE_IPC_CHANNELS.state, state);
     };
+    const packageType = linuxPackageType();
     const controller = createUpdateController({
         updater: getAutoUpdater(),
         currentVersion: app.getVersion(),
@@ -1003,6 +1112,12 @@ function startUpdates(): UpdateController {
             hasFeed:
                 app.isPackaged &&
                 fs.existsSync(join(process.resourcesPath, "app-update.yml")),
+            packageType,
+        }),
+        installOnQuit: installsOnQuit({
+            platform: process.platform,
+            env: process.env,
+            packageType,
         }),
         needsMoveToApplications: () => isMacOS && !app.isInApplicationsFolder(),
         automaticDownload: automaticUpdatesAreEnabled(
@@ -1020,19 +1135,27 @@ function startUpdates(): UpdateController {
             store.set(INSTALL_ATTEMPT_KEY, attempt),
         prepareToQuit: closeShowForRestart,
         nativeStaging: isMacOS ? nativeAutoUpdater : undefined,
+        // Linux opens the installed app itself, never through electron-updater's
+        // `app.relaunch` (`relaunchApp`): an AppImage its new file, a .deb the same path
         relaunchAfterInstall:
             process.platform === "linux"
                 ? () =>
-                      app.relaunch({
-                          execPath: installedAppImage ?? process.env.APPIMAGE,
-                          args: [],
-                      })
+                      relaunchApp(
+                          process.env.APPIMAGE
+                              ? {
+                                    execPath:
+                                        installedAppImage ??
+                                        process.env.APPIMAGE,
+                                    args: [],
+                                }
+                              : {},
+                      )
                 : undefined,
         relaunch: () => {
             // Quitting already, just slowly (a conversion worker stopping): the installer
             // reopens the app, so don't open a second one
             if (appIsQuitting) return;
-            app.relaunch();
+            relaunchApp();
             app.exit(0);
         },
     });
@@ -1132,10 +1255,13 @@ function initGetters() {
     });
 
     // Video export (streamed file writing)
-    ipcMain.handle("export:videoStart", async (_, fileExtension: string) => {
-        await publishBeforeExport();
-        return await VideoExportService.start(fileExtension);
-    });
+    ipcMain.handle(
+        "export:videoStart",
+        async (event, fileExtension: string) => {
+            await publishBeforeExport();
+            return await VideoExportService.start(fileExtension, event.sender);
+        },
+    );
     ipcMain.handle(
         "export:videoChunk",
         async (_, sessionId: string, data: Uint8Array, position: number) => {
@@ -1189,6 +1315,8 @@ app.on("window-all-closed", async () => {
 
 app.on("open-file", async (event, path) => {
     event.preventDefault();
+    // A double-click in Finder that launches the app: startup opens it (`launchFile`)
+    if (launchFile.holdForStartup(path)) return;
     const resCode = await setActiveDb(path);
     sendLoadFileResponse(resCode);
 });
@@ -1240,7 +1368,8 @@ ipcMain.on("window:close", (event) => {
     sender?.close();
 });
 
-ipcMain.handle("settings:open", () => {
+/** Opens the Settings window, or brings it to the front: from the editor or Settings… in the menu */
+export function openSettings() {
     openSettingsWindow({
         store,
         parent: win,
@@ -1251,7 +1380,34 @@ ipcMain.handle("settings:open", () => {
                 ? void settings.loadURL(`${url}#settings`)
                 : void settings.loadURL(`${APP_INDEX_URL}#settings`),
     });
-});
+}
+
+ipcMain.handle("settings:open", () => openSettings());
+
+/**
+ * File ▸ Close (Cmd+W, Ctrl+W elsewhere): closes the window in front, or in the editor the show,
+ * since closing the editor quits the app (`closeActionFor`).
+ */
+export function closeFromMenu(focused: BaseWindow | undefined) {
+    const action = closeActionIn(focused);
+    if (action === "closeShow") void closeCurrentFile();
+    else if (action === "closeWindow") focused?.close();
+}
+
+/** What File ▸ Close would do in `window`: "nothing" greys it out */
+function closeActionIn(window: BaseWindow | null | undefined) {
+    if (!window || window.isDestroyed()) return "nothing";
+    return closeActionFor({
+        isEditor: window === win,
+        showOpen: DatabaseServices.databaseIsReady(),
+        newShowDraft: !!currentNewShowDraftPath,
+    });
+}
+
+/** File ▸ Open Recent: opens the show as the launch page's recent shows do */
+export function openRecentFromMenu(filePath: string) {
+    return openRecentFile(filePath);
+}
 
 registerReports({ getMainWindow: () => win });
 
@@ -1268,19 +1424,54 @@ function broadcastSettingsChanged(
     }
 }
 
+/** Tells every open window, including the sender (used for agent setting writes). */
+function broadcastSettingsChangedToAll(change: Record<string, unknown>) {
+    for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed())
+            window.webContents.send("settings:changed", change);
+    }
+}
+
 /** The application menu, in the current app language. */
 let applicationMenu: Menu | null = null;
 /** Which of the menu's ticked items are on, as the editor last said (`MENU_CHECKED_CHANNEL`) */
 let menuChecked: Record<string, boolean> = {};
+/** What Undo and Redo would do, as the editor last said (`MENU_HISTORY_CHANNEL`) */
+let menuHistory: MenuHistoryLabels = { undo: null, redo: null };
+/**
+ * File ▸ Open Recent's shows, read again only when the list changes: the menu is built after every
+ * edit (Undo's name), and reading the list checks each file on disk.
+ */
+let menuRecentFiles: ReturnType<typeof getRecentFiles> | null = null;
 
 function showApplicationMenu() {
     applicationMenu = buildApplicationMenu({
         basic: store.get("editorMode") === "basic",
-        saveNow: workingCopySavesEnabled(store.get(WORKING_COPY_SETTING)),
+        saveNow: showsSaveNow(workingCopies),
         checked: menuChecked,
+        history: menuHistory,
+        recentFiles: (menuRecentFiles ??= getRecentFiles()),
+        closeEnabled: () =>
+            closeActionIn(BrowserWindow.getFocusedWindow()) !== "nothing",
     });
     Menu.setApplicationMenu(applicationMenu);
 }
+
+// File ▸ Open Recent follows the recent shows
+onRecentFilesChange(() => {
+    menuRecentFiles = null;
+    if (app.isReady()) showApplicationMenu();
+});
+
+// The editor names the step Undo and Redo would take back (ADR 0022 §2); the menu is built again
+ipcMain.on(MENU_HISTORY_CHANNEL, (event, payload: unknown) => {
+    if (win && event.sender !== win.webContents) return;
+    const next = parseMenuHistory(payload);
+    if (next.undo === menuHistory.undo && next.redo === menuHistory.redo)
+        return;
+    menuHistory = next;
+    showApplicationMenu();
+});
 
 // The editor says which View ▸ Show on field items are on; the menu is built again when one changes
 ipcMain.on(MENU_CHECKED_CHANNEL, (_event, payload: unknown) => {
@@ -1722,6 +1913,9 @@ export async function newFile() {
     } else {
         const dialogResult = await dialog.showSaveDialog(win, {
             buttonLabel: t("fileDialog.newShow.button"),
+            defaultPath: dialogDefaultPath({
+                nearFile: DatabaseServices.getDbPath(),
+            }),
             filters: [
                 {
                     name: t("fileDialog.filters.openMarchFile"),
@@ -1731,6 +1925,7 @@ export async function newFile() {
         });
         if (dialogResult.canceled || !dialogResult.filePath) return;
         filePath = dialogResult.filePath;
+        rememberDialogFolder(filePath);
     }
 
     return createFileAtPath(filePath);
@@ -1753,6 +1948,9 @@ export async function saveFile() {
     try {
         const result = await dialog.showSaveDialog(win, {
             buttonLabel: t("fileDialog.saveCopy.button"),
+            defaultPath: dialogDefaultPath({
+                nearFile: DatabaseServices.getDbPath(),
+            }),
             filters: [
                 {
                     name: t("fileDialog.filters.openMarchFile"),
@@ -1761,6 +1959,7 @@ export async function saveFile() {
             ],
         });
         if (result.canceled || !result.filePath) return 0;
+        rememberDialogFolder(result.filePath);
         const target = resolve(result.filePath);
 
         // A copy over the open show would replace the file under its own connection, and the
@@ -1842,10 +2041,14 @@ export async function loadDatabaseFile() {
     // If there is no previous path, open a dialog
     dialog
         .showOpenDialog(win, {
+            defaultPath: dialogDefaultPath({
+                nearFile: DatabaseServices.getDbPath(),
+            }),
             filters: showFileDialogFilters(),
         })
         .then(async (path) => {
             if (path.canceled) return -1;
+            rememberDialogFolder(path.filePaths[0]);
 
             // setActiveDb saves the path once the file opens; a page-era file only asks first.
             // Add to recent files
@@ -1969,9 +2172,13 @@ function audioInsertError(
 async function pickAudioFilePath(): Promise<string | null> {
     if (!win) return null;
     const result = await dialog.showOpenDialog(win, {
+        defaultPath: dialogDefaultPath({
+            nearFile: DatabaseServices.getDbPath(),
+        }),
         filters: audioFileDialogFilters(),
     });
     if (result.canceled || !result.filePaths[0]) return null;
+    rememberDialogFolder(result.filePaths[0]);
     return result.filePaths[0];
 }
 
@@ -2042,6 +2249,40 @@ export async function insertAudioFile(): Promise<DatabaseServices.AudioInsertRes
         return databaseResponse;
     } catch (err) {
         console.error("Error inserting audio file:", err);
+        return audioInsertError(
+            err instanceof Error ? err.message : String(err),
+        );
+    }
+}
+
+/**
+ * Stores audio the renderer already holds (a drill's music) as the selected audio file, without
+ * a file picker. Only the name's base name is kept, so no path reaches the show. Refuses what
+ * `checkAudioBytes` refuses (not a name and bytes, or over `MAX_AUDIO_BYTES`) without throwing.
+ */
+export async function insertAudioBytes(
+    audio: unknown,
+): Promise<DatabaseServices.AudioInsertResponse> {
+    const checked = checkAudioBytes(audio);
+    if (!checked.ok) {
+        console.error(`insertAudioBytes: refused (${checked.messageKey})`);
+        return audioInsertError(t(checked.messageKey, checked.params));
+    }
+    const { name, data } = checked;
+    if (!DatabaseServices.databaseIsReady()) {
+        console.error("insertAudioBytes: Database is not ready");
+        return audioInsertError(t("audio.insert.noFileOpen"));
+    }
+    try {
+        const fileName = basename(name.replace(/\\/g, "/"));
+        return await DatabaseServices.insertAudioFile({
+            data,
+            path: fileName,
+            nickname: fileName,
+            selected: true,
+        });
+    } catch (err) {
+        console.error("Error inserting audio bytes:", err);
         return audioInsertError(
             err instanceof Error ? err.message : String(err),
         );
@@ -2189,8 +2430,6 @@ async function askRecoverOnOpen(
         cancelId: 2,
         noLink: true,
     };
-    // Chosen on the launch page already
-    if (approvedRecoveryId === entry.id) return "recover";
     // A Playwright run can't answer a native dialog: recover, as the safe choice.
     if (process.env.PLAYWRIGHT_SESSION) return "recover";
     const { response } = await askWorkingCopyQuestion(options);
@@ -2212,12 +2451,16 @@ const workingCopies = createWorkingCopyHost({
         return choice;
     },
     askUnpublished: askAboutUnpublishedChanges,
+    // Chosen on the launch page already
+    approvedRecoveryId: () => approvedRecoveryId,
     onSessionChange: (session) => {
         if (session)
             workingCopyTelemetry.sessionStarted(
                 syncServiceOf(session.showPath),
             );
         else workingCopyTelemetry.sessionEnded();
+        // File ▸ Save Now is there while the open show saves through a working copy
+        showApplicationMenu();
     },
 });
 

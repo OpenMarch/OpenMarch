@@ -5,8 +5,9 @@ import { isInsideHeldMark } from "@/db-functions/timelineHeldArrival";
 import { setHoldStyle } from "@/db-functions/timelineHoldStyle";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { sharedHoldStyle, type HoldStyle } from "./holdStyle";
+import { heldAt } from "./marcherState";
 import { toastTimelineError } from "./timelineErrorMessages";
-import { useHeldMarksStore } from "./useHeldMarks";
+import { useHeldMarksStore, useSelectionStateReads } from "./useHeldMarks";
 
 /** The selection's hold style at the playhead (`useSelectionHoldStyle`). */
 export interface SelectionHoldStyle {
@@ -24,8 +25,9 @@ export interface SelectionHoldStyle {
 /**
  * **Hold style** for the selection (ADR 0015 D-5; fork #775): the style of the selected marchers'
  * Held holds the playhead is inside, and the command that sets it. It reads the count the Held
- * count line reads (`useExpertHolds`): the end of the edit window, which is the playhead. Outside
- * timeline mode, or on the starting spots, nobody is Held.
+ * count line reads (`useExpertHolds`): the end of the edit window, which is the playhead, and who
+ * is Held there by the same calculation (`marcherState.ts`). Outside timeline mode, or on the
+ * starting spots, nobody is Held.
  *
  * @param marcherIds the selected marchers; keep the array stable while the selection is
  */
@@ -36,15 +38,16 @@ export function useSelectionHoldStyle(
         s.selection.kind === "range" ? s.selection.end : null,
     );
     const marks = useHeldMarksStore((s) => s.marks);
+    const reads = useSelectionStateReads(marcherIds);
     return useMemo(() => {
-        const selected = new Set(marcherIds);
+        const heldIds = beat === null || !reads ? null : heldAt(reads, beat);
+        // The hold each Held marcher is in: the mark that takes the style
         const held =
-            beat === null
+            beat === null || !heldIds
                 ? []
                 : marks.filter(
                       (m) =>
-                          selected.has(m.marcherId) &&
-                          isInsideHeldMark(m, beat),
+                          heldIds.has(m.marcherId) && isInsideHeldMark(m, beat),
                   );
         return {
             held: held.length,
@@ -63,5 +66,5 @@ export function useSelectionHoldStyle(
                 );
             },
         };
-    }, [marcherIds, marks, beat]);
+    }, [marcherIds, marks, beat, reads]);
 }

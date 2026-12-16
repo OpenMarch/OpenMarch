@@ -22,6 +22,7 @@ import WebShowLibrary from "../web/WebShowLibrary";
 import { isWebBuild } from "@/utilities/webBuild";
 import { canSendReports } from "@/feedback/openReport";
 import LearnContent from "./learn/LearnContent";
+import MacOS12Notice from "./MacOS12Notice";
 import Toaster from "../ui/Toaster";
 import NewShowDialog from "./NewShowDialog";
 import { useQueryClient } from "@tanstack/react-query";
@@ -242,6 +243,7 @@ function Sidebar({
             </section>
             <section className="flex flex-col gap-8">
                 <div className="flex flex-col">
+                    <MacOS12Notice />
                     {canSendReports && (
                         <button
                             type="button"

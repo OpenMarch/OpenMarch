@@ -1,10 +1,19 @@
+import { FieldProperties } from "@openmarch/core";
 import type { DrillImportNotice } from "@/drillImport/planDrillImport";
 import {
     rememberDrillImportReport,
     takeDrillImportReport,
 } from "@/drillImport/importReport";
 import { audioOffsetSecondsFromSync } from "@openmarch/drill-interop";
-import { importDrillShow, pageNumberOffsetOf } from "@/drillImport/importDrill";
+import {
+    importDrillShow,
+    isThreeDzPath,
+    pageNumberOffsetOf,
+} from "@/drillImport/importDrill";
+import {
+    applyDrillAudio,
+    applyDrillFieldImage,
+} from "@/drillImport/drillShowAssets";
 import { db } from "@/global/database/db";
 import { forgetNewShow, rememberNewShow } from "@/analytics/usageEvents";
 import { schema } from "@/global/database/db";
@@ -26,6 +35,7 @@ import {
     updateFieldProperties,
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
+import { templateIdOf } from "@/field/edits";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -165,6 +175,17 @@ const isTriggerAlreadyExistsError = (error: unknown) => {
         message.toLowerCase().includes("already exists")
     );
 };
+
+/**
+ * The show's field remembers the template it came from by id, so a rename never loses it. A field
+ * with no id yet (a previous file's, or a template from the picker) is matched by name this once.
+ */
+function withTemplateId(field: FieldProperties): FieldProperties {
+    const templateId = templateIdOf(field);
+    return templateId && templateId !== field.templateId
+        ? new FieldProperties({ ...field, templateId })
+        : field;
+}
 
 async function ensureHistoryTriggers(): Promise<void> {
     try {
@@ -764,16 +785,28 @@ async function createTempoOnlyBeatsMeasuresAndPages(
 }
 
 /**
- * The drill's counts, pages and cast. Returns what the import couldn't keep exactly.
+ * The drill's field picture, then its counts, pages and cast, then its music unless the wizard's
+ * own music step added some. Returns what the import couldn't keep exactly.
  */
 async function applyDrillShow(
     form: NewShowFormState,
     queryClient: QueryClient,
 ): Promise<DrillImportNotice[]> {
     if (!form.drillImport) return [];
-    const { notices } = await importDrillShow(form.drillImport.show);
+    const { show, sourcePath } = form.drillImport;
+    // A floor picture picked on the Field step wins over the one the drill brings.
+    // Only a `.3dz` picture shows more than the field, so only it is cropped to the field
+    const pictureNotices =
+        form.fieldImage != null && form.fieldImage.length > 0
+            ? []
+            : await applyDrillFieldImage(show, {
+                  cropToField: isThreeDzPath(sourcePath),
+              });
+    const { notices } = await importDrillShow(show);
+    const musicNotices =
+        form.audio?.method !== "audio" ? await applyDrillAudio(show) : [];
     await queryClient.invalidateQueries();
-    return notices;
+    return [...notices, ...pictureNotices, ...musicNotices];
 }
 
 /**
@@ -820,7 +853,7 @@ export async function completeNewShow(
     await ensureHistoryTriggers();
     await applyProjectSettings(form);
     await applyMusicSettings(form.audio, form.tempo);
-    await updateFieldProperties(form.fieldTemplate);
+    await updateFieldProperties(withTemplateId(form.fieldTemplate));
     await applyFieldImage(form, queryClient);
     const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);

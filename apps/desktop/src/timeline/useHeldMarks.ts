@@ -11,6 +11,7 @@ import {
     type SelectionHolds,
 } from "./timelineHoldBars";
 import { useDraggedHoldMarks } from "./holdEdgeDragStore";
+import { readMarcherStates, type MarcherStateRead } from "./marcherState";
 import { useHoldLightStore } from "./holdLight";
 import { useFieldEditing } from "./useFieldEditing";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
@@ -74,6 +75,30 @@ export function useHeldMarksHost(
         }
         void refreshHeldMarks(database, version);
     }, [database, enabled, version, display]);
+}
+
+/**
+ * Each selected marcher's state read (`marcherState.ts`), worked out once per selection, resolver
+ * version and set of marks, so a playhead move only looks up. `null` with no resolver: outside
+ * timeline mode, or still loading.
+ *
+ * @param marcherIds the selected marchers; keep the array stable while the selection is
+ */
+export function useSelectionStateReads(
+    marcherIds: readonly number[],
+): ReadonlyMap<number, MarcherStateRead> | null {
+    const marks = useHeldMarksStore((s) => s.marks);
+    const resolver = useTimelineResolverStore((s) => s.resolver);
+    const version = useTimelineResolverStore((s) => s.version);
+    return useMemo(() => {
+        void version; // a new version means new spans
+        if (!resolver) return null;
+        return readMarcherStates(
+            marcherIds,
+            (id) => resolverSpans(resolver, id),
+            marks,
+        );
+    }, [marcherIds, marks, resolver, version]);
 }
 
 /**

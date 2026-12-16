@@ -2,7 +2,7 @@ import type { Resolver } from "@openmarch/core";
 import type { FieldProperties } from "@openmarch/core";
 import { StepSize, type MinMaxStepSizes } from "@/global/classes/StepSize";
 import { pageEndBeat } from "./timelineCanvas";
-import { sampleMarcherPath } from "./timelineKeyframes";
+import { sampleMarcherPath } from "./timelineSamples";
 
 /**
  * Path visuals and step sizes (docs/timeline/phases/07-page-parity.md P7.10).

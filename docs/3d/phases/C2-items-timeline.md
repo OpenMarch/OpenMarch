@@ -176,8 +176,8 @@ Each field is on its own line so that concurrent claims merge cleanly. Edit only
   `surface_type`, an optional pinned Library Version, no FK) and
   `item_geometry` (beat-keyed Outline: size, height, turn, outline type,
   size-free custom outline, transition, roll-out and leading edge), in
-  history and repair. `itemGeometryAt` in core eases a change over its
-  transition; an item is Off field before its first change. The field draws
+  history and repair. `itemGeometryAt` in core blends a change at an even
+  speed over its transition (eased until 2026-12-06, PR #1454); an item is Off field before its first change. The field draws
   each item as its Outline, selects it with a click inside, moves it
   through the timeline like any marcher, and resizes or turns it with its
   handles as an Outline change at the playhead, with no move. A Props panel

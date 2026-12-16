@@ -369,7 +369,11 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
   each adds to the show and how many performers one copy draws like, and
   compares them in a 3D view you can turn. Above Light the show also stores a
   Light copy (`parts.light`); the 3D View's automatic fallback draws those
-  copies first, then lowers the scene's quality. Provisional caps:
+  copies first, then lowers the scene's quality. At Original, each
+  texture that was shrunk is also kept larger, up to 4096 px, as its own part
+  (`parts["export-image-<its image index in the stored GLB>"]`). Only a
+  Full-quality video export puts them on the model as it loads (fork #1522);
+  the 3D View keeps the 1024 px textures, and the geometry is stored once. Provisional caps:
   Equipment 2k, Garment 3k per body type, Prop 20k, Base floor 5k, Floor
   prop 5k. Garment textures cap at 1024; Uniform part artwork caps at 1024
   on the long edge [owner, 2026-10-11, Q34, Q37].
@@ -543,7 +547,8 @@ deletes the change. It joins undo history and repair like the cue tables.
 
 - A beat-keyed table beside Placement, not a cue: item, beat, width, depth,
   height, rotation, outline type, custom outline, transition length. Latest
-  wins, eases in over the transition, beat delete cascades; in history and
+  wins, changes at an even speed over the transition (eased until 2026-12-06,
+  PR #1454), beat delete cascades; in history and
   repair.
 - A footprint is **width** and **depth**; vertical size is **height**.
 - Independent of moves: an Outline change is stored apart from the moves,

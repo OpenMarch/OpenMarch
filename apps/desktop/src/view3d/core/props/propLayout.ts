@@ -14,11 +14,8 @@
  * the ground plane (+X toward side 2, +Z toward the audience), turned as the 2D field turns them.
  */
 import { modelScale } from "@/showAssets/libraryModels";
-import {
-    itemGeometryAt,
-    type GeometryChange,
-    type ItemGeometry,
-} from "@openmarch/core";
+import { type GeometryChange, type ItemGeometry } from "@openmarch/core";
+import { itemGeometryWithTurn, type PropTurnAt } from "@/items/propTurns";
 import type { SurfaceType } from "@/db-functions/items";
 import {
     insideOutline,
@@ -38,6 +35,8 @@ export interface PropInput {
     surface: SurfaceType;
     /** Its Outline changes, by beat ordinal */
     changes: readonly GeometryChange[];
+    /** A prop's turn, its Facing (`propTurns`); unset keeps the stored rotation */
+    turnAt?: PropTurnAt;
     /**
      * How high performers stand on it (m), in place of its Outline's height: a podium item's
      * standing height from its model (docs/3d/instruments.md §6), or the top of an imported model
@@ -171,7 +170,11 @@ export function propsAt(
 ): PropSolid[] {
     const drawn: Footprint[] = [];
     for (const input of props) {
-        const geometry = itemGeometryAt(input.changes, beat);
+        const geometry = itemGeometryWithTurn(
+            input.changes,
+            beat,
+            input.turnAt,
+        );
         if (!geometry) continue;
         const center = positionOf(input.id);
         if (!center) continue;

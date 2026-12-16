@@ -2,9 +2,12 @@ import { FieldProperties } from "@openmarch/core";
 import Marcher from "@/global/classes/Marcher";
 import type { ResolverFrameSampler } from "@/timeline/timelineExport";
 import type { AppearanceStepsByMarcherId } from "@/services/appearance/appearanceSteps";
+import type { OffFieldAt } from "@/cues/offField";
 import type { FieldView } from "@/field/three/fieldView";
 import type { OffscreenField } from "@/field/three/offscreenField";
 import type { FieldViewFrom } from "@/field/fieldViewFrom";
+import type { ShowFieldItems } from "@/hooks/useShowFieldItems";
+import { audienceMarkReach } from "@/field/fieldPlan";
 import {
     drawBranding,
     drawOverlay,
@@ -55,17 +58,23 @@ export function clampFieldFraming(framing: FieldFraming): FieldFraming {
 
 /**
  * The view that fits the field into a frame `frameWidth` × `frameHeight` pixels, with
- * `FIELD_MARGIN_PX` field units around it, then applies the user's framing.
+ * `FIELD_MARGIN_PX` field units around it (more at the top from the performers' side, for the
+ * audience mark there: `audienceMarkReach`), then applies the user's framing.
  */
 export function computeFieldView(
     fieldProperties: FieldProperties,
     frameWidth: number,
     frameHeight: number,
     framing: FieldFraming = DEFAULT_FIELD_FRAMING,
+    viewFrom: FieldViewFrom = "audience",
 ): FieldView {
+    const top =
+        viewFrom === "performer"
+            ? Math.max(FIELD_MARGIN_PX, audienceMarkReach(fieldProperties) + 8)
+            : FIELD_MARGIN_PX;
     const baseScale = Math.min(
         frameWidth / (fieldProperties.width + FIELD_MARGIN_PX * 2),
-        frameHeight / (fieldProperties.height + FIELD_MARGIN_PX * 2),
+        frameHeight / (fieldProperties.height + FIELD_MARGIN_PX + top),
     );
     const zoom = baseScale * framing.scale;
     return {
@@ -77,6 +86,7 @@ export function computeFieldView(
             framing.offsetX * frameWidth,
         panY:
             (frameHeight - fieldProperties.height * zoom) / 2 +
+            ((top - FIELD_MARGIN_PX) / 2) * zoom +
             framing.offsetY * frameHeight,
     };
 }
@@ -100,11 +110,14 @@ export interface VideoRenderContext {
     fieldProperties: FieldProperties;
     /** Positions come from the resolver at each frame's beat */
     frameSampler: ResolverFrameSampler;
+    /** The side the field is seen from */
+    viewFrom: FieldViewFrom;
     dispose: () => void;
 }
 
 export interface CreateVideoRenderContextArgs {
     fieldProperties: FieldProperties;
+    /** The performers (props come in `items`) */
     marchers: Marcher[];
     /** Samples the resolver for each frame's positions */
     frameSampler: ResolverFrameSampler;
@@ -117,7 +130,14 @@ export interface CreateVideoRenderContextArgs {
     height: number;
     /** The side the field is seen from; the audience's by default (#1265) */
     viewFrom?: FieldViewFrom;
+    /** Who's off the field (Visible cues, fork #1245): not drawn. Null for nobody. */
+    offFieldAt?: OffFieldAt | null;
+    /** The show's props, drawn at their size and turn and labelled as on the field (#1265) */
+    items?: VideoFieldItems;
 }
+
+/** The show's props for the video: what the field draws, and their labels. */
+export type VideoFieldItems = Pick<ShowFieldItems, "data" | "labels">;
 
 /**
  * Starts the new field off screen for the export or its preview. Rejects with
@@ -133,18 +153,26 @@ export async function createVideoRenderContext(
         fieldProperties: args.fieldProperties,
         source: args.frameSampler.source,
         appearanceSteps: args.appearanceSteps,
-        labels: new Map(
-            args.marchers.map((marcher) => [marcher.id, marcher.drill_number]),
-        ),
+        // The performers by drill number; the props (not in `marchers`) as on the field: their
+        // name when names are shown, else nothing
+        labels: new Map([
+            ...args.marchers.map(
+                (marcher) => [marcher.id, marcher.drill_number] as const,
+            ),
+            ...(args.items?.labels ?? []),
+        ]),
         image: args.backgroundImage,
         width: args.width,
         height: args.height,
         viewFrom: args.viewFrom,
+        offFieldAt: args.offFieldAt,
+        items: args.items?.data,
     });
     return {
         field,
         fieldProperties: args.fieldProperties,
         frameSampler: args.frameSampler,
+        viewFrom: args.viewFrom ?? "audience",
         dispose: () => field.dispose(),
     };
 }
@@ -201,6 +229,7 @@ export function renderVideoFrame(
             fieldWidth,
             fieldHeight,
             fieldFraming,
+            context.viewFrom,
         ),
     );
     field.draw(frameBeat(context.frameSampler, timeSeconds, durationSeconds));

@@ -21,18 +21,23 @@ import {
     type FieldViewFrom,
 } from "@/field/fieldViewFrom";
 import tolgee from "@/global/singletons/Tolgee";
+import { waitForGpu } from "@/utilities/waitForGpu";
 import type { PositionSource } from "@/timeline/positionBuffer";
 import type { AppearanceStepsByMarcherId } from "@/services/appearance/appearanceSteps";
 import { FieldDimming } from "./fieldDimming";
 import { FieldNotDefined } from "./fieldNotDefined";
 import { FieldDrawContext, type FieldDraw } from "./fieldDrawContext";
 import { FieldMarchers } from "./fieldMarchers";
+import { FieldItems, type FieldItemsData } from "./fieldItems";
+import type { OffFieldAt } from "@/cues/offField";
 import { cameraBounds, type FieldView } from "./fieldView";
 import { GlyphAtlas } from "./sdfText";
 import { CHECKPOINT_FONT, LABEL_FONT, NUMBER_FONT } from "./fieldFonts";
 import FieldLayer from "./layers/FieldLayer";
 import BackgroundImageLayer from "./layers/BackgroundImageLayer";
 import MarchersLayer from "./layers/MarchersLayer";
+import ItemsLayer, { ITEMS_RENDER_ORDER } from "./layers/ItemsLayer";
+import { loadPitPlans } from "@/view3d/core/pit/pitPlan";
 import LabelsLayer from "./layers/LabelsLayer";
 
 export interface OffscreenFieldArgs {
@@ -49,12 +54,19 @@ export interface OffscreenFieldArgs {
     height: number;
     /** The side the field is seen from; the audience's by default (#1265) */
     viewFrom?: FieldViewFrom;
+    /** Who's off the field (Visible cues, fork #1245): not drawn. Null for nobody. */
+    offFieldAt?: OffFieldAt | null;
+    /**
+     * The show's props and equipment (`useShowFieldItems`): each drawn at its size, shape and
+     * turn, as the editor's field draws it, instead of a dot (#1265). Left out, none are.
+     */
+    items?: FieldItemsData;
 }
 
 /**
  * The new field drawn off screen, one frame at a time (#207): the video
  * export's frames and its preview. It mounts the on-screen field's layers
- * (field, image, marchers, labels) in their own React Three Fiber root, on a
+ * (field, image, props, marchers, labels) in their own React Three Fiber root, on a
  * canvas that's never in the page, with its own view and always at full
  * quality (`EXPORT_QUALITY`): an export looks the same on a software-GL
  * machine as on a GPU.
@@ -130,6 +142,15 @@ export async function createOffscreenField(
             : args.source,
     );
     marchers.setAppearanceSteps(args.appearanceSteps);
+    // Off the field is left out, never drawn faint: the video shows the show
+    if (args.offFieldAt)
+        marchers.setPresence({ showHidden: false, offAt: args.offFieldAt });
+    // Props at their size and turn, not dots; from the performers' side each turns with the field
+    const items = new FieldItems(marchers, viewFrom === "performer" ? 180 : 0);
+    if (args.items) items.set(args.items);
+    // A built-in model is drawn from its plan once the plans have loaded: load them before the
+    // first frame, so the video never starts with plain footprints (a failed load draws those)
+    if (args.items?.models?.size) await loadPitPlans();
     const atlases = {
         label: new GlyphAtlas(LABEL_FONT),
         number: new GlyphAtlas(NUMBER_FONT),
@@ -156,6 +177,13 @@ export async function createOffscreenField(
                 <BackgroundImageLayer
                     image={args.image}
                     placement={placement}
+                />
+                <ItemsLayer
+                    marchers={marchers}
+                    items={items}
+                    dimming={NO_DIMMING}
+                    theme={args.fieldProperties.theme}
+                    renderOrder={ITEMS_RENDER_ORDER}
                 />
                 <MarchersLayer
                     marchers={marchers}
@@ -192,6 +220,7 @@ export async function createOffscreenField(
             }),
         ]);
     } catch (error) {
+        items.dispose();
         root.unmount();
         throw error;
     } finally {
@@ -214,6 +243,7 @@ export async function createOffscreenField(
             const state = store.getState();
             // This root only: the on-screen field draws on its own
             advance(performance.now() / 1000, false, state);
+            waitForGpu(state.gl);
             // A lost context draws nothing: say so rather than save empty frames
             if (state.gl.getContext().isContextLost())
                 throw new FieldContextLostError();
@@ -224,6 +254,7 @@ export async function createOffscreenField(
             // Also disposes the renderer and loses its context, so exports and
             // previews don't pile up contexts. The atlases go once the layers
             // drawing with them have unmounted.
+            items.dispose();
             unmountComponentAtNode(canvas, () => {
                 atlases.label.dispose();
                 atlases.number.dispose();

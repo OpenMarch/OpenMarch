@@ -11,6 +11,7 @@ import { T, useTranslate } from "@tolgee/react";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import SelectTab from "./tabs/SelectTab";
 import WorkspaceViewSwitch from "./WorkspaceViewSwitch";
+import DirectorModeButton from "@/cameraLane/DirectorModeButton";
 import View3dButton from "./View3dButton";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useToolbarTabsSlot } from "@/components/titlebar/toolbarSlot";
@@ -192,6 +193,7 @@ export function PreviewToolbar() {
                         className="@container flex w-full min-w-0 items-center justify-end gap-8"
                         data-testid="touch-preview-toolbar"
                     >
+                        <DirectorModeButton />
                         <ToolbarEnd
                             touch
                             className="flex shrink-0 items-center gap-8"
@@ -203,6 +205,7 @@ export function PreviewToolbar() {
         );
     return (
         <div className="flex items-center justify-end gap-8">
+            <DirectorModeButton />
             <View3dButton />
             <WorkspaceViewSwitch />
         </div>

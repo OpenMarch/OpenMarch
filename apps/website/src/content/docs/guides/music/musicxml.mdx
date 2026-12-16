@@ -20,7 +20,7 @@ import Ui from "@/components/docs/Ui.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps, Aside } from "@astrojs/starlight/components";
 
-<InShort>In Edit music (<Kbd keys="Shift+T" />), select <Ui k="tempoMode.import.button" />, then <Ui k="tempoMode.import.score" />, then <Ui k="tempoMode.importScore.choose" />, and choose the exported file.</InShort>
+<InShort>In Edit music (<Kbd action="toggleTempoMode" />), select <Ui k="tempoMode.import.button" />, then <Ui k="tempoMode.import.score" />, then <Ui k="tempoMode.importScore.choose" />, and choose the exported file.</InShort>
 
 If you have the score in a notation program, export it as MusicXML and import it: OpenMarch reads the tempos, time signatures, measures and rehearsal marks and sets the show's counts to match. It's usually faster than setting each tempo by hand, and you then fix the spots where the recording differs from the score.
 
@@ -30,7 +30,7 @@ Export from Finale, Sibelius, Dorico, MuseScore or any program that writes Music
 
 <Steps>
 
-1. Select the music notes button, <Ui k="tempoMode.button.label" />, in the timeline's controls (<Kbd keys="Shift+T" />).
+1. Select the music notes button, <Ui k="tempoMode.button.label" />, in the timeline's controls (<Kbd action="toggleTempoMode" />).
 2. Select <Ui k="tempoMode.import.button" /> at the right end of the header, then <Ui k="tempoMode.import.score" />.
 
    <Media

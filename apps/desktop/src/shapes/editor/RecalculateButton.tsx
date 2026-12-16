@@ -112,3 +112,45 @@ export function RecalculateFace({
         />
     );
 }
+
+/**
+ * Room kept beside an action button for its word (#1350): the button, at the start, opens its word
+ * into space that's already there, so nothing after it moves when it becomes available (Place, at
+ * the end of the row, stays under the pointer). The room is an unseen copy of the open button,
+ * outside it, so the button stays its own size and says only what it shows. Where its row is too
+ * narrow for it (a narrow field), the room gives way rather than push the row off the field: the
+ * copy has no height, and wraps.
+ */
+export function ActionRoom({
+    label,
+    children,
+}: {
+    /** The word the button shows once it can act */
+    label: string;
+    /** The button, given `justify-self-start` */
+    children: ReactNode;
+}) {
+    return (
+        <span className="grid *:[grid-area:1/1]">
+            {children}
+            <span
+                aria-hidden
+                className="pointer-events-none invisible flex h-0 items-start gap-4 self-start overflow-hidden px-4"
+            >
+                <span className="size-14 shrink-0" />
+                <span className="break-all whitespace-normal">{label}</span>
+            </span>
+        </span>
+    );
+}
+
+/** Room for Recalculate's word, so Place doesn't move when it opens (#1350) */
+export function RecalculateRoom({ children }: { children: ReactNode }) {
+    return (
+        <ActionRoom
+            label={tolgee.t("shapes.edit.recalculate.label", "Recalculate")}
+        >
+            {children}
+        </ActionRoom>
+    );
+}

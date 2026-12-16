@@ -140,7 +140,7 @@ export default function WindowDisplaySettings() {
                             <SelectTriggerButton
                                 id={id}
                                 label={label}
-                                className="min-w-[120px]"
+                                className="min-w-120"
                                 data-testid={`settings-${id}`}
                             />
                             <SelectContent>

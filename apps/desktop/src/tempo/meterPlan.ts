@@ -233,3 +233,42 @@ function keepTempo(
             next[b] = (durations[b]! * now(b)) / was(b);
     return { durations: next };
 }
+
+/**
+ * The measures a time signature set at the measure starting at `start` is planned over, as tempo
+ * mode draws them (`measures`, in order: the stored ones, then the endless ones past the stored
+ * counts; or the drawn 4/4 when none are stored).
+ *
+ * - On the stored counts: the measures over them, so the edit doesn't store any counts. In a show
+ *   with no measures stored those are the drawn 4/4 ones, the ones the first edit stores
+ *   (`ensureMeasuresInTransaction`).
+ * - Past them: the endless measures too, up to the last one the timeline ends inside (unless
+ *   that's the one set), with the counts up to there stored first (`storeThrough`).
+ */
+export function meterScope<M extends { start: number; id: number | null }>({
+    measures,
+    storedCount,
+    timelineCount,
+    start,
+}: {
+    measures: readonly M[];
+    /** Stored counts */
+    storedCount: number;
+    /** Counts drawn, endless ones included */
+    timelineCount: number;
+    start: number;
+}): { measures: M[]; beatCount: number; storeThrough?: number } {
+    if (start < storedCount)
+        return {
+            measures: measures.filter((m) => m.start < storedCount),
+            beatCount: storedCount,
+        };
+    const cut = measures.at(-1);
+    const upTo =
+        cut && cut.id === null && cut.start > start ? cut.start : timelineCount;
+    return {
+        measures: measures.filter((m) => m.start < upTo),
+        beatCount: upTo,
+        storeThrough: upTo,
+    };
+}

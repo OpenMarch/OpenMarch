@@ -77,30 +77,51 @@ export async function setHoldStyle({
     if (marcherIds.length === 0) return { changed: [] };
     try {
         return await transactionWithHistory(db, "setHoldStyle", async (tx) => {
-            const marks = (
-                await readHeldMarks(tx, [...new Set(marcherIds)])
-            ).filter(
-                (m) => isInsideHeldMark(m, beat) && (m.style ?? null) !== style,
-            );
-            if (marks.length === 0) throw new NothingToDo({ changed: [] });
-            const h = schema.timeline_held_marks;
-            await tx
-                .update(h)
-                .set({ style })
-                .where(
-                    inArray(
-                        h.id,
-                        marks.map((m) => m.id),
-                    ),
-                );
-            return {
-                changed: [...new Set(marks.map((m) => m.marcherId))].sort(
-                    (x, y) => x - y,
-                ),
-            };
+            const result = await setHoldStyleInTransaction({
+                tx,
+                marcherIds,
+                beat,
+                style,
+            });
+            if (result.changed.length === 0) throw new NothingToDo(result);
+            return result;
         });
     } catch (e) {
         if (e instanceof NothingToDo) return e.result as SetHoldStyleResult;
         throw e;
     }
+}
+
+/** `setHoldStyle` inside a caller's edit; changing nothing writes nothing. */
+export async function setHoldStyleInTransaction({
+    tx,
+    marcherIds,
+    beat,
+    style,
+}: {
+    tx: DbTransaction;
+    marcherIds: readonly number[];
+    beat: number;
+    style: HoldStyle | null;
+}): Promise<SetHoldStyleResult> {
+    if (marcherIds.length === 0) return { changed: [] };
+    const marks = (await readHeldMarks(tx, [...new Set(marcherIds)])).filter(
+        (m) => isInsideHeldMark(m, beat) && (m.style ?? null) !== style,
+    );
+    if (marks.length === 0) return { changed: [] };
+    const h = schema.timeline_held_marks;
+    await tx
+        .update(h)
+        .set({ style })
+        .where(
+            inArray(
+                h.id,
+                marks.map((m) => m.id),
+            ),
+        );
+    return {
+        changed: [...new Set(marks.map((m) => m.marcherId))].sort(
+            (x, y) => x - y,
+        ),
+    };
 }

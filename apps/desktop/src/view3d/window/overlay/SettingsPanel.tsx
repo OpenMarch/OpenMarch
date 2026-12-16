@@ -36,6 +36,7 @@ import { RESOLUTIONS } from "../renderPrefs";
 import { type ControlScheme } from "../camera/controlScheme";
 import ControlSchemePicker from "../camera/ControlSchemePicker";
 import { ColorField, Segmented } from "./Panel";
+import { DirectionChangeStatus } from "./DirectionChangeProgress";
 import { KITS_WITH_OWN_FIELD } from "@/view3d/core/venueSettings";
 import { UniformTemplateControls } from "./UniformTemplateControls";
 import { UniformImportControls } from "./UniformImportControls";
@@ -87,15 +88,20 @@ function saveSettingsTab(tab: SettingsTab) {
 export function SettingsPanel({
     onClose,
     className,
+    initialTab,
 }: {
     onClose: () => void;
     className?: string;
+    /** The tab to open on instead of the last one used. */
+    initialTab?: SettingsTab;
 }) {
     const { t } = useTranslate();
     const kit = useView3dSceneStore((s) => s.kit);
     const kitId = useView3dSceneStore((s) => s.kitId);
     const hasStands = !!kit && kit.seatRows.length > 0;
-    const [tab, setTab] = useState<SettingsTab>(() => loadSettingsTab());
+    const [tab, setTab] = useState<SettingsTab>(
+        () => initialTab ?? loadSettingsTab(),
+    );
     const customUniforms = useCustomUniforms();
 
     return (
@@ -181,6 +187,7 @@ export function SettingsPanel({
                     value="performers"
                     className="flex min-h-0 flex-col gap-16 overflow-y-auto p-12"
                 >
+                    <DirectionChangeStatus />
                     <SavedNote
                         icon={FileIcon}
                         text={t("view3d.settings.showNote")}

@@ -9,6 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useInputModeStore } from "@/stores/InputModeStore";
+import { resetKeyboardSeen } from "@/stores/KeyboardSeenStore";
 import { useStartFlagKeyStore } from "@/stores/StartFlagKeyStore";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { DEFAULT_START_FLAG_POSITIONS } from "@/timeline/startFlagLevels";
@@ -67,7 +69,11 @@ beforeEach(() => {
     });
     useShortcutOverridesStore.setState({ overrides: {} });
 });
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    useInputModeStore.setState({ mode: "pointer" });
+    resetKeyboardSeen();
+});
 
 describe("the start flag positions popover", () => {
     it("shows both states and raises dots with paths", () => {
@@ -133,5 +139,32 @@ describe("the start flag positions popover", () => {
         ).toBe(
             "Start flag positions: Hold (no key set) · Dots: All · Paths: All",
         );
+    });
+
+    it("shows touch wording and restores shortcut hints after a hardware key is used", () => {
+        useInputModeStore.setState({ mode: "touch" });
+        open();
+
+        const toggled = screen.getByRole("region", { name: "When toggled on" });
+        expect(toggled.querySelector("h3")).toHaveTextContent(
+            "When toggled on",
+        );
+        expect(toggled.querySelector("kbd")).toBeNull();
+        const nextPaths = screen.getByTestId("field-display-next-paths");
+        expect(nextPaths.closest("label")?.querySelector("kbd")).toBeNull();
+
+        act(() => {
+            useStartFlagKeyStore.getState().toggleLatched();
+        });
+        expect(screen.getByTestId("start-flag-positions")).toHaveAccessibleName(
+            "Start flag positions: When toggled on · Dots: All · Paths: All",
+        );
+
+        fireEvent.keyDown(document.body, { key: "A" });
+        const hold = screen.getByRole("region", { name: "Hold N" });
+        expect(hold.querySelector("h3 kbd")).toHaveTextContent("N");
+        expect(
+            nextPaths.closest("label")?.querySelector("kbd"),
+        ).toHaveTextContent("M");
     });
 });

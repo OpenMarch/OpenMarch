@@ -213,3 +213,15 @@ describe("wind direction changes on the platform", () => {
         expect(platformWeight("restep2_8to5__back8to5")!(0.9)).toBe(1);
     });
 });
+
+describe("a live change on the platform", () => {
+    it("meets a backward march up on the platform, easing between", () => {
+        const into = platformWeight("live_8to5@0__back8to5@0")!;
+        expect(into(0)).toBe(0);
+        expect(into(1)).toBe(1);
+        const out = platformWeight("live2_back6to5@R1__crabL045_6to5@0")!;
+        expect(out(0)).toBe(1);
+        expect(out(1)).toBe(0);
+        expect(platformWeight("live_8to5@0__crabL045_8to5@0")).toBeNull();
+    });
+});

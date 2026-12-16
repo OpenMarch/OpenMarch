@@ -31,6 +31,9 @@ import { useTurnPopoverStore } from "@/cues/turnPopoverStore";
 import { useFacingSplitStore } from "@/cues/facingSplit";
 import { useFacingKeyStore } from "@/cues/facingKeys";
 import { registerActionHandler } from "@/shortcuts/registry";
+import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
+import type { ShortcutOverrides } from "@/shortcuts/keymap";
 import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
 import { setActiveFieldEditor } from "@/field/editor/activeFieldEditor";
 import type { FieldEditor } from "@/field/editor/fieldEditor";
@@ -135,7 +138,7 @@ function renderLane(
     } = {},
 ) {
     const compiled = compileShowCues(marchers, beats, cues);
-    const show = { ...compiled, cues, marchers };
+    const show = { ...compiled, cues, marchers, propIds: new Set<number>() };
     const lane = facingLane({
         compiled: compiled.compiled,
         cues,
@@ -924,6 +927,40 @@ describe("the keyframe row with a finger (#1318 Tablet line)", () => {
         expect(useCueSelectionStore.getState().cueId).toBe(3);
     });
 
+    describe("says where it is in its header (#1399)", () => {
+        beforeEach(() => {
+            useTimelineSelectionStore.setState({ pageBoxes: PAGE_BOXES });
+        });
+        afterEach(() => useTimelineSelectionStore.setState({ pageBoxes: [] }));
+
+        it("names the page, the count and how many groups change there on a shared diamond's menu", async () => {
+            const view = renderLane(shared(), { selectedIds: [] });
+            await longPress(keyAt(view.container, 12));
+            expect(
+                (await view.findByTestId("facing-key-menu-where")).textContent,
+            ).toBe("Page 2 count 5 · 2 groups");
+        });
+
+        it("says the same on a one-group diamond's menu, in the singular", async () => {
+            const view = renderLane(shared(), { selectedIds: [] });
+            await longPress(keyAt(view.container, 20));
+            expect(
+                (await view.findByTestId("facing-menu-where")).textContent,
+            ).toBe("Page 3 count 5 · 1 group");
+        });
+
+        it("says it on a group's bar menu too, counting every group on its count", async () => {
+            const view = renderLane(shared(), { selectedIds: [1] });
+            const hold = view.container.querySelector(
+                '[data-testid="facing-lane-hold"][data-cue-id="1"]',
+            )!;
+            await longPress(hold);
+            expect(
+                (await view.findByTestId("facing-menu-where")).textContent,
+            ).toBe("Page 2 count 5 · 2 groups");
+        });
+    });
+
     it("gives a keyframe a 44 px hit area around it in the touch layout", () => {
         useInputModeStore.setState({ mode: "touch" });
         const { container } = renderLane(
@@ -1060,7 +1097,6 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         window.addEventListener("keydown", onWindow);
         for (const key of ["ArrowRight", "ArrowUp", "ArrowDown"])
             await press(keyAt(container, 12), key);
-        await press(keyAt(container, 12), "ArrowRight", { altKey: true });
         window.removeEventListener("keydown", onWindow);
         expect(onWindow).not.toHaveBeenCalled();
     });
@@ -1104,14 +1140,86 @@ describe("the keyframe row from the keyboard (#1381)", () => {
         expect(select).not.toHaveBeenCalled();
     });
 
-    it("moves the focused diamond a count with Alt+arrows, through the keyframe commands", async () => {
-        const { container } = renderLane(shared(), { selectedIds: [] });
-        await press(keyAt(container, 12), "ArrowRight", { altKey: true });
-        expect(ran).toEqual([{ id: "cueMoveLater", args: undefined }]);
-        expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
-        await press(keyAt(container, 20), "ArrowLeft", { altKey: true });
-        expect(ran.at(-1)?.id).toBe("cueMoveEarlier");
-        expect(useFacingKeyStore.getState().cueIds).toEqual([3]);
+    // A count earlier or later is the keyframe commands' own keys, in the cue lane's scope
+    // (#1493): the app's shortcuts run them on a focused diamond, and Alt+arrows still nudge the
+    // selected marchers everywhere else
+    describe("a count earlier or later (#1493)", () => {
+        let nudged: ActionId[] = [];
+        let stopNudge: (() => void)[] = [];
+        beforeEach(() => {
+            nudged = [];
+            stopNudge = (
+                [
+                    "moveSelectedMarchersLeftFree",
+                    "moveSelectedMarchersRightFree",
+                    "moveSelectedMarchersRightFine",
+                ] as const
+            ).map((id) =>
+                registerActionHandler(id, {
+                    run: () => {
+                        nudged.push(id);
+                    },
+                    isEnabled: () => true,
+                }),
+            );
+        });
+        afterEach(() => stopNudge.forEach((u) => u()));
+        afterEach(() => useShortcutOverridesStore.setState({ overrides: {} }));
+        // The user's keys, as Settings saves them: the dispatcher and the lane both read them
+        const withShortcuts = (overrides: ShortcutOverrides = {}) => {
+            useShortcutOverridesStore.setState({ overrides });
+            const lane = renderLane(shared(), { selectedIds: [] });
+            render(<ShortcutDispatcher />);
+            return lane;
+        };
+        const pressOn = async (
+            target: HTMLElement,
+            key: string,
+            extra = {},
+        ) => {
+            target.focus();
+            await press(target, key, extra);
+        };
+
+        it("moves the focused diamond with Alt+arrows, through the keyframe commands", async () => {
+            const { container } = withShortcuts();
+            await pressOn(keyAt(container, 12), "ArrowRight", {
+                altKey: true,
+            });
+            expect(ran).toEqual([{ id: "cueMoveLater", args: undefined }]);
+            expect(useFacingKeyStore.getState().cueIds).toEqual([1, 2]);
+            await pressOn(keyAt(container, 20), "ArrowLeft", { altKey: true });
+            expect(ran.at(-1)?.id).toBe("cueMoveEarlier");
+            expect(useFacingKeyStore.getState().cueIds).toEqual([3]);
+            // Never the marchers' nudge on the same keys
+            expect(nudged).toEqual([]);
+        });
+
+        it("leaves Alt+arrows to the marchers' nudge off a diamond", async () => {
+            withShortcuts();
+            await press(document.body, "ArrowRight", { altKey: true });
+            expect(nudged).toEqual(["moveSelectedMarchersRightFree"]);
+            expect(ran).toEqual([]);
+        });
+
+        it("moves with the key it's rebound to; Alt+arrows then do nothing on a diamond", async () => {
+            const { container } = withShortcuts({
+                cueMoveLater: ["Shift+ArrowRight"],
+            });
+            await pressOn(keyAt(container, 12), "ArrowRight", {
+                altKey: true,
+            });
+            expect(ran).toEqual([]);
+            await pressOn(keyAt(container, 12), "ArrowRight", {
+                shiftKey: true,
+            });
+            expect(ran).toEqual([{ id: "cueMoveLater", args: undefined }]);
+            // The marchers' nudge keeps its own keys off a diamond
+            expect(nudged).toEqual([]);
+            keyAt(container, 12).blur();
+            await press(document.body, "ArrowRight", { altKey: true });
+            expect(nudged).toEqual(["moveSelectedMarchersRightFree"]);
+        });
     });
 
     it("asks a count with F2, says where it lands as you type, and moves it on Enter", async () => {

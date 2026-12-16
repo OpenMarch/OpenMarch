@@ -2,7 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { T, useTolgee } from "@tolgee/react";
 import { toast } from "sonner";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react";
-import { Button } from "@openmarch/ui";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+    Button,
+} from "@openmarch/ui";
 import type { RecoverableShow } from "@om-electron/database/workingCopy/WorkingCopySession";
 import { fileNameOf } from "@/hooks/useWorkingCopyStatus";
 
@@ -115,14 +124,52 @@ export default function RecoverableShows({
                         </p>
                     </div>
                     <div className="flex gap-8">
-                        <Button
-                            size="compact"
-                            variant="secondary"
-                            disabled={busyId !== null}
-                            onClick={() => void discard(show.id)}
-                        >
-                            <T keyName="workingCopy.recovery.discard" />
-                        </Button>
+                        {/* Discarding deletes the changes for good: ask first */}
+                        <AlertDialog>
+                            <AlertDialogTrigger>
+                                <Button
+                                    size="compact"
+                                    variant="secondary"
+                                    disabled={busyId !== null}
+                                >
+                                    <T keyName="workingCopy.recovery.discard" />
+                                </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogTitle>
+                                    <T keyName="workingCopy.recovery.discardConfirm.title" />
+                                </AlertDialogTitle>
+                                <AlertDialogDescription className="ph-no-capture">
+                                    <T
+                                        keyName="workingCopy.recovery.discardConfirm.description"
+                                        params={{
+                                            name: fileNameOf(show.showPath),
+                                        }}
+                                    />
+                                </AlertDialogDescription>
+                                <div className="flex justify-end gap-8">
+                                    <AlertDialogCancel>
+                                        <Button
+                                            variant="secondary"
+                                            size="compact"
+                                        >
+                                            <T keyName="workingCopy.recovery.discardConfirm.keep" />
+                                        </Button>
+                                    </AlertDialogCancel>
+                                    <AlertDialogAction>
+                                        <Button
+                                            variant="red"
+                                            size="compact"
+                                            onClick={() =>
+                                                void discard(show.id)
+                                            }
+                                        >
+                                            <T keyName="workingCopy.recovery.discardConfirm.discard" />
+                                        </Button>
+                                    </AlertDialogAction>
+                                </div>
+                            </AlertDialogContent>
+                        </AlertDialog>
                         <Button
                             size="compact"
                             disabled={busyId !== null}

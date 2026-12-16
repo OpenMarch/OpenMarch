@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { StoreApi } from "zustand";
 import type { QualitySettings } from "@/field/fieldQuality";
-import { useFieldViewStore, type FieldView } from "./fieldView";
+import { useFieldViewStore, type MaybeTurnedView } from "./fieldView";
 import { currentQualitySettings } from "./useFieldQuality";
 
 /**
@@ -12,7 +12,8 @@ import { currentQualitySettings } from "./useFieldQuality";
  * its own view, always at full quality.
  */
 export type FieldDraw = {
-    view: StoreApi<FieldView>;
+    /** Turned only on screen: an export turns what it draws instead (`fieldViewFrom.ts`) */
+    view: StoreApi<MaybeTurnedView>;
     /** Read in frame hooks: allocates nothing. */
     quality: () => QualitySettings;
 };

@@ -59,6 +59,15 @@ function prepPeak(landing: number): (u: number) => number {
 
 /** How much of the platform a clip uses at fraction `u` of its length, or null for none. */
 export function platformWeight(name: string): ((u: number) => number) | null {
+    // a live change (`liveChange.ts`) meets its loops as they play: on the
+    // platform at an end in a backward march, easing between
+    const live = /^live2?_(.+?)@[^_]*__(.+?)@/.exec(prepBase(name));
+    if (live) {
+        const a = /^back/.test(live[1]) ? 1 : 0;
+        const b = /^back/.test(live[2]) ? 1 : 0;
+        if (!a && !b) return null;
+        return (u) => a + (b - a) * smooth(u);
+    }
     // a crab is on the platforms already, in its own clips
     if (/crab[LR]\d/.test(name)) return null;
     const prep = PREP.exec(name);
@@ -73,7 +82,7 @@ export function platformWeight(name: string): ((u: number) => number) | null {
     // (or up throughout from a backward march); the cut and the re-step
     // start there and come down flat over their first half into a forward
     // move, or stay up into a backward one
-    const turn = /^(place|cut|restep)2?_(.+?)__([^~]+)/.exec(name);
+    const turn = /^(place|cut|round|restep)2?_(.+?)__([^~]+)/.exec(name);
     if (turn) {
         const back = /^back/.test(turn[1] === "place" ? turn[2] : turn[3]);
         if (back) return () => 1;

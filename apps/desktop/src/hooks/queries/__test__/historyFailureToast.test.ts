@@ -12,7 +12,7 @@ vi.mock("sonner", () => ({ toast: toasts }));
 vi.mock("@/global/singletons/Tolgee", () => ({
     default: { t: (_key: string, defaultMessage: string) => defaultMessage },
 }));
-vi.mock("@/App", () => ({ queryClient: undefined }));
+vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
 const { HISTORY_FAILURE_MESSAGES, toastHistoryActionFailure } =
     await import("../useHistory");

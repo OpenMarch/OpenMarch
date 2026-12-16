@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import {
     ordersInForce,
     readOrderForms,
@@ -56,6 +57,40 @@ export function keepOrderSweep(queryClient: QueryClient | null): Promise<void> {
 }
 
 /**
+ * What Reverse keeps for `ids` at `beat`: the order shown (remembered, or else guessed from where
+ * they stand, `at`) turned round, so the tail leads; null when they have none. The person's
+ * Reverse and an agent's `set_marcher_order` both ask it.
+ */
+export async function reversedOrderAt(
+    database: DbConnection | DbTransaction,
+    ids: readonly number[],
+    beat: number,
+    at: ReadonlyMap<number, XY>,
+): Promise<number[] | null> {
+    const remembered = await rememberedOrderAt(database, ids, beat);
+    const shown =
+        remembered && remembered.length === ids.length
+            ? remembered
+            : (shownOrderOf(null, ids, beat, at)?.order ?? null);
+    return shown ? [...shown].reverse() : null;
+}
+
+/**
+ * Whether Clear order has something to clear for `ids` at `beat`: anyone of them in a line whose
+ * order holds there. The person's Clear order and an agent's `set_marcher_order` both ask it.
+ */
+export async function orderToClearAt(
+    database: DbConnection | DbTransaction,
+    ids: readonly number[],
+    beat: number,
+): Promise<boolean> {
+    const chosen = new Set(ids);
+    return ordersInForce(await readOrderForms(database, ids), beat).some(
+        (line) => line.order.some((id) => chosen.has(id)),
+    );
+}
+
+/**
  * **Reverse**: the order shown for `ids` at `beat` (remembered, or else guessed from where they
  * stand, `at`) turned round and kept, so the tail leads. One undo step.
  */
@@ -67,12 +102,8 @@ export function reverseOrder(
 ): Promise<void> {
     return queueHistoryStep(async () => {
         try {
-            const remembered = await rememberedOrderAt(db, ids, beat);
-            const shown =
-                remembered && remembered.length === ids.length
-                    ? remembered
-                    : (shownOrderOf(null, ids, beat, at)?.order ?? null);
-            if (!shown) {
+            const reversed = await reversedOrderAt(db, ids, beat, at);
+            if (!reversed) {
                 toast.info(
                     tolgee.t(
                         "pathways.order.noneToReverse",
@@ -83,7 +114,7 @@ export function reverseOrder(
             }
             await setMarcherOrder(db, {
                 beat,
-                order: [...shown].reverse(),
+                order: reversed,
                 at,
                 operation: "reverseMarcherOrder",
             });
@@ -107,13 +138,7 @@ export function clearOrder(
 ): Promise<void> {
     return queueHistoryStep(async () => {
         try {
-            // Anyone of them in a line whose order holds there
-            const chosen = new Set(ids);
-            const inLine = ordersInForce(
-                await readOrderForms(db, ids),
-                beat,
-            ).some((line) => line.order.some((id) => chosen.has(id)));
-            if (!inLine) {
+            if (!(await orderToClearAt(db, ids, beat))) {
                 toast.info(
                     tolgee.t(
                         "pathways.order.noneToClear",

@@ -5,7 +5,6 @@ import type {
     BufferGeometry,
     DataTexture,
     InstancedMesh,
-    Material,
     Matrix4,
     Object3D,
     Skeleton,
@@ -42,6 +41,12 @@ export function legTurnSetup(
 ): LegTurn | null;
 /** A private copy of `root`'s hierarchy at the origin, bones re-linked. */
 export function cloneRig<T extends Object3D>(THREE: Three, root: T): T;
+/** The shader's leg turn on a mixer-posed skeleton (`bones` by name, dots dropped). */
+export function turnSkeleton(
+    THREE: Three,
+    bones: Record<string, Object3D>,
+    t: number,
+): void;
 
 export interface Bake {
     texture: DataTexture;
@@ -58,11 +63,6 @@ export function bakeClips(
     clips: Record<string, AnimationClip>,
     opts?: { samplesPerCount?: number; maxRows?: number },
 ): Bake;
-export function instancedSkinning<M extends Material>(
-    THREE: Three,
-    material: M,
-    bake: Bake,
-): M;
 export function instancedGeometry(
     THREE: Three,
     source: BufferGeometry,

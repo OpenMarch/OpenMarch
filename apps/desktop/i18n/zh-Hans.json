@@ -18,7 +18,8 @@
             "snapOn": "吸附已关闭：点击重新开启",
             "snapToCustomFraction": "吸附到网格",
             "toggleSnap": "开关吸附",
-            "toggleSnapKeywords": "吸附 磁铁 网格 自由 对齐 snap magnet grid free"
+            "toggleSnapKeywords": "吸附 磁铁 网格 自由 对齐 snap magnet grid free",
+            "lockedOnly": "所选的只有已锁定的项目：已锁定的项目不会被对齐或分布"
         },
         "batchEdit": {
             "clearPage": "清除第{page}页",
@@ -49,12 +50,26 @@
             "holdOverWindow": "{holdOverWindow}"
         },
         "edit": {
+            "clearClipboard": "清空剪贴板",
+            "clearClipboardKeywords": "清空 清除 剪贴板 已复制 队形 忘记 移除 clear empty clipboard copied formation forget remove",
+            "copy": "复制",
+            "copyKeywords": "复制 队形 画面 形状 位置 点位 图形 剪贴板 copy formation picture shape positions dots form set clipboard",
             "noRedoAvailable": "没有可重做的操作",
             "noUndoAvailable": "没有可撤销的操作",
+            "paste": "粘贴",
+            "pasteAsPositions": "将复制的形状粘贴为位置",
+            "pasteAsPositionsKeywords": "粘贴 位置 坐标 精确 点位 形状 剪贴板 paste positions coordinates exact spots dots shape clipboard",
+            "pasteAsShape": "将复制的形状粘贴为形状",
+            "pasteInPlace": "原位粘贴",
+            "pasteInPlaceKeywords": "粘贴 原位 原处 同一位置 原始位置 坐标 复制处 队形 恢复 paste exactly in place same spot original position coordinates where copied formation restore",
+            "pasteKeywords": "粘贴 队形 画面 形状 位置 点位 图形 剪贴板 所选 paste formation picture shape positions dots form set clipboard onto selected",
+            "pasteMirrored": "镜像粘贴",
+            "pasteMirroredKeywords": "粘贴 镜像 反射 倒影 翻转 对称 相反 另一侧 对面 点 线 50 前 后 队形 剪贴板 paste mirror mirrored reflect reflection flip symmetric symmetry opposite other side across point line front back formation clipboard",
             "redo": "重做",
             "redoFailed": "无法重做，未做任何更改。",
             "undo": "撤销",
-            "undoFailed": "无法撤销，未做任何更改。"
+            "undoFailed": "无法撤销，未做任何更改。",
+            "recentChanges": "最近更改"
         },
         "field": {
             "addXCheckpoint": "在两侧添加X参考线",
@@ -114,7 +129,11 @@
             "loadDialogue": "打开文件…",
             "newDialogue": "新建文件…",
             "openExport": "导出…",
-            "saveDialogue": "另存副本…"
+            "saveDialogue": "另存副本…",
+            "saveNow": "立即保存",
+            "removeUnusedAssets": "移除未使用的资源…",
+            "removeUnusedAssetsKeywords": "移除 删除 清理 未使用 素材 资源 模型 导入 大小 缩小 remove delete clean unused assets models imported size smaller",
+            "importDrill": "从其他应用添加队形…"
         },
         "labelWithVariant": "{label}（{variant}）",
         "movement": {
@@ -155,14 +174,26 @@
         },
         "prop": {
             "finishDrawing": "道具：完成绘制",
-            "removeLastPoint": "道具：绘制时删除上一个角点"
+            "removeLastPoint": "道具：绘制时删除上一个角点",
+            "cancelDrawing": "道具：取消绘制"
         },
         "select": {
             "selectAll": "全选",
             "toggleLasso": "切换框选与套索选择",
             "useLasso": "使用套索选择",
             "useBox": "使用框选",
-            "toggleLassoKeywords": "套索 框选 选框 手绘 选择 工具 lasso box marquee freehand select tool"
+            "toggleLassoKeywords": "套索 框选 选框 手绘 选择 工具 lasso box marquee freehand select tool",
+            "sameSection": "选择同一声部",
+            "sameSectionKeywords": "选择 声部 相同 乐器 组 演奏者 整个 全部 小号 select section same instrument group players whole all trumpets",
+            "sameSectionNone": "请先选择一名队员",
+            "sameEquipment": "选择相同器材",
+            "sameEquipmentKeywords": "选择 相同 器材 手持 拿着 旗 枪 军刀 乐器 空手 匹配 select same equipment holding holds flags rifles sabres instrument empty hands matching",
+            "section": "选择声部",
+            "sectionKeywords": "选择 声部 乐器 组 演奏者 整个 全部 select section instrument group players whole all",
+            "family": "选择乐器族",
+            "familyKeywords": "选择 乐器族 铜管 木管 行进打击乐 鼓 旗队 定点打击乐 组 select family brass woodwinds battery drums guard pit group",
+            "tag": "选择标签",
+            "tagKeywords": "选择 标签 标记 组 自定义 select tag label group custom"
         },
         "shape": {
             "noMarchersSelected": "未选择队员",
@@ -170,8 +201,15 @@
             "circle": "形状：圆形",
             "ring": "收藏环：按住以选择形状，轻按保持打开",
             "apply": "将队员放到形状上",
+            "applyLoose": "放置队员但不保留形状",
             "removeLastPoint": "形状：绘制时删除上一个点",
             "quarterTurn": "形状：顺时针旋转90°",
+            "mirrorSideToSide": "镜像粘贴：左右镜像",
+            "mirrorFrontToBack": "镜像粘贴：前后镜像",
+            "mirrorBoth": "镜像粘贴：双向镜像",
+            "mirrorKeywords": "镜像 粘贴 反射 翻转 左右 前后 双向 点 线 mirror mirrored paste reflect flip side front back both point line",
+            "mirrorOnlyReason": "镜像粘贴只能镜像。请先放置，再旋转或调整大小",
+            "mirrorNotOpen": "请先镜像粘贴",
             "recalculate": "形状：重新计算站位",
             "evenOut": "形状：沿轮廓均匀排列",
             "hideMarchers": "形状：隐藏队员（按住临时查看，轻按保持隐藏）",
@@ -181,15 +219,24 @@
             "keywords": "形状 图形 队形 定位 放置 shape form formation set place",
             "line": "形状：直线",
             "curve": "形状：曲线",
+            "curveDraw": "形状：曲线/手绘",
             "group": "将所选编组",
             "groupKeywords": "编组 组合 形状 冻结 保持原样 保持一起 合并 group shape freeze as is keep together combine",
             "ungroup": "形状：取消编组",
+            "splitHere": "形状：在此拆分",
+            "splitFromHere": "形状：从此处拆分…",
+            "split": "形状：拆分…",
+            "splitAtScissors": "形状：在剪刀处拆分",
+            "splitKeywords": "拆分 切开 剪刀 分割 打散 分开 split cut scissors divide break apart separate",
             "ungroupKeywords": "取消编组 解组 形状 拆开 打散 释放 分离 ungroup shape break apart release separate",
             "enterBox": "仅选择这名队员",
             "centerPivot": "形状：将轴心移回中心",
             "centerPivotKeywords": "轴心 中心 居中 重置 旋转 翻转 围绕 pivot center centre reset turn flip around",
             "arc": "形状：弧形",
-            "discard": "形状：放弃"
+            "discard": "形状：放弃",
+            "pickByHand": "形状：手动指定站位",
+            "previewMove": "形状：预览动作",
+            "previewMoveKeywords": "预览 播放 观看 走位 行进 动作 移动 停止 preview play watch walk move stop"
         },
         "swap": {
             "selectTwo": "选择2名队员以交换位置",
@@ -215,7 +262,9 @@
             "zoomKeywords": "缩放 放大 缩小 时间轴 变宽 变窄 拉近 拉远 比例 加 减 zoom magnify timeline wider narrower closer farther scale plus minus",
             "fit": "让整场表演适应时间轴",
             "toggleTempoMode": "开关编辑音乐",
-            "toggleTempoModeKeywords": "编辑 音乐 速度 拍号 排练记号 音频 对齐 拍 edit music tempo time signature rehearsal marks audio align counts"
+            "toggleTempoModeKeywords": "编辑 音乐 速度 拍号 排练记号 音频 对齐 拍 edit music tempo time signature rehearsal marks audio align counts",
+            "tapTempo": "测速",
+            "tapTempoKeywords": "敲击 测速 速度 节拍 bpm 快慢 音乐 编辑 tap tempo beat speed music edit"
         },
         "ui": {
             "openFieldMenu": "打开场地菜单",
@@ -236,18 +285,170 @@
             "toggleNextPaths": "切换下一页路径",
             "togglePreview": "预览表演",
             "togglePreviewKeywords": "预览 电影 观看 演示 放映 全屏 播放 preview cinematic watch present presentation fullscreen play",
+            "openHelp": "获取帮助",
+            "openHelpKeywords": "帮助 指南 文档 手册 如何 问题 助手 ai chatgpt claude 提示词 help guide docs manual how question assistant prompt",
             "reportFeedback": "报告错误或发送反馈",
             "reportFeedbackKeywords": "错误 故障 问题 反馈 功能 建议 请求 支持 bug issue problem feedback feature request support",
             "viewMyReports": "查看我的报告",
             "openFrontEnsemble": "打开定点打击乐和指挥台",
             "openFrontEnsembleKeywords": "定点打击乐 前场 乐池 指挥台 指挥 马林巴 颤音琴 打击乐 音箱 器材 预设 pit front ensemble podium drum major marimba vibraphone percussion speaker equipment preset",
             "addFrontEnsembleEquipment": "添加定点打击乐器材或指挥台",
-            "addFrontEnsembleEquipmentKeywords": "定点打击乐 乐池 指挥台 指挥 马林巴 颤音琴 打击乐 音箱 调音台 高台 梯子 乐器 pit podium drum major marimba vibraphone percussion speaker mixer tower stepladder instrument"
+            "addFrontEnsembleEquipmentKeywords": "定点打击乐 乐池 指挥台 指挥 马林巴 颤音琴 打击乐 音箱 调音台 高台 梯子 乐器 pit podium drum major marimba vibraphone percussion speaker mixer tower stepladder instrument",
+            "openAssets": "打开表演的资源",
+            "openAssetsKeywords": "素材 资源 导入 模型 文件 署名 许可 大小 存储 库 assets imported models files credits license size storage library",
+            "toggleFieldVenue": "在场地上显示或隐藏场馆",
+            "toggleFieldVenueKeywords": "体育场 场馆 草坪 3d 背景 底图 标志 端区 stadium turf background underlay logo end zone",
+            "showFieldVenue": "在场地上显示场馆",
+            "toggleFacingArrows": "显示或隐藏队员朝向",
+            "toggleFacingArrowsKeywords": "朝向 方向 箭头 指示 场地 点 转身 背向 侧向 facing direction caret arrows field dots turned back side",
+            "showFacingArrows": "显示朝向",
+            "hideFacingArrows": "隐藏朝向",
+            "toggleHiddenOnField": "显示或隐藏不在场地上的队员和道具",
+            "toggleHiddenOnFieldKeywords": "隐藏 可见 不可见 场外 场地 淡显 道具 队员 显示 hidden visible invisible off field faint props marchers show",
+            "showHiddenOnField": "显示隐藏的队员和道具",
+            "hideHiddenOnField": "隐藏已隐藏的队员和道具",
+            "togglePerformerFigures": "显示或隐藏队员人形",
+            "togglePerformerFiguresKeywords": "人形 图像 乐器 大小 比例 大号 苏萨号 大鼓 俯视 点 figures pictures instruments size scale tuba sousaphone bass drum seen from above dots",
+            "showPerformerFigures": "显示队员人形",
+            "hidePerformerFigures": "隐藏队员人形",
+            "hideFieldVenue": "在场地上隐藏场馆",
+            "toggleView3dCameraOnField": "在场地上显示或隐藏3D视图机位",
+            "showView3dCameraOnField": "在场地上显示3D视图机位",
+            "hideView3dCameraOnField": "在场地上隐藏3D视图机位",
+            "toggleMarcherLabels": "显示或隐藏队形编号",
+            "toggleMarcherLabelsKeywords": "标签 名称 编号 文字 点 队形 杂乱 场地 labels names numbers text dots drill clutter field",
+            "showMarcherLabels": "显示队形编号",
+            "hideMarcherLabels": "隐藏队形编号",
+            "toggleShapeOutlines": "显示或隐藏形状轮廓",
+            "toggleShapeOutlinesKeywords": "形状 轮廓 方阵 图形 已放置 边框 始终 shapes outlines boxes forms placed border always",
+            "showShapeOutlines": "显示形状轮廓",
+            "hideShapeOutlines": "隐藏形状轮廓",
+            "addFlag": "向表演添加旗帜",
+            "addFlagKeywords": "旗帜 旗 旗面 旗队 器材 导入 图案 素材 自定义 设计 flag silk guard equipment import artwork asset custom design",
+            "toggleFieldViewFrom": "从观众或队员一侧查看场地",
+            "toggleFieldViewFromKeywords": "转动 旋转 翻转 掉头 倒置 背后 后方 边线 视角 一侧 turn rotate flip around upside down behind back sideline perspective side",
+            "viewFromPerformers": "从队员一侧查看场地",
+            "viewFromAudience": "从观众一侧查看场地",
+            "rotateFieldViewClockwise": "顺时针旋转场地视图",
+            "rotateFieldViewCounterclockwise": "逆时针旋转场地视图"
         },
         "items": {
             "edit": "编辑所选道具或器材",
             "editNamed": "编辑{name}",
-            "editKeywords": "编辑 设置 属性 道具 器材 指挥台 乐器 名称 尺寸 锁定 edit settings properties prop equipment podium instrument name size lock"
+            "editKeywords": "编辑 设置 属性 道具 器材 指挥台 乐器 名称 尺寸 锁定 edit settings properties prop equipment podium instrument name size lock",
+            "unlock": "解锁所选道具或器材",
+            "unlockNamed": "解锁{name}",
+            "lock": "锁定所选道具或器材",
+            "lockNamed": "锁定{name}",
+            "lockKeywords": "锁定 解锁 道具 器材 定点打击乐 保护 固定 选择 移动 lock unlock prop equipment pit protect keep select move",
+            "resize": "调整大小和旋转",
+            "resizeKeywords": "调整大小 旋转 转动 尺寸 缩放 控制点 道具 器材 resize turn rotate size scale handles prop equipment",
+            "importModel": "导入3D模型…",
+            "importModelKeywords": "导入 3d 模型 glb gltf 道具 上传 文件 物体 import model prop upload file object",
+            "placeImportedModel": "放置导入的模型",
+            "placeImportedModelKeywords": "放置 导入 模型 道具 3d 自定义 glb place imported model prop custom"
+        },
+        "cues": {
+            "equipmentNone": "器材：无",
+            "equipmentKeywords": "器材 提示点 手持 拿着 携带 道具 旗队 枪 旗 军刀 号 鼓 乐器 equipment cue hold holds carry prop guard rifle flag sabre horn drum instrument",
+            "selectHoldingNone": "选择空手的队员",
+            "selectHoldingKeywords": "选择 谁 手持 拿着 器材 枪 旗 军刀 播放头 select who holds holding equipment rifles flags sabres playhead",
+            "addSelected": "将所选队员加入此提示点",
+            "removeSelected": "将所选队员移出此提示点",
+            "makeLasting": "将提示点设为持续",
+            "makeMomentary": "将提示点设为短暂",
+            "params": {
+                "length": "拍数",
+                "degrees": "度数"
+            },
+            "delete": "删除提示点",
+            "cueKeywords": "提示点 器材 队员 添加 移除 短暂 持续 删除 cue equipment performers add remove momentary lasting delete",
+            "toggleEquipmentLane": "显示或隐藏器材轨道",
+            "equipmentIconsOff": "器材图标：关闭",
+            "equipmentIconsChanged": "器材图标：手持其他器材",
+            "equipmentIconsEveryone": "器材图标：所有人",
+            "equipmentIconsBeside": "器材图标：在队形编号后",
+            "equipmentIconsOnDot": "器材图标：替代圆点",
+            "equipmentIconsOnNumber": "器材图标：替代队形编号",
+            "equipmentIconsKeywords": "显示 器材 图标 乐器 场地 标签 手持 show equipment icons instrument field labels holds",
+            "laneKeywords": "器材 轨道 提示点 时间轴 行 显示 隐藏 equipment lane cues timeline row show hide",
+            "selectHoldingFamily": {
+                "guard": "选择所有旗队器材",
+                "brass": "选择所有铜管",
+                "woodwinds": "选择所有木管",
+                "drums": "选择所有鼓"
+            },
+            "setEquipment": "器材：{item}",
+            "selectHolding": "选择{item}",
+            "equipmentUsual": "器材：自己的乐器",
+            "moveToPlayhead": "将提示点移到播放头",
+            "endAtPlayhead": "在播放头处结束提示点",
+            "toggleMovesLane": "显示或隐藏动作轨道",
+            "setFacing": "朝向：{item}",
+            "facingTurnLeft": "朝向：左转45°",
+            "facingTurnRight": "朝向：右转45°",
+            "facingAngle": "朝向：角度…",
+            "facingKeywords": "朝向 面向 转向 方向 角度 度数 旋转 前 后 侧 facing face turn direction angle degrees spin front back side",
+            "hideFromPlayhead": "从播放头起隐藏",
+            "showFromPlayhead": "从播放头起显示",
+            "visibleKeywords": "可见 隐藏 显示 离场 上场 场地 出现 消失 进场 退场 离开 visible hidden hide show off field on field appear disappear enter exit leave",
+            "editTurn": "编辑转向…",
+            "toggleFacingLane": "显示或隐藏朝向轨道",
+            "toggleVisibleLane": "显示或隐藏可见轨道",
+            "toggleEquipmentIcons": "显示或隐藏器材图标",
+            "showEquipmentIcons": "显示器材图标",
+            "hideEquipmentIcons": "隐藏器材图标",
+            "equipmentShowFlag": "器材：表演中的一面旗帜",
+            "selectHoldingShowFlag": "选择手持表演中某面旗帜的队员",
+            "moveToCount": "移到某拍…",
+            "moveEarlier": "提前一拍",
+            "moveLater": "推后一拍",
+            "moveKeywords": "提示点 转向 朝向 关键帧 菱形 拍 移动 微移 提前 推后 cue turn facing keyframe diamond count move nudge earlier later"
+        },
+        "path": {
+            "record": "录制路径",
+            "pen": "路径笔",
+            "remove": "移除路径",
+            "edit": "编辑路径",
+            "editGroup": "编辑组路径",
+            "editLine": "编辑队员的线",
+            "editLineOf": "编辑{marcher}的线",
+            "keywords": "路径 钢笔 路线 走位 拐角 绘制 曲线 行走 path pen pathway route corner draw curve walk",
+            "finish": "完成路径",
+            "cancel": "取消路径",
+            "close": "关闭路径",
+            "removeLastPoint": "删除上一个点",
+            "deletePoint": "删除点",
+            "removeKey": "移除调整点",
+            "resetSpot": "重置位置",
+            "deselectPoint": "取消选择点",
+            "deselectSpot": "取消选择位置",
+            "deselect": "取消选择路径",
+            "pointCorner": "角点",
+            "pointSmooth": "平滑点",
+            "detachFromGroup": "从组路径分离",
+            "detachAll": "分离全部队员",
+            "rejoin": "重新加入",
+            "rejoinGroup": "重新加入组路径",
+            "refit": "重新贴合路径",
+            "adjustRemoveKey": "移除弯折点",
+            "adjustResetSpot": "与组一致",
+            "adjustAcknowledge": "保留已移动的弯折",
+            "follow": "跟随",
+            "followKeywords": "跟随 领队 轨迹 线 蛇形 纵队 跟随领队 反转 路径 follow leader trail line snake file ftl reverse path",
+            "reverse": "反转领队",
+            "removeTrail": "移除轨迹",
+            "followPreview": "预览跟随行进",
+            "followEndsTrail": "跟随：终点取自轨迹",
+            "followEndsKeep": "跟随：保留终点位置",
+            "followEndsRipple": "跟随：依次进入终点位置的队形",
+            "showOrder": "显示顺序",
+            "setOrder": "设置顺序",
+            "reverseOrder": "反转顺序",
+            "clearOrder": "清除顺序",
+            "orderKeywords": "顺序 次序 领队 队尾 第一个 最后一个 线 跟随 反转 编号 order sequence leader tail first last line follow reverse numbers",
+            "recenter": "将组路径重新居中",
+            "recenterLoose": "将路径重新居中"
         }
     },
     "analyticsOptIn": {
@@ -262,7 +463,10 @@
     "app": {
         "codegenBanner": "🎭 PLAYWRIGHT CODEGEN 模式 - 正在录制测试操作",
         "releaseNotes": "版本说明",
-        "updated": "OpenMarch已更新至v{version}"
+        "updated": "OpenMarch已更新至v{version}",
+        "drillImported": "队形已导入。{count, plural, other {有#项}}未能完全精确导入；请检查第{pages}页。",
+        "drillImportedShow": "队形已导入。{count, plural, other {有#项涉及整场表演的内容}}未能完全精确导入。",
+        "drillImportedClean": "队形已导入。"
     },
     "audio": {
         "beats": {
@@ -291,7 +495,9 @@
         "silentPlaceholder": "静音音频",
         "insert": {
             "noFileOpen": "没有打开的文件。请先新建或打开一个表演。",
-            "databaseUnavailable": "数据库已不可用。请确认数据库文件就绪后重试。"
+            "databaseUnavailable": "数据库已不可用。请确认数据库文件就绪后重试。",
+            "invalidAudio": "无法读取音乐，因此未添加。",
+            "tooLarge": "音乐超过{limit} MB，因此未添加。"
         }
     },
     "auth": {
@@ -323,6 +529,7 @@
         "title": "命令面板",
         "unavailable": "当前不可用",
         "offInPreview": "预览中不可用——退出预览以编辑",
+        "previewUndoCutsOnly": "在预览中，撤销和重做只会撤回对导演机位的更改",
         "offInEditMusic": "编辑音乐时不可用——选择“编辑音乐”以返回",
         "shape": "形状",
         "next": "下一步",
@@ -331,6 +538,428 @@
         "cancel": "取消",
         "notUnderstood": "无法识别——请重试",
         "stepOf": "{step}/{count}"
+    },
+    "commands": {
+        "agents": {
+            "expertOnlyNote": "仅限专家模式：在基础模式下调用会被拒绝。"
+        },
+        "configureField": {
+            "description": "像“场地”面板一样设置表演的场地，作为一个撤销步骤：基于模板（橄榄球场、网格）、更改其设置（名称、步幅、半线、Hash 标记、边缘标签、两侧名称、背景图片），以及添加、移除、移动或重命名其线条。最外侧的线条决定场地大小；get_show_summary会按位置列出线条。当场地的大小或中心改变时，结果会像面板一样发出警告：队员在画布上的位置保持不变，因此之后请检查。用相同参数再次运行不会有任何更改。",
+            "fieldPanelOpen": "用户正在“场地”面板中编辑场地。请在其关闭面板后重试。",
+            "summary": "场地现在使用{template}模板。",
+            "summaryDryRun": "场地将使用{template}模板。",
+            "summaryEdit": "{resized, select, yes {已更改场地及其大小。} other {已更改场地。}}",
+            "summaryEditDryRun": "{resized, select, yes {将更改场地及其大小。} other {将更改场地。}}",
+            "title": "配置场地"
+        },
+        "refusals": {
+            "cancelled": "调用在任何更改发生前已被取消。",
+            "changedWhilePlanning": "准备此编辑期间表演发生了变化，因此未做任何更改。请重新读取位置后再试。",
+            "contextChanged": "你读取之后，用户更改了所选内容或时间选区，因此未做任何更改。请再次调用get_context并使用新的`context`令牌。",
+            "editRefused": "时间轴不接受在当前所选位置进行此编辑。请让用户选择要编辑的动作或页。",
+            "expertOnly": "{command}仅在专家模式中可用。请让用户在设置中切换到专家模式。",
+            "internalError": "出现问题，因此未做任何更改。请重试；如果问题持续出现，请告知用户。",
+            "invalidParams": "“{param}”参数无效。请检查工具的输入架构后重试。",
+            "invalidParamsAll": "参数无效。请检查工具的输入架构后重试。",
+            "locked": "已锁定的项目无法移动。请让用户解锁，或选择其他项目。",
+            "moveIsolated": "用户正在单独显示一个动作，因此智能体目前无法编辑位置。请让用户退出单独显示后再试。",
+            "notFound": "“{param}”中的部分id不在当前打开的表演中。请重新读取表演以获取当前id。",
+            "playing": "表演正在播放。请在播放停止后再试。",
+            "readOnlyView": "表演处于预览中，不会做任何更改。请让用户退出预览。",
+            "unknownContext": "无法识别该`context`令牌：它来自表演打开之前，或已过期。请再次调用get_context。"
+        },
+        "results": {
+            "applied": "已完成更改。",
+            "leftAlone": "未做任何更改；警告中说明了哪些队员保持不变及原因。",
+            "unchanged": "未做任何更改：已经是这样了。",
+            "wouldApply": "可以进行此更改；未写入任何内容。"
+        },
+        "swapMarchers": {
+            "description": "交换两名队员（或道具）的位置：各自占据对方的位置，作为一个撤销步骤。用`when`指定时间：按id指定某一页（交换他们在该页结束时的位置），或使用get_context为用户时间选区给出的`context`令牌。再次运行会将他们换回。",
+            "summary": "已交换两名队员的位置。",
+            "summaryDryRun": "将交换两名队员的位置。",
+            "title": "交换队员"
+        },
+        "warnings": {
+            "checkFailed": "已完成更改，但之后的检查失败。请读取表演以了解当前状态。",
+            "expertMovesHere": "其中部分队员在此处使用了专家动作，因此基础模式未移动他们。",
+            "keptInMove": "其中部分队员位于形状中或在跟随领队，因此保留了原有动作。",
+            "laterHoldsCleared": "其中部分队员从此页起在后续页上保持不动，因此这些保持段也一并清除了。"
+        },
+        "addMarchers": {
+            "description": "向打开的表演添加队员，作为一个撤销步骤，与“队员”面板中“添加队员”表单的方式相同。`marchers`中的每个条目指定一个声部（乐器），以及可选的`count`（1到100，默认1）、`drill_prefix`（默认为该声部的前缀）、`start_number`（默认为该前缀下最小的未使用编号；如已被占用则拒绝；之后的编号会跳过已被占用的编号），另外还有可选的`name`、`year`、`notes`，以及以距中心前沿的步数表示的起始`position`（当`count`为1时；省略则按声部自动成行放置）。新队员在被移动前停在起始位置。在`changed.marchers`中返回带类型的`m_` id，并在`new_marchers`中返回每名新队员的id、队形编号和声部。",
+            "drillNumberTaken": "该起始队形编号已在此表演中使用。请选择未使用的编号，或省略start_number以使用下一个空闲编号。",
+            "fieldNotReady": "表演的场地尚未设置，因此无法按步数放置起始位置。请省略position，或先设置场地。",
+            "step": "{count, plural, other {添加#名队员}}",
+            "summary": "{count, plural, other {已添加#名队员。}}",
+            "summaryDryRun": "{count, plural, other {将添加#名队员。}}",
+            "title": "添加队员"
+        },
+        "editMarchers": {
+            "description": "像“编辑队员”表单一样更改队员，多名队员合为一个撤销步骤：name、section、drill_prefix和drill_number、year和notes。给出每名队员的id，并只填要更改的字段；\"\"会清空name、year或notes。更换声部时会带上该声部的队形前缀和最小的未使用编号，除非你指定它们。已被他人（包括道具）使用的队形编号会被拒绝，但队员可以在一次调用中互换编号。返回`changed.marchers`，并在`edited_marchers`中返回每名被编辑队员的id、队形编号和声部。道具用edit_props编辑。",
+            "drillNumberTaken": "该队形编号已被他人使用。请选择未使用的编号，或在同一次调用中互换两名队员的编号。",
+            "notFound": "“marchers”中的部分id不是此表演中的队员。list_marchers会给出当前id。",
+            "nothing": "未做任何更改：这些队员已经是这些值。",
+            "step": "{count, plural, other {编辑#名队员}}",
+            "summary": "{count, plural, other {已编辑#名队员。}}",
+            "summaryDryRun": "{count, plural, other {将编辑#名队员。}}",
+            "title": "编辑队员"
+        },
+        "tags": {
+            "editTags": {
+                "description": "重命名或删除标签，作为一个撤销步骤。标签是队员和道具上的标记（list_marchers会列出标签及拥有者）。删除标签会将其从所有人身上移除，并删除它在每一页上的外观；队员、他们的队形和提示点保持不变。list_marchers会给出每个标签的`looks`数量，试运行会说明删除将移除多少个外观。",
+                "nothing": "未做任何更改：这些标签已经是这些名称。",
+                "step": "{deleted, plural, =0 {{renamed, plural, other {重命名#个标签}}} other {{renamed, plural, =0 {{deleted, plural, other {删除#个标签}}} other {重命名并删除标签}}}}",
+                "summary": "已重命名{renamed, plural, other {#个标签}}，删除{deleted, plural, other {#个标签}}，连同{looks, plural, other {#个外观}}。",
+                "summaryDryRun": "将重命名{renamed, plural, other {#个标签}}，删除{deleted, plural, other {#个标签}}，连同{looks, plural, other {#个外观}}。",
+                "title": "重命名或删除标签"
+            },
+            "marchersNotFound": "部分id不是此表演中的队员或道具。list_marchers和list_props会给出当前id。",
+            "tagMarchers": {
+                "description": "用队员创建标签（`new_tag`加`add`），或将现有标签赋予队员（`add`）并从其他队员身上移除（`remove`），作为一个撤销步骤，与检查器中的标签按钮效果相同。标签用于标记“枪队”之类的分组；list_marchers会列出标签及其id（如tg_3）和成员。已有或没有该标签的队员保持不变。在`changed.tags`中返回该标签，在`changed.marchers`中返回有变化的队员。",
+                "nothing": "未做任何更改：这些队员已有或已没有该标签。",
+                "step": "更改标签的队员",
+                "stepNew": "新建标签",
+                "summary": "已将标签赋予{added, plural, other {#名队员}}，并从{removed, plural, other {#名队员}}身上移除。",
+                "summaryDryRun": "将把标签赋予{added, plural, other {#名队员}}，并从{removed, plural, other {#名队员}}身上移除。",
+                "summaryNew": "已用{added, plural, other {#名队员}}创建标签。",
+                "title": "为队员添加标签"
+            },
+            "tagNotFound": "部分标签id不在此表演中。list_marchers会列出标签。"
+        },
+        "removeMarchers": {
+            "step": "{count, plural, other {移除#名队员}}",
+            "summary": "{count, plural, other {已移除#名队员。}}",
+            "summaryDryRun": "{count, plural, other {将移除#名队员。}}"
+        },
+        "addPages": {
+            "description": "在最后一页之后添加页，作为一个撤销步骤：`counts`中的每个条目对应一页，各有相应的拍数。新页开始时，所有人都位于最后一页结束时所站的位置。暂时无法在现有页之间插入页；如需在某页内腾出空间，请拆分该页。结果中的`new_pages`给出每个新页的id和名称。",
+            "step": "{count, plural, other {添加#页}}",
+            "summary": "{count, plural, =1 {已添加第{first}页。} other {已添加第{first}页至第{last}页。}}",
+            "summaryDryRun": "{count, plural, other {将添加#页。}}",
+            "title": "添加页"
+        },
+        "addPitEquipment": {
+            "description": "从OpenMarch内置3D目录中添加定点打击乐器材或指挥台，作为一个撤销步骤，与“定点打击乐”面板的添加视图方式相同。每个条目指定一个内置`model`（例如`pit/marimba-4.3`、`pit/conductor-podium`），以及以距中心前沿的步数表示的`position`（`y_steps`为负表示在前边线之前），另外还有可选的`name`（默认为下一个编号的器材族名称）、`rotation_degrees`（默认为0°；位于场地中线后方的指挥台为180°）以及`locked`（默认true）。可选的`at`设置第一个轮廓开始的节拍（默认节拍0/起始位置）。在`changed.props`中返回带类型的`m_` id，并在`new_props`中返回每个新物品。",
+            "step": "{count, plural, other {添加#件器材}}",
+            "summary": "{count, plural, other {已添加#件器材。}}",
+            "summaryDryRun": "{count, plural, other {将添加#件器材。}}",
+            "title": "添加定点打击乐器材"
+        },
+        "addProps": {
+            "description": "向打开的表演添加道具，作为一个撤销步骤，与“道具”面板的方式相同：绘制的轮廓（`rectangle`、`circle`、`polygon`、`arc`或`freehand`）或已导入的3D模型（来自list_props的`imported_models`中的`model`）。矩形和圆形使用以步数表示的`position`和`width_m`（矩形还需`depth_m`）；多边形、弧形和手绘形状使用以步数表示的`points`（弧形为`[start, control, end]`）。可选项：`name`、`surface`（`floor`、`platform`或`obstacle`）、`height_m`、`color`、`locked`（默认false）、`facing_degrees`（存为朝向提示点）、`rolls_out_from`（仅限地面道具），以及顶层的`at`（默认节拍0/起始位置）。在`changed.props`中返回带类型的`m_` id，并在`new_props`中返回每个新道具。",
+            "fieldNotReady": "表演的场地尚未设置，因此无法按步数放置道具和器材。请先设置场地。",
+            "modelNotFound": "该导入的3D模型不在此表演的资源中。`list_props`会给出可用的`imported_models`。",
+            "step": "{count, plural, other {添加#个道具}}",
+            "summary": "{count, plural, other {已添加#个道具。}}",
+            "summaryDryRun": "{count, plural, other {将添加#个道具。}}",
+            "title": "添加道具"
+        },
+        "applyPitPreset": {
+            "step": "应用{size}定点打击乐预设",
+            "summary": "已应用定点打击乐预设（{equipment, plural, other {#件器材}}，{performers, plural, =0 {没有新队员} other {#名新队员}}）。",
+            "summaryDryRun": "将应用定点打击乐预设（{count, plural, other {#件器材}}）。",
+            "summaryDryRunReplace": "将应用定点打击乐预设（{equipment, plural, other {#件器材}}），移除{removedItems, plural, other {#件之前的预设物品}}{removedPerformers, plural, =0 {} other {，移除#名队员}}{movedPerformers, plural, =0 {} other {，并移动#名队员}}。",
+            "summaryReplaced": "已应用定点打击乐预设（{equipment, plural, other {#件器材}}，{performers, plural, =0 {没有新队员} other {#名新队员}}，{moved, plural, =0 {未移动任何队员} other {移动了#名}}，{removedItems, plural, other {移除了#件之前的物品}}{removedPerformers, plural, =0 {} other {，移除了#名队员}}）。"
+        },
+        "removeProps": {
+            "step": "{count, plural, other {移除#个道具和器材}}",
+            "summary": "{count, plural, other {已移除#个道具和器材。}}",
+            "summaryDryRun": "{count, plural, other {将移除#个道具和器材。}}"
+        },
+        "splitPage": {
+            "description": "在某一拍处将一页拆成两页，作为一个撤销步骤：第1拍到`at_count`拍成为它之前的新页，其余拍留在原页中，原页保留其id。之后的页编号各加一。队员的行进不变；新页保留他们在该拍时的位置。结果中的`new_pages`给出新页的id和名称。",
+            "refusedCount": "该拍不在此页内。请在第1拍到该页拍数减1之间拆分；第一页（起始位置）无法拆分。",
+            "step": "在第{count}拍处拆分页",
+            "summary": "已将该页一分为二：新页{made}，然后是第{kept}页。",
+            "summaryDryRun": "将把该页一分为二。",
+            "title": "拆分页"
+        },
+        "deletePages": {
+            "description": "删除页，作为一个撤销步骤。当`moves`为\"keep\"时，只删除页面标记：每个被删除页的拍并入其后一页，所有人的行进保持不变（这就是合并页的方式）。当`moves`为\"delete\"时，这些页自身的动作也会删除，由其前一页接收它的拍：队员不再前往被删除页的位置，因此之后的页可能会有所不同；结果会统计这些页。之后的页会重新编号。第一页（起始位置）无法删除。",
+            "refusedHome": "第一页（起始位置）保存着起始位置，无法删除。",
+            "step": "{count, plural, other {删除#页}}",
+            "stepWithMoves": "{count, plural, other {删除#页及其动作}}",
+            "summary": "{count, plural, other {已删除#页；其拍并入了各自的后一页，行进未改变。}}",
+            "summaryAtEnd": "{count, plural, other {已删除#页；{atEnd, plural, other {最后#页}}的拍没有页接收{others, plural, =0 {} other {，其余页的拍并入了各自的后一页}}，行进未改变。}}",
+            "summaryDryRun": "{count, plural, other {将删除#页。}}",
+            "summaryWithMoves": "{count, plural, other {已删除#页及其动作。}}{changed, plural, =0 {其他页的行进均未改变。} other {有#页的行进发生了改变。}}",
+            "title": "删除页"
+        },
+        "splitMove": {
+            "description": "仅限专家模式。在某一拍处将一个动作拆成两个，作为一个撤销步骤：队员的动作（覆盖`at`的那个）在该处结束，并在该处开始一个成员相同的新动作。用其中一名队员以及动作内的某一页和某一拍来指定动作。拆分拍处的位置保持不变；跨越该拍的缓动或曲线行进可能会改变，结果会对这些队员发出警告。如果会改变已锁定道具的行进，则会被拒绝。",
+            "step": "在第{count}拍处拆分动作",
+            "summary": "已将该动作一分为二。",
+            "summaryDryRun": "将把该动作一分为二。",
+            "title": "拆分动作",
+            "warnings": {
+                "motionChanged": "{count, plural, other {#名队员在拆分拍附近的行进发生了改变。}}"
+            }
+        },
+        "mergeMove": {
+            "description": "仅限专家模式。将一个不属于某页自身的动作合并到与其重叠的页中，作为一个撤销步骤：其队员加入该页的动作，单独的动作随之消失。用其中一名队员以及它覆盖的某一拍（`at`）指定动作，该拍位于要并入的页中。如果动作的拍数与该页不同，其队员会被适配到该页的拍数：在该页结束时到达相同的位置。如果某名队员同时在两个动作中，或适配会改变已锁定道具的时间，则会被拒绝。",
+            "refusedInBoth": "{count, plural, other {有#名队员同时在该动作和该页的动作中；请先将其从其中一个移出。}}",
+            "refusedNoPage": "该动作没有与可并入的页重叠。",
+            "step": "将动作合并到所属页",
+            "summary": "{fit, select, yes {已将该动作合并到该页，并适配到该页的拍数。} other {已将该动作合并到该页。}}",
+            "summaryDryRun": "{fit, select, yes {将把该动作合并到该页，并适配到该页的拍数。} other {将把该动作合并到该页。}}",
+            "title": "将动作合并到所属页"
+        },
+        "moves": {
+            "refusedNoMove": "该队员在该拍没有动作。",
+            "refusedSeveral": "该队员在该拍有多个动作。请指定只有其中一个动作在进行的拍。"
+        },
+        "setTempo": {
+            "description": "设置一段页或小节的速度，作为一个撤销步骤：范围内的每一拍都以`bpm`播放，或在范围内从`bpm`逐渐变化到`to_bpm`。范围外的拍保持原有时间；延长的拍（延长记号）保持其时长。小节按音乐中显示的编号指定。附有音频时，拍会相对录音移动；请通过播放检查。",
+            "step": "设置速度",
+            "summary": "{gradual, select, yes {已将{count, plural, other {#拍}}设为从{bpm}渐变到{to} BPM。} other {已将{count, plural, other {#拍}}设为{bpm} BPM。}}",
+            "summaryDryRun": "{gradual, select, yes {将把{count, plural, other {#拍}}设为从{bpm}渐变到{to} BPM。} other {将把{count, plural, other {#拍}}设为{bpm} BPM。}}",
+            "summaryUnchanged": "该范围已经是这个速度；未做任何更改。",
+            "title": "设置速度"
+        },
+        "setTimeSignature": {
+            "description": "从某个小节起设置拍号，与“编辑音乐”的拍号菜单相同，作为一个撤销步骤：从该小节一直到下一个写明的拍号（它不会移动；它之前的小节可能变成不完整小节），或者只设置该小节，此时之后的小节会随之移动。四分音符速度保持不变，因此176速度下的7/8小节仍显示176；延长的拍保持其时长。分组说明小节如何按八分音符计拍（7/8为2+2+3）。将某小节设回其之前的拍号即可清除设置。小节按“编辑音乐”中显示的编号指定。",
+            "shiftNote": "{direction, select, earlier {之后的小节提前了{count, plural, other {#拍}}。} other {之后的小节推后了{count, plural, other {#拍}}。}}",
+            "shortNote": "下一个拍号之前的小节为不完整小节：{count, plural, other {#拍}}。",
+            "step": "设置拍号",
+            "summary": "{only, select, yes {已将第{measure}小节设为{meter}。} other {已从第{measure}小节起设为{meter}。}}",
+            "summaryDryRun": "{only, select, yes {将把第{measure}小节设为{meter}。} other {将从第{measure}小节起设为{meter}。}}",
+            "title": "设置拍号"
+        },
+        "arrangePerformers": {
+            "description": "对齐、分布、镜像或取整队员和道具，作为一个撤销步骤：与应用中的对齐、分布、翻转和取整工具相同。用`when`指定时间。已锁定的项目会被拒绝；请将其排除。如果结果取决于它们所在的位置，请先用get_page_positions读取位置。",
+            "needTwo": "对齐或分布至少需要两名队员或两个道具。",
+            "summary": "{count, plural, other {已排列#名队员和道具。}}",
+            "summaryDryRun": "{count, plural, other {将排列#名队员和道具。}}",
+            "title": "排列队员"
+        },
+        "movePerformers": {
+            "description": "将队员和道具向前边线、后边线、1号侧或2号侧移动若干步，作为一个撤销步骤。方向以场地为准，不受用户视图旋转方向的影响。用`when`指定时间。如需放到精确位置，请使用place_performers。",
+            "summary": "{count, plural, other {已将#名队员和道具移动{steps}步。}}",
+            "summaryDryRun": "{count, plural, other {将把#名队员和道具移动{steps}步。}}",
+            "title": "移动队员"
+        },
+        "placePerformers": {
+            "description": "将队员和道具放到精确位置，以距场地中心前沿的步数表示（x朝2号侧，y朝后方），作为一个撤销步骤。坐标与get_page_positions读取的相同。用`when`指定时间。",
+            "summary": "{count, plural, other {已放置#名队员和道具。}}",
+            "summaryDryRun": "{count, plural, other {将放置#名队员和道具。}}",
+            "title": "放置队员"
+        },
+        "placeShape": {
+            "description": "将队员和道具（或整个声部）排成圆形、方阵、直线或弧形，作为一个撤销步骤，与用户的形状工具放置方式完全相同：站位按最短行进距离计算（在已成直线或弧形的队员上放置直线或弧形时则保持顺序），并保存形状，用户之后可以像自己放置的形状一样选择和编辑它。坐标和尺寸以距场地中心前沿的步数表示（x朝2号侧，y从前边线朝后方）。圆形需要中心加半径或间距；方阵需要中心、列数（行数由人数决定）和间距；直线需要两个端点，或起点加direction_degrees和spacing_steps；弧形需要起点和终点加sweep_degrees（默认90），或中心、radius_steps、start_angle_degrees和end_angle_degrees，另外还有可选的ends（open、chord或circle）。用`when`指定时间：队员在该页结束时到达各自位置。结果会列出有变化的队员，并在`changed.shapes`中给出新形状的id（如sh_7）。警告会列出需要超过场地步幅限制的步子、彼此间距小于一步或站在场外的队员，以及在基础模式下无法移动或无法保留在形状中的队员。用相同的数值再次运行不会有任何更改。",
+            "noSuchSection": "没有队员属于该声部。请读取get_show_summary以获取声部名称。",
+            "step": "{kind, select, circle {放置圆形} box {放置方阵} line {放置直线} arc {放置弧形} other {放置形状}}",
+            "summary": "{kind, select, circle {{count, plural, other {已将#名队员排成圆形。}}} box {{count, plural, other {已将#名队员排成方阵。}}} line {{count, plural, other {已将#名队员排成直线。}}} arc {{count, plural, other {已将#名队员排成弧形。}}} other {{count, plural, other {已将#名队员排成形状。}}}}",
+            "summaryDryRun": "{kind, select, circle {{count, plural, other {将把#名队员排成圆形。}}} box {{count, plural, other {将把#名队员排成方阵。}}} line {{count, plural, other {将把#名队员排成直线。}}} arc {{count, plural, other {将把#名队员排成弧形。}}} other {{count, plural, other {将把#名队员排成形状。}}}}",
+            "title": "放置形状",
+            "unchanged": "这些队员在此处已经排成该形状，因此未做任何更改。",
+            "warnings": {
+                "bigSteps": "这些队员需要超过场地步幅限制的步子，才能在该页的拍数内到达各自位置。",
+                "notInShape": "在基础模式下，这些队员已到达各自位置，但不属于该形状：他们在该页的最后位置与其他队员处于不同的拍。",
+                "offField": "这些队员将站在场地之外。",
+                "sameSpot": "这些队员将站在同一位置。",
+                "tooClose": "这些队员之间的距离将小于一步。"
+            }
+        },
+        "editShape": {
+            "description": "在`when`处编辑已放置形状的参数，作为一个撤销步骤，与用户的形状手柄、浮动编辑器和“排”菜单效果相同。传入来自list_shapes或place_shape的形状`sh_` id，以及要更改的任意参数：center（弧形为其圆/椭圆的中心，与list_shapes和place_shape一致）、rotation_degrees、flip、spacing_steps、depth_steps、width_steps、radius_steps、columns、rows、row_counts、row_spacing_steps、row_slant_steps、row_direction、mode、start、end、points、closed、spacing_mode、sweep_degrees、ends或stretch。移动`start`或`end`时使用各类形状的端点手柄拖动方式（锁定间距时保持间距和另一端不变；超过180°的弧形会沿其圆/椭圆滑动）。成员保持其在形状中的位置，除非新的布局（如columns/rows或填充模式）重新排列它们。编辑被延续到后续页的形状时，会为该页创建独立副本，之前的页保持不变。传入的参数如果与list_shapes显示的值完全相同，则视为未更改并跳过，因此你可以把列表结果（包括其rows对象）原样传回，只改动想更改的值：每个更改的值会像用户对应的控件那样带动其他值，而不会被旧值改回。例如，新的sweep_degrees在180°以内时保持弧形两端不变，因此其中心、半径、宽度和深度随之变化；超过180°时保持弧形的圆或椭圆不变，并移动其两端。更改的值按以下顺序应用，重叠时以后者为准：spacing_mode fit、start、end或points、closed、sweep_degrees、stretch、弧形的radius_steps、width_steps和depth_steps、ends、mode、columns和rows、“排”参数、spacing_mode keep、spacing_steps连同圆形的radius_steps和方阵的depth_steps、flip、rotation_degrees、center。结果中的shape_params是编辑后的形状，使用list_shapes中的名称。你移动的start或end在编辑后如果不在你要求的位置，会收到end_moved警告，说明它的位置。将开放直线的一端拖放到另一端时，会像用户拖动那样合并：4个点及以上的直线会闭合（line_closed）；3个点的直线会失去该端点，保留2个点（end_merged），因此要闭合3个点的直线，请使用closed: true。",
+            "step": "编辑形状",
+            "summary": "{count, plural, =0 {已更新{kind}形状。} other {已编辑{kind}形状（#名队员移动）。}}",
+            "summaryDryRun": "{count, plural, =0 {将更新{kind}形状。} other {将编辑{kind}形状（#名队员将移动）。}}",
+            "title": "编辑形状",
+            "unchanged": "该形状在此处已经是这些设置，因此未做任何更改。",
+            "warnings": {
+                "endMerged": "你拖放到直线另一端的端点已与其合并，与用户拖动的效果相同。3个点的直线无法以这种方式闭合，因此现在只有2个点。要闭合3个点的直线，请传入closed: true。",
+                "endMoved": "此次编辑后，`{end}`位于x_steps {x}、y_steps {y}，距你要求的位置{distance}步。端点手柄的拖动会限制端点能到达的位置（锁定间距、测量直线、超过180°的弧形），同一次调用中的其他更改（如rotation_degrees、flip或center）也会移动它。",
+                "lineClosed": "你拖放到直线另一端的端点使直线闭合了，与用户拖动的效果相同。"
+            }
+        },
+        "ungroupShape": {
+            "description": "在`when`处取消已放置形状的编组，作为一个撤销步骤，与应用中的“形状：取消编组”操作相同：每名队员留在原位，不再属于该形状。在形状自身所在的页上，形状会被移除（`removed_shapes`）；在它被延续到的后续页上，之前的页保留该形状，此页及之后的页则不再有它（`ended_shapes`）。在基础模式下，如果任一成员在该页有专家动作，则会拒绝取消延续形状的编组。传入来自list_shapes或place_shape的形状`sh_` id。",
+            "step": "取消形状编组",
+            "summary": "{count, plural, other {已取消{kind}形状的编组（#名队员留在原位）。}}",
+            "summaryCarried": "{count, plural, other {已从此页起取消{kind}形状的编组（#名队员留在原位）；之前的页保留该形状。}}",
+            "summaryCarriedDryRun": "{count, plural, other {将从此页起取消{kind}形状的编组（#名队员留在原位）；之前的页将保留该形状。}}",
+            "summaryDryRun": "{count, plural, other {将取消{kind}形状的编组（#名队员留在原位）。}}",
+            "title": "取消形状编组"
+        },
+        "setPath": {
+            "description": "为队员的某个动作设置绘制路径，作为一个撤销步骤，与用户用路径笔绘制完全相同：路径从他们开始该动作的位置出发，经过你给出的点，到达他们的终点位置，终点位置保持不变。点以距场地中心前沿的步数表示（x朝2号侧，y从前边线朝后方），可以是角点或平滑点。一名队员会得到自己的路径。两名或更多队员会沿同一条组路径行进，各自保持在组中的位置；只有当他们是已放置的形状时，它才保持为一条关联的组路径，否则每人各得一份副本，与应用中相同。再次绘制路径会替换旧路径。用`when`指定时间：路径作用于在该页结束时到达的动作。在该处跟随领队的队员会被拒绝；请先用remove_path移除轨迹。",
+            "step": "设置路径",
+            "summary": "{count, plural, other {已为#名队员设置路径。}}",
+            "summaryDryRun": "{count, plural, other {将为#名队员设置路径。}}",
+            "summaryGroup": "{count, plural, other {已为#名队员设置组路径。}}",
+            "title": "设置路径",
+            "twoMoves": "这些队员在该页处于不同的动作中。组路径只适用于同一动作的队员：请为每个动作各调用一次。",
+            "unchanged": "他们已经沿此路径行进，因此未做任何更改。",
+            "warnings": {
+                "keptLive": "其中部分队员与另一名队员共用一个位置，因此路径保留为一条组路径，而不是每人一份副本。"
+            }
+        },
+        "removePath": {
+            "description": "移除队员在某个动作上的绘制路径或跟随领队轨迹，作为一个撤销步骤：与应用中的“移除路径”和“移除轨迹”相同。他们会直接走到相同的终点位置。组路径或轨迹会对所有沿其行进的人一并移除；`changed.marchers`会列出所有这些人，并有一条警告列出你未指定的人。用`when`指定时间：移除在该页结束时到达的动作的路径。在该处没有路径的队员不会有任何更改。",
+            "step": "移除路径",
+            "summary": "{count, plural, other {已移除#名队员的路径。}}",
+            "summaryDryRun": "{count, plural, other {将移除#名队员的路径。}}",
+            "title": "移除路径",
+            "unchanged": "他们在该处都没有沿绘制路径或轨迹行进，因此未做任何更改。",
+            "warnings": {
+                "others": "这些队员沿同一条组路径或轨迹行进，因此也一并失去了它。"
+            }
+        },
+        "setFollow": {
+            "description": "让一列队员在一页中沿轨迹跟随其领队（跟随领队），作为一个撤销步骤，与用户的跟随工具完全相同：领队沿你给出的轨迹行进，后面的每个人沿同一轨迹行进，在相同的拐角转弯。该列队员在该页开始时必须排成直线、曲线或弧形。轨迹的点以距场地中心前沿的步数表示，按行进顺序给出；最后一个点是领队结束的位置。默认情况下，队列沿轨迹停下的位置成为其终点位置，每人与下一人保持原有距离（`spacing_steps`则改为均匀分布）；`ends: \"keep\"`会沿轨迹走到他们在该页已有的终点位置。用`leader`选择领头的一端，或先用set_marcher_order设置队列的顺序。在该处已沿轨迹跟随或沿绘制路径行进的队列会被拒绝：请先用remove_path将其移除。使用`ends: \"trail\"`时，结果会在`changed.shapes`中列出终点位置构成的形状。",
+            "leaderNotInLine": "领队必须是该列中的一名队员。",
+            "step": "跟随领队",
+            "summary": "{count, plural, other {#名队员跟随领队。}}",
+            "summaryDryRun": "{count, plural, other {#名队员将跟随领队。}}",
+            "title": "跟随领队"
+        },
+        "setMarcherOrder": {
+            "description": "设置、反转或清除一列队员的顺序（谁领头、谁在最后），作为一个撤销步骤：与应用中的“设置顺序”“反转顺序”和“清除顺序”相同。跟随功能用该顺序判断哪一端领头，由这些队员新组成的直线、曲线或弧形也会保留它。用`when`指定时间：顺序是针对该页结束时他们在队列中的站位而言的，并一直保持到之后的形状接管他们。`changed.marchers`按新顺序列出该列队员，领队在前。",
+            "noneToClear": "这些队员在该处都没有设置顺序，因此未做任何更改。",
+            "noneToReverse": "这些队员在该处没有可反转的顺序，也无法根据站位推测出顺序。请用操作`set`设置一个顺序。",
+            "step": "{action, select, set {设置顺序} reverse {反转顺序} clear {清除顺序} other {设置顺序}}",
+            "summary": "{action, select, set {已设置队列的顺序。} reverse {已反转队列的顺序。} clear {已清除队列的顺序。} other {已设置队列的顺序。}}",
+            "summaryDryRun": "{action, select, set {将设置队列的顺序。} reverse {将反转队列的顺序。} clear {将清除队列的顺序。} other {将设置队列的顺序。}}",
+            "title": "设置队列顺序",
+            "unchanged": "该队列在该处已经是这个顺序，因此未做任何更改。"
+        },
+        "paths": {
+            "refusals": {
+                "alreadyFollows": "其中部分队员已在此动作中沿轨迹跟随。请先用remove_path将其移除。",
+                "evenTooWide": "此处均匀间距最多为{limit}步，否则会有人倒着走。",
+                "followsTheLeader": "其中部分队员在此动作中跟随领队，因此不能设置绘制路径。请先用remove_path移除轨迹。",
+                "hasPath": "其中部分队员在此动作中沿绘制路径行进。请先用remove_path将其移除。",
+                "noMove": "其中部分队员没有在该页结束时到达的动作，因此该处没有可绘制或移除的路径。",
+                "noSpots": "保留终点位置要求所有队员都在同一个动作中，且在该页有位置。请先放置他们，或省略`ends`。",
+                "noWindow": "起始位置（第一页）没有可行进的拍。请指定之后的页。",
+                "notAnEnd": "领队必须位于队列的一端。省略`leader`即可使用应用建议的一端。",
+                "notFitted": "这些队员在该页开始时没有排成直线、曲线或弧形，因此无法判断队列的顺序。请用set_marcher_order设置顺序，或先将他们排成一列。",
+                "notOneMove": "该队列无法在该页以同一个动作结束，因此未做任何更改。",
+                "partWay": "其中部分队员只在此动作的部分拍中，因此无法在此处沿轨迹跟随。",
+                "sharedShape": "此动作将这些队员带入一个与未指定队员共用的形状，因此他们无法单独沿轨迹跟随。请指定整个形状的队列。",
+                "spotShared": "此动作中另有一名队员与其中一人共用一个位置。请把共用该位置的队员也包括进来。",
+                "takenOver": "其中部分队员在此动作开始时就被接管，因此永远不会在此动作中沿路径行进。",
+                "tooShort": "轨迹太短。请给出离领队更远的点。"
+            }
+        },
+        "clearPositions": {
+            "description": "清除队员在某一页上的位置，作为一个撤销步骤：即应用中的“清除本页”。他们在该页变为“未设定”，重新跟随前一页。默认情况下，下一页保留每个人的站位；`later_pages: \"follow_back\"`会让原本跟随此页的后续页也一起回退跟随。形状和跟随领队中的成员保持不变，并在警告中列出。`changed`列出位置被清除的队员。",
+            "firstPage": "第一页（起始位置）之前没有页，因此无法清除其位置。",
+            "summary": "{count, plural, =0 {没有需要清除的内容。} other {已清除该页上#名队员的位置。}}",
+            "title": "清除页上的位置"
+        },
+        "copyPositions": {
+            "description": "让某一页上的队员使用他们在另一页上的位置，作为一个撤销步骤。`from: \"next_page\"`即应用中的“移到下一页的位置”：每人移到其在下一页的位置。`changed`列出移动了的队员；已在该位置的队员不会移动。此编辑无法移动的队员会在警告中列出。",
+            "lastPage": "最后一页之后没有页，无法从中复制位置。",
+            "summary": "{count, plural, =0 {所有人都已在该位置。} other {已将#名队员移到其在下一页的位置。}}",
+            "title": "从另一页复制位置"
+        },
+        "cues": {
+            "changedSinceCall": "此调用到达后表演发生了变化，因此未做任何更改。请重新读取表演后再试。",
+            "noCounts": "表演还没有任何拍，因此无处放置提示点。",
+            "noEquipmentItems": "器材物品不接受朝向或可见提示点。请将其排除。",
+            "performersOnly": "器材提示点仅适用于队员。请排除道具和器材物品。",
+            "unknownFlag": "该旗帜不在当前打开的表演中。list_cues会列出表演的旗帜。"
+        },
+        "deleteCues": {
+            "description": "按list_cues中的id删除提示点，作为一个撤销步骤。其队员会恢复到各提示点之前的状态。",
+            "summary": "{count, plural, other {已删除#个提示点。}}",
+            "summaryDryRun": "{count, plural, other {将删除#个提示点。}}",
+            "title": "删除提示点"
+        },
+        "editCue": {
+            "addAndRemove": "不能同时将同一名队员加入提示点又从中移除。",
+            "description": "按list_cues中的id更改一个提示点，作为一个撤销步骤：移动它（`at`）、将器材提示点设为短暂或持续（`length`）、更改朝向提示点的转向（`turn_counts`）、更改它设置的内容（按类型为`equipment`、`facing`或`visible`），或添加和移除队员。只需给出要更改的内容。其队员在该拍上同类型的其他提示点会让位于它，该处设置相同内容的提示点会并入它：`changed.removed_cues`列出被它取代的提示点。",
+            "removesEveryone": "这样会使提示点中没有任何人。请使用delete_cues将其删除。",
+            "summary": "已更改提示点。",
+            "summaryDryRun": "将更改提示点。",
+            "title": "编辑提示点",
+            "wrongField": "“{param}”不适用于此类提示点。list_cues会给出每个提示点的类型。"
+        },
+        "setEquipment": {
+            "description": "设置队员从某一时刻起手持的器材，作为一个撤销步骤，例如旗队在第7页第1拍换成枪。它会替换他们在该拍原有的器材，并持续到他们的下一个器材提示点，除非`length`将其设为短暂。仅适用于队员，不适用于道具。用`at`指定时间：某一页及其中的某一拍，或某个节拍。list_cues会列出提示点和表演的旗帜。",
+            "summary": "{count, plural, other {已为#名队员设置器材。}}",
+            "summaryDryRun": "{count, plural, other {将为#名队员设置器材。}}",
+            "title": "设置器材"
+        },
+        "setFacing": {
+            "description": "设置队员和道具从某一时刻起的朝向，作为一个撤销步骤，例如所有人从第3页起面向2号侧。道具的朝向即其旋转角度。它会替换他们在该拍的朝向，并持续到他们的下一个朝向提示点。他们在`at`时面向新方向：可以是瞬间转向，也可以在此之前的`turn_counts`拍内逐渐转向。用`at`指定时间：某一页及其中的某一拍，或某个节拍。",
+            "summary": "{count, plural, other {已设置#名队员和道具的朝向。}}",
+            "summaryDryRun": "{count, plural, other {将设置#名队员和道具的朝向。}}",
+            "title": "设置朝向"
+        },
+        "setVisible": {
+            "description": "从某一时刻起将队员和道具移出场地或放回场地，作为一个撤销步骤，例如在第9页隐藏12至15号队员。它会持续到他们的下一个可见提示点；在各自的第一个可见提示点之前，所有人都在场地上。用`at`指定时间：某一页及其中的某一拍，或某个节拍。",
+            "summaryHidden": "{count, plural, other {已将#名队员和道具移出场地。}}",
+            "summaryHiddenDryRun": "{count, plural, other {将把#名队员和道具移出场地。}}",
+            "summaryShown": "{count, plural, other {已将#名队员和道具放回场地。}}",
+            "summaryShownDryRun": "{count, plural, other {将把#名队员和道具放回场地。}}",
+            "title": "显示或隐藏"
+        },
+        "setHold": {
+            "description": "让队员保持不动，作为一个撤销步骤：他们停在原位而不移动。用`when`指定时间。整页（`page`，或用`pages`指定多页）即应用中的“从上一关键帧起保持不动”：每名队员在整页中都停在其上一个动作将其带到的位置，该动作自身的位置成为保持段的起点。仅部分拍（`page`加`counts`，或节拍）即“从起始标记到播放头保持不动”，仅限专家模式：这些拍内的动作会被移除，延续到结束之后的动作会从他们所站的位置更快地完成。给出`style`可在同一步中设置保持期间脚下的动作（例如原地踏步）。保持无法作用的队员（在该处位于形状中或跟随领队，或正处于跨越页边界的动作中途）保持不变，并在`warnings`中列出；再次运行不会有任何更改。",
+            "summary": "{count, plural, other {已让#名队员保持不动。}}",
+            "summaryDryRun": "{count, plural, other {将让#名队员保持不动。}}",
+            "title": "让队员保持不动"
+        },
+        "setHoldStyle": {
+            "description": "设置队员在已有保持段中脚下的动作，作为一个撤销步骤：站立、原地踏步、高抬腿踏步，或跟随表演设置。它会更改每名队员在`when`所指拍上所处的整个保持段，涵盖该保持段的每一页；没有人移动。在该处未保持不动的队员会在`warnings`中列出。要同时让队员保持不动并设置方式，请使用带`style`的set_hold。",
+            "summary": "{count, plural, other {已更改#名队员的保持方式。}}",
+            "summaryDryRun": "{count, plural, other {将更改#名队员的保持方式。}}",
+            "title": "设置保持方式"
+        },
+        "defineAsShown": {
+            "description": "在队员没有自身位置的页上为其设定自身位置，作为一个撤销步骤：每人完全保持其当前在该页显示的位置（即应用中的“按当前显示设定”）。用它可以防止之后对更早页的编辑延续到此页。在该处已有自身位置、保持不动或正处于动作中途的队员保持不变，并在`warnings`中列出。没有人移动；再次运行不会有任何更改。",
+            "summary": "{count, plural, other {已按当前站位设定#名队员。}}",
+            "summaryDryRun": "{count, plural, other {将按当前站位设定#名队员。}}",
+            "title": "按当前显示设定",
+            "wholePage": "{defineAsShown}只能作用于整页。请指定一页，或让用户选择一页。"
+        },
+        "unsetKeyframes": {
+            "description": "移除队员在某一拍上的自身位置（其关键帧），作为一个撤销步骤：在该处他们改为跟随之前的位置（即应用中的“删除关键帧”）。如果该拍前后的动作可以连接，它们会重新合为一个动作。默认情况下，后续页保留每个人的站位；使用`later_pages: \"follow_back\"`时，原本跟随此位置的后续页也会一起回退跟随。如需改为移除整页的动作，请使用clear_positions。在该拍没有自身位置的队员会在`warnings`中列出；再次运行不会有任何更改。",
+            "summary": "{count, plural, other {已取消#名队员在该拍的位置设定。}}",
+            "summaryDryRun": "{count, plural, other {将取消#名队员在该拍的位置设定。}}",
+            "title": "取消关键帧"
+        },
+        "editProps": {
+            "description": "像检查器一样更改道具或定点打击乐器材，作为一个撤销步骤：名称、锁定状态、道具的颜色和表面（地面、平台或障碍物），以及从某一时刻起的轮廓：以米为单位的宽度、深度和高度、变化所需的拍数，以及地面道具的展开方式。按id（list_props）指定道具。道具的旋转即其朝向：请使用set_facing。要添加道具或定点打击乐器材，请使用add_props、add_pit_equipment或apply_pit_preset；要删除它们，请使用remove_props。用相同参数再次运行不会有任何更改。",
+            "keepsFootprint": "该道具的导入模型是平面的，会保持其占地形状：只需给出width_m或depth_m之一，另一个会随之变化。其高度可以单独更改。",
+            "keepsProportions": "该道具的导入模型会保持其比例：只需给出width_m、depth_m或height_m之一，其他会随之变化。",
+            "noOutline": "该道具在那时不在场地上，因此没有可更改的轮廓。请选择它在场地上的时刻。",
+            "notProps": "这些id不是此表演中的道具或器材。list_props会给出道具。",
+            "propsOnly": "只有道具有颜色和表面；定点打击乐器材没有。",
+            "rollOutFloorOnly": "只有地面道具可以展开。请先将其设为地面，或省略rolls_out_from。",
+            "step": "编辑道具",
+            "summary": "{count, plural, other {已更改#个道具。}}",
+            "summaryDryRun": "{count, plural, other {将更改#个道具。}}",
+            "title": "编辑道具"
+        },
+        "holds": {
+            "beatsOutside": "这些节拍不在表演中。请给出晚于起始节拍且晚于第{start}拍（表演的第一拍）的结束节拍，最多为{end}。",
+            "countsOutside": "这些拍不在该页中。请使用第1拍到第{counts}拍。",
+            "dryRunUncounted": "将进行此编辑。它会更改哪些队员只有在运行时才能确定；届时会在警告中列出无法更改的队员。",
+            "firstPage": "第一页是起始位置，没有拍。请指定之后的页。",
+            "noTime": "用户没有可操作的时间选区。请改为指定一页。",
+            "noneChanged": "未做任何更改：警告中说明了每名队员的原因。",
+            "selectionOutside": "用户的时间选区不在表演的拍范围内。请让用户选择表演中的拍，或改为指定一页。",
+            "warnings": {
+                "alreadyDefined": "这些队员在此处已有自身位置，因此保持不变。",
+                "alreadyHeld": "这些队员在此处已经{heldLower}，因此保持不变。",
+                "arrivalFollowsLeader": "这些队员保持段的起始动作是跟随领队，因此未设为{heldLower}。",
+                "arrivalInShape": "这些队员保持段的起始动作以形状结束，因此未设为{heldLower}。",
+                "expertMoves": "这些队员在此处的动作相互重叠或使用了路径，保持无法撤回它们，因此未设为{heldLower}。",
+                "followsLeader": "这些队员在此处跟随领队，因此未做更改。",
+                "inShape": "这些队员在此处位于形状中，因此未设为{heldLower}。",
+                "midMove": "这些队员正处于跨越页边界的动作中途，因此未做更改。",
+                "noArrival": "这些队员保持段之前的动作没有到达该处就结束了，因此没有可作为起点的位置。",
+                "noKeyframe": "这些队员在该拍没有自身位置，因此没有可取消的内容。",
+                "notHeld": "这些队员在该拍未{heldLower}，因此其保持方式没有改变。",
+                "notJoined": "这些队员在该拍两侧的动作无法连接，因此只移除了在该处结束的动作。",
+                "partlyHeld": "这些队员在此页的部分拍中已经{heldLower}，因此整页保持未改变他们。"
+            }
+        }
     },
     "convertShow": {
         "backupFolder": "位于{folder}",
@@ -374,7 +1003,6 @@
         "custom": "自定义",
         "disableOffset": "关闭偏移",
         "enableOffset": "启用偏移",
-        "groupNotice": "暂不支持编组",
         "nearestSteps": "{axis}轴取整步长",
         "none": "无",
         "offset": "偏移",
@@ -385,6 +1013,8 @@
         "roundToQuarter": "将{axis}取整到最接近的1/4步",
         "roundToHalf": "将{axis}取整到最接近的半步",
         "roundToSteps": "{steps, plural, other {将{axis}取整到最接近的#步}}",
+        "lines": "线",
+        "roundToLines": "将{axis}取整到场地上最近的线或半线",
         "xStepValue": "X：{value}",
         "yStepValue": "Y：{value}",
         "aboutSteps": "关于取整步长",
@@ -425,7 +1055,15 @@
         "empty": "未找到乐团。请在上方创建一个！",
         "loading": "正在加载乐团…",
         "viewDetails": "查看乐团详情",
-        "loadError": "加载乐团时出错：{error}"
+        "loadError": "加载乐团时出错：{error}",
+        "expiry": {
+            "expiredBadge": "已于{date}过期",
+            "expiredExplanation": "这些乐团已过期。你仍可打开并关联其制作，但无法再向移动应用推送新的制作和版本。如需续期，请联系sales@openmarch.com。",
+            "expiresIn": "{days, plural, =0 {今天到期（{date}）。} other {#天后到期（{date}）。}}如需续期，请联系sales@openmarch.com。",
+            "hideExpired": "隐藏已过期的乐团",
+            "noActive": "没有有效的乐团。",
+            "showExpired": "查看已过期的乐团（{count}）"
+        }
     },
     "exportCoordinates": {
         "abbreviateCoordinateDescriptions": "缩写坐标描述",
@@ -479,6 +1117,7 @@
         "noMarcher": "未提供队员",
         "noMarcherPages": "未提供队员的页",
         "noPages": "未提供页",
+        "noDrillChartsMade": "未能为任何队员生成队形图",
         "showInFolder": "在文件夹中显示",
         "openExportDirectoryError": "无法打开导出目录：{error}",
         "organizeBySection": "按声部整理",
@@ -527,6 +1166,8 @@
         "videoNoDuration": "表演没有可导出的时长",
         "videoNoCanvas": "无法创建导出画布",
         "videoNoEncoder": "此系统上没有可用的视频编码器",
+        "chartPropsFailed": "无法读取表演中的道具，因此队形图无法显示它们。请关闭此窗口后重新打开。",
+        "videoPropsFailed": "无法读取表演中的道具，因此视频无法显示它们。请关闭此窗口后重新打开。",
         "videoNoWebGL": "视频导出需要 WebGL，但这台电脑目前无法使用。请开启硬件加速或更新显卡驱动程序，然后重新打开此窗口。",
         "openVideo": "打开视频",
         "videoOverlay": "屏幕信息",
@@ -543,6 +1184,18 @@
         "videoOverlayTempoValue": "{bpm} bpm",
         "videoPreviewLoading": "正在加载预览…",
         "videoRendering": "正在渲染视频……这可能需要几分钟。",
+        "videoPicture": "画面",
+        "videoPictureField": "2D场地",
+        "videoPictureNoCuts": "导演机位（尚无切换）",
+        "videoPictureCamera": "单个机位",
+        "video3dLoading": "正在加载3D视图…",
+        "video3dBuildingChanges": "正在生成转向动作：{built, number}/{total, number}",
+        "video3dNoRoom": "{total, number}个转向动作中有{count, number}个超出了此设备的显存容量。这些表演者会直接转到新方向。",
+        "videoQuality": "画质",
+        "videoQualityFull": "完整",
+        "videoQualityDraft": "草稿",
+        "videoQualityFullHint": "所有模型均以完整细节绘制，任何尺寸下边缘都平滑。速度较慢。",
+        "videoQualityDraftHint": "效果与实时3D视图相同。速度较快，适合检查时间点。",
         "videoResolution": "分辨率",
         "exportVideoButton": "导出视频",
         "videoWebChecking": "正在检查此浏览器能生成哪些视频…",
@@ -566,7 +1219,13 @@
         "checkFieldProperties": "场地属性：{status, select, ok {✓} other {✗}}",
         "checkMarcher": "队员：{status, select, ok {✓} other {✗}}",
         "checkPage": "页：{status, select, ok {✓} other {✗}}",
-        "organizeBySectionHint": "为每名队员分别创建PDF文件，并按声部整理到文件夹中。如果不勾选，将按总谱顺序把所有坐标表合并为一个大的PDF文件。"
+        "organizeBySectionHint": "为每名队员分别创建PDF文件，并按声部整理到文件夹中。如果不勾选，将按总谱顺序把所有坐标表合并为一个大的PDF文件。",
+        "viewFrom": "视角",
+        "viewFromAudience": "观众",
+        "viewFromPerformers": "表演者",
+        "viewFromTooltip": "“表演者”会将场地转过来，呈现队员面向前方时看到的样子：前边线在上方，1号侧在右边。码线数字随场地一起旋转；场地周围的标签保持正向。",
+        "drillChartPreviewLoading": "正在绘制预览…",
+        "drillChartPreviewUnavailable": "无法绘制预览。"
     },
     "field": {
         "benchmark": {
@@ -614,12 +1273,71 @@
         "areaCount": {
             "add": "{count, plural, other {+#名队员}}",
             "select": "{count, plural, other {#名队员}}",
-            "subtract": "{count, plural, other {−#名队员}}"
-        }
+            "subtract": "{count, plural, other {−#名队员}}",
+            "addProps": "{props, plural, other {+#个道具}}",
+            "addBoth": "{marchers, plural, other {+#名队员}}和{props, plural, other {#个道具}}",
+            "selectProps": "{props, plural, other {#个道具}}",
+            "selectBoth": "{marchers, plural, other {#名队员}}和{props, plural, other {#个道具}}",
+            "subtractProps": "{props, plural, other {−#个道具}}",
+            "subtractBoth": "{marchers, plural, other {−#名队员}}和{props, plural, other {#个道具}}"
+        },
+        "menu": {
+            "equipment": "器材",
+            "select": "选择",
+            "holding": "手持",
+            "facing": "朝向"
+        },
+        "view3dCamera": {
+            "name": "3D视图机位",
+            "move": "移动3D视图机位",
+            "aim": "调整3D视图机位的朝向"
+        },
+        "lockedItem": {
+            "tag": "已锁定",
+            "open": "已锁定：点击可解锁或编辑"
+        },
+        "audienceMark": "Audience"
     },
     "fieldDisplay": {
         "label": "场地显示",
-        "valueLabel": "{label}：{value}"
+        "overlays": "在场地上显示",
+        "overlaysHint": "队形编号、器材图标、朝向、隐藏的队员、人形、形状轮廓和场馆",
+        "labels": "队形编号",
+        "labelsNamesExample": "T12",
+        "labelsNumbersExample": "12",
+        "facing": "朝向",
+        "hidden": "已隐藏",
+        "figures": "人形",
+        "figuresAlone": "无圆点",
+        "figuresWithDots": "带圆点",
+        "shapes": "形状轮廓",
+        "venueLook": "外观",
+        "labelsNames": "完整队形编号",
+        "labelsNumbers": "仅数字",
+        "equipmentIcons": "器材图标",
+        "equipmentWho": "显示图标的对象：{who}",
+        "equipmentNotOwn": "手持其他器材",
+        "equipmentNotOwnDescription": "仅显示未手持自己乐器的表演者，例如手持旗帜的小号手。",
+        "equipmentEveryone": "所有人",
+        "equipmentOnly": "仅这些声部",
+        "equipmentSectionsJoin": "、",
+        "equipmentSectionsCount": "{count}个声部",
+        "equipmentSectionNotInShow": "不在此表演中",
+        "equipmentOffReason": "器材图标已关闭。请在“在场地上显示”中开启。",
+        "selected": "选中",
+        "all": "全部",
+        "lineOrder": "队列顺序",
+        "while3d": "3D视图打开时",
+        "footer": "尺寸、图标位置和场馆外观：",
+        "footerLink": "设置 › 场地",
+        "rotateView": "旋转场地视图",
+        "rotateViewHint": "单击顺时针旋转四分之一圈；按住Shift单击则转回",
+        "seenFrom": {
+            "audience": "从观众方向看",
+            "performers": "从表演者方向看：前边线在上方",
+            "side1": "从1号侧一端看",
+            "side2": "从2号侧一端看"
+        }
     },
     "fieldSelectTool": {
         "label": "选择工具",
@@ -651,7 +1369,31 @@
             "custom": "自定义",
             "football": "橄榄球场",
             "grid": "网格",
-            "label": "场地模板"
+            "label": "场地模板",
+            "names": {
+                "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES": "高中橄榄球场（无端区）",
+                "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES": "大学橄榄球场（无端区）",
+                "PRO_FOOTBALL_FIELD_NO_END_ZONES": "职业橄榄球场（无端区）",
+                "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "高中橄榄球场（含端区）",
+                "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "大学橄榄球场（含端区）",
+                "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "职业橄榄球场（含端区）",
+                "INDOOR_40x60_8to5": "室内40x60 - 24英寸步幅",
+                "INDOOR_45x90_8to5": "室内45x90 - 24英寸步幅",
+                "INDOOR_50x70_8to5": "室内50x70 - 24英寸步幅",
+                "INDOOR_50x80_8to5": "室内50x80 - 24英寸步幅",
+                "INDOOR_50x90_8to5": "室内50x90 - 24英寸步幅",
+                "INDOOR_55x80_8to5": "室内55x80 - 24英寸步幅",
+                "INDOOR_60x90_8to5": "室内60x90 - 24英寸步幅",
+                "INDOOR_40x60_6to5": "室内40x60 - 6步5码",
+                "INDOOR_45x90_6to5": "室内45x90 - 6步5码",
+                "INDOOR_50x70_6to5": "室内50x70 - 6步5码",
+                "INDOOR_50x80_6to5": "室内50x80 - 6步5码",
+                "INDOOR_50x90_6to5": "室内50x90 - 6步5码",
+                "INDOOR_55x80_6to5": "室内55x80 - 6步5码",
+                "INDOOR_60x90_6to5": "室内60x90 - 6步5码",
+                "SOUNDSPORT_8to5": "SoundSport - 8步5码",
+                "SOUNDSPORT_6to5": "SoundSport - 6步5码"
+            }
         },
         "fieldType": {
             "label": "场地类型"
@@ -723,6 +1465,37 @@
         "measurements": {
             "feet": "{value}英尺",
             "meters": "{value}米"
+        },
+        "indoorFloor": {
+            "image": "地面图片",
+            "addImage": "添加地面图片",
+            "imageHint": "印在地面上的图案，显示在网格下方。如果图片的比例与下方某个地面尺寸相同，会自动为你选择该尺寸。",
+            "unreadable": "OpenMarch无法读取该文件中的图片。请尝试PNG或JPEG。",
+            "replaceImage": "替换",
+            "removeImage": "移除",
+            "matches": "与{size}地面比例一致。",
+            "shapedLike": "比例与{size}地面相同。",
+            "useSize": "使用{size}",
+            "noMatch": "此图片的比例与下方任何地面尺寸都不一致，因此会缩放以适应地面。",
+            "size": "地面尺寸",
+            "sizeFeet": "{depth} × {width}英尺",
+            "fullSize": "WGI标准尺寸",
+            "stepSize": "步幅",
+            "step24": "24英寸",
+            "step30": "30英寸（6步5码）",
+            "linesEvery": "每{feet}英尺一条线（{steps}步）",
+            "otherFields": "其他场地",
+            "backToFloors": "室内地面尺寸",
+            "custom": "自定义",
+            "anySize": "输入尺寸",
+            "anyStep": "输入步幅",
+            "depth": "前后",
+            "width": "左右",
+            "feet": "英尺",
+            "feetRange": "请输入{min}到{max}英尺。",
+            "stepLength": "每步",
+            "inchesRange": "请输入{min}到{max}英寸。",
+            "matchesCustom": "地面与此图片比例一致。"
         }
     },
     "fileAccessDialogError": {
@@ -736,6 +1509,13 @@
             "title": "文件权限无效"
         },
         "guideLinkText": "OpenMarch文件错误指南",
+        "leftoverJournal": {
+            "cancel": "取消",
+            "description": "此表演旁边有一个残留文件“{name}”，来自一次未完成的保存。OpenMarch无法在原位置使用它，但可以通过副本完成表演的恢复。残留文件会被移到OpenMarch的备份中，而不会被删除。",
+            "recover": "恢复并打开",
+            "syncFolder": "此表演位于由{service}同步的文件夹中。同步应用有时会在OpenMarch保存时占用此文件，导致其残留下来。",
+            "title": "残留文件导致此表演无法打开"
+        },
         "notFound": {
             "description": "此位置不存在该文件。文件是否已被移动或重命名？",
             "title": "未找到文件"
@@ -768,7 +1548,8 @@
             "errorWithDetails": "无法保存副本。错误：{error}",
             "noFileOpen": "未打开任何文件。请先新建或打开一个表演。",
             "success": "副本已保存"
-        }
+        },
+        "importDrill": "添加队形"
     },
     "formButtons": {
         "discardChanges": "放弃更改",
@@ -789,6 +1570,8 @@
         "marcher": {
             "drillNumber": "队形编号",
             "errorLoadingCoords": "加载坐标时出错",
+            "propsLook": "道具尺寸和外观：道具面板",
+            "lockedSelected": "{count, plural, other {已选中#个锁定项。它们不会在此处移动：右键点击其中一个并选择“解锁”即可移动。}}",
             "playing": "正在播放。暂停后可查看和编辑所选队员。",
             "maxStepSize": "最大步幅",
             "minStepSize": "最小步幅",
@@ -800,9 +1583,11 @@
             "swapMarchers": "交换队员位置",
             "timeline": {
                 "goToHeldPage": "转到第{page}页，此保持段从这里开始",
+                "goToLandingPage": "前往第{page}页，即此动作的落点",
                 "goToPage": "转到第{page}页（这些队员最后一次移动的页）",
                 "goToStart": "转到开头",
                 "heldFromStart": "{held} · 自开头起",
+                "heldOfSelected": "所选{total}名中有{count}名{held}",
                 "heldSince": "{held} · 自第{page}页起",
                 "holdFrom": "从第{page}页起保持不动",
                 "holdFromStart": "从开头起保持不动",
@@ -815,12 +1600,14 @@
                     "stand": "站立"
                 },
                 "movesOnThisPage": "在本页移动",
+                "movingLandsOn": "{moving} · 落在第{page}页",
                 "notDefinedFromStart": "{notDefined} · 显示开头位置",
-                "notDefinedShowing": "{notDefined} · 显示第{page}页位置",
-                "heldOfSelected": "所选{total}名中有{count}名{held}"
+                "notDefinedShowing": "{notDefined} · 显示第{page}页位置"
             },
             "title": "{count}名队员",
             "titleSingle": "队员{drillNumber}",
+            "titleProp": "道具{name}",
+            "titleWithProps": "{marchers, plural, other {#名队员}}和{props, plural, other {#个道具}}",
             "addToTagCaption": "加入标签",
             "alignHorizontallyCaption": "水平",
             "alignVerticallyCaption": "垂直",
@@ -929,9 +1716,25 @@
                 "title": "视频指南"
             }
         },
+        "macOS12": {
+            "title": "macOS 12的更新将于1月结束",
+            "description": "当前版本仍可继续使用。如需更新版本，请将Mac升级到macOS 13，或在浏览器中使用OpenMarch。",
+            "openInBrowser": "在浏览器中打开",
+            "learnMore": "了解更多"
+        },
         "merch": "购买OpenMarch周边！",
         "newShow": {
             "back": "上一步",
+            "blocked": {
+                "activity": "请先选择团体类型",
+                "field": "请先选择场地",
+                "fileLocation": "请先选择表演的保存位置",
+                "floorSize": "请先修正地面尺寸",
+                "showName": "请先为表演命名",
+                "start": "请先选择开始方式",
+                "tempo": "请先输入1到300之间的速度",
+                "timeSignature": "请先选择拍号"
+            },
             "browse": "浏览",
             "client": "客户",
             "create": "创建表演",
@@ -942,6 +1745,7 @@
                 "databaseNotReady": "数据库尚未就绪。请先完成“项目详情”步骤。",
                 "filePathRequired": "必须指定文件路径",
                 "importFailed": "无法导入之前的.dots文件",
+                "drillImportFailed": "无法读取该队形文件",
                 "saveFailed": "无法将表演保存到{path}",
                 "xmlNotImported": "MusicXML可能未导入。可稍后在编辑器中导入。"
             },
@@ -968,6 +1772,11 @@
                     "title": "团体类型",
                     "typeLabel": "团体类型"
                 },
+                "field": {
+                    "indoorDescription": "设置地面：图案、尺寸和网格步幅。",
+                    "activityTitle": "团体类型和场地",
+                    "activityDescription": "选择团体类型，然后选择表演场地。"
+                },
                 "performers": {
                     "description": "现在添加队员，或跳过并稍后在编辑器中添加。",
                     "noneAdded": "尚未添加队员。",
@@ -990,6 +1799,9 @@
                     "blankDescription": "在接下来的步骤中选择场地和队员。",
                     "description": "选择如何开始此表演。",
                     "importPrevious": "导入之前的.dots文件",
+                    "importDrill": "从其他应用导入队形",
+                    "importDrillDescription": "导入.drl或.3dz队形：表演者、道具、页、拍、绘制的路径和跟随领队的动作。",
+                    "importDrillSummary": "{fileName}：{performers}名表演者，{sets}页",
                     "importPreviousDescription": "沿用现有表演的队员、场地设置以及最后一页的坐标。",
                     "importSummary": "已选择{fileName}。将导入{count, plural, other {#名队员}}。",
                     "title": "开始设置"
@@ -1225,21 +2037,27 @@
             "audioSyncFailed": "修订版本已上传，但音频同步失败：{msg}",
             "backgroundSyncFailed": "修订版本已上传，但背景图片同步失败：{msg}",
             "initialTitle": "初始版本",
+            "leftOutDismiss": "知道了",
+            "missingAndSimplifiedOnPhones": "已上传，但由于部分表演内容无法发送，{missing}不会在手机上显示，{simplified}会显得更简化。",
+            "missingOnPhones": "已上传，但由于部分表演内容无法发送，{names}不会在手机上显示。",
             "newTitleLabel": "新修订版本标题",
             "noProductionLinked": "未关联OTM制作。请在工作区设置中设置OTM制作。",
+            "partSimplifiedOnPhones": "已上传，但部分表演内容无法发送，因此在手机上会显得更简化。",
             "preparing": "正在准备…",
             "publishButton": "发布到移动应用",
             "publishing": "正在发布到移动应用…",
             "pushButton": "推送到移动应用",
             "pushing": "正在推送到移动应用…",
+            "simplifiedMore": "{count, plural, other {另外#个}}",
+            "simplifiedOnPhones": "已上传，但由于其部分队形无法发送，{names}在手机上会显得更简化。",
             "titlePlaceholder": "描述有哪些更改…",
             "titleRequired": "请填写修订版本标题",
             "uploadFailed": "上传失败：{error}",
             "uploadFailedGeneric": "上传失败。详情请查看控制台。",
             "uploadFailedUnknown": "未知错误",
+            "uploadSuccess": "上传成功",
             "uploadingAudio": "正在上传音频…",
             "uploadingImage": "正在上传图片…",
-            "uploadSuccess": "上传成功",
             "validatingAudio": "正在验证音频..."
         },
         "revisions": {
@@ -1282,6 +2100,11 @@
             "description": "OpenMarch无法连接到在线服务，或无法确认你的登录。请检查网络连接后重试。",
             "retry": "重试",
             "title": "无法连接到OpenMarch"
+        },
+        "expired": {
+            "addAudioDisabled": "无法添加音频：此乐团已于{date}过期。",
+            "banner": "此乐团已于{date}过期。无法再向移动应用推送新版本。如需续期，请联系sales@openmarch.com。",
+            "pushDisabled": "无法推送：此乐团已于{date}过期。"
         }
     },
     "music": {
@@ -1424,9 +2247,12 @@
             "preset": "无法应用预设"
         },
         "height": "高度",
+        "lengthUnreadable": "无法将“{text}”识别为长度。请按4 ft 6 in、4.5 ft或1.4 m这样的格式输入。",
+        "lengthTooSmall": "太小：至少为{min}。",
         "hide": "在场地上隐藏",
         "name": "名称",
         "offField": "播放头处道具不在场地上。将播放头移到道具在场地上的拍，才能更改其轮廓。",
+        "keepsProportions": "宽度、深度和高度会一起变化，使模型保持形状。",
         "outline": {
             "arc": "弧线",
             "circle": "圆形",
@@ -1457,12 +2283,177 @@
         "title": "道具",
         "transition": "过渡",
         "width": "宽度",
-        "units": {
-            "meters": "米"
-        },
         "locked": "已锁定",
         "lockLabel": "锁定",
-        "lockHint": "整场表演只有一个位置"
+        "lockHint": "整场表演只有一个位置",
+        "imported": {
+            "title": "已导入",
+            "import": "导入…",
+            "empty": "导入.glb、.gltf或.zip模型，或将其拖放到窗口中，即可像其他道具一样放置。",
+            "place": "放置{name}",
+            "manage": "管理资源"
+        },
+        "import": {
+            "title": "导入模型",
+            "pictureAlt": "从观众方向看到的模型",
+            "working": "正在准备模型…",
+            "orient": {
+                "detail": "正面应朝向观众，且顶部朝上。"
+            },
+            "rotateAxis": "绕{axis}轴旋转",
+            "detail": {
+                "title": "细节",
+                "levels": {
+                    "light": "精简",
+                    "detailed": "精细",
+                    "original": "原始"
+                },
+                "cost": "{triangles}个三角形 · 使表演增加{size} · 每个副本的绘制开销相当于{performers, plural, other {#名表演者}}",
+                "heavy": "在大多数较新的电脑上都能流畅显示。如果3D视图卡顿，会改为绘制同样保存在表演中的精简副本。",
+                "exportTextures": "其纹理也会以更大尺寸保存（最高4096 px），因此以完整画质导出视频时，近景也很清晰。"
+            },
+            "compare": {
+                "open": "在3D中比较…",
+                "title": "在3D中比较",
+                "description": "拖动以查看各个角度，然后切换版本，看看简化改变了什么。",
+                "which": "要显示的版本",
+                "lightCopy": "精简副本",
+                "farCopy": "远景副本",
+                "hint": "拖动可旋转，滚动可缩放",
+                "stands": "从看台看",
+                "closeUp": "近景",
+                "drawFailed": "无法绘制此版本。"
+            },
+            "size": {
+                "title": "尺寸",
+                "dimensionsOf": "{width} × {depth}，高{height}",
+                "inFile": "文件中：{width} × {depth} {unit}，高{height} {unit}",
+                "question": "这是它的实际尺寸吗？如果不是，请选择文件制作时使用的单位。",
+                "suggested": "它看起来是以{unit}为单位制作的，因此已进行换算。请检查尺寸。"
+            },
+            "units": {
+                "label": "制作单位",
+                "none": "m",
+                "cm": "cm",
+                "in": "in",
+                "ft": "ft"
+            },
+            "groups": {
+                "cantImport": "无法导入",
+                "fixed": "已自动处理",
+                "notes": "备注"
+            },
+            "tryAgain": "重试",
+            "name": "名称",
+            "saveFailed": "无法将模型添加到表演中。",
+            "cancel": "取消",
+            "add": "添加到表演",
+            "credits": {
+                "title": "许可和署名",
+                "unknown": "未知",
+                "proprietary": "保留所有权利",
+                "license": "许可",
+                "author": "作者",
+                "sourceUrl": "来源",
+                "attribution": "署名",
+                "rights": "请只导入你有权使用的模型。"
+            },
+            "cantImport": {
+                "noModelFile": {
+                    "title": "文件中没有模型",
+                    "detail": "请选择.glb文件、从模型网站下载的.zip，或.gltf及其引用的文件。"
+                },
+                "severalModelFiles": {
+                    "title": "模型多于一个",
+                    "detail": "请一次导入一个：{names}"
+                },
+                "tooLarge": {
+                    "title": "文件过大",
+                    "detail": "{size} MB，超过了{limit} MB的上限"
+                },
+                "unreadable": {
+                    "title": "无法读取该文件"
+                },
+                "externalUri": {
+                    "title": "该模型会从互联网加载文件",
+                    "detail": "它引用了{uri}。请下载该文件，并与模型一起选择。"
+                },
+                "outsidePickedFiles": {
+                    "title": "该模型引用了其文件夹之外的文件",
+                    "detail": "它引用了{uri}。"
+                },
+                "missingFile": {
+                    "title": "缺少文件：{uri}",
+                    "detail": "请将它与模型文件一起选择。"
+                },
+                "requiredExtension": {
+                    "title": "该模型需要OpenMarch无法读取的功能",
+                    "detail": "需要：{extensions}"
+                },
+                "validatorErrors": {
+                    "title": "{count, plural, other {文件有#个错误}}"
+                },
+                "imageTooLarge": {
+                    "title": "纹理过大：{image}",
+                    "detail": "{width} × {height}像素；每边上限为{limit}。"
+                },
+                "imageUnreadable": {
+                    "title": "无法读取纹理：{image}"
+                },
+                "tooManyTriangles": {
+                    "title": "细节过多",
+                    "detail": "{triangles}个三角形；最多可导入{limit}个。"
+                },
+                "rigged": {
+                    "title": "无法读取此模型的骨骼",
+                    "detail": "请导入它的静态版本。"
+                },
+                "noGeometry": {
+                    "title": "文件中没有可绘制的内容"
+                },
+                "timedOut": {
+                    "title": "耗时过长",
+                    "detail": "已在{seconds}秒后停止。"
+                },
+                "failed": {
+                    "title": "准备时出现问题"
+                }
+            },
+            "fixed": {
+                "texturesShrunk": {
+                    "title": "{count, plural, other {已将#张纹理缩小至{cap} px}}"
+                },
+                "dracoDecoded": "已解压Draco压缩",
+                "meshoptDecoded": "已解压meshopt压缩",
+                "instancesExpanded": "已将重复副本转为普通形状",
+                "extensionsDropped": "已省略不需要的功能",
+                "contentDropped": {
+                    "title": "已省略道具用不到的内容",
+                    "animations": "{count, plural, other {#个动画}}",
+                    "cameras": "{count, plural, other {#个摄像机}}",
+                    "morphTargets": "{count, plural, other {#个形态键}}",
+                    "scenes": "{count, plural, other {#个其他场景}}"
+                },
+                "rigFrozen": "已移除骨骼：按无动画时的姿势保持静止",
+                "pivotMoved": "已将其底部中心放到地面上"
+            },
+            "notes": {
+                "validatorWarnings": "{count, plural, other {文件有#个警告}}",
+                "sizeOutOfRange": {
+                    "title": "道具尺寸不寻常",
+                    "detailOf": "最长边为{largest}；道具通常为{min}到{max}。"
+                },
+                "overTriangleCap": "细节仍然较多：{triangles}个三角形（目标为{cap}个）"
+            }
+        },
+        "modelMissing": "此道具的模型已不在表演中，因此显示为方块。",
+        "flags": {
+            "title": "旗帜",
+            "add": "添加旗帜…",
+            "give": "将{name}交给所选表演者",
+            "empty": "为表演使用的每种旗面图案添加一面旗帜。",
+            "hint": "选择表演者，然后点击一面旗帜，即可从播放头处起交给他们。也可在场地右键菜单中找到：器材 › 旗队器材。"
+        }
     },
     "frontEnsemble": {
         "title": "定点打击乐和指挥台",
@@ -1470,10 +2461,14 @@
             "title": "添加器材",
             "button": "添加"
         },
-        "empty": "还没有定点打击乐。请添加器材和指挥台，或从预设开始。",
         "list": {
             "equipment": "器材",
             "podiums": "指挥台"
+        },
+        "custom": {
+            "title": "或自行搭建",
+            "description": "逐个选择乐器、音箱和指挥台。",
+            "button": "添加器材"
         },
         "placeInstructions": "点击场地以放置{name}。它会从播放头所在的拍开始出现在场地上。",
         "equipment": {
@@ -1489,7 +2484,7 @@
             "editTitle": "编辑指挥台"
         },
         "default": "默认",
-        "footprint": "{width} × {depth} m",
+        "footprintSize": "{width} × {depth}",
         "groups": {
             "audio": "音响",
             "keyboards": "键盘乐器",
@@ -1507,6 +2502,7 @@
             },
             "addPerformers": "同时添加队员",
             "apply": "应用",
+            "use": "使用此预设",
             "replaces": "将替换上一个预设添加的器材。其演奏队员会移到新位置；没有乐器可用的队员将被移除，除非他们在表演后面还有动作。撤销可恢复全部内容。你自己添加的器材会保留。",
             "none": "无",
             "start": "从预设开始",
@@ -1564,6 +2560,8 @@
             "tuba": "大号"
         },
         "other": "其他",
+        "prop": "道具",
+        "equipment": "器材",
         "pit": {
             "auxPercussion": "辅助打击乐",
             "drumSet": "架子鼓",
@@ -1589,6 +2587,7 @@
     "settings": {
         "appearance": "外观",
         "appearance.description": "OpenMarch 的外观。",
+        "appearance.theme": "主题",
         "database": "数据库",
         "database.description": "修复当前打开的表演文件。",
         "database.noShowOpen": "打开一个表演以修复其文件。",
@@ -1608,7 +2607,6 @@
         "field.stepSizeWarnings": "步幅警告",
         "field.stepSizeWarnings.description": "标记步幅过大、无法行进的动作，并始终显示其路径。",
         "general": "通用",
-        "general.appearance": "外观",
         "general.appearance.dark": "深色",
         "general.appearance.light": "浅色",
         "general.updates": "更新",
@@ -1618,10 +2616,12 @@
         "general.updates.available": "OpenMarch {version}现已可用。",
         "general.updates.downloading": "正在下载OpenMarch {version}：{percent}%",
         "general.updates.ready": "OpenMarch {version}已准备就绪。下次退出时将自动安装，也可以点击标题栏中的更新按钮立即安装。",
+        "general.updates.readyUpdateNowOnly": "OpenMarch {version}已准备就绪。请点击标题栏中的更新按钮进行安装。电脑会要求你输入密码。",
         "general.updates.failed": "更新未成功。当前版本为OpenMarch {version}。",
         "general.checkForUpdates": "检查更新",
         "general.automaticDownload": "自动下载更新",
         "general.automaticDownload.description": "更新会在你退出OpenMarch时安装，也可以点击“立即更新”马上安装。",
+        "general.automaticDownload.descriptionUpdateNowOnly": "更新会在你选择“立即更新”时安装，届时需要输入电脑密码。",
         "general.description": "编辑器模式、语言及其他全局偏好设置。",
         "general.editorMode": "编辑器模式",
         "general.editorMode.basic": "基础",
@@ -1631,6 +2631,15 @@
         "general.editorMode.note": "切换模式不会改变你的表演。在专家模式中创建、基础模式无法编辑的内容会保留并照常播放，在基础模式中显示为已锁定。",
         "general.language": "语言",
         "general.openView3dWithShow": "打开表演时打开 3D 视图",
+        "general.editorDisplay": "编辑器打开位置",
+        "general.view3dDisplay": "3D视图打开位置",
+        "general.windows": "窗口",
+        "general.windowDisplay.last": "上次所在位置",
+        "general.windowDisplay.display": "显示器{number} · {size}",
+        "general.windowDisplay.namedDisplay": "{name} · {size}",
+        "general.windowDisplay.main": "{display}（主显示器）",
+        "general.windowDisplay.disconnected": "未连接的显示器",
+        "general.windowDisplay.disconnected.description": "在该显示器重新连接之前，窗口会在上次所在位置打开。",
         "general.performanceMode": "性能模式",
         "general.performanceMode.description": "以更简化的方式绘制场地，使其在较慢的电脑上也能保持流畅。当图形以软件方式渲染时，场地会自动切换到此模式。",
         "general.showFullDatabasePath": "显示完整文件路径",
@@ -1646,10 +2655,15 @@
         "privacy": "隐私",
         "privacy.analytics": "共享使用情况分析",
         "privacy.analytics.description": "为了帮助我们改进 OpenMarch，我们会收集分析数据、错误日志和会话录制。这有助于我们了解你如何使用本应用并发现问题。阅读我们的<a>隐私政策</a>了解更多。",
-        "privacy.analytics.description.opt_out": "如果你愿意，可以选择不参与。不过请了解，OpenMarch 是由志愿者开发的免费工具，这些数据能真正帮助我们了解设计者如何使用本应用并发现问题——尤其是在我们没能及时从 Discord 或 Facebook 上得知这些问题的时候 :)",
         "privacy.analytics.disabled": "你没有共享分析数据。如果你遇到问题或错误，我们将无法得知。如果遇到问题，请<a>提交反馈</a>，以便我们处理。",
-        "privacy.analytics.enabled": "你正在共享使用情况分析。感谢你帮助我们为所有人改进 OpenMarch。",
-        "privacy.analytics.toggle": "启用分析",
+        "privacy.analytics.enabled.thanks": "感谢你帮助我们为所有人改进OpenMarch。",
+        "privacy.analytics.enabled.use": "你正在共享使用情况分析。我们只将其用于改进OpenMarch，绝不会用来训练生成队形或其他内容的AI模型。",
+        "privacy.discord": "Discord状态",
+        "privacy.discord.about": "当这台电脑上打开了Discord时，你的Discord状态会显示你正在OpenMarch中设计表演，以及持续了多长时间。你的好友和你所在服务器中的成员都能看到。",
+        "privacy.discord.showName": "显示表演名称",
+        "privacy.discord.showName.description": "将打开的表演名称添加到你的Discord状态。除非你开启，否则保持关闭。",
+        "privacy.discord.showName.needsStatus": "请先开启上方的Discord状态。",
+        "privacy.discord.toggle": "在我的Discord状态中显示OpenMarch",
         "privacy.description": "选择 OpenMarch 共享哪些内容以帮助改进应用。",
         "repairDotsFile": "修复 DOTS 文件",
         "repairDotsFile.cancel": "取消",
@@ -1657,6 +2671,7 @@
         "repairDotsFile.description": "此操作将创建一个新的数据库文件，并在文件名后添加“- FIXED”。修复过程会将当前数据库中的所有数据复制到采用最新结构的新数据库中。历史记录（撤销/重做）不会被复制。",
         "repairDotsFile.error": "修复数据库时出错：{error}",
         "repairDotsFile.noFileOpen": "当前未打开数据库文件",
+        "repairDotsFile.open": "修复…",
         "repairDotsFile.repairing": "正在修复...",
         "repairDotsFile.success": "数据库修复成功。正在重新加载...",
         "repairDotsFile.title": "修复 DOTS 文件",
@@ -1679,12 +2694,28 @@
         "shortcuts.category.timeline": "时间轴",
         "shortcuts.category.ui": "界面",
         "shortcuts.description": "更改任何操作的按键。更改会立即生效。",
+        "shortcuts.family.nudgeSizes": "更多微移幅度（{count}）",
+        "shortcuts.family.selectHolding": "按器材选择（{count}）",
+        "shortcuts.family.setEquipment": "设置器材（{count}）",
+        "shortcuts.filter.all": "全部",
+        "shortcuts.filter.changed": "已更改",
+        "shortcuts.filter.label": "要列出的快捷键",
+        "shortcuts.keySearch.clear": "清除按键搜索",
+        "shortcuts.keySearch.listening": "请按下按键，或按<keys></keys>取消",
+        "shortcuts.keySearch.none": "没有操作绑定到<keys></keys>。",
+        "shortcuts.keySearch.noneChanged": "你更改的快捷键中没有使用<keys></keys>的。",
+        "shortcuts.keySearch.showing": "<keys></keys>上的快捷键",
+        "shortcuts.keySearch.start": "按下按键查找快捷键",
+        "shortcuts.noChangedResults": "你更改的快捷键中没有与搜索匹配的。",
+        "shortcuts.noChanges": "尚未更改任何快捷键。更改过的快捷键会列在这里，可在此重置。",
         "shortcuts.noResults": "没有与搜索匹配的快捷键。",
         "shortcuts.reassign": "重新分配",
         "shortcuts.remove": "移除 {binding}",
         "shortcuts.reset": "将“{action}”重置为默认值",
         "shortcuts.resetAll": "全部重置",
         "shortcuts.search": "搜索快捷键",
+        "shortcuts.where.cueLane": "在提示点轨道中",
+        "shortcuts.where.tempo": "编辑音乐时",
         "timeline": "时间轴",
         "timeline.description": "时间轴的外观。",
         "timeline.waveformStyle": "波形",
@@ -1737,7 +2768,39 @@
         "utilityUpdateFailed": "更新实用设置失败",
         "shortcuts.conflictWith": "<keys></keys>已被{actions}使用。",
         "shortcuts.recordingHint": "请按下按键…（按<keys></keys>取消）",
-        "shortcuts.category.field": "场地"
+        "shortcuts.reserved.quit": "{os}使用<keys></keys>退出应用，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.hideApp": "{os}使用<keys></keys>隐藏应用，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.hideOthers": "{os}使用<keys></keys>隐藏其他应用，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.minimize": "{os}使用<keys></keys>最小化窗口，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.closeWindow": "{os}使用<keys></keys>关闭窗口，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.switchApps": "{os}使用<keys></keys>切换应用，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.spotlight": "{os}使用<keys></keys>打开Spotlight，因此无法在此使用。请换一个按键。",
+        "shortcuts.reserved.systemKey": "{os}保留了所有带<key></key>的快捷键，因此<keys></keys>无法在此使用。请换一个按键。",
+        "shortcuts.category.field": "场地",
+        "general.workingCopySaves": "通过工作副本保存表演",
+        "general.workingCopySaves.description": "编辑内容会先存入私有副本，在你停止编辑几秒后一次性更新表演文件。在OneDrive、iCloud Drive或Dropbox同步的文件夹中也很安全。关闭后，每次更改都会像旧版本一样直接写入表演文件。将从下一次打开的表演开始生效。",
+        "shortcuts.category.path": "路径",
+        "field.labelSize.auto": "自动：拥挤时缩小",
+        "field.iconPlace": "图标位置",
+        "field.iconPlace.beside": "在队形编号后",
+        "field.iconPlace.dot": "代替圆点",
+        "field.iconPlace.label": "代替队形编号",
+        "field.venueLook.faint": "极淡",
+        "field.venueLook.soft": "柔和",
+        "field.venueLook.markings": "仅线条",
+        "field.venueLook.full": "全彩",
+        "field.venueAround.field": "无",
+        "field.venueAround.edge": "草皮边缘",
+        "field.venueAround.stands": "看台",
+        "experimental": "实验性",
+        "experimental.description": "仍在开发中的功能。它们可能会更改或被移除。",
+        "experimental.agents": "AI智能体"
+    },
+    "discord": {
+        "presence.designing": "正在设计表演",
+        "presence.getOpenMarch": "获取OpenMarch",
+        "presence.launchPage": "正在选择表演",
+        "presence.newShow": "正在新建表演"
     },
     "shapes": {
         "box": {
@@ -1799,8 +2862,8 @@
                 "goBack": "返回",
                 "text": "图形仍在{moment}处打开"
             },
-            "removePointHint": "右键或<keys></keys>删除上一个点 · 双击完成 · 按<esc></esc>取消",
-            "removePointHintClick": "右键删除上一个点 · 双击完成 · 按<esc></esc>取消",
+            "removePointEnterHint": "右键点击或按<keys></keys>删除上一个点 · 双击或按<enter></enter>完成 · 按<esc></esc>取消",
+            "removePointEnterHintClick": "右键点击删除上一个点 · 双击或按<enter></enter>完成 · 按<esc></esc>取消",
             "drawnOn": "来自{page}",
             "edge": {
                 "label": "边缘",
@@ -1810,6 +2873,15 @@
             "empty": "{count}个空位",
             "flipAcross": "左右翻转",
             "flipDeep": "前后翻转",
+            "mirror": {
+                "label": "镜像",
+                "across": "左右",
+                "acrossTip": "沿穿过镜像点的纵向线镜像：1号侧与2号侧互换",
+                "deep": "前后",
+                "deepTip": "沿穿过镜像点的横向线镜像：前后互换",
+                "both": "两者",
+                "bothTip": "沿两条线同时镜像：绕镜像点旋转半圈"
+            },
             "expand": "放大，保持比例",
             "shrink": "缩小，保持比例",
             "shrinkFloor": "缩小：间距不能小于半步",
@@ -1820,6 +2892,12 @@
                 "label": "布局",
                 "needs": "{label}需要{count, plural, other {#名队员}}：{hint}",
                 "needsEither": "{label}需要{a}或{b}名队员：{hint}",
+                "shortAtBack": "短排在后端",
+                "shortAtFront": "短排在前端",
+                "shortAtLeft": "短排在左端",
+                "shortAtRight": "短排在右端",
+                "shortCentered": "短排居中",
+                "shortLine": "短排",
                 "showVersions": "显示{label}的各个版本"
             },
             "pathways": {
@@ -1849,6 +2927,7 @@
                 "tip": "围绕{pivot}旋转和翻转"
             },
             "place": "放置",
+            "placeLoose": "按住Shift点击或按<keys></keys>：放置但不保留形状",
             "quarterTurn": "顺时针旋转90°",
             "guides": {
                 "label": "辅助线",
@@ -1876,7 +2955,10 @@
                 "label": "重新计算",
                 "title": "按最短路程重新计算站位分配",
                 "titleInOrder": "沿线按顺序重新计算站位分配",
-                "alreadyInOrder": "站位分配已沿线按顺序排列"
+                "alreadyInOrder": "站位分配已沿线按顺序排列",
+                "byHand": "站位分配是手动设置的，因此“重新计算”会保留它。可在“站位分配”菜单中更改。",
+                "titleFit": "按最佳匹配重新计算站位分配",
+                "alreadyFit": "站位分配已是最佳匹配"
             },
             "scrubTip": "{label}：点击输入，拖动调整",
             "snapTip": "对齐到最近的半步",
@@ -1897,7 +2979,30 @@
                 "nearest": "最短路程",
                 "keep": "保持顺序",
                 "reverse": "反向顺序",
-                "label": "站位分配"
+                "label": "站位分配",
+                "inside": "由内向外",
+                "zipper": "交错合并",
+                "sections": "按声部",
+                "nearestHint": "每名队员选取的位置都让所有人的行走距离尽量短",
+                "keepHint": "队员顺序沿形状排列，第一名队员在第一个位置",
+                "reverseHint": "队员顺序沿形状反向排列，最后一名队员在第一个位置",
+                "insideHint": "队列中间的队员去往形状两端",
+                "zipperHint": "两条队列轮流交错，合并为一条",
+                "sectionsHint": "每个声部保持在一起，声部内路程最短",
+                "why": {
+                    "noOrder": "这些队员还没有顺序（队形编号不连续）。请先对他们使用“设置顺序”，或手动选择。",
+                    "notTwoLines": "需要来自两条队列的队员，且每条都有顺序。",
+                    "oneSection": "这里的所有人都在同一个声部。",
+                    "twoLines": "这些队员来自两条队列。请使用“交错合并”，或先为他们设置一个顺序。"
+                },
+                "readout": "最大步幅{biggest} · {crossings, plural, =0 {没有路径交叉} other {#对路径交叉}}",
+                "readoutNoSteps": "{crossings, plural, =0 {没有路径交叉} other {#对路径交叉}}",
+                "hand": "手动",
+                "handHint": "手动指定：依次点击或拖过队员，再按相同顺序点击或拖过他们的位置。右键点击一对可撤回。",
+                "handSet": "手动 · 已设{count}对",
+                "fit": "最佳匹配",
+                "fitHint": "先将队形转向新形状，再选取最短路程。跳过队员会相互穿过的方案。",
+                "readoutCollisions": "{collisions, plural, =0 {没有人与他人相距不足一步} other {#对队员相距不足一步}}"
             },
             "drawHintFor": "在场地上拖动以绘制{shape, select, block {方阵} circle {圆形} line {直线} curve {曲线} arc {弧形} other {图形}} · 按<keys></keys>取消",
             "drawPointsHintFor": "在场地上拖动以绘制{shape, select, line {直线} curve {曲线} arc {弧形} other {图形}}，或逐点单击 · 按<keys></keys>取消",
@@ -1906,7 +3011,30 @@
             "discard": "放弃",
             "drawHintTouchFor": "在场地上拖动以绘制{shape, select, block {方阵} circle {圆形} line {直线} curve {曲线} arc {弧形} other {图形}}",
             "drawPointsHintTouchFor": "在场地上拖动以绘制{shape, select, line {直线} curve {曲线} arc {弧形} other {图形}}，或逐点轻点",
-            "pointsHintTouch": "轻点添加点 · 轻点两下或轻点“完成”结束"
+            "pointsHintTouch": "轻点添加点 · 轻点两下或轻点“完成”结束",
+            "pointsDrawHintTouch": "轻点添加点，或拖动继续绘制 · 双击或点击“完成”结束",
+            "drawOnHint": "点击添加点，或拖动继续绘制 · 右键点击或按<keys></keys>撤回 · 双击或按<enter></enter>完成 · 按<esc></esc>取消",
+            "drawOnHintClick": "点击添加点，或拖动继续绘制 · 右键点击撤回 · 双击或按<enter></enter>完成 · 按<esc></esc>取消",
+            "pick": {
+                "done": "完成",
+                "undo": "撤销"
+            },
+            "preview": {
+                "label": "预览",
+                "tip": "观看队员从起点走到形状中各自的位置",
+                "scrub": "动作进度",
+                "scrubValue": "动作的{percent}%",
+                "stop": "停止"
+            },
+            "fold": {
+                "turnTip": "旋转、翻转和缩放",
+                "turn": "旋转",
+                "pivot": "轴心",
+                "flip": "翻转",
+                "resize": "缩放",
+                "kindTip": "{kind}：菜单",
+                "fill": "填充"
+            }
         },
         "placed": {
             "label": "{name} · {count, plural, other {{interval}步}}",
@@ -1922,11 +3050,33 @@
             "groupNeedsTwo": "选择2名或更多队员才能编组",
             "ungroupError": "取消图形编组时出错",
             "ungroupIsolated": "请退出隔离模式后再取消此图形的编组：它来自之前的页",
+            "droppedAtFlag": {
+                "many": "{count, plural, other {#名队员不再属于此标记处的形状}}",
+                "one": "{name}不再属于此标记处的形状"
+            },
+            "leftOut": {
+                "hint": "形状只包含在此页中最后一个页中位置处于同一拍的队员。请删除不一致的位置，然后重新放置形状。",
+                "many": "{count, plural, other {#名队员已在各自的位置上，但不属于该形状}}",
+                "one": "{name}已在其位置上，但不属于该形状"
+            },
             "leftShape": {
                 "many": "{count, plural, other {#名队员离开了{shape, select, block {方阵} circle {圆形} other {图形}}}}",
                 "one": "{name}离开了{shape, select, block {方阵} circle {圆形} other {图形}}"
             },
-            "selectWholeShape": "选择整个{shape, select, block {方阵} circle {圆形} other {图形}}"
+            "selectWholeShape": "选择整个{shape, select, block {方阵} circle {圆形} other {图形}}",
+            "splitFilled": "填充的闭合线条暂时无法拆分",
+            "splitRows": "带有多排的线条暂时无法拆分",
+            "splitGroup": "编组无法拆分",
+            "splitNowhere": "此形状没有可拆分的位置：至少需要两名队员",
+            "splitSpread": "散布模式的方阵暂时无法拆分",
+            "splitCircleSpread": "散布模式的圆形暂时无法拆分",
+            "splitEnd": "在两名队员之间打开此菜单即可在该处拆分",
+            "splitError": "无法拆分形状",
+            "splitLoose": "{count}名脱离",
+            "splitIsolated": "请退出隔离模式后再拆分此形状：它来自之前的页",
+            "pick": {
+                "noMove": "此处没有人走入此形状。请前往有动作进入该形状的页。"
+            }
         },
         "command": {
             "fill": "填充方式：{modes}",
@@ -2058,6 +3208,7 @@
                     "point": "点（双击可删除）"
                 },
                 "label": "曲线",
+                "toolLabel": "曲线 / 绘制",
                 "validate": {
                     "points": "曲线至少需要2个不同的点"
                 }
@@ -2204,7 +3355,8 @@
             },
             "placeError": "放置形状时出错",
             "ring": {
-                "hint": "点击形状，或点击其他任意位置关闭"
+                "hint": "点击形状，或点击其他任意位置关闭",
+                "hintTouch": "轻点形状，或轻点其他任意位置关闭"
             },
             "section": {
                 "title": "形状"
@@ -2247,6 +3399,125 @@
             "addGroup": "添加组",
             "list": "所有组的列表：人数 * 步数，组与组之间用 + 连接",
             "countAt": "{count}人间距{interval}"
+        },
+        "clipboard": {
+            "announceCleared": "剪贴板已清空",
+            "announceCopied": "{count, plural, other {已复制{name}，#名队员}}",
+            "announcePreview": "粘贴预览。按Enter放置，按Escape放弃。",
+            "announceMirrorPreview": "镜像粘贴预览。可用方向键、点击场地或拖动来移动镜像点。按Enter放置，按Escape放弃。",
+            "anyNumber": "可粘贴到任意数量的队员上，并保持其尺寸",
+            "asShape": "形状",
+            "chipCopied": "已复制",
+            "chipEmptySpots": "{count, plural, other {#个位置空着}}",
+            "chipExact": "{count, plural, other {正好适合所选的#名}}",
+            "chipLabel": "剪贴板：{name}，{count}。{status}。显示详情",
+            "chipLaidOut": "{count, plural, other {按#名队员排布}}",
+            "chipLeftOut": "{count, plural, other {#名队员没有位置}}",
+            "chipPasting": "按Enter放置，按Escape放弃",
+            "chipShapeOpen": "请放置或放弃当前打开的形状",
+            "fitEmptySpots": "{count, plural, other {已选择{selected}名，#个位置空着}}",
+            "fitExact": "{count, plural, other {正好适合所选的#名队员}}",
+            "fitLaidOut": "{count, plural, other {按所选的#名队员排布}}",
+            "fitLeftOut": "{count, plural, other {所选的#名队员没有位置，将保持不动}}",
+            "fixed": "{count, plural, other {共#个位置：选择#名队员即可全部填满}}",
+            "fold": "隐藏剪贴板详情",
+            "left": "{count, plural, other {#名队员没有位置，将保持不动}}",
+            "marchers": "{count, plural, other {#名队员}}",
+            "pasteAs": "粘贴为",
+            "pasteExactlyHint": "将副本放在复制时的原位置，所选队员按最短路程占据各位置。",
+            "pasteHint": "将副本排布到所选队员上，以他们所在位置为中心。",
+            "pasteMirroredHint": "以你拖动的点（如50码线、某条码线或某名队员）为镜像点放置副本的镜像。可在其编辑器中选择左右、前后或两者。",
+            "pasteMode": "粘贴方式",
+            "pictureLabel": "复制的队形图片",
+            "positions": "位置",
+            "reasonEmpty": "没有复制任何内容",
+            "reasonNotAShape": "请先复制一个完整的形状",
+            "reasonNothingCopied": "请先复制队员",
+            "reasonOpenShape": "请先放置或放弃当前打开的形状",
+            "reasonSelectToCopy": "选择队员即可复制",
+            "reasonSelectToPaste": "请选择要粘贴到的队员",
+            "restedTip": "剪贴板：{name}，{count} · 显示详情",
+            "shapeAsPositions": "{name}位置",
+            "title": "剪贴板"
+        },
+        "rows": {
+            "addBehind": "后方",
+            "addBehindTip": "在后方加一排，并重新分配队员",
+            "addFront": "前方",
+            "addFrontTip": "在前方加一排，并重新分配队员",
+            "addLeft": "左侧",
+            "addLeftTip": "在左侧加一排，并重新分配队员",
+            "addNone": "无法再加一排：每排都至少需要一名队员",
+            "addRight": "右侧",
+            "addRightTip": "在右侧加一排，并重新分配队员",
+            "apart": "排间距（步）",
+            "apartMark": "{count, plural, other {间隔{steps}步}}",
+            "behindN": "后{count}",
+            "clear": "移除多排",
+            "clearNone": "还没有多排",
+            "clearTip": "回到你画的那一条线",
+            "colMarchers": "队员",
+            "colOffset": "偏移",
+            "count": "此排的队员数",
+            "countLess": "此排减一名：移到最短的其他排",
+            "countMore": "此排加一名：从最长的其他排移来",
+            "dotHint": "按下圆点可空出该位置",
+            "drawn": "所画线",
+            "fillSpot": "空位：按下可将一名队员放回此处",
+            "frontN": "前{count}",
+            "heading": "{count}名队员，分{rows}排",
+            "headingEmpty": "{count}名队员，分{rows}排 · {empty, plural, other {#个空位}}",
+            "label": "排",
+            "leaveEmpty": "空出此位置",
+            "lensHint": "沿某一排指向可放大查看其位置。按下圆点可空出该位置",
+            "leftN": "左{count}",
+            "pickTip": "每排{perRow}名，共{rows}排",
+            "pickTipLast": "每排{perRow}名，共{rows}排，最后一排{last}名",
+            "picks": "快速选择",
+            "remove": "移除{name}：其队员移到最短的排",
+            "rightN": "右{count}",
+            "rowApart": "排间距",
+            "rowSlant": "斜度",
+            "sideBack": "后",
+            "sideForward": "前",
+            "sideLeft": "左",
+            "sideRight": "右",
+            "sitsBack": "向后移半个位置",
+            "sitsCentered": "{way}。当前居中",
+            "sitsForward": "向前移半个位置",
+            "sitsLeft": "向左移半个位置",
+            "sitsNow": "{way}。当前向{side}偏移{half, plural, other {#×½个位置}}",
+            "sitsRight": "向右移半个位置",
+            "slant": "每排比前一排沿线多错开多少步",
+            "slantMark": "斜度{steps}",
+            "spacing": "间距",
+            "splits": "将你的{count}名队员分成多排，不增加队员。",
+            "spotAcross": "{name}，第{spot}个位置（共{count}个）：左侧{left}个，右侧{right}个",
+            "spotCount": "左{left} · 右{right}",
+            "spotCountUpDown": "前{left} · 后{right}",
+            "spotUpDown": "{name}，第{spot}个位置（共{count}个）：靠前{left}个，靠后{right}个",
+            "spotsLabel": "{name}：各位置。方向键沿位置移动，空格键空出或填上一个位置",
+            "summary": "排 · {count}",
+            "tip": "将这些队员沿线分成多排",
+            "go": "排的方向",
+            "goBack": "前后方向",
+            "goBackDetail": "沿网格径直向后",
+            "goFollow": "随弯折排列",
+            "goFollowCurveDetail": "每排都与曲线垂直",
+            "goFollowLineDetail": "每排都与线垂直",
+            "goOut": "从线向外",
+            "goOutDetail": "每排都与线垂直",
+            "goRings": "同心环",
+            "goRingsDetail": "环绕弧线的圆心",
+            "goSide": "左右方向",
+            "goSideDetail": "沿网格径直横向",
+            "goSlideArc": "平移整条弧线",
+            "goSlideArcDetail": "同一条弧线，平移过去",
+            "goSlideCurve": "平移整条曲线",
+            "goSlideCurveDetail": "同一条曲线，平移过去",
+            "goSlideLine": "平移整条线",
+            "goSlideLineDetail": "同一条线，平移过去",
+            "goTip": "每排从你画的线向哪个方向排开"
         }
     },
     "tags": {
@@ -2285,6 +3556,7 @@
     "timeline": {
         "edit": {
             "inShapeOrFollowTheLeader": "{shapeCount, plural, =0 {} other {{shapeNames}在图形中}}{leaderCount, plural, =0 {} other {{shapeCount, plural, =0 {} other {，}}}}{leaderCount, plural, =0 {} other {{leaderNames}跟随领队}}{orderCount, plural, =0 {} other {{shapeCount, plural, =0 {{leaderCount, plural, =0 {} other {，}}} other {，}}}}{orderCount, plural, =0 {} other {{orderNames}与跟随领队的顺序共用一个曲线动作}}，{count, plural, other {因此此处的动作保持不变}}。",
+            "shapePartlyHeld": "这些队员在此处并非都从同一关键帧起保持不动。要放置或更改形状，请让它们全部从同一关键帧起保持不动，或全部不保持。",
             "passThrough": {
                 "catchUp": "现在会追上{caughtUp}结束时的定位",
                 "stopAtEnd": {
@@ -2348,7 +3620,6 @@
         },
         "heldBar": {
             "detail": "已选{total}名中的{held}名",
-            "shape": "其图形在此处延续",
             "title": "{held} · 第{page}页",
             "titleRange": "{held} · 第{first}–{last}页",
             "titleWithDetail": "{title}。{detail}"
@@ -2363,7 +3634,6 @@
             "expertMoves": "{names}：此页使用了专家模式动作",
             "followLeader": "{names}：在此页跟随领队",
             "held": "{names}：此处已{held}",
-            "homeShape": "{names}：起始位置由图形决定。在表演开头取消其编组，即可逐个设为保持不动",
             "none": "{page}无人{held}",
             "notHeldReasons": "未{heldLower}：{reasons}",
             "shape": "{names}：在此页处于图形中",
@@ -2414,6 +3684,7 @@
             "noneAtPlayhead": "没有动作经过播放头。请将播放头放在动作内再进行拆分。",
             "severalAt": "有多个动作经过{where}。请右键单击要拆分的动作。",
             "severalAtPlayhead": "有多个动作经过播放头。请右键单击要拆分的动作。",
+            "trail": "有一列队员沿轨迹行进时，无法在某一拍处拆分。请先移除轨迹。",
             "withNote": "{message} · {note}"
         },
         "page": {
@@ -2442,10 +3713,11 @@
             "held": "保持不动",
             "heldLower": "保持不动",
             "holdFromPrevious": "从上一关键帧起保持不动",
+            "holdOverWindow": "从起始标记到播放头保持不动",
+            "moving": "移动中",
             "notDefined": "未设定",
             "notDefinedLower": "未设定",
             "removeKeyframe": "删除关键帧",
-            "holdOverWindow": "从起始标记到播放头保持不动",
             "splitHold": "在此拆分保持段"
         },
         "startFlagPositions": {
@@ -2454,6 +3726,7 @@
             "hold": "按住{key}",
             "holdHeading": "按住<keys></keys>",
             "holdNoKey": "按住（未设置按键）",
+            "toggledHeading": "开启时",
             "label": "起始标记位置",
             "level": {
                 "all": "全部",
@@ -2464,6 +3737,7 @@
             "stateLine": "始终 · 点：{dots, select, all {全部} selected {所选} other {关}} · 路径：{paths, select, all {全部} selected {所选} other {关}}",
             "stateLineHoldText": "按住{key} · 点：{dots, select, all {全部} selected {所选} other {关}} · 路径：{paths, select, all {全部} selected {所选} other {关}}",
             "stateLineHoldNoKey": "按住（未设置按键） · 点：{dots, select, all {全部} selected {所选} other {关}} · 路径：{paths, select, all {全部} selected {所选} other {关}}",
+            "stateLineToggled": "开启时 · 点：{dots, select, all {全部} selected {所选} other {关}} · 路径：{paths, select, all {全部} selected {所选} other {关}}",
             "partLabel": "{block}：{part}",
             "buttonLabel": "起始标记位置：{state}",
             "stateLineHold": "按住<keys></keys> · 点：{dots, select, all {全部} selected {所选} other {关}} · 路径：{paths, select, all {全部} selected {所选} other {关}}"
@@ -2519,6 +3793,7 @@
             "point": {
                 "label": "第{page}页第{count}拍的位置",
                 "remove": "删除此拍的位置",
+                "removeHeld": "{count, plural, =1 {该队员从此拍起{heldLower}，因此其在此处的位置保留。请先移除保持。} other {这些队员从此拍起{heldLower}，因此其在此处的位置保留。请先移除保持。}}",
                 "tooltip": "第{page}页第{count}拍的位置。右键单击可删除。"
             },
             "locked": "{count, plural, other {此页有#名队员使用专家模式动作。请切换到专家模式进行编辑。}}",
@@ -2837,7 +4112,56 @@
             "keep": {
                 "wholePage": "“保持”只能用于整页，而非{counts}"
             },
-            "tooFarPastEnd": "已超出结尾{count, plural, other {#拍}}；单次编辑最多存储{max}拍"
+            "tooFarPastEnd": "已超出结尾{count, plural, other {#拍}}；单次编辑最多存储{max}拍",
+            "route": {
+                "takenOverAtStart": "{marcher}在此动作开始时被接管",
+                "takenOverEarlier": "{marcher}在此动作中较早时被接管",
+                "followsTheLeader": "{marcher}在此动作中跟随领队，因此暂时不能有绘制的路径",
+                "removePathFirst": "{move}有绘制的路径：请先移除",
+                "notYet": "{move}有绘制的路径，此编辑暂时无法保留它。请先移除路径",
+                "cantKeep": "此编辑暂时无法保留绘制的路径。请先移除路径",
+                "notInMove": "{marcher}不在此动作中",
+                "groupSplit": "暂时无法拆分组路径或其分离副本：请先移除路径",
+                "notOnGroupPath": "{marcher}在此处没有沿组路径行进",
+                "onlyOnPath": "{marcher}是此处其路径上唯一的队员，因此没有可分离的组",
+                "copiesApart": "这些队员的路径已不再相同，无法一起编辑。请分别编辑每名队员的路径",
+                "rejoinOntoCopy": "该路径是分离副本，不是组路径：请改为重新加入它原来的组路径",
+                "noGroupPath": "{move}没有可重新加入的组路径",
+                "alreadyOnGroupPath": "这些队员已在沿组路径行进",
+                "groupTooSmall": "组路径需要两名或更多队员",
+                "spotShared": "{marcher}从第{count}拍起也走位置{spot}",
+                "adjustOutside": "这条线的两端保持在组路径上。请拖动两端之间的圆形手柄来弯折它",
+                "adjustTooClose": "弯折点之间至少相隔一步",
+                "adjustTooShort": "这条线太短，无法弯折。请分离该队员以编辑它自己的副本",
+                "refitNotNeeded": "路径已与其队员所在位置吻合",
+                "refitNoFounder": "没有队员从这条路径出发，因此没有可重新贴合的端点",
+                "arcTooRound": "弧线最多只能弯成半圆",
+                "smoothBesideArc": "弧线端点处的点必须是拐角",
+                "exactPathFixed": "精确路径是固定的。要更改，请重新绘制路径。"
+            },
+            "trail": {
+                "tooFew": "跟随需要两名或更多队员",
+                "partWay": "{marcher}只在此动作的部分拍中，因此无法在此处沿轨迹行进",
+                "hasPath": "{marcher}在此动作中走绘制的路径。请移除路径，再选择跟随",
+                "alreadyFollows": "{marcher}在此动作中已沿轨迹行进。请只选中那一整列队员，以重新绘制其轨迹",
+                "sharedShape": "{move}将这些队员带入一个与未选中队员共用的形状，因此它们无法单独沿轨迹行进",
+                "notYet": "{move}沿绘制的轨迹行进，此编辑暂时无法保留它。请先移除轨迹",
+                "split": "有一列队员沿轨迹行进时，{move}无法在某一拍处拆分。请先移除轨迹，或在选择跟随前拆分",
+                "removeTrailFirst": "{move}沿绘制的轨迹行进：请先移除轨迹",
+                "noTrail": "此轨迹已不存在",
+                "notFitted": "请选中站成直线、曲线或弧线的队员，再拖出轨迹",
+                "notAnEnd": "请从这列队员的一端拖出轨迹",
+                "tooShort": "请绘制更长的轨迹",
+                "evenTooWide": "此处均匀间距最多为{limit}步，否则会有人倒退行走",
+                "noSpots": "保留终点位置需要所有队员在同一动作中且在那里有位置",
+                "notAForm": "它们的终点位置没有构成直线、曲线或弧线，因此这列队员无法依次进入",
+                "formLoop": "它们的终点位置首尾相接成环（圆形或方阵轮廓）。沿轮廓依次进入将在后续版本中提供",
+                "formFold": "它们的终点位置折回贴近自身（尖锐的V形，或在方阵中来回的多排），因此这列队员会从自身近旁经过。沿蛇形依次进入将在后续版本中提供",
+                "formOverlap": "它们的终点位置落在这列队员当前所站的线上，因此这列队员会从自身中间走回。请先将终点位置移离这条线",
+                "notOneMove": "{marcher}无法在此处与这列其他队员处于同一动作中，因此未做任何更改",
+                "noWindow": "请将播放头移过起始标记，再拖出轨迹",
+                "reverseAlong": "从一列队员拖出的轨迹无法使用反转领队。请改为从另一端拖出轨迹。"
+            }
         },
         "expertHolds": {
             "held": "{names}：从起始标记到播放头已{heldLower}",
@@ -2846,7 +4170,6 @@
             "followLeaderOrder": "{names}：与跟随领队的顺序共用一个曲线动作",
             "arrivalShape": "{names}：保持段会从图形结束处开始",
             "arrivalFollowLeader": "{names}：保持段会从跟随领队动作结束处开始",
-            "homeShape": "{names}：起始位置由图形决定。在表演开头取消其编组，即可逐个设为保持不动",
             "endsWithoutArriving": "{names}：起始标记前的最后一个动作结束时并未到达那里",
             "count": "{count, plural, other {#名队员}}",
             "notHeld": "{count, plural, other {#名队员}}未{heldLower}"
@@ -2877,6 +4200,11 @@
         },
         "clearPage": {
             "error": "无法清除本页"
+        },
+        "lanes": {
+            "moves": "动作",
+            "movesHidden": "动作已隐藏",
+            "showMoves": "显示动作"
         }
     },
     "titlebar": {
@@ -2902,13 +4230,12 @@
             "lockYCaption": "锁定Y",
             "snapCaption": "吸附到网格",
             "lockMarchersAriaLabel": "光标移动与队员吸附",
-            "placeAllMarchers": "放置所有队员",
-            "placeSelectedMarchers": "放置所选队员",
+            "allMarchers": "全部队员",
+            "selectedMarchers": "所选队员",
             "clearThisPage": "{clearThisPage}",
             "snapToggleCaption": "吸附",
-            "toNextPageSpots": "…到下一页的位置",
-            "setMarcherPositionsAriaLabel": "设置队员位置",
-            "toPreviousPagePositions": "…到上一页的位置"
+            "moveToNextPageSpots": "移到下一页的位置",
+            "setMarcherPositionsAriaLabel": "设置队员位置"
         },
         "collisions": {
             "collisionsToolbar": "碰撞",
@@ -2932,6 +4259,7 @@
             "noResultsFound": "未找到结果",
             "noSectionsToSelect": "未找到可选择的声部",
             "noTagsToSelect": "未找到可选择的标签",
+            "noFamiliesToSelect": "没有可选择的乐器族",
             "recent": "最近",
             "searchPlaceholder": "搜索…",
             "selectBy": {
@@ -2946,18 +4274,15 @@
         },
         "settings": "应用设置",
         "view": {
-            "labels": "标注",
-            "labelsAuto": "自动（拥挤时缩小）",
-            "labelsNames": "队员编号",
-            "labelsNumbers": "仅数字",
-            "labelsOff": "关",
             "nextPaths": "下一页路径",
-            "shapes": "图形",
-            "shapesAlways": "始终",
-            "shapesOff": "关",
-            "shapesSelected": "选中时"
+            "venue": "场馆",
+            "venueAround": "场地周围",
+            "venueCamera": "3D视图相机",
+            "venueBlank": "此表演的3D视图场馆为“仅场地”，因此没有可显示的内容。请在3D视图设置中选择其他场馆。",
+            "venueEdgeStadiumOnly": "只有体育场有草皮边缘。"
         },
-        "alignmentTabShort": "对齐"
+        "alignmentTabShort": "对齐",
+        "pathsTab": "路径"
     },
     "updates": {
         "pill": {
@@ -2970,6 +4295,7 @@
         "popover": {
             "current": "当前版本为{version}。",
             "availableBody": "立即下载。选择“立即更新”时或下次退出时会安装。",
+            "availableBodyUpdateNowOnly": "立即下载。选择“立即更新”时会安装，届时需要输入你电脑的密码。",
             "downloadingBody": "{transferred}/{total} MB，{speed} MB/s",
             "downloadingStarting": "正在开始下载…",
             "readyBody": "“立即更新”会关闭你的表演、安装更新，然后重新打开OpenMarch和你的表演。你的工作已保存。",
@@ -3003,6 +4329,7 @@
     },
     "view3d": {
         "autoOpenPrompt": {
+            "changeLater": "你之后可以在3D视图设置或“设置 › 通用”中更改。",
             "no": "否",
             "title": "启动时自动打开3D视图？",
             "yes": "是"
@@ -3016,15 +4343,18 @@
         "camera": {
             "blimp": "飞艇",
             "corner": "角落",
+            "directors": "指导席",
             "endZone": "端区",
             "floor": "场地平视",
             "frontRow": "前排",
             "geJudge": "GE评委",
+            "judges": "裁判层",
             "judgesTable": "评委席",
             "lowerBowl": "下层看台",
             "podium": "指挥台",
             "pressBox": "记者席",
             "sideline": "边线",
+            "soundBoard": "调音台",
             "topDown": "俯视",
             "tunnel": "入场通道",
             "upperDeck": "上层看台"
@@ -3036,6 +4366,8 @@
             "college": "大学体育场",
             "gym": "室内体育馆",
             "hs": "高中",
+            "markDiesel": "Mark Diesel体育场",
+            "nightpound": "Taydon, OH",
             "pro": "职业穹顶体育场"
         },
         "lighting": {
@@ -3055,16 +4387,19 @@
             "lighting": "灯光",
             "pickSeat": "选择座位",
             "pickSeatTooltip": "选择座位：点击看台上的座位即可坐到那里",
+            "humanEye": "人眼",
+            "humanEyeTooltip": "人眼：像你自己的眼睛一样宽广地看，边缘不会被拉伸",
+            "humanEyeUnavailable": "人眼需要图形加速，而这台电脑没有",
             "venue": "场馆",
             "freeCamera": "自由视角",
-            "director": "导演",
             "followPerformer": "跟随队员",
             "followPerformerTooltip": "跟随队员：点击一名队员即可跟随",
             "following": "正在跟随 {name}",
             "povOf": "{name} 的视角",
             "pointOfView": "第一人称视角",
             "pointOfViewTooltip": "第一人称视角：透过队员的眼睛观看",
-            "stopFollowing": "停止跟随"
+            "stopFollowing": "停止跟随",
+            "cameraLane": "导演机位"
         },
         "readout": {
             "count": "第{count}拍，共{total}拍",
@@ -3072,6 +4407,14 @@
             "page": "第{page}页",
             "pastEnd": "结束 +{count}",
             "showTime": "表演时间"
+        },
+        "loading": {
+            "field": "正在准备场地…",
+            "venueAndPerformers": "正在加载场馆和队员…",
+            "venue": "正在加载场馆…",
+            "performers": "正在加载队员…",
+            "crowd": "正在加载观众…",
+            "details": "正在完善细节…"
         },
         "window": {
             "title": "3D视图 — {showName}",
@@ -3085,17 +4428,28 @@
             },
             "softwareHint": "此处使用软件渲染图形，因此保持为“低”。",
             "autoLoweredHint": "由于画面卡顿，已切换为“低”。选择“高”可保持完整画质。",
-            "dismiss": "知道了"
+            "dismiss": "知道了",
+            "autoLowered": "由于画面卡顿，已切换为“低”。",
+            "useHigh": "使用“高”",
+            "keepLow": "保持“低”"
         },
         "playback": {
             "label": "播放"
         },
         "settings": {
+            "panelTitle": "3D视图设置",
             "close": "关闭",
             "crowdColors": "观众颜色",
             "homeColor": "主队",
             "awayColor": "客队",
             "endZones": "端区",
+            "fieldLines": "场地线条",
+            "fieldLinesOption": {
+                "show": "表演的场地",
+                "stadium": "体育场的场地"
+            },
+            "fieldLinesShowNote": "你的表演场地的线条，即在“编辑场地”中设置的那样。",
+            "fieldLinesStadiumNote": "此体育场实际画着的线条：它自己的码数和Hash 标记。你的表演场地不会改变，队员仍在你设定的位置。",
             "endZoneText": "端区文字",
             "endZoneTextPlaceholder": "无文字",
             "endZoneColor": "颜色",
@@ -3103,10 +4457,18 @@
             "guardUniforms": "旗队制服",
             "brassFinish": "铜管外观",
             "tuba": "大号",
-            "silkShape": "旗面形状",
-            "silkArtwork": "旗面图案",
+            "tabs": {
+                "venue": "场馆",
+                "performers": "队员",
+                "preferences": "偏好设置"
+            },
+            "showNote": "随此表演保存。在编辑器中撤销可还原更改。",
+            "computerNote": "仅保存在此电脑上，不属于表演。",
+            "shortcuts": "键盘快捷键",
             "followTurns": "跟随时：随队员转向",
-            "povShowsBody": "第一人称视角：显示其手臂和乐器"
+            "povShowsBody": "第一人称视角：显示其手臂和乐器",
+            "customUniforms": "自定义制服（预览）",
+            "customUniformsDescription": "制作你自己的乐队制服：制服模板、导入和保存制服文件、徽标和号码，以及模式。这是预览功能，制服文件在OpenMarch的后续版本中可能会变化。"
         },
         "keys": {
             "playPause": "播放或暂停",
@@ -3124,7 +4486,9 @@
             "zoom": "缩放",
             "pausedPose": "暂停时：显示实际步态或并脚站姿",
             "followPerformer": "选择要跟随的队员",
-            "pointOfView": "跟随时：切换到其第一人称视角或切回"
+            "pointOfView": "跟随时：切换到其第一人称视角或切回",
+            "lookAround": "在人眼机位：从该处环顾四周",
+            "seatZoom": "在人眼机位：缩小或放宽视野"
         },
         "keyNames": {
             "pair": "<first></first> / <second></second>"
@@ -3139,6 +4503,7 @@
         },
         "uniformPreset": {
             "fade": "紫外渐变",
+            "flatsSample": "示例平面图（预览）",
             "military": "守夜卫兵",
             "plastron": "丁香胸饰",
             "prism": "棱镜分割",
@@ -3160,6 +4525,14 @@
             "goTo": "转到{name}",
             "setView": "设为当前视角",
             "setViewTooltip": "将此机位移到当前视角的位置",
+            "more": "{name}的更多操作",
+            "dragToReorder": "拖动以调整{name}的顺序",
+            "hideSettings": "隐藏机位设置",
+            "alreadyFirst": "已是第一个机位",
+            "alreadyLast": "已是最后一个机位",
+            "duplicate": "创建副本",
+            "copyName": "{name} 副本",
+            "copyNameN": "{name} 副本{n}",
             "moveUp": "上移",
             "moveDown": "下移",
             "remove": "移除",
@@ -3172,7 +4545,25 @@
             "removed": "已移除“{name}”",
             "undo": "撤销",
             "replace": "替换",
-            "saveFailed": "无法保存3D视图机位"
+            "saveFailed": "无法保存3D视图机位",
+            "settings": "机位设置",
+            "settingsTooltip": "精确的位置、朝向、镜头和跟随",
+            "followsBehind": "跟随一名队员",
+            "followsEyes": "透过一名队员的眼睛观看",
+            "export": "导出…",
+            "exportTooltip": "将这些机位保存到文件",
+            "exportEmpty": "没有可导出的机位",
+            "import": "导入…",
+            "importTooltip": "用文件中的机位替换这些机位",
+            "importConfirm": "要用此文件中的{count, plural, other {#个机位}}替换你的机位吗？之后可以立即撤销。",
+            "imported": "已导入{count, plural, other {#个机位}}",
+            "importNotCameras": "该文件不是OpenMarch机位文件。",
+            "importInvalid": "该机位文件有错误，因此未导入任何内容。",
+            "importUnreadable": "无法读取该文件。",
+            "usedByLane": "{count, plural, other {导演机位中有#个切换使用}}",
+            "removeUsedConfirm": "{count, plural, other {导演机位切换到{name}共#次。}}仍要移除吗？这些切换将显示“机位缺失”。",
+            "resetUsedConfirm": "{count, plural, other {导演机位中有#个切换使用了此操作会移除的机位。}}仍要恢复吗？这些切换将显示“机位缺失”。",
+            "importUsedConfirm": "{count, plural, other {导演机位中有#个切换使用了此文件中没有的机位。}}仍要导入吗？这些切换将显示“机位缺失”。"
         },
         "venue": {
             "updateFailed": "无法更新3D视图场馆"
@@ -3197,17 +4588,280 @@
             "swing": "摆旗"
         },
         "silkArtwork": {
-            "none": "无图案：旗面显示旗队制服的图案或声部的颜色。",
-            "import": "导入PNG…",
-            "replace": "替换…",
-            "remove": "移除",
-            "template": "{shape}的模板：",
-            "preparing": "正在准备…",
-            "notPng": "该文件不是PNG。请将图案导出为PNG后重新导入。",
-            "tooLarge": "该PNG过大。请以较低分辨率导出后重新导入。",
-            "unreadable": "无法读取该PNG。",
-            "templateFailed": "无法生成模板。",
             "saveFailed": "无法保存旗面图案"
+        },
+        "cameraSettings": {
+            "does": "机位",
+            "follows": "跟随",
+            "around": "角度",
+            "aroundTooltip": "机位在其周围的位置：0°在后方，90°在其右侧，180°在前方，−90°在其左侧",
+            "followTiltTooltip": "机位从其上方多高处向下看。小于0则向上看",
+            "distance": "距离",
+            "distanceTooltip": "机位与其相距多远",
+            "lookTurn": "转向",
+            "lookTurnTooltip": "将其视线转向右侧。小于0则转向左侧",
+            "lookTiltTooltip": "向上看。小于0则向下看，例如看鼓",
+            "nobody": "无",
+            "followView": "视角",
+            "behind": "外部",
+            "eyes": "眼睛",
+            "performer": "队员",
+            "position": "位置",
+            "camera": "机位",
+            "lookAt": "看向",
+            "across": "横向",
+            "acrossTooltip": "从场地中心朝向2号侧（负值朝向1号侧）",
+            "height": "高度",
+            "heightTooltip": "场地上方",
+            "front": "前方",
+            "frontTooltip": "从前边线朝向观众（负值为进入场地）",
+            "units": "单位为{unit}，从前边线中点算起",
+            "ft": "英尺",
+            "m": "米",
+            "pan": "平移",
+            "panTooltip": "转向2号侧（负值转向1号侧）；0为从观众席看向场地后方。拖动可更改。",
+            "tilt": "俯仰",
+            "tiltTooltip": "向上对准（负值为向下）。拖动可更改。",
+            "roll": "滚转",
+            "rollTooltip": "绕视线方向顺时针旋转，使画面倾斜。拖动可更改。",
+            "lens": "镜头",
+            "focalLength": "焦距",
+            "focalLengthTooltip": "按全画幅相机计算。数值越大，画面越近。拖动可更改。",
+            "fieldOfView": "视野",
+            "fieldOfViewTooltip": "机位从上到下能拍到的范围。数值越小，画面越近。拖动可更改。",
+            "lensType": "类型",
+            "lensEye": "人眼",
+            "lensEyeTooltip": "宽广，就像你自己的眼睛从这里看到的那样。拖动可环顾四周，不会离开此处。",
+            "lensCamera": "相机",
+            "lensCameraTooltip": "较窄，就像从这里用手机拍的照片。左上角的眼睛按钮仍可将视图切换为人眼。",
+            "lensEyeUnavailable": "人眼需要图形加速，因此这台电脑显示为相机。",
+            "eyeWidthTooltip": "你的眼睛从左到右能看到的范围。数值越小，视野越窄。拖动可更改。",
+            "mm": "mm",
+            "focus": "对焦",
+            "focusOff": "关",
+            "focusLookAt": "看向点",
+            "focusPerformer": "队员",
+            "focusDistance": "距离",
+            "focusDistanceField": "对焦距离",
+            "focusDistanceTooltip": "距机位多远处清晰。拖动可更改。",
+            "fStop": "f值",
+            "fStopTooltip": "数值越小，前后景越模糊，与真实镜头一样。拖动可更改。",
+            "sharpRange": "从{near}到{far}{unit}范围内清晰",
+            "sharpBeyond": "从{near}{unit}到远处都清晰"
+        },
+        "venueKind": {
+            "fitted": "按你的场地调整大小",
+            "real": "真实场馆",
+            "realHint": "以真实建筑为原型，按实际尺寸建模。",
+            "field": "{venue}：固定的{width} × {depth}英尺场地。",
+            "floor": "{venue}：固定的{width} × {depth}英尺地面。"
+        },
+        "venueFit": {
+            "fallback": "此表演的场地大于{venue}的{width} × {depth}英尺地面，因此3D视图改为显示{fallback}。",
+            "tooBig": "{venue}的地面固定为{width} × {depth}英尺，而此表演的场地为{fieldWidth} × {fieldDepth}英尺。"
+        },
+        "uniformTemplate": {
+            "label": "制服模板：",
+            "preparing": "正在准备…",
+            "jsonInfo": "JSON以数值形式记录模板的形状和接缝，供脚本和AI智能体使用。",
+            "jsonInfoLabel": "关于JSON文件",
+            "failed": "无法生成制服模板。"
+        },
+        "uniformImport": {
+            "import": "导入制服…",
+            "importing": "正在导入…",
+            "save": "保存制服文件",
+            "saveNeedsImported": "请在上方选择一套已导入的制服，再将其保存为文件。",
+            "saveNeedsImport": "请先导入一套制服。",
+            "missing": "乐队的制服已不在此表演中，因此乐队穿着其预设制服。重新导入即可恢复。",
+            "unreadable": "乐队的制服在此表演中，但其文件无法读取（可能已损坏），因此乐队穿着其预设制服。请选择其他制服，或导入一套。",
+            "hint": "在模板上绘制，隐藏模板图层，然后导入透明PNG或SVG。也可以导入已保存的制服文件。",
+            "imported": "乐队现在穿着“{name}”。",
+            "saveFailed": "无法保存导入的制服",
+            "storeFailed": "无法将制服存入表演。编辑器窗口中会说明原因。",
+            "importNeedsSettings": "表演的3D视图设置仍在加载中。",
+            "note": {
+                "scaled": "图像为{width} × {height} px，不是模板的{templateWidth} × {templateHeight} px，因此已缩放以适应。",
+                "svgViewBox": "该SVG的viewBox不是模板页面（0 0 105 88），因此已将其适配到页面。",
+                "template": "模板似乎仍然可见。导出前请隐藏模板图层。",
+                "empty": "制服的正面和背面都没有绘制任何内容。",
+                "opaque": "页面没有透明区域。只使用制服的正面和背面。",
+                "palette": "未绘制的部分使用{preset}的颜色。",
+                "paintedLogo": "制服上似乎绘有徽标或号码。绘制的图案在体型较宽的队员身上会变宽，圆形徽章会变成椭圆。请改为在“徽标和号码”中添加。"
+            },
+            "refused": {
+                "unsupported": "请导入PNG、SVG或制服文件。",
+                "pdf": "暂时无法导入PDF。请将设计导出为PNG或SVG后再导入。",
+                "notPng": "该文件不是PNG。请将设计导出为PNG后重新导入。",
+                "notSvg": "该文件不是SVG。",
+                "tooLarge": "该文件太大。请按模板尺寸导出后重新导入。",
+                "unreadable": "无法读取该文件。",
+                "notPack": "该文件不是OpenMarch制服文件。",
+                "newer": "该制服文件来自更新版本的OpenMarch。请更新OpenMarch后再导入。",
+                "damaged": "该制服文件已损坏。",
+                "timedOut": "导入耗时过长。请尝试较小的文件。"
+            },
+            "newer": "乐队的制服是用更新版本的OpenMarch制作的，因此乐队穿着其预设制服。请更新OpenMarch以查看。",
+            "loadFailed": "乐队的制服暂时无法加载，因此乐队暂时穿着其预设制服。其文件可能没有问题。请重试加载。",
+            "listFailed": "表演的自定义制服列表暂时无法加载，因此列表中可能缺少部分制服。",
+            "tryAgain": "重试",
+            "loading": "正在加载…"
+        },
+        "uniformItems": {
+            "title": "徽标和号码",
+            "add": "添加徽标或号码…",
+            "adding": "正在添加…",
+            "saving": "正在保存…",
+            "saveFailed": "无法将徽标和号码保存到表演中。3D视图显示的是上次保存的制服。",
+            "hint": "请在这里放置徽标、号码和徽章，而不是画在制服上，这样它们在各种体型上都能保持形状。",
+            "full": "一套制服最多可放{count}个徽标和号码。",
+            "unnamed": "图像",
+            "remove": "移除",
+            "place": "放置",
+            "preset": {
+                "chest": "胸前中央",
+                "backNumber": "背号",
+                "sleeveLeft": "左袖",
+                "sleeveRight": "右袖",
+                "custom": "自定义"
+            },
+            "panelLabel": "面",
+            "panel": {
+                "front": "正面",
+                "back": "背面",
+                "cape": "披风"
+            },
+            "x": "横向",
+            "y": "向下",
+            "sizeBy": "尺寸依据",
+            "width": "宽度",
+            "height": "高度",
+            "size": "尺寸",
+            "rotate": "旋转",
+            "grade": "在其他体型上",
+            "grades": {
+                "proportional": "随体型缩放",
+                "fixed": "实际尺寸",
+                "stretch": "像布料一样拉伸",
+                "tile": "重复印花",
+                "line": "线条，保持宽度"
+            },
+            "repeatOver": "重复范围",
+            "region": {
+                "torso": "上衣",
+                "sleeve-L": "左袖",
+                "sleeve-R": "右袖",
+                "hips": "裤腰部",
+                "leg-L": "左腿",
+                "leg-R": "右腿",
+                "cape": "披风"
+            },
+            "needsRegion": "重复印花至少需要一个部位。",
+            "notDrawn": "在此尺寸下，有一边会超过120英寸，因此不会绘制。",
+            "notDrawnTile": "在此尺寸下，每份印花有一边会小于1英寸或大于120英寸，因此不会绘制该印花。",
+            "tooThin": "在此尺寸下，它只有{thickness}英寸粗，细得看不见。",
+            "fixRange": "请将尺寸设为{lo}到{hi}英寸之间。",
+            "fixByWidth": "请将尺寸依据设为宽度，再将尺寸设为{lo}到{hi}英寸之间。",
+            "fixByHeight": "请将尺寸依据设为高度，再将尺寸设为{lo}到{hi}英寸之间。",
+            "noSize": "没有合适的尺寸：图像的长度是宽度的{ratio}倍。请使用不那么细长的图像。",
+            "noSizeTile": "重复印花没有合适的尺寸：图像的长度是宽度的{ratio}倍，因此短边为1英寸时，长边会超过120英寸。请使用不那么细长的图像，或在“在其他体型上”中选择其他选项。",
+            "sizeByRefused": "按此方式设定尺寸，此项将为{value}英寸，超出尺寸可接受的{min}–{max}英寸范围。",
+            "loading": "正在加载…"
+        },
+        "uniformModes": {
+            "title": "模式",
+            "wears": "乐队穿着",
+            "cueLater": "目前整场表演只用一种模式。在表演中切换模式将随制服提示点推出。",
+            "hint": "添加模式，以另一种方式穿这套制服，例如佩戴绶带或敞开拉链。模式可以添加叠加图像，也可以只更改颜色。",
+            "waitForSave": "请等待制服的更改保存完毕。",
+            "full": "一套制服最多可有{count}种模式。",
+            "add": "添加模式…",
+            "defaultName": "默认",
+            "newName": "模式{number}",
+            "needsName": "请为模式命名。",
+            "name": "名称",
+            "overlay": "叠加图像",
+            "overlayPick": "选择图像…",
+            "overlayChange": "另选…",
+            "overlayClear": "无叠加",
+            "reading": "正在读取…",
+            "overlayHint": "仅在此模式下绘制在制服图案之上。",
+            "overlayScaled": "该图像不是模板尺寸，因此已缩放以适应页面。",
+            "noOverlayHint": "可选。不添加时，该模式以第一个模式的副本开始，你可以更改其颜色或部件。",
+            "layersFull": "一套制服最多可有{count}张图像。",
+            "create": "添加模式",
+            "cancel": "取消",
+            "expand": "显示此模式的详情",
+            "collapse": "隐藏此模式的详情",
+            "default": "默认",
+            "defaultTip": "第一个模式为默认模式。将其他模式上移即可设为默认。",
+            "moveUp": "上移",
+            "moveDown": "下移",
+            "alreadyFirst": "已是第一个",
+            "alreadyLast": "已是最后一个",
+            "remove": "移除模式",
+            "layers": "图像",
+            "needsLayer": "一个模式至少显示一张图像。",
+            "items": "徽标和号码",
+            "colors": "颜色",
+            "colorsReset": "使用制服的颜色",
+            "parts": "部件",
+            "role": {
+                "primary": "主色",
+                "secondary": "辅色",
+                "accent": "点缀色",
+                "trim": "饰边",
+                "pants": "裤子"
+            },
+            "part": {
+                "stripe": "条纹",
+                "collar": "领子",
+                "cuffs": "袖口",
+                "gloves": "手套",
+                "hat": "帽子"
+            },
+            "unusedImages": "{count, plural, =1 {有一张图像未在任何模式中显示。} other {有#张图像未在任何模式中显示。}}",
+            "removeUnused": "移除未使用的图像",
+            "loading": "请等待制服加载完毕。",
+            "lastRemoved": "移除最后一个模式时，也移除了它未显示的内容：{images, plural, =0 {没有图像} =1 {一张图像} other {#张图像}}和{items, plural, =0 {没有徽标或号码} =1 {一个徽标或号码} other {#个徽标或号码}}。"
+        },
+        "uniformPreview": {
+            "badge": "预览",
+            "warning": "预览：制服文件在OpenMarch的后续版本中可能会变化，你现在制作的制服可能需要重新导入。请保留原始图稿。",
+            "dismiss": "知道了",
+            "showUses": "此表演的乐队穿着自定义制服，这是一项预览功能。",
+            "turnOn": "开启自定义制服",
+            "missingOff": "乐队的自定义制服已不在此表演中，因此乐队穿着其预设制服。要恢复它，请开启自定义制服并重新导入。",
+            "unreadableOff": "乐队的自定义制服在此表演中，但其文件无法读取，因此乐队穿着其预设制服。请选择其他制服，或开启自定义制服以导入一套。",
+            "showUsesUnavailable": "此表演的乐队穿着自定义制服。此版本的OpenMarch尚不支持制作自定义制服。",
+            "missingUnavailable": "乐队的自定义制服已不在此表演中，因此乐队穿着其预设制服。",
+            "unreadableUnavailable": "乐队的自定义制服在此表演中，但其文件无法读取，因此乐队穿着其预设制服。请选择其他制服。"
+        },
+        "directionChanges": {
+            "title": "转向动作",
+            "buildingNear": "正在生成播放头附近的转向动作：{done}/{total}",
+            "nearNote": "这些是播放头附近的转向动作。它们会随播放头移动而生成，距离较远的会被释放以节省内存。",
+            "snapUntilBuilt": "转向动作生成之前，其队员会直接转到新方向。",
+            "progress": "{done}/{total}",
+            "built": "已生成",
+            "toBuild": "仍在生成",
+            "cantBuild": "无法生成",
+            "noRoom": "此设备空间不足",
+            "snapNote": "转向动作生成之前，队员会直接转到新方向；无法生成或空间不足时则始终如此。"
+        },
+        "director": {
+            "following": "正在跟随导演机位：{camera}",
+            "looking": "正在通过{camera}观看",
+            "free": "自由视角",
+            "back": "返回导演机位",
+            "update": "更新{camera}",
+            "noCuts": "尚无切换",
+            "previewing": "正在预览切换到{camera}的{transition}",
+            "mode": "导演模式",
+            "modeHint": "导演模式：跟随导演机位中的切换",
+            "backTooltip": "重新跟随导演机位中的切换",
+            "noCutsPick": "尚无切换。请在编辑器的机位列表中在机位之间切换。",
+            "updateTooltip": "{count, plural, =0 {将此视角保存为{camera}} one {将此视角保存为{camera}。其切换将显示新视角。} other {将此视角保存为{camera}。其#个切换将显示新视角。}}"
         }
     },
     "web": {
@@ -3352,11 +5006,23 @@
             "skip": "跳过",
             "slide": "幻灯片",
             "slides": {
-                "pathways": {
+                "copy": {
+                    "label": "复制粘贴",
+                    "media": "在场地上复制粘贴：复制一条弧线上的队员，选中一组分散的队员并把弧线粘贴到他们身上，放置后他们就移动到弧线上。",
+                    "text": "复制一组队员的站位，粘贴到其他队员身上，他们就会排成相同的队形。",
+                    "title": "复制粘贴队形"
+                },
+                "follow": {
                     "label": "路径",
-                    "media": "占位图片：路径笔的演示片段尚未录制。",
-                    "text": "用路径笔为队员绘制带拐点的路径，队员就会沿它行走，而不是走直线。",
-                    "title": "路径"
+                    "media": "在场地上跟随领队：选中一长排队员，从领队所在的一端拖出一条轨迹并完成，然后播放表演：每名队员都沿轨迹跟着前一名队员走。",
+                    "text": "从一排队员的一端拖出轨迹，整排队员就会沿着它跟随领队，在相同的拐角转弯。",
+                    "title": "跟随领队"
+                },
+                "mirror": {
+                    "label": "镜像",
+                    "media": "在场地上镜像粘贴：复制一条弧线上的队员，并镜像粘贴到另一组队员身上。拖动镜像点来选择镜像所沿的线，在左右、前后和两者之间切换镜像方式，然后放置这组队员。",
+                    "text": "把队形的镜像粘贴到其他队员身上，可以沿50码线或你选择的任意一条线镜像。",
+                    "title": "镜像粘贴"
                 },
                 "props": {
                     "label": "道具",
@@ -3571,7 +5237,6 @@
         "timeline": {
             "dragWithoutSnapping": "拖动时不吸附",
             "drawRange": "绘制范围（拖动）",
-            "fitShow": "适配整场表演，或返回",
             "leaveIsolatedMove": "退出单独显示的动作",
             "zoom": "缩放时间轴"
         },
@@ -3590,8 +5255,11 @@
             "shape": "形状",
             "timeline": "时间轴",
             "ui": "视图",
-            "field": "场地"
-        }
+            "field": "场地",
+            "path": "路径"
+        },
+        "settingsHint": "更改和添加快捷键：",
+        "settingsLink": "设置 › 键盘快捷键"
     },
     "shortcut": {
         "gesture": {
@@ -3621,7 +5289,8 @@
             "selectAll": "全选",
             "speech": "语音",
             "startSpeaking": "开始朗读",
-            "stopSpeaking": "停止朗读"
+            "stopSpeaking": "停止朗读",
+            "recentChanges": "最近的更改"
         },
         "file": {
             "title": "文件",
@@ -3632,7 +5301,13 @@
             "noDocument": {
                 "title": "无法保存或导出",
                 "message": "当前没有可保存或导出的文档。"
-            }
+            },
+            "saveNow": "立即保存",
+            "importDrill": "添加来自其他应用的队形…",
+            "openRecent": "最近打开",
+            "close": "关闭",
+            "exit": "退出",
+            "quit": "退出"
         },
         "view": {
             "title": "视图",
@@ -3643,7 +5318,11 @@
             "resetZoom": "实际大小",
             "zoomIn": "放大",
             "zoomOut": "缩小",
-            "toggleFullScreen": "切换全屏"
+            "toggleFullScreen": "切换全屏",
+            "movesLane": "显示或隐藏动作轨道",
+            "equipmentLane": "显示或隐藏器材轨道",
+            "showOnField": "在场地上显示",
+            "fromPerformers": "从队员一侧查看"
         },
         "playback": {
             "title": "播放",
@@ -3656,11 +5335,12 @@
             "title": "窗口",
             "minimize": "最小化",
             "zoom": "缩放",
-            "close": "关闭",
-            "front": "前置全部窗口"
+            "front": "前置全部窗口",
+            "maximize": "最大化"
         },
         "help": {
             "title": "帮助",
+            "openHelp": "获取帮助…",
             "showShortcuts": "键盘快捷键",
             "website": "网站",
             "guides": "文档/指南",
@@ -3668,14 +5348,24 @@
             "viewMyReports": "查看我的报告"
         },
         "checkForUpdates": "检查更新…",
-        "withShortcut": "{label}（{shortcut}）"
+        "withShortcut": "{label}（{shortcut}）",
+        "settings": "设置…"
     },
     "fileDialog": {
         "filters": {
             "openMarchFile": "OpenMarch文件",
+            "drillFile": "队形文件",
             "allFiles": "所有文件",
             "audioFile": "音频文件",
             "video": "视频"
+        },
+        "leftoverJournal": {
+            "damagedMessage": "无论是否使用“{name}”，OpenMarch都无法恢复此表演。未做任何更改。请报告此问题，如果可以，请附上该表演和“{name}”。",
+            "damagedTitle": "无法恢复表演",
+            "failedTitle": "无法打开表演",
+            "journalMoveFailedMessage": "OpenMarch无法将“{name}”移出表演所在的文件夹，因此未打开表演。表演本身完好无损。请报告此问题，如果可以，请附上该表演和“{name}”。",
+            "replaceFailedMessage": "OpenMarch无法用恢复的副本替换表演。可能有其他程序正在使用该文件。未做任何更改：请关闭可能打开了该表演的其他程序，然后重新打开它。",
+            "stageFailedMessage": "OpenMarch无法创建恢复表演所需的副本。磁盘可能已满，或OpenMarch可能无权在表演所在的文件夹或其自己的文件夹中写入。未做任何更改。"
         },
         "newShow": {
             "button": "新建"
@@ -3685,6 +5375,29 @@
         },
         "openFailed": {
             "title": "加载数据库时出错"
+        },
+        "recoverOnOpen": {
+            "message": "OpenMarch在保存你对“{name}”的最近更改之前就关闭了。",
+            "detail": "最后编辑于{time}。恢复这些更改可从上次中断处继续工作，放弃则以上次保存的状态打开表演。放弃的更改无法找回。",
+            "recover": "恢复更改",
+            "discard": "放弃更改",
+            "cancel": "取消"
+        },
+        "saveAs": {
+            "button": "保存"
+        },
+        "unpublished": {
+            "message": "你对“{name}”的最新更改尚未写入其文件。",
+            "conflictDetail": "“{name}”已被其他程序或电脑更改，因此OpenMarch没有覆盖它。",
+            "readOnlyDetail": "“{name}”为只读文件，因此OpenMarch无法将你的更改写入其中。",
+            "busyDetail": "无法更新“{name}”：可能有其他程序正在使用它，或无法写入其所在的文件夹。",
+            "busySyncDetail": "无法更新“{name}”：{service}可能正在使用它。",
+            "keptDetail": "如果仍要关闭，OpenMarch会保留你的更改，并在你下次打开该表演时提供恢复。",
+            "keepMine": "保留我的版本",
+            "saveAs": "另存为…",
+            "retry": "重试",
+            "closeAnyway": "仍要关闭",
+            "cancel": "取消"
         }
     },
     "cues": {
@@ -3692,6 +5405,191 @@
             "create": "无法添加提示点",
             "delete": "无法删除提示点",
             "update": "无法更改提示点"
+        },
+        "label": {
+            "performers": "{count, plural, other {#名队员}}"
+        },
+        "carry": {
+            "movedTo": "{count, plural, other {#个提示点}}已移到{where}",
+            "moved": "{count, plural, other {#个提示点}}已移到所删除拍之后的拍上",
+            "dropped": "{count, plural, other {#个提示点已随这些拍一起删除}}"
+        },
+        "value": {
+            "winds": "管乐器",
+            "battery": "鼓",
+            "none": "空手",
+            "usual": "自己的乐器",
+            "visibleOn": "可见",
+            "visibleOff": "已隐藏"
+        },
+        "lane": {
+            "equipment": "器材",
+            "foldedCount": "{groups, plural, other {#组}} · {count}",
+            "empty": "还没有器材提示点。请选择队员，然后右键单击 › 器材。",
+            "selectRow": "选择这些队员",
+            "selectPerformers": "选择其队员",
+            "markLabel": "{name}：{value}，{where}",
+            "menuHeading": "{value} · {name}",
+            "menuWhere": "{where} · {groups, plural, other {#组}}",
+            "forCounts": "{count, plural, other {持续#拍}}",
+            "dragStart": "拖动以更改开始位置",
+            "dragEnd": "拖动以更改结束位置",
+            "hide": "隐藏此轨道",
+            "lanes": "轨道",
+            "lanesLabel": "{count, plural, =0 {轨道} other {轨道 · #条已隐藏}}",
+            "find": "查找轨道…",
+            "inThisShow": "此表演中",
+            "addLane": "添加轨道",
+            "cueCount": "{count, plural, other {#个提示点}}",
+            "noMatch": "没有匹配的轨道",
+            "hideNamed": "隐藏{lane}",
+            "collapseRows": "折叠行",
+            "expandRows": "展开行",
+            "facing": "朝向",
+            "facingEmpty": "还没有朝向提示点。请选择队员，然后右键单击 › 朝向。",
+            "visible": "可见",
+            "visibleEmpty": "还没有可见提示点。请选择队员或道具，然后右键单击 › 从播放头起隐藏。",
+            "turnMark": "{name}：{value}，{where}",
+            "dragTurnStart": "拖动以设置转向的开始位置",
+            "turnLabel": "{icon} {amount} · {count, plural, other {#拍}}",
+            "turnLabelShort": "{icon} {amount}",
+            "dragCue": "拖动以移动此朝向变化",
+            "dragToTurn": "拖动以在多拍内转向",
+            "keyShared": "{count, plural, other {#组在此改变朝向}}：{names}",
+            "keyTip": "单击可选择在此改变朝向的队员。<keys></keys>可添加他们。拖动可移动。",
+            "keyHintPlaying": "单击可选择在此改变朝向的队员。暂停后可移动。",
+            "keySelectAll": "选择在此改变朝向的所有人",
+            "keySelectGroup": "选择{name}",
+            "partOf": "{part}/{count}",
+            "selectAllOf": "全选{count}名",
+            "restHint": "所选队员拆分出去之后，原提示点中剩余的队员。单击可选择他们。",
+            "popoverPart": "{name}（{part}/{count}）",
+            "readoutCount": "第{count}拍",
+            "readoutShowStart": "表演开始",
+            "readoutTurn": "转向开始于{where} · {count, plural, other {#拍}}",
+            "readoutInstant": "在{where}立即转向",
+            "keysLabel": "朝向变化",
+            "keyName": "{where}：{label}",
+            "keyKeysTip": "按键：<arrows></arrows>下一个菱形标记，<enter></enter>选择，<f2></f2>移到某一拍，<nudge></nudge>提前或推后一拍",
+            "keyMoved": "已移到{where}",
+            "keyMovedWho": "{name}已移到{where}",
+            "keyPartSelected": "{name} · 已选择{names}"
+        },
+        "item": {
+            "flag": "旗",
+            "swingFlag": "摆旗",
+            "doubleSwingFlag": "双摆旗",
+            "rifle": "木枪",
+            "sabre": "军刀",
+            "trumpet": "小号",
+            "mellophone": "中音号",
+            "baritone": "上低音号",
+            "euphonium": "次中音号",
+            "trombone": "长号",
+            "bassTrombone": "低音长号",
+            "tuba": "大号",
+            "sousaphone": "苏萨号",
+            "piccolo": "短笛",
+            "flute": "长笛",
+            "clarinet": "单簧管",
+            "bassClarinet": "低音单簧管",
+            "sopranoSax": "高音萨克斯",
+            "altoSax": "中音萨克斯",
+            "tenorSax": "次中音萨克斯",
+            "bariSax": "上低音萨克斯",
+            "snare": "军鼓",
+            "tenors": "多音鼓",
+            "bassDrum": "大鼓",
+            "cymbals": "镲"
+        },
+        "plural": {
+            "flag": "旗",
+            "swingFlag": "摆旗",
+            "doubleSwingFlag": "双摆旗",
+            "rifle": "木枪",
+            "sabre": "军刀",
+            "trumpet": "小号",
+            "mellophone": "中音号",
+            "baritone": "上低音号",
+            "euphonium": "次中音号",
+            "trombone": "长号",
+            "bassTrombone": "低音长号",
+            "tuba": "大号",
+            "sousaphone": "苏萨号",
+            "piccolo": "短笛",
+            "flute": "长笛",
+            "clarinet": "单簧管",
+            "bassClarinet": "低音单簧管",
+            "sopranoSax": "高音萨克斯",
+            "altoSax": "中音萨克斯",
+            "tenorSax": "次中音萨克斯",
+            "bariSax": "上低音萨克斯",
+            "snare": "军鼓",
+            "tenors": "多音鼓",
+            "bassDrum": "大鼓",
+            "cymbals": "镲"
+        },
+        "family": {
+            "guard": "旗队器材",
+            "brass": "铜管乐器",
+            "woodwinds": "木管乐器",
+            "drums": "鼓"
+        },
+        "laneFamily": {
+            "equipment": "器材",
+            "facing": "朝向",
+            "visible": "可见"
+        },
+        "reason": {
+            "paused": "暂停后才能更改器材",
+            "pausedSelect": "暂停后才能按器材选择",
+            "noCount": "请将播放头移到某一拍上",
+            "noCue": "请先在器材轨道中选择一个提示点",
+            "allIn": "所选队员已在此提示点中",
+            "noneIn": "所选队员都不在此提示点中",
+            "atPlayhead": "提示点已在播放头所在的拍上",
+            "endBeforeStart": "请先将播放头移到提示点开始之后。",
+            "endsAtPlayhead": "提示点已在播放头处结束。",
+            "endPastNext": "播放头已越过这些队员的下一次更换。请在那之前结束提示点。",
+            "movesBasic": "仅专家模式下有动作条",
+            "notFacing": "请先在朝向轨道中选择一个转向",
+            "facingLasting": "朝向提示点会持续到下一个",
+            "visibleLasting": "可见提示点会持续到下一个",
+            "pausedFacing": "暂停后才能更改朝向",
+            "pausedVisible": "暂停后才能隐藏或显示",
+            "alreadyOff": "在播放头处已隐藏",
+            "alreadyOn": "在播放头处已显示",
+            "firstCount": "已在表演的第一拍上",
+            "lastCount": "已在表演的最后一拍上"
+        },
+        "facing": {
+            "front": "前方",
+            "back": "后方",
+            "side1": "第1侧",
+            "side2": "第2侧",
+            "turnLeft": "左转45°",
+            "turnRight": "右转45°",
+            "angle": "角度…"
+        },
+        "turn": {
+            "title": "{name} · 在{where}完成转向",
+            "from": "起始（{where}）",
+            "to": "结束（{where}）",
+            "counts": "拍数",
+            "dial": "最终朝向",
+            "dialHint": "将圆点拖到最终朝向。拖过一整圈可增加旋转。",
+            "instant": "立即"
+        },
+        "move": {
+            "title": "移动{name}",
+            "now": "当前位于{where}",
+            "label": "移到拍",
+            "placeholder": "35、3.2或+2",
+            "hint": "表演中的某一拍（35）、某页某拍（3.2），或往后/往前的拍数（+2, −1）",
+            "lands": "将落在{where}",
+            "invalid": "此表演中没有这一拍",
+            "apply": "移动",
+            "cancel": "取消"
         }
     },
     "coordinates": {
@@ -4113,6 +6011,7 @@
         "record.hint": "只录制OpenMarch窗口，最长5分钟。录制时报告会暂时收起：请一边演示问题，一边讲解。",
         "record.recording": "正在录制{time}",
         "record.stop": "停止",
+        "record.minimized": "OpenMarch已最小化",
         "record.done": "录制完成（{time}）",
         "record.discard": "放弃",
         "record.failed.denied": "录制未能开始。请在系统设置中检查是否允许OpenMarch使用屏幕和麦克风。",
@@ -4128,6 +6027,9 @@
         "error.failed": "无法发送报告。请检查网络连接后重试。",
         "attach.music.off": "不发送音乐。",
         "attach.music.on": "音乐也会一并发送。",
+        "attach.models": "包含导入的模型",
+        "attach.models.off": "不发送导入的模型，只发送其大小和详细信息。",
+        "attach.models.on": "导入的模型也会一并发送（{size}）。",
         "sending.recording": "正在上传录屏…",
         "sending.show_file": "正在上传表演…",
         "sending.diagnostics": "正在上传诊断信息…",
@@ -4153,7 +6055,41 @@
         "error.details": "详情：{message}",
         "error.refused": "无法发送报告。请重试；如果问题一直出现，请在Discord上告诉我们。",
         "record.failed.microphone": "OpenMarch无权使用麦克风。请关闭“同时录制麦克风”以进行无声录制，或在系统设置中允许使用麦克风。",
-        "record.failed.webMicrophone": "浏览器未允许使用麦克风。请关闭“同时录制麦克风”以进行无声录制，或允许此网站使用麦克风。"
+        "record.failed.webMicrophone": "浏览器未允许使用麦克风。请关闭“同时录制麦克风”以进行无声录制，或允许此网站使用麦克风。",
+        "type.drill_import": "导入的队形不正确",
+        "type.drill_import.hint": "来自其他应用的.3dz或.drl队形导入有误或无法打开",
+        "question.drillNotes": "还有其他导入有误的地方吗？",
+        "question.drillNotes.placeholder": "例如：第9页的大号应该排成弧线",
+        "drill.titleDefault": "{fileName}导入不正确",
+        "drill.file.label": "队形文件",
+        "drill.file.change": "选择其他…",
+        "drill.file.loading": "正在查找你导入的队形…",
+        "drill.file.none": "选择你尝试导入的.3dz或.drl文件。",
+        "drill.file.choose": "选择队形文件…",
+        "drill.file.needed": "请选择队形文件后再发送此报告。",
+        "drill.problems.label": "哪些地方导入有误？",
+        "drill.problems.hint": "（可多选）",
+        "drill.problem.spots_off": "队员位置有误",
+        "drill.problem.performers_missing": "缺少队员",
+        "drill.problem.paths_straight": "曲线路径变成了直线",
+        "drill.problem.counts_off": "拍数或速度不对",
+        "drill.problem.props_wrong": "道具缺失或有误",
+        "drill.problem.equipment_wrong": "器材或换旗有误",
+        "drill.problem.labels_wrong": "姓名或标签有误",
+        "drill.problem.would_not_open": "完全无法打开",
+        "drill.charts.label": "用于对照的图表",
+        "drill.charts.hint": "其他应用的坐标表或队形图能让我们看到队形应有的样子。每种一个文件：包含所有页的PDF，或一页的图片。",
+        "drill.charts.coordinate_sheets": "坐标表",
+        "drill.charts.drill_charts": "队形图",
+        "drill.charts.choose": "选择PDF或图片…",
+        "drill.charts.remove": "移除",
+        "drill.pick.type": "此处无法发送这类文件。",
+        "drill.pick.size": "文件太大，无法发送。",
+        "public.drillTest": "OpenMarch可将此队形加入其公开测试",
+        "public.drillTest.hint": "这样，像你这样的队形就能一直正常导入。该队形文件将成为OpenMarch开源代码的一部分。",
+        "sending.drill_file": "正在上传队形…",
+        "sending.coordinate_sheets": "正在上传坐标表…",
+        "sending.drill_charts": "正在上传队形图…"
     },
     "fieldEdits": {
         "issues": {
@@ -4335,6 +6271,1005 @@
             "mixed": "不一致",
             "add": "添加线条",
             "everyOther": "隔一条保留一条"
+        }
+    },
+    "pathways": {
+        "record": {
+            "selectFirst": "请先选择要录制的队员",
+            "saveFailed": "无法保存录制的路径",
+            "skipped": "未录制：{reason}",
+            "countIn": "预备拍",
+            "recording": "正在录制",
+            "countOf": "第{count}拍，共{counts}拍",
+            "hint": "在场地上任意位置按下并拖动",
+            "button": "录制路径",
+            "stop": "停止并保留",
+            "stopLabel": "停止",
+            "stopTip": "停止并保留此次录制",
+            "discardLabel": "放弃",
+            "discardTip": "放弃此次录制：不做任何更改",
+            "readyLine": "{move} · {counts, plural, other {#拍}} · {count, plural, other {#名队员}}",
+            "readyLineNoPage": "{counts, plural, other {#拍}} · {count, plural, other {#名队员}}",
+            "readyHint": "在场地上选择要录制的队员",
+            "mode": "录制模式",
+            "recordedHint": "已录制{marchers}。选择其他队员可在相同的拍内录制他们，也可重新录制这些队员。",
+            "take": "录制一次",
+            "play": "播放",
+            "stopPlayback": "停止",
+            "playTip": "配合音乐播放录制的拍",
+            "smooth": "平滑",
+            "exact": "精确",
+            "smoothLabel": "录制的保存方式",
+            "smoothTip": "平滑：去除抖动，从起点到终点以同一步幅行进",
+            "exactTip": "精确：与你的拖动完全一致，包括速度",
+            "armedRing": "已准备录制",
+            "doneLabel": "完成",
+            "doneTip": "退出录制模式",
+            "countInLabel": "预备拍",
+            "countInAmount": "预备拍长度",
+            "countInUnit": "预备拍单位（拍或小节）",
+            "countInMeasures": "{count, plural, other {小节}}",
+            "countInCounts": "{count, plural, other {拍}}",
+            "noWindow": "还没有可录制的内容：请将播放头放到起始标记之后。录制范围是从起始标记到播放头。"
+        },
+        "editor": {
+            "finish": "完成",
+            "cancel": "取消",
+            "bigStepsShort": "步幅过大 · {steps}",
+            "removeLastPoint": "删除上一个点",
+            "pointType": "点类型",
+            "bigStepsTipPoints": "整条路径上每步都是{inches}英寸。请延长动作，或移动、删除点以缩短路径。",
+            "bigStepsLeg": "步幅过大 · {where}{steps}",
+            "bigStepsTipLegs": "步幅过大：{legs}。每名队员在同一时刻经过路径上的每个点，因此只有进入和离开路径时速度会变化。请延长动作，或移动点使步幅均匀。",
+            "legOnto": "进入路径时",
+            "legOff": "离开路径时",
+            "legAlong": "在路径上",
+            "legStraight": "直接走到位置",
+            "rejoinTip": "让所选队员回到组路径。已分离队员的副本及其线上的弯折都会被移除",
+            "refitTip": "将此路径的两端移到其队员当前所在的位置，并拉伸拐角以匹配",
+            "rehomedBadge": "弯折已移动",
+            "rehomedTip": "弯折所依附的点已更改，因此弯折已移到最近的剩余点。请检查它是否仍符合你的意图。",
+            "legAdjusted": "{marcher}的弯折线，第{from}到{to}拍",
+            "bigStepsTipTrail": "{marcher}要走的距离最远：每步{inches}英寸。每名队员沿轨迹以稳定的速度走自己的路线。请延长动作，或缩短轨迹。",
+            "pathKind": "队员如何走这条路径",
+            "togetherTip": "一起：整组沿路径滑动并保持形状",
+            "together": "一起",
+            "followTip": "跟随：队列沿轨迹跟随领队进入终点位置",
+            "spacing": "间隔",
+            "keepSpacing": "保持间隔",
+            "keepSpacingTip": "保持间隔：每名队员沿途与下一名保持现有距离",
+            "even": "均匀",
+            "evenTip": "均匀：每名队员最终与下一名相隔相同的步数",
+            "evenOff": "均匀：轨迹太短，无法均匀分步，或有人会倒退行走。请画长一些",
+            "evenCloser": "更近",
+            "evenFarther": "更远",
+            "evenSteps": "{steps}步",
+            "evenLimit": "最多{limit}",
+            "ends": "终点",
+            "endsFromTrail": "来自轨迹",
+            "endsFromTrailTip": "来自轨迹：队列沿轨迹停下的位置成为终点位置",
+            "endsKeep": "保留终点位置",
+            "endsKeepTip": "保留终点位置：队列沿轨迹走入已有的终点位置",
+            "endsRipple": "依次进入",
+            "endsRippleTip": "依次进入：队列跟随领队直接走到终点位置所成队形的近端，再沿队形前进。领队走到远端",
+            "endsRippleOff": "依次进入：终点位置并未排成直线、曲线或弧线",
+            "endsNeedSpots": "“依次进入”和“保留终点位置”会走入队列在此页已有的终点位置。请先放置它们（使用形状工具或移动队员），再选择“跟随”",
+            "rippleArrival": "领队在第{count}拍到达队形",
+            "rippleArrivalStart": "领队从队形处出发",
+            "preview": "预览",
+            "previewTip": "预览：队员沿轨迹从起点走到终点，反复循环",
+            "previewReduced": "系统要求减少动态效果，因此预览已关闭",
+            "previewNothing": "预览：请先放置一个点",
+            "editTip": "显示此路径的点以便拖动。点击路径线也可以",
+            "editGroupTip": "显示组路径的点以便拖动。路径上的每名队员都会随之变化",
+            "editLineTip": "通过手柄只弯折{marcher}的线。它仍会跟随组路径的编辑。点击该线也可以",
+            "detachFromGroupCount": "将{count}名队员从组路径分离",
+            "detachNote": "不再跟随组路径的更改",
+            "detachAllCount": "分离全部{count}名队员",
+            "detachAllNote": "结束组路径；每名队员获得自己的副本",
+            "resetTip": "去除此队员的弯折，让它重新像其他队员一样走组路径",
+            "groupLabel": "组路径 · {count}",
+            "groupLabelTip": "选择此组路径上的所有队员",
+            "ownPaths": "{count}条独立路径",
+            "drawOneTip": "为所选队员绘制一条路径，替换他们各自的路径",
+            "drawPath": "绘制路径",
+            "rejoinCount": "重新加入{count}名",
+            "more": "更多路径命令",
+            "looseLabel": "{count}条路径"
+        },
+        "menu": {
+            "pointType": "拐角类型",
+            "swapHint": "双击点可切换",
+            "corner": "拐角",
+            "smooth": "平滑",
+            "roundness": "圆滑度",
+            "deletePoint": "删除点",
+            "addPoint": "在此添加点",
+            "straight": "直线",
+            "curved": "曲线",
+            "noCurve": "路径在此处是直的",
+            "arc": "弧线",
+            "besideArc": "弧线端点处的点保持为拐角",
+            "nextToArc": "弧线与此段以拐角相接"
+        },
+        "errors": {
+            "save": "无法保存路径",
+            "remove": "无法移除路径",
+            "adjust": "无法弯折此线",
+            "refit": "无法重新贴合路径",
+            "reverse": "无法反转轨迹"
+        },
+        "refusals": {
+            "noMove": "{marcher}在播放头处没有可绘制路径的动作",
+            "playing": "停止播放后才能绘制路径",
+            "selectOne": "请选择要绘制路径的队员",
+            "twoMoves": "这些队员在播放头处属于不同的动作：请选择同一动作的队员来绘制组路径",
+            "followTwo": "请选择一列队员（两名或以上）来跟随轨迹",
+            "followTwoMoves": "这些队员在播放头处属于不同的动作：请选择同一动作的队员来跟随轨迹"
+        },
+        "banner": {
+            "drawingPoints": "{marcher}的路径：点击添加拐角，拖动绘制 · 右键或<keys></keys>删除上一个 · 双击或<enter></enter>完成 · <esc></esc>取消",
+            "drawingPointsClick": "{marcher}的路径：点击添加拐角，拖动绘制 · 右键删除上一个 · 双击或<enter></enter>完成 · <esc></esc>取消",
+            "groupDrawing": "{count}名队员的组路径：点击添加拐角，拖动绘制 · 右键删除上一个 · 双击或<enter></enter>完成 · <esc></esc>取消",
+            "trailDrawing": "{count}名队员的轨迹，由{marcher}领队：点击添加拐角，拖动绘制 · 右键删除上一个 · 双击或<enter></enter>完成 · <esc></esc>取消",
+            "rippleDrawing": "依次进入，由{marcher}领队：点击队形的一端直接进入，或先点击添加拐角 · 双击或<enter></enter>完成 · <esc></esc>取消",
+            "followGrab": "跟随：从队列任一端拖出轨迹 · <esc></esc>退出"
+        },
+        "toolbar": {
+            "path": "路径",
+            "record": "录制",
+            "followTip": "跟随：从所选队列的一端拖出轨迹，队列停下的位置即成为其下一组位置",
+            "order": "顺序",
+            "setOrderTip": "设置顺序：从领队到队尾拖过所选队员，或点击领队后依次移过其余队员",
+            "reverseOrderTip": "反转顺序：由队尾领队",
+            "clearOrderTip": "清除顺序：忘记此处设置的顺序，根据队员站位推测顺序"
+        },
+        "toasts": {
+            "removed": "已移除路径",
+            "removedGroup": "已移除{count, plural, other {#名队员}}的路径",
+            "rejoined": "已将{count, plural, other {#名队员}}重新加入组路径",
+            "rejoinedDropped": "已将{count, plural, other {#名队员}}重新加入组路径。{dropped, plural, other {#条线失去了自己的形状}}",
+            "rehomed": "已将{count, plural, other {#条线}}上的弯折移到最近的剩余点",
+            "rehomedKeys": "已丢弃{count, plural, other {#个弯折点}}",
+            "rehomedCleared": "{count, plural, other {#条线失去了弯折}}",
+            "adjustsRemoved": "已移除{count, plural, other {#处弯折}}：{count, plural, other {它们位于旧路径上}}",
+            "removedTrail": "已移除轨迹：{count, plural, other {#名队员}}直接走到相同的终点位置",
+            "reversed": "现在由{marcher}领队",
+            "detached": "{count, plural, other {已分离#名队员}}",
+            "groupEnded": "{count, plural, other {组路径已结束：#名队员各有自己的路径}}",
+            "keptLive": "已保留为一条组路径：{names}共用一个位置，因此不能各有自己的路径"
+        },
+        "rings": {
+            "group": "跟随组路径",
+            "own": "独立路径",
+            "detached": "已分离：走自己的组路径副本",
+            "adjusted": "有自己的弯折，仍跟随组路径的编辑",
+            "offGroup": "不在组路径上",
+            "leader": "领队",
+            "follower": "跟随领队",
+            "dragEnd": "从这一端拖出轨迹",
+            "grabEnd": "请从队列的一端拖动"
+        },
+        "lanes": {
+            "hover": "{marcher}的线",
+            "hoverAdjusted": "{marcher}的线 · 已弯折",
+            "stacked": "点击切换到{count}条中的下一条"
+        },
+        "trail": {
+            "leader": "领队 · {marcher}",
+            "reverseTip": "改由队列的另一端领队。每人保持自己的终点位置。"
+        },
+        "order": {
+            "error": "保存队列顺序时出错",
+            "noneToReverse": "这些队员没有可反转的顺序：请先设置顺序",
+            "noneToClear": "无需清除：这些队员的顺序已是推测的",
+            "refusePlaying": "停止播放后才能设置顺序",
+            "refuseTwo": "请选择一列队员（两名或以上）",
+            "refuseDrawing": "请先完成或取消路径",
+            "cancel": "取消设置顺序",
+            "done": "保留此顺序",
+            "doneButton": "完成",
+            "banner": "设置顺序：从领队开始拖过队员，或点击领队后依次移过其余队员 · {picked}/{count}",
+            "bannerFollowing": "按顺序移过队员，然后点击完成 · {picked}/{count}",
+            "bannerStart": "设置顺序：点击“完成”保留显示的顺序，或从领队开始拖动或点击以更改",
+            "zoomIn": "放大以查看顺序",
+            "removeLast": "撤回上一个选择",
+            "removeLastNone": "尚未选择，无可撤回"
+        },
+        "corners": {
+            "chipLabel": "在此拐角转向的拍为{range}。显示谁在何时转向。",
+            "chipOffLabel": "在此拐角转向的拍为{range}，部分在两拍之间。显示谁在何时转向。",
+            "listTitle": "此拐角的转向",
+            "leader": "领队",
+            "onCount": "第{count}拍",
+            "betweenCounts": "{count} · 在第{before}和第{after}拍之间",
+            "stopBefore": "{count, plural, other {#名队员在此转向前停下或离开轨迹}}",
+            "offCountShort": "在两拍之间转向",
+            "offCountTip": "{turns, plural, other {#次转向}}落在两拍之间，位于{corners, plural, other {#个拐角}}。每名队员以各自稳定的速度到达拐角。请移动拐角、更改间隔或动作的拍数，让每次转向都落在拍上。轻点或点击拐角的拍数，可查看谁在何时转向。"
+        },
+        "inspector": {
+            "path": "路径"
+        },
+        "slots": {
+            "detached": "此队员已分离：“重新加入”可让它回到组路径",
+            "ownPath": "此队员走自己的路径，而不是组路径",
+            "detachNone": "请选择组路径上的队员以将其分离",
+            "detachWhole": "请选择部分队员以将其分离。要分离所有人，请使用 ··· › 分离全部{count}名队员",
+            "detachAllNone": "请选择组路径上的所有队员，以将其全部分离",
+            "matchSeveral": "再次点击其中一名，只选择该队员，然后将其与组路径匹配",
+            "matchNone": "请选择组路径上的一名队员",
+            "matches": "此队员已完全按组路径行走：无需匹配",
+            "centered": "组路径已经穿过其队员的中间",
+            "fits": "路径已与其队员的站位贴合",
+            "centeredLoose": "路径已经穿过这些队员的中间"
+        },
+        "editLine": {
+            "groupOnly": "请选择组路径上的一名队员来编辑其线",
+            "ownPath": "此队员走自己的路径：用“编辑路径”来更改它",
+            "detached": "此队员已分离：“编辑路径”会更改它自己的副本，“重新加入”可让它回到组路径",
+            "alone": "此队员独自在其路径上：用“编辑路径”来更改它",
+            "severalSelected": "再次点击其中一名，只选择该队员，然后编辑其线",
+            "noneSelected": "请选择组路径上的一名队员来编辑其线"
+        }
+    },
+    "help": {
+        "title": "获取帮助",
+        "description": "在用户指南中查找，或让ChatGPT、Claude等AI助手为你找到答案。",
+        "guide": {
+            "title": "阅读用户指南",
+            "body": "分步说明，配有图片和视频片段。",
+            "open": "打开指南"
+        },
+        "ai": {
+            "title": "询问AI助手",
+            "body": "将这条消息粘贴到ChatGPT、Claude或任何AI助手中。它会让助手先阅读OpenMarch指南再回答。",
+            "questionLabel": "你想做什么？（可选）",
+            "questionPlaceholder": "例如：我想让小号原地停留8拍，但他们一直在移动。",
+            "copy": "复制消息",
+            "copied": "已复制。现在把它粘贴到你的助手中。",
+            "copyFailed": "无法复制。请选中下方文字并手动复制：",
+            "whatIsCopied": "查看消息",
+            "privacy": "不包含你表演的任何内容。"
+        },
+        "report": {
+            "title": "遇到问题？",
+            "body": "告诉我们发生了什么。你可以录制屏幕并发送表演副本。"
+        }
+    },
+    "workingCopy": {
+        "status": {
+            "saved": "已保存",
+            "pending": "已编辑",
+            "saving": "正在保存…",
+            "problem": "尚未写入你的文件夹"
+        },
+        "detail": {
+            "saved": "你最近的更改已保存在“{name}”中。",
+            "pending": "你的更改会安全地保存在OpenMarch中，并在你停止编辑几秒后、切换到其他应用时以及关闭表演时写入“{name}”。",
+            "deferred": "暂时无法更新“{name}”：可能有其他程序正在使用它，或其文件夹无法写入。你的更改已安全地保存在OpenMarch中，它会自动继续尝试。",
+            "deferredSync": "暂时无法更新“{name}”：{service}可能正在使用它。你的更改已安全地保存在OpenMarch中，它会自动继续尝试。",
+            "readOnly": "“{name}”是只读的，因此OpenMarch无法写入你的更改。请另存为新文件以保留更改。",
+            "conflict": "“{name}”已被其他程序或电脑更改。请选择要保留的版本。"
+        },
+        "detailsLabel": "保存状态",
+        "saveNow": "立即保存",
+        "saveAs": "另存为…",
+        "nothingToSave": "所有内容均已保存",
+        "conflict": {
+            "title": "此表演在磁盘上已被更改",
+            "description": "自OpenMarch上次保存以来，“{name}”已被其他程序或电脑更改，因此你最近的更改尚未写入其中。你想保留哪个版本？",
+            "keepMine": "保留我的版本",
+            "keepTheirs": "使用磁盘上的版本",
+            "saveCopy": "将我的版本另存为新文件…"
+        },
+        "missing": {
+            "title": "此表演已被移动或删除",
+            "description": "“{name}”已不在OpenMarch打开它的位置，因此你最近的更改尚未保存到其中。",
+            "saveHere": "保存到原来的位置"
+        },
+        "recovery": {
+            "title": "恢复未保存的更改",
+            "description": "OpenMarch在这些更改写入表演文件之前就关闭了。",
+            "lastEdited": "上次编辑于{time}",
+            "missing": "表演文件已丢失",
+            "recover": "恢复",
+            "discard": "放弃",
+            "discardConfirm": {
+                "title": "要放弃未保存的更改吗？",
+                "description": "对“{name}”所做、但从未写入其表演文件的更改将被删除。此操作无法撤销。",
+                "keep": "保留更改",
+                "discard": "放弃更改"
+            },
+            "error": "无法恢复更改：{error}"
+        }
+    },
+    "assets": {
+        "title": "资源",
+        "empty": "此表演尚无导入的资源。请在道具面板中导入3D模型。",
+        "notes": {
+            "unused": "表演中有{count, plural, other {#个资源}}未被使用 · {size}",
+            "missing": "{count, plural, other {#个道具引用了此表演中没有的模型，因此显示为方块。}}",
+            "large": "资源使此表演变得很大：{size}。大型表演打开、保存和共享都更慢。",
+            "missingUniform": "乐队的自定义制服已不在此表演中，因此乐队穿着预设制服。在3D视图设置中重新导入即可恢复。",
+            "unreadableUniform": "乐队的自定义制服在此表演中，但其文件无法读取（可能已损坏），因此乐队穿着预设制服。请在3D视图设置中选择其他制服，或导入一套。",
+            "historyFailed": "无法检查撤销可恢复哪些制服，因此不会提供移除导入制服的选项。",
+            "unusedVersions": "表演中有{count, plural, other {#个资源版本}}未被使用 · {size}",
+            "missingUniformPreviewOff": "乐队的自定义制服已不在此表演中，因此乐队穿着预设制服。要恢复它，请在3D视图设置的“偏好设置”中开启“自定义制服（预览）”，然后重新导入。",
+            "missingUniformUnavailable": "乐队的自定义制服已不在此表演中，因此乐队穿着预设制服。",
+            "unreadableUniformPreviewOff": "乐队的自定义制服在此表演中，但其文件无法读取（可能已损坏），因此乐队穿着预设制服。请在3D视图设置中选择其他制服。",
+            "newerUniform": "乐队的自定义制服是用更新版本的OpenMarch制作的，因此乐队穿着预设制服。请更新OpenMarch以查看它。",
+            "loadFailedUniform": "乐队的自定义制服暂时无法加载。其文件可能并无问题。加载完成前，乐队穿着预设制服。",
+            "loadFailed": "暂时无法加载表演的资源。"
+        },
+        "removeUnused": {
+            "button": "移除未使用的…",
+            "title": "{count, plural, other {要移除#个未使用的资源吗？}}",
+            "description": "表演中没有任何内容使用这些资源。移除后表演将缩小{size}。撤销无法恢复它们。",
+            "none": "所有资源都在使用中，没有可移除的内容。",
+            "checking": "正在检查哪些资源未被使用…",
+            "cancel": "取消",
+            "confirm": "{count, plural, other {移除#个资源}}",
+            "olderVersions": "{count, plural, other {{name}的#个旧版本}}",
+            "versions": "{count, plural, other {{name}（#个版本）}}",
+            "otherVersions": "{count, plural, other {{name}的#个其他版本}}",
+            "titleVersions": "{count, plural, other {要移除#个未使用的版本吗？}}",
+            "confirmVersions": "{count, plural, other {移除#个版本}}"
+        },
+        "kind": {
+            "model": "3D模型",
+            "uniform": "制服",
+            "flag": "旗帜"
+        },
+        "uses": "{count, plural, other {使用#次}}",
+        "unused": "未使用",
+        "uniformCreditsFixed": "导入制服的署名信息来自其文件。请在文件中修改后重新导入。",
+        "shareNote": "许可未知：你可能无权分享它",
+        "size": {
+            "bytes": "{value}字节",
+            "kb": "{value} KB",
+            "mb": "{value} MB",
+            "gb": "{value} GB"
+        },
+        "errors": {
+            "remove": "无法移除未使用的资源",
+            "credits": "无法保存署名信息"
+        },
+        "olderVersions": "{count, plural, other {#个旧版本}}，{size}",
+        "otherVersions": "{count, plural, other {#个其他版本}}，{size}",
+        "tryAgain": "重试",
+        "loading": "正在加载…",
+        "flags": {
+            "addTitle": "添加旗帜",
+            "shape": "旗面形状",
+            "template": "要绘制的模板：",
+            "preparing": "正在准备…",
+            "choose": "选择已绘制的PNG…",
+            "chooseAnother": "选择其他PNG…",
+            "name": "名称",
+            "namePlaceholder": "开场旗面",
+            "cancel": "取消",
+            "add": "添加旗帜",
+            "needPicture": "请先选择已绘制的PNG",
+            "needName": "请为旗帜命名",
+            "notPng": "该文件不是PNG。请将绘制好的模板保存为PNG，然后再选择它。",
+            "tooLarge": "该PNG太大。请以较低分辨率导出后重新导入。",
+            "unreadable": "无法读取该PNG。",
+            "templateFailed": "无法生成模板。",
+            "menuAdd": "添加旗帜…",
+            "errors": {
+                "add": "无法添加旗帜"
+            }
+        }
+    },
+    "addDrill": {
+        "title": "将队形添加到此表演",
+        "summary": "{fileName}：{performers}名队员，{props}个道具，{sets}个队形。",
+        "where": "它的第一个队形将成为第{page}页，位于表演最后一页之后。",
+        "leadIn": "走入第一个队形的拍数",
+        "matched": "{count, plural, other {#名队员}}按队形编号匹配。",
+        "added": "{count, plural, other {#名队员是此表演中新出现的，将被添加}}：{labels}",
+        "absent": "{count, plural, other {#名队员不在该队形中，将原地保持}}：{labels}",
+        "refused": "此队形暂时无法添加：",
+        "add": "添加队形",
+        "cancel": "取消",
+        "done": "已从第{page}页起添加队形。",
+        "doneCheck": "已从第{page}页起添加队形。{count, plural, other {有#项}}未能精确导入；请检查第{pages}页。",
+        "doneCheckShow": "已从第{page}页起添加队形。{count, plural, other {有#项关于整个队形的内容}}未能精确导入。",
+        "failed": "无法添加队形：{error}",
+        "readFailed": "无法读取{fileName}：{error}"
+    },
+    "drillImport": {
+        "preview": "预览",
+        "previewNote": "队形导入功能处于预览阶段。如果有内容导入不正确，请在<discord>Discord</discord>上或通过{email}告诉我们。",
+        "previewHelp": "队形导入功能处于预览阶段；请在Discord上或通过{email}告诉我们。",
+        "skippedAnimations": "{count, plural, other {#个动画}}在OpenMarch中还没有对应的提示点，因此未导入：{names}。",
+        "skippedEquipment": "其他应用的器材{ids}暂无法识别，因此未导入切换到这些器材的变化。",
+        "styleNotApplied": "OpenMarch还没有行进风格，因此{count, plural, other {#次行进风格变化}}未导入。",
+        "pictureNotApplied": "{count, plural, other {#张图片}}无法放到{props, plural, other {#个道具}}上，因此{props, plural, other {这些道具}}仍显示为普通方块（最先使用者：{names}）。",
+        "fieldPictureNotFitted": "场地图片的形状与OpenMarch预期的不符，因此已整张铺在场地上，其线条可能与网格对不齐。",
+        "musicNotStored": "无法添加该队形的音乐。你可以在音乐面板中添加。",
+        "failed.title": "无法导入{fileName}",
+        "failed.titleNoFile": "无法导入该队形",
+        "failed.body": "队形导入功能处于预览阶段。把文件发给我们，我们会改进导入器，让像你这样的队形也能正确导入。",
+        "failed.send": "把此队形发给我们",
+        "failed.notNow": "暂不",
+        "check.title": "你的队形看起来对吗？",
+        "check.body": "队形导入功能处于预览阶段。请将几页与其他应用的队形图对照检查。",
+        "check.looksRight": "看起来没问题",
+        "check.somethingWrong": "有问题",
+        "check.close": "关闭"
+    },
+    "cameraLane": {
+        "errors": {
+            "edit": "无法更改导演机位"
+        },
+        "name": "导演机位",
+        "empty": "尚无切换。在机位列表中点击一个机位，然后切换到它。",
+        "cutToCamera": "切换到机位",
+        "atPlayhead": "在播放头处",
+        "changeCamera": "更换机位",
+        "deleteCut": "删除切换",
+        "missingCamera": "机位缺失",
+        "missingCameraHint": "此机位不在场馆的机位列表中，因此3D视图在此处显示全景。",
+        "menuHeading": "{camera} · {where}",
+        "reason": {
+            "paused": "暂停后才能更改切换",
+            "loading": "正在加载场馆的机位",
+            "noCameras": "此场馆没有机位。请在3D视图的机位面板中添加。",
+            "noCount": "请将播放头移到某一拍上",
+            "onAirHere": "{camera}在此处已在播出"
+        },
+        "field": {
+            "cutTo": "切换到{camera}",
+            "onAir": "正在显示{camera}"
+        },
+        "director": {
+            "mode": "导演模式",
+            "modeHint": "机位工作：3D视图的机位列表、场地上的机位以及导演机位轨道。3D视图会跟随切换。",
+            "panel": "机位",
+            "fieldCameras": "场地上",
+            "showFieldCameras": "显示场地上的机位",
+            "hideFieldCameras": "隐藏场地上的机位",
+            "showLane": "在时间轴中显示导演机位",
+            "hideLane": "从时间轴中隐藏导演机位",
+            "open3d": "打开3D视图以观看机位。",
+            "lookThrough": "在3D视图中通过{camera}观看",
+            "stopLooking": "停止通过{camera}观看",
+            "cutHere": "在此切换",
+            "cutCount": "{count, plural, other {#次切换}}",
+            "hintPaused": "点击一个机位通过它观看，然后在此切换到它。",
+            "hintPlaying": "点击一个机位，立即切换到它。",
+            "laneEye": "导演机位",
+            "cutToHere": "在此切换到{camera}",
+            "cutHereTooltip": "在播放头处添加切换到{camera}",
+            "onAir": "播出中"
+        },
+        "transition": {
+            "menu": "转场",
+            "cut": "硬切",
+            "smooth": "平滑移动",
+            "crossfade": "交叉淡化",
+            "dip": "黑场过渡",
+            "counts": "{count, plural, other {#拍}}",
+            "label": "{transition} · {counts}",
+            "firstCut": "第一个切换之前没有机位，因此始终为硬切",
+            "length": "过渡时长"
+        }
+    },
+    "changeShortcut": {
+        "label": "更改快捷键…",
+        "ariaLabel": "更改快捷键：{action}"
+    },
+    "agents": {
+        "anAgent": "某个智能体",
+        "field": {
+            "pointedAt": "{agent}指向"
+        },
+        "refusals": {
+            "alreadyUndone": "该更改已被撤销。",
+            "appClosed": "OpenMarch编辑器尚未就绪：正在加载或正在打开表演。请稍后再试。",
+            "busy": "OpenMarch正忙于处理其他请求。请稍候再试。",
+            "conflictingLocks": "X轴锁定和Y轴锁定不能同时开启。",
+            "connectionLost": "请求进行中与OpenMarch的连接中断，因此可能已应用，也可能未应用。请先读取表演再重试。",
+            "desktopSettingUnavailable": "此设置仅在桌面应用中可用。",
+            "dragging": "用户正在场地或时间轴上拖动。请等其完成后再试。",
+            "exportMissingField": "此表演尚未设置场地，因此无法导出。",
+            "exportNoMarchers": "导出前请至少添加一名队员。",
+            "exportTooFewPages": "导出前请至少添加{min}页。",
+            "goToTargetConflict": "请提供page或beat其中之一，不能同时提供。",
+            "goToTargetRequired": "请提供page或beat以移动播放头。",
+            "loopIsolated": "单独显示的动作始终循环。退出单独显示才能关闭循环。",
+            "loopNeedsRange": "开启循环前，请先选择一个页或节拍范围。",
+            "loopTempoMode": "在“编辑音乐”中，循环跟随所选小节，无法在此切换。",
+            "mobileNotLinked": "此表演尚未关联OpenMarch Mobile制作。请先让用户在“导出到移动端”中关联。",
+            "mobileNotSignedIn": "上传到OpenMarch Mobile前，请先登录OpenMarch。",
+            "noShowOpen": "没有打开的表演。请让用户打开要你处理的表演。",
+            "noUpdateReady": "没有已下载、可安装的更新。请先运行`check_for_updates`。",
+            "notNewestStep": "最近一次更改不是你做的，因此现在无法撤销你的更改。请询问用户。",
+            "playbackEmpty": "请至少提供action、loop或speed中的一项。",
+            "quarterPagesTerse": "四分之一页布局始终使用缩写的坐标描述。",
+            "requestAlreadyRunning": "用户已批准此请求，它正在执行。",
+            "requestBusy": "已有另一个请求在等待用户。请等待它完成或先取消它。",
+            "requestCooldown": "用户刚刚拒绝了一个请求。请稍候再询问。",
+            "requestRateLimit": "用户在过去一分钟内已收到多个请求。请等待一分钟后再询问。",
+            "settingProtected": "智能体无法更改此设置。请让用户在“设置”中更改。",
+            "settingsEmpty": "请至少提供一项要更改的设置。",
+            "showChanged": "现在打开的是另一个表演。请读取表演摘要获取其id，然后重试。",
+            "staleRevision": "表演在你读取后已发生变化，因此未做任何更改。请重新读取此更改所依赖的内容；该读取会给出要传入的新`show.revision`。",
+            "unknownRequest": "没有与该id对应的待处理或最近请求。它可能已在表演关闭时被清除。",
+            "unknownSetting": "未知设置。请调用`list_settings`查看可用设置。",
+            "unknownStep": "你已无法撤销该更改：它不在撤销历史中。请读取表演查看当前状态。",
+            "updateDownloading": "OpenMarch {version}仍在下载（{percent}%）。请等待下载完成后再请求安装。",
+            "updateNeedsMove": "安装更新前，请将OpenMarch移到“应用程序”文件夹。",
+            "updateNotDownloaded": "OpenMarch {version}已可用，但尚未下载。请先让用户下载。",
+            "updateUnsupported": "此OpenMarch副本无法自动安装更新。",
+            "updateVersionChanged": "OpenMarch {version}已不再是可安装的已下载更新。",
+            "updaterUnavailable": "桌面更新程序当前不可用。"
+        },
+        "relay": {
+            "notOwned": "OpenMarch的智能体连接属于此电脑上的另一个账户，因此未发送任何内容。",
+            "notRunning": "请打开OpenMarch，并在“设置 > 实验性”中开启“AI智能体”。",
+            "unsupported": "在Windows上请通过URL连接：在OpenMarch的“设置 > 实验性”中，开启“AI智能体”和“同时允许通过URL连接”。"
+        },
+        "tools": {
+            "applyPitPreset": {
+                "description": "在50码线前方应用小、中或大规模的定点打击乐预设，与“定点打击乐”面板中的预设一致。从表演开始处放置已锁定的乐器、音箱、指挥台和调音台；当`add_performers`为true（默认）时，会在每件乐器的演奏位置添加演奏队员，并在指挥台上添加一名指挥（跳过表演中已有的队员）。如果之前没有预设器材，则立即应用，作为一步撤销。在已有预设上重新应用时，会替换上一个预设的所有物品（包括已重命名、移动、解锁或添加了提示点的物品；手动添加的器材保留），并且当`add_performers`为true时，会把站在旧预设位置上的队员移到新位置（包括有队形动作的队员），并移除没有队形动作的剩余定点打击乐队员。由于重新应用会删除数据，它会显示一张破坏性操作确认卡片，列出要移除的每件物品和每名队员，并列出要移动的每名队员，返回`status: \"waiting_for_person\"`和`request_id`（调用`wait_for_request`获取结果；如果受影响的列表在批准前发生变化则会被拒绝）。在`changed`（包括`changed.marchers`中被移动的队员）、`new_props`和`new_marchers`中返回带类型的`m_` id。",
+                "listChanged": "此预设影响的器材或队员在你批准前发生了变化，因此未做任何更改。请先读取list_props和list_marchers再重试。",
+                "title": "应用定点打击乐预设",
+                "waiting": "已请用户确认将定点打击乐替换为{size}预设（移除{items, plural, other {#件器材}}{performers, plural, =0 {} other {和#名队员}}{moved, plural, =0 {} other {，移动#名队员}}）。请使用此request_id调用wait_for_request。"
+            },
+            "cancelRequest": {
+                "description": "撤回由`request_id`指定的待处理用户确认请求，并关闭请求卡片。如果请求已完成则无效；如果用户已点击批准且操作正在执行，则以`busy`拒绝。",
+                "summary": "已取消待处理的请求。",
+                "summaryAlreadySettled": "该请求已经完成。",
+                "title": "取消待处理的请求"
+            },
+            "checkForUpdates": {
+                "available": "OpenMarch {version}可供下载。",
+                "description": "检查OpenMarch桌面应用是否有新版本，并报告当前版本、更新渠道、更新状态，以及是否有已下载、可安装的更新。无需确认。",
+                "downloaded": "OpenMarch {version}已下载，可以安装。",
+                "downloading": "OpenMarch {version}正在下载（{percent}%）。",
+                "error": "检查更新失败。",
+                "title": "检查更新",
+                "unsupported": "此OpenMarch版本（{version}）不支持自动更新。",
+                "upToDate": "OpenMarch {version}已是最新版本。"
+            },
+            "context": {
+                "description": "读取用户当前正在处理的内容：所选的队员和道具、所选的页、时间轴上的时间选区（起始位置、一段节拍范围或无）及其涵盖的页和拍、播放头的位置（页和拍）、任何单独显示的动作、模式（基础或专家）、表演是否处于预览中，以及播放状态（`playing`加上`playback`：正在播放什么、任何循环区域和播放速度）。工具从不自行作用于选区：当用户要求更改其所选内容时，请传入这些id或`context`令牌。在处理“这些”“这里”或“选区”之前请调用它。当用户说“这里”时，如果时间选区是一个范围，就使用它涵盖的页，否则使用所选的页；不要只用播放头。节拍是从表演开始计算的整拍：从start_beat到end_beat的范围涵盖落在start_beat + 1到end_beat上的拍。`context`令牌会冻结此次调用读取的内容：接受`context`参数的工具只作用于这些内容，如果用户此后更改了选区则会被拒绝。",
+                "selectionSummary": "{count, plural, =0 {未选择任何内容。} other {已选择#个队员和道具。}}",
+                "timeHome": "时间选区为起始位置。",
+                "timeNone": "时间轴上未选择任何内容。",
+                "timeRange": "时间选区涵盖{count, plural, other {#页}}。",
+                "title": "读取用户当前正在处理的内容"
+            },
+            "controlPlayback": {
+                "description": "通过应用的播放控制来控制播放：在当前模式下触发播放（`play`）、从起始标记继续播放（`play_on`）、原地暂停（`pause`）、停止并返回（`stop`）、开启或关闭循环（`loop`），或设置播放速度（`speed`），并返回之前和之后的播放状态。正在播放时会拒绝再次开始播放。不产生撤销步骤；速度、循环和开始播放会记录在“还原”抽屉中。开启循环需要专家模式（不在“编辑音乐”中）并已选择页或节拍范围。播放期间会拒绝编辑表演，因此请先停止或暂停播放再进行编辑。",
+                "summaryPlaying": "正在以{speed}×速度播放。",
+                "summaryStopped": "播放已停止（{speed}×速度）。",
+                "title": "控制播放"
+            },
+            "describeStep": {
+                "description": "描述你自己的某次更改，由其结果给出的`step` id指定：它的名称、所在页、是否仍已应用、更改了什么（表演文件每个表中新增、更改和删除的行），以及`undo_my_last_change`是否仍能撤回它——只有在该更改仍已应用且是最新一次时才能撤回。",
+                "summaryApplied": "此更改已应用。",
+                "summaryUndone": "此更改已被撤销。",
+                "title": "描述我的某次更改"
+            },
+            "exportCoordinateSheets": {
+                "description": "准备坐标表PDF导出选项，并请用户打开“导出”对话框的“坐标表”标签页，选项已填好。从不自行写入文件：由用户选择保存位置并点击“导出”。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "done": "已打开“导出”对话框，坐标表选项已填好。",
+                "title": "准备导出坐标表",
+                "waiting": "已请用户打开坐标表导出。请使用此request_id调用wait_for_request。"
+            },
+            "exportDrillCharts": {
+                "description": "准备队形图PDF导出选项，并请用户打开“导出”对话框的“队形图”标签页，选项已填好。从不自行写入文件：由用户选择保存位置并点击“导出”。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "done": "已打开“导出”对话框，队形图选项已填好。",
+                "title": "准备导出队形图",
+                "waiting": "已请用户打开队形图导出。请使用此request_id调用wait_for_request。"
+            },
+            "exportVideo": {
+                "description": "准备视频导出选项（分辨率、帧率、背景主题、视角和叠加层开关），并请用户打开“导出”对话框的“视频”标签页，选项已填好。没有用户参与时从不渲染或写入视频。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "done": "已打开“导出”对话框，视频选项已填好。",
+                "title": "准备导出视频",
+                "waiting": "已请用户打开视频导出。请使用此request_id调用wait_for_request。"
+            },
+            "goTo": {
+                "description": "像页面导航一样，将用户的播放头和所选页移到某一页（按`page` id，如pg_31）或某个整拍（`beat`），并返回移动前后的位置。不产生撤销步骤；此移动会记录在“还原”抽屉中。播放时会被拒绝。",
+                "summary": "已将播放头移到节拍{beat}。",
+                "title": "转到某页或节拍"
+            },
+            "installUpdate": {
+                "description": "请用户安装已下载的OpenMarch更新并重启应用。如果没有已下载、可安装的更新则会被拒绝。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "done": "已开始安装OpenMarch {version}并重启。",
+                "title": "请求安装更新",
+                "waiting": "已请用户安装OpenMarch {version}。请使用此request_id调用wait_for_request。"
+            },
+            "listCues": {
+                "description": "列出表演的提示点及其id（如cu_12）：每个提示点设置什么、何时（一个节拍，以及get_context报告播放头时使用的页和拍）、持续或短暂、朝向提示点的转向，以及作用于谁。值的读法与set_equipment、set_facing和set_visible接受的一致。还会列出可分发的器材：目录和表演中的旗帜。可按类型、队员或页筛选。",
+                "summary": "{count, plural, other {#个提示点}}。",
+                "title": "列出提示点"
+            },
+            "listShapes": {
+                "description": "列出某页（可选该页内的某个`count`）、某个`beat`或用户时间选区末尾（来自get_context的`context`令牌）处已放置的形状。每个形状包含其`sh_` id、类型（box、circle、line、arc或group）、成员`m_` id、位置数、放置节拍，以及以步和度为单位的参数（与place_shape和edit_shape一致；arc的`center`是其圆或椭圆的中心）。只读。",
+                "noTimeSelection": "时间轴上未选择任何内容。请改为传入页id或节拍。",
+                "summary": "{count, plural, other {#个已放置的形状。}}",
+                "title": "列出已放置的形状"
+            },
+            "motion": {
+                "description": "读取队员和道具在任意拍的位置，以及时间轴在该处对每一个的说明。`state`为`defined`（它自己的动作落在此拍）、`moving`（正在前往之后的位置）、`held`（保持使其不动）或`not_defined`（此处未设置，因此显示其最后的位置）。`move`是它正在走的或落在此处的动作，从start_beat到end_beat，以及走法：`straight`、`arc`、它自己的`drawn`路径、`group`路径、`exact`录制路径，或`follow`跟随领队。`hold`是它所处的保持，带有其`style`。`shape`是它所在的已放置形状（sh_ id，与list_shapes给出的一致）。`step_size`是它在该页动作中的步幅，采用队形的N比5写法（8即8比5；数字越大步子越小），不移动时省略。用`at`指定时间：某页及其中的拍，与get_context报告播放头的方式一致（某页的最后一拍就是get_page_positions读取的位置），或某个节拍。给出`performers`可在一次调用中只读取其中一部分；省略时按id顺序读取所有人，每次调用最多300个（`more`表示省略了多少：在`performers`中指名即可读取）。位置以距场地前方中心的步数表示（x朝向2号侧，y朝向后方），并附书面坐标。",
+                "summary": "{count, plural, other {#个队员和道具。}}",
+                "summaryCapped": "{count, plural, other {#个队员和道具}}，另有{more}个：在`performers`中指名即可读取。",
+                "title": "读取某拍的运动"
+            },
+            "music": {
+                "description": "按“编辑音乐”的显示方式读取表演的音乐。`measures`：每个小节，编号与“编辑音乐”显示的一致（即set_tempo和set_time_signature接受的编号），包括其拍数以及开始所在的页和拍（`page_id`、`page_count`）；写有拍号处的`time_signature`，以及非常规数拍处的`grouping`，格式与set_time_signature接受的一致；比拍号短的小节标为`short`；以及它的`rehearsal_mark`。`tempos`：以每分钟四分音符数表示的速度，按速度轨道从一个速度变化到下一个的区段：`steady`、渐变到`to_bpm`的`ramp`，或者敲击或匹配录音得到的`uneven`（从`bpm`到`to_bpm`）。`fermatas`：延长的拍及其秒数。音乐中的拍以小节和其中的拍表示，均从1开始。给出`when`可只读取部分页或拍；省略时读取整个表演。",
+                "summary": "{measures, plural, other {#个小节。}}",
+                "title": "读取音乐"
+            },
+            "runChecks": {
+                "description": "对页运行表演检查（省略`pages`时检查所有页）：碰撞（页中任意时刻距离小于碰撞距离的队员）和大步幅（步幅超过表演步幅警告的队员）。报告每个问题及相关队员的id，与用户看到的警告一致。只读。",
+                "summary": "{pages, plural, other {已检查#页：}}{collisions, plural, other {#处碰撞}}，{steps, plural, other {#处大步幅}}。",
+                "title": "运行检查"
+            },
+            "listMarchers": {
+                "description": "列出所打开表演中的每名队员及其id、编号、姓名、声部、年级、备注和标签，以及表演的标签及其id（如tg_3）、名称、成员和`looks`：该标签有多少外观（从某页起的颜色和形状），删除标签时这些外观也会被删除。道具不在`marchers`中；请用道具工具列出。",
+                "summary": "{count, plural, other {#名队员}}。",
+                "title": "列出队员"
+            },
+            "listProps": {
+                "description": "列出所打开表演中的道具和定点打击乐器材，包括其id（与位置使用的id相同）、编号、名称、类型、表面、轮廓形状、3D模型、颜色、是否锁定或来自定点打击乐预设，以及表演开始时以米为单位的尺寸，另外列出可放置的已导入3D模型。",
+                "summary": "{count, plural, other {#个道具}}。",
+                "title": "列出道具"
+            },
+            "listSettings": {
+                "description": "列出智能体可以读取和更改的应用和视图设置，包括每项设置的id、所属部分、当前值、允许的值、说明，以及是否影响播放。安全、隐私、AI智能体、Discord、Tolgee开发者、自动更新、基础/专家模式和工作副本保存等设置不可更改。",
+                "summary": "{count, plural, other {#项设置}}。",
+                "title": "列出应用设置"
+            },
+            "pagePositions": {
+                "description": "读取每名队员和每个道具在某页结束时的位置：以距场地前方中心的步数表示（x朝向2号侧，y朝向后方），并附书面坐标。要读取其他拍的位置，或时间轴在该处对每名队员的说明，请使用get_motion。",
+                "summary": "{count, plural, other {#个队员和道具}}的位置。",
+                "title": "读取某页的位置"
+            },
+            "pagePreview": {
+                "description": "将所打开表演的某页绘制为图片（PNG，长边最多1600像素）：场地以及每名队员在该页结束时的位置。用它检查更改是否正确。",
+                "summary": "已附上该页的图片。",
+                "title": "预览某页"
+            },
+            "recentChanges": {
+                "description": "列出所打开表演自打开以来最新的更改（撤销步骤），包括用户和智能体所做的更改，最新的在前：每项的名称、由谁做出、所在页、是否仍已应用或已被撤销、做出的时间，以及更改了什么。更改是表演文件每个表中新增、更改和删除的行：`marchers`保存队员和道具，`pages`和`beats`保存页和拍，以`timeline_`开头的表保存位置和动作。可用它回答“我刚才做了什么？”或查看自上次查看以来的变化。",
+                "summary": "{count, plural, =0 {表演打开以来没有更改。} other {#项更改，最新的在前。}}",
+                "title": "列出最近的更改"
+            },
+            "removeMarchers": {
+                "description": "请用户确认从所打开的表演中移除队员。移除队员会删除其在每一页上的位置、路径、提示点和保持，因此应用会显示一张破坏性操作确认卡片，列出要移除的每名队员。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。批准后，在一个可撤销步骤中移除这些队员；如果列表在批准前发生变化则会被拒绝。",
+                "listChanged": "这些队员在你批准前发生了变化，因此未移除任何内容。请重新读取队员后再试。",
+                "notFound": "“marchers”中的部分id不是此表演中的队员。list_marchers会给出当前的队员id。",
+                "title": "请求移除队员",
+                "waiting": "已请用户确认移除{count, plural, other {#名队员}}。请使用此request_id调用wait_for_request。"
+            },
+            "removeProps": {
+                "description": "请用户确认从所打开的表演中移除道具或定点打击乐器材。移除它们会删除其在每一页上的位置、轮廓、路径、提示点和保持，因此应用会显示一张破坏性操作确认卡片，列出要移除的每件物品。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。批准后，在一个可撤销步骤中移除这些物品；如果列表在批准前发生变化则会被拒绝。",
+                "listChanged": "这些道具或器材在你批准前发生了变化，因此未移除任何内容。请重新读取list_props后再试。",
+                "notFound": "“props”中的部分id不是此表演中的道具或器材。list_props会给出当前的道具和器材id。",
+                "title": "请求移除道具或器材",
+                "waiting": "已请用户确认移除{count, plural, other {#个道具和器材}}。请使用此request_id调用wait_for_request。"
+            },
+            "removeUnusedAssets": {
+                "description": "请用户确认从所打开的表演中永久移除未使用的嵌入资源（3D模型、制服、旗帜）。移除资源无法撤销。没有未使用的资源时立即返回`status: \"done\"`，否则返回`status: \"waiting_for_person\"`和`request_id`。",
+                "done": "已移除{count, plural, other {#个未使用的资源}}，释放了{size}。",
+                "noneUnused": "没有可移除的未使用资源。",
+                "title": "请求移除未使用的资源",
+                "waiting": "已请用户确认移除{count, plural, other {#个未使用的资源}}（{size}）。请使用此request_id调用wait_for_request。"
+            },
+            "requestEditorMode": {
+                "alreadyBasic": "OpenMarch已处于基础模式。",
+                "alreadyExpert": "OpenMarch已处于专家模式。",
+                "description": "请用户将OpenMarch在基础和专家编辑模式之间切换。如果已处于该模式，立即返回`status: \"done\"`，否则返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "doneBasic": "已将OpenMarch切换到基础模式。",
+                "doneExpert": "已将OpenMarch切换到专家模式。",
+                "title": "请求切换基础或专家模式",
+                "waitingBasic": "已请用户切换到基础模式。请使用此request_id调用wait_for_request。",
+                "waitingExpert": "已请用户切换到专家模式。请使用此request_id调用wait_for_request。"
+            },
+            "requestWorkingCopySaves": {
+                "alreadyOff": "工作副本保存已关闭。",
+                "alreadyOn": "工作副本保存已开启。",
+                "description": "请用户开启或关闭通过工作副本保存表演。如果已是该设置，立即返回`status: \"done\"`，否则返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "doneOff": "已关闭工作副本保存。",
+                "doneOn": "已开启工作副本保存。",
+                "title": "请求更改工作副本保存",
+                "waitingOff": "已请用户关闭工作副本保存。请使用此request_id调用wait_for_request。",
+                "waitingOn": "已请用户开启工作副本保存。请使用此request_id调用wait_for_request。"
+            },
+            "sectionAppearances": {
+                "description": "读取每个声部的队员在场地上的绘制方式：填充颜色、轮廓颜色、形状以及是否显示。",
+                "summary": "{count, plural, other {#个声部有自己的外观}}。",
+                "title": "读取声部颜色"
+            },
+            "setSettings": {
+                "description": "一次更改一项或多项允许的应用或视图设置，并返回其之前和当前的值。不产生撤销步骤；每项已更改的设置都会显示在智能体指示器的“还原”抽屉中，用户一键即可撤回。如果请求的任一设置影响播放，则在播放时会被拒绝。请先调用`list_settings`查看id和允许的值。",
+                "summary": "{count, plural, =0 {没有更改任何设置。} other {已更新#项设置。}}",
+                "title": "更改应用设置"
+            },
+            "configureShowSettings": {
+                "description": "像“表演设置”对话框一样更改所打开表演自身的设置：名称、设计者和客户、新页、小节和速度的默认值、页码和小节编号的偏移，以及队员在3D视图中的默认移动方式。返回之前和当前的值。与该对话框一样不产生撤销步骤；每项更改都会列在智能体指示器的“还原”抽屉中，用户一键即可撤回。播放时会被拒绝。场地请用configure_field；移动端制作关联和上传到OpenMarch Mobile由用户自己操作。",
+                "summary": "{count, plural, =0 {没有更改任何表演设置。} other {已更改#项表演设置。}}",
+                "title": "更改表演设置"
+            },
+            "showOnField": {
+                "description": "按id（如m_41）在2D场地上指向或选择队员和道具。默认的`highlight`模式会在场地上绘制短暂的高亮，在用户下次点击时或几秒后清除，不影响其选区。`select`模式会替换用户的选区（播放时或拖动中会被拒绝），剔除隐藏和锁定的id，返回之前的选区和新的`context`令牌，并记录一条可一键还原的条目。不产生撤销步骤。",
+                "summaryHighlight": "{count, plural, =0 {已清除场地高亮。} other {已在场地上高亮#个队员和道具。}}",
+                "summarySelect": "{count, plural, =0 {已清除选区。} other {已选择#个队员和道具。}}",
+                "title": "在场地上显示队员"
+            },
+            "showSummary": {
+                "description": "读取所打开的表演：其id（每次更改时作为`show`传入）、场地及其线条（configure_field查找线条的位置）、模式（基础或专家）、队员、道具和定点打击乐器材的数量、每个声部的人数、各页及其id和拍数，以及用户所选的页。请先读取此内容。",
+                "summary": "表演有{marchers, plural, other {#名队员}}，共{pages, plural, other {#页}}。",
+                "title": "读取表演摘要"
+            },
+            "undo": {
+                "description": "撤销你自己最近的一次更改，由其结果给出的`step` id指定。只有当该更改是最新一次时才有效：如果用户此后更改了内容，或已经撤销了它，调用会被拒绝。没有重做；请改为再次运行该工具。",
+                "summary": "你的更改已被撤销。",
+                "title": "撤销我的上一次更改"
+            },
+            "uploadToMobile": {
+                "description": "准备OpenMarch Mobile上传（可选择预先填写修订版`title`），并请用户打开“导出到移动端”以便检查并点击“上传”。没有用户参与时从不上传。未登录或表演未关联移动端制作时会被拒绝。返回`status: \"waiting_for_person\"`和`request_id`；调用`wait_for_request`获取结果。",
+                "done": "已打开OpenMarch Mobile导出，供用户检查并上传。",
+                "title": "准备OpenMarch Mobile上传",
+                "waiting": "已请用户打开OpenMarch Mobile导出。请使用此request_id调用wait_for_request。"
+            },
+            "waitForRequest": {
+                "description": "在调用队列之外最多等待30秒，等待用户回应由`request_id`标识的待处理请求。返回`status: \"done\"`及工具的`result`、`declined`、`cancelled`、`failed`（拒绝原因在`result`中），或在用户尚未回应时返回`waiting_for_person`（再次调用以继续等待，或调用`cancel_request`撤回）。",
+                "summaryCancelled": "请求已取消。",
+                "summaryDeclined": "用户拒绝了请求。",
+                "summaryDone": "用户批准了请求。",
+                "summaryFailed": "请求无法执行。",
+                "summaryWaiting": "仍在等待用户回应。请再次调用wait_for_request，或调用cancel_request撤回。",
+                "title": "等待用户回应"
+            }
+        },
+        "you": "你",
+        "settings": {
+            "toggle": "允许智能体处理打开的表演",
+            "toggleDescription": "此电脑上的智能体（如Claude或Cursor）可以读取和更改打开的表演。每次更改都是一个可撤销的步骤。它们读取的内容会发送给其使用的AI模型。",
+            "limits": "OpenMarch只允许智能体操作打开的表演。但如果智能体还能使用文件、命令行或电子邮件，别人分享给你的表演中的文字可能会操纵它。",
+            "copy": "复制",
+            "copied": "已复制",
+            "status.ready": "已就绪。你设置好的智能体可以连接。",
+            "status.starting": "正在启动…",
+            "status.working": "{names}正在处理打开的表演。",
+            "status.windowsNeedsUrl": "在Windows上，智能体目前通过URL连接。请开启下方的“同时允许通过URL连接”。",
+            "status.portInUse": "端口{port}已被其他应用占用。请选择其他端口。",
+            "status.pathTooLong": "智能体无法连接：OpenMarch设置文件夹的路径过长。请改用URL连接。",
+            "status.folder": "智能体无法连接：此电脑上的其他账户可以打开OpenMarch的智能体文件夹。",
+            "status.inUse": "智能体无法连接：另一个OpenMarch副本已占用其连接。",
+            "status.connectionFile": "URL连接无法启动：OpenMarch无法私密地保存其令牌。",
+            "status.error": "智能体无法连接：出现了问题。请关闭“智能体”后再重新开启。",
+            "connect": "连接智能体",
+            "connect.installDialog": "打开该应用自己的安装窗口，其中会显示将添加的内容。",
+            "connect.add": "添加到{app}",
+            "connect.claudeCode": "在终端中运行此命令。",
+            "connect.other": "其他应用",
+            "connect.otherDescription": "大多数应用可在其MCP设置中填入此内容。",
+            "connect.notOpened": "该应用未能打开。请检查是否已安装，或改为复制下方的设置。",
+            "url": "URL连接",
+            "url.toggle": "同时允许通过URL连接",
+            "url.description": "适用于只能通过URL连接的应用。仅限在不与他人共用的电脑上使用：电脑上的其他账户可能冒充OpenMarch。",
+            "url.port": "端口",
+            "url.address": "URL",
+            "url.token": "令牌",
+            "url.tokenDescription": "应用会在每个请求中发送它。如果应用要求你登录，说明它的令牌不正确。",
+            "url.copyToken": "复制令牌",
+            "url.newToken": "新令牌",
+            "folders": "智能体可读取的文件夹",
+            "folders.description": "智能体无需询问即可从这些文件夹导入文件。对于其他文件，它们会请你选择。",
+            "folders.none": "没有文件夹。",
+            "folders.add": "添加文件夹…",
+            "folders.remove": "移除文件夹",
+            "folders.choose": "选择智能体可读取的文件夹",
+            "bundleDescription": "让Claude处理在OpenMarch中打开的表演。"
+        },
+        "indicator": {
+            "playing": "正在播放 · {name}",
+            "playingHeading": "{name}开始了播放",
+            "request": "请求 · {name}",
+            "requestExpired": "请求已过期 · {name}",
+            "working": "{names}正在处理你的表演",
+            "worked": "{names}刚刚处理了你的表演",
+            "undoNote": "智能体的每次更改都是一个可撤销的步骤。",
+            "settings": "智能体设置",
+            "turnOff": "关闭智能体"
+        },
+        "request": {
+            "applyPitPreset": {
+                "confirm": "替换预设",
+                "detailItemsOnly": "{items, plural, other {移除上一个预设中的#件器材及其在每一页上的位置、轮廓、路径、提示点和保持。手动添加的器材会保留。此操作可以撤销。}}",
+                "detailWithMoves": "移除上一个预设中的{items, plural, other {#件器材}}（及其在每一页上的位置、轮廓、路径、提示点和保持），并将{moved, plural, other {#名队员}}移到新位置。手动添加的器材会保留。此操作可以撤销。",
+                "detailWithRemovals": "移除{items, plural, other {#件器材}}和{performers, plural, other {#名队员}}（连同其在每一页上的位置、轮廓、路径、提示点和保持）{moved, plural, =0 {} other {，并将#名队员移到新位置}}。手动添加的器材会保留。此操作可以撤销。",
+                "movePerformer": "移动：{performer}",
+                "removeItem": "移除：{item}",
+                "removePerformer": "移除：{performer}",
+                "title": "将定点打击乐替换为{size}预设"
+            },
+            "applying": "正在应用…",
+            "applyingHint": "正在应用你的选择…",
+            "askedBySelfNamed": "自称“{agent}”的智能体请求",
+            "askedByUnnamed": "某个智能体请求",
+            "blocked": {
+                "desktopUnavailable": "此设置仅在桌面应用中可用。",
+                "marchersChanged": "其中一名或多名队员已更改或已被移除。",
+                "mobileNotLinked": "请先将此表演关联到OpenMarch Mobile制作。",
+                "mobileNotSignedIn": "请先登录OpenMarch。",
+                "noShowOpen": "已没有打开的表演。",
+                "presetChanged": "此预设影响的器材或队员在卡片打开期间发生了变化。",
+                "preview": "请先退出预览。",
+                "propsChanged": "其中一个或多个道具或器材已更改或已被移除。",
+                "showChanged": "现在打开的是另一个表演。",
+                "updateNeedsMove": "安装更新前，请将OpenMarch移到“应用程序”文件夹。",
+                "updateNotReady": "没有已下载、可安装的更新。",
+                "updateUnsupported": "此OpenMarch副本无法自动安装更新。",
+                "updateVersionChanged": "OpenMarch {version}已不再是可安装的已下载更新。",
+                "updaterUnavailable": "更新程序当前不可用。"
+            },
+            "blockedNotice": "无法执行{agent}的请求：{reason}",
+            "decline": "拒绝",
+            "dismissNotice": "关闭",
+            "editorMode": {
+                "confirmBasic": "切换到基础",
+                "confirmExpert": "切换到专家",
+                "toBasicDetail": "隐藏高级时间轴和编辑工具。",
+                "toBasicTitle": "将OpenMarch切换到基础模式",
+                "toExpertDetail": "解锁专家模式专属的时间轴和编辑工具。",
+                "toExpertTitle": "将OpenMarch切换到专家模式"
+            },
+            "export": {
+                "confirm": "打开导出",
+                "coordinateSheetsTitle": "打开坐标表导出",
+                "detail": "打开“导出”对话框并填好这些选项，由你选择保存位置。",
+                "drillChartsTitle": "打开队形图导出",
+                "overviewChart": "总览图",
+                "videoTitle": "打开视频导出"
+            },
+            "failedGeneric": "目前无法完成该请求。",
+            "installUpdate": {
+                "confirm": "更新并重启",
+                "detail": "打开的表演将被保存并关闭，然后OpenMarch会重启。",
+                "title": "安装OpenMarch {version}并重启"
+            },
+            "later": "稍后",
+            "regionLabel": "来自{agent}的请求",
+            "removeMarchers": {
+                "confirm": "移除{count, plural, other {#名队员}}",
+                "detail": "{count, plural, other {从表演的每一页移除所列队员及其位置、路径、提示点和保持。此操作可以撤销。}}",
+                "title": "移除{count, plural, other {#名队员}}"
+            },
+            "removeProps": {
+                "confirm": "移除",
+                "detail": "{count, plural, other {从表演的每一页移除所列物品及其位置、轮廓、路径、提示点和保持。此操作可以撤销。}}",
+                "titleEquipment": "移除{count, plural, other {#件器材}}",
+                "titleMixed": "移除{count, plural, other {#个道具和器材}}",
+                "titleProps": "移除{count, plural, other {#个道具}}"
+            },
+            "removeUnusedAssets": {
+                "confirm": "移除",
+                "detail": "这会永久移除未使用的资源，且无法撤销。",
+                "title": "移除{count, plural, other {#个未使用的资源}}（{size}）",
+                "titleVersions": "移除{count, plural, other {#个未使用的版本}}（{size}）"
+            },
+            "uploadToMobile": {
+                "confirm": "打开“导出到移动端”",
+                "detail": "打开OpenMarch Mobile，以便你检查此表演并上传到队员的手机。",
+                "title": "准备上传到OpenMarch Mobile"
+            },
+            "workingCopy": {
+                "confirmDisable": "关闭",
+                "confirmEnable": "开启",
+                "disableDetail": "先保存打开的表演中未保存的更改，然后每次更改都直接写入表演文件。从下一次打开的表演开始生效。",
+                "disableTitle": "关闭通过工作副本保存",
+                "enableDetail": "编辑会写入一个私有副本，停止编辑后再一次性更新你的表演文件。从下一次打开的表演开始生效。",
+                "enableTitle": "通过工作副本保存表演"
+            }
+        },
+        "history": {
+            "byAgent": "{label} · {agent}",
+            "unnamed": "某项更改",
+            "undoNamed": "撤销{step}",
+            "redoNamed": "重做{step}",
+            "undone": "已撤销：{step}",
+            "redone": "已重做：{step}",
+            "justNow": "刚刚",
+            "minutesAgo": "{count, plural, other {#分钟前}}",
+            "hoursAgo": "{count, plural, other {#小时前}}",
+            "row": "{who}，{when}",
+            "undoneRow": "已撤销 · {who}，{when}",
+            "agentMark": "由智能体做出",
+            "title": "最近更改",
+            "empty": "表演打开以来没有更改。"
+        },
+        "revert": {
+            "title": "撤销之外的更改",
+            "titleWithCount": "撤销之外的更改（{count}）",
+            "action": "还原",
+            "revertAll": "全部还原",
+            "blocked": {
+                "changedSince": "此设置在智能体更改后又被更改过，因此保持当前状态。",
+                "dragging": "请先完成在场地或时间轴上的拖动。",
+                "editMusic": "请先完成编辑音乐，才能还原播放循环。",
+                "expertOnly": "请切换到专家模式以还原播放循环。",
+                "isolated": "请退出单独显示以还原播放循环。",
+                "otherShow": "此更改是在另一个表演中做出的。",
+                "playing": "请先停止播放。",
+                "preview": "请退出预览以还原播放循环。",
+                "previewChange": "请退出预览以还原此更改。"
+            },
+            "changeRow": "{from} → {to} · {who}，{when}",
+            "failed": "目前无法还原。",
+            "revertedRow": "已还原 · {who}，{when}",
+            "editorMode": "编辑器模式",
+            "goTo": "移动了播放头",
+            "playbackLoop": "播放循环",
+            "playbackStarted": "开始了播放",
+            "selection": "{count, plural, =0 {未选择任何内容} other {选择了#名队员}}",
+            "valueOn": "开",
+            "valueOff": "关",
+            "valueNone": "无"
+        },
+        "settingNames": {
+            "grid_lines": "网格线",
+            "half_lines": "半线",
+            "marcher_labels": "队形编号",
+            "marcher_label_size": "队形编号大小",
+            "marcher_label_position": "队形编号位置",
+            "performer_figures": "队员人形",
+            "facing_arrows": "朝向箭头",
+            "equipment_icons": "器材图标",
+            "equipment_icon_place": "器材图标位置",
+            "shapes": "形状轮廓",
+            "line_order": "队列顺序",
+            "next_paths": "下一页路径",
+            "step_size_warnings": "步幅警告",
+            "show_hidden_on_field": "在场地上显示隐藏项",
+            "show_prop_names": "道具名称",
+            "shape_walks": "形状路径",
+            "view3d_camera_on_field": "场地上的3D视图机位",
+            "field_venue": "场馆外观",
+            "field_venue_around": "场地周围的场馆",
+            "field_view_turns": "场地视图旋转",
+            "start_flag_dots": "起始标记点",
+            "start_flag_paths": "起始标记路径",
+            "snap": "吸附",
+            "lock_x": "锁定X轴",
+            "lock_y": "锁定Y轴",
+            "round_x_steps": "X坐标取整",
+            "round_y_steps": "Y坐标取整",
+            "round_x_offset": "X取整偏移",
+            "round_y_offset": "Y取整偏移",
+            "timeline_waveform_style": "波形样式",
+            "timeline_compact": "紧凑时间轴",
+            "timeline_lane_moves": "动作轨道",
+            "timeline_lane_equipment": "器材轨道",
+            "timeline_lane_facing": "朝向轨道",
+            "timeline_lane_visible": "可见轨道",
+            "record_count_in_amount": "录制预备拍长度",
+            "record_count_in_unit": "录制预备拍单位",
+            "record_smooth": "平滑录制路径",
+            "audio_volume": "音频音量",
+            "audio_muted": "静音",
+            "playback_speed": "播放速度",
+            "metronome_enabled": "节拍器",
+            "metronome_volume": "节拍器音量",
+            "metronome_accent_first_beat": "强调首个节拍",
+            "metronome_first_beat_only": "仅首个节拍",
+            "metronome_beat_style": "节拍器声音",
+            "trackpad_mode": "触控板模式",
+            "trackpad_pan_sensitivity": "触控板平移灵敏度",
+            "zoom_sensitivity": "缩放灵敏度",
+            "input_mode": "界面输入模式",
+            "theme": "主题",
+            "language": "语言",
+            "show_full_database_path": "显示完整文件路径",
+            "field_performance_mode": "场地性能模式",
+            "view3d_auto_open": "随表演打开3D视图"
         }
     }
 }

@@ -60,6 +60,13 @@ export const VIEW3D_CAMERA_WANTED_CHANNEL = "view3d:camera-wanted";
 export const VIEW3D_CAMERA_MOVE_CHANNEL = "view3d:camera-move";
 
 /**
+ * Editor → window: Preview's Director Mode (`View3dDirector`, fork #1519). While it is on, the
+ * window's view follows the Cameras lane, or looks through the camera Preview picked while paused.
+ * Sent when it changes and after every hello.
+ */
+export const VIEW3D_DIRECTOR_CHANNEL = "view3d:director";
+
+/**
  * The app setting (`settings:get` and `settings:set`) that opens the 3D View
  * whenever the editor opens a show. A boolean; missing means off.
  */
@@ -114,6 +121,7 @@ export const VIEW3D_PUBLISH_CHANNELS = [
     VIEW3D_HIDDEN_PROPS_CHANNEL,
     VIEW3D_CAMERA_WANTED_CHANNEL,
     VIEW3D_CAMERA_MOVE_CHANNEL,
+    VIEW3D_DIRECTOR_CHANNEL,
     VIEW3D_UNIFORM_PACK_RESULT_CHANNEL,
 ] as const;
 export type View3dPublishChannel = (typeof VIEW3D_PUBLISH_CHANNELS)[number];
@@ -183,6 +191,16 @@ export interface View3dVenueChangeRequest {
     base?: unknown;
     /** Unchecked: the editor validates it against `showCamerasSchema`. */
     cameras?: unknown;
+    /**
+     * Director Mode on or off, from the 3D View's camera menu (fork #1519; a boolean,
+     * unchecked). On also switches the editor to Preview, where Director Mode lives.
+     */
+    director?: unknown;
+    /**
+     * A cut to this camera at the playhead, from the 3D View's Director Mode banner (a camera
+     * id, unchecked). The editor adds it as Preview's Cut here does.
+     */
+    cut?: unknown;
     /**
      * A silk Artwork import (unchecked: the editor validates it against
      * `silkArtworkImportSchema`), or null to remove the show's Artwork
@@ -262,6 +280,7 @@ export interface View3dPayloads {
     [VIEW3D_HIDDEN_PROPS_CHANNEL]: View3dHiddenProps;
     [VIEW3D_CAMERA_WANTED_CHANNEL]: View3dCameraWanted;
     [VIEW3D_CAMERA_MOVE_CHANNEL]: View3dCameraMove;
+    [VIEW3D_DIRECTOR_CHANNEL]: View3dDirector;
     [VIEW3D_UNIFORM_PACK_RESULT_CHANNEL]: View3dUniformPackResult;
 }
 
@@ -398,6 +417,54 @@ export function isView3dCameraWanted(
         typeof value === "object" &&
         value !== null &&
         typeof (value as { wanted?: unknown }).wanted === "boolean"
+    );
+}
+
+/** Preview's Director Mode, and the camera it looks through while paused (or null). */
+export interface View3dDirector {
+    on: boolean;
+    look: string | null;
+    /** The transition pointed at in a cut's menu, played on a loop (`previewLoop.ts`) */
+    preview?: {
+        cutId: number;
+        transition: string;
+        durationMs: number;
+    } | null;
+    /**
+     * Why a cut can't go in at the playhead now (null when it can): `playhead` for any camera,
+     * `look` for the camera looked through (it may already be on air there). The 3D View's
+     * banner greys its Cut here with it.
+     */
+    cutBlocked: { playhead: string | null; look: string | null };
+}
+
+const isReason = (value: unknown) =>
+    value === null || typeof value === "string";
+
+export function isView3dDirector(value: unknown): value is View3dDirector {
+    if (typeof value !== "object" || value === null) return false;
+    const { on, look, preview, cutBlocked } = value as {
+        on?: unknown;
+        look?: unknown;
+        preview?: unknown;
+        cutBlocked?: { playhead?: unknown; look?: unknown } | null;
+    };
+    const p = preview as
+        | { cutId?: unknown; transition?: unknown; durationMs?: unknown }
+        | null
+        | undefined;
+    return (
+        typeof on === "boolean" &&
+        isReason(look) &&
+        typeof cutBlocked === "object" &&
+        cutBlocked !== null &&
+        isReason(cutBlocked.playhead) &&
+        isReason(cutBlocked.look) &&
+        (p === undefined ||
+            p === null ||
+            (typeof p.cutId === "number" &&
+                typeof p.transition === "string" &&
+                typeof p.durationMs === "number"))
     );
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Pick who goes where by hand
-description: Choose which marcher stands on which spot of a shape yourself, by clicking a marcher and then their spot, when least travel and the other options don't give the order you want.
+description: Choose which marcher stands on which spot of a shape yourself, by clicking a marcher and then their spot, when Best fit and the other options don't give the order you want.
 type: how-to
 covers:
   - apps/desktop/src/shapes/tool/pickByHand.ts
@@ -11,6 +11,7 @@ covers:
   - action:shapePickByHand
   - action:shapePreviewMove
   - action:shapeRemoveLastPoint
+  - action:performRedo
   - i18n:shapes.edit.order.hand
   - i18n:shapes.edit.pick
   - i18n:shapes.edit.preview
@@ -26,7 +27,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>In the floating editor, choose <Ui k="shapes.edit.order.hand" /> from the <Ui k="shapes.edit.order.label" plain /> menu (<Kbd action="shapePickByHand" />). Click a marcher where they start, then the spot they go to, and select <Ui k="shapes.edit.pick.done" /> (<Kbd action="applyShape" />).</InShort>
 
-OpenMarch chooses who goes to which spot of a shape, by least travel or by an option you pick ([Who goes where](/guides/shapes/#who-goes-where)). When none of them gives the order you want, pick it yourself, one marcher at a time.
+OpenMarch chooses who goes to which spot of a shape, by <Ui k="shapes.edit.order.fit" plain /> or by another option you pick ([Who goes where](/guides/shapes/#who-goes-where)). When none of them gives the order you want, pick it yourself, one marcher at a time.
 
 **Before you start:** draw a shape and leave it open, or select a placed shape on a page whose move ends in it.
 
@@ -34,11 +35,11 @@ OpenMarch chooses who goes to which spot of a shape, by least travel or by an op
 
 <Steps>
 
-1. Open the <Ui k="shapes.edit.order.label" plain /> menu on the floating editor's second row and choose <Ui k="shapes.edit.order.hand" />, or press <Kbd action="shapePickByHand" />. The editor gives way to a small bar with <Ui k="shapes.edit.preview.label" plain /> and <Ui k="shapes.edit.pick.done" plain />, and each marcher shows as a faint dot where they start, with their drill number.
+1. Open the <Ui k="shapes.edit.order.label" plain /> menu on the floating editor's second row and choose <Ui k="shapes.edit.order.hand" />, or press <Kbd action="shapePickByHand" />. The editor gives way to a small bar with the <Ui k="shapes.edit.order.label" plain /> menu, <Ui k="shapes.edit.preview.label" plain />, <Ui k="shapes.edit.pick.undo" plain /> and <Ui k="shapes.edit.pick.done" plain />. Each marcher shows as a faint dot where they start, with their drill number, and a thin line runs from each one to the spot they have now, so you can see which walks to fix.
 
 2. Click a marcher where they start.
 
-3. Click the spot they go to. The marcher now stands there, and whoever had that spot takes the marcher's old one. The pair is numbered at both ends.
+3. Click the spot they go to. The marcher now stands there, and whoever had that spot takes the marcher's old one. The pair is numbered at both ends, and the marcher's line turns heavier.
 
 4. Pick more marchers the same way. When you're done, select <Ui k="shapes.edit.pick.done" />, or press <Kbd action="applyShape" />. The pairs you made stay; a pick still waiting for a partner is dropped.
 
@@ -50,6 +51,10 @@ OpenMarch chooses who goes to which spot of a shape, by least travel or by an op
 />
 
 To trade two marchers, pick one and then the other's spot. Everyone you don't pick keeps their spot.
+
+Point at a marcher, or at a spot, to see that marcher's walk stand out while the others fade.
+
+While you pick, everything else on the field fades: other marchers, props, paths and placed shapes. Only this shape's marchers and spots stand out. It all comes back when you select <Ui k="shapes.edit.pick.done" plain />.
 
 <Kbd keys="Escape" /> and <Kbd action="shapePickByHand" /> also end picking, and also keep the pairs you made. The shape stays open, so press <Kbd action="applyShape" /> again to place it.
 
@@ -68,10 +73,25 @@ Where a marcher stands on a spot, a click picks the one you need next: the spot 
 
 ## Take a pick back
 
-- Press <Kbd action="shapeRemoveLastPoint" /> to take back a pick still waiting for a partner, or the last pair when nothing is waiting.
+- Select <Ui k="shapes.edit.pick.undo" /> on the bar, or press <Kbd action="shapeRemoveLastPoint" /> or <Kbd action="performUndo" />, to take back a pick still waiting for a partner, or the last pair when nothing is waiting.
 - Right-click either end of a pair to take it back. The two marchers it moved trade back.
+- Press <Kbd action="performRedo" /> to put back what Undo took back, until you pick something new.
 
 A marcher or spot that's already paired can't be picked again: clicking it flashes its pair. Take the pair back first.
+
+## Start over from another option
+
+The <Ui k="shapes.edit.order.label" plain /> menu stays on the bar while you pick. Choose an option there, such as <Ui k="shapes.edit.order.fit" plain /> or <Ui k="shapes.edit.order.reverse" plain />, to lay everyone out by it again. The pairs you made are cleared, and you keep picking from the new layout. <Ui k="shapes.edit.pick.undo" plain /> takes this back too.
+
+The menu's button still reads <Ui k="shapes.edit.order.hand" plain /> while you pick, with the number of pairs you've made, because the shape stays set by hand whichever option you start from.
+
+## Start by clicking a marcher
+
+You don't have to open the menu first. With a shape open, or a placed shape selected, click or drag through a marcher where they start. Picking begins with that marcher already picked.
+
+When a placed shape is selected on a page whose move ends in it, its marchers' starting dots and walks show faintly, so you can see what there is to change.
+
+Where a marcher starts under the shape itself, that click moves or reshapes the shape as usual. To pick there, use the menu or press <Kbd action="shapePickByHand" />.
 
 ## Watch the move before you place it
 
@@ -83,21 +103,21 @@ Select <Ui k="shapes.edit.preview.label" />, or press <Kbd action="playPause" />
 
 The shape is now <Ui k="shapes.edit.order.hand" plain />: the <Ui k="shapes.edit.order.label" plain /> menu's button says so. Moving, turning or flipping the shape, and changing its spacing, keep everyone where you put them, and <Ui k="shapes.edit.recalculate.label" plain /> is greyed out. To have OpenMarch choose again, choose another option in the menu. To pick more, choose <Ui k="shapes.edit.order.hand" plain /> again, or press <Kbd action="shapePickByHand" />.
 
-A box, circle or group has only <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain /> in its menu. A line, curve or arc has the other options too.
+A box, circle or group has <Ui k="shapes.edit.order.fit" plain />, <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain /> in its menu. A line, curve or arc has the other options too.
 
 ## On a placed shape
 
-Select the shape on a page whose move ends in it, then pick the same way. Each pair is saved as you make it, and undo takes it back. Where nobody walks into the shape, such as on the first page, <Ui k="shapes.edit.order.hand" plain /> and <Ui k="shapes.edit.preview.label" plain /> are greyed out and say why.
+Select the shape on a page whose move ends in it, then pick the same way. Each pair is saved as you make it, and <Ui k="shapes.edit.pick.undo" plain /> takes it back while you keep picking. Going to another page ends picking. Where nobody walks into the shape, such as on the first page, <Ui k="shapes.edit.order.hand" plain /> and <Ui k="shapes.edit.preview.label" plain /> are greyed out and say why.
 
 A placed shape set by hand stays that way when you change its number across or select <Ui k="shapes.box.left.closeUp" plain />: whoever's spot is still there keeps it, and the rest take the spots left by least travel.
 
 ## On a tablet
 
-Tap marchers and spots to pick them. To take a pair back, press and hold either end. <Ui k="shapes.edit.pick.done" plain /> on the bar ends picking.
+Tap marchers and spots to pick them. To take a pair back, press and hold either end, or tap <Ui k="shapes.edit.pick.undo" plain /> on the bar. <Ui k="shapes.edit.pick.done" plain /> on the bar ends picking.
 
 ## Related
 
-- [How shapes work](/guides/shapes/#who-goes-where): least travel and the other ways OpenMarch chooses.
+- [How shapes work](/guides/shapes/#who-goes-where): Best fit and the other ways OpenMarch chooses.
 - [Draw a line or curve](/guides/shapes/draw-a-line/): lines have the most options before you pick by hand.
 - [Change a placed shape](/guides/shapes/place-marchers/): select a shape you've placed.
 - [Make a shape from where marchers stand](/guides/shapes/place-marchers/#make-a-shape-from-where-marchers-stand): groups, which you can pick by hand too.

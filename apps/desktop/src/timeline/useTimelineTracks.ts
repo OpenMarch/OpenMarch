@@ -4,6 +4,7 @@ import { asc } from "drizzle-orm";
 import { schema } from "@/global/database/db";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import { timelineDisplayVersion } from "@/db-functions/timelineDisplay";
+import { subscribeTimelineChanges } from "@/db-functions/timelineChanges";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import type { TimelineInput } from "@/components/timeline/Timeline";
 import { assignmentFromRow } from "./timelineRows";
@@ -87,13 +88,42 @@ let queuedRead: {
     readonly promise: Promise<VersionedTables>;
     started: boolean;
 } | null = null;
-/** The last read that finished, for callers that come while its versions are still current. */
+/** The last read that finished, for callers that come while its rows are still current. */
 let lastRead: {
     readonly database: DbConnection;
     /** The resolver at the read: a new session starts its versions again from 0 */
     readonly resolver: unknown;
+    /** `rowsEpoch` at the read */
+    readonly rowsEpoch: number;
     readonly read: VersionedTables;
 } | null = null;
+
+/**
+ * The change-log tables none of the rows read here come from. A batch that only touches these
+ * moves the resolver version but leaves the rows as they were, as an undo or redo of moved
+ * positions does (#1119).
+ */
+const TABLES_NOT_READ: ReadonlySet<string> = new Set([
+    "slot_destinations",
+    "routes",
+    "lanes",
+]);
+
+/**
+ * Moves on every delivered batch that touches a table read here, and on a reset. While it hasn't
+ * moved since the last read, that read's rows are the tables' rows, whatever the resolver version.
+ *
+ * Batches are delivered synchronously inside the write lock, before any view effect can run for
+ * the version they bump, so a read under the lock and this epoch always agree.
+ */
+let rowsEpoch = 0;
+subscribeTimelineChanges((event) => {
+    if (
+        event.kind === "reset" ||
+        event.batch.changes.some((change) => !TABLES_NOT_READ.has(change.table))
+    )
+        rowsEpoch++;
+});
 
 /**
  * Reads the rows under the write lock, tagged with the store version at that moment. Batches are
@@ -102,9 +132,11 @@ let lastRead: {
  *
  * The views that follow these versions (the tracks, the inspector, the stored timelines) share one
  * read per version pair rather than each reading the five tables after every edit:
- * - while the last finished read's versions and resolver (one is ready) are still the store's, it is the
- *   answer: the tables only change with those versions, which is what these views already assume
- *   by reloading on them alone;
+ * - while the last finished read's display version and resolver (one is ready) are still the
+ *   store's, and no batch since touched a table read here (`rowsEpoch`), its rows are the answer,
+ *   tagged with the store's version now: the tables only change with those versions, which is what
+ *   these views already assume by reloading on them alone. So an undo or redo that only moves slot
+ *   destinations reads nothing (#1119);
  * - otherwise a read still waiting for the lock is joined: it starts after the call, so it sees
  *   everything committed before the call;
  * - otherwise a new read is queued.
@@ -119,10 +151,16 @@ export const readVersionedTimelineViewTables = (
         lastRead?.database === database &&
         store.resolver !== null &&
         lastRead.resolver === store.resolver &&
-        lastRead.read.version === store.version &&
+        lastRead.rowsEpoch === rowsEpoch &&
         lastRead.read.displayVersion === timelineDisplayVersion()
-    )
+    ) {
+        if (lastRead.read.version !== store.version)
+            lastRead = {
+                ...lastRead,
+                read: { ...lastRead.read, version: store.version },
+            };
         return Promise.resolve(lastRead.read);
+    }
     if (queuedRead?.database === database && !queuedRead.started)
         return queuedRead.promise;
     const entry: {
@@ -141,7 +179,7 @@ export const readVersionedTimelineViewTables = (
                 displayVersion: timelineDisplayVersion(),
                 tables,
             };
-            lastRead = { database, resolver, read };
+            lastRead = { database, resolver, rowsEpoch, read };
             return read;
         }),
     };

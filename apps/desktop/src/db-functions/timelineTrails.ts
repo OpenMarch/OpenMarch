@@ -467,7 +467,7 @@ type FollowPlan =
  */
 // eslint-disable-next-line max-lines-per-function
 async function planFollow(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     timelineId: number,
     marcherIds: readonly number[],
 ): Promise<FollowPlan> {
@@ -588,14 +588,21 @@ async function planFollow(
 /**
  * Why Follow would refuse `marcherIds` of move `timelineId` (AP-T1), or null when it wouldn't:
  * the pen asks before drawing starts, so nobody draws a trail that can't be kept. Writes nothing.
+ * With `newLineOnly`, a line that already follows a trail is refused too (`alreadyFollows`, by its
+ * leader) instead of having its trail drawn again.
  */
 export async function followTrailRefusal(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     timelineId: number,
     marcherIds: readonly number[],
+    { newLineOnly = false }: { newLineOnly?: boolean } = {},
 ): Promise<TimelineText | null> {
     try {
-        await planFollow(tx, timelineId, marcherIds);
+        const plan = await planFollow(tx, timelineId, marcherIds);
+        if (newLineOnly && plan.kind === "redraw")
+            return trailRefusal.alreadyFollows(
+                await marcherName(tx, plan.line.at(-1)!),
+            );
         return null;
     } catch (error) {
         if (error instanceof TimelineWriteError && error.text)

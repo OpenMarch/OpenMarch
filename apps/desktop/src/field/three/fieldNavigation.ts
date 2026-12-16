@@ -4,7 +4,9 @@ import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { rulerPx } from "@/field/editMode/lines";
 import { OUTSIDE_LABEL_ROOM } from "@/field/fieldPlan";
 import {
+    baseZoom as fitZoom,
     centerAtBase,
+    TURNED_FIT_MARGIN,
     clampPan,
     clampZoom,
     fieldEditFit,
@@ -15,13 +17,21 @@ import {
     wheel,
     zoomAt,
     type ElementPoint,
+    type FieldSize,
     type FieldView,
     type NavigationSettings,
 } from "@/field/editor/view";
 import { SpringValue } from "@react-spring/web";
 import type { ZoomControlsCanvas } from "@/components/canvas/CanvasZoomControls";
 import { isMacPlatform } from "@/shortcuts/platform";
-import { useFieldViewStore } from "./fieldView";
+import {
+    elementToField,
+    shownArea,
+    shownPoint,
+    useFieldViewStore,
+    type FieldViewState,
+    type QuarterTurns,
+} from "./fieldView";
 import { currentQualitySettings } from "./useFieldQuality";
 
 /**
@@ -31,6 +41,12 @@ import { currentQualitySettings } from "./useFieldQuality";
  */
 
 const view = () => useFieldViewStore.getState();
+
+/** The area the pan limits and fits work on: the field and its strips as drawn, turned */
+const shown = () => {
+    const { field, turn } = view();
+    return shownArea(field, turn);
+};
 
 /** The user has moved the view since it was last centered. */
 let navigated = false;
@@ -44,6 +60,11 @@ const viewLocked = () => fieldEditMode.isActive();
 /** Moves the view to `next` for the user. */
 function navigate(next: FieldView) {
     if (viewLocked()) return;
+    // A turn under way lands; this input was worked out for the angle on the way, so it's dropped
+    if (turning) {
+        finishTurn();
+        return;
+    }
     // The user's own navigation stops a glide where it is
     stopGlide();
     navigated = true;
@@ -55,12 +76,136 @@ function navigate(next: FieldView) {
  * actions that move the view (zoom to collisions) go through here too.
  */
 export function setView(next: FieldView) {
-    const { field } = view();
     const { width, height, zoom, panX, panY } = clampPan(
         { ...next, zoom: clampZoom(next.zoom) },
-        field,
+        shown(),
     );
     navigate({ width, height, zoom, panX, panY });
+}
+
+const QUARTER = Math.PI / 2;
+
+/** The spring a turn of the field runs on: 0 where it began, 1 turned (`setViewTurn`). */
+const turnSpring = new SpringValue(0);
+
+/** A turn a little slower than the glide, so the eye can follow the field round */
+const TURN_CONFIG = { tension: 200, friction: 28, clamp: true };
+
+/** The turn under way: how to land it at once. */
+let turning: { id: number; land: () => void } | null = null;
+let turns = 0;
+
+/** Lands a turn under way at its end at once: any navigation, or another turn, does. */
+function finishTurn() {
+    const under = turning;
+    if (!under) return;
+    turning = null;
+    turnSpring.stop();
+    under.land();
+}
+
+/** Room round the fitted field: more while turned, for the audience mark past the front labels */
+const fitMargin = (turn: number) =>
+    turn === 0 ? undefined : TURNED_FIT_MARGIN;
+
+/** Where a turn to `turn` lands from `now`: fitted again if it was at its fit, else round its middle */
+function turnLanding(now: FieldViewState, turn: QuarterTurns) {
+    const area = shownArea(now.field, turn);
+    const middle = elementToField(now, now.width / 2, now.height / 2);
+    const fit = navigated ? null : fittedView(area, turn);
+    const zoom = fit?.zoom ?? now.zoom;
+    const landed = { ...now, turn, angle: turn * QUARTER, zoom };
+    const endMiddle = fit
+        ? elementToField({ ...landed, ...fit }, now.width / 2, now.height / 2)
+        : middle;
+    const at = shownPoint(landed, endMiddle.x, endMiddle.y);
+    const end = clampPan(
+        {
+            ...landed,
+            panX: now.width / 2 - at.x * zoom,
+            panY: now.height / 2 - at.y * zoom,
+        },
+        area,
+    );
+    const baseZoom =
+        fit?.zoom ?? fitZoom(now.width, now.height, area, fitMargin(turn));
+    return { middle, endMiddle, zoom, end, baseZoom };
+}
+
+/**
+ * Turns the field on screen to `turn` quarter turns clockwise (`fieldViewTurns.ts`), the short
+ * way round (a half turn goes clockwise). A field still at its fit is fitted again, turned;
+ * otherwise the zoom and the field point in the middle of the pane stay. 100% in the zoom
+ * controls is the turned field's fit. With `animate` it turns smoothly, the labels upright all
+ * the way, unless motion is reduced or the field is in its low-quality mode.
+ */
+export function setViewTurn(turn: QuarterTurns, { animate = false } = {}) {
+    finishTurn();
+    const now = view();
+    if (now.turn === turn) return;
+    // The short way round: three quarters clockwise is one back
+    const ahead = (((turn - now.turn) % 4) + 4) % 4;
+    const toAngle = now.angle + (ahead === 3 ? -1 : ahead) * QUARTER;
+    const restAngle = turn * QUARTER;
+    if (now.width <= 0 || now.height <= 0 || now.field.width <= 0) {
+        useFieldViewStore.setState({ turn, angle: restAngle });
+        return;
+    }
+    stopGlide();
+    const { middle, endMiddle, zoom, end, baseZoom } = turnLanding(now, turn);
+    const land = () =>
+        useFieldViewStore.setState({
+            turn,
+            angle: restAngle,
+            zoom,
+            panX: end.panX,
+            panY: end.panY,
+            baseZoom,
+        });
+    if (
+        !animate ||
+        prefersReducedMotion() ||
+        !currentQualitySettings().animateView
+    ) {
+        land();
+        return;
+    }
+    // On the way: the angle, the zoom and the field point in the middle of the pane all move
+    // from where they were to where they land, and the pan follows from them
+    const fromAngle = now.angle;
+    const fromZoom = now.zoom;
+    const id = ++turns;
+    turning = { id, land };
+    useFieldViewStore.setState({ turn, baseZoom });
+    const along = (t: number) => {
+        const { width, height, field } = view();
+        const angle = fromAngle + (toAngle - fromAngle) * t;
+        const z = fromZoom * Math.pow(zoom / fromZoom, t);
+        const m = {
+            x: middle.x + (endMiddle.x - middle.x) * t,
+            y: middle.y + (endMiddle.y - middle.y) * t,
+        };
+        const p = shownPoint({ ...now, field, angle }, m.x, m.y);
+        useFieldViewStore.setState({
+            angle,
+            zoom: z,
+            panX: width / 2 - p.x * z,
+            panY: height / 2 - p.y * z,
+        });
+    };
+    turnSpring.set(0);
+    void turnSpring.start({
+        to: 1,
+        config: TURN_CONFIG,
+        onChange: () => {
+            if (turning?.id === id) along(turnSpring.get());
+        },
+        onRest: () => {
+            if (turning?.id !== id) return;
+            turning = null;
+            land();
+        },
+    });
 }
 
 /**
@@ -69,8 +214,11 @@ export function setView(next: FieldView) {
  * a margin. Either is 100% in the zoom controls. Null before the pane has a
  * size.
  */
-function fittedView(): FieldView | null {
-    const { width, height, field } = view();
+function fittedView(
+    field: FieldSize = shown(),
+    turn: number = view().turn,
+): FieldView | null {
+    const { width, height } = view();
     if (width <= 0 || height <= 0) return null;
     if (viewLocked()) {
         const touch = useInputModeStore.getState().mode === "touch";
@@ -89,7 +237,7 @@ function fittedView(): FieldView | null {
             { width, height },
             field,
         );
-    return centerAtBase(width, height, field);
+    return centerAtBase(width, height, field, fitMargin(turn));
 }
 
 /**
@@ -128,8 +276,9 @@ let pendingGlide: ReturnType<typeof setTimeout> | null = null;
  */
 let rebaseOnResize = false;
 
-/** Stops the glide where it is, or one waiting to start. */
+/** Stops the glide where it is, or one waiting to start. A turn under way lands. */
 const stopGlide = () => {
+    finishTurn();
     if (pendingGlide !== null) {
         clearTimeout(pendingGlide);
         pendingGlide = null;
@@ -204,7 +353,10 @@ export function glideToFit() {
  */
 export function glideTo(next: FieldView): number | null {
     const current = view();
-    const to = clampPan({ ...next, zoom: clampZoom(next.zoom) }, current.field);
+    const to = clampPan(
+        { ...next, zoom: clampZoom(next.zoom) },
+        shownArea(current.field, current.turn),
+    );
     if (prefersReducedMotion() || !currentQualitySettings().animateView) {
         setView(to);
         return null;
@@ -352,7 +504,7 @@ export const threeZoomControls: ZoomControlsCanvas = {
         return view().height;
     },
     get fieldProperties() {
-        const { field } = view();
+        const field = shown();
         return field.width > 0 && field.height > 0 ? field : undefined;
     },
     getWidth: () => view().width,
@@ -467,7 +619,7 @@ function listenForWheel(
                 metaKey: event.metaKey,
             },
             settings(),
-            current.field,
+            shownArea(current.field, current.turn),
         );
         if (next !== current) navigate(next);
     };

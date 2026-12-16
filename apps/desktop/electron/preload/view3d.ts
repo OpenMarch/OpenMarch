@@ -23,6 +23,7 @@ const PUBLISH_CHANNELS: readonly View3dPublishChannel[] = [
     "view3d:hidden-props",
     "view3d:camera-wanted",
     "view3d:camera-move",
+    "view3d:director",
     "view3d:uniform-pack-result",
 ];
 
@@ -105,6 +106,20 @@ const VIEW3D_API = {
     requestCamerasChange: (cameras: unknown) =>
         ipcRenderer.send("view3d:venue-change-request", {
             cameras,
+        } satisfies View3dVenueChangeRequest),
+
+    /**
+     * Asks the editor to turn Director Mode on (switching to Preview) or off (fork #1519).
+     */
+    requestDirectorMode: (on: boolean) =>
+        ipcRenderer.send("view3d:venue-change-request", {
+            director: on,
+        } satisfies View3dVenueChangeRequest),
+
+    /** Asks the editor to cut to a camera at the playhead (Director Mode, fork #1519). */
+    requestDirectorCut: (cameraId: string) =>
+        ipcRenderer.send("view3d:venue-change-request", {
+            cut: cameraId,
         } satisfies View3dVenueChangeRequest),
 
     /**

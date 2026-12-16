@@ -461,6 +461,9 @@ describe("FieldContextMenu", () => {
                 "equipment",
                 // Facing (#993)
                 "facing",
+                // Visible (#1245): the selection off the field from the playhead, or back on
+                "hideFromPlayhead",
+                "showFromPlayhead",
                 "cueAddSelected",
                 "cueRemoveSelected",
             ],

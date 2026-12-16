@@ -72,6 +72,9 @@ export const timelineHistoryTables = (): Table[] => [
 
 let pageEraBlank: string | undefined;
 
+/** Later migrations that only create tables (`IF NOT EXISTS`) which page-era edits read. */
+const TABLES_PAGE_ERA_EDITS_READ = new Set(["0031_camera_lane"]);
+
 /**
  * Adds, without recording them, the columns that the timeline-only migrations after the page-era
  * drop (`FIRST_TIMELINE_MIGRATION_TAG`) add to tables a page-era test file already has (0021 adds
@@ -80,7 +83,10 @@ let pageEraBlank: string | undefined;
  * converting, and the app's code reads the current columns. Finishing the conversion runs the
  * migrations in full, recorded this time, skipping a column the table already has
  * (`addColumnGuard.ts`). Anything else they do (0019 creates the silk Artwork table) waits for
- * the conversion: only an `ADD COLUMN` is safe to run twice.
+ * the conversion: only an `ADD COLUMN` is safe to run twice. The exception is a migration in
+ * `TABLES_PAGE_ERA_EDITS_READ`: its tables are read by edits these tests make (deleting beats
+ * carries the camera lane's cuts), and it only creates them `IF NOT EXISTS`, so it runs here and
+ * again, harmlessly, at the conversion.
  */
 function applyLaterTimelineMigrationsUnrecorded(db: DatabaseSync): void {
     const migrations = readTaggedMigrations(migrationsFolder);
@@ -95,6 +101,10 @@ function applyLaterTimelineMigrationsUnrecorded(db: DatabaseSync): void {
     for (const m of migrations) {
         if (m.folderMillis <= drop.folderMillis) continue;
         for (const statement of m.sql) {
+            if (TABLES_PAGE_ERA_EDITS_READ.has(m.tag)) {
+                db.exec(statement);
+                continue;
+            }
             const added = addedColumn(statement);
             if (!added) continue;
             const columns = columnsOf(added.table);

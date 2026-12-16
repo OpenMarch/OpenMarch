@@ -9,9 +9,12 @@
 export interface DrillShow {
     /** Human-readable show title, when present in the document. */
     title?: string;
-    /** Every performer in the cast, in document order. */
+    /** Every performer in the cast, in document order, less the cast members that are props. */
     performers: DrillPerformer[];
-    /** Prop markers discovered from non-cast coordinate records. */
+    /**
+     * Prop markers: non-cast markers discovered from their coordinate records, and any marker,
+     * cast or not, whose settings give it a shape model and a size.
+     */
     props: DrillPerformer[];
     /** Performers present in page frames but absent from the cast list. */
     supplemental: DrillPerformer[];
@@ -30,7 +33,11 @@ export interface DrillShow {
      * document carries one. Not tied to any set.
      */
     productionNotes?: string;
-    /** Total number of counts (beats) in the show, across all sets. */
+    /**
+     * Total number of counts (beats) in the show, across all sets. A `.3dz` show counts its
+     * frames, count 0 included, so it is one more than a `.drl` show's for the same pages; the
+     * beats a show stores are the ones its pages cover, not this.
+     */
     totalCounts: number;
     /**
      * Counts that follow the last set (a closing hold the source times but
@@ -42,6 +49,14 @@ export interface DrillShow {
      * Used to build real beat durations and align the imported audio.
      */
     audioSync?: DrillAudioSync;
+    /** Every kept marker's position at every count. Only readers with per-count data fill it. */
+    tracks?: DrillTracks;
+    /**
+     * Degrees a prop has turned since count 0, per count; atan2(dy, dx) in DrillPoint axes, in
+     * steps (x and y scaled by the grid's steps per unit first), unwrapped. Relative to the prop's
+     * {@link DrillPerformer.propAngle}.
+     */
+    propTurns?: Record<string, (number | null)[]>;
     /** Embedded show audio, when the package includes it. */
     audio?: DrillAudio;
     /** Embedded field-surface image, when the package includes it. */
@@ -52,6 +67,14 @@ export interface DrillShow {
      * first set comes first, at count 0.
      */
     changes?: DrillPerformerChange[];
+    /** Every picture in the package except the field surface. */
+    images?: DrillShowImage[];
+    /** The show's palette as CSS rgb() strings, in file order. */
+    palette?: string[];
+    /** Written move instructions and who they are for. */
+    continuity?: DrillContinuity[];
+    /** Fixed codes for things the file holds that are not carried, e.g. "FAB1". */
+    notCarried?: string[];
 }
 
 /** What a performer holds, by kind: a horn (winds), a drum (battery), guard equipment or nothing. */
@@ -62,6 +85,29 @@ export type DrillCarry =
     | "rifle"
     | "sabre"
     | "none";
+
+/**
+ * The instrument or guard equipment a performer holds, more exactly than its {@link DrillCarry}.
+ * Generic names, as OpenMarch's sections name them, lower case.
+ */
+export type DrillInstrument =
+    | "flute"
+    | "clarinet"
+    | "bass clarinet"
+    | "alto sax"
+    | "tenor sax"
+    | "bari sax"
+    | "trumpet"
+    | "mellophone"
+    | "baritone"
+    | "trombone"
+    | "tuba"
+    | "snare"
+    | "tenors"
+    | "bass drum"
+    | "flag"
+    | "rifle"
+    | "sabre";
 
 /**
  * Something a performer does from a count on, besides walking. `count` is a
@@ -94,9 +140,55 @@ export type DrillPerformerChange =
           count: number;
           /** What the performer holds from here on; undefined when the source's id isn't known. */
           carry?: DrillCarry;
+          /** Which instrument or guard equipment, when the source's id says; never for "none". */
+          instrument?: DrillInstrument;
           /** The source's own id for the equipment. */
           source: string;
+      }
+    | {
+          kind: "style";
+          performerId: string;
+          count: number;
+          /** The source's own id for the march style (such as single or double time); names are not in the file. */
+          source: string;
       };
+
+/**
+ * The layer a package picture belongs to: the `package.ini` `[Files]` key that lists it, as a
+ * stable name. `props` → `"prop"`, `fabric` → `"fabric"`, `ground` → `"ground"`, `floorCover` →
+ * `"floorCover"`, `figurines` → `"figurine"`, `satelliteView` → `"satelliteView"`. A picture no
+ * such key lists (or one listed only under another key) is `"unknown"`. The `surface` key's
+ * picture is {@link DrillShow.surface}, not an image.
+ */
+export type DrillPictureRole =
+    | "prop"
+    | "fabric"
+    | "ground"
+    | "floorCover"
+    | "figurine"
+    | "satelliteView"
+    | "unknown";
+
+/** A picture bundled in the package, other than the field surface. */
+export interface DrillShowImage {
+    /** File name within the package. */
+    name: string;
+    /** Raw file bytes. */
+    data: Uint8Array;
+    role: DrillPictureRole;
+}
+
+/** One written move instruction (a continuity phrase). */
+export interface DrillContinuity {
+    text: string;
+    /** Ids of the performers and props it is for, as the show names them. */
+    performerIds: string[];
+    /**
+     * Index into {@link DrillShow.sets} of the set whose move holds the phrase's counts. Absent
+     * when the counts span more than one move or fall in none.
+     */
+    setIndex?: number;
+}
 
 /**
  * Audio alignment from a `SYNC` chunk: seconds into the audio file when each
@@ -126,6 +218,20 @@ export interface DrillPerformer {
     color?: string;
     /** For a prop: its box, in source units (width along X, depth along Y). */
     propSize?: { width: number; depth: number; height: number };
+    /** Where propSize came from. Absent when propSize is absent. */
+    propSizeSource?: "file" | "inferred";
+    /** For a prop built from several markers: every marker id it replaces, its own first. */
+    propParts?: string[];
+    /**
+     * The angle of a prop's own x axis (the direction propSize.width runs) on its first frame, in
+     * degrees, atan2(dy, dx) measured in steps. A merged prop's comes from its members; a prop the
+     * file sizes takes it from its starting facing, when that isn't toward the audience.
+     */
+    propAngle?: number;
+    /** For a prop the file sizes itself: the source's built-in shape id. */
+    propModel?: number;
+    /** For a prop: the name of the {@link DrillShow.images} entry drawn on it. */
+    propImage?: string;
 }
 
 /** A formation the performers move between. */
@@ -151,6 +257,11 @@ export interface DrillSet {
     isSubset: boolean;
     /** Optional director note attached to the set. */
     notes?: string;
+    /**
+     * Set by the reader when the file names no set here: the last frame anyone moves after the
+     * last named set.
+     */
+    added?: true;
     /** Performer id -> position at this set, in source field units. */
     coordinates: Record<string, DrillPoint>;
     /** Tempo of the counts into this set, in beats per minute, when known. */
@@ -167,8 +278,8 @@ export interface DrillSet {
 }
 
 /**
- * One performer's drawn walk during one move: a start and a chain of straight
- * and cubic Bézier segments, each with the share of the move's counts at which
+ * One performer's drawn walk during one move: a start and a chain of straight,
+ * circular-arc and cubic Bézier segments, each with the share of the move's counts at which
  * the performer reaches its end. Between those times the performer keeps an
  * even pace along the segment. Coordinates are source units, like
  * {@link DrillPoint}.
@@ -180,6 +291,13 @@ export interface DrillPath {
 
 export type DrillPathSegment =
     | { kind: "line"; to: DrillPoint; at: number }
+    /**
+     * A circular arc to `to`. `bend` is the signed sagitta over the chord in
+     * {@link DrillPoint} axes, `0 < |bend| <= 1/2`, as the exact-path format's
+     * `ExactArc` defines it: the apex is the chord's midpoint plus
+     * `bend × chord length` along the chord direction turned +90°.
+     */
+    | { kind: "arc"; to: DrillPoint; bend: number; at: number }
     | {
           kind: "cubic";
           c1: DrillPoint;
@@ -215,6 +333,12 @@ export interface DrillForm {
     /** Performer ids on the shape, in slot order. */
     performerIds: string[];
 }
+
+/**
+ * tracks[id][c]: the marker's position at count c, or null when that frame has no record for it.
+ * Entries are the same point objects as the sets' coordinates: never mutate them.
+ */
+export type DrillTracks = Record<string, (DrillPoint | null)[]>;
 
 /** A position in the source tool's field units, measured from field center. */
 export interface DrillPoint {

@@ -34,6 +34,24 @@ const SEED = seedShowSql({
     ),
 });
 
+/** The same show with a fourth page, so page 3 isn't the last (16–24, then 24–32) */
+const SEED_FOUR_PAGES = seedShowSql({
+    beats: 40,
+    measureStarts: [1, 5, 9, 13, 17, 21, 25, 29, 33, 37],
+    pageStarts: [1, 9, 17, 25],
+    marchers: [1, 2, 3].map((id) => ({
+        id,
+        section: "Trumpet",
+        prefix: "T",
+        order: id,
+    })),
+    positions: [300, 340, 380, 420, 460].map((y) =>
+        [1, 2, 3].map(
+            (id) => [id, 300 + id * 100, y] as [number, number, number],
+        ),
+    ),
+});
+
 const playhead = (page: Page) =>
     page.getByTestId("timeline-playhead").getAttribute("aria-label");
 
@@ -84,5 +102,55 @@ for (const mode of ["expert", "basic"] as const)
             await waitForIdle(page);
             await page.keyboard.press("ControlOrMeta+Shift+z");
             await expectPage2Selected(page, mode);
+        });
+
+        // Fork #1553: an undo or redo that grows or shrinks the page it goes
+        // to, while that page is already selected, keeps its box selected at
+        // the page's new size, as the delete itself did. The selected page
+        // didn't change, so nothing went to it: the window kept the old box,
+        // which no longer matched any page.
+        test.describe("with four pages", () => {
+            test.use({ seedSql: SEED_FOUR_PAGES });
+
+            test("undo and redo that resize the selected page keep its box selected", async ({
+                show,
+            }) => {
+                const { page } = show;
+                await waitForField(page);
+                await expect
+                    .poll(async () => (await drawnMarchers(page)).length)
+                    .toBe(3);
+                const page2Is = async (counts: 8 | 16) => {
+                    await expect
+                        .poll(() => playhead(page))
+                        .toContain(`Page 2, count ${counts} of ${counts}`);
+                    await expect(pageBox(page, 8)).toHaveAttribute(
+                        "aria-pressed",
+                        "true",
+                    );
+                };
+
+                // Page 3 goes, and page 2 takes its counts: 8–24
+                await goToPage(page, 16);
+                await pageBox(page, 16).click({ button: "right" });
+                await page
+                    .getByRole("menuitem", {
+                        name: "Delete page and its moves",
+                    })
+                    .click();
+                await waitForIdle(page);
+                await page2Is(16);
+
+                // Undo from the grown page 2: page 3 returns and page 2 shrinks back,
+                // its box with it
+                await page.keyboard.press("ControlOrMeta+z");
+                await waitForIdle(page);
+                await page2Is(8);
+
+                // Redo with page 2 selected: it grows to 16 counts, its box with it
+                await page.keyboard.press("ControlOrMeta+Shift+z");
+                await waitForIdle(page);
+                await page2Is(16);
+            });
         });
     });

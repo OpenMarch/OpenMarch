@@ -1,12 +1,4 @@
-import {
-    ReactNode,
-    createContext,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
-import Marcher from "@/global/classes/Marcher";
+import { ReactNode, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries/useMarchers";
 import { useMarcherAppearanceSteps } from "@/hooks/useMarcherAppearanceSteps";
@@ -19,12 +11,7 @@ import {
     displayedBeat,
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
-
-// Define the type for the context value
-type SelectedMarcherContextProps = {
-    selectedMarchers: Marcher[];
-    setSelectedMarchers: (marchers: Marcher[]) => void;
-};
+import { useSelectedMarchersStore } from "@/stores/SelectedMarchersStore";
 
 const setsAreEqual = (set1: Set<number>, set2: Set<number>) => {
     return (
@@ -33,10 +20,11 @@ const setsAreEqual = (set1: Set<number>, set2: Set<number>) => {
     );
 };
 
-const SelectedMarcherContext = createContext<
-    SelectedMarcherContextProps | undefined
->(undefined);
-
+/**
+ * Keeps the selection store (`SelectedMarchersStore`) in step with the open show: refreshes the
+ * selected rows when the marchers change, drops deleted and hidden marchers, and clears the
+ * selection when the show closes (this unmounts).
+ */
 export function SelectedMarchersProvider({
     children,
 }: {
@@ -44,7 +32,9 @@ export function SelectedMarchersProvider({
 }) {
     // Items too: a prop selected on the field stays selected
     const { data: marchers } = useQuery(allMarcherRowsQueryOptions());
-    const [selectedMarchers, setSelectedMarchers] = useState<Marcher[]>([]);
+    const { selectedMarchers, setSelectedMarchers } = useSelectedMarchers();
+    // A show that closes (this unmounts) takes its selection with it
+    useEffect(() => () => setSelectedMarchers([]), [setSelectedMarchers]);
     // Hidden marchers can't be selected: the appearance steps sampled at the beat the paused
     // field shows, as the field draws them (UI-9)
     const appearanceSteps = useMarcherAppearanceSteps(true);
@@ -55,16 +45,6 @@ export function SelectedMarchersProvider({
     // Re-render only when the displayed beat crosses an appearance change, not on every beat
     const changeIndex = useTimelineSelectionStore((s) =>
         changeIndexAtBeat(changeBeats, displayedBeat(s)),
-    );
-    const hiddenMarcherIds: Set<number> = useMemo(
-        () =>
-            appearanceSteps
-                ? hiddenMarcherIdsAtBeat(
-                      appearanceSteps,
-                      changeIndex > 0 ? changeBeats[changeIndex - 1]! : 0,
-                  )
-                : new Set(),
-        [appearanceSteps, changeBeats, changeIndex],
     );
 
     // Update the selected marcher if the marchers list changes. This refreshes the information of the selected marcher
@@ -81,6 +61,16 @@ export function SelectedMarchersProvider({
 
     // Ensure that hidden marchers cannot be selected
     useEffect(() => {
+        if (!appearanceSteps) return;
+        // At the beat the field shows now, not the one this render saw: an undo's page jump
+        // selects the page and its marchers in one update, and the timeline page bridge (a child,
+        // so its effects run before this one) moves the playhead to that page in this same commit.
+        // The render's beat is still the page left, which would drop marchers hidden only there
+        // (fork #1552). `changeIndex` re-runs this when the beat crosses an appearance change.
+        const hiddenMarcherIds = hiddenMarcherIdsAtBeat(
+            appearanceSteps,
+            displayedBeat(useTimelineSelectionStore.getState()),
+        );
         const currentSelectedMarcherIds = new Set(
             selectedMarchers.map((marcher) => marcher.id),
         );
@@ -93,21 +83,12 @@ export function SelectedMarchersProvider({
         if (!setsAreEqual(currentSelectedMarcherIds, newSelectedMarcherIds)) {
             setSelectedMarchers(Array.from(newSelectedMarchers));
         }
-    }, [hiddenMarcherIds, selectedMarchers]);
+    }, [appearanceSteps, changeIndex, selectedMarchers, setSelectedMarchers]);
 
-    // Memoised so a provider render (a page change re-renders it) doesn't re-render every consumer
-    const contextValue: SelectedMarcherContextProps = useMemo(
-        () => ({ selectedMarchers, setSelectedMarchers }),
-        [selectedMarchers],
-    );
-
-    return (
-        <SelectedMarcherContext.Provider value={contextValue}>
-            {children}
-        </SelectedMarcherContext.Provider>
-    );
+    return children;
 }
 
+/** The selection and its setter, from `SelectedMarchersStore`. */
 export function useSelectedMarchers() {
-    return useContext(SelectedMarcherContext);
+    return useSelectedMarchersStore();
 }

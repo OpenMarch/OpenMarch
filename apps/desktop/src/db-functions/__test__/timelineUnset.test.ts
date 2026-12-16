@@ -7,10 +7,10 @@ import { convertPagesToTimeline } from "@/test/convertPages";
 import { readShowTiming } from "@/timeline/showTiming";
 import { pageEndBeat } from "@/timeline/timelineCanvas";
 import {
-    followingAt,
-    marcherSetBeats,
+    isKeyframeAt,
+    marcherKeyframes,
     selectionKeyframes,
-} from "@/timeline/timelineSetFollowing";
+} from "@/timeline/marcherState";
 import {
     resolverSpans,
     startTimelineResolver,
@@ -39,7 +39,7 @@ keepFixturesInPageMode(
 );
 
 /**
- * **Unset here** (Set vs Following, #300 and #304): the selected marchers' moves ending on the
+ * **Unset here** (keyframes, #300 and #304): the selected marchers' moves ending on the
  * playhead's count are deleted, so they follow from earlier there, and the later pages that
  * followed the deleted spot keep their spots with a move of the marcher's own where the first of
  * them begins (Set as shown with `at`, as Only Page N writes it), an ordinary move whose end is a
@@ -196,13 +196,13 @@ describeDbTests("Remove keyframe", (it) => {
         const [homeA] = await atFlags(db, a);
         await unset(db, PAGE2.end, [a]);
 
-        const setBeats = () => marcherSetBeats(resolverSpans(resolver(), a));
-        expect(setBeats()).toContain(PAGE3.end);
+        const keyframes = () => marcherKeyframes(resolverSpans(resolver(), a));
+        expect(keyframes()).toContain(PAGE3.end);
 
         expect((await unset(db, PAGE3.end, [a])).unset).toEqual([a]);
         expect(await atFlags(db, a)).toEqual([homeA, homeA, homeA, homeA, UP]);
-        expect(setBeats()).not.toContain(PAGE3.end);
-        expect(setBeats()).toContain(PAGE3.end + 8);
+        expect(keyframes()).not.toContain(PAGE3.end);
+        expect(keyframes()).toContain(PAGE3.end + 8);
     });
 
     it("a move that goes nowhere is a keyframe: no invisible pin (holds question 15, #468)", async ({
@@ -213,12 +213,12 @@ describeDbTests("Remove keyframe", (it) => {
         const NUDGED: XY = [120, 100];
         const NUDGED_AGAIN: XY = [140, 100];
         const reads = () => {
-            const setBeats = marcherSetBeats(resolverSpans(resolver(), a));
+            const keyframes = marcherKeyframes(resolverSpans(resolver(), a));
             return {
-                keyframes: selectionKeyframes([setBeats], [a]).map(
+                keyframes: selectionKeyframes([keyframes], [a]).map(
                     (k) => k.beat,
                 ),
-                following: followingAt(new Map([[a, setBeats]]), PAGE3.end),
+                offKeyframe: !isKeyframeAt(keyframes, PAGE3.end),
                 canUnset: unsetMenuStateAt({
                     resolver: resolver(),
                     boxes: [],
@@ -243,7 +243,7 @@ describeDbTests("Remove keyframe", (it) => {
         expect(flags[3]).toEqual(flags[2]);
         const pinned = reads();
         expect(pinned.keyframes).toContain(PAGE3.end);
-        expect(pinned.following.has(a)).toBe(false);
+        expect(pinned.offKeyframe).toBe(false);
         expect(pinned.canUnset).toBe(true);
 
         // Remove keyframe takes it back, and page 3 follows page 2 again
@@ -253,7 +253,7 @@ describeDbTests("Remove keyframe", (it) => {
         await timelineResolverSettled();
         const removed = reads();
         expect(removed.keyframes).not.toContain(PAGE3.end);
-        expect(removed.following.has(a)).toBe(true);
+        expect(removed.offKeyframe).toBe(true);
         expect(removed.canUnset).toBe(false);
         // 5. The next nudge on page 2 carries into page 3
         await move(db, PAGE2, [{ marcherId: a, xy: NUDGED_AGAIN }]);

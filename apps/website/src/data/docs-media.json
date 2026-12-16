@@ -294,7 +294,7 @@
         "chapter": "files",
         "kind": "still",
         "width": 1552,
-        "height": 1000
+        "height": 1012
     },
     "files-export-sheets": {
         "chapter": "files",
@@ -312,7 +312,7 @@
         "chapter": "files",
         "kind": "still",
         "width": 1600,
-        "height": 176
+        "height": 154
     },
     "files-launch": {
         "chapter": "files",
@@ -356,7 +356,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 768,
-        "height": 748
+        "height": 680
     },
     "marchers-equipment-drag": {
         "chapter": "marchers",
@@ -406,13 +406,13 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 660
+        "height": 678
     },
     "marchers-equipment-menu": {
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1468
+        "height": 1668
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -437,25 +437,25 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 456
+        "height": 438
     },
     "marchers-facing-menu": {
         "chapter": "marchers",
         "kind": "still",
         "width": 1104,
-        "height": 1404
+        "height": 1608
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
         "kind": "still",
         "width": 1288,
-        "height": 516
+        "height": 520
     },
     "marchers-facing-part": {
         "chapter": "marchers",
         "kind": "clip",
         "width": 1280,
-        "height": 364,
+        "height": 350,
         "seconds": 8.3
     },
     "marchers-facing-popover": {
@@ -474,8 +474,20 @@
         "chapter": "marchers",
         "kind": "clip",
         "width": 1280,
-        "height": 364,
+        "height": 350,
         "seconds": 5
+    },
+    "marchers-hidden-faint": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1600,
+        "height": 896
+    },
+    "marchers-hide-menu": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 744,
+        "height": 292
     },
     "marchers-inspector": {
         "chapter": "marchers",
@@ -555,6 +567,12 @@
         "width": 644,
         "height": 172
     },
+    "marchers-visible-lane": {
+        "chapter": "marchers",
+        "kind": "still",
+        "width": 1600,
+        "height": 418
+    },
     "music-add": {
         "chapter": "music",
         "kind": "still",
@@ -626,7 +644,7 @@
         "chapter": "music",
         "kind": "still",
         "width": 680,
-        "height": 504
+        "height": 500
     },
     "music-tempo-drag": {
         "chapter": "music",
@@ -647,11 +665,62 @@
         "width": 1600,
         "height": 344
     },
+    "paths-follow-bar": {
+        "chapter": "paths",
+        "kind": "still",
+        "width": 1440,
+        "height": 116
+    },
+    "paths-follow-trail": {
+        "chapter": "paths",
+        "kind": "clip",
+        "width": 1280,
+        "height": 754,
+        "seconds": 7.1
+    },
+    "paths-line-order": {
+        "chapter": "paths",
+        "kind": "still",
+        "width": 1288,
+        "height": 500
+    },
+    "paths-ripple-in": {
+        "chapter": "paths",
+        "kind": "clip",
+        "width": 1280,
+        "height": 722,
+        "seconds": 7.6
+    },
+    "paths-set-order": {
+        "chapter": "paths",
+        "kind": "clip",
+        "width": 1280,
+        "height": 644,
+        "seconds": 6.6
+    },
+    "paths-toolbar": {
+        "chapter": "paths",
+        "kind": "still",
+        "width": 1048,
+        "height": 172
+    },
+    "reference-agents-settings": {
+        "chapter": "reference",
+        "kind": "still",
+        "width": 1320,
+        "height": 968
+    },
+    "reference-change-shortcut": {
+        "chapter": "reference",
+        "kind": "still",
+        "width": 1408,
+        "height": 352
+    },
     "reference-shortcut-settings": {
         "chapter": "reference",
         "kind": "still",
-        "width": 1256,
-        "height": 1064
+        "width": 1244,
+        "height": 840
     },
     "shapes-arc-closed": {
         "chapter": "shapes",
@@ -776,7 +845,7 @@
         "chapter": "shapes",
         "kind": "still",
         "width": 1600,
-        "height": 1278
+        "height": 1232
     },
     "shapes-pathways": {
         "chapter": "shapes",
@@ -926,6 +995,12 @@
         "width": 1600,
         "height": 1250
     },
+    "start-report-drawer-drill": {
+        "chapter": "start",
+        "kind": "still",
+        "width": 912,
+        "height": 1904
+    },
     "start-report-drawer-form": {
         "chapter": "start",
         "kind": "still",
@@ -1013,7 +1088,7 @@
         "chapter": "timeline",
         "kind": "still",
         "width": 656,
-        "height": 444
+        "height": 436
     },
     "timeline-isolate": {
         "chapter": "timeline",
@@ -1066,6 +1141,12 @@
         "kind": "still",
         "width": 1600,
         "height": 216
+    },
+    "timeline-moving-line": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 412,
+        "height": 84
     },
     "timeline-next-paths": {
         "chapter": "timeline",
@@ -1122,6 +1203,12 @@
         "width": 868,
         "height": 276
     },
+    "timeline-record-mode": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1212,
+        "height": 1152
+    },
     "timeline-resize-move": {
         "chapter": "timeline",
         "kind": "clip",
@@ -1145,8 +1232,8 @@
     "timeline-start-flag-positions": {
         "chapter": "timeline",
         "kind": "still",
-        "width": 528,
-        "height": 588
+        "width": 516,
+        "height": 592
     },
     "timeline-swap": {
         "chapter": "timeline",
@@ -1172,6 +1259,13 @@
         "kind": "still",
         "width": 1600,
         "height": 924
+    },
+    "whats-new-follow": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.45
     },
     "window-command-palette": {
         "chapter": "workspace",
@@ -1209,6 +1303,12 @@
         "width": 860,
         "height": 144
     },
+    "workspace-agent-request-card": {
+        "chapter": "workspace",
+        "kind": "still",
+        "width": 820,
+        "height": 464
+    },
     "workspace-pan-zoom": {
         "chapter": "workspace",
         "kind": "clip",
@@ -1222,6 +1322,13 @@
         "width": 1280,
         "height": 800,
         "seconds": 4.3
+    },
+    "workspace-rotate-view": {
+        "chapter": "workspace",
+        "kind": "clip",
+        "width": 1280,
+        "height": 736,
+        "seconds": 5.7
     },
     "workspace-tablet-layout": {
         "chapter": "workspace",
@@ -1240,5 +1347,19 @@
         "kind": "still",
         "width": 360,
         "height": 136
+    },
+    "whats-new-copy": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 6.98
+    },
+    "whats-new-mirror": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.3
     }
 }

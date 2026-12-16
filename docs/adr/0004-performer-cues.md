@@ -315,8 +315,8 @@ cues [07 revision, 24]:
   fit, pan and pad color [07, 08].
 
 They borrow cue-state semantics: the latest change at or before a count
-wins; a change takes effect at the start of its beat; geometry eases in over
-its transition; deleting a beat deletes its rows (ON DELETE CASCADE) [21,
+wins; a change takes effect at the start of its beat; geometry changes at an
+even speed over its transition (eased until 2026-12-06, PR #1454); deleting a beat deletes its rows (ON DELETE CASCADE) [21,
 24]. They **join D-5's history and repair lists** like the cue tables; the
 show's Library tables stay outside undo [26.15]. Their migration follows the
 cue migration [26.20].

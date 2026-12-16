@@ -2,6 +2,7 @@
 // What's new clips (scripts/whats-new-media) and the docs media (scripts/docs-media).
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,7 +63,15 @@ export async function launch({
     scale = 1,
     log = () => {},
 }) {
-    const home = fs.mkdtempSync(path.join(work, "profile-"));
+    // The agents socket (ADR 0022) lives in the profile and must fit a Unix socket's path (about
+    // 100 bytes): a run folder deep in a long checkout keeps its profile in the temp folder
+    const socketPath = path.join(
+        work,
+        "profile-XXXXXX/user-data/agents/mcp.sock",
+    );
+    const home = fs.mkdtempSync(
+        path.join(socketPath.length > 100 ? os.tmpdir() : work, "profile-"),
+    );
     const show = path.join(home, "show.dots");
     fs.copyFileSync(source, show);
     const gl = gpuGl

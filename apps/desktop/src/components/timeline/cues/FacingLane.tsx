@@ -94,7 +94,12 @@ import {
     useSplitRest,
 } from "@/cues/facingSplit";
 import { countToSpecBeat } from "@/cues/equipmentLane";
-import { useShowCues, type EditorCues } from "@/cues/useShowCues";
+import {
+    facingMarcherIds,
+    takesFacing,
+    useShowCues,
+    type EditorCues,
+} from "@/cues/useShowCues";
 import { pickedCueIn, useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { describePerformers } from "@/cues/cueLabel";
 import { cueChangeEdit, relabelIn } from "@/cues/useCueCommands";
@@ -132,10 +137,18 @@ import {
     isActionEnabled,
     runAction,
     subscribeToActionHandlers,
+    subscribeToActionRuns,
 } from "@/shortcuts/registry";
-import type { ActionId } from "@/shortcuts/definitions";
+import {
+    CUE_LANE_ACTION_IDS,
+    CUE_LANE_KEY_ATTRIBUTE,
+    type ActionId,
+} from "@/shortcuts/definitions";
+import { isActionKey } from "@/shortcuts/keymap";
 import { getActionLabel } from "@/shortcuts/labels";
 import { useLaneShown } from "@/timeline/timelineLanes";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
+import { useLatestCallback } from "../useLatestCallback";
 import { useLaneReveal } from "@/timeline/laneReveal";
 import { useLaneNameMenu } from "./LanesMenu";
 import {
@@ -148,6 +161,7 @@ import {
 } from "./cueLaneParts";
 import { TurnPopover } from "./TurnPopover";
 import { MoveToCountPopover } from "./MoveToCountPopover";
+import { endlessBeatOfId } from "@/timeline/endlessTimeline";
 
 /** A second click this soon after a bar's click is a double-click (the popover's) */
 const DOUBLE_CLICK_MS = 600;
@@ -180,11 +194,14 @@ export function restRowsFor(
     return facingRowsFor(rows, restIds).filter((r) => !shown.includes(r));
 }
 
-/** The selected performers' ids, items left out, kept the same while the selection is */
-function useSelectedPerformerIds(): readonly number[] {
+/**
+ * The selected performers' and props' ids (who takes Facing, `takesFacing`), equipment left out,
+ * kept the same while the selection is
+ */
+function useSelectedPerformerIds(show: EditorCues | null): readonly number[] {
     const selected = useSelectedMarchers()?.selectedMarchers;
     const key = (selected ?? [])
-        .filter(isPerformer)
+        .filter((m) => (show ? takesFacing(show, m) : isPerformer(m)))
         .map((m) => m.id)
         .sort((a, b) => a - b)
         .join(",");
@@ -202,16 +219,14 @@ export function useFacingLaneParts(): {
     const shown = useLaneShown("facing");
     const show = useShowCues();
     const beats = useTimingObjects()?.beats;
-    const selectedIds = useSelectedPerformerIds();
+    const selectedIds = useSelectedPerformerIds(show);
     const lane = useMemo(
         () =>
             show
                 ? facingLane({
                       compiled: show.compiled,
                       cues: show.cues,
-                      marcherIds: show.marchers
-                          .filter(isPerformer)
-                          .map((m) => m.id),
+                      marcherIds: facingMarcherIds(show),
                   })
                 : null,
         [show],
@@ -342,17 +357,22 @@ export function FacingLaneView({
     const landing = useFacingSplitStore((s) => s.follow);
     useEffect(() => {
         if (!landing || !show) return;
+        // A move past the stored counts names an endless beat; once they're stored, it's the
+        // stored beat there (fork #1545)
+        const endless = endlessBeatOfId(landing.beatId);
+        const beatId = endless === null ? landing.beatId : beats[endless]?.id;
+        if (beatId === undefined) return;
         const landed = cueLandedFor(
             show.cues,
             landing.ids,
-            landing.beatId,
+            beatId,
             landing.rest,
         );
         if (!landed) return;
         useFacingSplitStore.getState().followed();
         pickCue(landed);
         if (landing.popover) useTurnPopoverStore.getState().open(landed.id);
-    }, [landing, show, pickCue]);
+    }, [landing, show, beats, pickCue]);
     // A split's rest stays drawn until the selection changes
     const restSelection = useFacingSplitStore((s) => s.rest?.selection);
     const selectionNow = selectionKey(selectedIds);
@@ -396,10 +416,15 @@ export function FacingLaneView({
             })),
         );
         return facingLane({
-            compiled: compileShowCues(show.marchers, beats, cues, show.values)
-                .compiled,
+            compiled: compileShowCues(
+                show.marchers,
+                beats,
+                cues,
+                show.values,
+                show.propIds,
+            ).compiled,
             cues,
-            marcherIds: show.marchers.filter(isPerformer).map((m) => m.id),
+            marcherIds: facingMarcherIds(show),
         });
     }, [drag, show, beats]);
     const shownLane = previewLane ?? lane;
@@ -430,6 +455,20 @@ export function FacingLaneView({
             name: rowName(cue.marcherIds, cue.label),
         });
     };
+    /**
+     * Where a menu's keyframe is and how many groups change there ("Page 3 count 1 · 2 groups"),
+     * worded as the Move to count field says "Now on": the menu must say, on a tablet, which
+     * count a long press landed on (#1399)
+     */
+    const keyWhereOf = (key: FacingKey | undefined) =>
+        key && show
+            ? t("cues.lane.menuWhere", {
+                  where: whereText(
+                      countToSpecBeat(key.count, show.beatIds, specOf),
+                  ),
+                  groups: key.cueIds.length,
+              })
+            : null;
     /** A keyframe's words: its one cue's heading, or how many cues share it and for whom */
     const keyLabel = (key: FacingKey) =>
         key.cueIds.length === 1
@@ -871,12 +910,54 @@ export function FacingLaneView({
         targetKey(key);
         useFacingKeyStore.getState().openMove();
     };
+    // A count earlier or later from a focused diamond's keys (Alt+arrows by default, the
+    // `cueLane` scope, #1493): the app's shortcuts run it, and focus follows the diamond to where
+    // it lands. Read as the action starts, before it moves anything
+    const keyMoveStarts = useLatestCallback((id: ActionId) => {
+        if (id !== "cueMoveEarlier" && id !== "cueMoveLater") return;
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement)) return;
+        if (!keysRowRef.current?.contains(focused)) return;
+        const key = keys.find((k) => String(k.count) === focused.dataset.count);
+        if (!key) return;
+        targetKey(key);
+        const to = Math.min(
+            lastCount,
+            Math.max(1, key.count + (id === "cueMoveEarlier" ? -1 : 1)),
+        );
+        if (to === key.count) return;
+        const moving = movingOf(key);
+        refocus.current = {
+            ids: moving.map((c) => c.id),
+            to,
+            at: performance.now(),
+            name: namesOf(moving),
+            focus: true,
+        };
+    })!;
+    useEffect(
+        () =>
+            subscribeToActionRuns((id, source) => {
+                if (source === "key") keyMoveStarts(id);
+            }),
+        [keyMoveStarts],
+    );
     /** A key press on a focused diamond: the row's keys, never the app's on the same keys */
     const keyDown = (
         e: ReactKeyboardEvent<HTMLButtonElement>,
         key: FacingKey,
         index: number,
     ) => {
+        // The cue lane's shortcuts (a count earlier or later, #1493) are the app's to run, on
+        // whatever keys they're bound to: the dispatcher gives them this diamond
+        if (
+            isActionKey(
+                e.nativeEvent,
+                CUE_LANE_ACTION_IDS,
+                useShortcutOverridesStore.getState().overrides,
+            )
+        )
+            return;
         const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
         const next = plain ? rovingIndex(e.key, index, keys.length) : null;
         if (next !== null) {
@@ -884,31 +965,6 @@ export function FacingLaneView({
             e.stopPropagation();
             const k = keys[next];
             if (k) focusKeyAt(k.count);
-            return;
-        }
-        if (
-            e.altKey &&
-            !e.ctrlKey &&
-            !e.metaKey &&
-            (e.key === "ArrowLeft" || e.key === "ArrowRight")
-        ) {
-            // A count earlier or later (Alt+arrows, as a DAW nudges a clip and After Effects a
-            // keyframe); the window's Alt+arrows would nudge the selected marchers
-            e.preventDefault();
-            e.stopPropagation();
-            const delta = e.key === "ArrowLeft" ? -1 : 1;
-            const to = Math.min(lastCount, Math.max(1, key.count + delta));
-            targetKey(key);
-            if (to === key.count) return;
-            const moving = movingOf(key);
-            refocus.current = {
-                ids: moving.map((c) => c.id),
-                to,
-                at: performance.now(),
-                name: namesOf(moving),
-                focus: true,
-            };
-            runAction(delta < 0 ? "cueMoveEarlier" : "cueMoveLater");
             return;
         }
         if (e.key === "Enter") {
@@ -1419,6 +1475,9 @@ export function FacingLaneView({
                     menu={menu}
                     show={show}
                     heading={cueHeading(menu.cueId)}
+                    where={keyWhereOf(
+                        keys.find((k) => k.cueIds.includes(menu.cueId)),
+                    )}
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -1427,6 +1486,7 @@ export function FacingLaneView({
                     onCloseAutoFocus={menuCloseFocus}
                     menu={keyMenu}
                     heading={keyLabel(sharedKey)}
+                    where={keyWhereOf(sharedKey)}
                     groups={sharedKey.cueIds.flatMap((id) => {
                         const cue = show.cues.find((c) => c.id === id);
                         return cue
@@ -1814,18 +1874,34 @@ const KEYS_TIP_PARAMS = {
     arrows: () => <Shortcut keys={[ARROWS]} />,
     enter: () => <Shortcut binding="Enter" />,
     f2: () => <Shortcut keys={["F2"]} />,
-    nudge: () => (
-        <Shortcut
-            keys={[
-                ...formatShortcutParts(
-                    "Alt+ArrowLeft",
-                    isMacPlatform(),
-                ).keys.slice(0, -1),
-                ARROWS,
-            ]}
-        />
-    ),
+    nudge: () => <CueNudgeKeys />,
 };
+
+/**
+ * A count earlier or later's keys: Alt+← → as one cap while they're the defaults, else each
+ * action's own key as the user bound it (#1493)
+ */
+function CueNudgeKeys() {
+    const overrides = useShortcutOverridesStore((s) => s.overrides);
+    if (!overrides.cueMoveEarlier && !overrides.cueMoveLater)
+        return (
+            <Shortcut
+                keys={[
+                    ...formatShortcutParts(
+                        "Alt+ArrowLeft",
+                        isMacPlatform(),
+                    ).keys.slice(0, -1),
+                    ARROWS,
+                ]}
+            />
+        );
+    return (
+        <>
+            <Shortcut action="cueMoveEarlier" />{" "}
+            <Shortcut action="cueMoveLater" />
+        </>
+    );
+}
 
 /** How far a keyframe's hit area reaches each way from its diamond with a mouse, in px: 24 px wide (WCAG 2.5.8) */
 const KEY_HIT_HALF = 12;
@@ -1943,8 +2019,10 @@ function KeyMark({
                 data-active={active ? "" : undefined}
                 data-selected={selected ? "" : undefined}
                 data-timeline-interactive=""
-                // Its Enter and arrows are its own (#1381), not the app's nudge or Enter
+                // Its Enter and arrows are its own (#1381), not the app's nudge or Enter; the
+                // cue lane's own shortcuts work on it (#1493)
                 data-timeline-own-keys="true"
+                {...{ [CUE_LANE_KEY_ATTRIBUTE]: "" }}
                 // A finger's long press opens its menu (useLongPressMenu), not the app's hint
                 data-own-long-press=""
                 role="option"
@@ -2030,6 +2108,7 @@ function KeyMenuView({
     onCloseAutoFocus,
     menu,
     heading,
+    where,
     groups,
     onSelectAll,
     onSelectGroup,
@@ -2037,6 +2116,8 @@ function KeyMenuView({
 }: {
     menu: KeyMenu;
     heading: string;
+    /** "Page 3 count 1 · 2 groups" */
+    where: string | null;
     groups: readonly { cueId: number; label: string }[];
     onSelectAll: () => void;
     onSelectGroup: (cueId: number) => void;
@@ -2073,6 +2154,14 @@ function KeyMenuView({
                     <DropdownMenu.Label className={MENU_LABEL_CLASS}>
                         {heading}
                     </DropdownMenu.Label>
+                    {where && (
+                        <DropdownMenu.Label
+                            data-testid="facing-key-menu-where"
+                            className={MENU_LABEL_CLASS}
+                        >
+                            {where}
+                        </DropdownMenu.Label>
+                    )}
                     <DropdownMenu.Item
                         data-testid="facing-key-menu-all"
                         onSelect={onSelectAll}
@@ -2140,12 +2229,15 @@ function FacingMenuView({
     menu,
     show,
     heading,
+    where,
     onClose,
     onCloseAutoFocus,
 }: {
     menu: CueMenu;
     show: EditorCues;
     heading: string;
+    /** "Page 3 count 1 · 2 groups" */
+    where: string | null;
     onClose: () => void;
     /** Opened from the keyboard, focus goes back to the diamond */
     onCloseAutoFocus: (e: Event) => void;
@@ -2202,6 +2294,14 @@ function FacingMenuView({
                             className={MENU_LABEL_CLASS}
                         >
                             {heading}
+                        </DropdownMenu.Label>
+                    )}
+                    {cue && where && (
+                        <DropdownMenu.Label
+                            data-testid="facing-menu-where"
+                            className={MENU_LABEL_CLASS}
+                        >
+                            {where}
                         </DropdownMenu.Label>
                     )}
                     {item("cueEditTurn")}

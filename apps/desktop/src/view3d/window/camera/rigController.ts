@@ -712,7 +712,7 @@ export class RigController {
 }
 
 /** The shortest signed turn from `from` to `to`, degrees, in [-180, 180). */
-function shortestTurnDeg(from: number, to: number): number {
+export function shortestTurnDeg(from: number, to: number): number {
     const d = (((to - from) % 360) + 540) % 360;
     return d - 180;
 }

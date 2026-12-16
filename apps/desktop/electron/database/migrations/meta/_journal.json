@@ -218,6 +218,13 @@
             "when": 1795625364589,
             "tag": "0030_performer_figures",
             "breakpoints": true
+        },
+        {
+            "idx": 31,
+            "version": "6",
+            "when": 1796675733433,
+            "tag": "0031_camera_lane",
+            "breakpoints": true
         }
     ]
 }

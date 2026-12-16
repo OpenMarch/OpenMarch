@@ -3,7 +3,13 @@ import {
     parseKeybinding,
     type KeybindingPress,
 } from "tinykeys";
-import { canonicalBinding, platformBinding, toTinykeys } from "./bindings";
+import {
+    canonicalBinding,
+    eventMatchesKey,
+    parseBinding,
+    platformBinding,
+} from "./bindings";
+import { currentKeyboardLayout } from "./keyboardLayout";
 import {
     ACTIONS,
     type ActionDefinition,
@@ -23,8 +29,16 @@ export interface KeymapEntry {
     ignoreRepeat: boolean;
 }
 
+/** A binding ready to test key presses against (`matchesPress`) */
+export interface CompiledPress {
+    /** The binding's modifiers, for tinykeys, with any key */
+    modifiers: KeybindingPress;
+    /** The binding's key, as `keyFromEvent` names it */
+    key: string;
+}
+
 export interface CompiledEntry extends KeymapEntry {
-    press: KeybindingPress;
+    press: CompiledPress;
 }
 
 export interface BindingConflict {
@@ -37,12 +51,72 @@ export interface ShortcutContext {
     modalOpen: boolean;
 }
 
+interface ChosenKey {
+    /** `$mod` resolved for the platform */
+    binding: string;
+    scope: ActionScope;
+}
+
+/** The last `chosenKeys` result: one overrides object is asked about once per action */
+let chosenCache:
+    | {
+          overrides: ShortcutOverrides;
+          actions: Record<string, ActionDefinition>;
+          isMac: boolean;
+          keys: ChosenKey[];
+      }
+    | undefined;
+
+/** Every key the user's overrides put on an action, with that action's scope */
+function chosenKeys(
+    overrides: ShortcutOverrides,
+    actions: Record<string, ActionDefinition>,
+    isMac: boolean,
+): ChosenKey[] {
+    if (
+        chosenCache?.overrides === overrides &&
+        chosenCache.actions === actions &&
+        chosenCache.isMac === isMac
+    )
+        return chosenCache.keys;
+    const keys: ChosenKey[] = [];
+    for (const [id, bindings] of Object.entries(overrides)) {
+        const def = actions[id];
+        if (!def || !bindings) continue;
+        for (const binding of bindings)
+            keys.push({
+                binding: platformBinding(binding, isMac),
+                scope: def.scope,
+            });
+    }
+    chosenCache = { overrides, actions, isMac, keys };
+    return keys;
+}
+
+/**
+ * An action's keys: its override, or else its defaults less any default the user gave another
+ * action in an overlapping scope. A default that moves onto a key the user already uses (Cmd/Ctrl+S
+ * became Save now while a saved Swap held it, fork #1491) yields to the user's choice instead of
+ * colliding with it. Derived each time and never saved: resetting the other action gives the
+ * default back, and an action the user never changed stays unchanged in storage.
+ */
 export function getEffectiveBindings(
     id: ActionId,
     overrides: ShortcutOverrides = {},
     actions: Record<string, ActionDefinition> = ACTIONS,
+    isMac: boolean = isMacPlatform(),
 ): string[] {
-    return overrides[id] ?? [...actions[id].defaultBindings];
+    const own = overrides[id];
+    if (own) return own;
+    const { defaultBindings, scope } = actions[id];
+    const taken = chosenKeys(overrides, actions, isMac);
+    if (taken.length === 0) return [...defaultBindings];
+    return defaultBindings.filter((binding) => {
+        const target = platformBinding(binding, isMac);
+        return !taken.some(
+            (key) => key.binding === target && scopesOverlap(key.scope, scope),
+        );
+    });
 }
 
 /** Entry bindings have `$mod` resolved for the platform; duplicate bindings of one action collapse. */
@@ -55,7 +129,7 @@ export function buildKeymap(
     for (const id of Object.keys(actions) as ActionId[]) {
         const def = actions[id];
         const bindings = new Set(
-            getEffectiveBindings(id, overrides, actions).map((binding) =>
+            getEffectiveBindings(id, overrides, actions, isMac).map((binding) =>
                 platformBinding(binding, isMac),
             ),
         );
@@ -74,18 +148,25 @@ export function buildKeymap(
 }
 
 /**
- * Whether two scopes' keys can collide: `global` collides with everything, the others only with
- * themselves (a `fieldEdit` key only works while its mode is on, and wins there)
+ * Whether two scopes' keys can collide: a `cueLane` key only with another (it works only on a
+ * focused cue, and wins there), `global` with everything else, the others only with themselves
+ * (a `fieldEdit` or `tempo` key only works while its mode is on, and wins there)
  */
 function scopesOverlap(a: ActionScope, b: ActionScope): boolean {
+    if (a === "cueLane" || b === "cueLane") return a === b;
     return a === b || a === "global" || b === "global";
 }
 
-/** Which of several actions on one key runs: the Edit field mode's, then the canvas's, then global */
+/**
+ * Which of several actions on one key runs: a focused cue's, then the Edit field mode's or Edit
+ * music's, then the canvas's, then global
+ */
 const SCOPE_RANK: Record<ActionScope, number> = {
-    fieldEdit: 0,
-    canvas: 1,
-    global: 2,
+    cueLane: 0,
+    fieldEdit: 1,
+    tempo: 1,
+    canvas: 2,
+    global: 3,
 };
 
 export function findConflicts(
@@ -194,11 +275,37 @@ export function getDisplayBindings(
     actions: Record<string, ActionDefinition> = ACTIONS,
 ): string[] {
     const seen = new Set<string>();
-    return getEffectiveBindings(id, overrides, actions).filter((binding) => {
-        const key = platformBinding(binding, isMac);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
+    return getEffectiveBindings(id, overrides, actions, isMac).filter(
+        (binding) => {
+            const key = platformBinding(binding, isMac);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        },
+    );
+}
+
+/**
+ * An action's keys as a list of shortcuts shows them: `getDisplayBindings`, less the legacy
+ * "Control+…" twin of a "$mod+…" key, which on a Mac is a second key only so Ctrl keeps working
+ */
+export function getListedBindings(
+    id: ActionId,
+    overrides: ShortcutOverrides,
+    isMac: boolean,
+    actions: Record<string, ActionDefinition> = ACTIONS,
+): string[] {
+    const bindings = getDisplayBindings(id, overrides, isMac, actions);
+    const listed = new Set(bindings.map((b) => canonicalBinding(b)));
+    return bindings.filter((binding) => {
+        const { modifiers, key } = parseBinding(binding);
+        if (!modifiers.includes("Control") || modifiers.includes("$mod"))
+            return true;
+        const twin = [
+            ...modifiers.map((m) => (m === "Control" ? "$mod" : m)),
+            key,
+        ].join("+");
+        return !listed.has(canonicalBinding(twin));
     });
 }
 
@@ -233,7 +340,7 @@ export function withoutBinding(
     return normalizeOverrides(
         {
             ...overrides,
-            [id]: getEffectiveBindings(id, overrides, actions).filter(
+            [id]: getEffectiveBindings(id, overrides, actions, isMac).filter(
                 (b) => platformBinding(b, isMac) !== target,
             ),
         },
@@ -254,7 +361,7 @@ export function withBinding(
     for (const owner of takeFrom) {
         next = withoutBinding(next, owner, binding, isMac, actions);
     }
-    const current = getEffectiveBindings(id, next, actions);
+    const current = getEffectiveBindings(id, next, actions, isMac);
     const target = platformBinding(binding, isMac);
     if (current.some((b) => platformBinding(b, isMac) === target)) return next;
     return normalizeOverrides(
@@ -263,14 +370,52 @@ export function withBinding(
     );
 }
 
+/**
+ * Whether a key press is one of `ids`' keys as the user bound them: for a control with keys of its
+ * own (a cue lane's diamond) to leave an action's key to the app's shortcuts
+ */
+export function isActionKey(
+    event: KeyboardEvent,
+    ids: readonly ActionId[],
+    overrides: ShortcutOverrides = {},
+    isMac: boolean = isMacPlatform(),
+): boolean {
+    return ids.some((id) =>
+        getEffectiveBindings(id, overrides, ACTIONS, isMac).some((binding) => {
+            try {
+                return matchesPress(
+                    event,
+                    compilePress(platformBinding(binding, isMac)),
+                );
+            } catch {
+                return false;
+            }
+        }),
+    );
+}
+
+/** `binding` has `$mod` resolved (`platformBinding`). Throws on an invalid binding. */
+function compilePress(binding: string): CompiledPress {
+    const { modifiers, key } = parseBinding(binding);
+    // tinykeys checks the modifiers (exactly these, AltGr included); "(.*)" is any key
+    const [press] = parseKeybinding([...modifiers, "(.*)"].join("+"));
+    if (press === undefined) throw new Error(`Invalid binding "${binding}"`);
+    return { modifiers: press, key };
+}
+
+/** Whether a key press is the binding's: its key (`eventMatchesKey`) with exactly its modifiers. */
+function matchesPress(event: KeyboardEvent, press: CompiledPress): boolean {
+    return (
+        eventMatchesKey(event, press.key, currentKeyboardLayout()) &&
+        matchKeybindingPress(event, press.modifiers)
+    );
+}
+
 export function compileKeymap(entries: KeymapEntry[]): CompiledEntry[] {
     const compiled: CompiledEntry[] = [];
     for (const entry of entries) {
         try {
-            compiled.push({
-                ...entry,
-                press: parseKeybinding(toTinykeys(entry.binding))[0],
-            });
+            compiled.push({ ...entry, press: compilePress(entry.binding) });
         } catch (error) {
             console.error(
                 `Invalid binding "${entry.binding}" for ${entry.id}`,
@@ -304,7 +449,7 @@ export function resolveKeyEvent(
     isRunnable: (id: ActionId) => boolean,
 ): KeymapEntry | undefined {
     return pickAction(
-        compiled.filter((entry) => matchKeybindingPress(event, entry.press)),
+        compiled.filter((entry) => matchesPress(event, entry.press)),
         context,
         isRunnable,
     );

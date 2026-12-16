@@ -175,3 +175,14 @@ describe("shiftLoop", () => {
         expect(source.tracks[0].values[0]).toBe(0);
     });
 });
+
+describe("mirrorName on a live change", () => {
+    it("swaps its loops' sides and its legs' turns", () => {
+        expect(mirrorName("live2_8to5@L2__crabL045_8to5@0")).toBe(
+            "live2_8to5@R2__crabR045_8to5@0",
+        );
+        expect(mirrorName("live_slideR6to5@R1__back6to5@L3!c")).toBe(
+            "live_slideL6to5@L1__back6to5@R3!c",
+        );
+    });
+});

@@ -12,6 +12,7 @@ import { pagePositionMapFromRows } from "../exportPagePositions";
 import { generatePagePositions } from "../../__test__/pagePositions";
 import { seedObj } from "@/test/base";
 import type { MarcherAppearancesByPageId } from "../exportAppearances";
+import { pageEndBeat } from "@/timeline/pageEndBeat";
 
 describe("svgGenerator", () => {
     describe("generateDrillChartExportSVGs - should generate SVGs for each page", () => {
@@ -201,6 +202,70 @@ describe("svgGenerator", () => {
 
             const svg = output.SVGs[0][0];
             expect(svg).toContain("rgb(200,50,75)");
+        });
+    });
+
+    describe("generateDrillChartExportSVGs - Visible cues (fork #1245)", () => {
+        it("leaves out who's off the field at each page's end, on every chart", async () => {
+            const marchers = generateMarchers({ numberOfMarchers: 2, seed: 4 });
+            const timingObjects = generateTimingObjects({
+                numberOfBeats: 16,
+                seed: 4,
+            });
+            const pages = timingObjects.pages.slice(0, 2);
+            const fieldProperties =
+                FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
+            const marcherPagesMap = pagePositionMapFromRows(
+                generatePagePositions({
+                    marchers,
+                    pages,
+                    fieldProperties,
+                    seed: 4,
+                }),
+            );
+            const [shown, off] = marchers;
+            // Off from the second page's end on
+            const secondEnd = pageEndBeat(pages[1]!);
+            const seen: number[] = [];
+            const offFieldAt = (id: number, beat: number) => {
+                seen.push(beat);
+                return id === off!.id && beat >= secondEnd;
+            };
+            const args = {
+                marchers,
+                marcherPagesMap,
+                sortedPages: pages,
+                fieldProperties,
+                sectionAppearances: [],
+                gridLines: false,
+                halfLines: false,
+                offFieldAt,
+            };
+            const dotOf = (id: number) => `data-marcher-id="${id}"`;
+
+            const overview = await generateDrillChartExportSVGs({
+                ...args,
+                individualCharts: false,
+            });
+            expect(overview.SVGs[0]![0]).toContain(dotOf(off!.id));
+            expect(overview.SVGs[0]![1]).toContain(dotOf(shown!.id));
+            expect(overview.SVGs[0]![1]).not.toContain(dotOf(off!.id));
+            expect(overview.SVGs[0]![1]).not.toContain(
+                `>${off!.drill_number}<`,
+            );
+            expect(new Set(seen)).toEqual(
+                new Set(pages.map((page) => pageEndBeat(page))),
+            );
+
+            // The off performer still gets every page of their own chart, with their coordinates
+            const individual = await generateDrillChartExportSVGs({
+                ...args,
+                individualCharts: true,
+            });
+            const offIndex = marchers.indexOf(off!);
+            expect(individual.SVGs[offIndex]).toHaveLength(2);
+            expect(individual.coords[offIndex]).toHaveLength(2);
+            expect(individual.SVGs[offIndex]![1]).not.toContain(dotOf(off!.id));
         });
     });
 });

@@ -2,7 +2,7 @@
     {
         "id": "general",
         "label": "General",
-        "description": "Editor mode, language and other app-wide preferences.",
+        "description": "Language, updates and where windows open.",
         "settings": [
             {
                 "key": "settings.general.language",
@@ -40,8 +40,8 @@
         "description": "How OpenMarch looks.",
         "settings": [
             {
-                "key": "settings.general.appearance",
-                "label": "Appearance",
+                "key": "settings.appearance.theme",
+                "label": "Theme",
                 "options": [
                     {
                         "key": "settings.general.appearance.light",
@@ -194,13 +194,7 @@
         "settings": [
             {
                 "key": "settings.privacy.analytics",
-                "label": "Share usage analytics",
-                "options": [
-                    {
-                        "key": "settings.privacy.analytics.toggle",
-                        "label": "Enable analytics"
-                    }
-                ]
+                "label": "Share usage analytics"
             },
             {
                 "key": "settings.privacy.discord",
@@ -215,6 +209,33 @@
                         "label": "Show the show's name"
                     }
                 ]
+            }
+        ]
+    },
+    {
+        "id": "experimental",
+        "label": "Experimental",
+        "description": "Features still being built. They may change or go away.",
+        "settings": [
+            {
+                "key": "settings.experimental.agents",
+                "label": "AI agents"
+            },
+            {
+                "key": "agents.settings.toggle",
+                "label": "Let agents work on the open show"
+            },
+            {
+                "key": "agents.settings.connect",
+                "label": "Connect an agent"
+            },
+            {
+                "key": "agents.settings.url.toggle",
+                "label": "Also allow connections by URL"
+            },
+            {
+                "key": "agents.settings.folders",
+                "label": "Folders agents may read"
             }
         ]
     },

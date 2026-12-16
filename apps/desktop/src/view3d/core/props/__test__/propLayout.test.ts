@@ -77,14 +77,14 @@ describe("propsAt", () => {
         expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(2);
     });
 
-    it("leaves out a prop before the count it was made on", () => {
+    it("stands a prop on the field before the count it was made on (#1242)", () => {
         expect(
             propsAt(
                 [prop(1, "obstacle", [box(8, 1, 1, 1)])],
                 7,
                 at({ 1: { x: 0, z: 0 } }),
             ),
-        ).toEqual([]);
+        ).toHaveLength(1);
     });
 
     it("leaves out a prop with no position", () => {

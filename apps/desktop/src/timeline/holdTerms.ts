@@ -6,6 +6,7 @@
  *
  * Working words (owner, 2026-11-02; docs/timeline/research/holds/README.md, Vocabulary):
  * - **Defined**: the marcher has its own position on this page.
+ * - **Moving**: it is traveling through this page to a later landing.
  * - **Held**: it stays where the last page left it, on purpose.
  * - **Not defined**: nothing decided yet; it shows the last position for now.
  *
@@ -25,6 +26,7 @@ import tolgee from "@/global/singletons/Tolgee";
 export const HOLD_TERM_KEYS = {
     defined: ["timeline.terms.defined", "Defined"],
     definedLower: ["timeline.terms.definedLower", "defined"],
+    moving: ["timeline.terms.moving", "Moving"],
     held: ["timeline.terms.held", "Held"],
     heldLower: ["timeline.terms.heldLower", "held"],
     notDefined: ["timeline.terms.notDefined", "Not defined"],

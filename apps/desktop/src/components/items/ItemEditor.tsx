@@ -2,7 +2,6 @@ import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockSimpleIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
-import { itemGeometryAt } from "@openmarch/core";
 import { rgbaToHex } from "@uiw/react-color";
 import {
     Input,
@@ -44,6 +43,10 @@ import {
 } from "@/showAssets/libraryModels";
 import { useShowLengths, type ShowLengths } from "@/hooks/useMeasurementSystem";
 import { drillNumber, type ItemWithMarcher } from "./ItemRows";
+import { nearestEquivalentDegrees } from "@openmarch/core";
+import { itemGeometryWithTurn } from "@/items/propTurns";
+import { usePropTurns } from "@/items/usePropTurns";
+import { usePropTurnWrite } from "@/items/usePropTurnWrite";
 
 /**
  * The color of `items` (one prop, or the props selected on the field), on the field and in the 3D
@@ -200,6 +203,9 @@ function CommitLength({
     );
 }
 
+/** An angle as 0° to 359°: a prop's turn after spins, as the Props panel shows it */
+const withinATurn = (degrees: number) => ((degrees % 360) + 360) % 360 || 0;
+
 /**
  * An item's edit view, shared by the Props and Front ensemble panels: its name, its model (for
  * equipment), its lock, its color and surface (for a prop), and its Outline at the playhead.
@@ -220,6 +226,9 @@ export function ItemEditor({ itemId }: { itemId: number }) {
     // Sizes are stored in meters and shown in the show's units (props-spec §3)
     const lengths = useShowLengths();
     const library = useMemo(() => libraryModels(assets), [assets]);
+    // A prop's turn is its Facing (ADR 0015, 2026-12-05 amendment)
+    const turns = usePropTurns(items);
+    const turnProp = usePropTurnWrite();
 
     const item = items?.find((i) => i.id === itemId);
     // An imported model's prop keeps its proportions: its sides change together (#1078)
@@ -243,7 +252,11 @@ export function ItemEditor({ itemId }: { itemId: number }) {
     );
     if (!item) return null;
 
-    const shown = itemGeometryAt(changes, beat);
+    const shown = itemGeometryWithTurn(
+        changes,
+        beat,
+        turns.get(item.marcher_id),
+    );
     const writeBeat = outlineWriteBeat(beats, beat);
     const existing = rows?.find(
         (r) => r.item_id === item.id && r.beat_id === writeBeat?.id,
@@ -418,8 +431,23 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                             unit="°"
                             min={-360}
                             step={15}
-                            value={shown.rotation}
-                            onCommit={(rotation) => writeOutline({ rotation })}
+                            value={
+                                item.kind === "prop"
+                                    ? withinATurn(shown.rotation)
+                                    : shown.rotation
+                            }
+                            onCommit={(rotation) =>
+                                item.kind === "prop"
+                                    ? // A prop turns the short way round to a typed angle (#1087)
+                                      void turnProp(
+                                          item.marcher_id,
+                                          nearestEquivalentDegrees(
+                                              rotation,
+                                              shown.rotation,
+                                          ),
+                                      )
+                                    : writeOutline({ rotation })
+                            }
                         />
                         <CommitNumber
                             label={t("props.transition")}

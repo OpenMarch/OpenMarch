@@ -1,5 +1,5 @@
 import { act, cleanup, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, expect, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { describeDbTests } from "@/test/base";
 import {
     harnessQueryClient,
@@ -9,20 +9,23 @@ import {
 import tolgee from "@/global/singletons/Tolgee";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 import { EditorActionHandlers } from "@/shortcuts/ActionHandlers";
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { defaultSettings, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { runActionWhenReady } from "@/test/runActionWhenReady";
 
 /**
  * The Snap toggle (modifier roles, version A) covers the field's arrow nudge: with it off, the
  * plain nudge moves the selected marchers a whole step from where they are, off the grid if they
  * were, instead of onto the grid. The Free (Alt) nudge is unchanged. Each marcher is put a quarter
- * step off the grid first with the Fine nudge, which never snaps.
+ * step off the grid first with the Fine nudge, which never snaps. Coordinate Rounding is 1 step.
+ *
+ * With it on, the nudge follows the drag's rules: one marcher lands on the grid, and a group moves
+ * whole steps and keeps its shape (no marcher is rounded on its own).
  */
 
 // Mutations invalidate through the app's query client; use the harness's (as in
 // EditorActionHandlersModes.test.tsx)
 const app = vi.hoisted(() => ({ client: (): unknown => null }));
-vi.mock("@/App", () => ({
+vi.mock("@/global/queryClient", () => ({
     get queryClient() {
         return app.client();
     },
@@ -33,11 +36,21 @@ beforeAll(async () => {
     await tolgee.run();
 });
 
+beforeEach(() => {
+    useUiSettingsStore.setState({
+        uiSettings: {
+            ...useUiSettingsStore.getState().uiSettings,
+            coordinateRounding: { nearestXSteps: 1, nearestYSteps: 1 },
+        },
+    });
+});
+
 afterEach(() => {
     cleanup();
     stopTimelineResolver();
     act(() => {
         useUiSettingsStore.getState().setSnap(true);
+        useUiSettingsStore.setState({ uiSettings: { ...defaultSettings } });
     });
     vi.restoreAllMocks();
 });
@@ -88,7 +101,21 @@ describeDbTests("the arrow nudge with the Snap toggle", (it) => {
         );
     });
 
-    it("on, the plain nudge snaps back onto the grid", async ({
+    it("on, one marcher's plain nudge snaps back onto the grid", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        const ids = [marchersAndPages.expectedMarchers[0]!.id];
+        const { start, quarter, after } = await nudged(db, ids);
+        const step = quarter[0]! - start[0]!;
+        // Onto the next grid point, not a whole step from where it was
+        const moved = after[0]! - quarter[0]!;
+        expect(moved).not.toBeCloseTo(4 * step, 3);
+        expect(moved).toBeGreaterThan(2 * step);
+        expect(moved).toBeLessThanOrEqual(6 * step);
+    });
+
+    it("on, a group's plain nudge keeps its shape: each moves one whole step", async ({
         db,
         marchersAndPages,
     }) => {
@@ -98,7 +125,7 @@ describeDbTests("the arrow nudge with the Snap toggle", (it) => {
         const { start, quarter, after } = await nudged(db, ids);
         const step = quarter[0]! - start[0]!;
         after.forEach((x, i) =>
-            expect(x - quarter[i]!).not.toBeCloseTo(4 * step, 3),
+            expect(x - quarter[i]!).toBeCloseTo(4 * step, 3),
         );
     });
 });

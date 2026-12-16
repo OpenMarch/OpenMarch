@@ -19,9 +19,10 @@ import { isTimelineOwnKey } from "@/components/timeline/timelineHotkeys";
 import TimelineHoldLine, { TimelineHeldCount } from "../TimelineHoldLine";
 
 /**
- * UI-18: the marcher inspector's line for the selected marchers on the current page, "Moves on
- * this page" or "Hold from Page X →", a link to that page's flag, only where they agree, and only
- * in timeline mode (worded by defined-coordinates 08).
+ * UI-18: the marcher inspector's line for the selected marchers on the current page: their state
+ * there (`marcherState.ts`, ADR 0012 §8.3). "Moves on this page" for Defined, or a link to the
+ * page the state points at ("Moving · lands on Page 4 →", "Held · since Page 2 →", "Not defined ·
+ * showing Page 2 →"), only where they agree, and only in timeline mode.
  */
 
 /** A page whose beats run from `first` to `last` (`pageEndBeat` is `last + 1`). */
@@ -74,6 +75,7 @@ const span = (
     start: number,
     end: number,
     kind: SpanInfo["kind"],
+    assignmentEnd: number | null = null,
 ): SpanInfo => ({
     marcherId,
     start,
@@ -82,13 +84,15 @@ const span = (
     assignmentId: kind === "hold" ? null : nextAssignment++,
     transitionId: null,
     slot: null,
-    assignmentEnd: null,
+    assignmentEnd,
 });
 
 /**
  * Marcher 1 moves on page 2 and holds; marcher 2 also moves on page 3; marcher 3 never moves;
  * marcher 4 moves on page 2, then has a move that goes nowhere on page 3 (Set as shown there);
- * marcher 5 moves as marcher 1 does.
+ * marcher 5 moves as marcher 1 does; marcher 6 moves on page 2, then walks one long move through
+ * page 3 that lands on page 4; marcher 7's long move over pages 3 and 4 is cut off partway into
+ * page 3 by a breakaway that lands on page 4.
  */
 const SPANS: Record<number, SpanInfo[]> = {
     1: [
@@ -108,6 +112,19 @@ const SPANS: Record<number, SpanInfo[]> = {
         span(5, 1, 9, "founding"),
         span(5, 9, Infinity, "hold"),
     ],
+    6: [
+        span(6, -Infinity, 1, "hold"),
+        span(6, 1, 9, "founding"),
+        span(6, 9, 25, "founding"),
+        span(6, 25, Infinity, "hold"),
+    ],
+    7: [
+        span(7, -Infinity, 1, "hold"),
+        span(7, 1, 9, "founding"),
+        span(7, 9, 13, "founding", 25),
+        span(7, 13, 25, "join"),
+        span(7, 25, Infinity, "hold"),
+    ],
     4: [
         span(4, -Infinity, 1, "hold"),
         span(4, 1, 9, "founding"),
@@ -117,7 +134,7 @@ const SPANS: Record<number, SpanInfo[]> = {
 };
 
 const resolver = {
-    marcherIds: () => [1, 2, 3, 4, 5],
+    marcherIds: () => [1, 2, 3, 4, 5, 6, 7],
     spanInfos: (id: number) => SPANS[id] ?? [],
 } as unknown as Resolver;
 
@@ -205,6 +222,38 @@ describe("TimelineHoldLine", () => {
         expect(line()?.textContent).toBe("Moves on this page");
         expect(line()?.tagName).toBe("P");
         expect(line()?.className).not.toMatch(/text-text\/60/);
+    });
+
+    it("says a marcher walking through the page is Moving, names the page it lands on, and jumps there (#1457)", async () => {
+        show([6]);
+        expect(line()?.textContent).toBe("Moving · lands on Page 4");
+        expect(line()?.tagName).toBe("BUTTON");
+        fireEvent.focus(line()!);
+        expect(
+            (await screen.findAllByText("Go to Page 4, where this move lands"))
+                .length,
+        ).toBeGreaterThan(0);
+        fireEvent.click(line()!);
+        expect(useTimelineSelectionStore.getState().playheadBeat).toBe(25);
+    });
+
+    it("says Moving, not Moves on this page, where a breakaway cuts a long move off with no keyframe on the page", () => {
+        show([7]);
+        expect(line()?.textContent).toBe("Moving · lands on Page 4");
+        cleanup();
+        // On the page where both land, they are Defined
+        mocks.selectedPage = PAGES[3];
+        show([6, 7]);
+        expect(line()?.textContent).toBe("Moves on this page");
+    });
+
+    it("shares Moving only among marchers landing on the same page", () => {
+        show([6, 7]);
+        expect(line()?.textContent).toBe("Moving · lands on Page 4");
+        cleanup();
+        // Marcher 2 lands on this page
+        show([6, 2]);
+        expect(line()).toBeNull();
     });
 
     it("names the page held from only where every marcher agrees, and says nothing otherwise", () => {
@@ -359,5 +408,22 @@ describe("TimelineHeldCount, how many are Held (#476, #805)", () => {
         cleanup();
         show([5]);
         expect(count()).toBeNull();
+    });
+
+    it("doesn't count a marcher with a saved hold over a count it is moving on: the line under it says Moving (#1507)", () => {
+        // Marcher 6 walks 9–25. Marks read before an undo reached them still hold it over that move
+        useHeldMarksStore.setState({
+            marks: [
+                { id: 1, marcherId: 1, start: 9, end: 25 },
+                { id: 2, marcherId: 6, start: 9, end: 25 },
+            ],
+        });
+        setWindow(9, 17);
+        show([1, 6, 5]);
+        expect(count()?.textContent).toBe("1 of 3 selected Held");
+        cleanup();
+        show([6]);
+        expect(count()).toBeNull();
+        expect(line()?.textContent).toContain("Moving");
     });
 });

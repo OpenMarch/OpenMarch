@@ -308,20 +308,26 @@ export async function readPreviousDotsFile(
 
 /**
  * Asks for a show file to copy from. The caller passes the dialog's file-type
- * `filters`, already translated: the web worker imports this module, so it
- * doesn't load the main process's translations.
+ * `filters`, already translated, and the folder to open in: the web worker
+ * imports this module, so it doesn't load the main process's translations
+ * or the remembered dialog folder.
  */
 export async function choosePreviousDotsFile(
     win: BrowserWindow | null,
     filters: Electron.FileFilter[],
+    defaultPath?: string,
+    onPicked?: (filePath: string) => void,
 ): Promise<PreviousDotsImportResult | null> {
     if (!win) return null;
 
+    // Without a defaultPath, Electron 43+ opens the dialog in Downloads
     const result = await dialog.showOpenDialog(win, {
+        defaultPath,
         filters,
         properties: ["openFile"],
     });
 
     if (result.canceled || !result.filePaths[0]) return null;
+    onPicked?.(result.filePaths[0]);
     return await readPreviousDotsFile(result.filePaths[0]);
 }

@@ -21,6 +21,11 @@ export function installEditorDiagnostics() {
     });
 }
 
+/** Notes what a drill import said, so a drill import report carries it (fork #1578) */
+export function noteDrillImport(text: string) {
+    editorLog?.push("drillImport", text);
+}
+
 /** The log's entries, sent with a report */
 export const editorDiagnosticsEntries = (): readonly DiagnosticEntry[] =>
     editorLog?.entries() ?? [];

@@ -23,13 +23,14 @@ export const DOT_MODES: readonly DotMode[] = ["foot", "body"];
 
 /**
  * How the leg in motion gets to a new direction (docs/3d/technique.md,
- * "Direction changes"): round the corner, along its own line and then out
- * (`corner`), or straight across it (`direct`).
+ * "Direction changes"): straight across, the shortest way to where it lands
+ * (`direct`, the default), or round the corner, up its own line to the
+ * planted foot and then out (`corner`, at square corners).
  */
 export type DirectionChange = "corner" | "direct";
 export const DIRECTION_CHANGES: readonly DirectionChange[] = [
-    "corner",
     "direct",
+    "corner",
 ];
 
 /**
@@ -63,11 +64,11 @@ export interface PerformerDefaults {
     percussionTravel: PercussionTravel;
 }
 
-/** Left foot, foot on the dot, round the corner, stand on holds, drums crab. */
+/** Left foot, foot on the dot, straight across, stand on holds, drums crab. */
 export const BUILT_IN_PERFORMER_DEFAULTS: PerformerDefaults = {
     stepOffFoot: "left",
     dotMode: "foot",
-    directionChange: "corner",
+    directionChange: "direct",
     holdWhileBandMoves: "stand",
     percussionTravel: "crab",
 };

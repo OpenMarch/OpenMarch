@@ -4,6 +4,7 @@ import {
     type AnalyticsQuestion,
 } from "@/components/welcome/welcomeFlowSteps";
 import { applyAnalyticsConsent } from "@/utilities/analyticsConsent";
+import { ANALYTICS_SET_CONSENT_CHANNEL } from "@/settings/settingsChannels";
 import { isWebBuild } from "@/utilities/webBuild";
 
 /**
@@ -60,7 +61,7 @@ export function initAnalyticsQuestionStore(): void {
             electron.isPlaywrightSession
         ) {
             applyAnalyticsConsent(true);
-            electron.send("settings:set", { optOutAnalytics: true });
+            electron.send(ANALYTICS_SET_CONSENT_CHANNEL, true);
             markAnalyticsAnswered();
             return;
         }

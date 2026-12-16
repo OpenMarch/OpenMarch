@@ -277,6 +277,7 @@ function MainRows() {
             labels: onValue(state.uiSettings, "marcherLabels"),
             equipment: onValue(state.uiSettings, "equipmentIcons"),
             facing: state.uiSettings.facingArrows === true,
+            hidden: state.uiSettings.showHiddenOnField === true,
             figures: onValue(state.uiSettings, "performerFigures"),
             shapes: onValue(state.uiSettings, "shapes"),
             order: onValue(state.uiSettings, "lineOrder"),
@@ -327,6 +328,15 @@ function MainRows() {
                     checked={s.facing}
                     action="toggleFacingArrows"
                     testId="field-display-facing"
+                />
+            </Row>
+            {/* Marchers and props off the field (Visible cues), drawn faint (fork #1245) */}
+            <Row name={t("fieldDisplay.hidden")}>
+                <OnOff
+                    name={t("fieldDisplay.hidden")}
+                    checked={s.hidden}
+                    action="toggleHiddenOnField"
+                    testId="field-display-hidden"
                 />
             </Row>
             {/* Each performer as their instrument seen from above, to scale (fork #1319) */}

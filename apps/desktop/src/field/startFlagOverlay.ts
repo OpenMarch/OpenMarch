@@ -89,10 +89,10 @@ export type StartFlagOverlayInput = {
     readonly stepSizeWarnings: boolean;
     readonly fieldProperties: FieldProperties;
     /**
-     * A marcher's Set beats (`marcherSetBeats`: the ends of its own moves, the timeline's
+     * A marcher's keyframes (`marcherKeyframes`: the ends of its own moves, the timeline's
      * keyframes), for the squares on the selected marchers' routes. Without it, no squares.
      */
-    readonly setBeatsOf?: (marcherId: number) => readonly number[];
+    readonly keyframesOf?: (marcherId: number) => readonly number[];
     /** A marcher's shape, so its dot is drawn in it (`markerShape.ts`); circles without it. */
     readonly shapeOf?: (marcherId: number) => MarkerShape;
 };
@@ -110,7 +110,7 @@ export type StartFlagOverlay = {
 /** The window and drawing inputs every marcher shares. */
 export type StartFlagWindow = Omit<
     StartFlagOverlayInput,
-    "marcherIds" | "selectedIds" | "levels" | "setBeatsOf" | "shapeOf"
+    "marcherIds" | "selectedIds" | "levels" | "keyframesOf" | "shapeOf"
 >;
 
 /** One marcher's share of the overlay. */
@@ -123,7 +123,7 @@ export type StartFlagMarcherPlan = {
     readonly warnings: readonly StrokePlan[];
     /**
      * A square at each set spot on its route (field units, drawn over the warnings and under the
-     * dots); empty when its path isn't drawn or no Set beats were given
+     * dots); empty when its path isn't drawn or no keyframes were given
      */
     readonly squares: readonly StrokePlan[];
     /**
@@ -275,18 +275,18 @@ const filledSquare = (
 });
 
 /**
- * The squares on a marcher's route over the window: one at each Set beat in `[fromBeat, toBeat]`.
+ * The squares on a marcher's route over the window: one at each keyframe in `[fromBeat, toBeat]`.
  * The start flag gets one only when a coordinate is set on that count (a move end, or home):
  * standing there on a spot set earlier doesn't count (owner, 2026-10-29). Each is an outline square with a white one inside.
  */
 function routeSquares(
     window: StartFlagWindow,
     marcherId: number,
-    setBeats: readonly number[],
+    keyframes: readonly number[],
 ): StrokePlan[] {
     const { resolver, fromBeat, toBeat } = window;
-    const beats = setBeats.filter((b) => b >= fromBeat && b <= toBeat);
-    // Home is always set (`isSetAt`), though no move ends there
+    const beats = keyframes.filter((b) => b >= fromBeat && b <= toBeat);
+    // Home is always Defined (`isKeyframeAt`), though no move ends there
     if (fromBeat === 0 && beats[0] !== 0) beats.unshift(0);
     return beats.flatMap((beat) =>
         outlinedSquare(
@@ -314,7 +314,7 @@ function outlinedSquare([x, y]: readonly [number, number], color: Rgba) {
 function routeTail(
     window: StartFlagWindow,
     marcherId: number,
-    setBeats: readonly number[],
+    keyframes: readonly number[],
 ): { tail: StrokePlan[]; squares: StrokePlan[] } {
     const { resolver, fromBeat } = window;
     let from: number | null = null;
@@ -338,7 +338,7 @@ function routeTail(
         PATH_DRAW_TOLERANCE,
     );
     if (!path || path.points.length < 2) return { tail: [], squares: [] };
-    const spots = [from, ...setBeats.filter((b) => b > from && b < fromBeat)];
+    const spots = [from, ...keyframes.filter((b) => b > from && b < fromBeat)];
     return {
         tail: [
             {
@@ -365,7 +365,7 @@ const emptyWindow = ({ fromBeat, toBeat }: StartFlagWindow) =>
 /**
  * One marcher's start flag position over the window: its dot where it is at the start flag and,
  * with `withPath`, the route it walks to the playhead as the resolver samples it, with a square
- * at each of `setBeats` on it (pass them for a selected marcher only). `null` when it doesn't
+ * at each of `keyframes` on it (pass them for a selected marcher only). `null` when it doesn't
  * move across the window, the window is empty, or the resolver doesn't know it yet (marcher rows
  * ahead of a resolver rebuild).
  */
@@ -373,7 +373,7 @@ export function planStartFlagMarcher(
     window: StartFlagWindow,
     marcherId: number,
     withPath: boolean,
-    setBeats: readonly number[] | null = null,
+    keyframes: readonly number[] | null = null,
 ): StartFlagMarcherPlan | null {
     const { resolver, fromBeat, toBeat } = window;
     if (emptyWindow(window) || !knows(resolver, marcherId)) return null;
@@ -397,14 +397,14 @@ export function planStartFlagMarcher(
             strokeWidth: 0,
         },
         ...route,
-        ...(withPath && setBeats
+        ...(withPath && keyframes
             ? (() => {
-                  const behind = routeTail(window, marcherId, setBeats);
+                  const behind = routeTail(window, marcherId, keyframes);
                   return {
                       // Behind the start flag first, so the route draws over it
                       squares: [
                           ...behind.squares,
-                          ...routeSquares(window, marcherId, setBeats),
+                          ...routeSquares(window, marcherId, keyframes),
                       ],
                       tail: behind.tail,
                   };
@@ -460,7 +460,7 @@ export function startFlagOverlayOf(
  * Start flag positions over the window `[fromBeat, toBeat)`: a dot where each marcher the dots
  * level covers is at the start flag, and, for those the paths level covers too, the route it
  * walks to the playhead as the resolver samples it (curves and several moves included), with
- * squares at the set spots of the selected marchers' routes (`setBeatsOf`). Marchers who don't
+ * squares at the set spots of the selected marchers' routes (`keyframesOf`). Marchers who don't
  * move across the window get neither. Empty plans at home or when S isn't before P.
  */
 export function planStartFlagOverlay(
@@ -477,7 +477,7 @@ export function planStartFlagOverlay(
                 marcherId,
                 levelDraws(levels.paths, marcherId, selectedIds),
                 selectedIds.has(marcherId)
-                    ? (input.setBeatsOf?.(marcherId) ?? null)
+                    ? (input.keyframesOf?.(marcherId) ?? null)
                     : null,
             );
             if (marcher)

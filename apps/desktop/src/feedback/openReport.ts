@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { isSignInEnabled } from "@/global/auth/constants";
 import { isWebBuild } from "@/utilities/webBuild";
 import type { RecordingInProgress } from "./ReportForm";
+import type { ReportType } from "./reportDraft";
 
 /**
  * Whether this build has the report form. Web builds that can't sign in
@@ -61,7 +62,15 @@ export const useReportDrawerStore = create<{
     readonly sending: boolean;
     /** Record with the microphone; remembered on this computer */
     readonly microphone: boolean;
-    readonly show: () => void;
+    /**
+     * The kind of report asked for by whatever opened the drawer (e.g. "Report this drill"
+     * after a drill import); `nonce` changes with each ask so the form picks it up again
+     */
+    readonly requested: {
+        readonly type: ReportType;
+        readonly nonce: number;
+    } | null;
+    readonly show: (type?: ReportType) => void;
     readonly close: () => void;
     readonly setCollapsed: (collapsed: boolean) => void;
     readonly setWidth: (width: number) => void;
@@ -77,7 +86,15 @@ export const useReportDrawerStore = create<{
     dirty: false,
     sending: false,
     microphone: savedMicrophone(),
-    show: () => set({ open: true, collapsed: false }),
+    requested: null,
+    show: (type) =>
+        set((s) => ({
+            open: true,
+            collapsed: false,
+            requested: type
+                ? { type, nonce: (s.requested?.nonce ?? 0) + 1 }
+                : s.requested,
+        })),
     close: () => set({ open: false, collapsed: false, dirty: false }),
     setCollapsed: (collapsed) => set({ collapsed }),
     setWidth: (width) => {
@@ -101,4 +118,8 @@ export const useReportDrawerStore = create<{
     },
 }));
 
-export const openReport = () => useReportDrawerStore.getState().show();
+export const openReport = (type?: ReportType) =>
+    useReportDrawerStore.getState().show(type);
+
+/** "Report a drill import problem": the drawer on a drill import report */
+export const openDrillImportReport = () => openReport("drill_import");

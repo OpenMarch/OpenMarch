@@ -17,7 +17,8 @@
 // with the winds' direction changes, om-pose `python -m ompose.turns`, not tracked there), and the crab step
 // and its smooth reversals (om-pose `python -m ompose.crab` and `python -m ompose.crab_reverse`, not tracked there) to
 // crab/{clips-h<class>.glb, manifest.json}, loaded only for a
-// show with percussion. Clips the manifest marks `mirror_of` aren't packed: the app mirrors them from their partner.
+// show with percussion. The direction changes at the other step sizes go to turns/{clips-h<class>.glb, manifest.json}
+// (`--turns-only` repacks just those). Clips the manifest marks `mirror_of` aren't packed: the app mirrors them from their partner.
 // See ADR 0010 D-7 and src/view3d/render/README.md.
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -32,31 +33,44 @@ import {
 // `--crab-only` repacks just crab/ (the crab step and its reversals) and leaves the rest of the folder, the main
 // clips and the bodies, as they are: for a crab change when the rest was copied in by hand (SOURCE.json says so).
 const crabOnly = process.argv.includes("--crab-only");
+// `--turns-only` repacks just turns/ (the wind direction changes at every step size but 8-to-5, which ships with
+// the main clips) and leaves the rest of the folder as it is.
+const turnsOnly = process.argv.includes("--turns-only");
+// `--clips-only` repacks just the main clips and their manifest (with the 8-to-5 direction changes) and leaves
+// crab/, turns/ and the bodies as they are: for a change to the turns when the crab step isn't built.
+const clipsOnly = process.argv.includes("--clips-only");
 const src = path.resolve(
     process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "",
 );
 if (!fs.existsSync(path.join(src, "out/body/manifest.json")))
-    throw new Error("usage: pack-om-pose.mjs <om-pose checkout> [--crab-only]");
+    throw new Error(
+        "usage: pack-om-pose.mjs <om-pose checkout> [--crab-only | --turns-only | --clips-only]",
+    );
 const dest = path.resolve("src/view3d/assets/om-pose");
 const animDir = path.join(src, "out/body");
 const baseManifest = JSON.parse(
     fs.readFileSync(path.join(animDir, "manifest.json"), "utf8"),
 );
-// The wind players' direction changes (om-pose `python -m ompose.turns`, not tracked there) join the main clips:
-// every show with winds plays them.
+// The wind players' direction changes (om-pose `python -m ompose.turns`, not tracked there): the 8-to-5 ones join
+// the main clips, the other sizes go to turns/ (`mainTurn`). Every show loads both.
+const mainTurn = (c) =>
+    /(^|\D)8to5/.test(c.from ?? "") && /(^|\D)8to5/.test(c.to ?? "");
 const turnsManifestPath = path.join(animDir, "turns/manifest.json");
-if (!crabOnly && !fs.existsSync(turnsManifestPath))
+if ((!crabOnly || turnsOnly) && !fs.existsSync(turnsManifestPath))
     throw new Error(
         "no direction change clips: run `python -m ompose.turns` in om-pose first",
     );
 const manifest = {
     ...baseManifest,
-    clips: crabOnly
-        ? []
-        : [
-              ...baseManifest.clips,
-              ...JSON.parse(fs.readFileSync(turnsManifestPath, "utf8")).clips,
-          ],
+    clips:
+        crabOnly || turnsOnly
+            ? []
+            : [
+                  ...baseManifest.clips,
+                  ...JSON.parse(
+                      fs.readFileSync(turnsManifestPath, "utf8"),
+                  ).clips.filter(mainTurn),
+              ],
 };
 
 /** Height class (0.9 ... 1.1) to the file tag the app loads: h090 ... h110. */
@@ -377,6 +391,74 @@ const write = (rel, buf) => {
     files[rel] = { bytes: buf.length, sha256: sha(buf) };
 };
 
+/**
+ * The direction changes the main clips don't have (every size but 8-to-5): one GLB per height class and their
+ * manifest. A clip the manifest marks `mirror_of` has no file: the app mirrors it from its partner.
+ */
+async function packTurns() {
+    const turnClips = JSON.parse(
+        fs.readFileSync(turnsManifestPath, "utf8"),
+    ).clips.filter((c) => !mainTurn(c));
+    const turnPacks = [];
+    for (const h of [...new Set(turnClips.map((c) => c.height ?? 1))].sort()) {
+        const clips = turnClips.filter(
+            (c) => (c.height ?? 1) === h && !c.mirror_of,
+        );
+        const packed = pack(clips);
+        const tracks = await verify(packed, clips);
+        turnPacks.push({ rel: `turns/clips-${classTag(h)}.glb`, packed });
+        console.log(
+            `turns ${classTag(h)}: ${clips.length} clips, ${tracks} tracks match, ${(packed.length / 1e6).toFixed(2)} MB`,
+        );
+    }
+    const turnManifest = {
+        ...JSON.parse(fs.readFileSync(turnsManifestPath, "utf8")),
+        // a mirrored clip's travel is its partner's, x flipped: the app fills it in (`loadTurnsManifest`)
+        clips: turnClips.map(({ file, label, ...c }) => {
+            if (c.mirror_of) {
+                delete c.root_x;
+                delete c.root_z;
+            }
+            return c;
+        }),
+    };
+    return () => {
+        for (const { rel, packed } of turnPacks) write(rel, packed);
+        write("turns/manifest.json", Buffer.from(JSON.stringify(turnManifest)));
+    };
+}
+const TURNS_FROM = (at) =>
+    `out/body/turns (generated by ompose.turns at ${at}) but 8-to-5, packed one GLB per height class (still pose once, 16-bit rotations); clips marked mirror_of have no file`;
+if (turnsOnly) {
+    const writeTurns = await packTurns();
+    const sourcePath = path.join(dest, "SOURCE.json");
+    const source = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
+    fs.rmSync(path.join(dest, "turns"), { recursive: true, force: true });
+    writeTurns();
+    const listed = {};
+    for (const [rel, f] of Object.entries(source.files))
+        if (!rel.startsWith("turns/")) listed[rel] = f;
+    Object.assign(listed, files);
+    fs.writeFileSync(
+        sourcePath,
+        JSON.stringify(
+            {
+                ...source,
+                from: {
+                    ...source.from,
+                    turnSizes: TURNS_FROM(`om-pose ${commit}`),
+                },
+                files: listed,
+            },
+            null,
+            4,
+        ) + "\n",
+    );
+    console.log(
+        `wrote ${Object.keys(files).length} turn files to ${path.relative(process.cwd(), dest)} from om-pose ${commit}`,
+    );
+    process.exit(0);
+}
 const heights = [...new Set(manifest.clips.map((c) => c.height ?? 1))].sort();
 const packs = [];
 for (const h of heights) {
@@ -388,6 +470,33 @@ for (const h of heights) {
         `${classTag(h)}: ${clips.length} clips, ${tracks} tracks match, ${(packed.length / 1e6).toFixed(2)} MB`,
     );
 }
+if (clipsOnly) {
+    const sourcePath = path.join(dest, "SOURCE.json");
+    const source = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
+    for (const { rel, packed } of packs) write(rel, packed);
+    write("manifest.json", Buffer.from(JSON.stringify(manifest)));
+    fs.writeFileSync(
+        sourcePath,
+        JSON.stringify(
+            {
+                ...source,
+                from: {
+                    ...source.from,
+                    clips: `out/body/animations/*.glb at om-pose ${commit}, packed one GLB per height class (still pose once, 16-bit rotations)`,
+                    turns: `out/body/turns at 8-to-5 (generated by ompose.turns at om-pose ${commit}), packed with the main clips`,
+                },
+                files: { ...source.files, ...files },
+            },
+            null,
+            4,
+        ) + "\n",
+    );
+    console.log(
+        `wrote ${Object.keys(files).length} clip files to ${path.relative(process.cwd(), dest)} from om-pose ${commit}`,
+    );
+    process.exit(0);
+}
+const writeTurns = crabOnly ? null : await packTurns();
 const crabManifestPath = path.join(animDir, "crab/manifest.json");
 if (!fs.existsSync(crabManifestPath))
     throw new Error(
@@ -465,6 +574,7 @@ const license = fs.existsSync(licensePath)
 fs.rmSync(dest, { recursive: true, force: true });
 if (license) write("LICENSE", license);
 for (const { rel, packed } of packs) write(rel, packed);
+writeTurns();
 // Only the body types the app draws (BODY_TYPES in src/view3d/core/marchers/looks.ts; looks.test.ts checks
 // the two match): om-pose keeps older bodies the app no longer uses.
 const BODY_TYPES = [
@@ -496,7 +606,8 @@ fs.writeFileSync(
                 clips: "out/body/animations/*.glb, packed one GLB per height class (still pose once, 16-bit rotations)",
                 manifest:
                     "out/body/manifest.json and out/body/turns/manifest.json, joined",
-                turns: "out/body/turns (generated by ompose.turns at this commit), packed with the main clips",
+                turns: "out/body/turns at 8-to-5 (generated by ompose.turns at this commit), packed with the main clips",
+                turnSizes: TURNS_FROM("this commit"),
                 crab: CRAB_FROM("this commit"),
             },
             license:

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
+import { baseTemplateOf } from "@/field/editMode/fieldEditPlans";
 import {
     applyTemplate,
     FIELD_TEMPLATE_IDS,
@@ -206,5 +207,77 @@ describe("applyTemplate", () => {
                 }),
             ),
         ).toEqual(["invalid-args"]);
+    });
+});
+
+describe("a field's template id", () => {
+    const COLLEGE = "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES";
+
+    it("is written when a template is applied", () => {
+        const { next } = applyTemplate(customized, {
+            template: "PRO_FOOTBALL_FIELD_WITH_END_ZONES",
+            keep: "look",
+        });
+        expect(next.templateId).toBe("PRO_FOOTBALL_FIELD_WITH_END_ZONES");
+    });
+
+    it("survives a rename: the renamed field is still based on its template", () => {
+        const based = applyTemplate(customized, {
+            template: COLLEGE,
+            keep: "none",
+        }).next;
+        const { next } = dryRun(based, setFieldSettings, {
+            patch: { name: "Lincoln High field" },
+        });
+        expect(next.name).toBe("Lincoln High field");
+        expect(next.templateId).toBe(COLLEGE);
+        expect(baseTemplateOf(next)?.id).toBe(COLLEGE);
+    });
+
+    it("is found by name once on an old file, then stored when it is renamed", () => {
+        // A file saved before the id existed: only the name says which template it is
+        expect(college.templateId).toBeUndefined();
+        const { next } = dryRun(college, setFieldSettings, {
+            patch: { name: "Lincoln High field" },
+        });
+        expect(next.templateId).toBe(COLLEGE);
+        expect(baseTemplateOf(next)?.id).toBe(COLLEGE);
+    });
+
+    it("is not invented for a field that matches no template", () => {
+        const gym = new (college.constructor as new (
+            a: object,
+        ) => FieldProperties)({ ...college, name: "My gym" });
+        const { next } = dryRun(gym, setFieldSettings, {
+            patch: { name: "My other gym" },
+        });
+        expect(next.templateId).toBeUndefined();
+    });
+
+    it("is kept when only the look is edited", () => {
+        const based = applyTemplate(customized, {
+            template: COLLEGE,
+            keep: "none",
+        }).next;
+        const { next } = dryRun(based, setFieldSettings, {
+            patch: { topLabelsVisible: false },
+        });
+        expect(next.templateId).toBe(COLLEGE);
+    });
+
+    it("stays the old template when a switch keeps the user's own lines", () => {
+        const based = applyTemplate(customized, {
+            template: COLLEGE,
+            keep: "none",
+        }).next;
+        const edited = updateCheckpoints(based, {
+            ids: [{ axis: "x", id: 0 }],
+            patch: { name: "Goal" },
+        }).next;
+        const { next } = applyTemplate(edited, {
+            template: "PRO_FOOTBALL_FIELD_WITH_END_ZONES",
+            keep: "lines",
+        });
+        expect(next.templateId).toBe(COLLEGE);
     });
 });

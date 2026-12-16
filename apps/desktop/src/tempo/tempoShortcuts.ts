@@ -27,8 +27,9 @@ export const TEMPO_MODE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     "timelineZoomIn",
     "timelineZoomOut",
     "timelineFit",
-    // leaving tempo mode from the touch transport's "…"
+    // leaving tempo mode (Shift+T, the touch transport's "…"), and tapping the tempo (T)
     "toggleTempoMode",
+    "tapTempo",
     // playback (Click is the metronome)
     "playPause",
     "playPage",
@@ -50,8 +51,8 @@ export const TEMPO_MODE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
 
 export const isTempoModeOn = (): boolean => useTempoModeStore.getState().on;
 
-/** Keys tempo mode's own lanes use (tap tempo, cancel, the toggle) */
-const TEMPO_KEYS = new Set(["T", "Shift+T", "Escape", "Tab", "Shift+Tab"]);
+/** Keys tempo mode's own lanes use besides its actions' (cancel, moving between controls) */
+const TEMPO_KEYS = new Set(["Escape", "Tab", "Shift+Tab"]);
 
 const allowedBindings = (isMac: boolean): Set<string> => {
     const overrides = useShortcutOverridesStore.getState().overrides;
@@ -124,8 +125,8 @@ const KEY_LAYERS = [
 
 /**
  * Whether a dialog has the keys: the focus is in one, or a modal layer (dialog, menu, list) is
- * open, or the tempo lanes' add/remove box is. Tempo mode's own letter keys (T, Shift+T, M)
- * leave them alone then. Tap tempo's panel isn't one.
+ * open, or the tempo lanes' add/remove box is. Tempo mode's own letter keys (tap tempo, Edit
+ * music on / off, M) leave them alone then. Tap tempo's panel isn't one.
  */
 export function dialogHasKeys(target: EventTarget | null): boolean {
     const inDialog =

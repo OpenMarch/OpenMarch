@@ -1,41 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseDrlDocument } from "../drl";
-import { writeDrl, writeDrlBytes, type SynthShow } from "./drlWriter";
+import { twoMarchersThreeSets } from "./drlShows";
+import { writeDrl, writeDrlBytes } from "./drlWriter";
 
 /** Source y is +back; DrillShow y is +front. */
 const flip = (p: { x: number; y: number }) => ({ x: p.x, y: -p.y });
-
-const twoMarchersThreeSets = (): SynthShow => ({
-    firstSetNumber: 10,
-    performers: [
-        {
-            id: "7",
-            label: "T1",
-            instrument: "trumpet",
-            keyframes: [
-                { at: { x: 0, y: 0 } },
-                { at: { x: 2, y: 0 } },
-                { at: { x: 2, y: 2 } },
-            ],
-        },
-        {
-            id: "8",
-            label: "T2",
-            instrument: "altoSax",
-            keyframes: [
-                { at: { x: 1, y: 0 } },
-                { at: { x: 3, y: 0 } },
-                { at: { x: 3, y: 2 } },
-            ],
-        },
-    ],
-    sets: [
-        { tempo: 120, subsets: [{ counts: 8, note: "Ms 1-2\nall hold" }] },
-        { tempo: 150, subsets: [{ counts: 4 }] },
-        { tempo: 150, subsets: [{ counts: 6 }] },
-    ],
-    setStartMs: [1000, 5000, 6600],
-});
 
 describe("parseDrlDocument (synthetic files)", () => {
     it("reads the cast, the sets with their counts moved onto the set they arrive at, notes and tempo", () => {

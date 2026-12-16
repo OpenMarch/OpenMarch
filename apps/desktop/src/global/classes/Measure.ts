@@ -9,7 +9,8 @@ import {
     pageKeys,
 } from "@/hooks/queries";
 import { cueKeys } from "@/hooks/queries/useCues";
-import { queryClient } from "@/App";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
+import { queryClient } from "@/global/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "../singletons/Tolgee";
@@ -173,6 +174,9 @@ export const useCascadeDeleteMeasures = () => {
                 queryKey: itemGeometryKeys.all(),
             });
             void queryClient.invalidateQueries({ queryKey: cueKeys.all() });
+            void queryClient.invalidateQueries({
+                queryKey: cameraCutKeys.all(),
+            });
         },
         onError: () => {
             conToastError(tolgee.t("tempoGroup.deleteFailed"));

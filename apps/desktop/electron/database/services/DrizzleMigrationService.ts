@@ -1,6 +1,9 @@
 /* eslint-disable no-console */
 // cspell:ignore Millis (drizzle's `folderMillis`)
 import { readMigrationFiles, type MigrationMeta } from "drizzle-orm/migrator";
+import { movePropTurnsToFacing } from "../propTurnsToFacing";
+import { moveHiddenAppearancesToVisible } from "../hiddenAppearancesToVisible";
+import { dropMovesBeforeShowStart } from "../movesBeforeShowStart";
 import * as schema from "../migrations/schema";
 import path from "path";
 import fs from "fs";
@@ -340,6 +343,18 @@ export class DrizzleMigrationService {
             for (const query of queries) {
                 this.rawDb.exec("PRAGMA foreign_keys = OFF");
                 runMigrationQuery(this.rawDb, query);
+            }
+            // A prop's turn is its Facing (ADR 0015, 2026-12-05): turns stored the old way move
+            // into Facing cues, with the history triggers dropped so the move is no undo step. A
+            // page-model file has no props until its conversion.
+            if (userVersion !== PAGE_MODEL_USER_VERSION) {
+                movePropTurnsToFacing(this.rawDb);
+                // Visible replaces the appearance eye (fork #1245): hidden section styles and tag
+                // appearances move into Visible cues, as no undo step either
+                moveHiddenAppearancesToVisible(this.rawDb);
+                // A move ending before the show starts has no counts, yet played instead of the
+                // starting spots Home shows (fork #1764), so the open removes it
+                dropMovesBeforeShowStart(this.rawDb);
             }
             inOneTransaction(this.rawDb, () => createAllTriggers(this.rawDb));
             this.rawDb.prepare("PRAGMA foreign_keys = ON").run();

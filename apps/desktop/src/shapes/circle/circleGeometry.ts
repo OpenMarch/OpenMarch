@@ -58,6 +58,16 @@ export function circleDistribution(p: CircleParams): Distribution {
 }
 
 /**
+ * A circle as one drawn on the field is stored, from its center, interval and turn: filled in
+ * Outline, the way a new circle is (`drawCircle`)
+ */
+export const outlineCircle = (
+    center: XY,
+    interval: number,
+    rotation: number,
+): CircleParams => ({ center, interval, rotation, distribution: OUTLINE });
+
+/**
  * The radius that puts `n` marchers `interval` apart around a circle: the chord between
  * neighbors is the interval, r = i / (2 sin(π/n)). One marcher stands on the center.
  */
@@ -229,9 +239,28 @@ export function withInterval(
 }
 
 /**
- * The circle a drag from `from` (its center) to `to` (its rim) draws for `n` marchers: the
- * interval that puts them around that radius, in half steps (hundredths with fine), so the rim lands
- * near the cursor. Undefined for a drag too short to be a circle.
+ * The interval that puts the circle's rim `r` from its center, as drawn or stretched: the radius
+ * in half steps, so with the center on the grid the marchers at its extremes stand on the grid
+ * too (on a yard line, or midway between two), the interval whatever that takes (owner
+ * 2026-12-06). With snapping off (`fine` or the Snap toggle) the interval in hundredths instead.
+ * Never under half a step.
+ */
+function intervalForRim(
+    p: CircleParams,
+    r: number,
+    n: number,
+    env: ToolEnv,
+): number {
+    if (!env.snap) return snapInterval(intervalAt(p, r, n), env);
+    const half = halfStep(env);
+    const onGrid = Math.max(half, Math.round(r / half) * half);
+    return Math.max(half, intervalAt(p, onGrid, n));
+}
+
+/**
+ * The circle a drag from `from` (its center) to `to` (its rim) draws for `n` marchers: its center
+ * on the grid and its radius in half steps (hundredths of a step between neighbors with fine), so
+ * the rim lands near the cursor. Undefined for a drag too short to be a circle.
  */
 export function drawCircle(
     from: XY,
@@ -239,17 +268,14 @@ export function drawCircle(
     n: number,
     env: ToolEnv,
 ): CircleParams | undefined {
-    const r = Math.hypot(to.x - from.x, to.y - from.y);
-    if (r < halfStep(env)) return undefined;
-    return snapped(
-        {
-            center: from,
-            interval: snapInterval(intervalFor(r, Math.max(1, n)), env),
-            rotation: 0,
-            distribution: OUTLINE,
-        },
+    if (Math.hypot(to.x - from.x, to.y - from.y) < halfStep(env))
+        return undefined;
+    const drawn = snapped(
+        { center: from, interval: 0, rotation: 0, distribution: OUTLINE },
         env,
     );
+    const r = Math.hypot(to.x - drawn.center.x, to.y - drawn.center.y);
+    return { ...drawn, interval: intervalForRim(drawn, r, n, env) };
 }
 
 /** The radius handle dragged to `to`: the interval that puts the rim there, the center kept */
@@ -260,8 +286,10 @@ export function dragRadius(
     env: ToolEnv,
 ): CircleParams {
     const r = Math.hypot(to.x - base.center.x, to.y - base.center.y);
-    const interval = snapInterval(intervalAt(base, r, n), env);
-    return interval === base.interval ? base : { ...base, interval };
+    const interval = intervalForRim(base, r, n, env);
+    return Math.abs(interval - base.interval) < 1e-9
+        ? base
+        : { ...base, interval };
 }
 
 /**

@@ -3,7 +3,8 @@
  * props-spec section 5). Independent of moves: positions come from the timeline resolver.
  *
  * Counting follows ADR 0004's states: a change on beat B with transition length L is fully in
- * place on the click of B and eases in from the click of B - L + 1, so L = 1 snaps on the click.
+ * place on the click of B and changes at an even speed from the click of B - L + 1, so L = 1
+ * snaps on the click.
  * Moments are beat positions, fractional between clicks; the caller maps time to them through
  * the tempo map.
  */
@@ -47,9 +48,6 @@ export interface ItemGeometry {
 
 const transitionStart = (c: GeometryChange) => c.beat - c.transitionLength + 1;
 
-/** Symmetric ease in and out: slow at both ends, halfway at half time. */
-const ease = (p: number) => p * p * (3 - 2 * p);
-
 const settled = (c: GeometryChange): ItemGeometry => ({
     outlineType: c.outlineType,
     width: c.width,
@@ -69,7 +67,10 @@ function geometryAt(
     position: number,
 ): ItemGeometry | null {
     const first = sorted[0];
-    if (count === 0 || !first || position < first.beat) return null;
+    if (count === 0 || !first) return null;
+    // On the field from the start of the show, like a marcher (fork #1242): before its first
+    // change it stands as that change has it
+    if (position < first.beat) return settled(first);
     // The latest change whose transition has started takes over
     let i = count - 1;
     let current = sorted[i];
@@ -84,8 +85,9 @@ function geometryAt(
     const from = geometryAt(sorted, i, start);
     if (!from) return settled(current);
     const progress = (position - start) / (current.beat - start);
-    const k = ease(progress);
-    const blend = (a: number, b: number) => a + (b - a) * k;
+    // At an even speed, like a move (fork #1094): a resize whose move runs over the same counts
+    // keeps the side held still in place the whole way
+    const blend = (a: number, b: number) => a + (b - a) * progress;
     // Outline type, custom outline and roll-out switch when the transition starts
     return {
         ...settled(current),
@@ -98,8 +100,9 @@ function geometryAt(
 }
 
 /**
- * The item's Outline at `position`, or null before its first change (Off field: a new item is on
- * field from the count it was created on).
+ * The item's Outline at `position`, or null when it has no change at all. An item is on the field
+ * for the whole show, like a marcher (fork #1242): before its first change it stands as that change
+ * has it. Leaving the field is a Visible cue's job (#1245), not the Outline's.
  */
 export function itemGeometryAt(
     changes: readonly GeometryChange[],

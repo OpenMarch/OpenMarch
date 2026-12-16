@@ -7,6 +7,7 @@ import {
     fieldOutlineWrite,
     itemOutlineChanges,
     outlineWriteBeat,
+    windowTransition,
 } from "../itemOutlineTimeline";
 
 // Beat ids aren't their indexes, as in a show with deleted beats
@@ -158,5 +159,39 @@ describe("fieldOutlineWrite", () => {
             row(10, { custom_outline: JSON.stringify(stored) }),
         ]).get(3)!;
         expect(change.customOutline).toEqual(stored);
+    });
+});
+
+describe("windowTransition (fork #1094)", () => {
+    it("takes the whole start flag → playhead window, counted inclusively", () => {
+        // Movers leave beat 5 and arrive at beat 12: the change starts on 5 and lands on 12
+        expect(windowTransition(12, 5)).toBe(8);
+        expect(windowTransition(12, 11)).toBe(2);
+    });
+
+    it("leaves the length alone with no window", () => {
+        expect(windowTransition(12, null)).toBeUndefined();
+    });
+
+    it("gives the change the window's length over what was on that beat", () => {
+        const write = fieldOutlineWrite({
+            itemId: 7,
+            beatId: 13,
+            drawn: { width: 3, depth: 1, rotation: 0 },
+            shown: {
+                outlineType: "rectangle",
+                width: 2,
+                depth: 1,
+                height: 0,
+                rotation: 0,
+                customOutline: null,
+                rollsOut: false,
+                leadingEdge: null,
+                progress: 1,
+            },
+            rows: [row(13, { transition_length: 3 })],
+            transitionLength: windowTransition(12, 5),
+        });
+        expect(write.geometry.transitionLength).toBe(8);
     });
 });

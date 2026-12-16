@@ -280,9 +280,18 @@ export function lensFields(camera: {
     };
 }
 
-/** An id no camera in `list` uses. */
-export function newCameraId(list: readonly SavedCamera[]): string {
-    const ids = new Set(list.map((camera) => camera.id));
+/**
+ * An id no camera in `list` uses, and none of `reserved`: the ids the camera lane's cuts name, so
+ * a cut whose camera was removed reads "Missing camera" instead of quietly playing a new one.
+ */
+export function newCameraId(
+    list: readonly SavedCamera[],
+    reserved: Iterable<string | null> = [],
+): string {
+    const ids = new Set<string | null>([
+        ...list.map((camera) => camera.id),
+        ...reserved,
+    ]);
     for (let n = 1; ; n++) if (!ids.has(`view${n}`)) return `view${n}`;
 }
 

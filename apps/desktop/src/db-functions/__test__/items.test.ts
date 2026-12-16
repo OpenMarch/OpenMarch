@@ -1,10 +1,11 @@
 import { describe, expect } from "vitest";
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { getTestWithHistory } from "@/test/history";
 import { performRedo, performUndo } from "../history";
 import { deleteBeats } from "../beat";
+import { getCues } from "../cues";
 import {
     createItems,
     getItemGeometry,
@@ -554,6 +555,94 @@ describeDbTests("items", (it) => {
             await deleteBeats({ db, beatIds: new Set([b1!, b2!]) });
             const rows = await getItemGeometry({ db });
             expect(rows.map((g) => [g.beat_id, g.width])).toEqual([[b3, 7]]);
+        });
+    });
+
+    describe("a prop's turn is its Facing (ADR 0015, 2026-12-05)", () => {
+        const fileVersion = async (db: DbConnection) =>
+            (
+                await db
+                    .select({ version: sql<number>`user_version` })
+                    .from(sql`pragma_user_version`)
+                    .get()
+            )?.version;
+
+        it("makes a turned prop face that way by a lasting Facing cue, its Outline unturned", async ({
+            db,
+            beats,
+        }) => {
+            expect(beats).toBeDefined();
+            const [, beat] = await firstBeatIds(db);
+            const prop = riser(beat);
+            const [item] = await createItems({
+                db,
+                newItems: [
+                    { ...prop, geometry: { ...prop.geometry, rotation: 90 } },
+                ],
+            });
+            const [geometry] = await getItemGeometry({ db });
+            expect(geometry.rotation).toBe(0);
+            const cues = await getCues({ db });
+            expect(cues).toMatchObject([
+                {
+                    type: "facing",
+                    beatId: beat,
+                    value: "builtin:facing.angle",
+                    settings: { degrees: -90 },
+                    length: null,
+                    transition: null,
+                    marcherIds: [item.marcher_id],
+                },
+            ]);
+            expect(await fileVersion(db)).toBe(22);
+        });
+
+        it("puts the Facing cue of a prop made at the show's start on the first count", async ({
+            db,
+            beats,
+        }) => {
+            expect(beats).toBeDefined();
+            const [start, first] = await firstBeatIds(db);
+            const prop = riser(start);
+            await createItems({
+                db,
+                newItems: [
+                    { ...prop, geometry: { ...prop.geometry, rotation: -45 } },
+                ],
+            });
+            expect(await getCues({ db })).toMatchObject([
+                { beatId: first, settings: { degrees: 45 } },
+            ]);
+        });
+
+        it("makes a prop that isn't turned with no cue, and keeps the file's version", async ({
+            db,
+            beats,
+        }) => {
+            expect(beats).toBeDefined();
+            const [, beat] = await firstBeatIds(db);
+            const before = await fileVersion(db);
+            await createItems({ db, newItems: [riser(beat)] });
+            expect(await getCues({ db })).toEqual([]);
+            expect(await fileVersion(db)).toBe(before);
+        });
+
+        it("never turns a prop's Outline, whatever it's given", async ({
+            db,
+            beats,
+        }) => {
+            expect(beats).toBeDefined();
+            const [, beat, later] = await firstBeatIds(db);
+            const [item] = await createItems({ db, newItems: [riser(beat)] });
+            await setItemGeometry({
+                db,
+                itemId: item.id,
+                beatId: later,
+                geometry: { ...riser(beat).geometry, rotation: 30 },
+            });
+            expect(
+                (await getItemGeometry({ db })).map((g) => g.rotation),
+            ).toEqual([0, 0]);
         });
     });
 });

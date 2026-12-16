@@ -6,6 +6,7 @@
  * Texture shrinking runs on a stand-in codec here; the browser end-to-end test runs the real one
  * in the worker.
  */
+import { exportTextureIndex, exportTextureRole } from "../types";
 import { describe, expect, it } from "vitest";
 import { getBounds } from "@gltf-transform/functions";
 import { validateBytes } from "gltf-validator";
@@ -401,6 +402,37 @@ describe("importModel", () => {
                 expect(Math.max(...texture.getSize()!)).toBeLessThanOrEqual(
                     1024,
                 );
+        });
+
+        it("keeps them larger beside an Original model, for a Full video export (#1522)", async () => {
+            const glb = await withTexture(
+                await solidPng(2048, 2048, [200, 50, 50, 255]),
+            );
+            const original = imported(
+                await run([picked("chair-2k.glb", glb)], {
+                    detail: "original",
+                }),
+            );
+            const model = await readGlb(original.parts.model);
+            const textures = model.getRoot().listTextures();
+            // Only the texture that was past the cap, by its index in the stored model
+            const roles = Object.keys(original.parts).filter((role) =>
+                role.startsWith("export-image-"),
+            );
+            expect(roles).toHaveLength(1);
+            const index = exportTextureIndex(roles[0]!)!;
+            expect(Math.max(...textures[index]!.getSize()!)).toBe(1024);
+            const larger = readImageHeader(
+                original.parts[exportTextureRole(index)]!,
+            );
+            expect([larger?.width, larger?.height]).toEqual([2048, 2048]);
+            // Light (the default) keeps none
+            const light = imported(await run([picked("chair-2k.glb", glb)]));
+            expect(
+                Object.keys(light.parts).some((role) =>
+                    role.startsWith("export-image-"),
+                ),
+            ).toBe(false);
         });
 
         it("refuses one past 8192 px from its header, before decoding", async () => {

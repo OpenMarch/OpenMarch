@@ -85,7 +85,7 @@ export const pageTakeoverRefusal = (): TimelineText =>
  * `timelineRangeWords`): the named page boxes and every stored timeline.
  */
 export const readMoveWords = async (
-    db: DbTransaction,
+    db: DbConnection | DbTransaction,
 ): Promise<{ boxes: NamedPageBox[]; moves: NamedMove[] }> => {
     // A page's grid range is its box (`pageEndBeat` of the page before it to its own); home has none
     const boxes = (await readPageGrid(db)).pages.slice(1);

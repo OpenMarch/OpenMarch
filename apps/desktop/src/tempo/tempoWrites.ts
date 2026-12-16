@@ -9,7 +9,7 @@ import { and, asc, eq, gt, gte, inArray, lt, lte, ne, or } from "drizzle-orm";
 import { db, schema } from "@/global/database/db";
 import tolgee from "@/global/singletons/Tolgee";
 import { transactionWithHistory } from "@/db-functions/history";
-import type { DbTransaction } from "@/db-functions/types";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import {
     createBeatsInTransaction,
     deleteBeatsCarryingItemChangesInTransaction,
@@ -111,17 +111,23 @@ export async function beatIdsInTransaction(
     return rows.map((r) => r.id);
 }
 
-/**
- * Give the counts new lengths. `durations` is indexed by spec beat and may run past the stored
- * counts (the endless ones get stored). Only changed counts are written.
- */
-export async function writeDurations({
-    before,
-    after,
-    holds,
-    changes,
-    audioOffset,
-}: {
+/** The spec beats whose length differs from `before` to `after` (or that are new) */
+export function changedDurations(
+    before: readonly number[],
+    after: readonly number[],
+): number[] {
+    const changed: number[] = [];
+    for (let b = 1; b < after.length; b++)
+        if (
+            Math.abs((before[b] ?? NaN) - after[b]!) > 1e-9 ||
+            b >= before.length
+        )
+            changed.push(b);
+    return changed;
+}
+
+/** What a count length edit writes (`writeDurations`) */
+export interface DurationEdit {
     before: readonly number[];
     after: readonly number[];
     /** The held spec beats after the edit, written in the same undo step */
@@ -130,37 +136,54 @@ export async function writeDurations({
     changes?: ReadonlySet<number>;
     /** The music offset after the edit (a fit that moved the music), in the same undo step */
     audioOffset?: number;
-}): Promise<void> {
-    const changed: number[] = [];
-    for (let b = 1; b < after.length; b++)
-        if (
-            Math.abs((before[b] ?? NaN) - after[b]!) > 1e-9 ||
-            b >= before.length
-        )
-            changed.push(b);
+}
+
+/**
+ * Whether `edit` would change anything: a count's length, the music offset or a beat flag. An
+ * edit that changes nothing writes nothing (history refuses an empty step).
+ */
+export async function durationEditChangesAnything(
+    edit: DurationEdit,
+    conn: DbConnection | DbTransaction = db,
+): Promise<boolean> {
+    return (
+        changedDurations(edit.before, edit.after).length > 0 ||
+        edit.audioOffset !== undefined ||
+        (await marksWouldChange(edit, conn))
+    );
+}
+
+/**
+ * Give the counts new lengths. `durations` is indexed by spec beat and may run past the stored
+ * counts (the endless ones get stored). Only changed counts are written.
+ */
+export async function writeDurations(edit: DurationEdit): Promise<void> {
+    if (!(await durationEditChangesAnything(edit))) return;
+    await transactionWithHistory(db, "tempoEdit", (tx) =>
+        writeDurationsInTransaction(tx, edit),
+    );
+}
+
+/** `writeDurations`' body, inside an edit the caller opened (an agent's `set_tempo`) */
+export async function writeDurationsInTransaction(
+    tx: DbTransaction,
+    { before, after, holds, changes, audioOffset }: DurationEdit,
+): Promise<void> {
+    const changed = changedDurations(before, after);
     const marks = [...(holds ?? []), ...(changes ?? [])];
-    // An edit that changes nothing writes nothing: history refuses an empty step
-    if (
-        changed.length === 0 &&
-        audioOffset === undefined &&
-        !(await marksWouldChange({ holds, changes }))
-    )
-        return;
     const last = Math.max(changed[changed.length - 1] ?? 0, ...marks);
-    await transactionWithHistory(db, "tempoEdit", async (tx) => {
-        await ensureCountsInTransaction({ tx, through: last + 1 });
-        const ids = await beatIdsInTransaction(tx);
-        if (changed.length)
-            await updateBeatsInTransaction({
-                tx,
-                modifiedBeats: changed
-                    .filter((b) => ids[b] !== undefined)
-                    .map((b) => ({ id: ids[b]!, duration: after[b]! })),
-            });
-        await writeMarksInTransaction(tx, ids, { holds, changes });
-        if (audioOffset !== undefined)
-            await setAudioOffsetInTransaction(tx, audioOffset);
-    });
+    await ensureCountsInTransaction({ tx, through: last + 1 });
+    const ids = await beatIdsInTransaction(tx);
+    if (changed.length)
+        await updateBeatsInTransaction({
+            tx,
+            modifiedBeats: changed
+                .filter((b) => ids[b] !== undefined)
+                .map((b) => ({ id: ids[b]!, duration: after[b]! })),
+        });
+    await writeMarksInTransaction(tx, ids, { holds, changes });
+    if (audioOffset !== undefined)
+        await setAudioOffsetInTransaction(tx, audioOffset);
 }
 
 /** Holds and changes, as beat flags: the beats that change get the new value, in one statement each */
@@ -201,12 +224,12 @@ export async function writeMarksInTransaction(
 }
 
 /** Whether writing these flags (spec beats) would change any beat's flags */
-async function marksWouldChange({
-    holds,
-    changes,
-}: TempoMarks): Promise<boolean> {
+async function marksWouldChange(
+    { holds, changes }: TempoMarks,
+    conn: DbConnection | DbTransaction = db,
+): Promise<boolean> {
     if (!holds && !changes) return false;
-    const rows = await db
+    const rows = await conn
         .select({
             id: schema.beats.id,
             hold: schema.beats.tempo_hold,

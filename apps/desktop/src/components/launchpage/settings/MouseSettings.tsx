@@ -49,7 +49,7 @@ export default function MouseSettings() {
                 htmlFor="zoomSensitivity"
             >
                 <div className="flex items-center gap-12">
-                    <div className="w-[clamp(140px,20vw,240px)] shrink-0">
+                    <div className="w-200 shrink-0">
                         <Slider
                             className="w-full"
                             id="zoomSensitivity"
@@ -107,7 +107,7 @@ export default function MouseSettings() {
                     htmlFor="trackpadPanSensitivity"
                 >
                     <div className="flex items-center gap-12">
-                        <div className="w-[clamp(140px,20vw,240px)] shrink-0">
+                        <div className="w-200 shrink-0">
                             <Slider
                                 className="w-full"
                                 id="trackpadPanSensitivity"

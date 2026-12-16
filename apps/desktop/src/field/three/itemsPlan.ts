@@ -75,11 +75,14 @@ export function planItems(
         theme,
         selected,
         isDimmed,
+        dimmedAlpha = DIMMED_ITEM_ALPHA,
         zoom = 1,
     }: {
         theme: FieldTheme;
         selected: ReadonlySet<number>;
         isDimmed: (id: number) => boolean;
+        /** How faint a dimmed item is: fainter than usual outside a spotlight (`fieldSpotlight.ts`) */
+        dimmedAlpha?: number;
         zoom?: number;
     },
 ): ItemsPlan {
@@ -93,7 +96,7 @@ export function planItems(
     // A model's edges go under its silhouette's line
     const detailStrokes: StrokePlan[] = [];
     for (const outline of outlines) {
-        const alpha = isDimmed(outline.id) ? DIMMED_ITEM_ALPHA : 1;
+        const alpha = isDimmed(outline.id) ? dimmedAlpha : 1;
         const isSelected = selected.has(outline.id);
         const fillAlpha = outline.plan ? EQUIPMENT_FILL_ALPHA : ITEM_FILL_ALPHA;
         const look: ItemLook = {

@@ -12,6 +12,7 @@ import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
+import { wallNowMs } from "@/view3d/sync/protocol";
 import type { CountClock } from "@/timeline/countGrid";
 import {
     countsPastEnd,
@@ -65,11 +66,13 @@ function useLivePageCount(
         let frame = 0;
         const update = () => {
             const sync = useView3dSyncStore.getState();
-            const showMs = sync.showMs();
+            const nowWallMs = wallNowMs();
+            const showMs = sync.showMs(nowWallMs);
             const el = timeRef.current;
             if (el) {
                 el.textContent = formatShowTime(showMs);
                 el.dataset.showMs = String(Math.round(showMs));
+                el.dataset.wallMs = String(nowWallMs);
             }
             const clock = clockRef.current;
             // Past the show's end the counts belong to no page (endless counts, EC-8)

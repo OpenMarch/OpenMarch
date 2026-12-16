@@ -31,6 +31,7 @@ describe("holdTerms", () => {
         expect(holdTerms()).toEqual({
             defined: "Defined",
             definedLower: "defined",
+            moving: "Moving",
             held: "Held",
             heldLower: "held",
             notDefined: "Not defined",

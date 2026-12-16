@@ -8,7 +8,7 @@ import { describeDbTests, schema } from "@/test/base";
  * home and no moves, and a deleted marcher's slots are compacted.
  */
 
-vi.mock("@/App", () => ({ queryClient: undefined }));
+vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
 const { createMarchersMutationOptions, deleteMarchersMutationOptions } =
     await import("../useMarchers");

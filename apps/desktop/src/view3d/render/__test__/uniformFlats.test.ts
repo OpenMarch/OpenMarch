@@ -87,7 +87,19 @@ describe("withFlats", () => {
         expect(shader.uniforms.uFlatPx.value).toBe(1 / 16);
         expect(fs).toContain("max(OM_FLAT_HEM_INSET, 1.5 * uFlatPx)");
         // and its lookup's footprint shrunk near it, so a coarser mip level doesn't reach across
-        expect(fs).toContain("float reach = omFlatHemReach(gx, gy);");
+        expect(fs).toContain(
+            "float f = omFlatHemShrink(gx, gy, abs(q.y - uFlatY0[1]));",
+        );
+        // by the math flatsSampler.ts ports (flatsHem.test.ts): keep the two in step
+        expect(fs).toContain(
+            "float size = exp2(max(0.0, floor(log2(room / (a + h / t)))));",
+        );
+        expect(fs).toContain(
+            "float whole = min(size / t, max(room - a * size, 0.0) / h);",
+        );
+        expect(fs).toContain(
+            "float part = min(2.0 * size / t, (room - 2.0 * a * size) / h);",
+        );
         expect(shader.uniforms.uFlatArt.value).toBe(params.atlas);
         expect((shader.uniforms.uFlatSeg.value as THREE.Vector4[]).length).toBe(
             10,

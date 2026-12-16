@@ -1,8 +1,9 @@
 /* eslint-disable no-console */
 /**
  * The 3D View window (ADR 0010 D-3): at most one, opened from the editor,
- * closed with the editor or the show. It loads the editor's renderer bundle
- * with `?view=3d` and gets its own read-only preload (`preload/view3d.ts`).
+ * closed with the editor or the show. It loads the dedicated `view3d.html`
+ * renderer entry with `?view=3d` and gets its own read-only preload
+ * (`preload/view3d.ts`).
  *
  * Sync (ADR 0010 D-4): main relays the editor's clock, selection and
  * invalidations to the window, and the window's `hello`, venue-change and
@@ -134,6 +135,19 @@ function isEditorSender(sender: Electron.WebContents): boolean {
     return sender === getEditorWebContents();
 }
 
+/**
+ * Director Mode turned on from the 3D View: its camera work is in the editor, so the editor comes up
+ * from behind other apps, just under the 3D View, which keeps focus.
+ */
+function raiseEditorBehind() {
+    const editor = config?.getEditorWindow();
+    if (!editor || editor.isDestroyed()) return;
+    if (editor.isMinimized()) editor.restore();
+    editor.moveTop();
+    const view3d = getView3dWindow();
+    if (view3d && !view3d.isDestroyed()) view3d.moveTop();
+}
+
 /** Tells the editor whether a 3D View window is open, so it publishes only then. */
 function sendWindowState(open: boolean) {
     getEditorWebContents()?.send(VIEW3D_WINDOW_STATE_CHANNEL, open);
@@ -214,6 +228,11 @@ export function initView3dWindow(windowConfig: View3dWindowConfig) {
         ipcMain.on(channel, (event, payload: unknown) => {
             if (!isView3dSender(event.sender)) return;
             getEditorWebContents()?.send(channel, payload);
+            if (
+                channel === VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL &&
+                (payload as { director?: unknown } | null)?.director === true
+            )
+                raiseEditorBehind();
         });
     }
 }
@@ -314,7 +333,10 @@ export function openView3dWindow({
     });
     created.webContents.on("will-navigate", (event) => event.preventDefault());
 
-    const url = new URL(config.devServerUrl ?? config.appIndexUrl);
+    const url = new URL(
+        "view3d.html",
+        config.devServerUrl ?? config.appIndexUrl,
+    );
     for (const [key, value] of Object.entries(query)) {
         url.searchParams.set(key, value);
     }

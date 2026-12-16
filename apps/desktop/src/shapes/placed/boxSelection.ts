@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { activeFieldEditor } from "@/field/editor/activeFieldEditor";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -8,6 +8,7 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import { pickSubject, stopPicking, usePickStore } from "../tool/pickByHand";
 import { useShapeToolStore } from "../tool/shapeToolStore";
 import { clickOnMarcher } from "./boxClick";
 import {
@@ -144,7 +145,15 @@ export function useBoxSelection({ isPlaying }: { isPlaying: boolean }): void {
     const beat = usePlacedBoxBeat();
     const ends = usePlacedBoxStore((s) => s.ends);
     const saving = useSavingBoxStore((s) => savingBoxAt(s, beat));
+    // Read again when picking by hand ends: a shape only kept for it is let go
+    const picking = usePickStore((s) => s.session !== null);
+    const lastBeat = useRef(beat);
     useEffect(() => {
+        // Picking on a placed shape is about this page's move: another page ends it, so its pairs
+        // can't be saved onto that page's move
+        const pageChanged = lastBeat.current !== beat;
+        lastBeat.current = beat;
+        if (pageChanged && pickSubject()?.about === "placed") stopPicking();
         const ids = new Set((selected ?? []).map((m) => m.id));
         const boxes = enabled ? placedBoxesAt(beat, recipes) : [];
         const exactly = (b: PlacedBox) =>
@@ -152,10 +161,17 @@ export function useBoxSelection({ isPlaying }: { isPlaying: boolean }): void {
             b.recipe.members.every((m) => ids.has(m.marcherId));
         // Until its save is read back, a box being saved is selected as it will be: the positions
         // and recipes read back in between don't agree, and would drop or move it back
+        // Picking who goes where by hand on it too (09-who-goes-where.md): a pair taken back is
+        // the show's undo, read back the same way, and dropping the shape for that moment would
+        // end picking. It's kept while its members are still exactly the selection
+        const held =
+            enabled && pickSubject()?.about === "placed"
+                ? useBoxSelectionStore.getState().selected
+                : null;
         const box =
             (enabled && saving && exactly(saving) ? saving : null) ??
             boxes.find(exactly) ??
-            null;
+            (held && exactly(held) ? held : null);
         // Inside a box until the selection leaves it
         const { inside } = useBoxSelectionStore.getState();
         const insideBox = boxes.find((b) => b.recipe.id === inside);
@@ -169,5 +185,5 @@ export function useBoxSelection({ isPlaying }: { isPlaying: boolean }): void {
             selected: box,
             ...(stillInside ? {} : { inside: null }),
         });
-    }, [enabled, selected, recipes, ends, version, beat, saving]);
+    }, [enabled, selected, recipes, ends, version, beat, saving, picking]);
 }

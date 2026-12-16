@@ -27,7 +27,7 @@ A shape places the selected marchers at one count, the count the <Term id="playh
 
 <Media
   id="shapes-open-box"
-  alt="A 4 × 3 box drawn on empty field and not yet placed: twelve spots labeled with trumpets' drill numbers inside a purple outline, square handles on its corners and sides, a round knob above it, and under it the floating editor with the size, spacings and buttons, ending in Place."
+  alt="A 4 × 3 box drawn on empty field and not yet placed: twelve spots labeled with trumpets' drill numbers inside a purple outline, square handles on its corners and sides, a yellow knob above it, a white dot in its middle, and under it the floating editor with the size, spacings and buttons, ending in Place."
 />
 
 Placing writes ordinary positions, as if you'd dragged the marchers there, so the timeline walks them into the shape like any other move. The shape is kept with them, so you can select it later and change it.
@@ -79,9 +79,11 @@ A box or circle is filled: its spots fill an area, in rows, round the edge, or s
 
 ## Who goes where
 
-OpenMarch gives each marcher a spot by least travel, so the walks are as short and as even as they can be, measured from where each marcher starts: at the <Term id="start-flag">start flag</Term> in Expert, at the start of the page in Basic. Paths don't cross, and a line that moves into another line stays in order. If the spots look crossed, check where the start flag is.
+OpenMarch gives each marcher a spot by <Ui k="shapes.edit.order.fit" plain />: it turns the form the marchers stand in to face the new shape, then gives each marcher the shortest walk from there. It passes over answers where many marchers would walk through each other. A line that turns onto a line at a right angle to it stays in order. Walks are measured from where each marcher starts: at the <Term id="start-flag">start flag</Term> in Expert, at the start of the page in Basic. If the spots look crossed, check where the start flag is.
 
-A new line, curve or arc starts on <Ui k="shapes.edit.order.keep" plain /> instead when its marchers have an order: they all come from one placed line, or you chose <Ui k="actions.path.setOrder" plain /> for them in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab.
+A shape you placed with an earlier version of OpenMarch stays on <Ui k="shapes.edit.order.nearest" plain /> until you choose another option.
+
+A new line, curve or arc starts on <Ui k="shapes.edit.order.keep" plain /> instead when its marchers have an order: they all come from one placed line, or you chose <Ui k="actions.path.setOrder" plain /> for them in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab ([Set which end of a line leads](/guides/paths/follow-the-leader/#set-which-end-of-a-line-leads)).
 
 Who goes where is worked out when you draw the shape, and again when its spots are laid out differently, such as a different number across or deep. Moving, turning, stretching or flipping the shape keeps each marcher on their own spot, so a flipped form is the same form mirrored.
 
@@ -98,13 +100,14 @@ To watch the walks, select <Ui k="shapes.edit.preview.label" />. The marchers wa
 
 ### Choose how marchers are matched to spots
 
-The <Ui k="shapes.edit.order.label" plain /> menu on the editor's second row says how OpenMarch chooses. Point at an option to see what it does: a short picture of marchers walking to their spots, and a line saying what happens. On a tablet, press and hold the option. One that doesn't fit the marchers you selected is greyed out with a ? at its end, and its tip also says why. Under the options, a line, curve or arc gives the biggest step and how many paths cross, so you can compare.
+The <Ui k="shapes.edit.order.label" plain /> menu on the editor's second row says how OpenMarch chooses. Point at an option to see what it does: a short picture of marchers walking to their spots, and a line saying what happens. On a tablet, press and hold the option. One that doesn't fit the marchers you selected is greyed out with a ? at its end, and its tip also says why. Under the options, a shape you're drawing gives the biggest step, how many paths cross and how many pairs of marchers pass within a step of each other, so you can compare.
 
-A box, circle or group has <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain />. A line, curve or arc has all of these:
+A box, circle or group has <Ui k="shapes.edit.order.fit" plain />, <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain />. A line, curve or arc has all of these:
 
 | Option | Who goes where |
 | --- | --- |
-| <Ui k="shapes.edit.order.nearest" plain /> | Each marcher by the shortest walk. |
+| <Ui k="shapes.edit.order.fit" plain /> | The form is turned to face the new shape, then each marcher takes the shortest walk. A new shape starts on it. |
+| <Ui k="shapes.edit.order.nearest" plain /> | Each marcher by the shortest walk from where they stand, as short and as even as the walks can be. Paths don't cross. |
 | <Ui k="shapes.edit.order.keep" plain /> | The first marcher takes the line's first spot, and so on. Needs an order, as above. |
 | <Ui k="shapes.edit.order.reverse" plain /> | The first marcher takes the line's last spot. |
 | <Ui k="shapes.edit.order.inside" plain /> | The middle of the line goes to the ends of the new one, and the ends meet in the middle. Needs an order, as Keep order does. |
@@ -112,7 +115,7 @@ A box, circle or group has <Ui k="shapes.edit.order.nearest" plain /> and <Ui k=
 | <Ui k="shapes.edit.order.sections" plain /> | Each section stays together on a run of spots, by least travel inside it. Needs two sections or more. |
 | <Ui k="shapes.edit.order.hand" plain /> | You pick each marcher's spot yourself. See [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/). |
 
-<Ui k="shapes.edit.order.inside" plain />, <Ui k="shapes.edit.order.zipper" plain /> and <Ui k="shapes.edit.order.sections" plain /> work from where the marchers come from, so choose them while the line is open. On a placed line they're greyed out.
+<Ui k="shapes.edit.order.inside" plain />, <Ui k="shapes.edit.order.zipper" plain /> and <Ui k="shapes.edit.order.sections" plain /> work from where the marchers come from: the line they stand in at the start flag, and their sections. You can choose them while the line is open, or later on the placed line.
 
 ## Placed shapes
 

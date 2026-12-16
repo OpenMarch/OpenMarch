@@ -47,6 +47,7 @@ export function snapSteps(
 export function fieldArgs(fp: FieldProperties): FieldPropertyArgs {
     return {
         name: fp.name,
+        templateId: fp.templateId,
         xCheckpoints: fp.xCheckpoints,
         yCheckpoints: fp.yCheckpoints,
         yardNumberCoordinates: fp.yardNumberCoordinates,

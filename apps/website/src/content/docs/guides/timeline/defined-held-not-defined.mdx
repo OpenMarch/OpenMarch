@@ -1,10 +1,10 @@
 ---
 title: Defined, Held, Not defined
-description: Why marchers move, or stay put, on later pages when you change an earlier one. A marcher's state on each page (Defined, Held or Not defined), and how the timeline and the field show it.
+description: Why marchers move, or stay put, on later pages when you change an earlier one. A marcher's state on each page (Defined, Moving, Held or Not defined), and how the timeline and the field show it.
 type: concept
 covers:
   - apps/desktop/src/timeline/holdTerms.ts
-  - apps/desktop/src/timeline/timelineHoldState.ts
+  - apps/desktop/src/timeline/marcherState.ts
   - apps/desktop/src/components/timeline/TimelineKeyframes.tsx
   - apps/desktop/src/timeline/timelineHoldBars.ts
   - apps/desktop/src/components/timeline/TimelineHoldBars.tsx
@@ -25,16 +25,17 @@ import Media from "@/components/docs/Media.astro";
 import Ui from "@/components/docs/Ui.astro";
 import Term from "@/components/docs/Term.astro";
 
-On every page, each marcher is <Ui k="timeline.terms.defined" />, <Ui k="timeline.terms.held" /> or <Ui k="timeline.terms.notDefined" />. The state decides what happens to the marcher on this page when you change an earlier one. Most of the time you don't need to think about it: a marcher you move on a page is Defined there, and one you haven't moved yet is Not defined.
+On every page, each marcher is <Ui k="timeline.terms.defined" />, <Ui k="timeline.terms.moving" />, <Ui k="timeline.terms.held" /> or <Ui k="timeline.terms.notDefined" />. The state decides what happens to the marcher on this page when you change an earlier one. Most of the time you don't need to think about it: a marcher you move on a page is Defined there, and one you haven't moved yet is Not defined. A marcher that is partway through a longer move on a page is Moving.
 
 <Media
   id="timeline-held"
   alt="Pages 3 to 5A of the timeline with four trumpet marchers selected. Filled diamonds sit on the flags of Pages 2, 3 and 5, where they're Defined. Under Page 4 a solid line runs from the diamond at Page 3's flag to a short upright tick at Page 4's flag, where they move again: they're Held on Page 4. A dashed line under Page 5A marks where they're Not defined."
 />
 
-## The three states
+## The four states
 
 - <Ui k="timeline.terms.defined" />: you've set the marcher's position on this page, with a <Term id="keyframe">keyframe</Term>: a move of its own ends on this page, at the page's flag or at a count partway through it. It reaches that spot at that count, wherever it was before. Changing an earlier page changes how it gets here, not where it ends up.
+- <Ui k="timeline.terms.moving" />: the marcher is partway through a move that ends on a later page. It's walking through this page on its way to that keyframe, so it has no keyframe here and nothing is saved for this page. Changing an earlier page changes where it sets off from, and so where it is on this page, but not where it lands.
 - <Ui k="timeline.terms.notDefined" />: nothing has been decided for the marcher on this page. It stands where it last was, and when you change that earlier position, it moves here too. Every marcher on a new page is Not defined, and so is every marcher you add: they stand where the last set left them.
 - <Ui k="timeline.terms.held" />: you've chosen to keep the marcher still, with a hold. A hold grows out of whatever last put the marcher there: the keyframe where it last arrived, or its starting spot if it hasn't moved since the start of the show. Like a Not defined marcher, it follows changes to that keyframe. The difference is what a drag does: see [Drag marchers that are Held](#drag-marchers-that-are-held). A shape shown on later pages doesn't hold its marchers by itself: until you hold it, those pages are Not defined.
 
@@ -56,11 +57,17 @@ On the field, a marcher is drawn with a dashed outline where it's Not defined at
   maxWidth={420}
 />
 
-The inspector says it in words, for example <Ui k="inspector.marcher.timeline.heldSince" values={{ held: "Held", page: 3 }} plain />, with a link to that page.
+The inspector says it in words, for example <Ui k="inspector.marcher.timeline.heldSince" values={{ held: "Held", page: 3 }} plain />, with a link to that page. For a marcher that's walking through the page, it names the page where the move lands: <Ui k="inspector.marcher.timeline.movingLandsOn" values={{ moving: "Moving", page: 5 }} plain />.
 
 <Media
   id="timeline-not-defined-line"
   alt="The inspector's line for a marcher that's Not defined on the page: Not defined · showing Page 9, with an arrow to go to Page 9."
+  maxWidth={360}
+/>
+
+<Media
+  id="timeline-moving-line"
+  alt="The inspector's line for a marcher that's Moving on the page: Moving · lands on Page 5, with an arrow to go to Page 5."
   maxWidth={360}
 />
 

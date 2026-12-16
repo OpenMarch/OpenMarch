@@ -8,6 +8,7 @@
  * `marcher_pages` rows, which items never have.
  */
 import { and, eq, sql } from "drizzle-orm";
+import { createCuesInTransaction } from "./cues";
 import type { XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import type { DbConnection, DbTransaction } from "./types";
@@ -44,6 +45,8 @@ export interface NewItemArgs {
     name?: string | null;
     /** Props only */
     surfaceType?: SurfaceType;
+    /** Props only: color as `rgba(r, g, b, a)` (`propColorToString`); null for none */
+    color?: string | null;
     /** A built-in 3D model id such as `pit/marimba-5.0`; none (a block) by default */
     model?: string | null;
     /** Kept from being selected or moved on the field; equipment starts locked, props unlocked */
@@ -52,14 +55,17 @@ export interface NewItemArgs {
     fromPreset?: boolean;
     /** Where it was drawn: its home, `[x, y]` in canvas coordinates like a marcher's */
     home: XY;
-    /** The beat it was created on: Off field before it, on field from it */
+    /** The beat its first Outline change goes on; it stands so from the start of the show (#1242) */
     beatId: number;
     geometry: ItemGeometryArgs;
 }
 
+/** The drill prefix a new prop is numbered with: PROP1, PROP2, ... */
+export const PROP_DRILL_PREFIX = "PROP";
+
 /** Each kind has its own section and drill prefix, apart from every performer's */
 const KIND_NUMBERING: Record<ItemKind, { section: string; prefix: string }> = {
-    prop: { section: "Prop", prefix: "PROP" },
+    prop: { section: "Prop", prefix: PROP_DRILL_PREFIX },
     equipment: { section: "Equipment", prefix: "EQUIP" },
 };
 
@@ -104,8 +110,34 @@ async function nextDrillOrders(
 }
 
 /**
+ * The beat a prop's first Facing cue goes on for an item made on `beatId`: that beat when it has
+ * a count, else (beat 0, the show's start) the first beat that has one; null when none does.
+ */
+async function facingBeatInTransaction(
+    tx: DbTransaction,
+    beatId: number,
+): Promise<number | null> {
+    const beat = await tx
+        .select({ duration: schema.beats.duration })
+        .from(schema.beats)
+        .where(eq(schema.beats.id, beatId))
+        .get();
+    if (beat && beat.duration > 0) return beatId;
+    const first = await tx
+        .select({ id: schema.beats.id })
+        .from(schema.beats)
+        .where(sql`${schema.beats.duration} > 0`)
+        .orderBy(schema.beats.position)
+        .limit(1)
+        .get();
+    return first?.id ?? null;
+}
+
+/**
  * Creates items at home where they were drawn, on field from their beat: a marchers row, its
- * home, the item row and its first Outline change.
+ * home, the item row and its first Outline change. A prop made turned faces that way from its
+ * beat: its turn is a lasting Facing Angle cue there (ADR 0015, 2026-12-05 amendment), and its
+ * Outline's rotation stays 0. Equipment keeps its turn in its Outline.
  */
 export async function createItemsInTransaction({
     tx,
@@ -151,20 +183,41 @@ export async function createItemsInTransaction({
                     newItem.kind === "prop"
                         ? (newItem.surfaceType ?? "obstacle")
                         : null,
+                color: newItem.kind === "prop" ? (newItem.color ?? null) : null,
                 model: newItem.model ?? null,
                 locked: newItem.locked ?? newItem.kind === "equipment",
                 from_preset: newItem.fromPreset ?? false,
             })
             .returning()
             .get();
+        const turn =
+            newItem.kind === "prop" ? (newItem.geometry.rotation ?? 0) : 0;
         await tx
             .insert(schema.item_geometry)
             .values({
                 item_id: item.id,
                 beat_id: beatId,
                 ...geometryValues(newItem.geometry),
+                ...(newItem.kind === "prop" ? { rotation: 0 } : {}),
             })
             .run();
+        if (turn !== 0) {
+            const facingBeat = await facingBeatInTransaction(tx, beatId);
+            if (facingBeat !== null)
+                await createCuesInTransaction({
+                    tx,
+                    newCues: [
+                        {
+                            type: "facing",
+                            beatId: facingBeat,
+                            value: "builtin:facing.angle",
+                            // A Facing angle turns the other way from an Outline
+                            settings: { degrees: -turn },
+                            marcherIds: [marchers[i].id],
+                        },
+                    ],
+                });
+        }
         items.push(item);
     }
     return items;
@@ -201,6 +254,13 @@ export async function setItemGeometryInTransaction({
     // Past the stored counts: they are stored up to the beat first (endless counts)
     beatId = await storedBeatIdInTransaction({ tx, beatId });
     const values = geometryValues(geometry);
+    // A prop's turn is its Facing (ADR 0015, 2026-12-05): its Outline never turns
+    const item = await tx
+        .select({ kind: schema.items.kind })
+        .from(schema.items)
+        .where(eq(schema.items.id, itemId))
+        .get();
+    if (item?.kind === "prop") values.rotation = 0;
     const existing = await tx
         .select({ id: schema.item_geometry.id })
         .from(schema.item_geometry)

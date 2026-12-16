@@ -6,6 +6,7 @@ covers:
   - apps/desktop/electron/database/repair.ts
   - apps/desktop/src/components/launchpage/settings/DatabaseRepairSettings.tsx
   - i18n:settings.repairDotsFile
+  - i18n:settings.repairDotsFile.open
   - i18n:settings.database
 sidebar:
   order: 2
@@ -16,7 +17,7 @@ import Ui from "@/components/docs/Ui.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Aside } from "@astrojs/starlight/components";
 
-<InShort>With the show open, select <Ui k="settings.title" /> › <Ui k="settings.database" /> › <Ui k="settings.repairDotsFile" />, then <Ui k="settings.repairDotsFile.confirm" />.</InShort>
+<InShort>With the show open, select <Ui k="settings.title" /> › <Ui k="settings.database" /> › <Ui k="settings.repairDotsFile.open" />, then <Ui k="settings.repairDotsFile.confirm" />.</InShort>
 
 If a show opens but your changes fail with errors such as <Ui k="pages.updateFailed" /> or <Ui k="audio.beats.update.error" />, or a change is gone after you undo, redo or reopen the show, the file may be damaged. OpenMarch can copy everything in it into a new, clean file.
 
@@ -31,7 +32,7 @@ Repairing never changes your show file. It makes a repaired copy next to it, nam
 
 1. Open <Ui k="settings.title" /> (<Kbd action="openSettings" />).
 2. Select <Ui k="settings.database" />.
-3. Select <Ui k="settings.repairDotsFile" />.
+3. Select <Ui k="settings.repairDotsFile.open" />.
 4. Read the message, then select <Ui k="settings.repairDotsFile.confirm" />.
 
 OpenMarch copies the show into the new file, and the window reloads with the repaired file open. Check that your show looks right, then work in the repaired file from now on.

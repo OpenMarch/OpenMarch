@@ -107,6 +107,8 @@ Every point of a line is a handle, and so is the middle of each part between two
 - Right-click a point for its menu: switch it between <Ui k="shapes.kinds.line.menu.corner" /> and <Ui k="shapes.kinds.line.menu.smooth" />, choose whether a marcher stands on it, <Ui k="shapes.kinds.line.menu.delete" />, or open or close the line there.
 - Right-click the middle of a part to <Ui k="shapes.kinds.line.menu.add" />, or to make that part <Ui k="shapes.kinds.line.menu.straight" /> or <Ui k="shapes.kinds.line.menu.curved" />.
 
+To move the whole line, drag the white dot halfway between its ends. On a line with corners or bends, that dot can sit off the line. To turn the line, drag the yellow knob on the short stem beside the dot.
+
 <Media
   id="shapes-curve-bend"
   alt="An open curve rising to a peak on empty field. The point at the peak is clicked and a short bar appears through it; the bar's right end is dragged further out, and the top of the curve becomes broader and flatter."
@@ -139,7 +141,7 @@ In the editor's interval box, type a list instead of one interval to space group
 
 ## Who goes where
 
-Marchers take their spots by least travel, or in order along the line when they all come from one placed line or have a set order. The <Ui k="shapes.edit.order.label" /> menu on the editor's second row has the other ways to choose: reverse the order, inside out, a zipper of two lines, or each section together. See [Choose how marchers are matched to spots](/guides/shapes/#choose-how-marchers-are-matched-to-spots). To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/).
+Marchers take their spots by <Ui k="shapes.edit.order.fit" plain />, or in order along the line when they all come from one placed line or have a set order. The <Ui k="shapes.edit.order.label" /> menu on the editor's second row has the other ways to choose: least travel, reverse the order, inside out, a zipper of two lines, or each section together. See [Choose how marchers are matched to spots](/guides/shapes/#choose-how-marchers-are-matched-to-spots). To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/).
 
 ## Split the line into rows
 
@@ -156,3 +158,4 @@ A closed line is a loop with a marcher on every corner. Close it by clicking its
 - [Split a line into rows](/guides/shapes/split-into-rows/): rows of marchers alongside the line.
 - [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): draw lines at 45°, and land points on yard lines.
 - [Change a placed shape](/guides/shapes/place-marchers/): change a line after it's placed, or [split it in two](/guides/shapes/place-marchers/#split-a-line-in-two).
+- [Follow the leader](/guides/paths/follow-the-leader/): walk a placed line along a trail behind its leader, or ripple it into the next form.

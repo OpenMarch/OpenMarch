@@ -204,6 +204,12 @@ export function setFieldSettings(
             },
         } as FieldPropertyArgs["theme"],
     };
+    // A file saved before template ids: its name is the only record of its template, and this
+    // rename is about to change it. Match by name now and store the id.
+    if (next.name !== fp.name) {
+        const id = templateIdOf(fp);
+        if (id) next.templateId = id;
+    }
     return finishEdit(edit, fp, next);
 }
 
@@ -213,6 +219,27 @@ export type FieldTemplateId = keyof typeof FieldPropertiesTemplates;
 export const FIELD_TEMPLATE_IDS = Object.keys(
     FieldPropertiesTemplates,
 ) as FieldTemplateId[];
+
+export const isTemplateId = (id: unknown): id is FieldTemplateId =>
+    typeof id === "string" && FIELD_TEMPLATE_IDS.includes(id as never);
+
+/**
+ * The template a field is based on: the id it stores (an id no template has any more is
+ * ignored), else, for a file saved before ids existed, the template with the field's name.
+ * Null for a field of its own.
+ */
+export function templateIdOf(
+    fp: Pick<FieldProperties, "name" | "templateId">,
+): FieldTemplateId | null {
+    if (isTemplateId(fp.templateId)) return fp.templateId;
+    return (
+        FIELD_TEMPLATE_IDS.find(
+            (id) =>
+                (FieldPropertiesTemplates[id] as FieldProperties).name ===
+                fp.name,
+        ) ?? null
+    );
+}
 
 /** The settings that are the field's shape: where the lines are and how far apart steps are */
 export const GEOMETRY_KEYS = [
@@ -272,7 +299,10 @@ export function applyTemplate(
     const fromTemplate = fieldArgs(template);
     const keptKeys: readonly (keyof FieldPropertyArgs)[] =
         keep === "look" ? LOOK_KEYS : keep === "lines" ? GEOMETRY_KEYS : [];
-    const next: FieldPropertyArgs = { ...fromTemplate };
+    const next: FieldPropertyArgs = {
+        ...fromTemplate,
+        templateId: args.template as FieldTemplateId,
+    };
     for (const key of keptKeys)
         (next as unknown as Record<string, unknown>)[key] = current[key];
     const kept = keptKeys.filter(
@@ -282,6 +312,7 @@ export function applyTemplate(
         // Still the user's own lines: still their field's name, and custom
         next.name = current.name;
         next.isCustom = true;
+        next.templateId = templateIdOf(fp) ?? undefined;
     }
     // Template checkpoints are shared: copy them so no edit can reach the template
     next.xCheckpoints = next.xCheckpoints.map((c) => ({ ...c }));

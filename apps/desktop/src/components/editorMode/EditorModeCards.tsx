@@ -4,6 +4,7 @@ import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import type { EditorMode } from "@/stores/EditorModeStore";
 import { editorModeImages } from "./editorModeImages";
+import { choiceCardClass } from "@/components/ui/choiceCardClass";
 
 export const EDITOR_MODES: readonly EditorMode[] = ["basic", "expert"];
 
@@ -56,12 +57,9 @@ export default function EditorModeCards({
                         aria-describedby={descriptionId}
                         data-testid={`editor-mode-card-${mode}`}
                         className={clsx(
-                            "rounded-6 flex min-w-0 flex-col items-stretch gap-8 border text-left transition-colors duration-150 ease-out",
-                            "focus-visible:outline-accent outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2",
+                            choiceCardClass(checked),
+                            "flex min-w-0 flex-col items-stretch gap-8 text-left",
                             large ? "p-12" : "p-8",
-                            checked
-                                ? "bg-accent/20 border-accent"
-                                : "bg-fg-2 border-stroke hover:border-accent/60",
                         )}
                     >
                         <img

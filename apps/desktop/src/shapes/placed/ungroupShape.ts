@@ -22,7 +22,7 @@ import { UNGROUPED_KIND, type PlacedBox } from "./placedBox";
 import { invalidatePlacedBoxes, placedBoxesRead } from "./placedBoxStore";
 
 /** What an ungrouped mark stores: no shape, only who it claims */
-const UNGROUPED_RECIPE = {
+export const UNGROUPED_RECIPE = {
     kind: UNGROUPED_KIND,
     kindVersion: 1,
     params: {},

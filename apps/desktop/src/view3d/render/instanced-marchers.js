@@ -3,6 +3,15 @@
 // cspell:ignore colour glsl highp lerp lerped lerps orthonormalising retarget retargeted skinbase SKINBASE skinnormal texels travelling unblended
 // om-pose is OpenMarch's own (private) repository; these files ship under the app's license.
 
+import {
+    bakeTexture,
+    newBakeData,
+    readBone,
+    rowTexels,
+    writeBone,
+    writeTurnData,
+} from "./bakeFormat";
+
 // Instanced marchers: thousands of skinned OpenMarch v4 bodies in a handful of draw calls.
 //
 // Every clip is sampled once into a float texture of skinning matrices (one row per sample, four texels per
@@ -12,18 +21,17 @@
 // (docs/scale.md): ~200 fps at 2,000 marchers on an M1 Pro whatever the mix of bodies, sizes, directions,
 // phases and tempos, and unchanged with the CPU throttled 4x.
 //
-//   import { bakeClips, instancedSkinning, instancedGeometry, disposeInstancedGeometry, writeMarcher, writeMatrix,
+// In the app the per-channel bake (channelBake.ts) and the compose pass (composer.ts) replaced this file's
+// instanced skinning. instancedSkinning, with its shader (a second reader of the bake's rows), was used by
+// nothing and was removed on 2026-12-11. bakeClips stays as the single-clip reference the tests compare the
+// bake with, its rows stored as bakeFormat.ts says. The notes below are om-pose's, about the renderer as it was.
+//
+//   import { bakeClips, instancedGeometry, disposeInstancedGeometry, writeMarcher, writeMatrix,
 //            blockGeometry } from "./instanced-marchers.js";
 //   const bake = bakeClips(THREE, gltf.scene, { "8to5": clip, "back8to5": clip2, ... });   // once, any v4 body
-//   const mat = instancedSkinning(THREE, createUniformMaterial(THREE, look), bake);       // one per look
 //   const geo = instancedGeometry(THREE, bodyMesh.geometry, n);                           // one per body type
-//   const mesh = new THREE.InstancedMesh(geo, mat, n);
-//   mesh.frustumCulled = false;   // the bounding sphere is computed once and doesn't follow the instances
 //   writeMarcher(mesh, i, { row: bake.rows["8to5"], phase: -c0, rate: 1, skin: 0xc68863 });   // when it changes
-//   writeMarcher(mesh, i, { row: bake.rows["8to5"], row2: bake.rows["6to5"], weight: 0.4, ... });   // in between sizes
-//   writeMarcher(mesh, i, { row: bake.rows["8to5"], legYaw: 0.52, ... });   // travelling 30 deg left of the facing
 //   writeMatrix(mesh.instanceMatrix.array, i, x, z, heading, h); mesh.instanceMatrix.needsUpdate = true;  // every frame
-//   mat.userData.uniforms.uCount.value = counts;   // the show's count clock, every frame
 //
 // In-between step sizes (render/step-blend.js picks the pair and weight): an instance can blend a second clip
 // of the same length at the same clip time. The shader lerps the two clips' skinning matrices, which lerps every
@@ -81,8 +89,9 @@ export function bakeClips(
     }
     const height = Math.min(total, maxRows),
         cols = Math.ceil(total / height),
-        width = nb * 4 * cols;
-    const data = new Float32Array(width * height * 4);
+        width = rowTexels(nb) * cols;
+    const data = newBakeData(width, height),
+        img = { data, width, rowsPerColumn: height };
     const mixer = new THREE.AnimationMixer(rig),
         m = new THREE.Matrix4();
     // what three's skinning shader forms per bone: bindMatrixInverse * bone world * bone inverse * bindMatrix
@@ -103,14 +112,7 @@ export function bakeClips(
                 m.multiplyMatrices(bindInv, bones[b].matrixWorld)
                     .multiply(inv[b])
                     .multiply(bind);
-                const r = rows[name].row + i,
-                    x = Math.floor(r / height) * nb * 4 + b * 4,
-                    y = r % height;
-                for (let k = 0; k < 4; k++)
-                    data.set(
-                        m.elements.slice(k * 4, k * 4 + 4),
-                        (y * width + x + k) * 4,
-                    ); // a column per texel
+                writeBone(img, nb, rows[name].row + i, b, m.elements);
             }
         }
         action.stop();
@@ -126,36 +128,27 @@ export function bakeClips(
             hip = new THREE.Vector3();
         for (const r of Object.values(rows))
             for (let i = 0; i <= r.frames; i++) {
-                const row = r.row + i,
-                    x0 = Math.floor(row / height) * nb * 4,
-                    y = row % height;
-                const read = (b, out) => {
-                    for (let k = 0; k < 4; k++)
-                        for (let c = 0; c < 4; c++)
-                            out.elements[k * 4 + c] =
-                                data[(y * width + x0 + b * 4 + k) * 4 + c];
-                    return out;
-                };
+                const row = r.row + i;
+                const read = (b, out) =>
+                    out.fromArray(readBone(img, nb, row, b));
                 // DEF-spine.003's head: its skinning matrix applied to its bind position
                 p.copy(turn.upperHead).applyMatrix4(read(turn.upper, w));
                 // the hip line: DEF-spine's skinning matrix applied to the line between the thigh heads at bind
                 hip.copy(turn.hipLine).applyMatrix3(
                     m3.setFromMatrix4(read(turn.pelvis, w)),
                 );
-                const at = (k) => (y * width + x0 + turn.root * 4 + k) * 4 + 3;
-                data[at(0)] = p.x;
-                data[at(1)] = p.z;
-                data[at(2)] = Math.atan2(-hip.z, hip.x);
+                writeTurnData(
+                    img,
+                    nb,
+                    row,
+                    turn.root,
+                    p.x,
+                    p.z,
+                    Math.atan2(-hip.z, hip.x),
+                );
             }
     }
-    const texture = new THREE.DataTexture(
-        data,
-        width,
-        height,
-        THREE.RGBAFormat,
-        THREE.FloatType,
-    );
-    texture.needsUpdate = true;
+    const texture = bakeTexture(THREE, data, width, height);
     return {
         texture,
         rows,
@@ -237,144 +230,6 @@ export function cloneRig(THREE, root) {
         );
     });
     return clone;
-}
-
-const BAKED_VERT_HEAD = /* glsl */ `
-uniform highp sampler2D uAnim;
-uniform float uCount;
-uniform int uRowsPerColumn, uBones;
-attribute vec4 skinIndex;
-attribute vec4 skinWeight;
-attribute vec3 aClip;      // first row, samples per loop, counts per loop
-attribute vec2 aTime;      // phase (counts), tempo / 120 bpm
-attribute vec2 aBlend;     // a second clip of the same length: its first row, its weight (0 = aClip alone)
-attribute vec4 aTurn;      // the legs' yaw (radians, + toward the performer's left) from, to, eased over [z, w] of the clip
-attribute vec3 aSkin;
-varying vec3 vSkinTone;
-uniform int uTurnClass[BAKED_BONES];   // per bone: 1 turns with the legs, 2 the waist (DEF-spine.002), 0 carried
-uniform int uTurnRoot;                 // the bone whose matrix's bottom row holds the turn's per-row data
-uniform float uWaist;                  // hip width / shoulder width
-// the turn's per-row data: x, z of the upper body's column, the hip line's yaw
-vec3 turnData(ivec2 at) {
-  int x = at.x + uTurnRoot * 4;
-  return vec3(texelFetch(uAnim, ivec2(x, at.y), 0).w, texelFetch(uAnim, ivec2(x + 1, at.y), 0).w, texelFetch(uAnim, ivec2(x + 2, at.y), 0).w);
-}
-mat4 yawMatrix(float t) { float c = cos(t), s = sin(t); return mat4(c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0); }
-// where a row starts in the texture (rows wrap into columns); once per row, not per bone
-ivec2 bakedRow(int row) {
-  int col = row / uRowsPerColumn;
-  return ivec2(col * uBones * 4, row - col * uRowsPerColumn);
-}
-mat4 bakedBone(float bone, ivec2 at) {
-  int x = at.x + int(bone) * 4;
-  return mat4(texelFetch(uAnim, ivec2(x, at.y), 0), texelFetch(uAnim, ivec2(x + 1, at.y), 0),
-              texelFetch(uAnim, ivec2(x + 2, at.y), 0), texelFetch(uAnim, ivec2(x + 3, at.y), 0));
-}
-`;
-const BAKED_SKINBASE = /* glsl */ `
-  float u = mod(uCount * aTime.y + aTime.x, aClip.z) / aClip.z * aClip.y;
-  float r0 = floor(u), fr = u - r0;
-  // weight 1 plays the second clip alone, through the same code as an unblended instance (so weights 0 and 1
-  // draw exactly what the unblended clips draw); in between, both clips at the same time, matrices lerped
-  float bw = aBlend.y, first = bw >= 1.0 ? aBlend.x : aClip.x;
-  bool blend = bw > 0.0 && bw < 1.0;
-  ivec2 ra = bakedRow(int(first + r0)), rb = bakedRow(int(first + r0) + 1);
-  ivec2 sa = blend ? bakedRow(int(aBlend.x + r0)) : ra, sb = blend ? bakedRow(int(aBlend.x + r0) + 1) : rb;
-  // the leg turn: aTurn.x easing (smootherstep) to aTurn.y over the fraction [aTurn.z, aTurn.w] of the clip
-  float te = clamp((u / aClip.y - aTurn.z) / max(aTurn.w - aTurn.z, 1e-6), 0.0, 1.0);
-  float turnT = aTurn.x == aTurn.y ? aTurn.x : mix(aTurn.x, aTurn.y, te * te * te * (te * (te * 6.0 - 15.0) + 10.0));
-  bool turned = BAKED_TURN && turnT != 0.0;
-  // skinning matrices summed per turn class (all in class 0 when unturned): the turn is linear in them
-  mat4 bakeSkin = mat4(0.0), skinLeg = mat4(0.0), skinWaist = mat4(0.0);
-  float wWaist = 0.0, wUpper = 0.0;
-  for (int k = 0; k < 4; k++) {
-    float w = skinWeight[k];
-    if (w > 0.0) {
-      mat4 m = (1.0 - fr) * bakedBone(skinIndex[k], ra) + fr * bakedBone(skinIndex[k], rb);
-      if (blend) m = (1.0 - bw) * m + bw * ((1.0 - fr) * bakedBone(skinIndex[k], sa) + fr * bakedBone(skinIndex[k], sb));
-      int cls = turned ? uTurnClass[int(skinIndex[k])] : 0;
-      if (cls == 1) skinLeg += w * m;
-      else if (cls == 2) { skinWaist += w * m; wWaist += w; }
-      else { bakeSkin += w * m; wUpper += w; }
-    }
-  }
-  if (turned) {
-    mat4 turnLeg = yawMatrix(turnT);
-    bakeSkin += turnLeg * skinLeg;
-    if (wWaist + wUpper > 0.0) {   // (leg-only vertices skip the per-sample data)
-      vec3 td = (1.0 - fr) * turnData(ra) + fr * turnData(rb);
-      if (blend) td = (1.0 - bw) * td + bw * ((1.0 - fr) * turnData(sa) + fr * turnData(sb));
-      float a = td.z, r = uWaist;
-      mat4 turnWaist = yawMatrix(atan(r * sin(a + turnT), 1.0 + r * cos(a + turnT)) - atan(r * sin(a), 1.0 + r * cos(a)));
-      vec3 h = vec3(td.x, 0.0, td.y), th = mat3(turnLeg) * h;
-      bakeSkin += turnWaist * skinWaist;
-      bakeSkin[3].xyz += wUpper * (th - h) + wWaist * (th - mat3(turnWaist) * h);
-    }
-  }
-  vSkinTone = aSkin;
-`;
-
-// Patch a MeshStandardMaterial (plain, or from uniforms/uniform-shader.js) to skin from the bake. With the
-// uniform shader, the skin tone comes from each instance instead of the material's uSkin, so one material
-// serves a whole section. Returns the same material; drive `material.userData.uniforms.uCount`.
-export function instancedSkinning(THREE, material, bake) {
-    const base = material.onBeforeCompile,
-        key = material.customProgramCacheKey?.() ?? "";
-    const u = material.userData.uniforms ?? (material.userData.uniforms = {});
-    u.uAnim = { value: bake.texture };
-    u.uCount = { value: 0 };
-    u.uRowsPerColumn = { value: bake.rowsPerColumn };
-    u.uBones = { value: bake.bones };
-    const turn = bake.turn;
-    u.uTurnClass = {
-        value: turn ? turn.classes : new Array(bake.bones).fill(0),
-    };
-    u.uTurnRoot = { value: turn ? turn.root : 0 };
-    u.uWaist = { value: turn ? turn.waist : 0 };
-    const head = BAKED_VERT_HEAD.replace("BAKED_BONES", String(bake.bones));
-    material.onBeforeCompile = (shader, renderer) => {
-        base?.call(material, shader, renderer);
-        Object.assign(shader.uniforms, {
-            uAnim: u.uAnim,
-            uCount: u.uCount,
-            uRowsPerColumn: u.uRowsPerColumn,
-            uBones: u.uBones,
-            uTurnClass: u.uTurnClass,
-            uTurnRoot: u.uTurnRoot,
-            uWaist: u.uWaist,
-        });
-        shader.vertexShader =
-            `#define BAKED_TURN ${turn ? "true" : "false"}\n` +
-            head +
-            shader.vertexShader
-                .replace("#include <skinbase_vertex>", BAKED_SKINBASE)
-                .replace(
-                    "#include <skinnormal_vertex>",
-                    "objectNormal = (bakeSkin * vec4(objectNormal, 0.0)).xyz;",
-                )
-                .replace(
-                    "#include <skinning_vertex>",
-                    "transformed = (bakeSkin * vec4(transformed, 1.0)).xyz;",
-                );
-        // the uniform shader's skin line, made per instance; warn if it ever stops matching
-        const skinLine = "if (part == 0) return uSkin;";
-        if (
-            shader.fragmentShader.includes("uniformColor()") &&
-            !shader.fragmentShader.includes(skinLine)
-        )
-            console.warn(
-                "instancedSkinning: uniform shader's skin line not found; every instance will use the material's uSkin",
-            );
-        shader.fragmentShader =
-            "varying vec3 vSkinTone;\n" +
-            shader.fragmentShader.replace(
-                skinLine,
-                "if (part == 0) return vSkinTone;",
-            );
-    };
-    material.customProgramCacheKey = () =>
-        key + `|baked-instances|${bake.bones}|${turn ? 1 : 0}`;
-    return material;
 }
 
 // A body's geometry for n instances: the same vertex buffers (shared, not copied) plus the per-instance

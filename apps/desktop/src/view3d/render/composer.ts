@@ -11,16 +11,20 @@
  *   2026-10-11).
  * - **CPU** fallback, when float targets are missing: `composeMath.ts` in
  *   JavaScript, uploaded each composed frame. The same math the GPU pass
- *   mirrors, so the two draw alike.
+ *   mirrors, so the two draw alike. It needs the bake's full CPU copy
+ *   (`cpuCopy: "full"`, which {@link composeModeFor} decides); with the
+ *   GPU pass the bake keeps an excerpt, enough for the neck and head.
  *
  * Layout: 4 texels a bone, 24 bones (23 plus the prop bone), 96 texels a
  * performer, 42 performers a texture row (4032 texels).
  */
 import * as THREE from "three";
 import type { ChannelBake } from "./channelBake";
+import { BAKE_FORMAT, BAKE_GLSL, bakeUniforms } from "./bakeFormat";
 import {
     composeSetupOf,
     composeSlot,
+    HEAD_BONES,
     NECK_SHARE,
     type ComposeSetup,
 } from "./composeMath";
@@ -32,6 +36,7 @@ import {
     writeChannelState,
     writeFeetState,
     writeHeadYaw,
+    writeUpperShift,
     type ChannelPlay,
     type FeetPlay,
 } from "./channelState";
@@ -45,14 +50,30 @@ export const COMPOSED_PER_ROW = Math.floor(4096 / COMPOSED_STRIDE);
 
 export type ComposeMode = "gpu" | "cpu";
 
+/**
+ * How a composer on `gl` composes: on the GPU where it can render to a
+ * float texture (and {@link Composer.preferCpu} is off), else on the CPU.
+ * Decide a bake's CPU copy from it: the CPU path needs every texel.
+ */
+export function composeModeFor(gl: GlCaps): ComposeMode {
+    return floatTargets(gl) && !Composer.preferCpu ? "gpu" : "cpu";
+}
+
+type GlCaps = Pick<THREE.WebGLRenderer, "capabilities" | "extensions">;
+
+/** Whether `gl` can render to a float texture, as the GPU pass does. */
+const floatTargets = (gl: GlCaps) =>
+    gl.capabilities.isWebGL2 && gl.extensions.has("EXT_color_buffer_float");
+
 const PASS_VERT = /* glsl */ `
 precision highp float;
 in vec3 position;
 void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-// Mirrors composeSlot (composeMath.ts) line for line.
-const PASS_FRAG = /* glsl */ `
+// Mirrors composeSlot (composeMath.ts) line for line; the bake's reads are
+// `bakeFormat.ts`'s. Exported for the bake parity test.
+export const PASS_FRAG = /* glsl */ `
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -68,24 +89,7 @@ uniform int uChannel[${COMPOSED_BONES}];
 uniform int uTurnClass[${COMPOSED_BONES}];
 out vec4 outColor;
 
-ivec2 bakedRow(int row) {
-  int col = row / uRowsPerColumn;
-  return ivec2(col * uBones * 4, row - col * uRowsPerColumn);
-}
-mat4 bakedBone(int bone, ivec2 at) {
-  int x = at.x + bone * 4;
-  return mat4(texelFetch(uAnim, ivec2(x, at.y), 0), texelFetch(uAnim, ivec2(x + 1, at.y), 0),
-              texelFetch(uAnim, ivec2(x + 2, at.y), 0), texelFetch(uAnim, ivec2(x + 3, at.y), 0));
-}
-mat4 sampleBone(int bone, ivec2 a, ivec2 b, float f) {
-  return (1.0 - f) * bakedBone(bone, a) + f * bakedBone(bone, b);
-}
-vec3 turnData(ivec2 at) {
-  int x = at.x + uTurnRoot * 4;
-  return vec3(texelFetch(uAnim, ivec2(x, at.y), 0).w, texelFetch(uAnim, ivec2(x + 1, at.y), 0).w,
-              texelFetch(uAnim, ivec2(x + 2, at.y), 0).w);
-}
-mat4 yawMatrix(float t) { float c = cos(t), s = sin(t); return mat4(c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0); }
+${BAKE_GLSL}mat4 yawMatrix(float t) { float c = cos(t), s = sin(t); return mat4(c, 0.0, -s, 0.0, 0.0, 1.0, 0.0, 0.0, s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0); }
 vec4 state(int slot, int k) {
   return texelFetch(uState, ivec2((slot % ${STATE_PER_ROW}) * ${STATE_TEXELS} + k, slot / ${STATE_PER_ROW}), 0);
 }
@@ -112,8 +116,8 @@ mat4 feetBone(int bone) {
   if (blend) m = (1.0 - bw) * m + bw * sampleBone(bone, sa, sb, fr);
   return m;
 }
-// a bone by its channel, before any turn
-mat4 channelBone(int slot, int bone) {
+// a bone by its channel, before any turn and the upper shift
+mat4 boneBeforeShift(int slot, int bone) {
   int ch = uChannel[bone];
   if (ch == 0) return feetBone(bone);
   ivec2 b0, b1, h0, h1; float bf, hf;
@@ -125,6 +129,12 @@ mat4 channelBone(int slot, int bone) {
   if (bone == uProp && state(slot, 6).z > 0.0) return sampleBone(bone, h0, h1, hf);
   mat4 chest = bodyOn ? spBody * sampleBone(uAnchorHorn, b0, b1, bf) : feetBone(uAnchorHorn);
   return chest * inverse(sampleBone(uAnchorHorn, h0, h1, hf)) * sampleBone(bone, h0, h1, hf);
+}
+// a bone by its channel, before any turn: off the Feet, moved by the upper shift
+mat4 channelBone(int slot, int bone) {
+  mat4 m = boneBeforeShift(slot, bone);
+  if (uChannel[bone] != 0) m[3].xyz += state(slot, 7).yzw;
+  return m;
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -221,6 +231,8 @@ export class Composer {
         /** The neck's base at bind: heads can turn from the chest (`writeHeadYaw`). */
         neckAt: readonly [number, number, number] | null = null,
     ) {
+        if (bake.format !== BAKE_FORMAT)
+            throw new Error(`Composer: a ${bake.format as string} bake`);
         if (bake.bones !== COMPOSED_BONES)
             throw new Error(
                 `Composer: the bake has ${bake.bones} bones a row, not ${COMPOSED_BONES}`,
@@ -266,6 +278,12 @@ export class Composer {
         if (writeHeadYaw(this.state, slot, yaw)) this.touch();
     }
 
+    /** Moves slot `slot`'s bones off the Feet by `x`, `y`, `z` metres (`writeUpperShift`). */
+    writeUpperShift(slot: number, x: number, y: number, z: number): void {
+        if (slot >= this.n) return;
+        if (writeUpperShift(this.state, slot, x, y, z)) this.touch();
+    }
+
     private touch() {
         this.stateTexture.needsUpdate = true;
         this.dirty = true;
@@ -293,10 +311,18 @@ export class Composer {
     }
 
     private init(gl: THREE.WebGLRenderer) {
-        const floatTargets =
-            gl.capabilities.isWebGL2 &&
-            gl.extensions.has("EXT_color_buffer_float");
-        this.mode = floatTargets && !Composer.preferCpu ? "gpu" : "cpu";
+        this.mode = composeModeFor(gl);
+        if (this.mode === "cpu" && this.bake.cpuCopy !== "full") {
+            if (!floatTargets(gl))
+                throw new Error(
+                    "Composer: composing on the CPU needs a bake that keeps every texel (cpuCopy: full)",
+                );
+            // eslint-disable-next-line no-console -- a check asked for the CPU on a bake made for the GPU
+            console.warn(
+                "Composer: the bake keeps only an excerpt on the CPU; composing on the GPU",
+            );
+            this.mode = "gpu";
+        }
         if (this.mode === "gpu") {
             this.target = new THREE.WebGLRenderTarget(this.width, this.height, {
                 type: THREE.FloatType,
@@ -316,11 +342,9 @@ export class Composer {
                 depthTest: false,
                 depthWrite: false,
                 uniforms: {
-                    uAnim: { value: b.texture },
+                    ...bakeUniforms(b),
                     uState: { value: this.stateTexture },
                     uCount: { value: 0 },
-                    uRowsPerColumn: { value: b.rowsPerColumn },
-                    uBones: { value: b.bones },
                     uSlots: { value: this.n },
                     uTurnRoot: { value: s.turn?.root ?? 0 },
                     uAnchorBody: { value: s.anchorBody },
@@ -362,17 +386,25 @@ export class Composer {
         }
     }
 
-    /** The bake's matrices, for composing on the CPU. */
-    private anim() {
-        const img = this.bake.texture.image as {
-            data: Float32Array;
-            width: number;
-        };
-        return {
-            data: img.data,
-            width: img.width,
-            rowsPerColumn: this.bake.rowsPerColumn,
-        };
+    /**
+     * The bake's matrices on the CPU, for composing there and sampling bones
+     * (`feetBoneOrigin`): every texel, or the excerpt (`excerptBones`).
+     */
+    animSource() {
+        return this.bake.cpu;
+    }
+
+    /**
+     * The bones `composeSlotCpu` can compose from the bake's CPU copy: every
+     * bone (undefined) with a full copy, else the neck and head.
+     */
+    get cpuBones(): readonly number[] | undefined {
+        if (this.bake.cpuCopy === "full") return undefined;
+        const h = this.setup.headTurn;
+        if (h) return [h.neck, h.head];
+        return HEAD_BONES.map((n) => this.bake.boneNames.indexOf(n)).filter(
+            (i) => i >= 0,
+        );
     }
 
     /**
@@ -404,15 +436,34 @@ export class Composer {
     /**
      * One slot's bones composed on the CPU into `out` (`setup.bones`
      * column-major matrices from 0), whatever the mode: for reading where a
-     * performer's body is, such as their eyes for the camera.
+     * performer's body is, such as their eyes for the camera. With `only`,
+     * just those bones; a bake keeping an excerpt composes {@link cpuBones}.
      */
-    composeSlotCpu(slot: number, count: number, out: Float32Array): void {
-        composeSlot(this.anim(), this.setup, this.state, slot, count, out, 0);
+    composeSlotCpu(
+        slot: number,
+        count: number,
+        out: Float32Array,
+        only?: readonly number[],
+    ): void {
+        composeSlot(
+            this.animSource(),
+            this.setup,
+            this.state,
+            slot,
+            count,
+            out,
+            0,
+            only,
+        );
     }
 
-    /** Every slot composed on the CPU into `out`, laid out as the texture is. */
-    composeCpu(count: number, out: Float32Array): void {
-        const anim = this.anim();
+    /** Every slot composed on the CPU into `out`, laid out as the texture is; `only` as in `composeSlotCpu`. */
+    composeCpu(
+        count: number,
+        out: Float32Array,
+        only?: readonly number[],
+    ): void {
+        const anim = this.animSource();
         for (let slot = 0; slot < this.n; slot++)
             composeSlot(
                 anim,
@@ -424,13 +475,15 @@ export class Composer {
                 (Math.floor(slot / COMPOSED_PER_ROW) * this.width +
                     (slot % COMPOSED_PER_ROW) * COMPOSED_STRIDE) *
                     4,
+                only,
             );
     }
 
     /**
      * GPU mode: the pass's output read back against the CPU composition at
      * the same clock. The largest difference in any matrix entry, and the
-     * largest entry for scale. Null on the CPU path.
+     * largest entry for scale. Null on the CPU path. A bake keeping an
+     * excerpt checks the bones it can compose ({@link cpuBones}).
      */
     crossCheck(gl: THREE.WebGLRenderer) {
         if (this.mode !== "gpu" || !this.target) return null;
@@ -443,8 +496,9 @@ export class Composer {
             this.height,
             gpu,
         );
-        const cpu = new Float32Array(gpu.length);
-        this.composeCpu(this.lastCount, cpu);
+        // bones the CPU can't compose keep the GPU's values: no difference
+        const cpu = gpu.slice();
+        this.composeCpu(this.lastCount, cpu, this.cpuBones);
         let maxDiff = 0;
         let maxAbs = 0;
         for (let k = 0; k < gpu.length; k++) {

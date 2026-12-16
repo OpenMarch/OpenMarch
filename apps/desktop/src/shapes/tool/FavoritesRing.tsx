@@ -24,6 +24,7 @@ import { kindPickGate, pickShapeKind } from "./pickKind";
 import { SHAPE_TOOLS } from "./shapeTools";
 import { useShapeShown } from "./shapeToolStore";
 import { Tip } from "@/components/ui/Tip";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 
 /** The ring's slots, the same every time */
 const SLOTS = ringSlots(SHAPE_TOOLS);
@@ -231,10 +232,7 @@ export default function FavoritesRing() {
                             style={{ top: 20 }}
                             data-testid="shape-ring-hint"
                         >
-                            {tolgee.t(
-                                "shapes.tool.ring.hint",
-                                "Click a shape, or anywhere else to close",
-                            )}
+                            <RingHint />
                         </span>
                     )}
                 </div>
@@ -242,6 +240,20 @@ export default function FavoritesRing() {
         </>,
         document.body,
     );
+}
+
+/** The line under a latched ring: "Tap" where the interface is touched, "Click" where it is clicked */
+export function RingHint() {
+    const touch = useIsTouchMode();
+    return touch
+        ? tolgee.t(
+              "shapes.tool.ring.hintTouch",
+              "Tap a shape, or anywhere else to close",
+          )
+        : tolgee.t(
+              "shapes.tool.ring.hint",
+              "Click a shape, or anywhere else to close",
+          );
 }
 
 function RingSlot({

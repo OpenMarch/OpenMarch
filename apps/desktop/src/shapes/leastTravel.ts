@@ -16,6 +16,22 @@ export type LeastTravelSolver = (
 ) => number[];
 
 /**
+ * The match with the least total cost (the Hungarian algorithm): the spot for each marcher, where
+ * `cost[marcher][spot]` is what that marcher taking that spot costs. Where several matches cost
+ * the same, which one comes back depends on the order of the rows and columns.
+ */
+export function leastCostMatch(cost: number[][]): number[] {
+    const n = cost.length;
+    if (n === 0) return [];
+    // assignment[spot + 1] = marcher + 1
+    const assignment = hungarianAlgorithm(cost, n);
+    const result = new Array<number>(n);
+    for (let spot = 0; spot < n; spot++)
+        result[assignment[spot + 1]! - 1] = spot;
+    return result;
+}
+
+/**
  * Least total SQUARED travel (the Hungarian algorithm), then any crossing walks swapped apart.
  *
  * Squared, not plain distance: when a line slides along itself, plain distance has ties (two end
@@ -25,19 +41,12 @@ export type LeastTravelSolver = (
  * order.
  */
 export const leastSquaredTravel: LeastTravelSolver = (from, spots) => {
-    const n = from.length;
-    if (spots.length !== n)
+    if (spots.length !== from.length)
         throw new Error("Each marcher needs exactly one spot");
-    if (n === 0) return [];
     const cost = from.map((p) =>
         spots.map((s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2),
     );
-    // assignment[spot + 1] = marcher + 1
-    const assignment = hungarianAlgorithm(cost, n);
-    const result = new Array<number>(n);
-    for (let spot = 0; spot < n; spot++)
-        result[assignment[spot + 1]! - 1] = spot;
-    return untangle(result, from, spots);
+    return untangle(leastCostMatch(cost), from, spots);
 };
 
 /**

@@ -97,4 +97,15 @@ describe("PlaybackSpeedButton", () => {
         expect(onStep).toHaveBeenCalledTimes(1);
         expect(popover()).toBeNull();
     });
+
+    it("the speed chips are finger-sized in touch mode", () => {
+        const { button } = renderSpeed();
+        pointer("pointerdown", button, "touch");
+        fireEvent.click(button);
+        const chips = screen
+            .getAllByRole("button")
+            .filter((el) => el.hasAttribute("aria-pressed"));
+        expect(chips).toHaveLength(8);
+        for (const chip of chips) expect(chip).toHaveClass("touch:h-44");
+    });
 });

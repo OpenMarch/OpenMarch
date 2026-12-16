@@ -1,10 +1,21 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { useQueryClient } from "@tanstack/react-query";
-import { crossings, ORDER_CHOICES, type OrderChoice } from "../assign";
+import {
+    choicesOn,
+    crossings,
+    type AssignMarcher,
+    type MenuChoice,
+    type OrderChoice,
+} from "../assign";
+import { collisions } from "../geometry/segments";
 import type { FlipAxis, Pivot } from "../frame/frame";
 import { carryPivot } from "../frame/pivot";
-import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
+import {
+    currentShapeField,
+    placedSources,
+    shapeContextFor,
+} from "../field/shapeFieldContext";
 import {
     clearReleasedPreview,
     previewPlacedBox,
@@ -29,6 +40,7 @@ import {
     clearPins,
     edit,
     canRecalculate,
+    orderChoice,
     orderRefusal,
     setOrder,
     targetsOf,
@@ -104,12 +116,14 @@ export interface ShapeEditTarget {
      */
     readonly closeUp?: () => void;
     /**
-     * Who goes where on a kind with an order along it (a Line, #528): the choice, whether Keep
-     * order is offered (every marcher from one placed Line), and picking another, as one change.
-     * Absent for a kind without.
+     * Who goes where (#528): the choice, the choices this kind lists (all of them with an order
+     * along it, a Line; Best fit and Least travel without), why one doesn't fit, and picking
+     * another, as one change.
      */
     readonly order?: {
         readonly current: OrderChoice;
+        /** The choices the menu lists, in its order, before By hand ({@link choicesOn}) */
+        readonly choices: readonly MenuChoice[];
         /**
          * Why a choice can't be picked here (09-who-goes-where.md), or null when it can: the menu
          * greys it out and says so
@@ -118,11 +132,13 @@ export interface ShapeEditTarget {
         pick(choice: OrderChoice): void;
         /**
          * What the current choice gives, on an open shape: the biggest step (null when the move
-         * has no counts or nobody moves) and how many walks cross
+         * has no counts or nobody moves), how many walks cross, and how many pairs pass within a
+         * step of each other on the way
          */
         readonly readout?: {
             readonly biggest: string | null;
             readonly crossings: number;
+            readonly collisions: number;
         };
         /** Changes whenever anything the menu shows does, so a memoized bar redraws */
         readonly key: string;
@@ -201,9 +217,7 @@ export function useToolEditTarget(): ShapeEditTarget | null {
                         updateTool((t) => setMirrorAxes(t, axes)),
                 },
             }),
-            ...(tool.kind.ordered && {
-                order: toolOrder(tool),
-            }),
+            order: toolOrder(tool),
             ...(tool.order === "hand" && {
                 byHand: {
                     clear: () =>
@@ -216,8 +230,8 @@ export function useToolEditTarget(): ShapeEditTarget | null {
     }, [tool, away, place]);
 }
 
-/** Why a choice can't be picked: the open shape's reasons, or a placed shape's */
-export type OrderWhy = OrderRefusal | "placed";
+/** Why a choice can't be picked, on an open shape or a placed one alike */
+export type OrderWhy = OrderRefusal;
 
 /** Who goes where on the open shape, with why each choice fits or not and what it gives */
 function toolOrder(tool: ToolState): NonNullable<ShapeEditTarget["order"]> {
@@ -239,20 +253,24 @@ function toolOrder(tool: ToolState): NonNullable<ShapeEditTarget["order"]> {
                           ? ctx.steps.describe(longest)
                           : null,
                   crossings: crossings(walks),
+                  collisions: ctx ? collisions(walks, ctx.stepPx) : 0,
               }
             : undefined;
     const why = (choice: OrderChoice) => orderRefusal(tool.marchers, choice);
+    const choices = choicesOn(tool.kind);
     return {
-        current: tool.order,
+        current: orderChoice(tool),
+        choices,
         why,
         pick: (choice: OrderChoice) =>
             withField((ctx) => updateTool((t) => setOrder(t, choice, ctx))),
         ...(readout && { readout }),
         key: [
-            tool.order,
-            ORDER_CHOICES.map((c) => why(c) ?? "").join(","),
+            orderChoice(tool),
+            choices.map((c) => why(c) ?? "").join(","),
             readout?.biggest ?? "",
             readout?.crossings ?? "",
+            readout?.collisions ?? "",
         ].join("|"),
     };
 }
@@ -435,39 +453,49 @@ const closeUpPlaced = (
 };
 
 /**
- * Who goes where on a placed Line, whose members are all on it, so its order can be kept: picking
- * another lays it out again, saved at once (#528). None for a kind without an order.
+ * Who goes where on a placed shape: picking another lays it out again, saved at once (#528). A
+ * Line's members are all on it, so its order can be kept; a kind without an order lists Best fit
+ * and Least travel.
  */
 const placedOrder = (
     box: PlacedBox,
     queryClient: ReturnType<typeof useQueryClient>,
     write: ReturnType<typeof oneWriteAtATime>,
-): ShapeEditTarget["order"] =>
-    box.kind.ordered
-        ? {
-              current: placedOrderChoice(box),
-              // Inside out, Zipper and Within sections are worked out from where the marchers come
-              // from while the shape is open; a placed one keeps its members' order (`liveTargets`)
-              why: (choice) =>
-                  choice === "inside" ||
-                  choice === "zipper" ||
-                  choice === "sections"
-                      ? "placed"
-                      : null,
-              key: placedOrderChoice(box),
-              pick: (choice) =>
-                  write(() =>
-                      commitBox(
-                          box,
-                          box.params,
-                          queryClient,
-                          true,
-                          originsOf(box),
-                          choice,
-                      ),
-                  ),
-          }
-        : undefined;
+): ShapeEditTarget["order"] => {
+    // Read once, when the menu first asks
+    let sources: readonly AssignMarcher[] | null | undefined;
+    const sourcesOf = () => {
+        if (sources === undefined) {
+            const field = currentShapeField();
+            sources = field ? placedSources(field, box) : null;
+        }
+        return sources;
+    };
+    return {
+        current: placedOrderChoice(box),
+        choices: choicesOn(box.kind),
+        // The same choices as on the open shape, worked out from where the members come from
+        // (`placedSources`): Inside out, Zipper and Within sections say why when they don't fit
+        // them. Keep order and Reverse fall back to the order the shape keeps.
+        why: (choice) => {
+            if (choice === "keep" || choice === "reverse") return null;
+            const from = sourcesOf();
+            return from ? orderRefusal(from, choice) : null;
+        },
+        key: placedOrderChoice(box),
+        pick: (choice) =>
+            write(() =>
+                commitBox(
+                    box,
+                    box.params,
+                    queryClient,
+                    true,
+                    originsOf(box),
+                    choice,
+                ),
+            ),
+    };
+};
 
 const toolCanRecalculate = (tool: Parameters<typeof canRecalculate>[0]) => {
     const field = currentShapeField();
@@ -484,7 +512,11 @@ const placedCanRecalculate = (box: PlacedBox) => {
         !!field &&
         // A group's marchers stand where they were grouped, each on their own spot (#603)
         !box.kind.asIs &&
-        recalculatedTargets(box, shapeContextFor(field), originsOf(box)) !==
-            null
+        recalculatedTargets(
+            box,
+            shapeContextFor(field),
+            originsOf(box),
+            placedSources(field, box),
+        ) !== null
     );
 };

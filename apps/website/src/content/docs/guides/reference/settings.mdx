@@ -17,7 +17,7 @@ import Ui from "@/components/docs/Ui.astro";
 
 The Settings window holds how OpenMarch looks and behaves on this computer. These settings belong to the app, not to a show: they stay the same whichever show you open, and a show you send to someone else doesn't carry them. Settings that belong to a show, such as its field and the number its first page starts at, are in the show's own panels; see [Show settings](/guides/field/show-settings/).
 
-To open Settings, select <Ui k="toolbar.settings" /> on the toolbar's <Ui k="inspector.shape.fileTab" /> tab or <Ui k="launchpage.settings.title" /> on the start page, or press <Kbd action="openSettings" />. In the web editor, it's in the <Ui k="web.fileMenu" /> menu and opens over the editor instead of in its own window.
+To open Settings, select <Ui k="toolbar.settings" /> on the toolbar's <Ui k="inspector.shape.fileTab" /> tab or <Ui k="launchpage.settings.title" /> on the start page, or press <Kbd action="openSettings" />. In the desktop app, <Ui k="menu.settings" plain /> in the app menu (the OpenMarch menu on a Mac, File on Windows and Linux) opens it too, from any window. In the web editor, it's in the <Ui k="web.fileMenu" /> menu and opens over the editor instead of in its own window.
 
 Type in <Ui k="settings.search" /> to find a setting by name. Changes apply as soon as you make them; there's no Save button. Settings opens on the section you used last.
 
@@ -27,7 +27,7 @@ Type in <Ui k="settings.search" /> to find a setting by name. Changes apply as s
 | --- | --- |
 | <Ui k="settings.general.language" plain /> | The language of the app. Some languages are translated with AI help; the note under the list says so and links to where you can help check it. |
 | <Ui k="settings.general.updates" plain /> | The installed version and what the updater is doing, with <Ui k="settings.general.checkForUpdates" plain /> to look for a new version now. Desktop app only; the Snap Store version is updated by the Snap Store. See [Update OpenMarch](/guides/start/install/#update-openmarch). |
-| <Ui k="settings.general.automaticDownload" plain /> | On (the default): a new version downloads by itself as soon as it's found. Off: the update button asks first. Either way it installs when you quit, or straight away with <Ui k="updates.action.updateNow" plain />. Desktop app only. |
+| <Ui k="settings.general.automaticDownload" plain /> | On (the default): a new version downloads by itself as soon as it's found. Off: the update button asks first. Either way it installs when you quit, or straight away with <Ui k="updates.action.updateNow" plain /> (the Linux `.deb` installs only with <Ui k="updates.action.updateNow" plain />). Desktop app only. |
 | <Ui k="settings.general.workingCopySaves" plain /> | On (the default): changes go to a private copy inside OpenMarch, and the show file is updated a few seconds after you stop editing, all at once, which is safe in folders a sync app keeps. Off: every change is written to the show file as you make it, as in earlier versions. Applies to the next show you open. Desktop app only. See [How the desktop app saves](/guides/files/save-and-open/#how-the-desktop-app-saves). |
 
 ### Windows
@@ -44,7 +44,7 @@ The editor and 3D View windows. Desktop app only. On Linux under Wayland the sys
 
 | Setting | What it does |
 | --- | --- |
-| <Ui k="settings.general.appearance" plain /> | <Ui k="settings.general.appearance.light" plain /> or <Ui k="settings.general.appearance.dark" plain />. |
+| <Ui k="settings.appearance.theme" plain /> | <Ui k="settings.general.appearance.light" plain /> or <Ui k="settings.general.appearance.dark" plain />. |
 | <Ui k="settings.general.showFullDatabasePath" plain /> | The title bar shows the open show's full file path instead of only its name. Off by default. |
 | <Ui k="settings.general.performanceMode" plain /> | Draws the field with less detail so it stays smooth on slower computers. The field also switches to this on its own when the computer draws graphics in software. Off by default. |
 
@@ -102,9 +102,24 @@ Change the keys for any action. See [Change a shortcut](/guides/reference/keyboa
 
 ## Privacy
 
-<Ui k="settings.privacy.analytics" plain />: with <Ui k="settings.privacy.analytics.toggle" /> on, OpenMarch shares usage data, error logs and session recordings with the OpenMarch team, so they can see how the app is used and find bugs. You answer this the first time you open OpenMarch, and can change it here at any time. Desktop app only; the web editor shares nothing.
+<Ui k="settings.privacy.analytics" />: when on, OpenMarch shares usage data, error logs and session recordings with the OpenMarch team, so they can see how the app is used and find bugs. The team only uses this data to improve OpenMarch, never to train AI models that generate drill or other content. You answer this the first time you open OpenMarch, and can change it here at any time. Desktop app only; the web editor shares nothing.
 
 <Ui k="settings.privacy.discord" plain />: with <Ui k="settings.privacy.discord.toggle" /> on (the default), your Discord status says you're using OpenMarch while Discord is open on the same computer: <Ui k="discord.presence.launchPage" plain /> on the launch page, or <Ui k="discord.presence.designing" plain /> and how long the show has been open. Turn on <Ui k="settings.privacy.discord.showName" /> to add the open show's file name too; it's off unless you turn it on, and works only while the Discord status is on. Your Discord friends and the people in your servers can see it. Desktop app only.
+
+## Experimental
+
+Features still being built. They may change or go away in a later version. Desktop app only.
+
+### AI agents
+
+Lets AI agent apps on this computer, such as Claude, Cursor or VS Code, work on the open show. Desktop app only. See [Let an AI agent work on your show](/guides/workspace/agents/).
+
+| Setting | What it does |
+| --- | --- |
+| <Ui k="agents.settings.toggle" plain /> | Off (the default). On: agent apps you've set up can connect, read the open show and change it, each change one undo step. Turning it off disconnects every agent at once. |
+| <Ui k="agents.settings.connect" plain /> | How to add OpenMarch to each agent app: an **Add to** button that opens the app's own install window (Cursor, VS Code, and Claude Desktop on a Mac), or a command or settings to copy. |
+| <Ui k="agents.settings.url.toggle" plain /> | Off (the default). On: apps that can only connect to a web address can reach OpenMarch on this computer, with the <Ui k="agents.settings.url.token" plain /> shown here. For a computer only you use. |
+| <Ui k="agents.settings.folders" plain /> | Folders agents may read files from, such as pictures to import. Empty by default: agents ask you to pick each file. |
 
 ## Developer Settings
 
@@ -112,7 +127,7 @@ Change the keys for any action. See [Change a shortcut](/guides/reference/keyboa
 
 ## Database
 
-<Ui k="settings.repairDotsFile.title" plain /> makes a repaired copy of the open show: select <Ui k="settings.repairDotsFile" />, then <Ui k="settings.repairDotsFile.confirm" />. It's only there while a show is open, and only in the desktop app. See [Repair a show file](/troubleshooting/repair-a-file/).
+<Ui k="settings.repairDotsFile.title" plain /> makes a repaired copy of the open show: select <Ui k="settings.repairDotsFile.open" />, then <Ui k="settings.repairDotsFile.confirm" />. It's only there while a show is open, and only in the desktop app. See [Repair a show file](/troubleshooting/repair-a-file/).
 
 ## Related
 

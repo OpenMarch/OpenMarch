@@ -8,6 +8,8 @@ import {
     bendHandlePoint,
     bendOf,
     ellipseOf,
+    flippedArc,
+    guidePoint,
     isArcParams,
     MIDDLE_KEY,
     withBend,
@@ -51,9 +53,10 @@ import {
 import type { ShapeContext, XY } from "../../types";
 
 /**
- * The Arc (#634): drawn end to end, stretched by its handles as a box is (onto an ellipse when one
- * way only), its degrees set in the editor round its circle, spaced as a Line, closed by its chord
- * or round to a circle. Driven through the shape session with the real Arc kind.
+ * The Arc (#634): drawn end to end, its ends moved anywhere (round its circle past a half turn),
+ * stretched front to back by its middle (onto an ellipse, and through its ends to bow the other
+ * way), its degrees set in the editor round its circle, spaced as a Line, closed by its chord or
+ * round to a circle. Driven through the shape session with the real Arc kind.
  */
 
 const STEP = 10;
@@ -551,24 +554,40 @@ describe("stretching it (owner on #634)", () => {
         );
     });
 
-    it("stretches side to side from an end, the other side staying, onto an ellipse", () => {
+    it("moves an end anywhere, as when drawn, the other end staying and its degrees kept", () => {
         let t = halfTurn();
-        // p1 at (160, 200) dragged 20 further out: 60 wide → 80 wide, the left side at 100 kept
-        t = onHandle(t, "p1", { x: 180, y: 200 });
+        // p1 at (160, 200) dragged down and out: it lands on the half steps at (180, 230)
+        t = onHandle(t, "p1", { x: 181.2, y: 231.8 });
         const p = paramsOf(t);
+        expect(p.points[0]).toMatchObject({ x: 100, y: 200 });
+        expect(p.points[1]).toMatchObject({ x: 180, y: 230 });
+        expect(bendOf(p)).toBeCloseTo(180, 6);
+        // Still a half circle on its new ends: round, about their middle
         const g = arcGuide(p)!;
-        expect(ellipseOf(p)).toBeDefined();
-        expect(g.rx).toBeCloseTo(40, 6);
-        expect(g.ry).toBeCloseTo(30, 6);
-        expect(Math.min(p.points[0]!.x, p.points[1]!.x)).toBeCloseTo(100, 6);
-        expect(Math.abs(bendOf(p))).toBeCloseTo(180, 6);
-        // In Fit, the marchers spread side to side
-        const spots = lineSpots(p, 7);
-        for (const q of spots)
-            expect(
-                ((q.x - g.center.x) / g.rx) ** 2 +
-                    ((q.y - g.center.y) / g.ry) ** 2,
-            ).toBeCloseTo(1, 3);
+        expect(ellipseOf(p)).toBeUndefined();
+        expect(dist(g.center, { x: 140, y: 215 })).toBeLessThan(1e-6);
+        expect(g.rx).toBeCloseTo(Math.hypot(80, 30) / 2, 6);
+        // In Fit, the marchers stay on it
+        for (const q of lineSpots(p, 7))
+            expect(dist(q, g.center)).toBeCloseTo(g.rx, 3);
+    });
+
+    it("moves the first end too, and turns an ellipse with its ends", () => {
+        let t = halfTurn();
+        t = onHandle(t, MIDDLE_KEY, { x: 130, y: 160 });
+        const stretch = arcStretch(paramsOf(t))!;
+        // p0 at (100, 200) swung round under p1: the ends now run down the field
+        t = onHandle(t, "p0", { x: 160, y: 140 });
+        const p = paramsOf(t);
+        expect(p.points[0]).toMatchObject({ x: 160, y: 140 });
+        expect(p.points[1]).toMatchObject({ x: 160, y: 200 });
+        expect(bendOf(p)).toBeCloseTo(180, 6);
+        expect(arcStretch(p)).toBeCloseTo(stretch, 6);
+        // Its depth stands off the ends' line, now across the field
+        const g = arcGuide(p)!;
+        expect(g.rx).toBeCloseTo(30, 6);
+        expect(g.ry).toBeCloseTo(40, 6);
+        expect(Math.abs(bendHandlePoint(p).x - 160)).toBeCloseTo(40, 6);
     });
 
     it("stretches front to back from the middle, its ends' line staying", () => {
@@ -581,31 +600,237 @@ describe("stretching it (owner on #634)", () => {
         for (const q of p.points) expect(q.y).toBeCloseTo(200, 6);
     });
 
-    it("keeps its proportions with constrain", () => {
+    it("keeps the ends' direction with constrain, as a Line's end does", () => {
         let t = halfTurn();
-        t = onHandle(t, "p1", { x: 180, y: 200 }, { ...env, constrain: true });
-        const g = arcGuide(paramsOf(t))!;
-        expect(ellipseOf(paramsOf(t))).toBeUndefined();
+        t = onHandle(t, "p1", { x: 181, y: 226 }, { ...env, constrain: true });
+        const p = paramsOf(t);
+        // Along the ends' line, on half steps: 60 wide → 80, its proportions kept
+        for (const q of p.points) expect(q.y).toBeCloseTo(200, 6);
+        expect(p.points[1]!.x).toBeCloseTo(180, 6);
+        const g = arcGuide(p)!;
+        expect(ellipseOf(p)).toBeUndefined();
         expect(g.rx).toBeCloseTo(40, 6);
-        expect(g.ry).toBeCloseTo(40, 6);
-        // The ends' line stays
-        for (const q of paramsOf(t).points) expect(q.y).toBeCloseTo(200, 6);
+        expect(arcTool.honors!.handle!("p1", false, p, 7).constrain).toBe(
+            "keepDirection",
+        );
     });
 
-    it("stretches about its circle's center with fromCenter", () => {
+    it("moves both ends about their middle with fromCenter", () => {
         let t = halfTurn();
-        t = onHandle(t, "p1", { x: 170, y: 200 }, { ...env, fromCenter: true });
+        t = onHandle(t, "p1", { x: 170, y: 210 }, { ...env, fromCenter: true });
+        const p = paramsOf(t);
+        expect(p.points[1]).toMatchObject({ x: 170, y: 210 });
+        expect(p.points[0]).toMatchObject({ x: 90, y: 190 });
+        expect(dist(arcGuide(p)!.center, { x: 130, y: 200 })).toBeLessThan(
+            1e-6,
+        );
+    });
+
+    it("stops an end half a step from the other, even partway through a drag", () => {
+        let t = halfTurn();
+        const at = t.kind
+            .handles(t.params, t.spots, null)
+            .find((h) => h.key === "p1")!.at;
+        t = press(t, at, env);
+        t = pointerMove(t, { x: 200, y: 230 }, env);
+        t = pointerMove(t, { x: 101, y: 201 }, env);
+        t = release(t, ctx, null);
+        const p = paramsOf(t);
+        expect(p.points[0]).toMatchObject({ x: 100, y: 200 });
+        expect(dist(p.points[1]!, p.points[0]!)).toBeCloseTo(half, 6);
+    });
+
+    it("keeps the other end where it is with the interval locked, whichever end moves", () => {
+        for (const key of ["p0", "p1"] as const) {
+            let t = halfTurn();
+            t = edit(t, arcTool.lock!.toggle(t.params, t.spots, env), ctx);
+            const before = paramsOf(t);
+            const length = linePath(before).length;
+            const other = before.points[key === "p0" ? 1 : 0]!;
+            t = onHandle(
+                t,
+                key,
+                key === "p0" ? { x: 70, y: 170 } : { x: 190, y: 230 },
+            );
+            const p = paramsOf(t);
+            const kept = p.points[key === "p0" ? 1 : 0]!;
+            expect(dist(kept, other)).toBeLessThan(1e-6);
+            expect(linePath(p).length).toBeCloseTo(length, 6);
+            expect(bendOf(p)).toBeCloseTo(180, 6);
+        }
+    });
+
+    it("slides an end round its circle past a half turn, the circle staying", () => {
+        let t = halfTurn();
+        t = edit(t, withSweep(paramsOf(t), 270), ctx);
         const g = arcGuide(paramsOf(t))!;
-        expect(g.center.x).toBeCloseTo(130, 6);
-        expect(g.rx).toBeCloseTo(40, 6);
+        const first = { ...paramsOf(t).points[0]! };
+        // p1 pulled straight off the circle, a quarter turn back round it from where it was
+        const end = paramsOf(t).points[1]!;
+        const out = {
+            x: g.center.x + (end.x - g.center.x) * 3,
+            y: g.center.y + (end.y - g.center.y) * 3,
+        };
+        t = onHandle(t, "p1", out);
+        let p = paramsOf(t);
+        let now = arcGuide(p)!;
+        expect(dist(now.center, g.center)).toBeLessThan(1e-6);
+        expect(now.rx).toBeCloseTo(g.rx, 6);
+        expect(dist(p.points[0]!, first)).toBeLessThan(1e-6);
+        expect(Math.abs(bendOf(p))).toBeCloseTo(270, 6);
+        // Round toward the first end: fewer degrees, the same circle
+        const toward = {
+            x: g.center.x + (first.x - g.center.x) * 2,
+            y: g.center.y + (first.y - g.center.y) * 2 + 40,
+        };
+        t = onHandle(t, "p1", toward);
+        p = paramsOf(t);
+        now = arcGuide(p)!;
+        expect(now.rx).toBeCloseTo(g.rx, 6);
+        expect(dist(p.points[0]!, first)).toBeLessThan(1e-6);
+        expect(Math.abs(bendOf(p))).toBeGreaterThan(300);
+        // Whole degrees with the ladder on
+        expect(Math.abs(bendOf(p) - Math.round(bendOf(p)))).toBeLessThan(1e-6);
+        // Round past the other end, it stops short of a full turn
+        const wide = edit(
+            halfTurn(),
+            withSweep(paramsOf(halfTurn()), 270),
+            ctx,
+        );
+        const w = arcGuide(paramsOf(wide))!;
+        const past = guidePoint(w, w.start + Math.sign(w.sweep) * 0.2);
+        const stopped = paramsOf(onHandle(wide, "p1", past));
+        expect(Math.abs(bendOf(stopped))).toBeCloseTo(359, 6);
+        // There's no direction to keep round a circle: constrain does nothing
+        expect(arcTool.honors!.handle!("p1", false, p, 7).constrain).toBe(
+            undefined,
+        );
+    });
+
+    it("moves both ends round evenly past a half turn with fromCenter", () => {
+        let t = halfTurn();
+        t = edit(t, withSweep(paramsOf(t), 300), ctx);
+        const g = arcGuide(paramsOf(t))!;
+        const middle = bendHandlePoint(paramsOf(t));
+        const end = paramsOf(t).points[1]!;
+        t = onHandle(
+            t,
+            "p1",
+            { x: end.x, y: end.y - 15 },
+            { ...env, fromCenter: true },
+        );
+        const p = paramsOf(t);
+        expect(dist(bendHandlePoint(p), middle)).toBeLessThan(1e-6);
+        expect(arcGuide(p)!.rx).toBeCloseTo(g.rx, 6);
+        expect(Math.abs(bendOf(p))).not.toBeCloseTo(300, 0);
+    });
+
+    it("flips about its circle's center with fromCenter, the same on both sides", () => {
+        // A 90° arc from (0, 0) to (40, 0), bowing up: its center below the ends' line
+        const p = arc(90);
+        const g = arcGuide(p)!;
+        const middle = bendHandlePoint(p);
+        const press0 = (q: XY) =>
+            arcTool.dragHandle!(p, 6, MIDDLE_KEY, q, {
+                ...fine,
+                fromCenter: true,
+            }) as LineParams;
+        const above = press0({ x: middle.x, y: g.center.y - 0.5 });
+        const below = press0({ x: middle.x, y: g.center.y + 0.5 });
+        expect(Math.sign(bendOf(above))).toBe(Math.sign(bendOf(p)));
+        expect(Math.sign(bendOf(below))).toBe(-Math.sign(bendOf(p)));
+        // Mirror images across the line through the center, which stays: as shallow as an arc goes
+        // on either side, and its handle on the pointer's side
+        above.points.forEach((q, i) => {
+            expect(below.points[i]!.x).toBeCloseTo(q.x, 6);
+            expect(below.points[i]!.y - g.center.y).toBeCloseTo(
+                g.center.y - q.y,
+                6,
+            );
+        });
+        expect(bendHandlePoint(above).y).toBeLessThan(g.center.y);
+        expect(bendHandlePoint(below).y).toBeGreaterThan(g.center.y);
+        expect(dist(arcGuide(below)!.center, g.center)).toBeLessThan(1e-6);
     });
 
     it("sticks back to a circle near equal sizes", () => {
         let t = halfTurn();
-        t = onHandle(t, "p1", { x: 180, y: 200 });
-        // 80 wide back to 61: within 5% of 60 deep
-        t = onHandle(t, "p1", { x: 161, y: 200 });
+        t = onHandle(t, MIDDLE_KEY, { x: 130, y: 160 });
+        // 40 deep back to 29: within 5% of 30 wide
+        t = onHandle(t, MIDDLE_KEY, { x: 130, y: 171 }, fine);
         expect(ellipseOf(paramsOf(t))).toBeUndefined();
+    });
+
+    it("bows the other way when its middle is dragged through its ends' line", () => {
+        let t = halfTurn();
+        // The middle at (130, 170) pulled down past the ends at y 200
+        t = onHandle(t, MIDDLE_KEY, { x: 130, y: 240 });
+        const p = paramsOf(t);
+        expect(bendOf(p)).toBeCloseTo(-180, 6);
+        for (const q of p.points) expect(q.y).toBeCloseTo(200, 6);
+        expect(p.points[0]!.x).toBeCloseTo(100, 6);
+        expect(p.points[1]!.x).toBeCloseTo(160, 6);
+        expect(dist(handleAt(t, MIDDLE_KEY), { x: 130, y: 240 })).toBeLessThan(
+            1e-6,
+        );
+        // 40 deep on 60 wide: an ellipse
+        const g = arcGuide(p)!;
+        expect(g.rx).toBeCloseTo(30, 6);
+        expect(g.ry).toBeCloseTo(40, 6);
+        // Dragged back, it bows up again
+        t = onHandle(t, MIDDLE_KEY, { x: 130, y: 170 });
+        expect(bendOf(paramsOf(t))).toBeCloseTo(180, 6);
+        expect(ellipseOf(paramsOf(t))).toBeUndefined();
+    });
+
+    it("flips a slanted ellipse through its ends' line, mirrored", () => {
+        // A 120° arc on an ellipse, its ends on a slant
+        let p = withStretch(
+            withBend(
+                {
+                    points: [
+                        { x: 0, y: 0, tension: 0 },
+                        { x: 40, y: 30, tension: 0 },
+                    ],
+                    spacing: { mode: "fit" },
+                },
+                120,
+            ),
+            1.5,
+        );
+        p = flippedArc(p);
+        const back = flippedArc(p);
+        // Mirrored across the ends' line, and back again
+        const across = (q: XY): XY => {
+            const u = { x: 0.8, y: 0.6 };
+            const d = q.x * u.x + q.y * u.y;
+            return { x: 2 * d * u.x - q.x, y: 2 * d * u.y - q.y };
+        };
+        const before = withStretch(
+            withBend(
+                {
+                    points: [
+                        { x: 0, y: 0, tension: 0 },
+                        { x: 40, y: 30, tension: 0 },
+                    ],
+                    spacing: { mode: "fit" },
+                },
+                120,
+            ),
+            1.5,
+        );
+        expect(
+            dist(bendHandlePoint(p), across(bendHandlePoint(before))),
+        ).toBeLessThan(1e-6);
+        lineSpots(p, 6).forEach((q, i) =>
+            expect(dist(q, across(lineSpots(before, 6)[i]!))).toBeLessThan(
+                1e-6,
+            ),
+        );
+        expect(isArcParams(withEnds(p, "circle"))).toBe(true);
+        expect(
+            dist(bendHandlePoint(back), bendHandlePoint(before)),
+        ).toBeLessThan(1e-6);
     });
 
     it("keeps its degrees, and its degrees then grow round the ellipse", () => {
@@ -732,30 +957,30 @@ describe("stretching it (owner on #634)", () => {
         expect(handleAt(t, MIDDLE_KEY).y).toBeCloseTo(157, 6);
         // Out of reach, or with the pulls off, it keeps to the half steps
         t = onHandle(halfTurn(), "p1", { x: 176, y: 200 }, pulled);
-        expect(arcGuide(paramsOf(t))!.rx).toBeCloseTo(37.5, 6);
+        expect(paramsOf(t).points[1]!.x).toBeCloseTo(175, 6);
         t = onHandle(
             halfTurn(),
             "p1",
             { x: 181, y: 200 },
             { ...pulled, pull: false },
         );
-        expect(arcGuide(paramsOf(t))!.rx).toBeCloseTo(40, 6);
+        expect(paramsOf(t).points[1]!.x).toBeCloseTo(180, 6);
     });
 
     it("keeps its proportions with the ratio lock, constrain freeing them", () => {
         const locked: ToolEnv = { ...env, sizesLocked: true };
-        let t = onHandle(halfTurn(), "p1", { x: 180, y: 200 }, locked);
-        expect(arcGuide(paramsOf(t))!.ry).toBeCloseTo(40, 6);
+        let t = onHandle(halfTurn(), MIDDLE_KEY, { x: 130, y: 160 }, locked);
+        expect(arcGuide(paramsOf(t))!.rx).toBeCloseTo(40, 6);
         // The host flips the lock with constrain: locked and held is free
         t = onHandle(
             halfTurn(),
-            "p1",
-            { x: 180, y: 200 },
+            MIDDLE_KEY,
+            { x: 130, y: 160 },
             { ...env, constrain: true, sizesLocked: false },
         );
-        expect(arcGuide(paramsOf(t))!.ry).toBeCloseTo(30, 6);
+        expect(arcGuide(paramsOf(t))!.rx).toBeCloseTo(30, 6);
         expect(
-            arcTool.honors!.handle!("p1", true, paramsOf(t), 7).constrain,
+            arcTool.honors!.handle!(MIDDLE_KEY, true, paramsOf(t), 7).constrain,
         ).toBe("freeRatio");
         // A typed width follows it too
         const width = arcTool.params.find((q) => q.key === "width")!;

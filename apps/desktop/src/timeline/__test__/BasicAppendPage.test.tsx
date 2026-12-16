@@ -34,7 +34,7 @@ import { pageFlags } from "../timelinePlayhead";
  */
 
 const app = vi.hoisted(() => ({ client: (): unknown => null }));
-vi.mock("@/App", () => ({
+vi.mock("@/global/queryClient", () => ({
     get queryClient() {
         return app.client();
     },

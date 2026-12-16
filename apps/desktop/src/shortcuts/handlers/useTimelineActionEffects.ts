@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { isMenuAction, SHOW_ON_FIELD_MENU_ACTIONS } from "@/global/menuActions";
+import { CHECKED_MENU_ACTIONS, isMenuAction } from "@/global/menuActions";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { ACTIONS, type ActionId } from "../definitions";
 import {
@@ -44,7 +44,7 @@ export function useTimelineActionEffects() {
         let last = "";
         const update = () => {
             const checked = Object.fromEntries(
-                SHOW_ON_FIELD_MENU_ACTIONS.map(({ action }) => [
+                CHECKED_MENU_ACTIONS.map(({ action }) => [
                     action,
                     action in ACTIONS && isActionChecked(action as ActionId),
                 ]),

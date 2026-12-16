@@ -25,7 +25,7 @@ function canDraw(): boolean {
 }
 
 onmessage = async (event: MessageEvent<FigureBakeRequest>) => {
-    const { looks, flagArtworks } = event.data;
+    const { looks, flagArtworks, flats } = event.data;
     if (typeof OffscreenCanvas === "undefined" || !canDraw()) {
         reply({ type: "unsupported" });
         return;
@@ -37,6 +37,7 @@ onmessage = async (event: MessageEvent<FigureBakeRequest>) => {
             undefined,
             (text) => reports.push(text),
             flagArtworks,
+            flats,
         );
         reply(
             { type: "baked", figures, reports },

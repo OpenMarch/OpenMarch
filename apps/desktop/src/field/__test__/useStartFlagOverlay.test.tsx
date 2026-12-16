@@ -7,7 +7,7 @@ import {
     resolverSpans,
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
-import { marcherSetBeats } from "@/timeline/timelineSetFollowing";
+import { marcherKeyframes } from "@/timeline/marcherState";
 import {
     DEFAULT_START_FLAG_POSITIONS,
     type StartFlagPositionsSettings,
@@ -95,7 +95,7 @@ const expected = (
         levels,
         stepSizeWarnings,
         fieldProperties,
-        setBeatsOf: (id) => marcherSetBeats(resolverSpans(resolver, id)),
+        keyframesOf: (id) => marcherKeyframes(resolverSpans(resolver, id)),
     });
 
 beforeEach(() => {

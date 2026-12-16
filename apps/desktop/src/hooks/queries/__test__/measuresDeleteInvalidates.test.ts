@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 
-vi.mock("@/App", () => ({ queryClient: undefined }));
+vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
 const { deleteMeasuresAndBeatsMutationOptions } =
     await import("../useMeasures");

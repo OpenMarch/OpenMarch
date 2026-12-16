@@ -6,3 +6,4 @@ export * from "./moves";
 export * from "./shotPose";
 export * from "./evaluate";
 export * from "./presets";
+export * from "./cameraRigs";

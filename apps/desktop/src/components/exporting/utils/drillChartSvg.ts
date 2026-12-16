@@ -6,11 +6,20 @@ import {
 import {
     BASELINE_BELOW_CENTER,
     fieldImagePlacement,
+    audienceMarkReach,
     planField2d,
     textCenterY,
     type FieldPlanText,
 } from "@/field/fieldPlan";
+import tolgee from "@/global/singletons/Tolgee";
 import type { FieldViewFrom } from "@/field/fieldViewFrom";
+import {
+    COLORED_ITEM_FILL_ALPHA,
+    EQUIPMENT_FILL_ALPHA,
+    ITEM_FILL_ALPHA,
+    ITEM_STROKE_WIDTH,
+} from "@/field/three/itemsPlan";
+import type { DrillChartProp } from "./drillChartProps";
 
 /**
  * Drill chart SVGs drawn straight from show data, with no canvas (field renderer migration,
@@ -51,6 +60,8 @@ export interface DrillChartDot {
     y: number;
     /** Highest priority first (`resolveAppearanceFromStack`); empty for the theme's default */
     appearances: AppearanceComponentOptional[];
+    /** Off the field on this page (a Visible cue, fork #1245): neither the dot nor its label is drawn */
+    offField?: boolean;
 }
 
 export interface DrillChartPath {
@@ -140,6 +151,10 @@ export function fieldSvg(
         halfLines,
         image,
         viewFrom,
+        // From the performers' side, where the audience is, past the front labels at the top
+        ...(viewFrom === "performer"
+            ? { audienceMark: tolgee.t("field.audienceMark") }
+            : {}),
     });
     const out: string[] = [];
 
@@ -191,6 +206,7 @@ function fieldTextSvg(t: FieldPlanText): string {
 
 /** One dot's shape, centered on its coordinate */
 export function dotSvg(dot: DrillChartDot, theme: FieldTheme): string {
+    if (dot.offField) return "";
     const look = resolveMarcherLook(dot.appearances, theme);
     if (!look.visible) return "";
     const r = DOT_RADIUS;
@@ -225,8 +241,62 @@ export function dotSvg(dot: DrillChartDot, theme: FieldTheme): string {
     }
 }
 
+const faded = (color: RgbaColor, alpha: number): RgbaColor => ({
+    ...color,
+    a: color.a * alpha,
+});
+
+/**
+ * A prop as the field draws it (`planItems`): its Outline (or, for an item with a model, the
+ * model's silhouette) filled in its color, or faintly in the theme's line color (fainter still
+ * for a silhouette), and outlined in the line color. An open Outline (a line or arc prop) is
+ * filled across its ends as the field fills it. With its name over it when names are shown (#1589).
+ */
+export function propSvg(prop: DrillChartProp, theme: FieldTheme): string {
+    const line = theme.primaryStroke;
+    const fill = paint(
+        "fill",
+        prop.color
+            ? faded(prop.color, COLORED_ITEM_FILL_ALPHA)
+            : faded(
+                  line,
+                  prop.silhouettes ? EQUIPMENT_FILL_ALPHA : ITEM_FILL_ALPHA,
+              ),
+    );
+    const stroke = `${paint("stroke", line)} stroke-width="${num(ITEM_STROKE_WIDTH)}" stroke-linejoin="round"`;
+    const points = (ring: readonly { x: number; y: number }[]) =>
+        ring.map((p) => `${num(p.x)},${num(p.y)}`).join(" ");
+    const attrs = `data-prop-id="${prop.marcherId}"`;
+    const shapes = prop.silhouettes
+        ? prop.silhouettes.map(
+              (ring) =>
+                  `<polygon points="${points(ring)}" ${fill} ${stroke} />`,
+          )
+        : [
+              prop.closed
+                  ? `<polygon points="${points(prop.points)}" ${fill} ${stroke} />`
+                  : `<polyline points="${points(prop.points)}" ${fill} ${stroke} />`,
+          ];
+    const label = prop.label
+        ? text({
+              content: prop.label,
+              x: prop.center.x,
+              y:
+                  prop.center.y +
+                  BASELINE_BELOW_CENTER * MARCHER_LABEL_FONT_SIZE,
+              fontSize: MARCHER_LABEL_FONT_SIZE,
+              fontFamily: "courier new",
+              color: theme.defaultMarcher.label,
+              anchor: "middle",
+              bold: true,
+          })
+        : "";
+    return `<g ${attrs}>${shapes.join("")}${label}</g>`;
+}
+
 /** A dot's drill number above it, or nothing when its label is hidden */
 export function dotLabelSvg(dot: DrillChartDot, theme: FieldTheme): string {
+    if (dot.offField) return "";
     const look = resolveMarcherLook(dot.appearances, theme);
     if (!look.labelVisible) return "";
     return text({
@@ -300,30 +370,42 @@ export function pathSvg(path: DrillChartPath, theme: FieldTheme): string {
 }
 
 /**
- * A whole chart: the field, every label, every dot, then the focused marcher's path and its dot
- * on top. The viewBox has `margin` around the field for the checkpoint labels.
+ * A whole chart: the field, the props, every label, every dot, then the focused marcher's path and its dot
+ * on top. The viewBox has `margin` around the field for the checkpoint labels, and more at the top
+ * from the performers' side for the audience mark there (`audienceMarkReach`).
  */
 export function drillChartSvg({
     fieldProperties,
     field,
     dots,
+    props = [],
     focus,
     margin = 40,
+    viewFrom = "audience",
 }: {
     fieldProperties: FieldProperties;
     /** `fieldSvg` output, shared by every chart of an export */
     field: string;
     dots: DrillChartDot[];
+    /** The props on the page, drawn on the field under everything else (#1589) */
+    props?: readonly DrillChartProp[];
     focus?: { dot: DrillChartDot; path: DrillChartPath };
     margin?: number;
+    /** As `fieldSvg` drew `field` */
+    viewFrom?: FieldViewFrom;
 }): string {
     const { theme } = fieldProperties;
+    const top =
+        viewFrom === "performer"
+            ? Math.max(margin, audienceMarkReach(fieldProperties) + 8)
+            : margin;
     const width = fieldProperties.width + margin * 2;
-    const height = fieldProperties.height + margin * 2;
+    const height = fieldProperties.height + margin + top;
     const parts = [
         `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>`,
-        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${num(width)}" height="${num(height)}" viewBox="${num(-margin)} ${num(-margin)} ${num(width)} ${num(height)}">`,
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="${num(width)}" height="${num(height)}" viewBox="${num(-margin)} ${num(-top)} ${num(width)} ${num(height)}">`,
         field,
+        ...props.map((prop) => propSvg(prop, theme)),
         ...dots.map((dot) => dotLabelSvg(dot, theme)),
         ...dots.map((dot) => dotSvg(dot, theme)),
     ];

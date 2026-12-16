@@ -11,7 +11,7 @@ import { useHistoryActionHandlers } from "../useHistoryActionHandlers";
  */
 
 const mocks = vi.hoisted(() => ({
-    perform: vi.fn<(direction: string) => Promise<{ nothingToDo: boolean }>>(),
+    perform: vi.fn<(request: unknown) => Promise<{ nothingToDo: boolean }>>(),
 }));
 
 vi.mock("@/hooks/queries/useHistory", () => ({
@@ -40,7 +40,11 @@ describe("useHistoryActionHandlers", () => {
                 duration: 1200,
             }),
         );
-        expect(mocks.perform).toHaveBeenCalledExactlyOnceWith("undo");
+        // With what the user had when the press was queued (fork #1547)
+        expect(mocks.perform).toHaveBeenCalledExactlyOnceWith({
+            direction: "undo",
+            issued: expect.objectContaining({ selection: "" }),
+        });
     });
 
     it("a finger tap redoes through the action and says Redone", async () => {
@@ -50,7 +54,11 @@ describe("useHistoryActionHandlers", () => {
                 duration: 1200,
             }),
         );
-        expect(mocks.perform).toHaveBeenCalledExactlyOnceWith("redo");
+        // With what the user had when the press was queued (fork #1547)
+        expect(mocks.perform).toHaveBeenCalledExactlyOnceWith({
+            direction: "redo",
+            issued: expect.objectContaining({ selection: "" }),
+        });
     });
 
     it("the action without the tap's argument (a key, a button) says nothing new", async () => {

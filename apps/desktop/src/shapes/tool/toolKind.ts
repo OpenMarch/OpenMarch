@@ -1,3 +1,4 @@
+import type { PointerKind } from "@/field/editor/pointerThresholds";
 import type { HonoredRoles } from "@/input/gestureChipStore";
 import type { Pivot, ShapeFrame } from "../frame/frame";
 import type { ScrubMove } from "../editor/scrub";
@@ -67,6 +68,8 @@ export interface ToolEnv {
      * dragged interval snapping to half steps rather than whole ones); unknown when absent
      */
     readonly zoom?: number;
+    /** What made the press the env is for (`pointerThresholds.ts`); a mouse when absent */
+    readonly kind?: PointerKind;
     /**
      * The press's `reachInside` choice: a press on the center dot pulls the pivot out (#350). Read
      * at the press only.
@@ -562,6 +565,8 @@ export interface RowsView {
         readonly perRow: number;
         readonly rows: number;
         readonly last: number;
+        /** The chip's text: "6 × 3", or "5 × 4, 2 short" when the last row is short */
+        readonly label: string;
         readonly on: boolean;
     }[];
 }

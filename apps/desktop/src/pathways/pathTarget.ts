@@ -9,7 +9,8 @@ import { schema } from "@/global/database/db";
 import type { DbConnection } from "@/db-functions/types";
 import { readRoutes, type MoveRoute } from "@/db-functions/timelineRoutes";
 import { meanOf, readGroupPaths } from "@/db-functions/timelineGroupRoutes";
-import { laneOn } from "@/db-functions/timelineLanes";
+import { lanesOfTransitions } from "@/db-functions/timelineLanes";
+import { assert } from "@/utilities/assert";
 import {
     followOrder,
     followTrailRefusal,
@@ -48,6 +49,12 @@ export interface PathTarget {
     ends: { from: XY; to: XY } | null;
     /** The route's last leg's bulge (`toBulge`, R-14″, step 10a); absent for none */
     toBulge?: number;
+    /**
+     * An own path walked exactly (ADR 0018: a recorded take, an import): the line the marcher
+     * walks, drawn in place of `points`, which an exact path doesn't keep (its route holds only its
+     * ends). Absent for a drawn path.
+     */
+    exactLine?: XY[];
     /**
      * A group path (pathways step 15), or null for one marcher's own path. For a group the
      * target's `from` and `to` are the reference line's ends (F and G), `routeId` the group path
@@ -316,34 +323,161 @@ export function sourceOfCopies<
 
 const xy = (p: readonly [number, number]): XY => ({ x: p[0], y: p[1] });
 
+type MoveRow = {
+    row: typeof schema.timeline_assignments.$inferSelect;
+    transition: typeof schema.timeline_transitions.$inferSelect;
+};
+
+/** Marchers per `movesAt` query, well under SQLite's bound-parameter limit */
+const MOVES_AT_CHUNK = 500;
+
 /**
- * One marcher's move at `beat`, or null: the row holding the beat or arriving on it (`moveIsAt`),
- * the top layer when rows overlap. A row leaving from the beat never is: the playhead on a page
- * flag is that page's, so the next page's move isn't at it even when nothing arrives there
- * (owner, 2026-11-18: a trail showed with the page before it selected).
+ * Each of `marcherIds`' move at `beat`, or null: the row holding the beat or arriving on it
+ * (`moveIsAt`), the top layer when rows overlap. A row leaving from the beat never is: the
+ * playhead on a page flag is that page's, so the next page's move isn't at it even when nothing
+ * arrives there (owner, 2026-11-18: a trail showed with the page before it selected).
+ *
+ * One query per {@link MOVES_AT_CHUNK} marchers, not one per marcher (#1119).
  */
-async function moveAt(db: DbConnection, marcherId: number, beat: number) {
+async function movesAt(
+    db: DbConnection,
+    marcherIds: readonly number[],
+    beat: number,
+): Promise<Map<number, MoveRow | null>> {
     const A = schema.timeline_assignments;
     const T = schema.timeline_transitions;
-    const row = await db
-        .select({ row: A, transition: T })
-        .from(A)
-        .innerJoin(T, eq(A.transition_id, T.id))
-        .where(
-            and(
-                eq(A.marcher_id, marcherId),
-                lte(A.start_beat, beat),
-                gt(A.end_beat, beat - 1e-9),
-            ),
-        )
-        .orderBy(desc(A.layer), desc(A.start_beat))
-        .all();
-    return (
-        row.find((r) =>
-            moveIsAt({ start: r.row.start_beat, end: r.row.end_beat }, beat),
-        ) ?? null
-    );
+    const ids = [...new Set(marcherIds)];
+    const moves = new Map<number, MoveRow | null>(ids.map((id) => [id, null]));
+    for (let i = 0; i < ids.length; i += MOVES_AT_CHUNK) {
+        const rows = await db
+            .select({ row: A, transition: T })
+            .from(A)
+            .innerJoin(T, eq(A.transition_id, T.id))
+            .where(
+                and(
+                    inArray(A.marcher_id, ids.slice(i, i + MOVES_AT_CHUNK)),
+                    lte(A.start_beat, beat),
+                    gt(A.end_beat, beat - 1e-9),
+                ),
+            )
+            .orderBy(desc(A.layer), desc(A.start_beat))
+            .all();
+        // In that order, each marcher's first row at the beat is its move
+        for (const r of rows)
+            if (
+                moves.get(r.row.marcher_id) === null &&
+                moveIsAt({ start: r.row.start_beat, end: r.row.end_beat }, beat)
+            )
+                moves.set(r.row.marcher_id, r);
+    }
+    return moves;
 }
+
+/**
+ * The rows the path targets at one beat read, each read once and kept (#1119). The path pen asks
+ * for the whole selection's targets whenever it or the resolver changes, an undo that selects an
+ * ensemble included; one marcher at a time, that was several queries per selected marcher, each a
+ * round trip queued ahead of the next edit or undo. Pass one to the target functions asked for
+ * together, at the same beat; a new one reads afresh.
+ */
+export class PathReads {
+    private readonly moves = new Map<number, MoveRow | null>();
+    private readonly groupPathsOf = new Map<
+        number,
+        ReturnType<typeof readGroupPaths>
+    >();
+    private readonly routesOf = new Map<number, Promise<MoveRoute[]>>();
+    private readonly lanesOf = new Map<
+        number,
+        Promise<Awaited<ReturnType<typeof lanesOfTransitions>>>
+    >();
+
+    constructor(
+        readonly db: DbConnection,
+        readonly beat: number,
+    ) {}
+
+    /** {@link movesAt}, reading only the marchers not read yet, all in one go */
+    async movesAt(
+        marcherIds: readonly number[],
+    ): Promise<ReadonlyMap<number, MoveRow | null>> {
+        const missing = marcherIds.filter((id) => !this.moves.has(id));
+        if (missing.length > 0)
+            for (const [id, move] of await movesAt(this.db, missing, this.beat))
+                this.moves.set(id, move);
+        return this.moves;
+    }
+
+    async moveAt(marcherId: number): Promise<MoveRow | null> {
+        return (await this.movesAt([marcherId])).get(marcherId) ?? null;
+    }
+
+    groupPaths(timelineId: number): ReturnType<typeof readGroupPaths> {
+        let read = this.groupPathsOf.get(timelineId);
+        if (!read) {
+            read = readGroupPaths(this.db, timelineId);
+            this.groupPathsOf.set(timelineId, read);
+        }
+        return read;
+    }
+
+    routes(timelineId: number): Promise<MoveRoute[]> {
+        let read = this.routesOf.get(timelineId);
+        if (!read) {
+            read = readRoutes(this.db, timelineId);
+            this.routesOf.set(timelineId, read);
+        }
+        return read;
+    }
+
+    /**
+     * `laneOn`, from every lane of the transition, read once. Read the lanes of several
+     * transitions together first with {@link preloadLanes}.
+     */
+    async laneOn(transitionId: number, slot: number) {
+        let read = this.lanesOf.get(transitionId);
+        if (!read) {
+            read = lanesOfTransitions(this.db, [transitionId]);
+            this.lanesOf.set(transitionId, read);
+        }
+        return (await read).find((lane) => lane.slot_index === slot);
+    }
+
+    /** Reads the lanes of the moves of `marcherIds` in one query, for {@link laneOn} */
+    async preloadLanes(marcherIds: readonly number[]): Promise<void> {
+        const moves = await this.movesAt(marcherIds);
+        const ids = [
+            ...new Set(
+                marcherIds
+                    .map((id) => moves.get(id)?.transition.id)
+                    .filter((id): id is number => id !== undefined),
+            ),
+        ].filter((id) => !this.lanesOf.has(id));
+        if (ids.length === 0) return;
+        const all = lanesOfTransitions(this.db, ids);
+        for (const id of ids)
+            this.lanesOf.set(
+                id,
+                all.then((lanes) =>
+                    lanes.filter((l) => l.transition_id === id),
+                ),
+            );
+    }
+}
+
+/** `reads` when given (it must be for `beat`), else a new one */
+const readsAt = (
+    db: DbConnection,
+    beat: number,
+    reads: PathReads | undefined,
+): PathReads => {
+    if (!reads) return new PathReads(db, beat);
+    assert(
+        reads.beat === beat,
+        `PathReads for beat ${reads.beat} asked about beat ${beat}`,
+    );
+    return reads;
+};
 
 /** Why a group path can't be drawn or shown for a selection, or the move they share */
 export type GroupMove =
@@ -356,10 +490,12 @@ export async function groupMoveAt(
     db: DbConnection,
     marcherIds: readonly number[],
     beat: number,
+    reads?: PathReads,
 ): Promise<GroupMove> {
     let move: GroupMove | null = null;
+    const moves = await readsAt(db, beat, reads).movesAt(marcherIds);
     for (const id of marcherIds) {
-        const at = await moveAt(db, id, beat);
+        const at = moves.get(id) ?? null;
         if (!at) return { kind: "noMove", marcherId: id };
         const t = at.transition;
         if (move === null)
@@ -375,6 +511,34 @@ export async function groupMoveAt(
     return move ?? { kind: "twoMoves" };
 }
 
+/** The selected marchers off a shown group path (`GroupTarget.outside`), in the order given */
+async function outsideMarchers(
+    reads: PathReads,
+    resolver: Pick<Resolver, "explain">,
+    ids: readonly number[],
+    drills: ReadonlyMap<number, string>,
+    moveStart: number,
+    detached: ReadonlySet<number>,
+): Promise<GroupTarget["outside"][number][]> {
+    const outside: GroupTarget["outside"][number][] = [];
+    const moves = await reads.movesAt(ids);
+    await reads.preloadLanes(ids);
+    for (const id of ids) {
+        const at = moves.get(id) ?? null;
+        const lane = at
+            ? await reads.laneOn(at.transition.id, at.row.slot_index)
+            : undefined;
+        outside.push({
+            marcherId: id,
+            drill: drills.get(id) ?? `${id}`,
+            from: xy(resolver.explain(id, moveStart).origin),
+            ownPath: lane !== undefined && lane.offset_x === null,
+            ...(detached.has(id) ? { detached: true } : {}),
+        });
+    }
+    return outside;
+}
+
 /**
  * The group path to show for the selected `marcherIds` (two or more, or one on a group path) at
  * `beat` (spec Appendix I.8, "What shows"): when they are all in one move, at least one walks a
@@ -386,22 +550,31 @@ export async function findGroupTarget(
     marcherIds: readonly number[],
     drills: ReadonlyMap<number, string>,
     beat: number,
+    reads = new PathReads(db, beat),
 ): Promise<PathTarget | null> {
-    const move = await groupMoveAt(db, marcherIds, beat);
+    const move = await groupMoveAt(db, marcherIds, beat, reads);
     if (move.kind !== "move") return null;
-    const groups = await readGroupPaths(db, move.timelineId);
+    const groups = await reads.groupPaths(move.timelineId);
     const selected = new Set(marcherIds);
     const on = groups.filter((g) => g.marcherIds.some((m) => selected.has(m)));
     const group = groupToShow(on) ?? sourceOfCopies(on, groups);
     if (!group)
-        return await looseTarget(db, resolver, move, on, marcherIds, drills);
+        return await looseTarget(
+            db,
+            resolver,
+            move,
+            on,
+            marcherIds,
+            drills,
+            reads,
+        );
     // Selected marchers on copies Detached from it are off it, and can Rejoin
     const detached = new Set(
         on
             .filter((g) => g.detachedFrom === group.routeId)
             .flatMap((g) => g.marcherIds),
     );
-    const routes = await readRoutes(db, move.timelineId);
+    const routes = await reads.routes(move.timelineId);
     const route = routes.filter((r) => r.routeId === group.routeId);
     if (route.length === 0) return null;
     const members: GroupMember[] = [];
@@ -422,21 +595,16 @@ export async function findGroupTarget(
             adjust: r.adjust,
         });
     }
-    const outside: GroupTarget["outside"][number][] = [];
-    for (const id of [...marcherIds].sort((a, b) => a - b)) {
-        if (group.marcherIds.includes(id)) continue;
-        const at = await moveAt(db, id, beat);
-        const lane = at
-            ? await laneOn(db, at.transition.id, at.row.slot_index)
-            : undefined;
-        outside.push({
-            marcherId: id,
-            drill: drills.get(id) ?? `${id}`,
-            from: xy(resolver.explain(id, move.start).origin),
-            ownPath: lane !== undefined && lane.offset_x === null,
-            ...(detached.has(id) ? { detached: true } : {}),
-        });
-    }
+    const outside = await outsideMarchers(
+        reads,
+        resolver,
+        [...marcherIds]
+            .sort((a, b) => a - b)
+            .filter((id) => !group.marcherIds.includes(id)),
+        drills,
+        move.start,
+        detached,
+    );
     const detachedMembers = groups
         .filter((g) => g.detachedFrom === group.routeId)
         .flatMap((g) => g.marcherIds)
@@ -492,6 +660,7 @@ async function looseTarget(
     }[],
     marcherIds: readonly number[],
     drills: ReadonlyMap<number, string>,
+    reads: PathReads,
 ): Promise<PathTarget | null> {
     const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
     if (ids.length < 2 || on.length !== ids.length) return null;
@@ -511,7 +680,7 @@ async function looseTarget(
         new Set(stored.map((r) => r.geometry)).size !== 1
     )
         return null;
-    const routes = (await readRoutes(db, move.timelineId)).filter((r) =>
+    const routes = (await reads.routes(move.timelineId)).filter((r) =>
         routeIds.has(r.routeId),
     );
     const members: GroupMember[] = [];
@@ -612,7 +781,8 @@ export async function findGroupDrawTarget(
     drills: ReadonlyMap<number, string>,
     beat: number,
 ): Promise<PathTarget | GroupMove> {
-    const move = await groupMoveAt(db, marcherIds, beat);
+    const reads = new PathReads(db, beat);
+    const move = await groupMoveAt(db, marcherIds, beat, reads);
     if (move.kind !== "move") return move;
     const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
     const starts = ids.map(
@@ -624,8 +794,9 @@ export async function findGroupDrawTarget(
     const F = meanOf(starts);
     const G = meanOf(ends);
     const members: GroupMember[] = [];
+    const moves = await reads.movesAt(ids);
     for (const [i, m] of ids.entries()) {
-        const at = (await moveAt(db, m, beat))!;
+        const at = moves.get(m)!;
         members.push({
             marcherId: m,
             transitionId: at.transition.id,
@@ -635,14 +806,14 @@ export async function findGroupDrawTarget(
             to: xy(ends[i]!),
         });
     }
-    const groups = await readGroupPaths(db, move.timelineId);
+    const groups = await reads.groupPaths(move.timelineId);
     const same = groups.find(
         (g) =>
             g.marcherIds.length === ids.length &&
             g.marcherIds.every((m, i) => m === ids[i]),
     );
     const existing = same
-        ? (await readRoutes(db, move.timelineId)).find(
+        ? (await reads.routes(move.timelineId)).find(
               (r) => r.routeId === same.routeId,
           )
         : undefined;
@@ -776,8 +947,9 @@ export async function findTrailTarget(
     marcherIds: readonly number[],
     drills: ReadonlyMap<number, string>,
     beat: number,
+    reads?: PathReads,
 ): Promise<PathTarget | null> {
-    const move = await groupMoveAt(db, marcherIds, beat);
+    const move = await groupMoveAt(db, marcherIds, beat, reads);
     if (move.kind !== "move") return null;
     const trails = (await readTrails(db, move.timelineId)).filter((t) =>
         marcherIds.every((m) => t.marcherIds.includes(m)),
@@ -827,7 +999,8 @@ export async function findTrailDrawTarget(
     drills: ReadonlyMap<number, string>,
     beat: number,
 ): Promise<PathTarget | GroupMove | FollowRefused> {
-    const move = await groupMoveAt(db, marcherIds, beat);
+    const reads = new PathReads(db, beat);
+    const move = await groupMoveAt(db, marcherIds, beat, reads);
     if (move.kind !== "move") return move;
     const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
     // Asked before drawing starts, so a trail that can't be kept is never drawn
@@ -863,7 +1036,7 @@ export async function findTrailDrawTarget(
         to: xy(ends[i]!),
     }));
     const leader = members.at(-1)!;
-    const at = (await moveAt(db, leader.marcherId, beat))!;
+    const at = (await reads.moveAt(leader.marcherId))!;
     return {
         timelineId: move.timelineId,
         transitionId: at.transition.id,
@@ -880,6 +1053,31 @@ export async function findTrailDrawTarget(
     };
 }
 
+/** An exact route's line as walked, for `PathTarget.exactLine`; nothing for a drawn route */
+const exactLineOf = (
+    resolver: Pick<Resolver, "positionAt">,
+    r: Pick<MoveRoute, "exact" | "marcherId" | "start" | "end">,
+): { exactLine?: XY[] } =>
+    r.exact
+        ? { exactLine: walkedLine(resolver, r.marcherId, r.start, r.end) }
+        : {};
+
+/** Points a sixteenth of a count apart along where `marcherId` walks from `start` to `end` */
+function walkedLine(
+    resolver: Pick<Resolver, "positionAt">,
+    marcherId: number,
+    start: number,
+    end: number,
+): XY[] {
+    const out: XY[] = [];
+    const n = Math.max(1, Math.ceil((end - start) * 16));
+    for (let i = 0; i <= n; i++)
+        out.push(
+            xy(resolver.positionAt(marcherId, start + ((end - start) * i) / n)),
+        );
+    return out;
+}
+
 /**
  * The move of `marcherId` at `beat` that a path is drawn on (`moveAt`): the row that holds the
  * beat, or arrives there when the beat is on its end (a page flag shows where the page arrives),
@@ -891,18 +1089,20 @@ export async function findPathTarget(
     resolver: Pick<Resolver, "explain" | "positionAt">,
     marcherId: number,
     beat: number,
+    reads = new PathReads(db, beat),
 ): Promise<PathTarget | null> {
-    const pick = await moveAt(db, marcherId, beat);
+    assert(reads.beat === beat, "PathReads asked about another beat");
+    const pick = await reads.moveAt(marcherId);
     if (!pick) return null;
     const { transition } = pick;
     // A member of a group path has no path of its own (step 15): drawing gives it one (AP-R1)
-    const lane = await laneOn(db, transition.id, pick.row.slot_index);
+    const lane = await reads.laneOn(transition.id, pick.row.slot_index);
     const ownRouteId =
         lane !== undefined && lane.offset_x === null ? lane.route_id : null;
     const route =
         ownRouteId === null
             ? undefined
-            : (await readRoutes(db, transition.timeline_id)).find(
+            : (await reads.routes(transition.timeline_id)).find(
                   (r) => r.routeId === ownRouteId,
               );
     return {
@@ -916,6 +1116,7 @@ export async function findPathTarget(
         routeId: ownRouteId,
         points: route?.geometry.points ?? [],
         ...(route ? toBulgeOf(route.geometry) : {}),
+        ...(route ? exactLineOf(resolver, { ...route, marcherId }) : {}),
         ends: route
             ? { from: xy(route.geometry.from), to: xy(route.geometry.to) }
             : null,
@@ -973,6 +1174,7 @@ export function targetOfRoute(
             points: g.points,
             ends: { from: xy(g.from), to: xy(g.to) },
             ...toBulgeOf(g),
+            ...exactLineOf(resolver, r),
             group: null,
             span,
         };

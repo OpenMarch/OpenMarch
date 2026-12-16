@@ -87,8 +87,8 @@ test("swap two marchers", async ({ show }) => {
     await clickMarcher(page, "T3", { add: true });
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
 
-    // Ctrl+S used to move both a step down before swapping them.
-    await page.keyboard.press("Control+s");
+    // Cmd/Ctrl+Shift+S: Cmd/Ctrl+S saves (fork #1491)
+    await page.keyboard.press("ControlOrMeta+Shift+s");
 
     const [t1, t2, t3, t4] = asPositions(PAGE_0);
     await expect
@@ -99,6 +99,30 @@ test("swap two marchers", async ({ show }) => {
             { ...t3, x: t1.x, y: t1.y },
             t4,
         ]);
+    await expectCanvasMatchesShow(show);
+});
+
+test("Cmd/Ctrl+S says Saved and leaves the selected marchers where they are", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+
+    await clickMarcher(page, "T1");
+    await clickMarcher(page, "T3", { add: true });
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
+
+    // It swapped these two before fork #1491. This harness's host has no working copies (no
+    // working-copy status to ask), so Save now finds nothing waiting and the key answers "Saved".
+    await page.keyboard.press("ControlOrMeta+s");
+    const saved = page.locator("[data-sonner-toast]", { hasText: "Saved" });
+    await expect(saved).toBeVisible();
+    // Pressed again, it's still the one message
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(saved).toHaveCount(1);
+
+    expect(await positions(show, 0)).toEqual(asPositions(PAGE_0));
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T3"]);
     await expectCanvasMatchesShow(show);
 });
 

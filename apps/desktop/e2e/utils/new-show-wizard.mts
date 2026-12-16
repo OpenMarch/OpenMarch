@@ -22,7 +22,7 @@ export async function openNewShowWizard(page: Page) {
 
 export async function selectBlankStart(page: Page) {
     const dialog = wizardDialog(page);
-    await dialog.getByRole("button", { name: /Start blank show/ }).click();
+    await dialog.getByRole("radio", { name: /Start blank show/ }).click();
     await expect(
         dialog.getByRole("button", { name: "Next", exact: true }),
     ).toBeEnabled();

@@ -20,7 +20,7 @@ import {
 } from "@/components/canvas/touch/touchGestures";
 import { startPenPalmGuard } from "@/components/canvas/touch/penPalmGuard";
 import { onControl, setView } from "./fieldNavigation";
-import { fieldPointerAt, useFieldViewStore } from "./fieldView";
+import { fieldPointerAt, shownArea, useFieldViewStore } from "./fieldView";
 
 /**
  * The field's gesture adapter (tablet plan 1.1): one place where finger and
@@ -387,9 +387,13 @@ export function attachFieldGestures(
             return { x: clientX - rect.left, y: clientY - rect.top };
         },
         view: () => {
-            const { width, height, zoom, panX, panY, field } =
+            const { width, height, zoom, panX, panY, field, turn } =
                 useFieldViewStore.getState();
-            return { view: { width, height, zoom, panX, panY }, field };
+            // Pinches keep the field in reach as it's drawn, turned
+            return {
+                view: { width, height, zoom, panX, panY },
+                field: shownArea(field, turn),
+            };
         },
         setView,
         schedule: (at, tick) => {

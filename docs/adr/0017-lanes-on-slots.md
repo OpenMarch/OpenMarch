@@ -1,6 +1,9 @@
 # 0017: A group path is one route; lanes bind slots to it
 
-- Status: accepted (owner, 2026-11-05 and 2026-11-06)
+- Status: accepted (owner, 2026-11-05 and 2026-11-06). Amended 2026-12-06 (ADR 0012 §8.7): what is built stays
+  binding (one route, a lane per marcher with its offset, Adjust, Detach). The four unbuilt parts
+  (pins and mark time, late join over the whole path, linked Adjust, handoff) are "planned, may
+  change": their storage is confirmed when each is built.
 - Date: 2026-11-06
 - Number: was 0015 until 2026-11-18, when fork main's own 0015 (cue model) came in
 - Amends: [0016](0016-moves-follow-drawn-paths.md) §1 ("a transition opts in with a new path

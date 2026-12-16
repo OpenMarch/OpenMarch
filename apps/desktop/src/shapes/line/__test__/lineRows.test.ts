@@ -263,6 +263,35 @@ describe("rows of a line", () => {
         expect(rows.view(t.params, 12)!.picks[1]!.on).toBe(true);
     });
 
+    it("label a box size with a short last row as what it lays out (#1351)", () => {
+        const view = rows.view(added(across(18), "near").params, 18)!;
+        // A bare 5 × 4 would promise 20; 18 makes 5, 5, 5 and 3, as the Box picker words it
+        expect(
+            view.picks.map((x) => [x.perRow, x.rows, x.last, x.label]),
+        ).toEqual([
+            [9, 2, 9, "9 × 2"],
+            [6, 3, 6, "6 × 3"],
+            [5, 4, 3, "5 × 4, 2 short"],
+        ]);
+    });
+
+    it("label every box size of an odd count as short (#1351)", () => {
+        const labels = (n: number) =>
+            rows
+                .view(added(across(n), "near").params, n)!
+                .picks.map((x) => [x.perRow, x.rows, x.last, x.label]);
+        expect(labels(7)).toEqual([
+            [4, 2, 3, "4 × 2, 1 short"],
+            [3, 3, 1, "3 × 3, 2 short"],
+            [2, 4, 1, "2 × 4, 1 short"],
+        ]);
+        expect(labels(25)).toEqual([
+            [13, 2, 12, "13 × 2, 1 short"],
+            [9, 3, 7, "9 × 3, 2 short"],
+            [7, 4, 4, "7 × 4, 3 short"],
+        ]);
+    });
+
     it("hand a removed row's marchers to the others, then go back to the drawn line alone", () => {
         let t = added(across(12), "far", "far");
         t = step(t, 0, -1);

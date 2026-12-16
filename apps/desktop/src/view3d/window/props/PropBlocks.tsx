@@ -45,6 +45,7 @@ import {
     itemOutlineChanges,
 } from "@/items/itemOutlineTimeline";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
+import { usePropShown, usePropTurns } from "@/items/usePropTurns";
 import { useShowProps } from "@/hooks/useShowProps";
 import { propColorsByMarcher } from "@/items/propColor";
 import { FIELD_SURFACE_Y } from "@/view3d/core/field";
@@ -61,7 +62,7 @@ import {
 import { useShowPositions } from "@/view3d/positions";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { useView3dSceneStore } from "../sceneStore";
-import { requestDraw } from "../drawWake";
+import { requestLitDraw } from "../drawWake";
 import { propSolidsAt } from "./performerLift";
 import { modelsByMarcher } from "@/view3d/core/pit/pitModels";
 import { usePitModelFailures } from "./pitModelAssets";
@@ -104,6 +105,8 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
     const { data: items } = useQuery(allItemsQueryOptions());
     const { data: geometry } = useQuery(itemGeometryQueryOptions());
     const { beats } = useTimingObjects();
+    const turns = usePropTurns(items);
+    const shown = usePropShown(items);
     const { positions } = useShowPositions();
     const hiddenItemIds = useView3dSyncStore((s) => s.hiddenItemIds);
     // The props as stood, for the platform each block stands on (C4.5)
@@ -145,9 +148,20 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
                     const color = colors.get(marcherId);
                     return color ? linearRgb(color.r, color.g, color.b) : null;
                 },
+                turns,
+                shown,
             },
         );
-    }, [items, geometry, beats, hiddenItemIds, failures, drawnImported]);
+    }, [
+        items,
+        geometry,
+        beats,
+        turns,
+        shown,
+        hiddenItemIds,
+        failures,
+        drawnImported,
+    ]);
     const shapes = useMemo(() => propShapes(tracks), [tracks]);
     // Keyed by the parsed outline objects, which every refetch replaces, so a
     // fresh cache per tracks keeps the old ones from piling up.
@@ -225,7 +239,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
     const dirtyRef = useRef(true);
     useEffect(() => {
         dirtyRef.current = true;
-        requestDraw(1000);
+        requestLitDraw(300);
     }, [meshes, tracks, positions, fieldProperties, showProps]);
 
     const lastMsRef = useRef(Number.NaN);

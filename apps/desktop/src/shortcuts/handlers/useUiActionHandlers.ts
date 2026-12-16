@@ -6,6 +6,7 @@ import tolgee from "@/global/singletons/Tolgee";
 import { useActionHandler } from "../useActionHandler";
 import { useFieldShowActionHandlers } from "@/field/useFieldShowActionHandlers";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
+import { dialogHasKeys } from "@/tempo/tempoShortcuts";
 import {
     openFrontEnsemble,
     openFrontEnsembleAdd,
@@ -39,9 +40,17 @@ export function useUiActionHandlers() {
                     : startFlagKey().blurRelease(),
         },
     );
-    // Tablet 3.5 (#888): Edit music (tempo mode) on or off, as its button and Shift+T do
-    useActionHandler("toggleTempoMode", () =>
-        useTempoModeStore.getState().toggle(),
+    // Tablet 3.5 (#888): Edit music (tempo mode) on or off, as its button does. Its key (Shift+T,
+    // #1493) does nothing while a dialog or menu has the keys
+    useActionHandler(
+        "toggleTempoMode",
+        () => useTempoModeStore.getState().toggle(),
+        {
+            onPress: () => {
+                if (!dialogHasKeys(document.activeElement))
+                    useTempoModeStore.getState().toggle();
+            },
+        },
     );
     useActionHandler("openView3d", () => {
         void window.electron.openView3d();

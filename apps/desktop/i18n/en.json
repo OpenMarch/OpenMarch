@@ -68,7 +68,8 @@
             "redo": "Redo",
             "redoFailed": "The redo couldn't be applied, so nothing changed.",
             "undo": "Undo",
-            "undoFailed": "The undo couldn't be applied, so nothing changed."
+            "undoFailed": "The undo couldn't be applied, so nothing changed.",
+            "recentChanges": "Recent changes"
         },
         "field": {
             "addXCheckpoint": "Add X checkpoint on both sides",
@@ -261,7 +262,9 @@
             "zoomKeywords": "zoom magnify timeline wider narrower closer farther scale plus minus",
             "fit": "Fit the show in the timeline",
             "toggleTempoMode": "Edit music on / off",
-            "toggleTempoModeKeywords": "edit music tempo time signature rehearsal marks audio align counts"
+            "toggleTempoModeKeywords": "edit music tempo time signature rehearsal marks audio align counts",
+            "tapTempo": "Tap tempo",
+            "tapTempoKeywords": "tap tempo beat bpm speed music edit"
         },
         "ui": {
             "openFieldMenu": "Open the field menu",
@@ -300,6 +303,10 @@
             "toggleFacingArrowsKeywords": "facing direction caret arrows field dots turned back side",
             "showFacingArrows": "Show facing",
             "hideFacingArrows": "Hide facing",
+            "toggleHiddenOnField": "Show or hide marchers and props off the field",
+            "toggleHiddenOnFieldKeywords": "hidden visible invisible off field faint props marchers show",
+            "showHiddenOnField": "Show hidden marchers and props",
+            "hideHiddenOnField": "Hide hidden marchers and props",
             "togglePerformerFigures": "Show or hide performer figures",
             "togglePerformerFiguresKeywords": "figures pictures instruments size scale tuba sousaphone bass drum seen from above dots",
             "showPerformerFigures": "Show performer figures",
@@ -317,7 +324,13 @@
             "showShapeOutlines": "Show shape outlines",
             "hideShapeOutlines": "Hide shape outlines",
             "addFlag": "Add a flag to the show",
-            "addFlagKeywords": "flag silk guard equipment import artwork asset custom design"
+            "addFlagKeywords": "flag silk guard equipment import artwork asset custom design",
+            "toggleFieldViewFrom": "View field from audience or performers",
+            "toggleFieldViewFromKeywords": "turn rotate flip around upside down behind back sideline perspective side",
+            "viewFromPerformers": "View field from performers",
+            "viewFromAudience": "View field from audience",
+            "rotateFieldViewClockwise": "Rotate field view clockwise",
+            "rotateFieldViewCounterclockwise": "Rotate field view counterclockwise"
         },
         "items": {
             "edit": "Edit selected prop or equipment",
@@ -376,8 +389,12 @@
             "facingTurnRight": "Facing: Turn right 45°",
             "facingAngle": "Facing: Angle…",
             "facingKeywords": "facing face turn direction angle degrees spin front back side",
+            "hideFromPlayhead": "Hide from playhead",
+            "showFromPlayhead": "Show from playhead",
+            "visibleKeywords": "visible hidden hide show off field on field appear disappear enter exit leave",
             "editTurn": "Edit turn…",
             "toggleFacingLane": "Show or hide the Facing lane",
+            "toggleVisibleLane": "Show or hide the Visible lane",
             "toggleEquipmentIcons": "Show or hide equipment icons",
             "showEquipmentIcons": "Show equipment icons",
             "hideEquipmentIcons": "Hide equipment icons",
@@ -389,6 +406,7 @@
             "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later"
         },
         "path": {
+            "record": "Record path",
             "pen": "Path pen",
             "remove": "Remove path",
             "edit": "Edit path",
@@ -446,7 +464,8 @@
         "codegenBanner": "🎭 PLAYWRIGHT CODEGEN MODE - Recording test actions",
         "releaseNotes": "Release notes",
         "updated": "OpenMarch updated to v{version}",
-        "drillImported": "Drill imported. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "drillImported": "Drill imported. {count, plural, one {# thing wasn't} other {# things weren't}} brought in exactly; check pages {pages}.",
+        "drillImportedShow": "Drill imported. {count, plural, one {# thing about the show as a whole wasn't} other {# things about the show as a whole weren't}} brought in exactly.",
         "drillImportedClean": "Drill imported."
     },
     "audio": {
@@ -476,7 +495,9 @@
         "silentPlaceholder": "Silent Audio",
         "insert": {
             "noFileOpen": "No file is open. Create or open a show first.",
-            "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready."
+            "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready.",
+            "invalidAudio": "The music could not be read, so it was not added.",
+            "tooLarge": "The music is larger than {limit} MB, so it was not added."
         }
     },
     "auth": {
@@ -508,6 +529,7 @@
         "title": "Command palette",
         "unavailable": "Not available right now",
         "offInPreview": "Not in Preview — exit Preview to edit",
+        "previewUndoCutsOnly": "In Preview, Undo and Redo only take back changes to Director cameras",
         "offInEditMusic": "Not while editing music — select Done to go back",
         "shape": "Shape",
         "next": "Next",
@@ -516,6 +538,428 @@
         "cancel": "Cancel",
         "notUnderstood": "Not understood — try again",
         "stepOf": "{step} of {count}"
+    },
+    "commands": {
+        "agents": {
+            "expertOnlyNote": "Only in Expert mode: in Basic mode the call is refused."
+        },
+        "configureField": {
+            "description": "Sets up the show's field as the Field panel does, as one undo step: base it on a template (a football field, a grid), change its settings (name, step size, half lines, hashes, edge labels, side names, background image), and add, remove, move or rename its lines. The outermost lines are the field's size; get_show_summary lists the lines by where they are. When the field's size or center changes, the result warns, as the panel does: performers keep their spots on the canvas, so check them afterwards. Running it again with the same parameters changes nothing.",
+            "fieldPanelOpen": "The person is editing the field in the Field panel right now. Try again once they close it.",
+            "summary": "The field now uses the {template} template.",
+            "summaryDryRun": "The field would use the {template} template.",
+            "summaryEdit": "{resized, select, yes {Changed the field, and its size.} other {Changed the field.}}",
+            "summaryEditDryRun": "{resized, select, yes {Would change the field, and its size.} other {Would change the field.}}",
+            "title": "Configure the field"
+        },
+        "refusals": {
+            "cancelled": "The call was cancelled before anything changed.",
+            "changedWhilePlanning": "The show changed while this edit was being prepared, so nothing was changed. Read the positions again, then retry.",
+            "contextChanged": "The person changed their selection or time selection since you read it, so nothing was changed. Call get_context again and use its new `context` token.",
+            "editRefused": "The timeline won't take this edit where it is selected now. Ask the person to select the move or page to edit.",
+            "expertOnly": "{command} is only in Expert mode. Ask the person to switch to Expert in Settings.",
+            "internalError": "Something went wrong, so nothing was changed. Try again, and tell the person if it keeps happening.",
+            "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
+            "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
+            "locked": "A locked item can't be moved. Ask the person to unlock it, or choose another.",
+            "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
+            "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
+            "playing": "The show is playing. Try again once playback stops.",
+            "readOnlyView": "The show is in Preview, which changes nothing. Ask the person to leave Preview.",
+            "unknownContext": "That `context` token isn't known: it is from before the show was opened, or too old. Call get_context again."
+        },
+        "results": {
+            "applied": "The change was made.",
+            "leftAlone": "Nothing changed; the warnings say who was left alone and why.",
+            "unchanged": "Nothing changed: it was already that way.",
+            "wouldApply": "The change can be made; nothing was written."
+        },
+        "swapMarchers": {
+            "description": "Swaps the positions of two marchers (or props): each takes the other's spot, as one undo step. Say where with `when`: a page by id (they swap where they stand at the end of that page), or the `context` token from get_context for the person's time selection. Running it again swaps them back.",
+            "summary": "Swapped the two marchers' positions.",
+            "summaryDryRun": "Would swap the two marchers' positions.",
+            "title": "Swap marchers"
+        },
+        "warnings": {
+            "checkFailed": "The change was made, but a check after it failed. Read the show to see where it stands.",
+            "expertMovesHere": "Some of these marchers use Expert moves here, so Basic mode left them where they are.",
+            "keptInMove": "Some of these marchers are in a shape or follow the leader, so they kept their move.",
+            "laterHoldsCleared": "Some of these marchers were held on later pages from this page, so those holds went too."
+        },
+        "addMarchers": {
+            "description": "Adds marchers (performers) to the open show, as one undo step, the way the Marchers panel's Add Marchers form does. Each entry in `marchers` names a section (instrument) and optional `count` (1 to 100, default 1), `drill_prefix` (defaults to the section's prefix), `start_number` (defaults to the lowest unused number for that prefix; refused if already taken; later numbers skip any already taken), plus optional `name`, `year`, `notes`, and starting `position` in steps from center front (when `count` is 1; omit to place automatically in rows by section). New marchers stand at home until moved. Returns typed `m_` ids in `changed.marchers` and each new marcher's id, drill number, and section in `new_marchers`.",
+            "drillNumberTaken": "That starting drill number is already in use in this show. Pick an unused number or omit start_number to use the next free one.",
+            "fieldNotReady": "The show's field isn't set up yet, so starting positions in steps can't be placed. Omit position or set up the field first.",
+            "step": "{count, plural, one {Add a marcher} other {Add # marchers}}",
+            "summary": "{count, plural, one {Added # marcher.} other {Added # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would add # marcher.} other {Would add # marchers.}}",
+            "title": "Add marchers"
+        },
+        "editMarchers": {
+            "description": "Changes marchers (performers) as the Edit marcher form does, many in one undo step: name, section, drill_prefix and drill_number, year and notes. Give each marcher's id with only the fields to change; \"\" clears name, year or notes. A new section brings its drill prefix and lowest unused number unless you give them. A drill number someone else has (a prop's included) is refused, but marchers can swap numbers in one call. Returns `changed.marchers` and each edited marcher's id, drill number and section in `edited_marchers`. Props are edited with edit_props.",
+            "drillNumberTaken": "Someone else has that drill number. Pick an unused one, or swap both marchers in the same call.",
+            "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current ids.",
+            "nothing": "Nothing changed: those marchers already have those values.",
+            "step": "{count, plural, one {Edit a marcher} other {Edit # marchers}}",
+            "summary": "{count, plural, one {Edited # marcher.} other {Edited # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would edit # marcher.} other {Would edit # marchers.}}",
+            "title": "Edit marchers"
+        },
+        "tags": {
+            "editTags": {
+                "description": "Renames or deletes tags, as one undo step. A tag is a label on marchers and props (list_marchers lists tags and who has them). Deleting a tag takes it off everyone and deletes its looks on every page; the marchers, their drill and their cues stay. list_marchers gives each tag's `looks` count, and a dry run says how many a delete would take.",
+                "nothing": "Nothing changed: those tags already have those names.",
+                "step": "{deleted, plural, =0 {{renamed, plural, one {Rename a tag} other {Rename # tags}}} other {{renamed, plural, =0 {{deleted, plural, one {Delete a tag} other {Delete # tags}}} other {Rename and delete tags}}}}",
+                "summary": "Renamed {renamed, plural, one {# tag} other {# tags}} and deleted {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "summaryDryRun": "Would rename {renamed, plural, one {# tag} other {# tags}} and delete {deleted, plural, one {# tag} other {# tags}}, with {looks, plural, one {# look} other {# looks}}.",
+                "title": "Rename or delete tags"
+            },
+            "marchersNotFound": "Some ids aren't marchers or props in this show. list_marchers and list_props give the current ids.",
+            "tagMarchers": {
+                "description": "Makes a tag from marchers (`new_tag` with `add`), or gives an existing tag to marchers (`add`) and takes it off others (`remove`), as one undo step, as the Inspector's tag buttons do. Tags label groups like \"rifle line\"; list_marchers lists them with their ids (like tg_3) and members. Marchers that already have the tag, or don't, are left as they are. Returns the tag in `changed.tags` and who changed in `changed.marchers`.",
+                "nothing": "Nothing changed: those marchers already had or lacked the tag.",
+                "step": "Change a tag's marchers",
+                "stepNew": "New tag",
+                "summary": "Gave the tag to {added, plural, one {# marcher} other {# marchers}} and took it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryDryRun": "Would give the tag to {added, plural, one {# marcher} other {# marchers}} and take it off {removed, plural, one {# marcher} other {# marchers}}.",
+                "summaryNew": "Made a tag with {added, plural, one {# marcher} other {# marchers}}.",
+                "title": "Tag marchers"
+            },
+            "tagNotFound": "Some tag ids aren't in this show. list_marchers lists the tags."
+        },
+        "removeMarchers": {
+            "step": "{count, plural, one {Remove a marcher} other {Remove # marchers}}",
+            "summary": "{count, plural, one {Removed # marcher.} other {Removed # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would remove # marcher.} other {Would remove # marchers.}}"
+        },
+        "addPages": {
+            "description": "Adds pages after the last page, as one undo step: one page per entry in `counts`, each with that many counts. New pages start with everyone where they stand at the end of the last page. Pages can't be inserted between existing ones yet; to make room inside a page, split it. The result's `new_pages` gives each new page's id and name.",
+            "step": "{count, plural, one {Add a page} other {Add # pages}}",
+            "summary": "{count, plural, one {Added page {first}.} other {Added pages {first} to {last}.}}",
+            "summaryDryRun": "{count, plural, one {Would add a page.} other {Would add # pages.}}",
+            "title": "Add pages"
+        },
+        "addPitEquipment": {
+            "description": "Adds front ensemble equipment or podiums from OpenMarch's built-in 3D catalog, as one undo step, the way the Front ensemble panel's Add view does. Each entry names a built-in `model` (e.g. `pit/marimba-4.3`, `pit/conductor-podium`) and `position` in steps from center front (negative `y_steps` is in front of the front sideline), plus optional `name` (defaults to the next numbered family name), `rotation_degrees` (defaults to 0°, or 180° for a podium behind the field's center line), and `locked` (default true). Optional `at` sets the beat the first Outline starts (default beat 0 / Home). Returns typed `m_` ids in `changed.props` and each new item in `new_props`.",
+            "step": "{count, plural, one {Add a piece of equipment} other {Add # pieces of equipment}}",
+            "summary": "{count, plural, one {Added # piece of equipment.} other {Added # pieces of equipment.}}",
+            "summaryDryRun": "{count, plural, one {Would add # piece of equipment.} other {Would add # pieces of equipment.}}",
+            "title": "Add front ensemble equipment"
+        },
+        "addProps": {
+            "description": "Adds props to the open show, as one undo step, the way the Props panel does: drawn outlines (`rectangle`, `circle`, `polygon`, `arc`, or `freehand`) or already-imported 3D models (`model` from list_props's `imported_models`). Rectangles and circles take `position` in steps and `width_m` (and `depth_m` for rectangles); polygons, arcs, and freehand shapes take `points` in steps (`[start, control, end]` for an arc). Optional `name`, `surface` (`floor`, `platform`, or `obstacle`), `height_m`, `color`, `locked` (default false), `facing_degrees` (stored as a Facing cue), `rolls_out_from` (floor props only), and top-level `at` (default beat 0 / Home). Returns typed `m_` ids in `changed.props` and each new prop in `new_props`.",
+            "fieldNotReady": "The show's field isn't set up yet, so props and equipment can't be placed in steps. Set up the field first.",
+            "modelNotFound": "That imported 3D model isn't in this show's assets. list_props gives the available `imported_models`.",
+            "step": "{count, plural, one {Add a prop} other {Add # props}}",
+            "summary": "{count, plural, one {Added # prop.} other {Added # props.}}",
+            "summaryDryRun": "{count, plural, one {Would add # prop.} other {Would add # props.}}",
+            "title": "Add props"
+        },
+        "applyPitPreset": {
+            "step": "Apply {size} front ensemble preset",
+            "summary": "Applied the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}, {performers, plural, =0 {no new performers} one {# new performer} other {# new performers}}).",
+            "summaryDryRun": "Would apply the front ensemble preset ({count, plural, one {# piece of equipment} other {# pieces of equipment}}).",
+            "summaryDryRunReplace": "Would apply the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}), removing {removedItems, plural, one {# previous preset item} other {# previous preset items}}{removedPerformers, plural, =0 {} one {, removing # performer} other {, removing # performers}}{movedPerformers, plural, =0 {} one {, and moving # performer} other {, and moving # performers}}.",
+            "summaryReplaced": "Applied the front ensemble preset ({equipment, plural, one {# piece of equipment} other {# pieces of equipment}}, {performers, plural, =0 {no new performers} one {# new performer} other {# new performers}}, {moved, plural, =0 {none moved} one {# moved} other {# moved}}, {removedItems, plural, one {# previous item removed} other {# previous items removed}}{removedPerformers, plural, =0 {} one {, # performer removed} other {, # performers removed}})."
+        },
+        "removeProps": {
+            "step": "{count, plural, one {Remove a prop or piece of equipment} other {Remove # props and equipment}}",
+            "summary": "{count, plural, one {Removed # prop or piece of equipment.} other {Removed # props and equipment.}}",
+            "summaryDryRun": "{count, plural, one {Would remove # prop or piece of equipment.} other {Would remove # props and equipment.}}"
+        },
+        "splitPage": {
+            "description": "Splits a page in two at a count, as one undo step: counts 1 to `at_count` become a new page before it, and the rest stay in the page, which keeps its id. Later pages are numbered one higher. Marchers' motion doesn't change; the new page holds where they are at that count. The result's `new_pages` gives the new page's id and name.",
+            "refusedCount": "That count isn't inside the page. Split at a count from 1 to the page's counts minus 1; the first page (Home) can't be split.",
+            "step": "Split a page at count {count}",
+            "summary": "Split the page in two: new page {made}, then page {kept}.",
+            "summaryDryRun": "Would split the page in two.",
+            "title": "Split a page"
+        },
+        "deletePages": {
+            "description": "Deletes pages, as one undo step. With `moves` \"keep\", only the page flags go: each deleted page's counts join the page after it, and everyone's motion stays the same (this is how pages merge). With `moves` \"delete\", the pages' own moves go too and the page before each takes its counts: performers no longer go to the deleted pages' positions, so the pages after them may look different; the result counts those pages. Later pages are renumbered. The first page (Home, the starting positions) can't be deleted.",
+            "refusedHome": "The first page (Home) holds the starting positions and can't be deleted.",
+            "step": "{count, plural, one {Delete a page} other {Delete # pages}}",
+            "stepWithMoves": "{count, plural, one {Delete a page and its moves} other {Delete # pages and their moves}}",
+            "summary": "{count, plural, one {Deleted a page; its counts joined the page after it, and motion didn't change.} other {Deleted # pages; their counts joined the pages after them, and motion didn't change.}}",
+            "summaryAtEnd": "{count, plural, one {Deleted the last page; no page took its counts, and motion didn't change.} other {Deleted # pages; no page took the counts of the {atEnd, plural, one {last one} other {last #}}{others, plural, =0 {} other {, the others' counts joined the pages after them}}, and motion didn't change.}}",
+            "summaryDryRun": "{count, plural, one {Would delete a page.} other {Would delete # pages.}}",
+            "summaryWithMoves": "{count, plural, one {Deleted a page and its moves.} other {Deleted # pages and their moves.}} {changed, plural, =0 {No other page's motion changed.} one {Motion changed on # page.} other {Motion changed on # pages.}}",
+            "title": "Delete pages"
+        },
+        "splitMove": {
+            "description": "Expert only. Splits a move in two at a count, as one undo step: the performer's move (the one that covers `at`) ends there and a new move with the same members starts there. Name the move by one of its performers and a page and count inside it. Positions at the split count stay where they are; motion that eased or curved across that count may change, and the result warns about those performers. Refused when that would change a locked prop's motion.",
+            "step": "Split a move at count {count}",
+            "summary": "Split the move in two.",
+            "summaryDryRun": "Would split the move in two.",
+            "title": "Split a move",
+            "warnings": {
+                "motionChanged": "{count, plural, one {# performer's motion changed around the split count.} other {# performers' motion changed around the split count.}}"
+            }
+        },
+        "mergeMove": {
+            "description": "Expert only. Merges a move that isn't a page's own move into a page it overlaps, as one undo step: its performers join that page's move and the separate move is gone. Name the move by one of its performers and a count it covers (`at`), in the page to merge it into. If the move's counts differ from the page's, its performers are fitted to the page's counts: they reach the same spots at the page's end. Refused when a performer is in both moves, or when fitting would retime a locked prop.",
+            "refusedInBoth": "{count, plural, one {A performer is in both the move and the page's move; take them out of one first.} other {# performers are in both the move and the page's move; take them out of one first.}}",
+            "refusedNoPage": "That move doesn't overlap a page it can merge into.",
+            "step": "Merge a move into its page",
+            "summary": "{fit, select, yes {Merged the move into the page, fitted to the page's counts.} other {Merged the move into the page.}}",
+            "summaryDryRun": "{fit, select, yes {Would merge the move into the page, fitted to the page's counts.} other {Would merge the move into the page.}}",
+            "title": "Merge a move into its page"
+        },
+        "moves": {
+            "refusedNoMove": "That performer has no move covering that count.",
+            "refusedSeveral": "That performer has more than one move at that count. Name a count where only one of its moves runs."
+        },
+        "setTempo": {
+            "description": "Sets the tempo of a range of pages or measures, as one undo step: every count in the range plays at `bpm`, or changes gradually from `bpm` to `to_bpm` across the range. Counts outside the range keep their timing; held counts (fermatas) keep their length. Measures are named by the numbers the music shows. With audio attached, the counts move against the recording; check them with playback.",
+            "step": "Set the tempo",
+            "summary": "{gradual, select, yes {Set {count, plural, one {# count} other {# counts}} to change from {bpm} to {to} BPM.} other {Set {count, plural, one {# count} other {# counts}} to {bpm} BPM.}}",
+            "summaryDryRun": "{gradual, select, yes {Would set {count, plural, one {# count} other {# counts}} to change from {bpm} to {to} BPM.} other {Would set {count, plural, one {# count} other {# counts}} to {bpm} BPM.}}",
+            "summaryUnchanged": "The range already plays at that tempo; nothing changed.",
+            "title": "Set the tempo"
+        },
+        "setTimeSignature": {
+            "description": "Sets the time signature from a measure on, as Edit music's time signature menu does, as one undo step: from that measure until the next written time signature (which never moves; a measure before it may be left short), or for that measure only, when the measures after it move to follow. The quarter-note tempo stays, so a 7/8 bar at 176 still reads 176; held counts keep their length. A grouping says how the measure is counted in eighth notes (7/8 as 2+2+3). Setting a measure back to the time signature before it clears it. Measures are named by the numbers Edit music shows.",
+            "shiftNote": "{direction, select, earlier {The measures after it moved {count, plural, one {# count} other {# counts}} earlier.} other {The measures after it moved {count, plural, one {# count} other {# counts}} later.}}",
+            "shortNote": "The measure before the next time signature is short: {count, plural, one {# count} other {# counts}}.",
+            "step": "Set the time signature",
+            "summary": "{only, select, yes {Set measure {measure} to {meter}.} other {Set {meter} from measure {measure}.}}",
+            "summaryDryRun": "{only, select, yes {Would set measure {measure} to {meter}.} other {Would set {meter} from measure {measure}.}}",
+            "title": "Set the time signature"
+        },
+        "arrangePerformers": {
+            "description": "Lines up, spaces out, mirrors or rounds marchers and props, as one undo step: the same as the app's Align, Distribute, Flip and Round tools. Say where with `when`. Locked items are refused; leave them out. Read the positions first with get_page_positions if the result depends on where they stand.",
+            "needTwo": "Lining up or spacing out needs at least two marchers or props.",
+            "summary": "{count, plural, one {Arranged # marcher or prop.} other {Arranged # marchers and props.}}",
+            "summaryDryRun": "{count, plural, one {Would arrange # marcher or prop.} other {Would arrange # marchers and props.}}",
+            "title": "Arrange marchers"
+        },
+        "movePerformers": {
+            "description": "Moves marchers and props a number of steps toward the front sideline, the back sideline, side 1 or side 2, as one undo step. Directions are the field's, whatever way the person has turned their view. Say where with `when`. To put them on exact spots, use place_performers.",
+            "summary": "{count, plural, one {Moved # marcher or prop {steps} steps.} other {Moved # marchers and props {steps} steps.}}",
+            "summaryDryRun": "{count, plural, one {Would move # marcher or prop {steps} steps.} other {Would move # marchers and props {steps} steps.}}",
+            "title": "Move marchers"
+        },
+        "placePerformers": {
+            "description": "Puts marchers and props on exact spots, in steps from the field's center front (x toward side 2, y toward the back), as one undo step. The same coordinates get_page_positions reads. Say where with `when`.",
+            "summary": "{count, plural, one {Placed # marcher or prop.} other {Placed # marchers and props.}}",
+            "summaryDryRun": "{count, plural, one {Would place # marcher or prop.} other {Would place # marchers and props.}}",
+            "title": "Place marchers"
+        },
+        "placeShape": {
+            "description": "Puts marchers and props, or a whole section, in a circle, box, line or arc, as one undo step, exactly as the person's Shape tool places one: who goes where is worked out by least travel (or kept in order when placing a line or arc on marchers already in one), and the shape is saved, so the person can select and edit it afterwards like one they placed. Give coordinates and sizes in steps from the field's center front (x toward side 2, y from the front sideline toward the back). A circle takes center plus radius or spacing; a box takes center, columns (rows follow from the count) and spacing; a line takes two ends or a start with direction_degrees and spacing_steps; an arc takes start and end with sweep_degrees (default 90) or center, radius_steps, start_angle_degrees and end_angle_degrees, plus optional ends (open, chord or circle). Say where with `when`: the marchers arrive on their spots at the end of that page. The result lists who changed and the new shape's id (like sh_7) in `changed.shapes`. Warnings name marchers that would need steps bigger than the field's step size limit, stand closer than a step or off the field, or, in Basic mode, couldn't be moved or kept in the shape. Running it again with the same numbers changes nothing.",
+            "noSuchSection": "No marchers are in that section. Read get_show_summary for the section names.",
+            "step": "{kind, select, circle {Place circle} box {Place box} line {Place line} arc {Place arc} other {Place shape}}",
+            "summary": "{kind, select, circle {{count, plural, one {Placed # marcher in a circle.} other {Placed # marchers in a circle.}}} box {{count, plural, one {Placed # marcher in a box.} other {Placed # marchers in a box.}}} line {{count, plural, one {Placed # marcher in a line.} other {Placed # marchers in a line.}}} arc {{count, plural, one {Placed # marcher in an arc.} other {Placed # marchers in an arc.}}} other {{count, plural, one {Placed # marcher in a shape.} other {Placed # marchers in a shape.}}}}",
+            "summaryDryRun": "{kind, select, circle {{count, plural, one {Would place # marcher in a circle.} other {Would place # marchers in a circle.}}} box {{count, plural, one {Would place # marcher in a box.} other {Would place # marchers in a box.}}} line {{count, plural, one {Would place # marcher in a line.} other {Would place # marchers in a line.}}} arc {{count, plural, one {Would place # marcher in an arc.} other {Would place # marchers in an arc.}}} other {{count, plural, one {Would place # marcher in a shape.} other {Would place # marchers in a shape.}}}}",
+            "title": "Place shape",
+            "unchanged": "These marchers already stand in this shape here, so nothing changed.",
+            "warnings": {
+                "bigSteps": "These marchers would need steps bigger than the field's step size limit to reach their spots in the page's counts.",
+                "notInShape": "In Basic mode these marchers are on their spots, but aren't part of the shape: their last position on the page is at another count than the others'.",
+                "offField": "These marchers would stand off the field.",
+                "sameSpot": "These marchers would stand on the same spot.",
+                "tooClose": "These marchers would stand closer than one step apart."
+            }
+        },
+        "editShape": {
+            "description": "Edits a placed shape's parameters at `when`, as one undo step, matching the person's shape handles, floating editor and Rows menu. Pass the shape's `sh_` id from list_shapes or place_shape and any parameters to change: center (for an arc, its circle/ellipse center, matching list_shapes and place_shape), rotation_degrees, flip, spacing_steps, depth_steps, width_steps, radius_steps, columns, rows, row_counts, row_spacing_steps, row_slant_steps, row_direction, mode, start, end, points, closed, spacing_mode, sweep_degrees, ends or stretch. Moving `start` or `end` uses each kind's end-handle drag (locked spacing keeps the interval and other end; an arc past 180° slides round its circle/ellipse). Members keep their spots in the shape unless a new layout (like columns/rows or fill mode) lays them out again. Editing a shape carried onto a later page gives that page its own copy and leaves the earlier page untouched. A parameter passed with exactly the value list_shapes shows counts as unchanged and is skipped, so you can pass a listing back (its rows object included) with only the values you want changed: each changed value moves the rest the way the person's control for it does, rather than being put back by the old values. For example, a new sweep_degrees up to 180° keeps the arc's ends, so its center, radius, width and depth follow it; past 180° it keeps the arc's circle or ellipse and moves its ends. Changed values apply in this order, a later one winning where they overlap: spacing_mode fit, start, end or points, closed, sweep_degrees, stretch, an arc's radius_steps, width_steps and depth_steps, ends, mode, columns and rows, the Rows parameters, spacing_mode keep, spacing_steps with a circle's radius_steps and a box's depth_steps, flip, rotation_degrees, center. The result's shape_params is the shape after the edit, in list_shapes' names. A start or end you moved that isn't where you asked after the edit gets an end_moved warning saying where it is. An end dropped on the other end of an open line merges into it, as the person's drag does: a line of 4 or more points closes (line_closed); a 3-point line loses that end and keeps 2 points (end_merged), so use closed: true to close a 3-point line.",
+            "step": "Edit shape",
+            "summary": "{count, plural, =0 {Updated the {kind} shape.} one {Edited the {kind} shape (# marcher moved).} other {Edited the {kind} shape (# marchers moved).}}",
+            "summaryDryRun": "{count, plural, =0 {Would update the {kind} shape.} one {Would edit the {kind} shape (# marcher would move).} other {Would edit the {kind} shape (# marchers would move).}}",
+            "title": "Edit shape",
+            "unchanged": "That shape already has those settings here, so nothing changed.",
+            "warnings": {
+                "endMerged": "The end you dropped on the line's other end merged into it, as the person's drag does. A 3-point line can't close that way, so it now has 2 points. To close a 3-point line, pass closed: true.",
+                "endMoved": "`{end}` is at x_steps {x}, y_steps {y} after this edit, {distance} steps from where you asked. The end handle's drag limits where an end can go (locked spacing, a measured line, an arc past 180°), and other changes in the same call, like rotation_degrees, flip or center, move it too.",
+                "lineClosed": "The end you dropped on the line's other end closed the line, as the person's drag does."
+            }
+        },
+        "ungroupShape": {
+            "description": "Ungroups a placed shape at `when`, as one undo step, matching the app's Shape: Ungroup action: every marcher stays on its spot and stops being part of the shape. On the shape's own page, the shape is removed (`removed_shapes`); on a later page it was carried onto, earlier pages keep the shape and this page and later ones drop it (`ended_shapes`). In Basic mode, ungrouping a carried shape is refused if any member has an Expert move on that page. Pass the shape's `sh_` id from list_shapes or place_shape.",
+            "step": "Ungroup shape",
+            "summary": "{count, plural, one {Ungrouped the {kind} shape (# marcher stayed on its spot).} other {Ungrouped the {kind} shape (# marchers stayed on their spots).}}",
+            "summaryCarried": "{count, plural, one {Ungrouped the {kind} shape from this page on (# marcher stayed on its spot); earlier pages keep it.} other {Ungrouped the {kind} shape from this page on (# marchers stayed on their spots); earlier pages keep it.}}",
+            "summaryCarriedDryRun": "{count, plural, one {Would ungroup the {kind} shape from this page on (# marcher stays on its spot); earlier pages would keep it.} other {Would ungroup the {kind} shape from this page on (# marchers stay on their spots); earlier pages would keep it.}}",
+            "summaryDryRun": "{count, plural, one {Would ungroup the {kind} shape (# marcher stays on its spot).} other {Would ungroup the {kind} shape (# marchers stay on their spots).}}",
+            "title": "Ungroup shape"
+        },
+        "setPath": {
+            "description": "Gives performers a drawn path for one move, as one undo step, exactly as the person's Path pen draws one: the path runs from where they start the move, through the points you give, to their end spots, which stay where they are. Give the points in steps from the field's center front (x toward side 2, y from the front sideline toward the back), corners or smooth. One performer gets a path of its own. Two or more walk one group path, each keeping its place in the group; it stays linked as one group path only while they are a placed shape, otherwise each gets its own copy, as in the app. A path drawn again replaces the old one. Say where with `when`: the path is for the move that arrives at the end of that page. Marchers following the leader there are refused; take the trail off first with remove_path.",
+            "step": "Set path",
+            "summary": "{count, plural, one {Gave # marcher a path.} other {Gave # marchers a path.}}",
+            "summaryDryRun": "{count, plural, one {Would give # marcher a path.} other {Would give # marchers a path.}}",
+            "summaryGroup": "{count, plural, one {Gave # marcher a group path.} other {Gave # marchers a group path.}}",
+            "title": "Set a path",
+            "twoMoves": "These marchers are in different moves on that page. A group path is for marchers of one move: call it once for each move.",
+            "unchanged": "They already walk this path, so nothing changed.",
+            "warnings": {
+                "keptLive": "Some of these marchers share a spot with another marcher, so the path was kept as one group path rather than a copy for each."
+            }
+        },
+        "removePath": {
+            "description": "Takes performers' drawn path or follow-the-leader trail off one move, as one undo step: the same as Remove path and Remove trail in the app. They walk straight to the same end spots. A group path or a trail goes for everyone who walks it; `changed.marchers` lists them all, and a warning names the ones you didn't. Say where with `when`: the path of the move that arrives at the end of that page goes. Performers with no path there change nothing.",
+            "step": "Remove path",
+            "summary": "{count, plural, one {Removed the path of # marcher.} other {Removed the paths of # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would remove the path of # marcher.} other {Would remove the paths of # marchers.}}",
+            "title": "Remove a path",
+            "unchanged": "None of them walks a drawn path or a trail there, so nothing changed.",
+            "warnings": {
+                "others": "These marchers walked the same group path or trail, so they lost it too."
+            }
+        },
+        "setFollow": {
+            "description": "Makes a line of marchers follow its leader along a trail (follow the leader) over one page, as one undo step, exactly as the person's Follow tool does: the leader walks the trail you give, and everyone behind walks the same trail, turning at the same corners. The line must stand in a line, curve or arc where the page starts. Give the trail's points in steps from the field's center front, in walking order; the last is where the leader ends. By default where the line stops along the trail becomes its end spots, each keeping its distance to the next (`spacing_steps` spaces them evenly instead); `ends: \"keep\"` walks the trail into the end spots they already have on the page. Choose the leading end with `leader`, or set the line's order first with set_marcher_order. A line that already follows a trail, or walks a drawn path, there is refused: remove it first with remove_path. With `ends: \"trail\"` the result lists the shape the end spots make in `changed.shapes`.",
+            "leaderNotInLine": "The leader must be one of the performers in the line.",
+            "step": "Follow the leader",
+            "summary": "{count, plural, one {# marcher follows the leader.} other {# marchers follow the leader.}}",
+            "summaryDryRun": "{count, plural, one {# marcher would follow the leader.} other {# marchers would follow the leader.}}",
+            "title": "Follow the leader"
+        },
+        "setMarcherOrder": {
+            "description": "Sets, reverses or clears a line's order (who leads and who is last), as one undo step: the same as Set order, Reverse order and Clear order in the app. Follow uses the order to know which end leads, and a new line, curve or arc of those marchers keeps it. Say where with `when`: the order is said about the end of that page, where they stand in the line, and holds until a later shape takes them. `changed.marchers` lists the line in its new order, the leader first.",
+            "noneToClear": "None of these marchers has an order set there, so nothing changed.",
+            "noneToReverse": "These marchers have no order to reverse there, and none can be guessed from where they stand. Set one with action `set`.",
+            "step": "{action, select, set {Set order} reverse {Reverse order} clear {Clear order} other {Set order}}",
+            "summary": "{action, select, set {Set the line's order.} reverse {Reversed the line's order.} clear {Cleared the line's order.} other {Set the line's order.}}",
+            "summaryDryRun": "{action, select, set {Would set the line's order.} reverse {Would reverse the line's order.} clear {Would clear the line's order.} other {Would set the line's order.}}",
+            "title": "Set a line's order",
+            "unchanged": "The line already has this order there, so nothing changed."
+        },
+        "paths": {
+            "refusals": {
+                "alreadyFollows": "Some of these marchers already follow a trail in this move. Remove it with remove_path first.",
+                "evenTooWide": "Even spacing can be at most {limit} steps here, or someone would walk backward.",
+                "followsTheLeader": "Some of these marchers follow the leader in this move, so they can't have a drawn path. Remove the trail with remove_path first.",
+                "hasPath": "Some of these marchers walk a drawn path in this move. Remove it with remove_path first.",
+                "noMove": "Some of these marchers have no move arriving at the end of that page, so there is no path to draw or remove there.",
+                "noSpots": "Keeping end spots needs every marcher in one move with spots on that page. Place them first, or leave `ends` out.",
+                "noWindow": "Home, the starting positions, has no counts to walk. Name a later page.",
+                "notAnEnd": "The leader must be at one end of the line. Leave `leader` out to use the end the app offers.",
+                "notFitted": "These marchers don't stand in a line, curve or arc where the page starts, so the line's order can't be told. Set it with set_marcher_order, or place them in a line first.",
+                "notOneMove": "The line can't end in one move on that page, so nothing was changed.",
+                "partWay": "Some of these marchers are in this move for only some of its counts, so they can't follow a trail here.",
+                "sharedShape": "This move takes these marchers into a shape they share with marchers not named, so they can't follow a trail on their own. Name the whole shape's line.",
+                "spotShared": "Another marcher shares a spot with one of these in this move. Include the marchers who share it.",
+                "takenOver": "Some of these marchers are taken over at the start of this move, so they would never walk a path in it.",
+                "tooShort": "The trail is too short. Give points farther from the leader."
+            }
+        },
+        "clearPositions": {
+            "description": "Clears marchers' positions on one page, as one undo step: the app's Clear this page. They become Not defined there and follow the page before again. By default the next page keeps where everyone stood; `later_pages: \"follow_back\"` lets later pages that followed this one follow back too. Shape and follow-the-leader members are left as they are and named in a warning. `changed` lists the marchers whose positions were cleared.",
+            "firstPage": "The first page (Home) has no page before it, so its positions can't be cleared.",
+            "summary": "{count, plural, =0 {Nothing needed clearing.} one {Cleared # marcher on the page.} other {Cleared # marchers on the page.}}",
+            "title": "Clear positions on a page"
+        },
+        "copyPositions": {
+            "description": "Gives marchers on one page the spots they have on another page, as one undo step. `from: \"next_page\"` is the app's Next page spots: each takes its spot on the page after. `changed` lists the marchers that moved; one already there isn't moved. Marchers the edit couldn't move are named in a warning.",
+            "lastPage": "The last page has no page after it to copy spots from.",
+            "summary": "{count, plural, =0 {Everyone already stood there.} one {Moved # marcher to its spot on the next page.} other {Moved # marchers to their spots on the next page.}}",
+            "title": "Copy positions from another page"
+        },
+        "cues": {
+            "changedSinceCall": "The show changed after this call arrived, so nothing was changed. Read the show again, then retry.",
+            "noCounts": "The show has no counts yet, so there is nowhere to put a cue.",
+            "noEquipmentItems": "Equipment items take no Facing or Visible cues. Leave them out.",
+            "performersOnly": "Equipment cues are for performers only. Leave props and equipment items out.",
+            "unknownFlag": "That flag isn't in the open show. list_cues lists the show's flags."
+        },
+        "deleteCues": {
+            "description": "Deletes cues by their ids from list_cues, as one undo step. Their performers go back to what they had before each cue.",
+            "summary": "{count, plural, one {Deleted # cue.} other {Deleted # cues.}}",
+            "summaryDryRun": "{count, plural, one {Would delete # cue.} other {Would delete # cues.}}",
+            "title": "Delete cues"
+        },
+        "editCue": {
+            "addAndRemove": "The same performer can't be added to the cue and removed from it at once.",
+            "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
+            "removesEveryone": "That would leave the cue with nobody in it. Use delete_cues to delete it.",
+            "summary": "Changed the cue.",
+            "summaryDryRun": "Would change the cue.",
+            "title": "Edit a cue",
+            "wrongField": "“{param}” doesn't fit this type of cue. list_cues gives each cue's type."
+        },
+        "setEquipment": {
+            "description": "Sets what marchers hold from a moment on, as one undo step, such as the guard switching to rifles on count 1 of page 7. It replaces what they had on that count and lasts until their next Equipment cue, unless `length` makes it momentary. Performers only, not props. Say when with `at`: a page and the count in it, or a beat. list_cues lists the cues and the show's flags.",
+            "summary": "{count, plural, one {Set equipment for # marcher.} other {Set equipment for # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would set equipment for # marcher.} other {Would set equipment for # marchers.}}",
+            "title": "Set equipment"
+        },
+        "setFacing": {
+            "description": "Sets where marchers and props face from a moment on, as one undo step, such as everyone facing side 2 from page 3. A prop's facing is its turn. It replaces their facing on that count and lasts until their next Facing cue. They face the new way on `at`: a snap, or a turn over the `turn_counts` counts before it. Say when with `at`: a page and the count in it, or a beat.",
+            "summary": "{count, plural, one {Set the facing of # marcher or prop.} other {Set the facing of # marchers and props.}}",
+            "summaryDryRun": "{count, plural, one {Would set the facing of # marcher or prop.} other {Would set the facing of # marchers and props.}}",
+            "title": "Set facing"
+        },
+        "setVisible": {
+            "description": "Takes marchers and props off the field, or puts them back on, from a moment on, as one undo step, such as hiding marchers 12 to 15 on page 9. It lasts until their next Visible cue; everyone is on the field before their first one. Say when with `at`: a page and the count in it, or a beat.",
+            "summaryHidden": "{count, plural, one {Took # marcher or prop off the field.} other {Took # marchers and props off the field.}}",
+            "summaryHiddenDryRun": "{count, plural, one {Would take # marcher or prop off the field.} other {Would take # marchers and props off the field.}}",
+            "summaryShown": "{count, plural, one {Put # marcher or prop on the field.} other {Put # marchers and props on the field.}}",
+            "summaryShownDryRun": "{count, plural, one {Would put # marcher or prop on the field.} other {Would put # marchers and props on the field.}}",
+            "title": "Show or hide"
+        },
+        "setHold": {
+            "description": "Holds marchers still, as one undo step: they stand where they are instead of moving. Say where with `when`. A whole page (`page`, or several with `pages`) is the app's Hold from last keyframe: each marcher stands, through the page, where its last move put it, and that move's own spot becomes the start of the hold. Only some counts (`page` with `counts`, or beats) is Hold from start flag to playhead, in Expert mode only: moves inside those counts are taken out, and a move running past the end is finished faster from where they stood. Give `style` to set what their feet do while held (mark time, say) in the same step. Marchers the hold can't take (in a shape or following the leader there, or partway through a move across the page's edge) are left as they are and named in `warnings`; running it again changes nothing.",
+            "summary": "{count, plural, one {Held # marcher.} other {Held # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would hold # marcher.} other {Would hold # marchers.}}",
+            "title": "Hold marchers"
+        },
+        "setHoldStyle": {
+            "description": "Sets what marchers' feet do on a hold they are already in, as one undo step: stand, mark time, high mark time, or the show's own setting. It changes the whole hold each marcher is in at the count `when` names, on every page that hold covers; nobody moves. Marchers not held there are named in `warnings`. To hold marchers and set the style at once, use set_hold with `style`.",
+            "summary": "{count, plural, one {Changed the hold style of # marcher.} other {Changed the hold style of # marchers.}}",
+            "summaryDryRun": "{count, plural, one {Would change the hold style of # marcher.} other {Would change the hold style of # marchers.}}",
+            "title": "Set hold style"
+        },
+        "defineAsShown": {
+            "description": "Gives marchers a position of their own on a page where they have none, as one undo step: each keeps exactly the spot it shows there now (the app's Define as shown). Use it to stop later edits of earlier pages from carrying into this page. Marchers that already have their own position there, are held there, or are partway through a move are left alone and named in `warnings`. Nobody moves; running it again changes nothing.",
+            "summary": "{count, plural, one {Defined # marcher where it stands.} other {Defined # marchers where they stand.}}",
+            "summaryDryRun": "{count, plural, one {Would define # marcher where it stands.} other {Would define # marchers where they stand.}}",
+            "title": "Define as shown",
+            "wholePage": "{defineAsShown} works on whole pages. Name a page, or ask the person to select one."
+        },
+        "unsetKeyframes": {
+            "description": "Takes away the positions marchers have of their own at one count (their keyframes), as one undo step: there they follow their earlier spot instead (the app's Remove keyframe). Where their moves before and after the count can be joined, they become one move again. By default later pages keep where everyone stood; with `later_pages: \"follow_back\"` the later pages that followed this spot follow back too. To take away a whole page's moves instead, use clear_positions. Marchers with no position of their own at that count are named in `warnings`; running it again changes nothing.",
+            "summary": "{count, plural, one {Unset # marcher's position at that count.} other {Unset # marchers' positions at that count.}}",
+            "summaryDryRun": "{count, plural, one {Would unset # marcher's position at that count.} other {Would unset # marchers' positions at that count.}}",
+            "title": "Unset keyframes"
+        },
+        "editProps": {
+            "description": "Changes props or front ensemble equipment as the Inspector does, as one undo step: their name, their lock, a prop's color and surface (floor, platform or obstacle), and their Outline from a moment on: width, depth and height in meters, how many counts the change takes, and a Floor prop's roll-out. Give the props by id (list_props). A prop's turn is its facing: use set_facing. To add props or pit equipment use add_props, add_pit_equipment, or apply_pit_preset; to delete them use remove_props. Running it again with the same parameters changes nothing.",
+            "keepsFootprint": "That prop's imported model is flat and keeps its footprint: give one of width_m or depth_m and the other follows. Its height can change on its own.",
+            "keepsProportions": "That prop's imported model keeps its proportions: give one of width_m, depth_m or height_m, and the others follow.",
+            "noOutline": "That prop isn't on the field then, so it has no Outline to change. Pick a moment where it stands on the field.",
+            "notProps": "Those ids aren't props or equipment in this show. list_props gives the props.",
+            "propsOnly": "Only props have a color and a surface; front ensemble equipment doesn't.",
+            "rollOutFloorOnly": "Only a Floor prop rolls out. Make it a floor first, or leave rolls_out_from out.",
+            "step": "Edit props",
+            "summary": "{count, plural, one {Changed # prop.} other {Changed # props.}}",
+            "summaryDryRun": "{count, plural, one {Would change # prop.} other {Would change # props.}}",
+            "title": "Edit props"
+        },
+        "holds": {
+            "beatsOutside": "Those beats aren't in the show. Give an end beat after the start beat and after beat {start} (the show's first count), at most {end}.",
+            "countsOutside": "Those counts aren't in the page. Use counts from 1 to {counts}.",
+            "dryRunUncounted": "Would make this edit. Who it changes is known only when it runs; marchers it can't change are named in warnings then.",
+            "firstPage": "The first page is the starting positions, which have no counts. Name a later page.",
+            "noTime": "The person has no time selection to act on. Name a page instead.",
+            "noneChanged": "Nothing changed: the warnings say why for each marcher.",
+            "selectionOutside": "The person's time selection isn't inside the show's counts. Ask them to select counts in the show, or name a page instead.",
+            "warnings": {
+                "alreadyDefined": "These marchers already have a position of their own here, so they were left as they were.",
+                "alreadyHeld": "These marchers are already {heldLower} here, so they were left as they were.",
+                "arrivalFollowsLeader": "The move these marchers would hold from follows the leader, so they weren't {heldLower}.",
+                "arrivalInShape": "The move these marchers would hold from ends in a shape, so they weren't {heldLower}.",
+                "expertMoves": "These marchers' moves here overlap or use paths the hold can't take back, so they weren't {heldLower}.",
+                "followsLeader": "These marchers follow the leader here, so they weren't changed.",
+                "inShape": "These marchers are in a shape here, so they weren't {heldLower}.",
+                "midMove": "These marchers are partway through a move that runs across the page's edge, so they weren't changed.",
+                "noArrival": "The move before these marchers' hold ends without arriving there, so there is nothing to hold from.",
+                "noKeyframe": "These marchers have no position of their own at that count, so there was nothing to unset.",
+                "notHeld": "These marchers aren't {heldLower} at that count, so their hold style didn't change.",
+                "notJoined": "These marchers' moves on either side of the count couldn't be joined, so only the move ending there was removed.",
+                "partlyHeld": "These marchers are already {heldLower} over part of this page, so the whole-page hold left them as they were."
+            }
+        }
     },
     "convertShow": {
         "backupFolder": "In {folder}",
@@ -559,7 +1003,6 @@
         "custom": "Custom",
         "disableOffset": "Disable Offset",
         "enableOffset": "Enable Offset",
-        "groupNotice": "Does not yet work with groups",
         "nearestSteps": "Nearest {axis}-steps",
         "none": "None",
         "offset": "Offset",
@@ -723,6 +1166,8 @@
         "videoNoDuration": "The show has no duration to export",
         "videoNoCanvas": "Could not create export canvas",
         "videoNoEncoder": "No supported video encoder is available on this system",
+        "chartPropsFailed": "The show's props couldn't be read, so the drill charts can't show them. Close this window and open it again.",
+        "videoPropsFailed": "The show's props couldn't be read, so the video can't show them. Close this window and open it again.",
         "videoNoWebGL": "Video export needs WebGL, which this computer doesn't have right now. Turn on hardware acceleration or update your graphics drivers, then reopen this window.",
         "openVideo": "Open video",
         "videoOverlay": "On-screen info",
@@ -739,6 +1184,18 @@
         "videoOverlayTempoValue": "{bpm} bpm",
         "videoPreviewLoading": "Loading preview…",
         "videoRendering": "Rendering video... This may take several minutes.",
+        "videoPicture": "Picture",
+        "videoPictureField": "2D field",
+        "videoPictureNoCuts": "Director cameras (no cuts yet)",
+        "videoPictureCamera": "One camera",
+        "video3dLoading": "Loading the 3D View…",
+        "video3dBuildingChanges": "Building direction changes: {built, number} of {total, number}",
+        "video3dNoRoom": "{count, number} of {total, number} direction changes didn't fit in this device's graphics memory. Those performers snap to the new direction.",
+        "videoQuality": "Quality",
+        "videoQualityFull": "Full",
+        "videoQualityDraft": "Draft",
+        "videoQualityFullHint": "Every model at full detail, smooth edges at every size. Slower.",
+        "videoQualityDraftHint": "Looks like the 3D View does live. Faster, for checking timing.",
         "videoResolution": "Resolution",
         "exportVideoButton": "Export video",
         "videoWebChecking": "Checking what this browser can make…",
@@ -838,16 +1295,18 @@
         "lockedItem": {
             "tag": "Locked",
             "open": "Locked: click to unlock or edit it"
-        }
+        },
+        "audienceMark": "Audience"
     },
     "fieldDisplay": {
         "label": "Field display",
         "overlays": "Show on field",
-        "overlaysHint": "Drill numbers, equipment icons, facing, figures, shape outlines and venue",
+        "overlaysHint": "Drill numbers, equipment icons, facing, hidden marchers, figures, shape outlines and venue",
         "labels": "Drill numbers",
         "labelsNamesExample": "T12",
         "labelsNumbersExample": "12",
         "facing": "Facing",
+        "hidden": "Hidden",
         "figures": "Figures",
         "figuresAlone": "No dots",
         "figuresWithDots": "With dots",
@@ -870,7 +1329,15 @@
         "lineOrder": "Line order",
         "while3d": "While the 3D View is open",
         "footer": "Sizes, icon place and venue look:",
-        "footerLink": "Settings › Field"
+        "footerLink": "Settings › Field",
+        "rotateView": "Rotate field view",
+        "rotateViewHint": "Click turns it a quarter turn clockwise; Shift-click turns it back",
+        "seenFrom": {
+            "audience": "Seen from the audience",
+            "performers": "Seen from the performers: the front sideline is at the top",
+            "side1": "Seen from the side 1 end",
+            "side2": "Seen from the side 2 end"
+        }
     },
     "fieldSelectTool": {
         "label": "Select tool",
@@ -902,7 +1369,31 @@
             "custom": "Custom",
             "football": "Football",
             "grid": "Grid",
-            "label": "Field Template"
+            "label": "Field Template",
+            "names": {
+                "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES": "High school football field (no end zones)",
+                "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES": "College football field (no end zones)",
+                "PRO_FOOTBALL_FIELD_NO_END_ZONES": "Pro football field (no end zones)",
+                "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "High school football field (with end zones)",
+                "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "College football field (with end zones)",
+                "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Pro football field (with end zones)",
+                "INDOOR_40x60_8to5": "Indoor 40x60 - 24-inch steps",
+                "INDOOR_45x90_8to5": "Indoor 45x90 - 24-inch steps",
+                "INDOOR_50x70_8to5": "Indoor 50x70 - 24-inch steps",
+                "INDOOR_50x80_8to5": "Indoor 50x80 - 24-inch steps",
+                "INDOOR_50x90_8to5": "Indoor 50x90 - 24-inch steps",
+                "INDOOR_55x80_8to5": "Indoor 55x80 - 24-inch steps",
+                "INDOOR_60x90_8to5": "Indoor 60x90 - 24-inch steps",
+                "INDOOR_40x60_6to5": "Indoor 40x60 - 6 to 5 Steps",
+                "INDOOR_45x90_6to5": "Indoor 45x90 - 6 to 5 Steps",
+                "INDOOR_50x70_6to5": "Indoor 50x70 - 6 to 5 Steps",
+                "INDOOR_50x80_6to5": "Indoor 50x80 - 6 to 5 Steps",
+                "INDOOR_50x90_6to5": "Indoor 50x90 - 6 to 5 Steps",
+                "INDOOR_55x80_6to5": "Indoor 55x80 - 6 to 5 Steps",
+                "INDOOR_60x90_6to5": "Indoor 60x90 - 6 to 5 Steps",
+                "SOUNDSPORT_8to5": "SoundSport - 8 to 5 steps",
+                "SOUNDSPORT_6to5": "SoundSport - 6 to 5 steps"
+            }
         },
         "fieldType": {
             "label": "Field type"
@@ -1092,9 +1583,11 @@
             "swapMarchers": "Swap marchers",
             "timeline": {
                 "goToHeldPage": "Go to Page {page}, where this hold starts",
+                "goToLandingPage": "Go to Page {page}, where this move lands",
                 "goToPage": "Go to Page {page}, where these marchers last moved",
                 "goToStart": "Go to the start",
                 "heldFromStart": "{held} · since the start",
+                "heldOfSelected": "{count} of {total} selected {held}",
                 "heldSince": "{held} · since Page {page}",
                 "holdFrom": "Last moved on Page {page}",
                 "holdFromStart": "No moves since the start",
@@ -1107,9 +1600,9 @@
                     "stand": "Stand"
                 },
                 "movesOnThisPage": "Moves on this page",
+                "movingLandsOn": "{moving} · lands on Page {page}",
                 "notDefinedFromStart": "{notDefined} · showing the start",
-                "notDefinedShowing": "{notDefined} · showing Page {page}",
-                "heldOfSelected": "{count} of {total} selected {held}"
+                "notDefinedShowing": "{notDefined} · showing Page {page}"
             },
             "title": "{count} Marchers",
             "titleSingle": "Marcher {drillNumber}",
@@ -1223,9 +1716,25 @@
                 "title": "Video Guides"
             }
         },
+        "macOS12": {
+            "title": "Updates for macOS 12 end in January",
+            "description": "This version keeps working. For newer versions, update your Mac to macOS 13 or use OpenMarch in your browser.",
+            "openInBrowser": "Open in browser",
+            "learnMore": "Learn more"
+        },
         "merch": "Get OpenMarch Merch!",
         "newShow": {
             "back": "Back",
+            "blocked": {
+                "activity": "Choose an activity first",
+                "field": "Choose a field first",
+                "fileLocation": "Choose where to save the show first",
+                "floorSize": "Fix the floor's size first",
+                "showName": "Name the show first",
+                "start": "Choose how to start first",
+                "tempo": "Enter a tempo from 1 to 300 first",
+                "timeSignature": "Choose a time signature first"
+            },
             "browse": "Browse",
             "client": "Client",
             "create": "Create show",
@@ -1528,21 +2037,27 @@
             "audioSyncFailed": "Revision uploaded, but audio sync failed: {msg}",
             "backgroundSyncFailed": "Revision uploaded, but background image sync failed: {msg}",
             "initialTitle": "Initial revision",
+            "leftOutDismiss": "Got it",
+            "missingAndSimplifiedOnPhones": "Uploaded, but {missing} won't show on phones and {simplified} will look simpler, because part of the show couldn't be sent.",
+            "missingOnPhones": "Uploaded, but {names} won't show on phones because part of the show couldn't be sent.",
             "newTitleLabel": "New revision title",
             "noProductionLinked": "No OTM production linked. Set OTM production in workspace settings.",
+            "partSimplifiedOnPhones": "Uploaded, but part of the show couldn't be sent, so it will look simpler on phones.",
             "preparing": "Preparing...",
             "publishButton": "Publish to mobile app",
             "publishing": "Publishing to mobile app...",
             "pushButton": "Push to Mobile App",
             "pushing": "Pushing to Mobile App...",
+            "simplifiedMore": "{count, plural, one {# more} other {# more}}",
+            "simplifiedOnPhones": "Uploaded, but {names} will look simpler on phones because part of their drill couldn't be sent.",
             "titlePlaceholder": "Describe what changed...",
             "titleRequired": "Please provide a revision title",
             "uploadFailed": "Upload failed: {error}",
             "uploadFailedGeneric": "Upload failed. Check console for details.",
             "uploadFailedUnknown": "Unknown error",
+            "uploadSuccess": "Upload successful",
             "uploadingAudio": "Uploading audio...",
             "uploadingImage": "Uploading image...",
-            "uploadSuccess": "Upload successful",
             "validatingAudio": "Validating audio..."
         },
         "revisions": {
@@ -1794,7 +2309,8 @@
                     "original": "Original"
                 },
                 "cost": "{triangles} triangles · adds {size} to the show · each copy draws like {performers, plural, one {# performer} other {# performers}}",
-                "heavy": "Fine on most recent computers. If the 3D View stutters, it draws a Light copy instead, which is kept in the show too."
+                "heavy": "Fine on most recent computers. If the 3D View stutters, it draws a Light copy instead, which is kept in the show too.",
+                "exportTextures": "Its textures are also kept larger (up to 4096 px), so video exports at Full quality show it sharp up close."
             },
             "compare": {
                 "open": "Compare in 3D…",
@@ -2071,6 +2587,7 @@
     "settings": {
         "appearance": "Appearance",
         "appearance.description": "How OpenMarch looks.",
+        "appearance.theme": "Theme",
         "database": "Database",
         "database.description": "Repair the file of the show that's open.",
         "database.noShowOpen": "Open a show to repair its file.",
@@ -2090,7 +2607,6 @@
         "field.stepSizeWarnings": "Step size warnings",
         "field.stepSizeWarnings.description": "Mark moves with steps too large to march, and always show their paths.",
         "general": "General",
-        "general.appearance": "Appearance",
         "general.appearance.dark": "Dark",
         "general.appearance.light": "Light",
         "general.updates": "Updates",
@@ -2100,11 +2616,13 @@
         "general.updates.available": "OpenMarch {version} is available.",
         "general.updates.downloading": "Downloading OpenMarch {version}: {percent}%",
         "general.updates.ready": "OpenMarch {version} is ready. It installs the next time you quit, or now from the update button in the title bar.",
+        "general.updates.readyUpdateNowOnly": "OpenMarch {version} is ready. Install it from the update button in the title bar. Your computer asks for your password.",
         "general.updates.failed": "The update didn't work. You have OpenMarch {version}.",
         "general.checkForUpdates": "Check for updates",
         "general.automaticDownload": "Download updates automatically",
         "general.automaticDownload.description": "Updates install when you quit OpenMarch, or right away with Update now.",
-        "general.description": "Editor mode, language and other app-wide preferences.",
+        "general.automaticDownload.descriptionUpdateNowOnly": "Updates install when you choose Update now, which asks for your computer's password.",
+        "general.description": "Language, updates and where windows open.",
         "general.editorMode": "Editor mode",
         "general.editorMode.basic": "Basic",
         "general.editorMode.basic.description": "Pages, like a drill chart. Set each page; marchers hold until you move them again. Positions in the middle of a page are allowed.",
@@ -2137,10 +2655,9 @@
         "privacy": "Privacy",
         "privacy.analytics": "Share usage analytics",
         "privacy.analytics.description": "To help us improve OpenMarch, we collect analytics data, error logs, and session recordings. This helps us understand how you use the app and identify bugs. Read our <a>privacy policy</a> to learn more.",
-        "privacy.analytics.description.opt_out": "You can opt out of this if you'd prefer. Just know that OpenMarch is a free tool built by volunteers, and this data really helps us understand how designers are using the app and find bugs—especially when we don't hear about them right away on Discord or Facebook :)",
         "privacy.analytics.disabled": "You are not sharing analytics. If you experience issues or bugs, we will not be aware of them. If you have an issue, please <a>submit feedback</a> so that we can address it.",
-        "privacy.analytics.enabled": "You're sharing usage analytics. Thank you for helping us improve OpenMarch for everyone.",
-        "privacy.analytics.toggle": "Enable analytics",
+        "privacy.analytics.enabled.thanks": "Thank you for helping us improve OpenMarch for everyone.",
+        "privacy.analytics.enabled.use": "You're sharing usage analytics. We only use it to improve OpenMarch, never to train AI models that generate drill or other content.",
         "privacy.discord": "Discord status",
         "privacy.discord.about": "While Discord is open on this computer, your Discord status says you're designing a show in OpenMarch, and for how long. Your friends and the people in your servers can see it.",
         "privacy.discord.showName": "Show the show's name",
@@ -2154,6 +2671,7 @@
         "repairDotsFile.description": "This will create a new database file with '- FIXED' appended to the filename. The repair process will copy all data from the current database to a new one with the latest schema. History (undo/redo) will not be copied.",
         "repairDotsFile.error": "Error repairing database: {error}",
         "repairDotsFile.noFileOpen": "No database file is currently open",
+        "repairDotsFile.open": "Repair…",
         "repairDotsFile.repairing": "Repairing...",
         "repairDotsFile.success": "Database repaired successfully. Reloading...",
         "repairDotsFile.title": "Repair DOTS file",
@@ -2176,12 +2694,28 @@
         "shortcuts.category.timeline": "Timeline",
         "shortcuts.category.ui": "Interface",
         "shortcuts.description": "Change the keys for any action. Changes apply right away.",
+        "shortcuts.family.nudgeSizes": "More nudge sizes ({count})",
+        "shortcuts.family.selectHolding": "Select by equipment ({count})",
+        "shortcuts.family.setEquipment": "Set equipment ({count})",
+        "shortcuts.filter.all": "All",
+        "shortcuts.filter.changed": "Changed",
+        "shortcuts.filter.label": "Shortcuts to list",
+        "shortcuts.keySearch.clear": "Clear key search",
+        "shortcuts.keySearch.listening": "Press a key, or <keys></keys> to cancel",
+        "shortcuts.keySearch.none": "Nothing is bound to <keys></keys>.",
+        "shortcuts.keySearch.noneChanged": "None of the shortcuts you changed use <keys></keys>.",
+        "shortcuts.keySearch.showing": "Shortcuts on <keys></keys>",
+        "shortcuts.keySearch.start": "Find shortcuts by pressing a key",
+        "shortcuts.noChangedResults": "None of the shortcuts you changed match your search.",
+        "shortcuts.noChanges": "No shortcuts changed yet. A shortcut you change is listed here, where you can reset it.",
         "shortcuts.noResults": "No shortcuts match your search.",
         "shortcuts.reassign": "Reassign",
         "shortcuts.remove": "Remove {binding}",
         "shortcuts.reset": "Reset {action} to default",
         "shortcuts.resetAll": "Reset all",
         "shortcuts.search": "Search shortcuts",
+        "shortcuts.where.cueLane": "in a cue lane",
+        "shortcuts.where.tempo": "while editing music",
         "timeline": "Timeline",
         "timeline.description": "How the timeline looks.",
         "timeline.waveformStyle": "Waveform",
@@ -2234,6 +2768,14 @@
         "utilityUpdateFailed": "Couldn't save the settings",
         "shortcuts.conflictWith": "<keys></keys> is already used by {actions}.",
         "shortcuts.recordingHint": "Press keys… (<keys></keys> to cancel)",
+        "shortcuts.reserved.quit": "{os} uses <keys></keys> to quit, so it can't be used here. Try another key.",
+        "shortcuts.reserved.hideApp": "{os} uses <keys></keys> to hide the app, so it can't be used here. Try another key.",
+        "shortcuts.reserved.hideOthers": "{os} uses <keys></keys> to hide other apps, so it can't be used here. Try another key.",
+        "shortcuts.reserved.minimize": "{os} uses <keys></keys> to minimize the window, so it can't be used here. Try another key.",
+        "shortcuts.reserved.closeWindow": "{os} uses <keys></keys> to close the window, so it can't be used here. Try another key.",
+        "shortcuts.reserved.switchApps": "{os} uses <keys></keys> to switch apps, so it can't be used here. Try another key.",
+        "shortcuts.reserved.spotlight": "{os} uses <keys></keys> to open Spotlight, so it can't be used here. Try another key.",
+        "shortcuts.reserved.systemKey": "{os} keeps every shortcut with <key></key> for itself, so <keys></keys> can't be used here. Try another key.",
         "shortcuts.category.field": "Field",
         "general.workingCopySaves": "Save shows through a working copy",
         "general.workingCopySaves.description": "Edits go to a private copy, and your show file is updated a few seconds after you stop editing, all at once. Safe in folders that OneDrive, iCloud Drive or Dropbox sync. Turn it off to write every change straight to the show file, as earlier versions did. Applies to the next show you open.",
@@ -2249,7 +2791,10 @@
         "field.venueLook.full": "Full color",
         "field.venueAround.field": "None",
         "field.venueAround.edge": "Turf edge",
-        "field.venueAround.stands": "Stands"
+        "field.venueAround.stands": "Stands",
+        "experimental": "Experimental",
+        "experimental.description": "Features still being built. They may change or go away.",
+        "experimental.agents": "AI agents"
     },
     "discord": {
         "presence.designing": "Designing a show",
@@ -2411,7 +2956,9 @@
                 "title": "Recalculate who goes where, by least travel",
                 "titleInOrder": "Recalculate who goes where, in order along the line",
                 "alreadyInOrder": "Who goes where is already in order along the line",
-                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu."
+                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
+                "titleFit": "Recalculate who goes where, by best fit",
+                "alreadyFit": "Who goes where is already the best fit"
             },
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
@@ -2446,13 +2993,16 @@
                     "noOrder": "These marchers have no order yet (drill numbers aren't one). Use Set order on them first, or pick by hand.",
                     "notTwoLines": "Needs marchers from two lines, each with an order.",
                     "oneSection": "Everyone here is in one section.",
-                    "placed": "Choose this while drawing the shape, before you place it.",
                     "twoLines": "These marchers come from two lines. Use Zipper, or set one order on them first."
                 },
                 "readout": "Biggest step {biggest} · {crossings, plural, =0 {no paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
                 "readoutNoSteps": "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
                 "hand": "By hand",
-                "handHint": "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back."
+                "handHint": "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back.",
+                "handSet": "By hand · {count} set",
+                "fit": "Best fit",
+                "fitHint": "Turns the form to face the new shape, then takes the shortest walks. Skips answers where marchers would walk through each other.",
+                "readoutCollisions": "{collisions, plural, =0 {Nobody passes within a step of anyone} one {# pair passes within a step of each other} other {# pairs pass within a step of each other}}"
             },
             "drawHintFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}} · <keys></keys> to cancel",
             "drawPointsHintFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or click point after point · <keys></keys> to cancel",
@@ -2466,7 +3016,8 @@
             "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "pick": {
-                "done": "Done"
+                "done": "Done",
+                "undo": "Undo"
             },
             "preview": {
                 "label": "Preview",
@@ -2804,7 +3355,8 @@
             },
             "placeError": "Couldn't place the shape",
             "ring": {
-                "hint": "Click a shape, or anywhere else to close"
+                "hint": "Click a shape, or anywhere else to close",
+                "hintTouch": "Tap a shape, or anywhere else to close"
             },
             "section": {
                 "title": "Shapes"
@@ -3161,10 +3713,11 @@
             "held": "Held",
             "heldLower": "held",
             "holdFromPrevious": "Hold from last keyframe",
+            "holdOverWindow": "Hold from start flag to playhead",
+            "moving": "Moving",
             "notDefined": "Not defined",
             "notDefinedLower": "not defined",
             "removeKeyframe": "Remove keyframe",
-            "holdOverWindow": "Hold from start flag to playhead",
             "splitHold": "Split hold here"
         },
         "startFlagPositions": {
@@ -3173,6 +3726,7 @@
             "hold": "Hold {key}",
             "holdHeading": "Hold <keys></keys>",
             "holdNoKey": "Hold (no key set)",
+            "toggledHeading": "When toggled on",
             "label": "Start flag positions",
             "level": {
                 "all": "All",
@@ -3183,6 +3737,7 @@
             "stateLine": "Always · Dots: {dots, select, all {All} selected {Selected} other {Off}} · Paths: {paths, select, all {All} selected {Selected} other {Off}}",
             "stateLineHoldText": "Hold {key} · Dots: {dots, select, all {All} selected {Selected} other {Off}} · Paths: {paths, select, all {All} selected {Selected} other {Off}}",
             "stateLineHoldNoKey": "Hold (no key set) · Dots: {dots, select, all {All} selected {Selected} other {Off}} · Paths: {paths, select, all {All} selected {Selected} other {Off}}",
+            "stateLineToggled": "When toggled on · Dots: {dots, select, all {All} selected {Selected} other {Off}} · Paths: {paths, select, all {All} selected {Selected} other {Off}}",
             "partLabel": "{block}: {part}",
             "buttonLabel": "Start flag positions: {state}",
             "stateLineHold": "Hold <keys></keys> · Dots: {dots, select, all {All} selected {Selected} other {Off}} · Paths: {paths, select, all {All} selected {Selected} other {Off}}"
@@ -3740,6 +4295,7 @@
         "popover": {
             "current": "You have {version}.",
             "availableBody": "Download it now. It installs when you choose Update now, or the next time you quit.",
+            "availableBodyUpdateNowOnly": "Download it now. It installs when you choose Update now, which asks for your computer's password.",
             "downloadingBody": "{transferred} of {total} MB, {speed} MB/s",
             "downloadingStarting": "Starting the download…",
             "readyBody": "Update now closes your show, installs the update and opens OpenMarch and your show again. Your work is already saved.",
@@ -3836,14 +4392,14 @@
             "humanEyeUnavailable": "Human eye needs graphics acceleration, which this computer doesn't have",
             "venue": "Venue",
             "freeCamera": "Free view",
-            "director": "Director",
             "followPerformer": "Follow a performer",
             "followPerformerTooltip": "Follow a performer: click a performer to follow them",
             "following": "Following {name}",
             "povOf": "{name}'s view",
             "pointOfView": "Point of view",
             "pointOfViewTooltip": "Point of view: see through the performer's eyes",
-            "stopFollowing": "Stop following"
+            "stopFollowing": "Stop following",
+            "cameraLane": "Director cameras"
         },
         "readout": {
             "count": "Count {count} of {total}",
@@ -3851,6 +4407,14 @@
             "page": "Page {page}",
             "pastEnd": "END +{count}",
             "showTime": "Show time"
+        },
+        "loading": {
+            "field": "Preparing field…",
+            "venueAndPerformers": "Loading venue and performers…",
+            "venue": "Loading venue…",
+            "performers": "Loading performers…",
+            "crowd": "Loading crowd…",
+            "details": "Finishing details…"
         },
         "window": {
             "title": "3D View — {showName}",
@@ -3995,7 +4559,11 @@
             "imported": "Imported {count, plural, one {# camera} other {# cameras}}",
             "importNotCameras": "That file isn't an OpenMarch cameras file.",
             "importInvalid": "That cameras file has a mistake in it, so nothing was imported.",
-            "importUnreadable": "Couldn't read that file."
+            "importUnreadable": "Couldn't read that file.",
+            "usedByLane": "{count, plural, one {Used by # cut in Director cameras} other {Used by # cuts in Director cameras}}",
+            "removeUsedConfirm": "{count, plural, one {Director cameras cut to {name} once.} other {Director cameras cut to {name} # times.}} Remove it anyway? Those cuts will show Missing camera.",
+            "resetUsedConfirm": "{count, plural, one {# cut in Director cameras uses a camera this removes.} other {# cuts in Director cameras use cameras this removes.}} Reset anyway? Those cuts will show Missing camera.",
+            "importUsedConfirm": "{count, plural, one {# cut in Director cameras uses a camera this file doesn't have.} other {# cuts in Director cameras use cameras this file doesn't have.}} Import anyway? Those cuts will show Missing camera."
         },
         "venue": {
             "updateFailed": "Couldn't change the 3D View venue"
@@ -4268,6 +4836,32 @@
             "showUsesUnavailable": "This show's band wears a custom uniform. Making custom uniforms isn't in this version of OpenMarch yet.",
             "missingUnavailable": "The band's custom uniform isn't in this show anymore, so the band wears its preset.",
             "unreadableUnavailable": "The band's custom uniform is in this show, but its file can't be read, so the band wears its preset. Pick another uniform."
+        },
+        "directionChanges": {
+            "title": "Direction changes",
+            "buildingNear": "Building direction changes near the playhead: {done} of {total}",
+            "nearNote": "These are the direction changes near the playhead. They're built as the playhead moves, and ones far from it are let go to save memory.",
+            "snapUntilBuilt": "Until a change is built, its performers snap into the new direction.",
+            "progress": "{done} of {total}",
+            "built": "Built",
+            "toBuild": "Still building",
+            "cantBuild": "Can't be built",
+            "noRoom": "No room on this device",
+            "snapNote": "Performers snap into the new direction until their change is built, and always when it can't be built or there's no room."
+        },
+        "director": {
+            "following": "Following Director cameras: {camera}",
+            "looking": "Looking through {camera}",
+            "free": "Free view",
+            "back": "Back to Director cameras",
+            "update": "Update {camera}",
+            "noCuts": "No cuts yet",
+            "previewing": "Previewing {transition} into {camera}",
+            "mode": "Director Mode",
+            "modeHint": "Director Mode: follow the cuts in Director cameras",
+            "backTooltip": "Follow the cuts in Director cameras again",
+            "noCutsPick": "No cuts yet. Cut between cameras in the editor's Cameras list.",
+            "updateTooltip": "{count, plural, =0 {Save this view as {camera}} one {Save this view as {camera}. Its cut shows the new view.} other {Save this view as {camera}. Its # cuts show the new view.}}"
         }
     },
     "web": {
@@ -4412,11 +5006,23 @@
             "skip": "Skip",
             "slide": "Slide",
             "slides": {
-                "pathways": {
-                    "label": "Pathways",
-                    "media": "Placeholder picture: the clip of the Path pen isn't recorded yet.",
-                    "text": "Draw a path of corners for a marcher with the Path pen, and they walk it instead of a straight line.",
-                    "title": "Pathways"
+                "copy": {
+                    "label": "Copy & paste",
+                    "media": "Copy and paste on the field: a curve of marchers is copied, a loose group of marchers is selected and the curve is pasted onto them, and placing it moves them into the curve.",
+                    "text": "Copy where a group of marchers stands and paste it onto other marchers, who take the same formation.",
+                    "title": "Copy and paste formations"
+                },
+                "follow": {
+                    "label": "Paths",
+                    "media": "Follow the leader on the field: a long line of marchers is selected, a trail is dragged out of the leader's end and finished, and the show plays: each marcher follows the one ahead along the trail.",
+                    "text": "Drag a trail out of the end of a line, and the whole line follows its leader along it, turning at the same corners.",
+                    "title": "Follow the leader"
+                },
+                "mirror": {
+                    "label": "Mirror",
+                    "media": "Paste mirrored on the field: a curve of marchers is copied and pasted mirrored onto another group. The mirror point is dragged to choose the line it mirrors across, the mirror is switched between side to side, front to back and both, and the group is placed.",
+                    "text": "Paste a formation's mirror image onto other marchers, across the 50 or any line you choose.",
+                    "title": "Paste mirrored"
                 },
                 "props": {
                     "label": "Props",
@@ -4631,7 +5237,6 @@
         "timeline": {
             "dragWithoutSnapping": "Drag without snapping",
             "drawRange": "Draw a range (drag)",
-            "fitShow": "Fit the show, or back",
             "leaveIsolatedMove": "Leave an isolated move",
             "zoom": "Zoom the timeline"
         },
@@ -4652,7 +5257,9 @@
             "ui": "View",
             "field": "Field",
             "path": "Paths"
-        }
+        },
+        "settingsHint": "Change and add shortcuts:",
+        "settingsLink": "Settings › Keyboard shortcuts"
     },
     "shortcut": {
         "gesture": {
@@ -4682,7 +5289,8 @@
             "selectAll": "Select All",
             "speech": "Speech",
             "startSpeaking": "Start Speaking",
-            "stopSpeaking": "Stop Speaking"
+            "stopSpeaking": "Stop Speaking",
+            "recentChanges": "Recent Changes"
         },
         "file": {
             "title": "File",
@@ -4695,7 +5303,11 @@
                 "message": "There is currently no active document to save or export."
             },
             "saveNow": "Save Now",
-            "importDrill": "Add a Drill from Another App…"
+            "importDrill": "Add a Drill from Another App…",
+            "openRecent": "Open Recent",
+            "close": "Close",
+            "exit": "Exit",
+            "quit": "Quit"
         },
         "view": {
             "title": "View",
@@ -4709,7 +5321,8 @@
             "toggleFullScreen": "Toggle Full Screen",
             "movesLane": "Show or Hide Moves Lane",
             "equipmentLane": "Show or Hide Equipment Lane",
-            "showOnField": "Show on field"
+            "showOnField": "Show on field",
+            "fromPerformers": "View from performers"
         },
         "playback": {
             "title": "Playback",
@@ -4722,8 +5335,8 @@
             "title": "Window",
             "minimize": "Minimize",
             "zoom": "Zoom",
-            "close": "Close",
-            "front": "Bring All to Front"
+            "front": "Bring All to Front",
+            "maximize": "Maximize"
         },
         "help": {
             "title": "Help",
@@ -4735,7 +5348,8 @@
             "viewMyReports": "View My Reports"
         },
         "checkForUpdates": "Check for Updates…",
-        "withShortcut": "{label}  ({shortcut})"
+        "withShortcut": "{label}  ({shortcut})",
+        "settings": "Settings…"
     },
     "fileDialog": {
         "filters": {
@@ -4804,7 +5418,9 @@
             "winds": "Horn",
             "battery": "Drum",
             "none": "Nothing",
-            "usual": "Their own instrument"
+            "usual": "Their own instrument",
+            "visibleOn": "Visible",
+            "visibleOff": "Hidden"
         },
         "lane": {
             "equipment": "Equipment",
@@ -4814,6 +5430,7 @@
             "selectPerformers": "Select its performers",
             "markLabel": "{name}: {value}, {where}",
             "menuHeading": "{value} · {name}",
+            "menuWhere": "{where} · {groups, plural, one {# group} other {# groups}}",
             "forCounts": "{count, plural, one {For # count} other {For # counts}}",
             "dragStart": "Drag to change where it starts",
             "dragEnd": "Drag to change where it ends",
@@ -4830,6 +5447,8 @@
             "expandRows": "Expand rows",
             "facing": "Facing",
             "facingEmpty": "No facing cues yet. Select performers, then right-click › Facing.",
+            "visible": "Visible",
+            "visibleEmpty": "No visible cues yet. Select marchers or props, then right-click › Hide from playhead.",
             "turnMark": "{name}: {value}, {where}",
             "dragTurnStart": "Drag to set where the turn starts",
             "turnLabel": "{icon} {amount} · {count, plural, one {# count} other {# counts}}",
@@ -4918,7 +5537,8 @@
         },
         "laneFamily": {
             "equipment": "Equipment",
-            "facing": "Facing"
+            "facing": "Facing",
+            "visible": "Visible"
         },
         "reason": {
             "paused": "Pause to change equipment",
@@ -4934,7 +5554,11 @@
             "movesBasic": "Moves have bars in Expert only",
             "notFacing": "Pick a turn in the Facing lane first",
             "facingLasting": "Facing cues last until the next one",
+            "visibleLasting": "Visible cues last until the next one",
             "pausedFacing": "Pause to change facing",
+            "pausedVisible": "Pause to hide or show",
+            "alreadyOff": "Already hidden at the playhead",
+            "alreadyOn": "Already shown at the playhead",
             "firstCount": "It's on the show's first count already",
             "lastCount": "It's on the show's last count already"
         },
@@ -5431,7 +6055,41 @@
         "error.details": "Details: {message}",
         "error.refused": "Your report couldn't be sent. Try again, and if it keeps happening, tell us on Discord.",
         "record.failed.microphone": "OpenMarch may not use the microphone. Turn off With microphone to record without sound, or allow the microphone in your system settings.",
-        "record.failed.webMicrophone": "Your browser didn't allow the microphone. Turn off With microphone to record without sound, or allow the microphone for this site."
+        "record.failed.webMicrophone": "Your browser didn't allow the microphone. Turn off With microphone to record without sound, or allow the microphone for this site.",
+        "type.drill_import": "A drill didn't import right",
+        "type.drill_import.hint": "A .3dz or .drl drill from another app came in wrong or wouldn't open",
+        "question.drillNotes": "Anything else that came in wrong?",
+        "question.drillNotes.placeholder": "For example: on page 9 the tubas should be in an arc",
+        "drill.titleDefault": "{fileName} didn't import right",
+        "drill.file.label": "The drill file",
+        "drill.file.change": "Choose another…",
+        "drill.file.loading": "Finding the drill you imported…",
+        "drill.file.none": "Choose the .3dz or .drl file you tried to import.",
+        "drill.file.choose": "Choose drill file…",
+        "drill.file.needed": "Choose the drill file to send this report.",
+        "drill.problems.label": "What came in wrong?",
+        "drill.problems.hint": "(tick any)",
+        "drill.problem.spots_off": "Spots are off",
+        "drill.problem.performers_missing": "Performers missing",
+        "drill.problem.paths_straight": "Curved paths came in straight",
+        "drill.problem.counts_off": "Counts or tempo off",
+        "drill.problem.props_wrong": "Props missing or wrong",
+        "drill.problem.equipment_wrong": "Equipment or flag changes wrong",
+        "drill.problem.labels_wrong": "Names or labels wrong",
+        "drill.problem.would_not_open": "Wouldn't open at all",
+        "drill.charts.label": "Charts to compare against",
+        "drill.charts.hint": "Coordinate sheets or drill charts from the other app show us what the drill should look like. One file each: a PDF with all its pages, or a picture of one page.",
+        "drill.charts.coordinate_sheets": "Coordinate sheets",
+        "drill.charts.drill_charts": "Drill charts",
+        "drill.charts.choose": "Choose PDF or picture…",
+        "drill.charts.remove": "Remove",
+        "drill.pick.type": "That kind of file can't be sent here.",
+        "drill.pick.size": "That file is too big to send.",
+        "public.drillTest": "OpenMarch may add this drill to its public tests",
+        "public.drillTest.hint": "So drill import keeps working for drills like yours. The drill file becomes part of OpenMarch's open-source code.",
+        "sending.drill_file": "Uploading the drill…",
+        "sending.coordinate_sheets": "Uploading coordinate sheets…",
+        "sending.drill_charts": "Uploading drill charts…"
     },
     "fieldEdits": {
         "issues": {
@@ -5616,6 +6274,44 @@
         }
     },
     "pathways": {
+        "record": {
+            "selectFirst": "Select the marchers to record first",
+            "saveFailed": "Couldn't save the recorded path",
+            "skipped": "Not recorded: {reason}",
+            "countIn": "Count-in",
+            "recording": "Recording",
+            "countOf": "count {count} of {counts}",
+            "hint": "Press anywhere on the field and drag",
+            "button": "Record path",
+            "stop": "Stop and keep",
+            "stopLabel": "Stop",
+            "stopTip": "Stop and keep the take",
+            "discardLabel": "Discard",
+            "discardTip": "Discard the take: nothing changes",
+            "readyLine": "{move} · {counts, plural, one {# count} other {# counts}} · {count, plural, one {# marcher} other {# marchers}}",
+            "readyLineNoPage": "{counts, plural, one {# count} other {# counts}} · {count, plural, one {# marcher} other {# marchers}}",
+            "readyHint": "Pick the marchers to record on the field",
+            "mode": "Record mode",
+            "recordedHint": "{marchers} recorded. Pick other marchers to record them over the same counts, or record these again.",
+            "take": "Record take",
+            "play": "Play",
+            "stopPlayback": "Stop",
+            "playTip": "Play the recorded counts with the music",
+            "smooth": "Smooth",
+            "exact": "Exact",
+            "smoothLabel": "How takes are saved",
+            "smoothTip": "Smooth: the wobble taken out, walked at one step size from start to end",
+            "exactTip": "Exact: just as you dragged, your speed included",
+            "armedRing": "Armed to record",
+            "doneLabel": "Done",
+            "doneTip": "Leave Record mode",
+            "countInLabel": "Count-in",
+            "countInAmount": "Count-in length",
+            "countInUnit": "Count-in in counts or measures",
+            "countInMeasures": "{count, plural, one {measure} other {measures}}",
+            "countInCounts": "{count, plural, one {count} other {counts}}",
+            "noWindow": "Nothing to record yet: put the playhead after the start flag. A take records from the start flag to the playhead."
+        },
         "editor": {
             "finish": "Finish",
             "cancel": "Cancel",
@@ -5721,6 +6417,7 @@
         },
         "toolbar": {
             "path": "Path",
+            "record": "Record",
             "followTip": "Follow: drag a trail out of an end of the selected line, and where the line stops becomes its next spots",
             "order": "Order",
             "setOrderTip": "Set order: drag through the selected marchers from the leader to the tail, or click the leader and move over the rest",
@@ -5877,6 +6574,12 @@
             "missing": "the show file is missing",
             "recover": "Recover",
             "discard": "Discard",
+            "discardConfirm": {
+                "title": "Discard unsaved changes?",
+                "description": "The changes to “{name}” that never reached its show file will be deleted. This can't be undone.",
+                "keep": "Keep the changes",
+                "discard": "Discard changes"
+            },
             "error": "Couldn't recover the changes: {error}"
         }
     },
@@ -5970,7 +6673,8 @@
         "add": "Add drill",
         "cancel": "Cancel",
         "done": "Drill added from page {page}.",
-        "doneCheck": "Drill added from page {page}. {count, plural, one {# move is} other {# moves are}} close but not exact; check pages {pages}.",
+        "doneCheck": "Drill added from page {page}. {count, plural, one {# thing wasn't} other {# things weren't}} brought in exactly; check pages {pages}.",
+        "doneCheckShow": "Drill added from page {page}. {count, plural, one {# thing about the drill as a whole wasn't} other {# things about the drill as a whole weren't}} brought in exactly.",
         "failed": "Couldn't add the drill: {error}",
         "readFailed": "Couldn't read {fileName}: {error}"
     },
@@ -5979,6 +6683,593 @@
         "previewNote": "Drill import is in preview. If something doesn't come in right, tell us on <discord>Discord</discord> or at {email}.",
         "previewHelp": "Drill import is in preview; tell us on Discord or at {email}.",
         "skippedAnimations": "{count, plural, one {One animation has} other {# animations have}} no cue in OpenMarch yet, so {count, plural, one {it wasn't} other {they weren't}} brought in: {names}.",
-        "skippedEquipment": "The other app's equipment {ids} isn't known yet, so switches to it weren't brought in."
+        "skippedEquipment": "The other app's equipment {ids} isn't known yet, so switches to it weren't brought in.",
+        "styleNotApplied": "OpenMarch has no march styles yet, so {count, plural, one {one march style change wasn't} other {# march style changes weren't}} brought in.",
+        "pictureNotApplied": "{count, plural, one {A picture} other {# pictures}} couldn't be put on {props, plural, one {# prop} other {# props}}, so {props, plural, one {that prop stays a plain block} other {those props stay plain blocks}} (first worn by {names}).",
+        "fieldPictureNotFitted": "The field picture isn't the shape OpenMarch expects, so it was put on the field whole and its lines may not line up with the grid.",
+        "musicNotStored": "The drill's music couldn't be added. You can add it from the Music panel.",
+        "failed.title": "{fileName} couldn't be imported",
+        "failed.titleNoFile": "The drill couldn't be imported",
+        "failed.body": "Drill import is in preview. Send us the file and we'll fix the importer for drills like yours.",
+        "failed.send": "Send us this drill",
+        "failed.notNow": "Not now",
+        "check.title": "Does your drill look right?",
+        "check.body": "Drill import is in preview. Check a few pages against your charts from the other app.",
+        "check.looksRight": "Looks right",
+        "check.somethingWrong": "Something's wrong",
+        "check.close": "Close"
+    },
+    "cameraLane": {
+        "errors": {
+            "edit": "Couldn't change Director cameras"
+        },
+        "name": "Director cameras",
+        "empty": "No cuts yet. Click a camera in the Cameras list, then cut to it.",
+        "cutToCamera": "Cut to camera",
+        "atPlayhead": "At the playhead",
+        "changeCamera": "Change camera",
+        "deleteCut": "Delete cut",
+        "missingCamera": "Missing camera",
+        "missingCameraHint": "This camera isn't in the venue's camera list, so the 3D View shows a wide shot here.",
+        "menuHeading": "{camera} · {where}",
+        "reason": {
+            "paused": "Pause to change cuts",
+            "loading": "The venue's cameras are loading",
+            "noCameras": "This venue has no cameras. Add one in the 3D View's Cameras panel.",
+            "noCount": "Move the playhead onto a count",
+            "onAirHere": "{camera} is already on air here"
+        },
+        "field": {
+            "cutTo": "Cut to {camera}",
+            "onAir": "Showing {camera}"
+        },
+        "director": {
+            "mode": "Director Mode",
+            "modeHint": "Camera work: a list of the 3D View's cameras, the cameras on the field and the Director cameras lane. The 3D View follows the cuts.",
+            "panel": "Cameras",
+            "fieldCameras": "On field",
+            "showFieldCameras": "Show the cameras on the field",
+            "hideFieldCameras": "Hide the cameras on the field",
+            "showLane": "Show Director cameras in the timeline",
+            "hideLane": "Hide Director cameras from the timeline",
+            "open3d": "Open the 3D View to watch the cameras.",
+            "lookThrough": "Look through {camera} in the 3D View",
+            "stopLooking": "Stop looking through {camera}",
+            "cutHere": "Cut here",
+            "cutCount": "{count, plural, one {# cut} other {# cuts}}",
+            "hintPaused": "Click a camera to look through it, then cut to it here.",
+            "hintPlaying": "Click a camera to cut to it now.",
+            "laneEye": "Director cameras",
+            "cutToHere": "Cut to {camera} here",
+            "cutHereTooltip": "Add a cut to {camera} at the playhead",
+            "onAir": "On air"
+        },
+        "transition": {
+            "menu": "Transition",
+            "cut": "Cut",
+            "smooth": "Smooth move",
+            "crossfade": "Crossfade",
+            "dip": "Dip to black",
+            "counts": "{count, plural, one {# count} other {# counts}}",
+            "label": "{transition} · {counts}",
+            "firstCut": "The first cut has no camera before it, so it is always a cut",
+            "length": "Transition length"
+        }
+    },
+    "changeShortcut": {
+        "label": "Change shortcut…",
+        "ariaLabel": "Change shortcut for {action}"
+    },
+    "agents": {
+        "anAgent": "An agent",
+        "field": {
+            "pointedAt": "Pointed at by {agent}"
+        },
+        "refusals": {
+            "alreadyUndone": "That change has already been undone.",
+            "appClosed": "OpenMarch's editor isn't ready: it is loading or a show is opening. Try again in a moment.",
+            "busy": "OpenMarch is busy with other requests. Wait a moment and try again.",
+            "conflictingLocks": "X lock and Y lock can't both be turned on at the same time.",
+            "connectionLost": "The connection to OpenMarch dropped while this request was out, so it may or may not have been applied. Read the show before trying again.",
+            "desktopSettingUnavailable": "This setting is only available in the desktop app.",
+            "dragging": "The person is dragging on the field or timeline right now. Try again once they finish.",
+            "exportMissingField": "This show has no field configured yet, so it can't be exported.",
+            "exportNoMarchers": "Add at least one marcher before exporting.",
+            "exportTooFewPages": "Add at least {min} pages before exporting.",
+            "goToTargetConflict": "Provide either page or beat, not both.",
+            "goToTargetRequired": "Provide either page or beat to move the playhead.",
+            "loopIsolated": "An isolated move always loops. Exit isolation to turn loop off.",
+            "loopNeedsRange": "Select a page or beat range before turning loop on.",
+            "loopTempoMode": "Looping in Tempo mode follows the selected measures and cannot be toggled here.",
+            "mobileNotLinked": "This show is not linked to an OpenMarch Mobile production. Ask the person to link it in Mobile Export first.",
+            "mobileNotSignedIn": "Sign in to OpenMarch first before uploading to OpenMarch Mobile.",
+            "noShowOpen": "No show is open. Ask the person to open the show they want you to work on.",
+            "noUpdateReady": "No downloaded update is ready to install. Run `check_for_updates` first.",
+            "notNewestStep": "The last change wasn't made by you, so yours can't be undone now. Ask the person.",
+            "playbackEmpty": "Provide at least one of action, loop, or speed.",
+            "quarterPagesTerse": "Quarter-page layout always abbreviates coordinate descriptions.",
+            "requestAlreadyRunning": "The person already approved this request and it is running now.",
+            "requestBusy": "Another request is already waiting for the person. Wait for it or cancel it first.",
+            "requestCooldown": "The person just declined a request. Wait a moment before asking again.",
+            "requestRateLimit": "The person has had several requests in the last minute. Wait a minute before asking again.",
+            "settingProtected": "Agents can't change this setting. Ask the person to change it in Settings.",
+            "settingsEmpty": "Provide at least one setting to change.",
+            "showChanged": "Another show is open now. Read the show summary for its id, then try again.",
+            "staleRevision": "The show changed since you read it, so nothing was changed. Read what this change depends on again; that read gives the new `show.revision` to pass.",
+            "unknownRequest": "No pending or recent request has that id. It may have been cleared when the show closed.",
+            "unknownSetting": "Unknown setting. Call `list_settings` to see the available settings.",
+            "unknownStep": "That change can't be undone by you any more: it isn't in the undo history. Read the show to see where it stands.",
+            "updateDownloading": "OpenMarch {version} is still downloading ({percent}%). Wait for the download to finish before requesting installation.",
+            "updateNeedsMove": "Move OpenMarch to Applications before installing updates.",
+            "updateNotDownloaded": "OpenMarch {version} is available but not downloaded yet. Ask the person to download it first.",
+            "updateUnsupported": "This copy of OpenMarch cannot install updates automatically.",
+            "updateVersionChanged": "OpenMarch {version} is no longer the downloaded update ready to install.",
+            "updaterUnavailable": "The desktop updater is not available right now."
+        },
+        "relay": {
+            "notOwned": "OpenMarch's agent connection belongs to another account on this computer, so nothing was sent.",
+            "notRunning": "Open OpenMarch and turn on AI agents in Settings > Experimental.",
+            "unsupported": "On Windows, connect by URL: in OpenMarch's Settings > Experimental, turn on AI agents and Also allow connections by URL."
+        },
+        "tools": {
+            "applyPitPreset": {
+                "description": "Applies a Small, Medium, or Large front ensemble preset in front of the 50 yard line, matching the Front ensemble panel's presets. Places locked instruments, speakers, podium, and mixer from the start of the show; with `add_performers` (default true), adds players on each instrument's playing spot and a Drum Major on the podium (skipping performers the show already has). When no previous preset equipment exists, applies immediately in one undo step. When re-applying over an existing preset, replaces every item from the previous preset (including ones renamed, moved, unlocked, or given cues; hand-added equipment stays), and with `add_performers` true moves players standing on old preset spots onto the new spots (including players who have drill moves) and removes leftover pit players who have no drill moves. Because a re-apply removes data, it shows a destructive confirmation card listing every item and performer to remove and naming every performer to move, returning `status: \"waiting_for_person\"` with a `request_id` (call `wait_for_request` for the outcome; refused if the affected list changes before approval). Returns typed `m_` ids in `changed` (including moved performers in `changed.marchers`), `new_props`, and `new_marchers`.",
+                "listChanged": "The equipment or performers affected by this preset changed before you approved, so nothing was changed. Read list_props and list_marchers before trying again.",
+                "title": "Apply front ensemble preset",
+                "waiting": "Asked the person to confirm replacing the front ensemble with the {size} preset (removing {items, plural, one {# piece of equipment} other {# pieces of equipment}}{performers, plural, =0 {} one { and # performer} other { and # performers}}{moved, plural, =0 {} one {, moving # performer} other {, moving # performers}}). Call wait_for_request with this request_id."
+            },
+            "cancelRequest": {
+                "description": "Withdraws a pending person-confirmation request named by its `request_id` and closes the request card. Has no effect if the request already finished; refused with `busy` if the person already clicked approve and the action is running.",
+                "summary": "Cancelled the pending request.",
+                "summaryAlreadySettled": "That request had already finished.",
+                "title": "Cancel a pending request"
+            },
+            "checkForUpdates": {
+                "available": "OpenMarch {version} is available to download.",
+                "description": "Checks for a newer version of the OpenMarch desktop app and reports the current version, channel, update status, and whether a downloaded update is ready to install. Needs no confirmation.",
+                "downloaded": "OpenMarch {version} is downloaded and ready to install.",
+                "downloading": "OpenMarch {version} is downloading ({percent}%).",
+                "error": "Checking for updates failed.",
+                "title": "Check for updates",
+                "unsupported": "Automatic updates are not supported in this build of OpenMarch ({version}).",
+                "upToDate": "OpenMarch {version} is up to date."
+            },
+            "context": {
+                "description": "Reads what the person is working on now: the marchers and props they have selected, the selected page, the time selection on the timeline (Home, a range of beats, or nothing) with the pages and counts it covers, where the playhead is (page and count), any isolated move, the mode (Basic or Expert), whether the show is in Preview, and the playback state (`playing` plus `playback`: what is playing, any loop region, and playback speed). Tools never act on the selection by themselves: pass these ids, or the `context` token, when the person asks you to change what they selected. Call it before acting on “these”, “here” or “the selection”. When the person says “here”, use the pages the time selection covers if it is a range, otherwise the selected page; never the playhead alone. Beats are whole counts from the start of the show: a range from start_beat to end_beat covers the counts that arrive on start_beat + 1 through end_beat. The `context` token freezes what this call read: a tool that takes a `context` parameter acts on exactly that, and is refused if the person has changed their selection since.",
+                "selectionSummary": "{count, plural, =0 {Nothing is selected.} one {# marcher or prop is selected.} other {# marchers and props are selected.}}",
+                "timeHome": "The time selection is Home, the starting positions.",
+                "timeNone": "Nothing is selected on the timeline.",
+                "timeRange": "The time selection covers {count, plural, one {# page} other {# pages}}.",
+                "title": "Read what the person is working on"
+            },
+            "controlPlayback": {
+                "description": "Controls playback through the app's transport: trigger Play in the current mode (`play`), play on from the start flag (`play_on`), pause in place (`pause`), stop and return (`stop`), turn looping on or off (`loop`), or set playback speed (`speed`), and returns the playback state before and after. Starting playback is refused while already playing. Makes no undo step; speed, loop, and starting playback are logged in the Revert drawer. Turning loop on requires Expert mode (not Tempo mode) and a selected page or beat range. Show edits are refused while playing, so stop or pause playback first before making edits.",
+                "summaryPlaying": "Playback is running at {speed}× speed.",
+                "summaryStopped": "Playback is stopped ({speed}× speed).",
+                "title": "Control playback"
+            },
+            "describeStep": {
+                "description": "Describes one of your own changes, named by the `step` id its result gave you: what it is called, its page, whether it is still applied, what it changed (rows added, changed and removed in each table of the show file), and whether `undo_my_last_change` can still take it back, which it can only while the change is applied and the newest one.",
+                "summaryApplied": "This change is applied.",
+                "summaryUndone": "This change was undone.",
+                "title": "Describe one of my changes"
+            },
+            "exportCoordinateSheets": {
+                "description": "Prepares coordinate sheet PDF export options and asks the person to open the Export dialog on the Coordinate Sheets tab with those options filled in. Never writes files on its own: the person chooses where to save and clicks Export. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "done": "Opened the Export dialog with coordinate sheet options filled in.",
+                "title": "Prepare coordinate sheets export",
+                "waiting": "Asked the person to open coordinate sheets export. Call wait_for_request with this request_id."
+            },
+            "exportDrillCharts": {
+                "description": "Prepares drill chart PDF export options and asks the person to open the Export dialog on the Drill Charts tab with those options filled in. Never writes files on its own: the person chooses where to save and clicks Export. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "done": "Opened the Export dialog with drill chart options filled in.",
+                "title": "Prepare drill charts export",
+                "waiting": "Asked the person to open drill charts export. Call wait_for_request with this request_id."
+            },
+            "exportVideo": {
+                "description": "Prepares video export options (resolution, frame rate, background theme, view perspective, and overlay toggles) and asks the person to open the Export dialog on the Video tab with those options filled in. Never renders or writes a video without the person. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "done": "Opened the Export dialog with video options filled in.",
+                "title": "Prepare video export",
+                "waiting": "Asked the person to open video export. Call wait_for_request with this request_id."
+            },
+            "goTo": {
+                "description": "Moves the person's playhead and selected page to a page (by `page` id like pg_31) or a whole count (`beat`), the way page navigation does, and returns where it was before and where it is now. Makes no undo step; the move is logged in the Revert drawer. Refused while playing.",
+                "summary": "Moved playhead to beat {beat}.",
+                "title": "Go to a page or beat"
+            },
+            "installUpdate": {
+                "description": "Asks the person to install an already-downloaded OpenMarch update and restart the app. Refused if no update is downloaded and ready. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "done": "Started installing OpenMarch {version} and restarting.",
+                "title": "Request installing an update",
+                "waiting": "Asked the person to install OpenMarch {version}. Call wait_for_request with this request_id."
+            },
+            "listCues": {
+                "description": "Lists the show's cues with their ids (like cu_12): what each sets, when (a beat, and the page and count as get_context reports the playhead), lasting or momentary, a Facing cue's turn, and who. Values read as set_equipment, set_facing and set_visible take them. Also lists the equipment you can hand out: the catalog and the show's flags. Filter by type, performers or page.",
+                "summary": "{count, plural, one {# cue} other {# cues}}.",
+                "title": "List the cues"
+            },
+            "listShapes": {
+                "description": "Lists the placed shapes standing at a page (optionally at a `count` inside it), at a `beat`, or at the end of the person's time selection (`context` token from get_context). Each shape includes its `sh_` id, kind (box, circle, line, arc or group), member `m_` ids, spot count, placed beat, and parameters in steps and degrees (matching place_shape and edit_shape; an arc's `center` is its circle/ellipse center). Read only.",
+                "noTimeSelection": "Nothing is selected on the timeline. Pass a page id or beat instead.",
+                "summary": "{count, plural, one {# placed shape.} other {# placed shapes.}}",
+                "title": "List placed shapes"
+            },
+            "motion": {
+                "description": "Reads where marchers and props stand at any count, and what the timeline says about each there. `state` is `defined` (a move of its own lands on this count), `moving` (on its way to a later spot), `held` (a hold keeps it still) or `not_defined` (nothing set there, so it shows its last spot). `move` is the move it walks or that lands here, from start_beat to end_beat, and how it walks: `straight`, `arc`, a `drawn` path of its own, a `group` path, an `exact` recorded path, or `follow` the leader. `hold` is the hold it is in, with its `style`. `shape` is the placed shape it stands in (an sh_ id, as list_shapes gives). `step_size` is its step size for the page's move, as drill's N to 5 (8 is 8 to 5; a bigger number is a smaller step), left out when it doesn't move. Say when with `at`: a page and the count in it, as get_context's playhead reports it (a page's last count is where get_page_positions reads), or a beat. Give `performers` to read only some, all of them in one call; left out, everyone in id order, at most 300 a call (`more` says how many were left out: name them in `performers` to read them). Positions are in steps from the field's center front (x toward side 2, y toward the back) and as a written coordinate.",
+                "summary": "{count, plural, one {# marcher or prop.} other {# marchers and props.}}",
+                "summaryCapped": "{count, plural, one {# marcher or prop} other {# marchers and props}}, and {more} more: name them in `performers` to read them.",
+                "title": "Read motion at a count"
+            },
+            "music": {
+                "description": "Reads the show's music as Edit music shows it. `measures`: every measure by the number Edit music shows (the numbers set_tempo and set_time_signature take), with its counts and the page and count it starts on (`page_id`, `page_count`); the `time_signature` where one is written, and its `grouping` where it is counted unusually, as set_time_signature takes them; `short` for a measure shorter than its time signature; and its `rehearsal_mark`. `tempos`: the tempo in quarter notes per minute, as the tempo lane's stretches from one tempo change to the next: `steady`, a gradual `ramp` to `to_bpm`, or `uneven` where it was tapped or fitted to a recording (from `bpm` to `to_bpm`). `fermatas`: held counts and their length in seconds. A count in the music is a measure and the count in it, both from 1. Give `when` to read only some pages or counts; left out, the whole show.",
+                "summary": "{measures, plural, one {# measure.} other {# measures.}}",
+                "title": "Read the music"
+            },
+            "runChecks": {
+                "description": "Runs the show's checks on pages (all pages if `pages` is left out): collisions (performers closer than the collision distance at any moment of the page) and big steps (performers whose step size goes past the show's step size warning). Reports each problem with the performers' ids, as the person sees the warnings. Read only.",
+                "summary": "{pages, plural, one {Checked # page:} other {Checked # pages:}} {collisions, plural, one {# collision} other {# collisions}}, {steps, plural, one {# big step} other {# big steps}}.",
+                "title": "Run the checks"
+            },
+            "listMarchers": {
+                "description": "Lists every marcher (performer) in the open show with its id, drill number, name, section, year, notes and tags, and the show's tags with their ids (like tg_3), names, members and `looks`: how many looks (colors and shapes from a page on) the tag has, which deleting it deletes too. Props aren't in `marchers`; list them with the props tool.",
+                "summary": "{count, plural, one {# marcher} other {# marchers}}.",
+                "title": "List the marchers"
+            },
+            "listProps": {
+                "description": "Lists the props and front ensemble equipment in the open show with their ids (the same ids positions use), drill numbers, names, kind, surface, outline shape, 3D model, color, whether they are locked or from a pit preset, and their size in meters at the start of the show, plus any imported 3D models available to place.",
+                "summary": "{count, plural, one {# prop} other {# props}}.",
+                "title": "List the props"
+            },
+            "listSettings": {
+                "description": "Lists the app and view settings agents are allowed to read and change, with each setting's id, section, current value, allowed values, description, and whether it affects playback. Security, privacy, AI agents, Discord, Tolgee developer, automatic updates, Basic/Expert mode, and working-copy save settings are off limits.",
+                "summary": "{count, plural, one {# setting} other {# settings}}.",
+                "title": "List app settings"
+            },
+            "pagePositions": {
+                "description": "Reads where every marcher and prop stands at the end of a page: in steps from the field's center front (x toward side 2, y toward the back), and as a written coordinate. For positions at another count, or what the timeline says about each marcher there, use get_motion.",
+                "summary": "Positions of {count, plural, one {# marcher or prop} other {# marchers and props}}.",
+                "title": "Read positions on a page"
+            },
+            "pagePreview": {
+                "description": "Draws a page of the open show as a picture (PNG, at most 1600 pixels on its long side): the field and every marcher where they stand at the end of the page. Use it to check a change looks right.",
+                "summary": "The page's picture is attached.",
+                "title": "Preview a page"
+            },
+            "recentChanges": {
+                "description": "Lists the newest changes (undo steps) in the open show since it was opened, from the person and from agents, newest first: what each is called, who made it, its page, whether it is still applied or was undone, when it was made, and what it changed. Changes are rows added, changed and removed in each table of the show file: `marchers` holds marchers and props, `pages` and `beats` the pages and counts, and tables starting with `timeline_` the positions and moves. Use it to answer “what did I just do?” or to see what changed since you last looked.",
+                "summary": "{count, plural, =0 {No changes since the show opened.} one {# change, newest first.} other {# changes, newest first.}}",
+                "title": "List recent changes"
+            },
+            "removeMarchers": {
+                "description": "Asks the person to confirm removing marchers (performers) from the open show. Removing performers deletes their positions, paths, cues, and holds on every page, so the app shows a destructive confirmation card listing every performer to remove. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. On approval, removes exactly those performers in one undoable step; refused if the list changed before approval.",
+                "listChanged": "Those marchers changed before you approved, so nothing was removed. Read the marchers again before trying again.",
+                "notFound": "Some ids in “marchers” aren't performers in this show. list_marchers gives the current performer ids.",
+                "title": "Request removing marchers",
+                "waiting": "Asked the person to confirm removing {count, plural, one {# marcher} other {# marchers}}. Call wait_for_request with this request_id."
+            },
+            "removeProps": {
+                "description": "Asks the person to confirm removing props or front ensemble equipment from the open show. Removing them deletes their positions, outlines, paths, cues, and holds on every page, so the app shows a destructive confirmation card listing every item to remove. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome. On approval, removes exactly those items in one undoable step; refused if the list changed before approval.",
+                "listChanged": "Those props or equipment changed before you approved, so nothing was removed. Read list_props again before trying again.",
+                "notFound": "Some ids in “props” aren't props or equipment in this show. list_props gives the current prop and equipment ids.",
+                "title": "Request removing props or equipment",
+                "waiting": "Asked the person to confirm removing {count, plural, one {# prop or piece of equipment} other {# props and equipment}}. Call wait_for_request with this request_id."
+            },
+            "removeUnusedAssets": {
+                "description": "Asks the person to confirm permanently removing unused embedded assets (3D models, uniforms, flags) from the open show. Removing assets cannot be undone. Returns `status: \"done\"` right away when there are no unused assets, otherwise `status: \"waiting_for_person\"` with a `request_id`.",
+                "done": "Removed {count, plural, one {# unused asset} other {# unused assets}}, freeing {size}.",
+                "noneUnused": "There are no unused assets to remove.",
+                "title": "Request removing unused assets",
+                "waiting": "Asked the person to confirm removing {count, plural, one {# unused asset} other {# unused assets}} ({size}). Call wait_for_request with this request_id."
+            },
+            "requestEditorMode": {
+                "alreadyBasic": "OpenMarch is already in Basic mode.",
+                "alreadyExpert": "OpenMarch is already in Expert mode.",
+                "description": "Asks the person to switch OpenMarch between Basic and Expert editing mode. Returns `status: \"done\"` immediately if already in that mode, otherwise `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "doneBasic": "Switched OpenMarch to Basic mode.",
+                "doneExpert": "Switched OpenMarch to Expert mode.",
+                "title": "Request switching Basic or Expert mode",
+                "waitingBasic": "Asked the person to switch to Basic mode. Call wait_for_request with this request_id.",
+                "waitingExpert": "Asked the person to switch to Expert mode. Call wait_for_request with this request_id."
+            },
+            "requestWorkingCopySaves": {
+                "alreadyOff": "Working-copy saves are already turned off.",
+                "alreadyOn": "Working-copy saves are already turned on.",
+                "description": "Asks the person to turn saving shows through a working copy on or off. Returns `status: \"done\"` immediately if already set that way, otherwise `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "doneOff": "Turned working-copy saves off.",
+                "doneOn": "Turned working-copy saves on.",
+                "title": "Request changing working-copy saves",
+                "waitingOff": "Asked the person to turn working-copy saves off. Call wait_for_request with this request_id.",
+                "waitingOn": "Asked the person to turn working-copy saves on. Call wait_for_request with this request_id."
+            },
+            "sectionAppearances": {
+                "description": "Reads how each section's marchers are drawn on the field: fill color, outline color, shape and whether they are shown.",
+                "summary": "{count, plural, one {# section has its own look} other {# sections have their own look}}.",
+                "title": "Read section colors"
+            },
+            "setSettings": {
+                "description": "Changes one or more allowed app or view settings at once and returns their previous and current values. Makes no undo step; each changed setting is shown in the agent indicator's Revert drawer so the person can take it back in one click. Refused while playing if any requested setting affects playback. Call `list_settings` first to inspect ids and allowed values.",
+                "summary": "{count, plural, =0 {No settings changed.} one {Updated # setting.} other {Updated # settings.}}",
+                "title": "Change app settings"
+            },
+            "configureShowSettings": {
+                "description": "Changes the open show's own settings, as the Show settings dialog does: its name, designer and client, the defaults new pages, measures and tempos start from, the page and measure number offsets, and how performers move by default in the 3D View. Returns the previous and current values. Makes no undo step, as the dialog doesn't; each change is listed in the agent indicator's Revert drawer so the person can take it back in one click. Refused while playing. The field is configure_field; the mobile production link and uploads to OpenMarch Mobile are the person's own.",
+                "summary": "{count, plural, =0 {No show settings changed.} one {Changed # show setting.} other {Changed # show settings.}}",
+                "title": "Change show settings"
+            },
+            "showOnField": {
+                "description": "Points at or selects marchers and props on the 2D field by id (like m_41). Default `highlight` mode draws a short highlight on the field that clears on the person's next click or after a few seconds, without touching their selection. `select` mode replaces the person's selection (refused while playing or mid-drag), prunes hidden and locked ids, returns the previous selection and a fresh `context` token, and logs a one-click Revert entry. Makes no undo step.",
+                "summaryHighlight": "{count, plural, =0 {Cleared the field highlight.} one {Highlighted # performer or prop on the field.} other {Highlighted # performers and props on the field.}}",
+                "summarySelect": "{count, plural, =0 {Cleared the selection.} one {Selected # performer or prop.} other {Selected # performers and props.}}",
+                "title": "Show performers on the field"
+            },
+            "showSummary": {
+                "description": "Reads the open show: its id (pass it as `show` to every change), the field with its lines (where configure_field finds them), the mode (Basic or Expert), how many marchers, props, and front ensemble equipment it has, each section's count, the pages with their ids and counts, and the page the person has selected. Read this first.",
+                "summary": "The show has {marchers, plural, one {# marcher} other {# marchers}} on {pages, plural, one {# page} other {# pages}}.",
+                "title": "Read the show summary"
+            },
+            "undo": {
+                "description": "Undoes your own most recent change, named by the `step` id its result gave you. It works only while that change is the newest one: if the person changed something since, or already undid it, the call is refused. There is no redo; run the tool again instead.",
+                "summary": "Your change was undone.",
+                "title": "Undo my last change"
+            },
+            "uploadToMobile": {
+                "description": "Prepares an OpenMarch Mobile upload (optionally pre-filling a revision `title`) and asks the person to open Mobile Export so they can review and press Upload. Never uploads without the person. Refused when signed out or when the show is not linked to a mobile production. Returns `status: \"waiting_for_person\"` with a `request_id`; call `wait_for_request` for the outcome.",
+                "done": "Opened OpenMarch Mobile export for the person to review and upload.",
+                "title": "Prepare OpenMarch Mobile upload",
+                "waiting": "Asked the person to open OpenMarch Mobile export. Call wait_for_request with this request_id."
+            },
+            "waitForRequest": {
+                "description": "Waits up to 30 seconds outside the call queue for the person to answer a pending request identified by `request_id`. Returns `status: \"done\"` with the tool's `result`, `declined`, `cancelled`, `failed` (with the refusal in `result`), or `waiting_for_person` if the person has not answered yet (call again to keep waiting, or call `cancel_request` to withdraw it).",
+                "summaryCancelled": "The request was cancelled.",
+                "summaryDeclined": "The person declined the request.",
+                "summaryDone": "The person approved the request.",
+                "summaryFailed": "The request could not run.",
+                "summaryWaiting": "Still waiting for the person to answer. Call wait_for_request again, or cancel_request to withdraw it.",
+                "title": "Wait for the person's answer"
+            }
+        },
+        "you": "You",
+        "settings": {
+            "toggle": "Let agents work on the open show",
+            "toggleDescription": "Agents on this computer, such as Claude or Cursor, can read and change the show that's open. Each change is one step you can undo. What they read goes to the AI model they use.",
+            "limits": "OpenMarch only lets agents touch the open show. An agent that can also use files, a shell or email could be steered by text in a show someone shared with you.",
+            "copy": "Copy",
+            "copied": "Copied",
+            "status.ready": "Ready. Agents you've set up can connect.",
+            "status.starting": "Starting…",
+            "status.working": "{names} is working on the open show.",
+            "status.windowsNeedsUrl": "On Windows, agents connect by URL for now. Turn on Also allow connections by URL below.",
+            "status.portInUse": "Port {port} is in use by another app. Choose another port.",
+            "status.pathTooLong": "Agents can't connect: OpenMarch's settings folder path is too long. Use connections by URL instead.",
+            "status.folder": "Agents can't connect: OpenMarch's agents folder can be opened by other accounts on this computer.",
+            "status.inUse": "Agents can't connect: another copy of OpenMarch already takes their connections.",
+            "status.connectionFile": "Connections by URL couldn't start: OpenMarch couldn't save their token privately.",
+            "status.error": "Agents can't connect: something went wrong. Turn Agents off and on again.",
+            "connect": "Connect an agent",
+            "connect.installDialog": "Opens the app's own install window, which shows what will be added.",
+            "connect.add": "Add to {app}",
+            "connect.claudeCode": "Run this in a terminal.",
+            "connect.other": "Other apps",
+            "connect.otherDescription": "Most apps take this in their MCP settings.",
+            "connect.notOpened": "That app didn't open. Check it is installed, or copy the setup below instead.",
+            "url": "Connections by URL",
+            "url.toggle": "Also allow connections by URL",
+            "url.description": "For apps that can only connect by URL. Only on a computer you don't share: another account on it could pose as OpenMarch.",
+            "url.port": "Port",
+            "url.address": "URL",
+            "url.token": "Token",
+            "url.tokenDescription": "Apps send it with every request. If an app asks you to log in, its token is wrong.",
+            "url.copyToken": "Copy token",
+            "url.newToken": "New token",
+            "folders": "Folders agents may read",
+            "folders.description": "Agents can import files from these folders without asking. For any other file, they ask you to pick it.",
+            "folders.none": "No folders.",
+            "folders.add": "Add folder…",
+            "folders.remove": "Remove folder",
+            "folders.choose": "Choose a folder agents may read",
+            "bundleDescription": "Lets Claude work on the show that's open in OpenMarch."
+        },
+        "indicator": {
+            "playing": "Playing · {name}",
+            "playingHeading": "{name} started playback",
+            "request": "Request · {name}",
+            "requestExpired": "Request expired · {name}",
+            "working": "{names} is working on your show",
+            "worked": "{names} just worked on your show",
+            "undoNote": "Each change an agent makes is one step you can undo.",
+            "settings": "Agents settings",
+            "turnOff": "Turn off Agents"
+        },
+        "request": {
+            "applyPitPreset": {
+                "confirm": "Replace preset",
+                "detailItemsOnly": "{items, plural, one {Removes this piece of equipment from the previous preset and its positions, outlines, paths, cues, and holds on every page. Hand-added equipment stays. This can be undone.} other {Removes these # pieces of equipment from the previous preset and their positions, outlines, paths, cues, and holds on every page. Hand-added equipment stays. This can be undone.}}",
+                "detailWithMoves": "Removes {items, plural, one {# piece of equipment} other {# pieces of equipment}} from the previous preset (and their positions, outlines, paths, cues, and holds on every page) and moves {moved, plural, one {# performer} other {# performers}} onto the new spots. Hand-added equipment stays. This can be undone.",
+                "detailWithRemovals": "Removes {items, plural, one {# piece of equipment} other {# pieces of equipment}} and {performers, plural, one {# performer} other {# performers}} (along with their positions, outlines, paths, cues, and holds on every page){moved, plural, =0 {} one {, and moves # performer onto the new spots} other {, and moves # performers onto the new spots}}. Hand-added equipment stays. This can be undone.",
+                "movePerformer": "Move: {performer}",
+                "removeItem": "Remove: {item}",
+                "removePerformer": "Remove: {performer}",
+                "title": "Replace front ensemble with {size} preset"
+            },
+            "applying": "Applying…",
+            "applyingHint": "Applying your choice…",
+            "askedBySelfNamed": "An agent calling itself “{agent}” asks",
+            "askedByUnnamed": "An agent asks",
+            "blocked": {
+                "desktopUnavailable": "This setting is only available in the desktop app.",
+                "marchersChanged": "One or more of those marchers changed or were already removed.",
+                "mobileNotLinked": "Link this show to an OpenMarch Mobile production first.",
+                "mobileNotSignedIn": "Sign in to OpenMarch first.",
+                "noShowOpen": "No show is open anymore.",
+                "presetChanged": "The equipment or performers affected by this preset changed while the card was open.",
+                "preview": "Exit Preview first.",
+                "propsChanged": "One or more of those props or equipment changed or were already removed.",
+                "showChanged": "Another show is open now.",
+                "updateNeedsMove": "Move OpenMarch to Applications before installing updates.",
+                "updateNotReady": "No downloaded update is ready to install.",
+                "updateUnsupported": "This copy of OpenMarch cannot install updates automatically.",
+                "updateVersionChanged": "OpenMarch {version} is no longer the downloaded update ready to install.",
+                "updaterUnavailable": "The updater is not available right now."
+            },
+            "blockedNotice": "Could not run {agent}'s request: {reason}",
+            "decline": "Decline",
+            "dismissNotice": "Dismiss",
+            "editorMode": {
+                "confirmBasic": "Switch to Basic",
+                "confirmExpert": "Switch to Expert",
+                "toBasicDetail": "Hides advanced timeline and editing tools.",
+                "toBasicTitle": "Switch OpenMarch to Basic mode",
+                "toExpertDetail": "Unlocks Expert-only timeline and editing tools.",
+                "toExpertTitle": "Switch OpenMarch to Expert mode"
+            },
+            "export": {
+                "confirm": "Open Export",
+                "coordinateSheetsTitle": "Open Export for coordinate sheets",
+                "detail": "Opens the Export dialog with these options filled in so you can choose where to save.",
+                "drillChartsTitle": "Open Export for drill charts",
+                "overviewChart": "Overview chart",
+                "videoTitle": "Open Export for video"
+            },
+            "failedGeneric": "Could not complete that request right now.",
+            "installUpdate": {
+                "confirm": "Update and restart",
+                "detail": "Your open show will be saved and closed, and OpenMarch will restart.",
+                "title": "Install OpenMarch {version} and restart"
+            },
+            "later": "Later",
+            "regionLabel": "Request from {agent}",
+            "removeMarchers": {
+                "confirm": "Remove {count, plural, one {# marcher} other {# marchers}}",
+                "detail": "{count, plural, one {Removes this marcher and their positions, paths, cues, and holds from every page of the show. This can be undone.} other {Removes these marchers and their positions, paths, cues, and holds from every page of the show. This can be undone.}}",
+                "title": "Remove {count, plural, one {# marcher} other {# marchers}}"
+            },
+            "removeProps": {
+                "confirm": "Remove",
+                "detail": "{count, plural, one {Removes this item and its positions, outlines, paths, cues, and holds from every page of the show. This can be undone.} other {Removes these items and their positions, outlines, paths, cues, and holds from every page of the show. This can be undone.}}",
+                "titleEquipment": "Remove {count, plural, one {# piece of equipment} other {# pieces of equipment}}",
+                "titleMixed": "Remove {count, plural, one {# item} other {# props and equipment}}",
+                "titleProps": "Remove {count, plural, one {# prop} other {# props}}"
+            },
+            "removeUnusedAssets": {
+                "confirm": "Remove",
+                "detail": "This permanently removes unused assets and cannot be undone.",
+                "title": "Remove {count, plural, one {# unused asset} other {# unused assets}} ({size})",
+                "titleVersions": "Remove {count, plural, one {# unused version} other {# unused versions}} ({size})"
+            },
+            "uploadToMobile": {
+                "confirm": "Open Mobile Export",
+                "detail": "Opens OpenMarch Mobile so you can review and upload this show to performers' phones.",
+                "title": "Prepare upload to OpenMarch Mobile"
+            },
+            "workingCopy": {
+                "confirmDisable": "Turn off",
+                "confirmEnable": "Turn on",
+                "disableDetail": "Writes every change straight to the show file after saving pending changes in the open show. Applies to the next show you open.",
+                "disableTitle": "Turn off saving through a working copy",
+                "enableDetail": "Edits go to a private copy, and your show file is updated all at once after you stop editing. Applies to the next show you open.",
+                "enableTitle": "Save shows through a working copy"
+            }
+        },
+        "history": {
+            "byAgent": "{label} · {agent}",
+            "unnamed": "A change",
+            "undoNamed": "Undo {step}",
+            "redoNamed": "Redo {step}",
+            "undone": "Undone: {step}",
+            "redone": "Redone: {step}",
+            "justNow": "just now",
+            "minutesAgo": "{count, plural, one {# minute ago} other {# minutes ago}}",
+            "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
+            "row": "{who}, {when}",
+            "undoneRow": "Undone · {who}, {when}",
+            "agentMark": "Made by an agent",
+            "title": "Recent changes",
+            "empty": "No changes since the show opened."
+        },
+        "revert": {
+            "title": "Changes outside undo",
+            "titleWithCount": "Changes outside undo ({count})",
+            "action": "Revert",
+            "revertAll": "Revert all",
+            "blocked": {
+                "changedSince": "This setting was changed again after the agent's change, so it stays as it is now.",
+                "dragging": "Finish dragging on the field or timeline first.",
+                "editMusic": "Finish editing music to revert the playback loop.",
+                "expertOnly": "Switch to Expert mode to revert the playback loop.",
+                "isolated": "Exit isolation to revert the playback loop.",
+                "otherShow": "This change was made in another show.",
+                "playing": "Stop playback first.",
+                "preview": "Exit Preview to revert the playback loop.",
+                "previewChange": "Exit Preview to revert this change."
+            },
+            "changeRow": "{from} → {to} · {who}, {when}",
+            "failed": "Could not revert right now.",
+            "revertedRow": "Reverted · {who}, {when}",
+            "editorMode": "Editor mode",
+            "goTo": "Moved playhead",
+            "playbackLoop": "Playback loop",
+            "playbackStarted": "Started playback",
+            "selection": "Selected {count, plural, =0 {nothing} one {# performer} other {# performers}}",
+            "valueOn": "On",
+            "valueOff": "Off",
+            "valueNone": "None"
+        },
+        "settingNames": {
+            "grid_lines": "Grid lines",
+            "half_lines": "Half lines",
+            "marcher_labels": "Drill numbers",
+            "marcher_label_size": "Drill number size",
+            "marcher_label_position": "Drill number position",
+            "performer_figures": "Performer figures",
+            "facing_arrows": "Facing arrows",
+            "equipment_icons": "Equipment icons",
+            "equipment_icon_place": "Equipment icon position",
+            "shapes": "Shape outlines",
+            "line_order": "Line order",
+            "next_paths": "Next page paths",
+            "step_size_warnings": "Step-size warnings",
+            "show_hidden_on_field": "Show hidden on field",
+            "show_prop_names": "Prop names",
+            "shape_walks": "Shape pathways",
+            "view3d_camera_on_field": "3D View camera on field",
+            "field_venue": "Venue look",
+            "field_venue_around": "Venue around field",
+            "field_view_turns": "Field view rotation",
+            "start_flag_dots": "Start flag dots",
+            "start_flag_paths": "Start flag paths",
+            "snap": "Snap",
+            "lock_x": "Lock X axis",
+            "lock_y": "Lock Y axis",
+            "round_x_steps": "X coordinate rounding",
+            "round_y_steps": "Y coordinate rounding",
+            "round_x_offset": "X rounding offset",
+            "round_y_offset": "Y rounding offset",
+            "timeline_waveform_style": "Waveform style",
+            "timeline_compact": "Compact timeline",
+            "timeline_lane_moves": "Moves lane",
+            "timeline_lane_equipment": "Equipment lane",
+            "timeline_lane_facing": "Facing lane",
+            "timeline_lane_visible": "Visible lane",
+            "record_count_in_amount": "Record count-in length",
+            "record_count_in_unit": "Record count-in unit",
+            "record_smooth": "Smooth recorded paths",
+            "audio_volume": "Audio volume",
+            "audio_muted": "Mute audio",
+            "playback_speed": "Playback speed",
+            "metronome_enabled": "Metronome",
+            "metronome_volume": "Metronome volume",
+            "metronome_accent_first_beat": "Accent first beat",
+            "metronome_first_beat_only": "First beat only",
+            "metronome_beat_style": "Metronome sound",
+            "trackpad_mode": "Trackpad mode",
+            "trackpad_pan_sensitivity": "Trackpad pan sensitivity",
+            "zoom_sensitivity": "Zoom sensitivity",
+            "input_mode": "Interface input mode",
+            "theme": "Theme",
+            "language": "Language",
+            "show_full_database_path": "Show full file path",
+            "field_performance_mode": "Field performance mode",
+            "view3d_auto_open": "Open 3D View with show"
+        }
     }
 }

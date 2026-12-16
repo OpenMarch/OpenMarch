@@ -221,13 +221,16 @@ describe("What's new keys", () => {
 });
 
 describe("What's new slides", () => {
-    const none = { tempoMode: false, pathways: false };
+    const none = { tempoMode: false };
     const ids = (slides: readonly { id: string }[]) => slides.map((s) => s.id);
 
-    it("shows the shipped features, in order, and hides Pathways until it lands", () => {
+    it("shows the shipped features, in order", () => {
         expect(ids(WHATS_NEW_SLIDES)).toEqual([
             "timeline",
             "shapes",
+            "follow",
+            "copy",
+            "mirror",
             "view3d",
             "props",
             "tempo",
@@ -239,18 +242,35 @@ describe("What's new slides", () => {
                     preview: false,
                 }),
             ),
-        ).toEqual(["timeline", "shapes", "view3d", "props"]);
+        ).toEqual([
+            "timeline",
+            "shapes",
+            "follow",
+            "copy",
+            "mirror",
+            "view3d",
+            "props",
+        ]);
     });
 
     it("shows a slide once its feature is switched on", () => {
         expect(
             ids(
                 visibleWhatsNewSlides(ALL_WHATS_NEW_SLIDES, {
-                    shipped: { tempoMode: true, pathways: false },
+                    shipped: { tempoMode: true },
                     preview: false,
                 }),
             ),
-        ).toEqual(["timeline", "shapes", "view3d", "props", "tempo"]);
+        ).toEqual([
+            "timeline",
+            "shapes",
+            "follow",
+            "copy",
+            "mirror",
+            "view3d",
+            "props",
+            "tempo",
+        ]);
     });
 
     it("shows every slide when previewing", () => {
@@ -264,10 +284,12 @@ describe("What's new slides", () => {
         ).toEqual([
             "timeline",
             "shapes",
+            "follow",
+            "copy",
+            "mirror",
             "view3d",
             "props",
             "tempo",
-            "pathways",
         ]);
     });
 

@@ -9,6 +9,7 @@ import {
     pickOverlay,
     pickLongPress,
     pressPick,
+    pressToPick,
     releasePick,
     takeBackPairAt,
     usePickStore,
@@ -31,6 +32,7 @@ import {
 } from "../field/fieldModeBase";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { toolEnvFor } from "./toolEnv";
+import { strokeSamples } from "../pencil/pencilStroke";
 import { rolesOf, type Roles } from "@/input/modifierRoles";
 import { pressShapeKeys, type HeldFieldGesture } from "../field/heldGesture";
 import {
@@ -559,6 +561,20 @@ export const shapeToolMode: FieldMode = {
         const field = currentShapeField();
         const tool = useShapeToolStore.getState().tool;
         if (!field || !tool) return;
+        // On where a marcher starts, off the shape's own handles and body (a press that would
+        // only draw the shape again): picking by hand begins with this press
+        if (
+            tool.params !== null &&
+            !tool.gesture &&
+            !tool.mirror &&
+            pressTarget(
+                tool,
+                pointer.field,
+                envOf(field, tool, undefined, pointer.kind),
+            ).type === "draw" &&
+            pressToPick(pointer.field, pointer.kind)
+        )
+            return;
         endHeld();
         pressKind = pointer.kind;
         const pressed = pressShapeKeys(
@@ -590,7 +606,12 @@ export const shapeToolMode: FieldMode = {
         if (!field) return;
         const roles = held?.move(pointer);
         updateTool((t) =>
-            pointerMove(t, pointer.field, envOf(field, t, roles, pointer.kind)),
+            pointerMove(
+                t,
+                pointer.field,
+                envOf(field, t, roles, pointer.kind),
+                strokeSamples(pointer),
+            ),
         );
     },
     release(_pointer, click) {
@@ -702,6 +723,18 @@ export const shapeToolMode: FieldMode = {
         }
         const target = pressTarget(tool, pointer.field, env);
         setShapePointerOver(target.type !== "draw");
+        // Where a marcher starts, off the shape: a press there begins picking by hand
+        if (
+            target.type === "draw" &&
+            tool.params !== null &&
+            !tool.mirror &&
+            startsOf(tool).some(
+                (p) =>
+                    Math.hypot(p.x - pointer.field.x, p.y - pointer.field.y) <=
+                    env.hitRadius,
+            )
+        )
+            return "pointer";
         if (target.type === "draw") return "crosshair";
         return shapeCursor(
             tool.kind,

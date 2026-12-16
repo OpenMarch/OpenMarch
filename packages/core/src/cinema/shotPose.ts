@@ -28,6 +28,13 @@ export const OPEN_SHOT_MOVE_MS = 16_000;
 
 const DEG = Math.PI / 180;
 
+/** What a shot plays when its camera isn't in the venue's camera list (ADR 0021 D-8). */
+export const UNRESOLVED_CAMERA_SHOT = {
+    rig: { kind: "builtin", id: "pressBox" },
+    subject: { kind: "band" },
+    tightness: "wide",
+} as const satisfies Pick<CinemaShot, "rig" | "subject" | "tightness">;
+
 /**
  * The shot's base pose at ms (no move, no transition).
  *
@@ -38,6 +45,8 @@ const DEG = Math.PI / 180;
  * - Free rigs place the eye at the fitting distance along their azimuth and
  *   elevation from the subject.
  * - Pose rigs return their pose.
+ * - A camera rig that was not resolved (`resolveCameraRigs`) frames the band,
+ *   wide, from the press box.
  *
  * The result is never below the minimum eye height.
  */
@@ -47,6 +56,13 @@ export function basePose(
     ctx: CinemaContext,
 ): CameraPose {
     if (shot.rig.kind === "pose") return clampEye(shot.rig.pose);
+    // A camera nobody resolved (`resolveCameraRigs`): the fallback wide shot.
+    if (shot.rig.kind === "camera")
+        return basePose(
+            { ...shot, ...UNRESOLVED_CAMERA_SHOT, rigSettings: undefined },
+            ms,
+            ctx,
+        );
 
     const rig = BUILTIN_RIGS[shot.rig.id];
     const bounds = smoothedBounds(shot.subject, ms, ctx);

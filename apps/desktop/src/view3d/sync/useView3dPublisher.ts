@@ -66,6 +66,13 @@ import { useTimelineDisplayStore } from "@/db-functions/timelineDisplay";
 import { useView3dWindowStore } from "@/stores/View3dWindowStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
+import { cameraLaneAvailable } from "@/cameraLane/available";
+import {
+    directorModeActive,
+    setDirectorModeFrom3d,
+    useDirectorMode,
+    useDirectorModeStore,
+} from "@/cameraLane/directorModeStore";
 import { view3dAutoOpenOnShow } from "./view3dAutoOpen";
 import { installEditorPlaybackProbe } from "./editorPlaybackProbe";
 import {
@@ -73,6 +80,7 @@ import {
     VIEW3D_CLOCK_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
     VIEW3D_CAMERA_WANTED_CHANNEL,
+    VIEW3D_DIRECTOR_CHANNEL,
     VIEW3D_HOLD_STYLES_QUERY_KEY,
     VIEW3D_INVALIDATE_CHANNEL,
     VIEW3D_SELECTION_CHANNEL,
@@ -84,6 +92,7 @@ import {
     type View3dClock,
     type View3dPlaybackAction,
     type View3dSelection,
+    type View3dVenueChangeRequest,
 } from "./protocol";
 
 /** How often the clock is re-sent while playing, to correct drift. */
@@ -153,6 +162,20 @@ export function relayInvalidations(
         }
         pending = null;
     };
+}
+
+/**
+ * Director Mode from the 3D View: turned on or off from its camera bar (on also opens Preview), or
+ * a cut asked for from its banner, which the camera list adds at the playhead.
+ */
+function applyDirectorRequest({ director, cut }: View3dVenueChangeRequest) {
+    if (cut !== undefined) {
+        if (typeof cut === "string" && directorModeActive())
+            useDirectorModeStore.getState().requestCut(cut);
+        return;
+    }
+    if (typeof director !== "boolean" || !cameraLaneAvailable()) return;
+    setDirectorModeFrom3d(director);
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -268,6 +291,40 @@ export function useView3dPublisher() {
         });
     }, []);
 
+    // Preview's Director Mode: the window follows the Cameras lane (fork #1519)
+    const sendDirector = useCallback(() => {
+        const on = directorModeActive();
+        const { look, preview, cutBlocked } = useDirectorModeStore.getState();
+        window.electron.publishToView3d(VIEW3D_DIRECTOR_CHANNEL, {
+            on,
+            look: on ? look : null,
+            cutBlocked,
+            preview:
+                on && preview
+                    ? {
+                          cutId: preview.cutId,
+                          transition: preview.transition,
+                          durationMs: preview.durationMs,
+                      }
+                    : null,
+        });
+    }, []);
+
+    // A hello gets everything the window follows
+    const sendHelloState = useCallback(() => {
+        sendClock();
+        sendSelection();
+        sendHiddenProps();
+        sendCameraWanted();
+        sendDirector();
+    }, [
+        sendClock,
+        sendSelection,
+        sendHiddenProps,
+        sendCameraWanted,
+        sendDirector,
+    ]);
+
     // Window state, hello and venue requests. Main pushes the state when the
     // window opens or closes; a hello also means it's open. An editor that
     // (re)loads with a window already open asks, after subscribing.
@@ -291,10 +348,7 @@ export function useView3dPublisher() {
             electron.onView3dWindowState(setWindowOpen),
             electron.onView3dHello(() => {
                 setWindowOpen(true);
-                sendClock();
-                sendSelection();
-                sendHiddenProps();
-                sendCameraWanted();
+                sendHelloState();
             }),
             electron.onView3dVenueChangeRequest((request) => {
                 if (request?.uniformPack !== undefined) {
@@ -318,6 +372,14 @@ export function useView3dPublisher() {
                             "3D View: ignored an invalid silk Artwork",
                             artwork.error,
                         );
+                    return;
+                }
+                // Director Mode from the 3D View's camera menu: it lives in Preview
+                if (
+                    request?.cut !== undefined ||
+                    request?.director !== undefined
+                ) {
+                    applyDirectorRequest(request);
                     return;
                 }
                 if (request?.cameras !== undefined) {
@@ -353,10 +415,7 @@ export function useView3dPublisher() {
             cleanups.forEach((cleanup) => cleanup());
         };
     }, [
-        sendClock,
-        sendSelection,
-        sendHiddenProps,
-        sendCameraWanted,
+        sendHelloState,
         updateVenue,
         updateCameras,
         setSilkArtwork,
@@ -425,6 +484,21 @@ export function useView3dPublisher() {
     useEffect(() => {
         if (windowOpen) sendHiddenProps();
     }, [windowOpen, hiddenPropIds, sendHiddenProps]);
+
+    const directorOn = useDirectorMode();
+    const directorLook = useDirectorModeStore((s) => s.look);
+    const directorPreview = useDirectorModeStore((s) => s.preview);
+    const cutBlocked = useDirectorModeStore((s) => s.cutBlocked);
+    useEffect(() => {
+        if (windowOpen) sendDirector();
+    }, [
+        windowOpen,
+        directorOn,
+        directorLook,
+        directorPreview,
+        cutBlocked,
+        sendDirector,
+    ]);
 
     const cameraWanted = useUiSettingsStore(
         (s) => s.uiSettings.view3dCameraOnField === true,

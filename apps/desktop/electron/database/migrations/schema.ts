@@ -1154,6 +1154,68 @@ export const cue_marchers = sqliteTable(
     ],
 );
 
+/* ========================== DIRECTOR ========================== */
+/*
+ * Camera sequences and their shots (ADR 0021, amended 2026-12-07). Both are in the undo history
+ * (D-5) and written only by the editor's history transactions (D-6). A shot names one of the 3D
+ * View's own cameras by its id in the venue's camera list (`view3d_cameras`, ADR 0010), which is
+ * outside the undo history, so the name is not a foreign key: the app guards removing a camera
+ * that shots use.
+ */
+
+/** A camera sequence (ADR 0021 D-2). One per show for now, made with its first cut, unnamed. */
+export const cinema_sequences = sqliteTable("cinema_sequences", {
+    id: integer().primaryKey(),
+    name: text().notNull(),
+    /** Order in the list of sequences */
+    sort: real().notNull().default(0),
+    notes: text(),
+    ...timestamps,
+});
+
+/**
+ * A shot on a camera sequence (ADR 0021 D-2, D-3): it starts on a beat and shows one of the
+ * venue's 3D View cameras (`camera_id`), or carries its own rig in `shot_json` when that is null.
+ * A cut on the camera lane is a shot with a camera, the `cut` transition and `shot_json` `{}`.
+ */
+export const cinema_shots = sqliteTable(
+    "cinema_shots",
+    {
+        id: integer().primaryKey(),
+        sequence_id: integer()
+            .notNull()
+            .references(() => cinema_sequences.id, { onDelete: "cascade" }),
+        /**
+         * The count the shot starts on. The write paths carry a shot past a deleted beat first;
+         * the cascade is the backstop.
+         */
+        beat_id: integer()
+            .notNull()
+            .references(() => beats.id, { onDelete: "cascade" }),
+        /** A camera's id in the venue's 3D View camera list; not a foreign key (the list is JSON) */
+        camera_id: text(),
+        /** cut, smooth, crossfade, dip; later whip, craneThrough; checked in code (a later build's plays a cut) */
+        transition: text().notNull().default("cut"),
+        /** Whole counts, at least 1; `NULL` for the transition's default */
+        transition_counts: integer(),
+        /** JSON object `{ subject?, tightness?, move?, moveSettings?, rig?, rigSettings? }` */
+        shot_json: text().notNull().default("{}"),
+        ...timestamps,
+    },
+    (table) => [
+        unique("cinema_shots_sequence_beat_unique").on(
+            table.sequence_id,
+            table.beat_id,
+        ),
+        index("cinema_shots_beat_id_idx").on(table.beat_id),
+        check("cinema_shots_shot_json_check", isJsonObject("shot_json")),
+        check(
+            "cinema_shots_transition_counts_check",
+            sql`transition_counts IS NULL OR (typeof(transition_counts) = 'integer' AND transition_counts >= 1)`,
+        ),
+    ],
+);
+
 /* =========================== VIEWS =========================== */
 /**
  * An ordered list of the beats, pages, and measures in the app.

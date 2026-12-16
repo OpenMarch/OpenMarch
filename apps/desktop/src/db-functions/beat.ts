@@ -10,6 +10,7 @@ import { withTimelinePageRipple } from "./timelineRipple";
 import { realDatabaseBeatToDatabaseBeat } from "./rowMappers";
 import { carryItemChangesPastDeletedBeatsInTransaction } from "./itemBeatRemap";
 import { carryCuesPastDeletedBeatsInTransaction } from "./cues";
+import { carryCameraCutsPastDeletedBeatsInTransaction } from "./cameraCuts";
 
 export const FIRST_BEAT_ID = 0;
 
@@ -526,8 +527,9 @@ export async function deleteBeats({
 
 /**
  * Deletes beats the user chose to delete (a beat, a measure, a tempo group): their item Outline
- * changes and their cues carry forward to the next beat first, in the same transaction
- * (`carryCuesPastDeletedBeatsInTransaction`, ADR 0004 amendment of 2026-10-15).
+ * changes, cues and camera lane cuts carry forward to the next beat first, in the same transaction
+ * (`carryCuesPastDeletedBeatsInTransaction`, ADR 0004 amendment of 2026-10-15;
+ * `carryCameraCutsPastDeletedBeatsInTransaction`, ADR 0021 D-3).
  * Replacing every beat (an import, a tempo edit) uses {@link deleteBeatsInTransaction}; item
  * changes and cues are first re-mapped onto the new beats by time
  * (`remapItemChangesOntoReplacementBeatsInTransaction`,
@@ -542,6 +544,7 @@ export const deleteBeatsCarryingItemChangesInTransaction = async ({
 }): Promise<DatabaseBeat[]> => {
     await carryItemChangesPastDeletedBeatsInTransaction({ tx, beatIds });
     await carryCuesPastDeletedBeatsInTransaction({ tx, beatIds });
+    await carryCameraCutsPastDeletedBeatsInTransaction({ tx, beatIds });
     return await deleteBeatsInTransaction({ tx, beatIds });
 };
 

@@ -23,6 +23,10 @@
     mac: {
         target: ["dmg", "zip"],
         artifactName: "${productName}-macos-${arch}.${ext}",
+        // The flat icon for now. build/icon.icon (the layered glass icon for macOS 26, edited in
+        // Icon Composer) comes back once CI's Apple Silicon build can compile it: Xcode 26.3's
+        // actool crashes on GitHub's macos-15 arm64 runner.
+        icon: "./build/icon.icns",
         hardenedRuntime: true,
         gatekeeperAssess: true,
         darkModeSupport: true,
@@ -97,18 +101,41 @@
     },
 
     linux: {
-        target: ["snap", "AppImage"],
+        // The .deb is for Debian, Linux Mint and others without Snaps by default. It updates
+        // itself (electron-updater's DebUpdater) when someone chooses Update now (fork #1731).
+        target: ["snap", "AppImage", "deb"],
         artifactName: "${productName}-linux-${arch}.${ext}",
+        // Its own PNG: without one Linux reads mac.icon, and electron-builder's icon tool can't
+        // read build/icon.icns (it has no PNG frames).
+        icon: "./build/icon.png",
         category: "Graphics",
         synopsis: "OpenMarch is an open source drill writing software built on web app frameworks. Our goal is to be a free and easy drill writing solution for marching bands, indoor programs, and applicable performing ensembles. OpenMarch hopes to be enough for 90% of ensembles with reasonable design needs. We want to make drill writing effortless. OpenMarch is designed with three principles: stay free, stay fast, and stay simple.\nOpenMarch is designed with three principles:\n\tStay free - All of the technologies OpenMarch uses have been intentionally chosen to minimize operation costs. This ensures that OpenMarch remains accessible to everyone, regardless of their financial situation.\n\tStay fast - OpenMarch is built with performance in mind. We want to ensure that the software runs smoothly on any device, making the drill writing process efficient and enjoyable.\n\tStay simple - We focus on providing essential features without unnecessary complexity. Our interface is intuitive and easy to use, allowing you to create drill without a steep learning curve.",
         fileAssociations: [
             {
                 ext: "dots",
                 name: "OpenMarch DOTS File",
+                // Linux opens a file with the app that claims its MIME type. The .deb installs
+                // this type for *.dots files and lists it in the app's desktop entry.
+                mimeType: "application/x-openmarch-dots",
+                // The file type's name in file managers
+                description: "OpenMarch show",
             },
         ],
         // Custom protocol handler for OAuth callbacks
         mimeTypes: ["x-scheme-handler/openmarch"],
+    },
+    deb: {
+        // Where package managers file it ("default" otherwise)
+        packageCategory: "graphics",
+    },
+    // The Snap goes to the Snap Store, never the GitHub release. The release workflow builds it
+    // in a step of its own and sets the channels from the tag (scripts/snap-channels.sh);
+    // `edge` is only the default for a hand-run build.
+    snap: {
+        publish: {
+            provider: "snapStore",
+            channels: ["edge"],
+        },
     },
     publish: [
         {

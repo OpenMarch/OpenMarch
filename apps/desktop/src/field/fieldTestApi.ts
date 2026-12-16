@@ -45,13 +45,16 @@ export type FieldTestMarcher = {
     /** How the marcher is drawn: its appearance at the beat shown. */
     look: FieldTestLook;
     /**
-     * Drawn dimmed because it's outside the isolated move (UI-9); a dimmed
+     * Drawn dimmed because it's outside the isolated move (UI-9), the open shape, or the
+     * spotlight while who goes where is picked by hand (`fieldSpotlight.ts`); a dimmed
      * marcher can't be selected.
      */
     dimmed: boolean;
     /**
-     * How opaque the dot is drawn: 1, dimmed by isolation, a faint dot outside an open shape,
-     * or 0 for the open shape's own marchers once it's drawn (#417).
+     * How opaque the dot is drawn: 1, dimmed by isolation, a faint dot outside an open shape or
+     * off the field but shown anyway (a Visible cue, #1245), fainter outside the spotlight while
+     * who goes where is picked by hand, or 0 for the open shape's own marchers once it's drawn
+     * (#417) and for one off the field and not shown.
      */
     opacity: number;
     /** Whether its label is drawn (not for an open shape's faint or hidden marchers) */
@@ -76,7 +79,10 @@ export type FieldTestMarcher = {
  * `rgbaToString` writes them.
  */
 export type FieldTestLook = {
-    /** False for a hidden marcher: neither its dot nor its label is drawn. */
+    /**
+     * False for a hidden marcher (off the field by a Visible cue, or an appearance's `visible`):
+     * neither its dot nor its label is drawn.
+     */
     visible: boolean;
     labelVisible: boolean;
     shape: "circle" | "square" | "triangle" | "x";
@@ -145,9 +151,14 @@ export interface FieldTestApi {
     selection(): number[];
     /**
      * `zoom` is screen pixels per field unit; `pan` is where field point (0, 0)
-     * sits, in CSS pixels from the field's top-left corner.
+     * sits, in CSS pixels from the field's top-left corner. `turn`: how the field is drawn turned,
+     * in quarter turns clockwise (`fieldViewTurns.ts`).
      */
-    viewport(): { zoom: number; pan: { x: number; y: number } };
+    viewport(): {
+        zoom: number;
+        pan: { x: number; y: number };
+        turn: number;
+    };
     /** The selection box's handles, or null when none are shown. */
     handles(): Record<FieldTestHandle, ScreenPoint> | null;
     /**
@@ -288,7 +299,7 @@ export type FieldTestShapeOverlay = {
     /** The rings round a group's members and selected marchers off it (pathways step 15) */
     memberRings: {
         at: { x: number; y: number };
-        kind: "group" | "own";
+        kind: "group" | "own" | "record";
         label: string;
     }[];
     /** Spots it leaves empty on purpose (an odd-count outline's gap), field units. */

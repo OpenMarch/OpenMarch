@@ -22,6 +22,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: true, shown: true },
             equipment: { inShow: false, shown: false },
             facing: { inShow: false, shown: false },
+            visible: { inShow: false, shown: false },
         });
         expect(
             byId(
@@ -35,6 +36,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: false, shown: false },
             equipment: { inShow: true, shown: true },
             facing: { inShow: false, shown: false },
+            visible: { inShow: false, shown: false },
         });
     });
 
@@ -54,6 +56,7 @@ describe("timeline lanes in use (#992)", () => {
             moves: { inShow: true, shown: false },
             equipment: { inShow: true, shown: false },
             facing: { inShow: false, shown: false },
+            visible: { inShow: false, shown: false },
         });
         expect(hiddenLaneCount(hidden)).toBe(2);
     });
@@ -82,6 +85,7 @@ describe("the Lanes menu (#992)", () => {
         ).toEqual([
             ["cues.laneFamily.equipment", ["equipment"]],
             ["cues.laneFamily.facing", ["facing"]],
+            ["cues.laneFamily.visible", ["visible"]],
         ]);
     });
 
@@ -92,6 +96,7 @@ describe("the Lanes menu (#992)", () => {
                 cueCounts: counts([
                     ["equipment", 1],
                     ["facing", 2],
+                    ["visible", 1],
                 ]),
                 expert: true,
             }),
@@ -102,6 +107,7 @@ describe("the Lanes menu (#992)", () => {
             "moves",
             "equipment",
             "facing",
+            "visible",
         ]);
         expect(model.inShow[1].cueCount).toBe(1);
         expect(model.add).toEqual([]);

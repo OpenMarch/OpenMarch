@@ -5,7 +5,7 @@ import {
     type TimelineSnapshot,
 } from "@openmarch/core";
 import { PATH_DRAW_TOLERANCE } from "./timelinePaths";
-import { sampleMarcherPath } from "./timelineKeyframes";
+import { sampleMarcherPath } from "./timelineSamples";
 
 /**
  * What the field draws for an isolated timeline (docs/timeline/research/ownership/09-isolation.md,

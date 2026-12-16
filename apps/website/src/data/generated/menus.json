@@ -13,6 +13,16 @@
                     "separator": true
                 },
                 {
+                    "label": "Settings…",
+                    "keys": [
+                        "⌘",
+                        ","
+                    ]
+                },
+                {
+                    "separator": true
+                },
+                {
                     "label": "Services"
                 },
                 {
@@ -59,6 +69,10 @@
                     ]
                 },
                 {
+                    "label": "Open Recent",
+                    "items": []
+                },
+                {
                     "separator": true
                 },
                 {
@@ -75,6 +89,16 @@
                     "label": "Save As Copy"
                 },
                 {
+                    "separator": true
+                },
+                {
+                    "label": "Close",
+                    "keys": [
+                        "⌘",
+                        "W"
+                    ]
+                },
+                {
                     "label": "Close File"
                 }
             ]
@@ -82,6 +106,18 @@
         {
             "label": "Edit",
             "items": [
+                {
+                    "label": "Undo  (⌘Z)"
+                },
+                {
+                    "label": "Redo  (⇧⌘Z)"
+                },
+                {
+                    "label": "Recent Changes"
+                },
+                {
+                    "separator": true
+                },
                 {
                     "label": "Cut",
                     "keys": [
@@ -160,6 +196,9 @@
                     "label": "Facing"
                 },
                 {
+                    "label": "Hidden"
+                },
+                {
                     "label": "Figures"
                 },
                 {
@@ -175,36 +214,22 @@
                     "separator": true
                 },
                 {
-                    "label": "Show or Hide Moves Lane"
+                    "label": "View from performers"
                 },
                 {
-                    "label": "Show or Hide Equipment Lane"
+                    "label": "Rotate field view clockwise"
+                },
+                {
+                    "label": "Rotate field view counterclockwise"
                 },
                 {
                     "separator": true
                 },
                 {
-                    "label": "Reload",
-                    "keys": [
-                        "⌘",
-                        "R"
-                    ]
+                    "label": "Show or Hide Moves Lane"
                 },
                 {
-                    "label": "Force Reload",
-                    "keys": [
-                        "⇧",
-                        "⌘",
-                        "R"
-                    ]
-                },
-                {
-                    "label": "Toggle Developer Tools",
-                    "keys": [
-                        "⌥",
-                        "⌘",
-                        "I"
-                    ]
+                    "label": "Show or Hide Equipment Lane"
                 },
                 {
                     "separator": true
@@ -298,12 +323,6 @@
                 },
                 {
                     "label": "Bring All to Front"
-                },
-                {
-                    "separator": true
-                },
-                {
-                    "label": "Window"
                 }
             ]
         },
@@ -362,6 +381,10 @@
                     ]
                 },
                 {
+                    "label": "Open Recent",
+                    "items": []
+                },
+                {
                     "separator": true
                 },
                 {
@@ -378,13 +401,60 @@
                     "label": "Save As Copy"
                 },
                 {
+                    "separator": true
+                },
+                {
+                    "label": "Close",
+                    "keys": [
+                        "Ctrl",
+                        "W"
+                    ]
+                },
+                {
                     "label": "Close File"
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Settings…",
+                    "keys": [
+                        "Ctrl",
+                        ","
+                    ]
+                },
+                {
+                    "separator": true
+                },
+                {
+                    "label": "Exit"
                 }
             ]
         },
         {
             "label": "Edit",
             "items": [
+                {
+                    "label": "Undo",
+                    "keys": [
+                        "Ctrl",
+                        "Z"
+                    ]
+                },
+                {
+                    "label": "Redo",
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "Z"
+                    ]
+                },
+                {
+                    "label": "Recent Changes"
+                },
+                {
+                    "separator": true
+                },
                 {
                     "label": "Cut",
                     "keys": [
@@ -443,6 +513,9 @@
                     "label": "Facing"
                 },
                 {
+                    "label": "Hidden"
+                },
+                {
                     "label": "Figures"
                 },
                 {
@@ -458,36 +531,22 @@
                     "separator": true
                 },
                 {
-                    "label": "Show or Hide Moves Lane"
+                    "label": "View from performers"
                 },
                 {
-                    "label": "Show or Hide Equipment Lane"
+                    "label": "Rotate field view clockwise"
+                },
+                {
+                    "label": "Rotate field view counterclockwise"
                 },
                 {
                     "separator": true
                 },
                 {
-                    "label": "Reload",
-                    "keys": [
-                        "Ctrl",
-                        "R"
-                    ]
+                    "label": "Show or Hide Moves Lane"
                 },
                 {
-                    "label": "Force Reload",
-                    "keys": [
-                        "Ctrl",
-                        "Shift",
-                        "R"
-                    ]
-                },
-                {
-                    "label": "Toggle Developer Tools",
-                    "keys": [
-                        "Ctrl",
-                        "Shift",
-                        "I"
-                    ]
+                    "label": "Show or Hide Equipment Lane"
                 },
                 {
                     "separator": true
@@ -572,14 +631,7 @@
                     ]
                 },
                 {
-                    "label": "Zoom"
-                },
-                {
-                    "label": "Close",
-                    "keys": [
-                        "Ctrl",
-                        "W"
-                    ]
+                    "label": "Maximize"
                 }
             ]
         },

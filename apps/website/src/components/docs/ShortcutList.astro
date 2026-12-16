@@ -13,7 +13,8 @@ import actions from "../../data/generated/actions.json";
 import { shortcutText } from "./shortcutText";
 
 type Shortcut = { keys: string[]; gesture?: string };
-type Row = { label: string; mac: Shortcut[]; other: Shortcut[] };
+/** `note` says where keys that work in one place work ("in a cue lane") */
+type Row = { label: string; note?: string; mac: Shortcut[]; other: Shortcut[] };
 type Group = { title: string; rows: Row[] };
 
 const expert = data.expert as Group[];
@@ -65,6 +66,12 @@ function macKey(
                         <tr>
                             <td>
                                 {row.label}
+                                {row.note && (
+                                    <>
+                                        {" "}
+                                        <span class="where">{row.note}</span>
+                                    </>
+                                )}
                                 {!inBasic.has(
                                     `${group.title}|${row.label}`,
                                 ) && (
@@ -90,9 +97,12 @@ function macKey(
                                                     {s.keys.map((k, j) => (
                                                         <>
                                                             {j > 0 && (
-                                                                <span class="docs-kbd-plus">
-                                                                    +
-                                                                </span>
+                                                                <>
+                                                                    {" "}
+                                                                    <span class="docs-kbd-plus">
+                                                                        +
+                                                                    </span>{" "}
+                                                                </>
                                                             )}
                                                             {k}
                                                         </>
@@ -138,6 +148,10 @@ function macKey(
         font-weight: 500;
         background: var(--sl-color-accent-low);
         color: var(--sl-color-accent-high);
+    }
+    .where {
+        color: var(--sl-color-gray-3);
+        font-size: 0.85em;
     }
     .alt {
         color: var(--sl-color-gray-3);

@@ -125,7 +125,10 @@ const span = (
     assignmentEnd: null,
 });
 
-/** Marcher 1 moves on page 2 and holds after; marcher 2 also moves on page 3 */
+/**
+ * Marchers 1 and 4 move on page 2 and hold after; marcher 2 also moves on page 3. Any other
+ * marcher never moves.
+ */
 const SPANS: Record<number, SpanInfo[]> = {
     1: [
         span(1, -Infinity, 1, "hold"),
@@ -138,9 +141,14 @@ const SPANS: Record<number, SpanInfo[]> = {
         span(2, 9, 17, "founding"),
         span(2, 17, Infinity, "hold"),
     ],
+    4: [
+        span(4, -Infinity, 1, "hold"),
+        span(4, 1, 9, "founding"),
+        span(4, 9, Infinity, "hold"),
+    ],
 };
 const resolver = {
-    marcherIds: () => [1, 2],
+    marcherIds: () => [1, 2, 4],
     spanInfos: (id: number) => SPANS[id] ?? [],
 } as unknown as Resolver;
 
@@ -380,16 +388,16 @@ describe("Hold style (ADR 0015 D-5, #775)", () => {
 
     it("checks none where the selected holds differ, and is off while playing", () => {
         useHeldMarksStore.setState({
-            marks: [held(1, "stand"), held(2, "highMarkTime")],
+            marks: [held(1, "stand"), held(4, "highMarkTime")],
         });
-        mount([1, 2]);
+        mount([1, 4]);
         for (const id of STYLE_ACTIONS) {
             expect(isActionChecked(id)).toBe(false);
             expect(isActionEnabled(id)).toBe(true);
         }
         cleanup();
         mocks.isPlaying = true;
-        mount([1, 2]);
+        mount([1, 4]);
         for (const id of STYLE_ACTIONS) expect(isActionEnabled(id)).toBe(false);
         expect(setHoldStyle).not.toHaveBeenCalled();
     });

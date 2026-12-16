@@ -11,6 +11,7 @@ import type { AnimationClip, Group, SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import manifestUrl from "@/view3d/assets/om-pose/manifest.json?url";
 import crabManifestUrl from "@/view3d/assets/om-pose/crab/manifest.json?url";
+import turnsManifestUrl from "@/view3d/assets/om-pose/turns/manifest.json?url";
 import type { Manifest } from "@/view3d/render/step-blend.js";
 import {
     BODY_TYPES,
@@ -18,7 +19,9 @@ import {
     type BodyType,
     type HeightClass,
 } from "@/view3d/core/marchers/looks";
+import { GlbClipPack } from "./glbClipPack";
 import { restoreStillPose } from "./stillPose";
+import { fillMirrorTravel } from "./fillMirrorTravel";
 
 const bodyUrls = import.meta.glob<string>(
     "../../../assets/om-pose/bodies/*.glb",
@@ -31,6 +34,11 @@ const clipUrls = import.meta.glob<string>(
 
 const crabClipUrls = import.meta.glob<string>(
     "../../../assets/om-pose/crab/*.glb",
+    { query: "?url", import: "default", eager: true },
+);
+
+const turnClipUrls = import.meta.glob<string>(
+    "../../../assets/om-pose/turns/*.glb",
     { query: "?url", import: "default", eager: true },
 );
 
@@ -48,35 +56,170 @@ export interface LoadedBody {
 let manifestPromise: Promise<Manifest> | null = null;
 let bodiesPromise: Promise<Map<BodyType, LoadedBody>> | null = null;
 const classPromises = new Map<HeightClass, Promise<AnimationClip[]>>();
+const classPackPromises = new Map<HeightClass, Promise<GlbClipPack>>();
 let crabManifestPromise: Promise<Manifest> | null = null;
 const crabPromises = new Map<HeightClass, Promise<AnimationClip[]>>();
+let turnsManifestPromise: Promise<Manifest> | null = null;
+const crabPackPromises = new Map<HeightClass, Promise<GlbClipPack>>();
+const turnPackPromises = new Map<HeightClass, Promise<GlbClipPack>>();
+const resolvedClassPacks = new Map<HeightClass, GlbClipPack>();
+const resolvedCrabPacks = new Map<HeightClass, GlbClipPack>();
+const resolvedTurnPacks = new Map<HeightClass, GlbClipPack>();
+let resolvedCrabManifest: Manifest | null = null;
+let resolvedTurnsManifest: Manifest | null = null;
 
 /** The clip manifest (what each clip is, how far it travels). */
 export function loadManifest(): Promise<Manifest> {
-    manifestPromise ??= fetch(manifestUrl).then((r) => {
-        if (!r.ok) throw new Error(`3D View: manifest ${r.status}`);
-        return r.json() as Promise<Manifest>;
-    });
+    manifestPromise ??= fetch(manifestUrl)
+        .then((r) => {
+            if (!r.ok) throw new Error(`3D View: manifest ${r.status}`);
+            return r.json() as Promise<Manifest>;
+        })
+        .catch((error: unknown) => {
+            manifestPromise = null;
+            throw error;
+        });
     return manifestPromise;
 }
 
 /** The crab clips' manifest: shows without percussion never fetch it. */
 export function loadCrabManifest(): Promise<Manifest> {
-    crabManifestPromise ??= fetch(crabManifestUrl).then((r) => {
-        if (!r.ok) throw new Error(`3D View: crab manifest ${r.status}`);
-        return r.json() as Promise<Manifest>;
-    });
+    crabManifestPromise ??= fetch(crabManifestUrl)
+        .then((r) => {
+            if (!r.ok) throw new Error(`3D View: crab manifest ${r.status}`);
+            return r.json() as Promise<Manifest>;
+        })
+        .then((m) => {
+            resolvedCrabManifest = m;
+            return m;
+        })
+        .catch((error: unknown) => {
+            crabManifestPromise = null;
+            throw error;
+        });
     return crabManifestPromise;
 }
 
-/** Both manifests as one; `crab` is the crab pack's, or null. */
-export function joinManifests(base: Manifest, crab: Manifest | null): Manifest {
-    if (!crab) return base;
+/**
+ * The direction changes at every step size but 8-to-5 (those come with the
+ * main clips): loaded only when a show needs one.
+ */
+export function loadTurnsManifest(): Promise<Manifest> {
+    turnsManifestPromise ??= fetch(turnsManifestUrl)
+        .then((r) => {
+            if (!r.ok) throw new Error(`3D View: turns manifest ${r.status}`);
+            return r.json() as Promise<Manifest>;
+        })
+        .then(fillMirrorTravel)
+        .then((m) => {
+            resolvedTurnsManifest = m;
+            return m;
+        })
+        .catch((error: unknown) => {
+            turnsManifestPromise = null;
+            throw error;
+        });
+    return turnsManifestPromise;
+}
+
+/** Manifests as one, in order; null ones (a pack not loaded) are skipped. */
+export function joinManifests(
+    base: Manifest,
+    ...more: (Manifest | null)[]
+): Manifest {
+    const extra = more.filter((m): m is Manifest => m !== null);
+    if (extra.length === 0) return base;
     const clips = (m: Manifest) => (Array.isArray(m) ? m : m.clips);
     return {
         ...(Array.isArray(base) ? {} : base),
-        clips: [...clips(base), ...clips(crab)],
+        clips: [...clips(base), ...extra.flatMap(clips)],
     };
+}
+
+/** Fetches a GLB clip pack and indexes its JSON header lazily (~3–8 ms). */
+async function fetchClipPack(url: string): Promise<GlbClipPack> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`3D View: clip pack ${res.status}`);
+    return new GlbClipPack(await res.arrayBuffer());
+}
+
+/** Lazy clip pack for one height class (only decodes clips the show plays). */
+export function loadClassClipPack(h: HeightClass): Promise<GlbClipPack> {
+    let p = classPackPromises.get(h);
+    if (!p) {
+        p = fetchClipPack(urlFor(clipUrls, `clips-${classTag(h)}.glb`))
+            .then((pack) => {
+                resolvedClassPacks.set(h, pack);
+                return pack;
+            })
+            .catch((error: unknown) => {
+                classPackPromises.delete(h);
+                throw error;
+            });
+        classPackPromises.set(h, p);
+    }
+    return p;
+}
+
+/** Lazy crab clip pack for one height class. */
+export function loadCrabClipPack(h: HeightClass): Promise<GlbClipPack> {
+    let p = crabPackPromises.get(h);
+    if (!p) {
+        p = fetchClipPack(urlFor(crabClipUrls, `clips-${classTag(h)}.glb`))
+            .then((pack) => {
+                resolvedCrabPacks.set(h, pack);
+                return pack;
+            })
+            .catch((error: unknown) => {
+                crabPackPromises.delete(h);
+                throw error;
+            });
+        crabPackPromises.set(h, p);
+    }
+    return p;
+}
+
+/**
+ * Lazy pack of the direction changes at every step size but 8-to-5 (those
+ * come with the main clips) for one height class: loaded only when a show
+ * needs one.
+ */
+export function loadTurnClipPack(h: HeightClass): Promise<GlbClipPack> {
+    let p = turnPackPromises.get(h);
+    if (!p) {
+        p = fetchClipPack(urlFor(turnClipUrls, `clips-${classTag(h)}.glb`))
+            .then((pack) => {
+                resolvedTurnPacks.set(h, pack);
+                return pack;
+            })
+            .catch((error: unknown) => {
+                turnPackPromises.delete(h);
+                throw error;
+            });
+        turnPackPromises.set(h, p);
+    }
+    return p;
+}
+
+/**
+ * Whether every class clip pack (and the crab and turns packs, if
+ * requested) is already cached.
+ */
+export function areClipPacksReady(
+    classes: readonly HeightClass[],
+    crab: boolean,
+    turns = false,
+): boolean {
+    if (classes.some((h) => !resolvedClassPacks.has(h))) return false;
+    if (crab) {
+        if (!resolvedCrabManifest) return false;
+        if (classes.some((h) => !resolvedCrabPacks.has(h))) return false;
+    }
+    if (turns) {
+        if (!resolvedTurnsManifest) return false;
+        if (classes.some((h) => !resolvedTurnPacks.has(h))) return false;
+    }
+    return true;
 }
 
 /** Every crab clip of one height class (one packed GLB). */
@@ -118,15 +261,23 @@ export function loadOneBody(type: BodyType): Promise<LoadedBody> {
     return p;
 }
 
-/** All seven bodies (about 1.7 MB). */
-export function loadBodies(): Promise<Map<BodyType, LoadedBody>> {
-    bodiesPromise ??= Promise.all(BODY_TYPES.map(loadOneBody)).then(
-        (bodies) => new Map(BODY_TYPES.map((t, i) => [t, bodies[i]])),
+/** Loads only the requested body types (e.g. 1 body at low quality instead of all 9). */
+export function loadBodySet(
+    types: readonly BodyType[],
+): Promise<Map<BodyType, LoadedBody>> {
+    const unique = [...new Set(types)];
+    return Promise.all(unique.map(loadOneBody)).then(
+        (bodies) => new Map(unique.map((t, i) => [t, bodies[i]])),
     );
+}
+
+/** All bodies (about 2.2 MB). */
+export function loadBodies(): Promise<Map<BodyType, LoadedBody>> {
+    bodiesPromise ??= loadBodySet(BODY_TYPES);
     return bodiesPromise;
 }
 
-/** Every clip of one height class (one packed GLB, about 2 MB). */
+/** Every clip of one height class (one packed GLB, about 3 MB). */
 export function loadClassClips(h: HeightClass): Promise<AnimationClip[]> {
     let p = classPromises.get(h);
     if (!p) {
@@ -136,4 +287,14 @@ export function loadClassClips(h: HeightClass): Promise<AnimationClip[]> {
         classPromises.set(h, p);
     }
     return p;
+}
+
+/**
+ * Starts fetching the base marcher assets (manifest, h100 clips, neutral body)
+ * as soon as the 3D window mounts, overlapping I/O with initial DB queries.
+ */
+export function prefetchBaseMarcherAssets(): void {
+    void loadManifest().catch(() => {});
+    void loadClassClipPack(1).catch(() => {});
+    void loadOneBody("neutral-average").catch(() => {});
 }

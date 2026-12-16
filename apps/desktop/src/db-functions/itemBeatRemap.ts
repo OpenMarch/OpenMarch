@@ -2,7 +2,7 @@
  * Keeping item changes when beats go: deleting beats (the carry, ADR 0004 amendment of
  * 2026-10-15) and replacing every beat (a tempo edit in the audio editor, a MusicXML import).
  * The item tables' `beat_id ON DELETE CASCADE` would otherwise take the changes with their beats:
- * a prop made after beat 0 would lose its only Outline and stay Off field for good. Both run in
+ * a prop made after beat 0 would lose its only Outline and never be drawn again. Both run in
  * the deletion's transaction, so one undo restores everything.
  *
  * Extension point: every item table keyed by beat belongs in {@link BEAT_KEYED_ITEM_TABLES},
@@ -151,7 +151,7 @@ const land = async (
  * has a change there, which wins. With no beat after the run, the changes go with their beats,
  * unless that would leave an item no Outline at all: then its last Outline change moves to the
  * last surviving beat before the run. Without this, deleting the count a prop was made on would
- * leave it Off field for good.
+ * leave it with no Outline, never drawn again.
  */
 export async function carryItemChangesPastDeletedBeatsInTransaction({
     tx,

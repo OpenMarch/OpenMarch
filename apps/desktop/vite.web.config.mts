@@ -449,6 +449,9 @@ export default defineConfig(({ mode, command }) => {
             outDir,
             emptyOutDir: true,
             sourcemap: true,
+            // Maps keep file and line positions but not the source text: with it, main's map
+            // passes Cloudflare's 25 MiB limit on a single asset and the deploy fails.
+            rolldownOptions: { output: { sourcemapExcludeSources: true } },
             target: "es2022",
             chunkSizeWarningLimit: 8000,
         },

@@ -30,6 +30,7 @@ const offFieldMessage = (count: number) =>
         { count },
     );
 
+// eslint-disable-next-line max-lines-per-function
 export function validateSlots(
     slots: readonly Slot[],
     ctx: ShapeContext,
@@ -52,6 +53,7 @@ export function validateSlots(
                     "The shape has a spot with no position",
                 ),
                 slots: [i],
+                code: "no_position",
             });
             return;
         }
@@ -85,6 +87,7 @@ export function validateSlots(
             level: "error",
             message: sameSpotMessage(sameSpot.size),
             slots: [...sameSpot],
+            code: "same_spot",
         });
     }
     if (tooClose.size > 0) {
@@ -92,6 +95,7 @@ export function validateSlots(
             level: "warning",
             message: tooCloseMessage(tooClose.size),
             slots: [...tooClose],
+            code: "too_close",
         });
     }
     // Off the field (sims, round 6: a locked interval grew an arc past the sideline unnoticed)
@@ -110,6 +114,7 @@ export function validateSlots(
                 level: "warning",
                 message: offFieldMessage(off.length),
                 slots: off,
+                code: "off_field",
             });
     }
     return issues;
@@ -148,6 +153,7 @@ export function validateStepSizes(
             ),
             slots: over,
             mark: "steps",
+            code: "big_steps",
         },
     ];
 }

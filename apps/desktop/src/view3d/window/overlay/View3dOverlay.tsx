@@ -34,14 +34,17 @@ import { useCameraStore } from "../camera/cameraStore";
 import { useFollowStore } from "../camera/followStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { CameraBar } from "./CameraBar";
+import DirectorBanner from "./DirectorBanner";
 import { CamerasPanel } from "./CamerasPanel";
 import { Panel, ToggleButton } from "./Panel";
 import { HELD_PLAYBACK_ACTIONS, playbackActionForKey } from "./playback";
 import type { View3dPlaybackAction } from "@/view3d/sync/protocol";
 import { AutoOpenQuestion } from "./AutoOpenQuestion";
+import { LoadingIndicator } from "./LoadingIndicator";
 import { QualityNotice } from "./QualityNotice";
 import { Readout } from "./Readout";
-import { SettingsPanel } from "./SettingsPanel";
+import { SettingsPanel, type SettingsTab } from "./SettingsPanel";
+import { DirectionChangeRing } from "./DirectionChangeProgress";
 import { PAUSED_POSE_KEY, TransportBar } from "./TransportBar";
 import { useFullscreen, usePointerIdle } from "./useFullscreen";
 import { useVenueRequest } from "./VenueControls";
@@ -195,12 +198,25 @@ function useOverlayShortcuts(
 export default function View3dOverlay() {
     const { t } = useTranslate();
     const [settingsOpen, setSettingsOpen] = useState(false);
+    // The direction change ring opens the settings on Performers; the
+    // gear opens them on the last tab used
+    const [settingsTab, setSettingsTab] = useState<{
+        tab: SettingsTab;
+        n: number;
+    } | null>(null);
+    const openPerformersTab = () => {
+        setSettingsTab((o) => ({ tab: "performers", n: (o?.n ?? 0) + 1 }));
+        setSettingsOpen(true);
+    };
     const [camerasOpen, setCamerasOpen] = useState(false);
     const { isFullscreen, toggleFullscreen } = useFullscreen();
     const hidden = usePointerIdle(
         isFullscreen && !settingsOpen && !camerasOpen,
     );
-    const closeSettings = () => setSettingsOpen(false);
+    const closeSettings = () => {
+        setSettingsOpen(false);
+        setSettingsTab(null);
+    };
     const closeCameras = () => setCamerasOpen(false);
     usePlaybackShortcuts();
     useOverlayShortcuts(
@@ -240,6 +256,8 @@ export default function View3dOverlay() {
             >
                 <div className="flex max-h-full min-h-0 flex-col items-start gap-8">
                     <CameraBar onEdit={() => setCamerasOpen(true)} />
+                    {/* Under the camera bar, so it has the width it needs in a narrow window */}
+                    <DirectorBanner />
                     {camerasOpen && (
                         <CamerasPanel
                             onClose={closeCameras}
@@ -249,6 +267,7 @@ export default function View3dOverlay() {
                 </div>
                 <div className="flex max-h-full min-h-0 flex-col items-end gap-8">
                     <Panel>
+                        <DirectionChangeRing onOpen={openPerformersTab} />
                         <ToggleButton
                             pressed={isFullscreen}
                             onClick={toggleFullscreen}
@@ -267,7 +286,11 @@ export default function View3dOverlay() {
                         />
                         <ToggleButton
                             pressed={settingsOpen}
-                            onClick={() => setSettingsOpen((open) => !open)}
+                            onClick={() =>
+                                settingsOpen
+                                    ? closeSettings()
+                                    : setSettingsOpen(true)
+                            }
                             icon={<GearSixIcon size={16} />}
                             label={settingsLabel}
                             testId="view3d-settings-button"
@@ -275,6 +298,8 @@ export default function View3dOverlay() {
                     </Panel>
                     {settingsOpen && (
                         <SettingsPanel
+                            key={settingsTab?.n ?? 0}
+                            initialTab={settingsTab?.tab}
                             onClose={closeSettings}
                             className="min-h-0"
                         />
@@ -287,6 +312,7 @@ export default function View3dOverlay() {
                 </div>
                 <Readout large={isFullscreen} />
                 <div className="ml-auto flex flex-col items-end gap-8">
+                    <LoadingIndicator />
                     <AutoOpenQuestion />
                     <QualityNotice />
                 </div>

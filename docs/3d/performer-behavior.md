@@ -522,6 +522,36 @@ from the planner.
   space. No per-frame CPU work.
 - **Equipment swaps** cut on the cue's count: the piece in the hands changes,
   and Position returns to the new piece's default hold.
+- **Row format** (`render/bakeFormat.ts`, tag `rgba32f-4x4`): one row per pose
+  sample. A row holds every bone as a 4×4 matrix in four RGBA32F texels, a
+  column each: 24 bones, the skeleton's 23 plus the prop bone. The root
+  bone's fourth matrix row carries the leg turn's per-row data (the upper
+  body's column x and z, and the hip line's yaw). Rows wrap into columns as
+  tall as the device allows (`bakeLimits`: its `maxTextureSize`, from 2,048
+  to 4,096), and the texture is as wide, so a bake holds `bakeCapacity`
+  rows (172,032 at 24 bones on a 4,096 GPU). Only that module knows the
+  format. The bake writes through it, the GPU pass's GLSL is generated from
+  its constants, the CPU compose reads through it, and so does the room
+  budget for built direction changes. `bakeParity.test.ts` pins the bake's
+  bytes and the composed bones.
+- **Room for built direction changes** (`roomForBuiltChanges`): what the
+  texture holds, capped by a per-platform memory budget
+  (`BAKE_MEMORY_BUDGET`: 256 MiB on desktop, 160 MiB in the web build that
+  iPads use), less the other rows and a column to spare. Past it a change
+  isn't built and its performers snap into the new direction.
+- **What the CPU keeps**: the texture's texels are released once uploaded,
+  unless the CPU composes (no float render targets), which needs them all.
+  CPU readers otherwise read an excerpt of 4 bones (`excerptBones`: the neck
+  and head, the chest and the leg turn's data), enough for the
+  performer's-eye camera and the upper body's sway, float for float. A
+  restored WebGL context bakes again from the clips.
+- **The bake is a per-session cache.** It is never saved: it is rebuilt from
+  the GLB clips each time the 3D View opens, so changing the format needs no
+  file migration.
+- **Planned format steps** (2026-12): taller columns first (done). Then half-float
+  3×4 rows, which need a new home for the turn data, with float32 kept
+  switchable. Then a separate region for live direction changes, so building
+  one doesn't move other rows.
 
 ### 8.4 om-pose
 

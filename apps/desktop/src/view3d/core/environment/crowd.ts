@@ -19,6 +19,7 @@ import {
 } from "three";
 import type { KitCrowdOptions, SeatRow, VenueParams } from "../types";
 import { createRng } from "./random";
+import { fullDetail } from "../exportDetail";
 
 /** One person's nominal size (design.md section 5). */
 export const PERSON_WIDTH = 0.43;
@@ -891,6 +892,12 @@ export const CROWD_NEAR = {
     low: { radius: 15, count: 600 },
 } as const;
 
+/**
+ * The full figures of a Full-quality video export (fork #1522): many more, much farther out, so
+ * the stands near any camera are people rather than cards.
+ */
+export const CROWD_NEAR_FULL = { radius: 70, count: 12000 } as const;
+
 /** The camera moves this far before the full figures follow it, meters. */
 export const CROWD_FOLLOW_STEP = 2.5;
 
@@ -1450,7 +1457,7 @@ export function buildCrowd(
     const base = new Float32Array(mesh.instanceMatrix.array);
     const baseColor = mesh.instanceColor!.array as Float32Array;
 
-    const reach = CROWD_NEAR[quality];
+    const reach = fullDetail() ? CROWD_NEAR_FULL : CROWD_NEAR[quality];
     const cap = Math.max(1, Math.min(reach.count, total));
     const nearGeometry = crowdPersonGeometry(quality);
     const nearLook = new InstancedBufferAttribute(new Float32Array(cap * 2), 2);

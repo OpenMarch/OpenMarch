@@ -14,11 +14,24 @@ import {
     type ReportUploadSource,
 } from "../../src/feedback/reportUpload";
 import type { ReportSubmitRequest } from "../../electron/main/reports";
+import { drillUpload } from "../../src/feedback/drillReportFiles";
 import { WEB_CHANNELS } from "../protocol";
 import { emit, handleInPage, invokeWorker, ipcRenderer } from "./ipc";
 
 /** The open show isn't the one the form showed (as on desktop). */
 const SHOW_CHANGED_STATUS = 409;
+/** A drill import file that can't be sent (as on desktop) */
+const DRILL_FILE_REFUSED_STATUS = 422;
+
+/** The drill file last picked for importing, for a drill import report (as on desktop) */
+let lastDrillFile: { name: string; bytes: Uint8Array } | null = null;
+
+export function rememberWebDrillFile(file: {
+    name: string;
+    bytes: Uint8Array;
+}) {
+    lastDrillFile = file;
+}
 
 /** Base64 of a Blob's MD5, read in chunks. */
 export async function blobMd5Base64(blob: Blob): Promise<string> {
@@ -49,6 +62,23 @@ function blobSource(
         checksum: () => blobMd5Base64(blob),
         body: () => ({ body: blob }),
     };
+}
+
+/** A drill import report's drill and charts, named for upload (as on desktop) */
+function drillSources(request: ReportSubmitRequest): ReportUploadSource[] {
+    return (request.drillFiles ?? []).map((drillFile) => {
+        const upload = drillUpload(drillFile);
+        if (!upload)
+            throw new ReportSubmitError(
+                `The ${drillFile.slot} can't be sent`,
+                DRILL_FILE_REFUSED_STATUS,
+            );
+        return blobSource(
+            drillFile.slot,
+            new Blob([drillFile.bytes], { type: upload.contentType }),
+            upload.filename,
+        );
+    });
 }
 
 async function getToken(): Promise<string | null> {
@@ -99,6 +129,7 @@ async function submit(request: ReportSubmitRequest) {
                 ),
             );
         }
+        files.push(...drillSources(request));
         files.push(
             blobSource(
                 "diagnostics",
@@ -133,6 +164,7 @@ export function registerReportHandlers() {
     handleInPage("report:show-info", () =>
         invokeWorker(WEB_CHANNELS.reportShowInfo),
     );
+    handleInPage("report:last-drill-file", () => lastDrillFile);
     handleInPage("report:submit", (request: ReportSubmitRequest) =>
         submit(request),
     );

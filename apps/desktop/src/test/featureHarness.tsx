@@ -44,16 +44,16 @@ import {
  * Renders app features on a `base.tsx` fixture database with the app's providers and the timeline
  * resolver host (docs/timeline/phases/07-page-parity.md P7.18).
  *
- * Some mutations invalidate through the app's query client (`@/App`), so a test file that uses
- * this mocks `@/App` to return `harnessQueryClient()`:
+ * Some mutations invalidate through the app's query client (`@/global/queryClient`), so a test file
+ * that uses this mocks it to return `harnessQueryClient()`:
  *
  * ```ts
  * const app = vi.hoisted(() => ({ client: (): unknown => null }));
- * vi.mock("@/App", () => ({ get queryClient() { return app.client(); } }));
+ * vi.mock("@/global/queryClient", () => ({ get queryClient() { return app.client(); } }));
  * app.client = harnessQueryClient;
  * ```
  *
- * (An async factory that imports this module would deadlock: this module imports `@/App`.)
+ * (An async factory that imports this module would deadlock: this module imports `@/global/queryClient`.)
  *
  * Call `stopTimelineResolver()` and `cleanup()` after each test.
  */

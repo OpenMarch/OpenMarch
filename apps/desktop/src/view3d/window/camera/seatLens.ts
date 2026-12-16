@@ -31,6 +31,12 @@ export const seatLens = {
      * degrees: the camera's eye width, eased by a seat zoom. The rig sets it.
      */
     hfovDeg: SEAT_VIEW_DEFAULTS.hfovDeg,
+    /**
+     * The next lens change is drawn at once, not blended over a second: the Cameras lane cut to
+     * the camera (fork #1524), as a picture changes at a cut. Seat view clears it once the lens
+     * it draws matches the camera's.
+     */
+    snap: false,
 };
 
 const scratch = new Vector3();

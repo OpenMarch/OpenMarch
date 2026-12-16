@@ -6,7 +6,7 @@ import {
     mutationOptions,
     QueryClient,
 } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";

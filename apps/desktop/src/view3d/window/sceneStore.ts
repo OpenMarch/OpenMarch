@@ -98,6 +98,57 @@ export const CROWD_CLEAR_RADIUS = 4.9;
 
 export type View3dQuality = "low" | "high";
 
+/**
+ * Progressive launch readiness of the 3D View: the field and stylized
+ * stand-in performers render first so playback starts immediately, while the
+ * venue kit, crowd, high-res field detail and animated performer models stream
+ * in behind them.
+ */
+export interface View3dLoadingState {
+    /** At least the fast preview field is mounted. */
+    fieldReady: boolean;
+    /** The venue kit (stands/arena/gym) is built and mounted. */
+    venueReady: boolean;
+    /** Crowd is built (or disabled / venue has no stands). */
+    crowdReady: boolean;
+    /** Full-resolution field texture and detail maps have finished. */
+    fieldDetailReady: boolean;
+    /** Real 3D performer bodies (or 0-marcher show) are mounted. */
+    performersReady: boolean;
+    /** Full performer clip sets (all height classes + crab) are baked. */
+    performersFullReady: boolean;
+    /**
+     * Every direction change the current plans ask for is settled: built and baked, or
+     * swapping on the count for good (no room, or it can't be built). The live view
+     * doesn't wait for it; a video export does, so its frames don't change partway
+     * through (fork #1666).
+     */
+    directionChangesReady: boolean;
+}
+
+/** True once every progressive stage has finished (the loading notice is gone). */
+export function isSceneSettled(loading: View3dLoadingState): boolean {
+    return (
+        loading.fieldReady &&
+        loading.venueReady &&
+        loading.crowdReady &&
+        loading.fieldDetailReady &&
+        loading.performersReady &&
+        loading.performersFullReady
+    );
+}
+
+export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
+    Object.freeze({
+        fieldReady: false,
+        venueReady: false,
+        crowdReady: false,
+        fieldDetailReady: false,
+        performersReady: false,
+        performersFullReady: false,
+        directionChangesReady: false,
+    });
+
 export interface View3dSceneState {
     kitId: VenueKitId | null;
     kit: KitResult | null;
@@ -127,6 +178,12 @@ export interface View3dSceneState {
     heavyModelsLightened: boolean;
     /** Scene only: the fallback's first step fired. */
     _lightenHeavyModels: () => void;
+    /**
+     * A video export draws this scene off screen, frame by frame (fork #1522): the automatic
+     * fallback stays off, since its frame times say nothing about how fast the scene draws.
+     */
+    exporting: boolean;
+    _setExporting: (exporting: boolean) => void;
     /** Whether the view draws any heavy imported model, so lightening them could help */
     hasHeavyModels: boolean;
     /** Props only: whether any drawn imported model has a Light copy */
@@ -156,6 +213,10 @@ export interface View3dSceneState {
     _setLighting: (lighting: LightingPreset | null) => void;
     /** Scene only: after the lighting is applied. */
     _setBlobLight: (blobLight: BlobLight) => void;
+    /** Progressive launch stages for the overlay's loading indicator. */
+    loading: View3dLoadingState;
+    /** Scene / Performers only: updates one or more loading flags. */
+    _setLoading: (patch: Partial<View3dLoadingState>) => void;
 }
 
 const ORIGIN: Vector3Tuple = [0, 0, 0];
@@ -208,6 +269,8 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     _autoLower: () => set({ quality: "low", autoLowered: true }),
     heavyModelsLightened: false,
     _lightenHeavyModels: () => set({ heavyModelsLightened: true }),
+    exporting: false,
+    _setExporting: (exporting) => set({ exporting }),
     hasHeavyModels: false,
     _setHasHeavyModels: (hasHeavyModels) => {
         if (get().hasHeavyModels !== hasHeavyModels) set({ hasHeavyModels });
@@ -267,6 +330,21 @@ export const useView3dSceneStore = create<View3dSceneState>()((set, get) => ({
     _setCrowd: (crowd) => set({ crowd }),
     _setLighting: (lighting) => set({ lighting }),
     _setBlobLight: (blobLight) => set({ blobLight }),
+    loading: { ...INITIAL_LOADING_STATE },
+    _setLoading: (patch) =>
+        set((state) => {
+            const current = state.loading;
+            let changed = false;
+            for (const key of Object.keys(
+                patch,
+            ) as (keyof View3dLoadingState)[]) {
+                if (patch[key] !== undefined && current[key] !== patch[key]) {
+                    changed = true;
+                    break;
+                }
+            }
+            return changed ? { loading: { ...current, ...patch } } : state;
+        }),
 }));
 
 /**

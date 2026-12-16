@@ -6,8 +6,8 @@ import {
     type LoadedTimelineFixture,
 } from "./loadTimelineFixture";
 import { sc01, sc03, sc05, sc11 } from "./scenarioFixtures";
-import { exportTimelineKeyframesJson } from "../timelineExport";
-import type { KeyframeExportOptions } from "../timelineKeyframes";
+import { exportTimelineSamplesJson } from "../timelineExport";
+import type { SampleExportOptions } from "../timelineSamples";
 
 /**
  * Every fixture the dev loader offers (docs/timeline/phases/05-rendering.md P5.7): the golden
@@ -49,10 +49,10 @@ export interface TimelineDevApi {
         options?: { seed?: number; beatOffset?: number },
     ) => Promise<LoadedTimelineFixture>;
     /**
-     * The spec §11 keyframe export of the open file, as JSON text (P7.9). Built from the resolver;
+     * The spec §11 sample export of the open file, as JSON text (P7.9). Built from the resolver;
      * export data only, never read back as state.
      */
-    exportKeyframes: (options?: KeyframeExportOptions) => Promise<string>;
+    exportSamples: (options?: SampleExportOptions) => Promise<string>;
 }
 
 export function createTimelineDevApi(
@@ -70,6 +70,6 @@ export function createTimelineDevApi(
             afterLoad();
             return loaded;
         },
-        exportKeyframes: (options) => exportTimelineKeyframesJson(db, options),
+        exportSamples: (options) => exportTimelineSamplesJson(db, options),
     };
 }

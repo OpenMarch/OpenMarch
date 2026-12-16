@@ -185,9 +185,33 @@ describe("Facing angles (#993)", () => {
         });
     });
 
-    it("never turns an item", () => {
-        const compiled = compile([facing(10, 8, "back", [3])]);
-        expect(compiled.segments(3, "facing")).toEqual([]);
+    it("turns a prop like a performer (ADR 0015, 2026-12-05 amendment)", () => {
+        const compiled = compile([
+            angle(10, 4, 350, [3]),
+            facing(11, 12, "front", [3], { transition: 4 }),
+        ]);
+        expect(facingAt(compiled, 3, 0)).toBe(0);
+        expect(facingAt(compiled, 3, 4)).toBe(350);
+        // Front from 350° is 360°: the short way round, at an even speed
+        expect(facingAt(compiled, 3, 9)).toBe(350);
+        expect(facingAt(compiled, 3, 10.5)).toBe(355);
+        expect(facingAt(compiled, 3, 12)).toBe(360);
+        expect(compiled.flags).toEqual([]);
+    });
+
+    it("never turns an equipment item", () => {
+        const stand: CueMarcher = {
+            id: 4,
+            section: "Pit",
+            carries: "none",
+            type: "equipment",
+        };
+        const compiled = compileCues({
+            beats,
+            marchers: [trumpet, stand],
+            cues: [facing(10, 8, "back", [4])],
+        });
+        expect(compiled.segments(4, "facing")).toEqual([]);
     });
 });
 

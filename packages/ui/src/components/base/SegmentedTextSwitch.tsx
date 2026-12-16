@@ -23,6 +23,13 @@ interface SegmentedTextSwitchProps {
     /** The switch's name for screen readers, already translated (the package has no translations). */
     ariaLabel: string;
     testId?: string;
+    /**
+     * Text size of the options: `sub` for toolbars and popovers (the default), `body` where the
+     * switch sits in a row of body-size controls, such as Settings
+     */
+    size?: "sub" | "body";
+    /** Id of the switch, for a label's `htmlFor` */
+    id?: string;
 }
 
 export function SegmentedTextSwitch({
@@ -33,6 +40,8 @@ export function SegmentedTextSwitch({
     itemClassName,
     ariaLabel,
     testId,
+    size = "sub",
+    id,
 }: SegmentedTextSwitchProps) {
     return (
         <RadixToggleGroup.Root
@@ -50,6 +59,7 @@ export function SegmentedTextSwitch({
                 "shadow-inner",
                 className,
             )}
+            id={id}
             aria-label={ariaLabel}
             data-testid={testId}
         >
@@ -61,8 +71,11 @@ export function SegmentedTextSwitch({
                         disabled={option.disabled}
                         data-testid={option.testId}
                         className={clsx(
-                            "border-stroke/0 text-text-subtitle font text-sub border font-thin",
-                            "touch:min-h-40 touch:px-10 touch:text-sub rounded-full px-6 py-2 transition-all duration-150 ease-out outline-none",
+                            "border-stroke/0 text-text-subtitle border",
+                            size === "body"
+                                ? "text-body touch:min-h-40 flex items-center gap-6 px-12 py-4"
+                                : "text-sub touch:min-h-40 touch:px-10 touch:text-sub px-6 py-2 font-thin",
+                            "rounded-full transition-all duration-150 ease-out outline-none",
                             "focus-visible:ring-accent focus-visible:ring-offset-bg-1 focus-visible:ring-2 focus-visible:ring-offset-1",
                             // aria-checked, not data-state: an item wrapped in a tooltip trigger gets the tooltip's
                             // data-state, while the toggle group always sets aria-checked on a single choice

@@ -55,7 +55,7 @@ export type UpdatePhase =
           readonly transferred: number;
           readonly total: number;
       }
-    /** Ready: installs on quit, or now with "Update now" */
+    /** Ready: installs on quit (unless `installsOnQuit` is false), or now with "Update now" */
     | { readonly kind: "downloaded"; readonly version: string }
     | {
           readonly kind: "error";
@@ -83,6 +83,12 @@ export interface UpdateState {
     readonly needsMoveToApplications: boolean;
     /** Settings › General "Automatically download updates": downloads start without asking */
     readonly automaticDownload: boolean;
+    /**
+     * False when a downloaded update waits for Update now instead of installing on quit: a
+     * Linux .deb, whose install asks for an administrator password (fork #1731).
+     * Missing means true.
+     */
+    readonly installsOnQuit?: boolean;
     /**
      * "Update now" last session tried to install this version, and the app opened on its old
      * one again. Kept for the session, so the pill can offer the installer instead.

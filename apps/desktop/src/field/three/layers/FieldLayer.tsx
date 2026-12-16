@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from "react";
+import { useStore } from "zustand";
+import tolgee from "@/global/singletons/Tolgee";
 import type { FieldViewFrom } from "@/field/fieldViewFrom";
 import type { PaintedMarkings } from "@/field/fieldPlan";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -18,6 +20,36 @@ import { fieldGeometry, rgba01, type FieldRects } from "../fieldGeometry";
 import type { FieldShapeMesh } from "../fieldShapes";
 import { useFieldDraw } from "../fieldDrawContext";
 import { TextBatch, type GlyphAtlas, type TextLabel } from "../sdfText";
+import { turnOf, uprightAngle } from "../fieldView";
+
+type Side = "top" | "right" | "bottom" | "left";
+/** The sides in clockwise order: a quarter turn moves each to the next */
+const SIDES: readonly Side[] = ["top", "right", "bottom", "left"];
+
+/**
+ * How a label beside the field lines up once the field is turned `turn` quarter turns and the
+ * label kept upright: away from the field on the side it's drawn on (`null`: as it is, inside).
+ */
+function uprightAlign(
+    x: number,
+    y: number,
+    field: { width: number; height: number },
+    turn: number,
+): TextLabel["align"] | null {
+    const side: Side | null =
+        x < 0
+            ? "left"
+            : x > field.width
+              ? "right"
+              : y < 0
+                ? "top"
+                : y > field.height
+                  ? "bottom"
+                  : null;
+    if (side === null) return null;
+    const drawn = SIDES[(SIDES.indexOf(side) + turn) % 4];
+    return drawn === "left" ? "right" : drawn === "right" ? "left" : "center";
+}
 
 /**
  * Every rectangle of the field in one instanced draw. A rectangle thinner than
@@ -220,6 +252,9 @@ export default function FieldLayer({
     const draw = useFieldDraw();
     const dpr = useThree((s) => s.viewport.dpr);
     const gridLines = useUiSettingsStore((s) => s.uiSettings.gridLines);
+    // Under the turned camera (`fieldViewTurns.ts`) the labels round the field keep upright,
+    // reaching away from the field; the painted yard numbers turn with the grass
+    const turn = useStore(draw.view, turnOf);
     const halfLines = useUiSettingsStore((s) => s.uiSettings.halfLines);
 
     const layer = useMemo(() => {
@@ -231,18 +266,32 @@ export default function FieldLayer({
                 strips,
                 viewFrom,
                 painted,
+                // The editor shows its own mark when turned (`AudienceMark`); a video from the
+                // performers' side gets the word past the front labels
+                ...(viewFrom === "performer"
+                    ? { audienceMark: tolgee.t("field.audienceMark") }
+                    : {}),
             },
         );
         const batch = (atlas: GlyphAtlas, font: "number" | "label") => {
             const chosen = texts.filter((text) => text.font === font);
             const text = new TextBatch(atlas);
+            const upright = turn !== 0 && font === "label";
             text.setLabels(
                 chosen.map(
                     (t): TextLabel => ({
                         text: t.text,
                         size: t.size,
                         rotation: t.rotation,
-                        align: t.align,
+                        align:
+                            (upright &&
+                                uprightAlign(
+                                    t.x,
+                                    t.y,
+                                    fieldProperties,
+                                    turn,
+                                )) ||
+                            t.align,
                         baseline: t.baseline,
                         letterSpacing: t.letterSpacing,
                         color: rgba01(t.color),
@@ -270,6 +319,7 @@ export default function FieldLayer({
         labelAtlas,
         viewFrom,
         painted,
+        turn,
     ]);
 
     useEffect(() => {
@@ -292,6 +342,9 @@ export default function FieldLayer({
         layer.shapes.material.uniforms.uPixel.value = pixel;
         layer.lines.material.uniforms.uMinCoverage.value =
             draw.quality().minLineCoverage;
+        // The labels round the field read upright at every angle, turning included; the painted
+        // yard numbers turn with the grass
+        layer.labels.upright = uprightAngle(draw.view.getState());
     });
 
     return (

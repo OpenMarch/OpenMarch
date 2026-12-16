@@ -4,7 +4,7 @@
  */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { type TempoEditResult } from "./tempoMath";
 import {
@@ -13,6 +13,8 @@ import {
     writeDurations,
 } from "./tempoWrites";
 import { useAudioOffsetSeconds } from "./audioOffset";
+import type Measure from "@/global/classes/Measure";
+import type { CountGrid } from "@/timeline/countGrid";
 
 /** The toast a tempo edit's note goes in (one at a time; undo and leaving the mode clear it) */
 export const NOTE_TOAST = "tempo-note";
@@ -71,89 +73,129 @@ export function useTempoData(beatCount: number): TempoData {
     const { data: marks } = useQuery(tempoMarksQuery());
     // The music offset in the show's history (it undoes with the counts it lines up)
     const audioOffset = useAudioOffsetSeconds();
-    return useMemo(() => {
-        const n = Math.max(beatCount + 1, beats.length);
-        const durations = [0];
-        for (let b = 1; b < n; b++) durations.push(countGrid.durationAt(b));
-        const ids = beats.map((b) => b.id);
-        const ordinalOf = new Map(ids.map((id, i) => [id, i]));
-        const toOrdinals = (list: readonly number[]) => {
-            const out = new Set<number>();
-            for (const id of list) {
-                const o = ordinalOf.get(id);
-                if (o !== undefined && o >= 1) out.add(o);
-            }
-            return out;
-        };
-        const holds = toOrdinals(
-            (marks ?? []).filter((m) => m.hold === 1).map((m) => m.id),
-        );
-        const changes = toOrdinals(
-            (marks ?? []).filter((m) => m.change === 1).map((m) => m.id),
-        );
-        const ms: TempoMeasure[] = measures.map((m) => ({
-            start: m.startBeat.index,
-            number: m.number,
-            mark: m.rehearsalMark,
-            counts: m.counts,
-            id: m.id,
-            overridden:
-                (m as { number_override?: number | null }).number_override !=
-                null,
-            meter: (m as { meter?: string | null }).meter ?? null,
-            grouping: (m as { grouping?: string | null }).grouping ?? null,
-        }));
-        // A show with no measures stored shows 4/4 from count 1; the first count or measure edit
-        // stores them (ensureMeasuresInTransaction)
-        if (ms.length === 0)
-            for (let s = 1, number = 1; s < n; s += DEFAULT_MEASURE_COUNTS)
-                ms.push({
-                    start: s,
-                    number: number++,
-                    mark: null,
-                    counts: DEFAULT_MEASURE_COUNTS,
-                    id: null,
-                    overridden: false,
-                });
-        // The endless measures: where the timeline's count grid puts downbeats past the stored
-        // counts (a short last measure is finished first, then its meter carries on)
-        const last = ms[ms.length - 1];
-        if (last && last.id !== null) {
-            const storedEnd = beats.length;
-            // the last stored measure runs on to the grid's next downbeat
-            let b = storedEnd;
-            while (b < n && !countGrid.isDownbeat(b)) b++;
-            last.counts = Math.max(last.counts, b - last.start);
-            let number = last.number + 1;
-            let full = last.counts;
-            while (b < n) {
-                let e = b + 1;
-                while (e < n && !countGrid.isDownbeat(e)) e++;
-                // the timeline ends inside the last one: it's as long as the one before, not a
-                // short measure (which would read as a time signature of its own)
-                const counts = e >= n ? Math.max(e - b, full) : e - b;
-                full = counts;
-                ms.push({
-                    start: b,
-                    number: number++,
-                    mark: null,
-                    counts,
-                    id: null,
-                    overridden: false,
-                });
-                b = e;
-            }
+    return useMemo(
+        () =>
+            tempoDataOf({
+                beats,
+                measures,
+                countGrid,
+                marks,
+                beatCount,
+                audioOffset,
+            }),
+        [beats, measures, countGrid, marks, beatCount, audioOffset],
+    );
+}
+
+/** What `tempoDataOf` reads: the timing objects, the beat flags and where the axis ends */
+export interface TempoDataInputs {
+    readonly beats: readonly { readonly id: number }[];
+    readonly measures: readonly Pick<
+        Measure,
+        "startBeat" | "number" | "rehearsalMark" | "counts" | "id"
+    >[];
+    readonly countGrid: Pick<CountGrid, "durationAt" | "isDownbeat">;
+    readonly marks:
+        | readonly { id: number; hold: number | null; change: number | null }[]
+        | undefined;
+    /** The axis end (the last count drawn); the counts run out at least this far */
+    readonly beatCount: number;
+    readonly audioOffset: number;
+}
+
+/**
+ * What the tempo lanes read (`useTempoData`), from the timing objects: pure, so an agent's tempo
+ * edit (`set_tempo`) reads the show the same way the band does.
+ */
+// eslint-disable-next-line max-lines-per-function
+export function tempoDataOf({
+    beats,
+    measures,
+    countGrid,
+    marks,
+    beatCount,
+    audioOffset,
+}: TempoDataInputs): TempoData {
+    const n = Math.max(beatCount + 1, beats.length);
+    const durations = [0];
+    for (let b = 1; b < n; b++) durations.push(countGrid.durationAt(b));
+    const ids = beats.map((b) => b.id);
+    const ordinalOf = new Map(ids.map((id, i) => [id, i]));
+    const toOrdinals = (list: readonly number[]) => {
+        const out = new Set<number>();
+        for (const id of list) {
+            const o = ordinalOf.get(id);
+            if (o !== undefined && o >= 1) out.add(o);
         }
-        return {
-            durations,
-            holds,
-            changes,
-            ids,
-            measures: ms,
-            storedCount: beats.length,
-            audioOffset,
-        };
-    }, [beats, measures, countGrid, marks, beatCount, audioOffset]);
+        return out;
+    };
+    const holds = toOrdinals(
+        (marks ?? []).filter((m) => m.hold === 1).map((m) => m.id),
+    );
+    const changes = toOrdinals(
+        (marks ?? []).filter((m) => m.change === 1).map((m) => m.id),
+    );
+    const ms: TempoMeasure[] = measures.map((m) => ({
+        start: m.startBeat.index,
+        number: m.number,
+        mark: m.rehearsalMark,
+        counts: m.counts,
+        id: m.id,
+        overridden:
+            (m as { number_override?: number | null }).number_override != null,
+        meter: (m as { meter?: string | null }).meter ?? null,
+        grouping: (m as { grouping?: string | null }).grouping ?? null,
+    }));
+    // A show with no measures stored shows 4/4 from count 1; the first count or measure edit
+    // stores them (ensureMeasuresInTransaction)
+    if (ms.length === 0)
+        for (let s = 1, number = 1; s < n; s += DEFAULT_MEASURE_COUNTS)
+            ms.push({
+                start: s,
+                number: number++,
+                mark: null,
+                counts: DEFAULT_MEASURE_COUNTS,
+                id: null,
+                overridden: false,
+            });
+    // The endless measures: where the timeline's count grid puts downbeats past the stored
+    // counts (a short last measure is finished first, then its meter carries on)
+    const last = ms[ms.length - 1];
+    if (last && last.id !== null) {
+        const storedEnd = beats.length;
+        // the last stored measure runs on to the grid's next downbeat
+        let b = storedEnd;
+        while (b < n && !countGrid.isDownbeat(b)) b++;
+        last.counts = Math.max(last.counts, b - last.start);
+        let number = last.number + 1;
+        let full = last.counts;
+        while (b < n) {
+            let e = b + 1;
+            while (e < n && !countGrid.isDownbeat(e)) e++;
+            // the timeline ends inside the last one: it's as long as the one before, not a
+            // short measure (which would read as a time signature of its own)
+            const counts = e >= n ? Math.max(e - b, full) : e - b;
+            full = counts;
+            ms.push({
+                start: b,
+                number: number++,
+                mark: null,
+                counts,
+                id: null,
+                overridden: false,
+            });
+            b = e;
+        }
+    }
+    return {
+        durations,
+        holds,
+        changes,
+        ids,
+        measures: ms,
+        storedCount: beats.length,
+        audioOffset,
+    };
 }
 
 /** Save holds (spec beats) as beat flags: one undo step */

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { parseDrillPackage } from "../package";
+import { parseDrillDocument } from "../document";
 import { BinaryReader, BinaryReaderError } from "../binaryReader";
+import { followShow } from "./threeDzShows";
+import { writeThreeDj } from "./threeDzWriter";
 
 const be32 = (n: number) => {
     const b = new Uint8Array(4);
@@ -62,6 +65,53 @@ describe("damaged .3dz files throw instead of hanging", () => {
         await expect(
             parseDrillPackage(await packageOf(ascii("3D"))),
         ).rejects.toThrow("Not a recognized drill document");
+    });
+});
+
+describe("crafted .3dz files fail fast instead of hanging", () => {
+    it.each([1e7, 0.000001, -1.6, 0.001, 1000])(
+        "refuses a grid scale of %s steps per unit",
+        async (spu) => {
+            // A follow show at 1e7 steps per unit took 83 s: the follow pass walked every
+            // grid cell its trail covered
+            const bytes = await writeThreeDj({
+                ...followShow(),
+                stepsPerUnit: { x: 1.6, y: spu },
+            });
+            await expect(parseDrillDocument(bytes)).rejects.toThrow(
+                BinaryReaderError,
+            );
+        },
+    );
+
+    it("still reads the grid scales real fields use", async () => {
+        for (const spu of [0.5, 1.6, 2]) {
+            const document = await parseDrillDocument(
+                await writeThreeDj({
+                    ...followShow(),
+                    stepsPerUnit: { x: spu, y: spu },
+                }),
+            );
+            expect(document.grid.stepsPerUnitX).toBeCloseTo(spu, 5);
+        }
+    });
+
+    it("a follow show with one performer jumping far across the field in one count", async () => {
+        // Every grid cell between the two spots was scanned for start spots: billions of cells
+        const show = followShow();
+        const [first, ...rest] = show.markers;
+        const track = first!.track.map((p, c) =>
+            c === 8 && p ? { x: p.x + 1e5, y: p.y + 1e5 } : p,
+        );
+        const started = performance.now();
+        await parseDrillDocument(
+            await writeThreeDj({
+                ...show,
+                stepsPerUnit: { x: 100, y: 100 },
+                markers: [{ ...first!, track }, ...rest],
+            }),
+        );
+        expect(performance.now() - started).toBeLessThan(5_000);
     });
 });
 

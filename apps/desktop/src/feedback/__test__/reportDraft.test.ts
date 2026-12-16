@@ -66,6 +66,7 @@ describe("buildPayload", () => {
                 videoPublic: true,
                 showFilePublic: true,
                 creditByName: true,
+                drillTestPublic: true,
             },
         };
         const payload = buildPayload(draft, context, {
@@ -77,6 +78,43 @@ describe("buildPayload", () => {
             show_file_public: true,
             credit_name: true,
         });
+    });
+
+    it("sends a drill import report's boxes in checkbox order, and its test consent only with the drill", () => {
+        const drill: ReportDraft = {
+            ...EMPTY_DRAFT,
+            type: "drill_import",
+            title: "Fall Show.3dz didn't import right",
+            answers: { drillNotes: "  Page 9 tubas  ", whatWentWrong: "stale" },
+            drillProblems: ["paths_straight", "spots_off"],
+            consent: { ...EMPTY_DRAFT.consent, drillTestPublic: true },
+        };
+        expect(draftProblems(drill)).toEqual([]);
+        const payload = buildPayload(drill, context, {
+            hasVideo: false,
+            hasShowFile: false,
+            hasDrillFile: true,
+        });
+        expect(payload.kind).toBe("drill_import");
+        expect(payload.answers).toEqual({ what_went_wrong: "Page 9 tubas" });
+        expect(payload.drill_problems).toEqual(["spots_off", "paths_straight"]);
+        expect(payload.consent.drill_test_public).toBe(true);
+
+        const noFile = buildPayload(drill, context, {
+            hasVideo: false,
+            hasShowFile: false,
+        });
+        expect(noFile.consent.drill_test_public).toBe(false);
+    });
+
+    it("sends no drill fields on other kinds of report", () => {
+        const payload = buildPayload(
+            { ...broken, drillProblems: ["spots_off"] },
+            context,
+            { hasVideo: false, hasShowFile: false, hasDrillFile: true },
+        );
+        expect(payload).not.toHaveProperty("drill_problems");
+        expect(payload.consent).not.toHaveProperty("drill_test_public");
     });
 
     it("refuses a draft that isn't ready", () => {

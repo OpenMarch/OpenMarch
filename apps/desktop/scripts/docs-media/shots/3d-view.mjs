@@ -90,6 +90,11 @@ async function open3d({ app, page, window: size, wait, log }) {
             await wait(500);
     };
     await baked(1);
+    // The stadium, crowd and field detail load after the marchers: wait for the loading notice to go
+    await view
+        .getByTestId("view3d-loading-indicator")
+        .waitFor({ state: "detached", timeout: 60000 })
+        .catch(() => log?.("3D View still loading after 60 s"));
     await wait(2500);
     await tidy(view);
     // The pointer off the scene, so no hover shows

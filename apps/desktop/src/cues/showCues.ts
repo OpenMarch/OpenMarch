@@ -12,6 +12,7 @@ import {
     defaultCueValue,
     type CompiledCues,
     type CueInput,
+    type CueMarcher,
     type CueValue,
     type PerformerCarry,
 } from "@openmarch/core";
@@ -24,6 +25,8 @@ export interface ShowCueMarcher {
     readonly id: number;
     readonly section: string;
 }
+
+const NO_PROPS: ReadonlySet<number> = new Set();
 
 /** What the compile reads of a beat. */
 export interface ShowCueBeat {
@@ -50,13 +53,16 @@ export const usualCarryOf = (section: string): PerformerCarry =>
 
 /**
  * Compiles the stored cues over the performers and timed beats. `values` are the ones the show
- * adds to the built-in library: its flags (`flagCueValues`, fork #985).
+ * adds to the built-in library: its flags (`flagCueValues`, fork #985). `propIds` are the props'
+ * marcher ids: a prop's turn is its Facing (ADR 0015, 2026-12-05 amendment), so the compile turns
+ * them too, facing front until their first Facing cue. Other items take no cues and are left out.
  */
 export function compileShowCues(
     marchers: readonly ShowCueMarcher[],
     beats: readonly ShowCueBeat[],
     cues: readonly CueInput[],
     values: readonly CueValue[] = [],
+    propIds: ReadonlySet<number> = NO_PROPS,
 ): ShowCues {
     const timed = beats
         .filter((b) => b.duration > 0)
@@ -80,11 +86,23 @@ export function compileShowCues(
     );
     const compiled = compileCues({
         beats: timed.map((b) => ({ id: b.id, duration: b.duration })),
-        marchers: marchers.map((m) => ({
-            id: m.id,
-            section: m.section,
-            carries: usual.get(m.id)!,
-        })),
+        marchers: [
+            ...marchers.map(
+                (m): CueMarcher => ({
+                    id: m.id,
+                    section: m.section,
+                    carries: usual.get(m.id)!,
+                }),
+            ),
+            ...[...propIds].map(
+                (id): CueMarcher => ({
+                    id,
+                    section: "",
+                    carries: "none",
+                    type: "prop",
+                }),
+            ),
+        ],
         cues,
         sections,
         values,

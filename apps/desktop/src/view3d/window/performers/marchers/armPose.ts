@@ -17,6 +17,7 @@ import * as THREE from "three";
 import {
     headQuaternion,
     type ArmTargets,
+    type ArmsPose,
     type Hold,
 } from "@/view3d/core/instruments/holds";
 import { HEAD_BONES } from "@/view3d/render/composeMath";
@@ -163,10 +164,10 @@ function poseArm(bones: THREE.Bone[], side: "L" | "R", t: ArmTargets): void {
 }
 
 /** Turns the head bone in world space by the hold's head pitch and roll. */
-function poseHead(bones: THREE.Bone[], hold: Hold): void {
+function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
     const head = bones.find((b) => b.name === "DEF-spine006");
     if (!head) return;
-    const [x, y, z, w] = headQuaternion(hold.head);
+    const [x, y, z, w] = headQuaternion(turn);
     const world = new THREE.Quaternion();
     head.getWorldQuaternion(world);
     const turned = new THREE.Quaternion(x, y, z, w).multiply(world);
@@ -176,13 +177,16 @@ function poseHead(bones: THREE.Bone[], hold: Hold): void {
     head.updateMatrixWorld(true);
 }
 
-export function poseArms(skeleton: THREE.Skeleton, hold: Hold): ArmPose {
+export function poseArms(skeleton: THREE.Skeleton, hold: ArmsPose): ArmPose {
     const bones = bindRig(skeleton);
-    poseHead(bones, hold);
+    // a pose with a null head leaves it to the clip: no head tracks
+    const { head } = hold;
+    const withHead = head !== null;
+    if (head !== null) poseHead(bones, head);
     poseArm(bones, "R", hold.right);
     poseArm(bones, "L", hold.left);
     const local = new Map<string, THREE.Quaternion>();
-    for (const name of [...ARM_BONES, ...HEAD_BONES])
+    for (const name of [...ARM_BONES, ...(withHead ? HEAD_BONES : [])])
         local.set(name, bones.find((b) => b.name === name)!.quaternion.clone());
     return {
         local,
@@ -191,21 +195,31 @@ export function poseArms(skeleton: THREE.Skeleton, hold: Hold): ArmPose {
     };
 }
 
-/** `clip` with the arm bones' rotation tracks replaced by the pose, as a new clip named `name`. */
+/**
+ * `clip` with the arm and head bones' rotation tracks replaced by the pose,
+ * as a new clip named `name`. A posed bone the clip has no rotation track
+ * for gets one.
+ */
 export function holdClip(
     clip: THREE.AnimationClip,
     pose: ArmPose,
     name: string,
 ): THREE.AnimationClip {
+    const held = (track: string, q: THREE.Quaternion) =>
+        new THREE.QuaternionKeyframeTrack(
+            track,
+            [0, clip.duration],
+            [q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w],
+        );
+    const posed = new Set<string>();
     const tracks = clip.tracks.map((t) => {
         const [bone, prop] = t.name.split(".");
         const q = prop === "quaternion" ? pose.local.get(bone) : undefined;
         if (!q) return t;
-        return new THREE.QuaternionKeyframeTrack(
-            t.name,
-            [0, clip.duration],
-            [q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w],
-        );
+        posed.add(bone);
+        return held(t.name, q);
     });
+    for (const [bone, q] of pose.local)
+        if (!posed.has(bone)) tracks.push(held(`${bone}.quaternion`, q));
     return new THREE.AnimationClip(name, clip.duration, tracks);
 }

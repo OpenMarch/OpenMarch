@@ -6,12 +6,16 @@
  *   compile's count c (beat 0 is page 0's: it has no length, so the compile has no count for it
  *   and drops a cue on it, and the app's own cues start on beat 1). So the state at the first set
  *   lands on beat 1, count 0, and holds from the start. Added to a show, it lands on beat 0
- *   instead, which becomes the lead-in's first count.
+ *   instead, which becomes the lead-in's first count. A change on the show's last count, one past
+ *   the stored beats, lands on the last beat instead.
+ * - A march style has no cue; the plan says once how many changes it left out.
  * - A facing is a 1-count turn: front, back and the sides by name, any other angle as an angle.
  * - A kneel is a momentary kneel for as long as the source plays it. Other animations have no
  *   cue yet; each is a notice.
  * - Equipment is cut on its count. Equipment the source numbers but the reader doesn't know is a
- *   notice, and the performer keeps what they held.
+ *   notice, and the performer keeps what they held. A switch to another instrument of the same
+ *   kind (a baritone to a trombone) has no cue: an Equipment value names only the kind, and the
+ *   3D View draws the instrument of the performer's section.
  * - Into a new show, a performer's state at the first set is left out where it's already
  *   OpenMarch's default (facing front, the section's usual equipment); added to a show, it's
  *   kept, since the show may leave them otherwise.
@@ -105,6 +109,8 @@ function cueOf(
                 type: "equipment",
                 value: `builtin:equipment.${change.carry}`,
             };
+        case "style":
+            return null;
     }
 }
 
@@ -122,11 +128,22 @@ export function planDrillCues(
     const cues = new Map<string, PlannedCue>();
     const skipped = new Map<string, SkippedChange>();
     const performers = new Set(show.performers.map((p) => p.id));
+    /** The kind of thing each performer holds, by their last known equipment change */
+    const holding = new Map<string, DrillCarry>();
     for (const change of show.changes ?? []) {
         if (!performers.has(change.performerId)) continue;
-        const beat =
+        if (change.kind === "equipment" && change.carry) {
+            const held = holding.get(change.performerId);
+            holding.set(change.performerId, change.carry);
+            if (change.count > 0 && held === change.carry) continue;
+        }
+        let beat =
             change.count === 0 && options.appending ? 0 : change.count + 1;
-        if (beat > options.beats) continue;
+        // The beats stop where the pages do: a change on the show's last count lands on its
+        // last beat; anything further past is dropped
+        const onLastCount = beat === options.beats + 1;
+        if (onLastCount) beat = options.beats;
+        else if (beat > options.beats) continue;
         // Defaults are left out only at the start of a new show
         const atStart = change.count === 0 && !options.appending;
         const cue = cueOf(
@@ -150,6 +167,17 @@ export function planDrillCues(
                     amount: 1,
                 });
             continue;
+        }
+        // Moved onto the last beat, it replaces the performer's change of its kind already there
+        if (onLastCount) {
+            for (const [id, planned] of cues) {
+                if (planned.beat !== beat || planned.type !== cue.type)
+                    continue;
+                planned.keys = planned.keys.filter(
+                    (k) => k !== change.performerId,
+                );
+                if (planned.keys.length === 0) cues.delete(id);
+            }
         }
         // Performers who change the same way on the same count share a cue
         const id = JSON.stringify([

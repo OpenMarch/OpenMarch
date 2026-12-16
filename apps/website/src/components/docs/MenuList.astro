@@ -55,7 +55,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 ---
 
 <div class="menu-os-switch" role="group" aria-label="Show the menus for">
-    <button type="button" data-show-os="mac">macOS</button>
+    <button type="button" data-show-os="mac">macOS</button>{" "}
     <button type="button" data-show-os="other">Windows and Linux</button>
 </div>
 
@@ -86,9 +86,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
                                     <td>
                                         {row.label}
                                         {row.expertOnly && (
-                                            <span class="expert-tag">
-                                                Expert
-                                            </span>
+                                            <>
+                                                {" "}
+                                                <span class="expert-tag">
+                                                    Expert
+                                                </span>
+                                            </>
                                         )}
                                     </td>
                                     <td>
@@ -99,9 +102,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
                                                     : row.keys.map((k, j) => (
                                                           <>
                                                               {j > 0 && (
-                                                                  <span class="docs-kbd-plus">
-                                                                      +
-                                                                  </span>
+                                                                  <>
+                                                                      {" "}
+                                                                      <span class="docs-kbd-plus">
+                                                                          +
+                                                                      </span>{" "}
+                                                                  </>
                                                               )}
                                                               {k}
                                                           </>

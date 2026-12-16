@@ -44,7 +44,6 @@ import {
 import { useView3dSceneStore, type View3dQuality } from "./sceneStore";
 import { useCameraStore } from "./camera/cameraStore";
 import { seatLens } from "./camera/seatLens";
-import { useDirectorStore } from "./cinema/directorStore";
 import { requestDraw } from "./drawWake";
 
 /** How long seat view takes to blend in or out (ms), about a fly-to's length. */
@@ -115,12 +114,11 @@ export function useSeatView(): SeatViewState {
     const softwareGl = useView3dSceneStore((s) => s.softwareGl);
     const drawable = eyeLensDrawable(supported, softwareGl);
     const eyeLens = useCameraStore((s) => s.eyeLens);
-    const directing = useDirectorStore((s) => s.directing);
     useEffect(() => {
         useCameraStore.getState()._setEyeLensDrawable(drawable);
     }, [drawable]);
 
-    const on = drawable && eyeLens && !directing;
+    const on = drawable && eyeLens;
     const [mounted, setMounted] = useState(on);
     useEffect(() => {
         if (on) setMounted(true);
@@ -182,7 +180,15 @@ export function useSeatViewLens(seat: SeatViewState): {
                         : Math.min(MAX_STEP_MS, now - st.lastMs);
                 st.lastMs = now;
                 const { on, onOut } = seatRef.current;
-                const goal = on ? 1 : 0;
+                let goal = on ? 1 : 0;
+                // A lane cut changes the lens with the picture, in this frame: from the camera
+                // store, which the cut set this frame, ahead of the render that updates `on`
+                if (seatLens.snap) {
+                    const cameras = useCameraStore.getState();
+                    goal = cameras.eyeLens && cameras.eyeLensDrawable ? 1 : 0;
+                    st.blend = goal;
+                    seatLens.snap = false;
+                }
                 const delta = prefersReducedMotion()
                     ? 1
                     : dt / SEAT_VIEW_BLEND_MS;

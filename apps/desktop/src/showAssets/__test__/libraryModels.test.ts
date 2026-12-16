@@ -48,6 +48,28 @@ describe("libraryModels", () => {
         expect(light?.lightHash).toBeNull();
     });
 
+    it("names the full-texture copy a Full video export draws (#1522)", () => {
+        const [plain] = libraryModels([asset()]).values();
+        expect(plain?.exportTextures).toBeNull();
+        const [original] = libraryModels([
+            asset({
+                parts: {
+                    model: "m".repeat(64),
+                    distant: "d".repeat(64),
+                    thumbnail: "t",
+                    "export-image-0": "e".repeat(64),
+                    "export-image-3": "f".repeat(64),
+                },
+            }),
+        ]).values();
+        expect(original?.exportTextures).toEqual(
+            new Map([
+                [0, "e".repeat(64)],
+                [3, "f".repeat(64)],
+            ]),
+        );
+    });
+
     it("leaves out other kinds, and models missing a GLB or what the field reads", () => {
         expect(
             libraryModels([

@@ -175,9 +175,21 @@ describe("section uniforms", () => {
         expect(bodyKey(flag)).toBe(bodyKey(sectionUniform("Trumpet")));
     });
 
-    it("leaves the shako off the guard sections only", () => {
+    it("leaves the shako off the guard and the front ensemble only", () => {
         for (const g of ["Color Guard", "Rifle", "Flag", "Dancer", "Twirler"])
             expect(sectionUniform(g).options.hat).toBe(false);
+        for (const p of [
+            "Marimba",
+            "Vibraphone",
+            "Xylophone",
+            "Glockenspiel",
+            "Drum Set",
+            "Rack",
+            "Timpani",
+            "Aux Percussion",
+            "Synthesizer",
+        ])
+            expect(sectionUniform(p).options.hat).toBe(false);
         for (const b of ["Trumpet", "Snare", "Flute", "Drum Major", "Unknown"])
             expect(sectionUniform(b).options.hat).toBe(true);
     });

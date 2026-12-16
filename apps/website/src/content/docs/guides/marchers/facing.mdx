@@ -65,6 +65,8 @@ Every marcher faces the front until you turn them, except bass drums and flub dr
   alt="The field's right-click menu with G6 to G10 selected, its Facing submenu open: Front, which is checked because they face the front already, Back, Side 1 and Side 2, then Turn left 45°, Turn right 45° and Angle…, each with its shortcut."
 />
 
+Props turn the same way: select a prop, or a prop with marchers, and its facing changes show in the Facing lane like a marcher's ([Props](/guides/3d-view/props/#grow-shrink-or-turn-a-prop-during-the-show)).
+
 The <Ui k="field.menu.facing" plain /> submenu has:
 
 - <Ui k="cues.facing.front" plain /> (<Kbd action="facingFront" />), <Ui k="cues.facing.back" plain /> (<Kbd action="facingBack" />), <Ui k="cues.facing.side1" plain /> (<Kbd action="facingSide1" />) and <Ui k="cues.facing.side2" plain /> (<Kbd action="facingSide2" />). The sides use the field's side names, so a stage reads "Stage left" and "Stage right" ([Name the field and its sides](/guides/field/edit-the-field/#name-the-field-and-its-sides)). A direction everyone selected already faces is checked.
@@ -161,7 +163,7 @@ The row of diamonds is one stop for <Kbd keys="Tab" />. From there:
 
 - <Kbd keys="Left" /> and <Kbd keys="Right" /> go from diamond to diamond, and <Kbd keys="Home" /> and <Kbd keys="End" /> to the first and last. A screen reader reads where each one is and who changes there.
 - <Kbd keys="Enter" /> selects who changes there, as a click does, and <Kbd keys="Shift+Enter" /> adds them. On a diamond whose marchers are already selected, <Kbd keys="Enter" /> opens <Ui k="actions.cues.moveToCount" plain />; <Kbd keys="F2" /> opens it on any diamond.
-- <Kbd keys="Alt+Left" /> and <Kbd keys="Alt+Right" /> move the diamond, and its turns, a count earlier or later. Each press is one step of undo. In the command palette they're <Ui k="actions.cues.moveEarlier" plain /> and <Ui k="actions.cues.moveLater" plain />.
+- <Kbd action="cueMoveEarlier" /> and <Kbd action="cueMoveLater" /> move the diamond, and its turns, a count earlier or later. Each press is one step of undo. In the command palette they're <Ui k="actions.cues.moveEarlier" plain /> and <Ui k="actions.cues.moveLater" plain />. These keys work only on a diamond; anywhere else the same keys nudge the selected marchers. In <Ui k="settings.shortcuts" /> their rows end with "<Ui k="settings.shortcuts.where.cueLane" plain />", and changing them doesn't change the nudge.
 - <Kbd keys="Shift+F10" /> opens the diamond's menu. Choose one group there to select only them: the diamond's tooltip then names who's selected, and these keys move only those groups.
 - <Kbd keys="Space" /> still plays.
 

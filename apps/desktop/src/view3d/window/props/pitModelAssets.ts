@@ -8,7 +8,14 @@
  */
 // cspell:ignore gltf
 import { useSyncExternalStore } from "react";
-import type { BufferGeometry, Material, Mesh, Object3D } from "three";
+import type {
+    BufferGeometry,
+    InterleavedBuffer,
+    Material,
+    Mesh,
+    Object3D,
+    TypedArray,
+} from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Detail } from "@/view3d/core/instruments/model";
 import { pitAssetFile } from "@/view3d/core/pit/pitModels";
@@ -32,6 +39,51 @@ export interface PitPart {
 
 const loads = new Map<string, Promise<PitPart[]>>();
 
+/** Swap the last two records of each triangle without moving the triangle itself. */
+function reverseTriangles(array: TypedArray, stride: number): void {
+    const triangleSize = 3 * stride;
+    for (
+        let start = 0;
+        start + triangleSize <= array.length;
+        start += triangleSize
+    ) {
+        const second = start + stride;
+        const third = second + stride;
+        for (let i = 0; i < stride; i++) {
+            const value = array[second + i];
+            array[second + i] = array[third + i];
+            array[third + i] = value;
+        }
+    }
+}
+
+function reverseWinding(geometry: BufferGeometry): void {
+    const index = geometry.getIndex();
+    if (index) {
+        reverseTriangles(index.array, 1);
+        return;
+    }
+
+    // Non-indexed vertices carry every attribute, including morph targets, with them.
+    const attributes = [
+        ...Object.values(geometry.attributes),
+        ...Object.values(geometry.morphAttributes).flatMap(
+            (targets) => targets ?? [],
+        ),
+    ];
+    const swappedBuffers = new Set<InterleavedBuffer>();
+    for (const attribute of attributes) {
+        if ("isInterleavedBufferAttribute" in attribute) {
+            const { data } = attribute;
+            if (swappedBuffers.has(data)) continue;
+            reverseTriangles(data.array, data.stride);
+            swappedBuffers.add(data);
+        } else {
+            reverseTriangles(attribute.array, attribute.itemSize);
+        }
+    }
+}
+
 /**
  * A loaded model's meshes as parts, each node's place in the model baked into its geometry, so an
  * instance's matrix is the item's alone. Shared with imported models (`libraryModelAssets.ts`).
@@ -43,6 +95,9 @@ export function partsOf(scene: Object3D, name: string): PitPart[] {
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
         const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        // Three flips the front face for a mirrored world matrix. Baking it into the
+        // geometry removes that signal, so reverse the winding here.
+        if (mesh.matrixWorld.determinant() < 0) reverseWinding(geometry);
         mesh.geometry.dispose();
         parts.push({ geometry, material: mesh.material });
     });

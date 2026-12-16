@@ -10,6 +10,7 @@ import {
     TransportTooltipProvider,
 } from "@/components/timeline/ShortcutTooltip";
 import type { ActionId } from "@/shortcuts/definitions";
+import clsx from "clsx";
 
 const InRichTips = createContext(false);
 
@@ -63,6 +64,7 @@ export function Tip({
     oneLine,
     disabled,
     side,
+    aboveDialogs,
     children,
 }: {
     label: string | undefined;
@@ -86,6 +88,8 @@ export function Tip({
     disabled?: boolean;
     /** Where it opens; above the control by default */
     side?: "top" | "bottom" | "left" | "right";
+    /** Drawn over the command palette and dialogs, for a control inside one */
+    aboveDialogs?: boolean;
     children: ReactElement;
 }) {
     const shared = useContext(InRichTips);
@@ -108,7 +112,10 @@ export function Tip({
             disabled={disabled}
             side={side}
             closeOnPress
-            className={oneLine ? "max-w-none" : TIP_MAX_WIDTH}
+            className={clsx(
+                aboveDialogs && "z-[1000]",
+                oneLine ? "max-w-none" : TIP_MAX_WIDTH,
+            )}
         >
             {control}
         </ShortcutTooltip>

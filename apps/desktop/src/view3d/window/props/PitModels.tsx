@@ -22,7 +22,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useQuery } from "@tanstack/react-query";
-import { itemGeometryAt, type FieldProperties } from "@openmarch/core";
+import { type FieldProperties } from "@openmarch/core";
+import { itemGeometryWithTurn } from "@/items/propTurns";
+import { usePropShown, usePropTurns } from "@/items/usePropTurns";
 import {
     DynamicDrawUsage,
     InstancedBufferAttribute,
@@ -57,7 +59,7 @@ import { useShowPositions } from "@/view3d/positions";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import type { WorldPoint } from "@openmarch/core";
 import { useView3dSceneStore } from "../sceneStore";
-import { requestDraw } from "../drawWake";
+import { requestLitDraw } from "../drawWake";
 import {
     loadPitModel,
     logUnknownPitModel,
@@ -67,12 +69,14 @@ import {
 } from "./pitModelAssets";
 import { propSolidsAt } from "./performerLift";
 import {
+    withExportTextures,
     acquireLibraryModel,
     holdChanges,
     LibraryModelReleased,
     releaseLibraryModel,
     setDrawnLibraryModels,
 } from "./libraryModelAssets";
+import { fullDetail } from "@/view3d/core/exportDetail";
 
 interface PitModelsProps {
     fieldProperties: FieldProperties;
@@ -100,6 +104,23 @@ interface ModelGroup {
 
 const key = (name: string, detail: Detail) => `${name}|${detail}`;
 
+/** Model loads still in flight, for a video export to wait for (fork #1522). */
+let loadsPending = 0;
+
+/** How many prop models are still loading: 0 once every prop shown has its model. */
+export function pitModelLoadsPending(): number {
+    return loadsPending;
+}
+
+function trackLoad<T>(load: Promise<T>): Promise<T> {
+    loadsPending++;
+    const done = () => {
+        loadsPending--;
+    };
+    load.then(done, done);
+    return load;
+}
+
 /** Draws every item that names a model, following the editor's playback. */
 export default function PitModels({ fieldProperties }: PitModelsProps) {
     const quality = useView3dSceneStore((s) => s.quality);
@@ -108,6 +129,8 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
     const { data: items } = useQuery(allItemsQueryOptions());
     const { data: geometry } = useQuery(itemGeometryQueryOptions());
     const { beats } = useTimingObjects();
+    const turns = usePropTurns(items);
+    const shown = usePropShown(items);
     const { positions } = useShowPositions();
     const hiddenItemIds = useView3dSyncStore((s) => s.hiddenItemIds);
     const { props: showProps } = useShowProps(hiddenItemIds);
@@ -157,7 +180,7 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
                 geometry: geometry ?? [],
                 beatIndexes: beatIndexesById(beats),
             }),
-            { hidden },
+            { hidden, turns, shown },
         );
         const out = new Map<string, PropTrack[]>();
         for (const track of tracks) {
@@ -167,7 +190,17 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
             else out.set(name, [track]);
         }
         return out;
-    }, [items, geometry, beats, hiddenItemIds, failures, library, assets]);
+    }, [
+        items,
+        geometry,
+        beats,
+        turns,
+        shown,
+        hiddenItemIds,
+        failures,
+        library,
+        assets,
+    ]);
 
     // The loaded versions of the models in use, by name and detail
     const [loaded, setLoaded] = useState<ReadonlyMap<string, PitPart[]>>(
@@ -189,21 +222,27 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
                     needed.set(
                         k,
                         detail === "high"
-                            ? lightenHeavy && imported.lightHash
-                                ? imported.lightHash
-                                : imported.modelHash
+                            ? fullDetail() && imported.exportTextures
+                                ? // A Full video export: its larger textures (#1522)
+                                  withExportTextures(
+                                      imported.modelHash,
+                                      imported.exportTextures,
+                                  )
+                                : lightenHeavy && imported.lightHash
+                                  ? imported.lightHash
+                                  : imported.modelHash
                             : imported.distantHash,
                     );
                     continue;
                 }
                 if (loaded.has(k)) continue;
-                loadPitModel(name, detail).then(
+                trackLoad(loadPitModel(name, detail)).then(
                     (parts) => {
                         if (!run.live) return;
                         setLoaded((before) =>
                             new Map(before).set(key(name, detail), parts),
                         );
-                        requestDraw(1000);
+                        requestLitDraw(300);
                     },
                     (error: unknown) => markPitModelFailed(name, error),
                 );
@@ -220,12 +259,12 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
         for (const [k, hash] of acquire) {
             const name = k.slice(0, k.lastIndexOf("|"));
             held.current.set(k, hash);
-            acquireLibraryModel(hash).then(
+            trackLoad(acquireLibraryModel(hash)).then(
                 (parts) => {
                     // Still wanted, and this view still mounted
                     if (held.current.get(k) !== hash) return;
                     setLoaded((before) => new Map(before).set(k, parts));
-                    requestDraw(1000);
+                    requestLitDraw(300);
                 },
                 (error: unknown) => {
                     if (error instanceof LibraryModelReleased) return;
@@ -319,7 +358,7 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
     const dirtyRef = useRef(true);
     useEffect(() => {
         dirtyRef.current = true;
-        requestDraw(1000);
+        requestLitDraw(300);
     }, [groups, positions, fieldProperties, showProps]);
 
     const lastMsRef = useRef(Number.NaN);
@@ -354,7 +393,13 @@ export default function PitModels({ fieldProperties }: PitModelsProps) {
             const counts = g.tiers.map(() => 0);
             if (positions)
                 for (const track of g.tracks) {
-                    const at = itemGeometryAt(track.changes, beat);
+                    // Off the field (a Visible cue, fork #1245): no model
+                    if (track.shownAt && !track.shownAt(beat)) continue;
+                    const at = itemGeometryWithTurn(
+                        track.changes,
+                        beat,
+                        track.turnAt,
+                    );
                     if (
                         !at ||
                         !positions.positionInto(

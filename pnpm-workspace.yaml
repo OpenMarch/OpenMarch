@@ -13,6 +13,8 @@ onlyBuiltDependencies:
   - unrs-resolver
 patchedDependencies:
   canvas: patches/canvas.patch
+  # A cancelled password prompt doesn't ask again for apt-get (.deb updates, fork #1731)
+  electron-updater@6.8.11: patches/electron-updater@6.8.11.patch
 # pdfjs-dist (a dev dependency for the export-diff harness) has an optional
 # @napi-rs/canvas for rendering in plain Node; the harness renders in a browser.
 ignoredOptionalDependencies:

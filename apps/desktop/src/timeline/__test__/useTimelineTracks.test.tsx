@@ -280,6 +280,56 @@ describeDbTests("useTimelineTracks", (it) => {
         expect(lockCalls.count - loads).toBe(1);
     });
 
+    it("keeps the rows it read for an edit, undo and redo that only move slot destinations (#1119)", async ({
+        db,
+    }) => {
+        await seedShow(db);
+        await stealMarcher1(db);
+        await startTimelineResolver(db);
+        const { result } = renderHook(() =>
+            useTimelineTracksState({ database: db, enabled: true }),
+        );
+        await waitFor(() => {
+            expect(result.current.tracks).toHaveLength(2);
+            expect(result.current.current).toBe(true);
+        });
+
+        const loads = lockCalls.count;
+        const moveDestination = (x: number) =>
+            transactionWithHistory(db, "moveSlot", (tx) =>
+                tx
+                    .update(schema.timeline_slot_destinations)
+                    .set({ x })
+                    .where(eq(schema.timeline_slot_destinations.id, 1)),
+            );
+        const settles = async (action: () => Promise<unknown>) => {
+            const version = useTimelineResolverStore.getState().version;
+            await action();
+            // The resolver took the batch, and the tracks are current for its version
+            expect(useTimelineResolverStore.getState().version).toBeGreaterThan(
+                version,
+            );
+            await waitFor(() => expect(result.current.current).toBe(true));
+        };
+        await settles(() => moveDestination(8));
+        await settles(() => performUndo(db));
+        await settles(() => performRedo(db));
+        expect(result.current.tracks).toHaveLength(2);
+        // The rows the tracks are built from are in no table these writes touched: nothing read
+        expect(lockCalls.count).toBe(loads);
+
+        // An assignment edit still reads them again
+        await settles(() =>
+            transactionWithHistory(db, "moveAssignment", (tx) =>
+                tx
+                    .update(schema.timeline_assignments)
+                    .set({ end_beat: 8 })
+                    .where(eq(schema.timeline_assignments.id, 3)),
+            ),
+        );
+        expect(lockCalls.count).toBe(loads + 1);
+    });
+
     it("never builds rows of one version against another version's resolver", async ({
         db,
     }) => {

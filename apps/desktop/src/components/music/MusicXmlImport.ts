@@ -1,4 +1,5 @@
 import { withTimelinePageRipple } from "@/db-functions/timelineRipple";
+import { remapCameraCutsOntoReplacementBeatsInTransaction } from "@/db-functions/cameraCuts";
 import {
     FIRST_BEAT_ID,
     remapCuesOntoReplacementBeatsInTransaction,
@@ -18,6 +19,7 @@ import { db } from "@/global/database/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
 import { cueKeys } from "@/hooks/queries/useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import {
@@ -218,6 +220,10 @@ export const _importMusicXmlFile = async ({
                         tx,
                         beatIds,
                     });
+                    await remapCameraCutsOntoReplacementBeatsInTransaction({
+                        tx,
+                        beatIds,
+                    });
                     await deleteBeatsInTransaction({ tx, beatIds });
                 }
 
@@ -253,6 +259,9 @@ const useMusicXmlMutation = <TArgs>(
                 queryKey: itemGeometryKeys.all(),
             });
             void queryClient.invalidateQueries({ queryKey: cueKeys.all() });
+            void queryClient.invalidateQueries({
+                queryKey: cameraCutKeys.all(),
+            });
             // This happens twice to bypass the errors. There's likely a better solution
             await fetchTimingObjects();
             await fetchTimingObjects();

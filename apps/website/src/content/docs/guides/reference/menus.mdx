@@ -12,6 +12,7 @@ sidebar:
   order: 3
 ---
 
+import Kbd from "@/components/docs/Kbd.astro";
 import Ui from "@/components/docs/Ui.astro";
 import MenuList from "@/components/docs/MenuList.astro";
 
@@ -30,7 +31,7 @@ The File menu's items are the same commands as the buttons on the toolbar's <Ui 
 | <Ui k="menu.file.saveAsCopy" plain /> | <Ui k="fileTab.saveFile" plain /> |
 | <Ui k="menu.file.closeFile" plain /> | <Ui k="fileTab.exitFile" plain /> |
 
-Most items in the OpenMarch (Mac), Edit, View and Window menus are the system's own, such as Copy, Reload and Minimize, and work as in any app.
+Most items in the OpenMarch (Mac), Edit, View and Window menus are the system's own, such as Copy, Minimize and the list of open windows (Mac), and work as in any app. **File › <Ui k="menu.file.close" plain />** (<Kbd keys="Mod+W" />) closes the window in front, such as the 3D View or Settings; in the editor it closes the show instead, like <Ui k="menu.file.closeFile" plain />, and OpenMarch keeps running. It's greyed out on the start page and while you set up a new show, where there's nothing to close. <Ui k="menu.settings" plain /> (<Kbd action="openSettings" />) is in the OpenMarch menu on a Mac and in the File menu on Windows and Linux, and works from any window. On Linux, File's last item is <Ui k="menu.file.quit" plain /> (<Kbd keys="Ctrl+Q" />) instead of <Ui k="menu.file.exit" plain />. Edit's <Ui k="menu.edit.undo" plain /> and <Ui k="menu.edit.redo" plain /> are the show's own and name the change they would take back; <Ui k="menu.edit.recentChanges" plain /> lists the show's recent changes ([Let an AI agent work on your show](/guides/workspace/agents/#see-what-an-agent-changed)).
 
 <MenuList />
 

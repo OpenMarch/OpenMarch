@@ -15,6 +15,13 @@
  * `timing_objects` view (or `calculateTimestamps`) produces. Times are in seconds.
  */
 
+/**
+ * The beat that owns show time 0, after the zero-length beat 0. A move must end after it: one over
+ * `[0, 1)` has no counts, so it would only change where the show starts, which is Home's starting
+ * spots (fork #1764).
+ */
+export const SHOW_START_BEAT = 1;
+
 /** The fields of a beat the tempo map reads. `Beat` from `@/global/classes/Beat` satisfies this. */
 export interface BeatTiming {
     /** Seconds from the start of the show to the start of this beat. */

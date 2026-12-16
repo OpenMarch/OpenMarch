@@ -148,7 +148,7 @@ describe("view3dSyncStore", () => {
         };
         const stop = startView3dSync(api, new QueryClient());
         expect(calls.at(-1)).toBe("hello");
-        expect(calls).toHaveLength(7);
+        expect(calls).toHaveLength(8);
 
         listeners.get(VIEW3D_CLOCK_CHANNEL)?.({ seq: "bad" });
         expect(useView3dSyncStore.getState().clock).toBeNull();
@@ -172,6 +172,41 @@ describe("view3dSyncStore", () => {
         const move = { position: [0, 15, 20], target: [0, 0, -20] };
         listeners.get("view3d:camera-move")?.(move);
         expect(useView3dSyncStore.getState().cameraMove).toEqual(move);
+        listeners.get("view3d:director")?.({ on: "yes", look: null });
+        expect(useView3dSyncStore.getState().director.on).toBe(false);
+        // Without the cut reasons it isn't a director payload either
+        listeners.get("view3d:director")?.({ on: true, look: "podium" });
+        expect(useView3dSyncStore.getState().director.on).toBe(false);
+        const cutBlocked = {
+            playhead: null,
+            look: "Podium is already on air here",
+        };
+        listeners.get("view3d:director")?.({
+            on: true,
+            look: "podium",
+            cutBlocked,
+        });
+        expect(useView3dSyncStore.getState().director).toEqual({
+            cutBlocked,
+            on: true,
+            look: "podium",
+            preview: null,
+        });
+        const preview = { cutId: 4, transition: "crossfade", durationMs: 1000 };
+        listeners.get("view3d:director")?.({
+            on: true,
+            look: null,
+            preview,
+            cutBlocked,
+        });
+        expect(useView3dSyncStore.getState().director.preview).toEqual(preview);
+        listeners.get("view3d:director")?.({
+            on: true,
+            look: null,
+            preview: { cutId: "x" },
+            cutBlocked,
+        });
+        expect(useView3dSyncStore.getState().director.preview).toEqual(preview);
 
         stop();
         expect(listeners.size).toBe(0);

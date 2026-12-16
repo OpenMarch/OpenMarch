@@ -63,11 +63,45 @@ describe("FieldItems", () => {
         expect((box.minY + box.maxY) / 2).toBeCloseTo(50);
     });
 
-    it("draws nothing for an item Off field, before the count it was made on", () => {
+    it("turns each Outline half a turn about its center when the field is seen from the performers' side (#1265)", () => {
+        // A triangle pointing up the field, so a half turn shows
+        const triangle = change(0, {
+            outlineType: "polygon",
+            rotation: 30,
+            customOutline: {
+                points: [
+                    { x: -0.5, y: 0.5 },
+                    { x: 0.5, y: 0.5 },
+                    { x: 0, y: -0.5 },
+                ],
+            },
+        });
+        const drawn = (viewTurn: number) => {
+            const marchers = new FieldMarchers(positions);
+            const items = new FieldItems(marchers, viewTurn);
+            items.set({
+                itemIds: new Set([2]),
+                changes: new Map([[2, [triangle]]]),
+                hidden: new Set(),
+            });
+            marchers.fill(1);
+            return items.outlines()[0];
+        };
+        const front = drawn(0);
+        const turned = drawn(180);
+        expect(turned.geometry.rotation).toBe(210);
+        // Every corner lands opposite where it was, across the Outline's center
+        turned.points.forEach((p, i) => {
+            expect(p.x).toBeCloseTo(200 - front.points[i].x);
+            expect(p.y).toBeCloseTo(100 - front.points[i].y);
+        });
+    });
+
+    it("draws an item before the count it was made on, as made (#1242)", () => {
         const { marchers, items } = setup();
         marchers.fill(1);
-        expect(items.outlines()).toEqual([]);
-        expect(marchers.hidden[1]).toBe(1);
+        expect(items.outlines()).toHaveLength(1);
+        expect(marchers.hidden[1]).toBe(0);
     });
 
     it("draws nothing for an item the user hid, and the field can't hit it", () => {

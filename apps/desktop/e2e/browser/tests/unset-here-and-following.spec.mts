@@ -12,7 +12,7 @@ import {
 import { savedPositions } from "../positions.mjs";
 import { seedShowSql } from "../seed.mjs";
 
-// Unset here and on Pages N–M (Set vs Following, #300 and #305): as Unset
+// Unset here and on Pages N–M (keyframes, #300 and #305): as Unset
 // here, but the later pages that followed the spot follow back to the earlier
 // one. It's the timelineUnsetHereAndFollowing action, offered only when some
 // pages follow, run here from the command palette.

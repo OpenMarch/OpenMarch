@@ -31,7 +31,14 @@ import {
     type RoutePath,
     type RouteWalk,
 } from "./geom";
-import { exactWalker, type ExactPath, type ExactWalker } from "./exactPath";
+import {
+    exactPathOnSpots,
+    exactWalker,
+    followExactEnds,
+    TICKS_PER_BEAT,
+    type ExactPath,
+    type ExactWalker,
+} from "./exactPath";
 import type {
     Beat,
     FtlEntryInfo,
@@ -781,6 +788,14 @@ export interface WalkedPaths {
     path(marcherId: number, from: Beat, to: Beat): WalkedPath;
     /** {@link walkedPathOfMove} */
     ofMove(marcherId: number, transitionId: number): WalkedPath;
+    /**
+     * The stored exact path `span` plays from its first tick to its last (EP-S1), as a copy with
+     * its ends on the span's spots (EP-F): a founding span on a lane whose route has an exact
+     * path, not cut short by a higher layer, whose last key tick is the span's length in ticks.
+     * Null for any other span (a path of another length is played stretched, EP-S1), and for a
+     * path that can't play on its spots (the marcher then walks straight).
+     */
+    storedExactOf(span: SpanInfo): ExactPath | null;
 }
 
 /** See {@link WalkedPaths}. `host` is the snapshot `resolver` was built from. */
@@ -1157,7 +1172,28 @@ export function createWalkedPaths(
         return { marcherId, from, to, segments };
     }
 
+    function storedExactOf(span: SpanInfo): ExactPath | null {
+        if (span.kind !== "founding" || span.transitionId === null) return null;
+        const t = host.transitions[span.transitionId];
+        // R-5: a span a higher layer cuts short walks only part of the path
+        if (!t || t.style === "follow_the_leader" || span.end !== t.end)
+            return null;
+        const lane = laneOf(t.id, span.slot!);
+        const exact = lane && host.routes?.[lane.route]?.exact;
+        if (!exact) return null;
+        const ticks = (span.end - span.start) * TICKS_PER_BEAT;
+        if (Math.abs(exact.keys[exact.keys.length - 1]!.tick - ticks) > 1e-9)
+            return null;
+        const A = resolver.positionAt(span.marcherId, span.start);
+        const B = spotsOf(t)[span.slot!]!;
+        if (!exactWalkerOf(exact).playerFor(A, B)) return null;
+        // the path the player was made from; `followExactEnds` copies one whose ends didn't move
+        const onSpots = exactPathOnSpots(exact, A, B);
+        return onSpots === exact ? followExactEnds(exact, {}) : onSpots;
+    }
+
     return {
+        storedExactOf,
         path: (marcherId, from, to) => collect(marcherId, from, to, null),
         ofMove(marcherId, transitionId) {
             const t = host.transitions[transitionId];

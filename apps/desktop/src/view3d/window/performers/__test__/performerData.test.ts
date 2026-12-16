@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Matrix4, Vector3 } from "three";
 import {
     DEFAULT_FIELD_THEME,
+    compileCues,
     pixelsToWorld,
     type RgbaColor,
 } from "@openmarch/core";
@@ -20,6 +21,7 @@ import {
     writePerformerMatrices,
     writePerformerPositions,
     writeRingMatrices,
+    writeShownPerformers,
 } from "../performerData";
 
 const field = FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES;
@@ -258,5 +260,40 @@ describe("writeRingMatrices", () => {
                 matrices,
             ),
         ).toBe(0);
+    });
+});
+
+describe("writeShownPerformers (Visible cues, fork #1245)", () => {
+    const compiled = compileCues({
+        beats: Array.from({ length: 8 }, (_, i) => ({
+            id: 100 + i,
+            duration: 0.5,
+        })),
+        marchers: [1, 2, 3].map((id) => ({
+            id,
+            section: "Trumpet",
+            carries: "winds",
+        })),
+        cues: [
+            {
+                id: 1,
+                type: "visible",
+                beatId: 104,
+                value: "builtin:visible.off",
+                marcherIds: [2],
+            },
+        ],
+    });
+
+    it("leaves out a performer off the field at the count, and one their look hides", () => {
+        const shown = new Uint8Array(3);
+        const looks = Uint8Array.from([1, 1, 0]);
+        writeShownPerformers([1, 2, 3], looks, compiled, true, 3, shown);
+        expect(Array.from(shown)).toEqual([1, 1, 0]);
+        writeShownPerformers([1, 2, 3], looks, compiled, true, 4, shown);
+        expect(Array.from(shown)).toEqual([1, 0, 0]);
+        // No Visible cue in the show: the looks alone
+        writeShownPerformers([1, 2, 3], looks, compiled, false, 4, shown);
+        expect(Array.from(shown)).toEqual([1, 1, 0]);
     });
 });

@@ -25,6 +25,10 @@ import {
 import clsx from "clsx";
 import { T, useTranslate } from "@tolgee/react";
 import { ShortcutTooltip } from "./ShortcutTooltip";
+import type { ActionId } from "@/shortcuts/definitions";
+import { platformBinding } from "@/shortcuts/bindings";
+import { getEffectiveBindings } from "@/shortcuts/keymap";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import Shortcut from "@/components/ui/Shortcut";
 import tolgee from "@/global/singletons/Tolgee";
 import { isMac } from "./platform";
@@ -66,8 +70,8 @@ const PLAY_ON_ICON = (
 
 /**
  * The transport's shortcuts as the tooltips show them (UI-17), as keycaps joined with " + ". They
- * mirror the actions' default bindings (`shortcuts/definitions.ts`), which a test checks; this
- * file doesn't import the app's shortcut registry. A rebound shortcut isn't shown here.
+ * mirror the actions' default bindings (`shortcuts/definitions.ts`), which a test checks. A
+ * button given its `action` (Fit, #1493) shows the key as the user bound it instead.
  */
 export const TRANSPORT_SHORTCUTS = {
     previousPage: "Q",
@@ -80,11 +84,13 @@ export const TRANSPORT_SHORTCUTS = {
     playPage: "Shift + Space",
     playOn: "Alt + Space",
     loop: "C",
+    fit: "Shift + Z",
 } as const;
 
 export const TransportButton = memo(function TransportButton({
     label,
     shortcut,
+    action,
     hint,
     hideLabel,
     keyShortcut,
@@ -97,6 +103,11 @@ export const TransportButton = memo(function TransportButton({
     label: string;
     /** The shortcut the tooltip shows as keycaps */
     shortcut?: string;
+    /**
+     * An action whose shortcut the tooltip shows as the user has bound it, instead of `shortcut`;
+     * `shortcut` is then its default, for assistive tech
+     */
+    action?: ActionId;
     /** A second tooltip line, or a guide */
     hint?: ReactNode;
     /** The shortcut for assistive tech when the tooltip shows it elsewhere (in a guide) */
@@ -110,20 +121,26 @@ export const TransportButton = memo(function TransportButton({
     /** Previous or Next (`useHeldNavigationMode`) */
     navigation?: boolean;
 }) {
+    // An action's key as the user bound it, for assistive tech (the tooltip shows it itself)
+    const overrides = useShortcutOverridesStore((s) => s.overrides);
+    const bound = action
+        ? getEffectiveBindings(action, overrides)[0]
+        : undefined;
+    const ariaKeys = action
+        ? bound && platformBinding(bound, isMac())
+        : (shortcut ?? keyShortcut)?.replace(/\s*\+\s*/g, "+");
     return (
         <ShortcutTooltip
             label={label}
-            shortcut={shortcut}
+            shortcut={action ? undefined : shortcut}
+            action={action}
             hint={hint}
             hideLabel={hideLabel}
         >
             <button
                 type="button"
                 aria-label={label}
-                aria-keyshortcuts={(shortcut ?? keyShortcut)?.replace(
-                    /\s*\+\s*/g,
-                    "+",
-                )}
+                aria-keyshortcuts={ariaKeys || undefined}
                 aria-pressed={pressed}
                 data-testid={testId}
                 {...(navigation ? { [NAVIGATION_BUTTON_ATTRIBUTE]: "" } : {})}

@@ -4,13 +4,19 @@
  * stacked summary of how many hold each thing (option C). Only performers with an Equipment cue
  * are in the lane; everyone else is on their section's usual and left out.
  *
+ * The Visible lane (fork #1245) draws the same way from Visible cues: a row per group of performers
+ * and props with the same on-and-off history, a "Hidden" bar while they're hidden, and a
+ * summary of how many are on and off.
+ *
  * Counts are the compile's (`showCues.ts`); `spanBeats` turns them into the timeline's spec beats.
  * Pure, so the lane and its tests read the same answers.
  */
 import {
     cueValueLookup,
+    VISIBLE_OFF,
     type CompiledCues,
     type CueSegment,
+    type CueType,
     type PerformerCarry,
     type SegmentKind,
 } from "@openmarch/core";
@@ -18,14 +24,17 @@ import type { DatabaseCue } from "@/db-functions/cues";
 
 const lookup = cueValueLookup();
 
+/** What a lane piece shows, as its color: what's held (Equipment), or on or off the field (Visible). */
+export type LaneTone = PerformerCarry | "on" | "off";
+
 /** One piece of a row: a value held over `[from, to)` counts. */
 export interface LanePiece {
     readonly from: number;
     readonly to: number;
     /** `default` is the section's usual (not a cue); `lasting` and `momentary` are cues. */
     readonly kind: SegmentKind;
-    readonly holds: PerformerCarry;
-    /** The Equipment value held: a catalog item, or a section's fallback. */
+    readonly holds: LaneTone;
+    /** The value set: an Equipment catalog item or a section's fallback, or a Visible value. */
     readonly value: string | null;
     /** The cue that set it; null for the default. */
     readonly cueId: number | null;
@@ -46,14 +55,14 @@ export interface SummarySlice {
     readonly from: number;
     readonly to: number;
     /** In `SUMMARY_ORDER`, only what someone holds. */
-    readonly counts: readonly { holds: PerformerCarry; count: number }[];
+    readonly counts: readonly { holds: LaneTone; count: number }[];
 }
 
 /** A cue's mark on the folded summary. */
 export interface SummaryMark {
     readonly cueId: number;
     readonly count: number;
-    readonly holds: PerformerCarry;
+    readonly holds: LaneTone;
 }
 
 export interface EquipmentLane {
@@ -65,7 +74,7 @@ export interface EquipmentLane {
 }
 
 /** The order the summary stacks values in, top to bottom. */
-export const SUMMARY_ORDER: readonly PerformerCarry[] = [
+export const SUMMARY_ORDER: readonly LaneTone[] = [
     "flag",
     "rifle",
     "sabre",
@@ -74,13 +83,20 @@ export const SUMMARY_ORDER: readonly PerformerCarry[] = [
     "none",
 ];
 
-const holdsOf = (value: string | null, usual: PerformerCarry): PerformerCarry =>
+/** The Visible lane's summary order: off the field on top. */
+export const VISIBLE_SUMMARY_ORDER: readonly LaneTone[] = ["off", "on"];
+
+const holdsOf = (value: string | null, usual: LaneTone): LaneTone =>
     (value !== null ? lookup(value)?.holds : undefined) ?? usual;
 
-/** A performer's Equipment history as pieces, neighbors with one value and cue merged. */
+const visibleToneOf = (value: string | null): LaneTone =>
+    value === VISIBLE_OFF ? "off" : "on";
+
+/** A performer's history of one cue type as pieces, neighbors with one value and cue merged. */
 function piecesOf(
     segments: readonly CueSegment[],
-    usual: PerformerCarry,
+    usual: LaneTone,
+    toneOf: (value: string | null, usual: LaneTone) => LaneTone,
 ): LanePiece[] {
     const out: LanePiece[] = [];
     for (const seg of segments) {
@@ -89,7 +105,7 @@ function piecesOf(
             from: seg.from,
             to: seg.to,
             kind: seg.kind === "transition" ? "lasting" : seg.kind,
-            holds: holdsOf(seg.value, usual),
+            holds: toneOf(seg.value, usual),
             value: seg.value,
             cueId: seg.cueId,
         };
@@ -124,15 +140,65 @@ export function equipmentLane({
     /** Each performer's section's usual equipment; performers not here are left out. */
     usual: ReadonlyMap<number, PerformerCarry>;
 }): EquipmentLane {
-    const equipment = cues.filter((c) => c.type === "equipment");
+    return cueLane({
+        type: "equipment",
+        compiled,
+        cues,
+        usual,
+        toneOf: holdsOf,
+        order: SUMMARY_ORDER,
+    });
+}
+
+/**
+ * The lane for the show's Visible cues (fork #1245): a row per group of performers and props
+ * (`takers`) sharing one on-and-off history. Everyone is on the field before their first cue.
+ */
+export function visibleLane({
+    compiled,
+    cues,
+    takers,
+}: {
+    compiled: CompiledCues;
+    cues: readonly DatabaseCue[];
+    /** Who takes Visible cues (performers and props); anyone else is left out. */
+    takers: readonly number[];
+}): EquipmentLane {
+    return cueLane({
+        type: "visible",
+        compiled,
+        cues,
+        usual: new Map(takers.map((id) => [id, "on" as const])),
+        toneOf: visibleToneOf,
+        order: VISIBLE_SUMMARY_ORDER,
+    });
+}
+
+function cueLane({
+    type,
+    compiled,
+    cues,
+    usual,
+    toneOf,
+    order,
+}: {
+    type: CueType;
+    compiled: CompiledCues;
+    cues: readonly DatabaseCue[];
+    usual: ReadonlyMap<number, LaneTone>;
+    toneOf: (value: string | null, usual: LaneTone) => LaneTone;
+    order: readonly LaneTone[];
+}): EquipmentLane {
+    const equipment = cues.filter((c) => c.type === type);
     const inLane = [...new Set(equipment.flatMap((c) => c.marcherIds))]
         .filter((id) => usual.has(id))
         .sort((a, b) => a - b);
     const groups = new Map<string, { ids: number[]; pieces: LanePiece[] }>();
     for (const id of inLane) {
         const pieces = piecesOf(
-            compiled.segments(id, "equipment"),
+            compiled.segments(id, type),
             usual.get(id)!,
+            toneOf,
         );
         const key = pieces.map(pieceKey).join("|");
         const group = groups.get(key);
@@ -164,13 +230,16 @@ export function equipmentLane({
     return {
         rows,
         marcherIds: inLane,
-        summary: summaryOf(rows),
+        summary: summaryOf(rows, order),
         marks: marksOf(equipment, rows),
     };
 }
 
 /** How many of the lane hold each thing, slice by slice between the rows' piece edges. */
-function summaryOf(rows: readonly LaneRow[]): SummarySlice[] {
+function summaryOf(
+    rows: readonly LaneRow[],
+    order: readonly LaneTone[],
+): SummarySlice[] {
     const edges = [
         ...new Set(
             rows.flatMap((r) => r.pieces.flatMap((p) => [p.from, p.to])),
@@ -180,7 +249,7 @@ function summaryOf(rows: readonly LaneRow[]): SummarySlice[] {
     for (let i = 0; i + 1 < edges.length; i++) {
         const from = edges[i];
         const to = edges[i + 1];
-        const tally = new Map<PerformerCarry, number>();
+        const tally = new Map<LaneTone, number>();
         for (const row of rows) {
             const piece = row.pieces.find((p) => p.from <= from && from < p.to);
             if (!piece) continue;
@@ -189,7 +258,7 @@ function summaryOf(rows: readonly LaneRow[]): SummarySlice[] {
                 (tally.get(piece.holds) ?? 0) + row.marcherIds.length,
             );
         }
-        const counts = SUMMARY_ORDER.flatMap((holds) =>
+        const counts = order.flatMap((holds) =>
             tally.has(holds) ? [{ holds, count: tally.get(holds)! }] : [],
         );
         const last = out[out.length - 1];

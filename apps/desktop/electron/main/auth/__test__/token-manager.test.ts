@@ -18,9 +18,13 @@ vi.mock("electron-store", () => ({
 }));
 vi.mock("electron", () => ({
     safeStorage: {
-        isEncryptionAvailable: () => true,
-        encryptString: (value: string) => Buffer.from(value, "utf-8"),
-        decryptString: (buffer: Buffer) => buffer.toString("utf-8"),
+        isAsyncEncryptionAvailable: async () => true,
+        encryptStringAsync: async (value: string) =>
+            Buffer.from(value, "utf-8"),
+        decryptStringAsync: async (buffer: Buffer) => ({
+            result: buffer.toString("utf-8"),
+            shouldReEncrypt: false,
+        }),
     },
 }));
 
@@ -152,10 +156,14 @@ describe("token manager", () => {
     it("stays signed in after the ID token expires while the app is closed", async () => {
         const first = await loadTokenManager();
         first.storeTokens(tokensExpiringAt(Date.now() + HOUR));
+        await vi.waitFor(() =>
+            expect(storeData.has("encryptedTokens")).toBe(true),
+        );
 
         // Reopen the app a day later: a new module reads the stored tokens.
         vi.setSystemTime(Date.now() + 24 * HOUR);
         const tm = await loadTokenManager();
+        await tm.restoreStoredTokens();
 
         const state = tm.getAuthState();
         expect(state.isAuthenticated).toBe(true);
@@ -211,6 +219,34 @@ describe("token manager", () => {
         await tm.getValidAccessToken();
 
         expect(discarded).not.toHaveBeenCalled();
+    });
+
+    it("doesn't save tokens whose encryption finishes after a sign-out", async () => {
+        const tm = await loadTokenManager();
+        tm.storeTokens(tokensExpiringAt(Date.now() + HOUR));
+        tm.clearTokens();
+
+        // Let the encryption started by storeTokens finish.
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(storeData.has("encryptedTokens")).toBe(false);
+    });
+
+    it("keeps a sign-in that happens while the saved tokens are read", async () => {
+        const first = await loadTokenManager();
+        first.storeTokens(tokensExpiringAt(Date.now() + HOUR, "saved"));
+        await vi.waitFor(() =>
+            expect(storeData.has("encryptedTokens")).toBe(true),
+        );
+
+        const tm = await loadTokenManager();
+        const restoring = tm.restoreStoredTokens();
+        tm.beginSession(tokensExpiringAt(Date.now() + HOUR, "fresh"));
+        await restoring;
+
+        expect(tm.getStoredTokens()?.refreshToken).toBe("refresh-fresh");
     });
 
     it("keeps the pending sign-in when a callback has the wrong state", async () => {

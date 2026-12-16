@@ -1,5 +1,5 @@
 import { describe, expect } from "vitest";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { compileCues, isCueType } from "@openmarch/core";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { getTestWithHistory } from "@/test/history";
@@ -90,6 +90,46 @@ describeDbTests("cues", (it) => {
                 );
                 // one edit, both tables
                 await expectNumberOfChanges.test(db, 1);
+            },
+        );
+
+        testWithHistory(
+            "writes the file as 24 with its first Visible cue, and not for other cues (fork #1245)",
+            async ({ db, marchersAndPages }) => {
+                const fileVersion = async () =>
+                    (
+                        await db
+                            .select({ version: sql<number>`user_version` })
+                            .from(sql`pragma_user_version`)
+                            .get()
+                    )?.version;
+                const [m1] = marchersAndPages.expectedMarchers;
+                const [beat] = await beatIds(db);
+                const before = await fileVersion();
+                await createCues({
+                    db,
+                    newCues: [
+                        {
+                            type: "facing",
+                            beatId: beat!,
+                            value: "builtin:facing.back",
+                            marcherIds: [m1!.id],
+                        },
+                    ],
+                });
+                expect(await fileVersion()).toBe(before);
+                await createCues({
+                    db,
+                    newCues: [
+                        {
+                            type: "visible",
+                            beatId: beat!,
+                            value: "builtin:visible.off",
+                            marcherIds: [m1!.id],
+                        },
+                    ],
+                });
+                expect(await fileVersion()).toBe(24);
             },
         );
 

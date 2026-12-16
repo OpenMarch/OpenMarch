@@ -21,6 +21,7 @@ import {
     createShadowState,
     nextFrameDelay,
     noteFrame,
+    onlyOverlayChanged,
     onlyUnlitChanged,
     refreshShadows,
     shadowsNeedUpdate,
@@ -32,16 +33,18 @@ import { showCamerasKeys } from "@/hooks/queries/useShowCameras";
 
 /** How long each kind of change keeps the window drawing (ms). */
 const WAKE = {
-    /** Opening, a kit, lighting (the pro roof slides for about 2 s), quality. */
-    scene: 4000,
+    /** Lighting change on a live kit (the pro roof slides for about 2 s). */
+    lighting: 2500,
+    /** Initial mount or static scene change (kit, crowd, quality). */
+    scene: 250,
     /** A camera pick or fly-to. */
     camera: 1500,
     /** A clock or selection from the editor. */
     sync: 600,
     /** A show edit landing in the query cache. */
-    data: 1000,
+    data: 300,
     /** A resize, focus or visibility change. */
-    window: 600,
+    window: 400,
 } as const;
 
 interface BatteryLike extends EventTarget {
@@ -67,15 +70,22 @@ export default function DrawWhenNeeded() {
             refreshShadows(shadows.current, performance.now(), ms);
             kick(ms);
         };
-        const unregister = registerDrawWaker(kick);
+        const unregister = registerDrawWaker(kick, kickLit);
         kickLit(WAKE.scene);
 
         const unsubscribe = [
-            useView3dSceneStore.subscribe((next, prev) =>
-                onlyUnlitChanged(next, prev)
-                    ? kick(WAKE.camera)
-                    : kickLit(WAKE.scene),
-            ),
+            useView3dSceneStore.subscribe((next, prev) => {
+                if (onlyOverlayChanged(next, prev)) return;
+                if (onlyUnlitChanged(next, prev)) {
+                    kick(WAKE.scene);
+                    return;
+                }
+                const lightingSwitched =
+                    next.lighting !== prev.lighting &&
+                    prev.kit !== null &&
+                    next.kit === prev.kit;
+                kickLit(lightingSwitched ? WAKE.lighting : WAKE.scene);
+            }),
             useCameraStore.subscribe(() => kick(WAKE.camera)),
             // The Director turning on or off, or getting its track.
             useDirectorStore.subscribe(() => kick(WAKE.camera)),

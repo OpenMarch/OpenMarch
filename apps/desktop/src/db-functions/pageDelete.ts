@@ -240,16 +240,30 @@ export async function deletePagesWithMoves({
         db,
         "deletePages",
         async (tx) =>
-            await deleteAndCompare(
+            await deletePagesWithMovesInTransaction({ tx, pageIds: ids }),
+    );
+}
+
+/**
+ * The body of **Delete page and its moves** (`deletePagesWithMoves`), inside an edit the caller
+ * opened: an agent's `delete_pages` runs it as its own undo step. Page 0 (home) is skipped.
+ */
+export async function deletePagesWithMovesInTransaction({
+    tx,
+    pageIds,
+}: {
+    tx: DbTransaction;
+    pageIds: ReadonlySet<number>;
+}): Promise<PageDeleteWithMovesResult> {
+    const ids = new Set([...pageIds].filter((id) => id !== FIRST_PAGE_ID));
+    return await deleteAndCompare(
+        tx,
+        () =>
+            keepSecondBeatPageInTransaction({
                 tx,
-                () =>
-                    keepSecondBeatPageInTransaction({
-                        tx,
-                        operation: () =>
-                            deletePagesInTransaction({ pageIds: ids, tx }),
-                    }),
-                flagOfSamePage,
-            ),
+                operation: () => deletePagesInTransaction({ pageIds: ids, tx }),
+            }),
+        flagOfSamePage,
     );
 }
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionLabel } from "../labels";
 import en from "../../../i18n/en.json";
+import { SAVE_NOW_ACCELERATOR } from "@/global/menuActions";
 import { canonicalBinding } from "../bindings";
 import {
     ACTIONS,
@@ -109,6 +110,24 @@ describe("ACTIONS", () => {
         ]);
     });
 
+    it("gives the Mac's own keys back and saves on Cmd/Ctrl+S (fork #1491)", () => {
+        // K first: tooltips show an action's first key, and ⌘M minimizes on a Mac
+        expect(ACTIONS.toggleMetronome.defaultBindings).toEqual([
+            "K",
+            "Control+M",
+        ]);
+        // ⌘H hides the app on a Mac
+        expect(ACTIONS.timelineHoldFromPrevious.defaultBindings).toEqual([
+            "Control+H",
+        ]);
+        expect(ACTIONS.saveNow.defaultBindings).toEqual(["$mod+S"]);
+        expect(ACTIONS.swapMarchers.defaultBindings).toEqual(["$mod+Shift+S"]);
+        // File ▸ Save Now shows the same key
+        expect(SAVE_NOW_ACCELERATOR).toBe(
+            ACTIONS.saveNow.defaultBindings[0].replace("$mod", "CmdOrCtrl"),
+        );
+    });
+
     it("lists every action with a default shortcut in the palette, except those that can't work from it (#411)", () => {
         const hidden = ACTION_IDS.filter(
             (id) =>
@@ -148,11 +167,10 @@ describe("ACTIONS", () => {
             expect(def.hiddenFromPalette).toBeUndefined();
         }
         expect(ACTIONS.timelineHoldFromPrevious.defaultBindings).toEqual([
-            "$mod+H",
             "Control+H",
         ]);
         expect(ACTIONS.timelineDefineAsShown.defaultBindings).toEqual([]);
-        // ⌘H / Ctrl+H is no other action's key; plain H stays the shape editor's hide-marchers
+        // ⌘H, ⌃H and Ctrl+H are no other action's key; plain H stays the shape editor's hide-marchers
         const keys = ["$mod+H", "Control+H"].map(canonicalBinding);
         expect(
             ACTION_IDS.filter((id) =>

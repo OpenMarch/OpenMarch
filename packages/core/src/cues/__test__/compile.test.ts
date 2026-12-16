@@ -158,9 +158,17 @@ describe("defaults (ADR 0015 D-2)", () => {
         expect(own.segments(4, "look")[0]!.value).toBe("show:look.3");
     });
 
-    it("gives an item no segments", () => {
-        for (const type of CUE_TYPES)
+    it("gives a prop Facing and Visible only", () => {
+        for (const type of CUE_TYPES.filter(
+            (t) => t !== "facing" && t !== "visible",
+        ))
             expect(compiled.segments(prop.id, type)).toEqual([]);
+        expect(valueAt(compiled.segments(prop.id, "facing"), 0)).toBe(
+            "builtin:facing.front",
+        );
+        expect(valueAt(compiled.segments(prop.id, "visible"), 0)).toBe(
+            "builtin:visible.on",
+        );
     });
 });
 
@@ -206,13 +214,17 @@ describe("who a cue applies to (ADR 0015 D-4)", () => {
         );
     });
 
-    it("never reaches an item, even one it names", () => {
+    it("reaches a prop with Facing only, even one it names", () => {
         const compiled = compile([
             cue(10, "facing", 4, "builtin:facing.back", [prop.id]),
+            cue(11, "position", 4, "builtin:horn.down", [prop.id]),
         ]);
-        expect(compiled.segments(prop.id, "facing")).toEqual([]);
+        expect(valueAt(compiled.segments(prop.id, "facing"), 6)).toBe(
+            "builtin:facing.back",
+        );
+        expect(compiled.segments(prop.id, "position")).toEqual([]);
         expect(compiled.flags).toEqual([
-            { kind: "fits_nobody", cueIds: [10], marcherIds: [prop.id] },
+            { kind: "fits_nobody", cueIds: [11], marcherIds: [prop.id] },
         ]);
     });
 

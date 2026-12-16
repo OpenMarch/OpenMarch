@@ -1,6 +1,7 @@
 import { describe, expect, vi, beforeEach } from "vitest";
 import { describeDbTests } from "@/test/base";
 import { QueryClient } from "@tanstack/react-query";
+import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import {
     completeNewShow,
@@ -24,7 +25,30 @@ import { getSectionAppearances } from "@/db-functions/sectionAppearance";
 import { getMarcherTags, getTags } from "@/db-functions/tag";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import type { DrillShow } from "@openmarch/drill-interop";
+import { TEN_FOOT_GRID } from "@/drillImport/__test__/fixtures";
 import { takeDrillImportReport } from "@/drillImport/importReport";
+import { setFieldImage } from "@/db-functions/fieldImage";
+import { makePropPictureModels } from "@/drillImport/drillPropPictures";
+import { schema } from "@/global/database/db";
+
+// The real setFieldImage, which one test makes throw to show the show is still created
+vi.mock("@/db-functions/fieldImage", async (importOriginal) => {
+    const real =
+        await importOriginal<typeof import("@/db-functions/fieldImage")>();
+    return { ...real, setFieldImage: vi.fn(real.setFieldImage) };
+});
+
+// The real prop picture models, but for one test that stands in for them to see they're asked for
+vi.mock("@/drillImport/drillPropPictures", async (importOriginal) => {
+    const real =
+        await importOriginal<
+            typeof import("@/drillImport/drillPropPictures")
+        >();
+    return {
+        ...real,
+        makePropPictureModels: vi.fn(real.makePropPictureModels),
+    };
+});
 
 describe("newShowCompletion helpers", () => {
     it("sanitizeFilename removes invalid characters", () => {
@@ -252,6 +276,77 @@ describeDbTests("completeNewShow", (it) => {
         expect(pages.map((page) => page.beatObject.position)).toEqual([
             0, 1, 17, 33, 49, 65, 81, 97,
         ]);
+    });
+
+    const completeWithField = async (
+        taskId: string,
+        field: NewShowWizardState["field"],
+    ) => {
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "blank" },
+                project: {
+                    projectName: "Ids",
+                    fileLocation: `/tmp/ids-${taskId}.dots`,
+                },
+                ensemble: { activity: "Marching Band" },
+                field,
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: { method: "skip" },
+                draftFilePath: "/tmp/draft.dots",
+            } as NewShowWizardState),
+            queryClient,
+        );
+        return getFieldProperties();
+    };
+    // A previous file saved before template ids: the stored JSON, named like a template
+    const previousFile = () =>
+        new FieldProperties(
+            JSON.parse(
+                JSON.stringify(
+                    FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
+                ),
+            ),
+        );
+
+    it("stores the template id of the template the picker gave", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template:
+                FieldPropertiesTemplates.PRO_FOOTBALL_FIELD_WITH_END_ZONES,
+            isCustom: false,
+        });
+        expect(field.templateId).toBe("PRO_FOOTBALL_FIELD_WITH_END_ZONES");
+    });
+
+    it("finds the template of a previous file without an id by its name, and stores it", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template: previousFile(),
+            isCustom: false,
+        });
+        expect(field.templateId).toBe(
+            "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES",
+        );
+    });
+
+    it("gives a previous file's own field no template id", async ({
+        task,
+        db: _db,
+    }) => {
+        const field = await completeWithField(task.id, {
+            template: new FieldProperties({
+                ...previousFile(),
+                name: "My gym",
+            }),
+            isCustom: true,
+        });
+        expect(field.templateId).toBeUndefined();
     });
 
     it("aborts when audio method is audio but no audio files exist", async ({
@@ -802,16 +897,8 @@ describeDbTests("completeNewShow", (it) => {
                     coordinates: { "1": { x: 0, y: 1 }, "2": { x: 1, y: 1 } },
                 },
             ],
-            field: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
-            grid: {
-                border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
-                stepsPerUnitX: 120 / 22.5,
-                stepsPerUnitY: 120 / 22.5,
-                sidelinesY: [-8, 8],
-                hashesY: [],
-                yardLinesX: [],
-                measurementSystem: "imperial",
-            },
+            field: TEN_FOOT_GRID.border,
+            grid: TEN_FOOT_GRID,
             totalCounts: 4,
             // count 0 is 1.5 s into the music, then 0.5 s a count
             audioSync: { path: "music.mp3", timestamps: [1.5, 2, 2.5, 3, 3.5] },
@@ -846,6 +933,384 @@ describeDbTests("completeNewShow", (it) => {
         expect(settings.audioOffsetSeconds).toBeCloseTo(-1.5, 9);
     });
 
+    it("a drill from another app's props wear the models their pictures were made into", async ({
+        task,
+        db,
+    }) => {
+        const tree = `library:tree@${"a".repeat(64)}`;
+        vi.mocked(makePropPictureModels).mockImplementationOnce(
+            async (show) => new Map(show.props.map((p) => [p.id, tree])),
+        );
+        const grid = TEN_FOOT_GRID;
+        const show: DrillShow = {
+            performers: [
+                { id: "1", label: "T1", drill_prefix: "T", drill_order: 1 },
+            ],
+            props: [
+                {
+                    id: "p",
+                    label: "Panel A",
+                    drill_prefix: "",
+                    drill_order: 0,
+                    propSize: { width: 1, depth: 0, height: 1 },
+                    propSizeSource: "file",
+                    propImage: "tree.png",
+                },
+            ],
+            supplemental: [],
+            sets: [
+                {
+                    name: "1",
+                    startCount: 0,
+                    counts: 0,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 0 }, p: { x: 2, y: 0 } },
+                },
+                {
+                    name: "2",
+                    startCount: 4,
+                    counts: 4,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 1 }, p: { x: 2, y: 0 } },
+                },
+            ],
+            field: grid.border,
+            grid,
+            totalCounts: 4,
+            images: [
+                { name: "tree.png", data: new Uint8Array(1), role: "prop" },
+            ],
+        };
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "importDrill" },
+                project: {
+                    projectName: "Drill Import",
+                    fileLocation: `/tmp/drill-import-${task.id}.dots`,
+                },
+                ensemble: { activity: "Marching Band" },
+                field: {
+                    template:
+                        FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+                    isCustom: false,
+                },
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: { method: "skip" },
+                draftFilePath: "/tmp/draft.dots",
+                drillImport: { sourcePath: "/tmp/show.3dz", show },
+            }),
+            queryClient,
+        );
+        expect(makePropPictureModels).toHaveBeenCalledWith(
+            show,
+            expect.anything(),
+        );
+        expect(
+            (await db.select().from(schema.items).all()).map((i) => i.model),
+        ).toEqual([tree]);
+        // The import's report doesn't call the picture unapplied
+        expect(takeDrillImportReport()?.propPictures ?? []).toEqual([]);
+    });
+
+    /** A one-marcher drill carrying a field picture and music */
+    const drillWithAssets = (
+        taskId: string,
+        audio: NewShowWizardState["audio"],
+    ): NewShowWizardState => {
+        const field = {
+            template:
+                FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+            isCustom: false,
+        };
+        const show: DrillShow = {
+            performers: [
+                {
+                    id: "1",
+                    label: "T1",
+                    drill_prefix: "T",
+                    drill_order: 1,
+                    section: "Trumpet",
+                },
+            ],
+            props: [],
+            supplemental: [],
+            sets: [
+                {
+                    name: "1",
+                    startCount: 0,
+                    counts: 0,
+                    isSubset: false,
+                    coordinates: { "1": { x: 0, y: 0 } },
+                },
+            ],
+            field: TEN_FOOT_GRID.border,
+            grid: TEN_FOOT_GRID,
+            totalCounts: 0,
+            surface: { name: "surface.png", data: new Uint8Array([7, 8, 9]) },
+            audio: { name: "music.mp3", data: new Uint8Array([1, 2, 3]) },
+        };
+        return {
+            start: { mode: "importDrill" },
+            project: {
+                projectName: "Drill Assets",
+                fileLocation: `/tmp/drill-assets-${taskId}.dots`,
+            },
+            ensemble: { activity: "Marching Band" },
+            field,
+            performers: { method: "skip", marchers: [] },
+            audio,
+            tempo: { method: "skip" },
+            draftFilePath: "/tmp/draft.dots",
+            drillImport: { sourcePath: "/tmp/show.3dz", show },
+        };
+    };
+
+    it("a drill's field picture is on the field and shown, and its music is stored", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        takeDrillImportReport(); // nothing left from another test
+
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "skip" }),
+            ),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toEqual(
+            new Uint8Array([7, 8, 9]),
+        );
+        expect((await getFieldProperties()).showFieldImage).toBe(true);
+        expect(window.electron.insertAudioBytes).toHaveBeenCalledTimes(1);
+        expect(window.electron.insertAudioBytes).toHaveBeenCalledWith({
+            name: "music.mp3",
+            data: new Uint8Array([1, 2, 3]),
+        });
+        expect(takeDrillImportReport()?.musicNotStored ?? false).toBe(false);
+    });
+
+    it("a floor picture picked on the Field step wins over the drill's field picture", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        const picked = new Uint8Array([4, 5, 6]);
+
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                field: { ...state.field!, image: picked },
+            }),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toEqual(picked);
+    });
+
+    it("a .3dz field picture it can't fit to the field is kept whole, and the report says so", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        takeDrillImportReport(); // nothing left from another test
+
+        // Its bytes aren't a picture whose size can be read
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "skip" }),
+            ),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toEqual(
+            new Uint8Array([7, 8, 9]),
+        );
+        expect(takeDrillImportReport()?.fieldPictureNotFitted).toBe(true);
+    });
+
+    it("a .drl's field picture is put on the field as it is, with nothing to report about it", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        takeDrillImportReport(); // nothing left from another test
+
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                drillImport: {
+                    sourcePath: "/tmp/show.drl",
+                    show: state.drillImport!.show,
+                },
+            }),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toEqual(
+            new Uint8Array([7, 8, 9]),
+        );
+        expect(takeDrillImportReport()?.fieldPictureNotFitted ?? false).toBe(
+            false,
+        );
+    });
+
+    it("a drill whose music the show refuses still makes the show, and the report says so", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi.fn().mockResolvedValue({
+            success: false,
+            error: { message: "The music is larger than 200 MB" },
+        });
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        takeDrillImportReport(); // nothing left from another test
+
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "skip" }),
+            ),
+            queryClient,
+        );
+
+        // Left for the window the saved show reloads into
+        expect(takeDrillImportReport()?.musicNotStored).toBe(true);
+        log.mockRestore();
+    });
+
+    it("a drill whose music can't be stored still makes the show, and says so in the log and the report", async ({
+        task,
+        db,
+    }) => {
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockRejectedValue(new Error("no handler"));
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        takeDrillImportReport(); // nothing left from another test
+
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "skip" }),
+            ),
+            queryClient,
+        );
+
+        const marchers = await getMarchers({ db });
+        expect(
+            marchers.map((m) => `${m.drill_prefix}${m.drill_order}`),
+        ).toEqual(["T1"]);
+        expect(log).toHaveBeenCalledWith(
+            "The drill's music was not stored",
+            expect.any(Error),
+        );
+        expect(takeDrillImportReport()?.musicNotStored).toBe(true);
+        log.mockRestore();
+    });
+
+    it("a drill whose field picture can't be set still makes the show, and says so in the log", async ({
+        task,
+        db,
+    }) => {
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        vi.mocked(setFieldImage).mockRejectedValueOnce(new Error("disk full"));
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "skip" }),
+            ),
+            queryClient,
+        );
+
+        const marchers = await getMarchers({ db });
+        expect(
+            marchers.map((m) => `${m.drill_prefix}${m.drill_order}`),
+        ).toEqual(["T1"]);
+        expect(window.electron.insertAudioBytes).toHaveBeenCalledTimes(1);
+        expect(log).toHaveBeenCalledWith(
+            "The drill's field picture was not set",
+            expect.any(Error),
+        );
+        log.mockRestore();
+    });
+
+    it("a drill whose grid has no size is placed on the field the wizard chose", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        const show = state.drillImport!.show;
+        const noSize = {
+            ...show,
+            grid: {
+                ...show.grid,
+                border: { minX: 0, maxX: 0, minY: 0, maxY: 0 },
+                sidelinesY: [],
+            },
+        };
+
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                drillImport: { sourcePath: "/tmp/show.3dz", show: noSize },
+            }),
+            queryClient,
+        );
+
+        expect((await getFieldProperties()).name).toBe(
+            FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES.name,
+        );
+    });
+
+    it("music added in the wizard's own step keeps the drill's music out", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi.fn();
+        // applyMusicSettings checks the wizard's music was stored
+        window.electron.getAudioFilesDetails = vi.fn().mockResolvedValue([
+            {
+                id: 1,
+                path: "mine.mp3",
+                nickname: "mine.mp3",
+                selected: true,
+            },
+        ]);
+
+        await completeNewShow(
+            wizardStateToFormState(
+                drillWithAssets(task.id, { method: "audio" }),
+            ),
+            queryClient,
+        );
+
+        expect(window.electron.insertAudioBytes).not.toHaveBeenCalled();
+    });
+
     /** A new show from a drill with one move it can't keep exactly */
     const completeDrillImport = async (taskId: string) => {
         const field = {
@@ -853,15 +1318,7 @@ describeDbTests("completeNewShow", (it) => {
                 FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
             isCustom: false,
         };
-        const grid = {
-            border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
-            stepsPerUnitX: 120 / 22.5,
-            stepsPerUnitY: 120 / 22.5,
-            sidelinesY: [-8, 8],
-            hashesY: [],
-            yardLinesX: [],
-            measurementSystem: "imperial" as const,
-        };
+        const grid = TEN_FOOT_GRID;
         const show: DrillShow = {
             performers: [
                 {
@@ -936,6 +1393,10 @@ describeDbTests("completeNewShow", (it) => {
             pages: ["2"],
             animations: [],
             equipment: [],
+            styleChanges: 0,
+            propPictures: [],
+            fieldPictureNotFitted: false,
+            musicNotStored: false,
         });
         expect(takeDrillImportReport()).toBeNull();
     });

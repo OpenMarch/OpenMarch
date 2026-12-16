@@ -49,7 +49,9 @@ import { useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
 import Shortcut from "@/components/ui/Shortcut";
 import { isMacPlatform } from "@/shortcuts/platform";
-import { queryClient } from "@/App";
+import { keyPressTime } from "@/shortcuts/registry";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
+import { queryClient } from "@/global/queryClient";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { historyKeys } from "@/hooks/queries/useHistory";
 import { subscribeHistoryChanges } from "@/db-functions/history";
@@ -62,7 +64,6 @@ import type {
     TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
 import {
-    rampLengths,
     keepInPlaceLengths,
     newCountLength,
     retime,
@@ -71,7 +72,6 @@ import {
     type TempoSegment,
 } from "./tempoMath";
 import {
-    changesFrom,
     curveAt,
     curveThrough,
     endTempo,
@@ -79,9 +79,7 @@ import {
     rampMiddle,
     rampTempos,
     shapeOf,
-    stretchesOf,
     temposOf,
-    typedChanges,
 } from "./tempoShape";
 import {
     deleteCounts,
@@ -103,7 +101,13 @@ import {
     readMeters,
     type MeasureMeter,
 } from "./meters";
-import { planMeter, writeMeter } from "./meterWrites";
+import { meterScope, planMeter, writeMeter } from "./meterWrites";
+import {
+    laneChangesOf,
+    laneSegments,
+    planSetTempo,
+    unitsOf,
+} from "./setTempoPlan";
 import { createLabelPlacer, textWidth, type LabelBox } from "./bandLayout";
 import { useTempoModeStore } from "./tempoModeStore";
 import { dialogHasKeys } from "./tempoShortcuts";
@@ -277,13 +281,10 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             meters[data.measures.indexOf(m)]!,
         [data.measures, meters],
     );
-    const units = useMemo(() => {
-        const out: number[] = [];
-        data.measures.forEach((m, i) =>
-            meters[i]!.units.forEach((u, j) => (out[m.start + j] = u)),
-        );
-        return out;
-    }, [data.measures, meters]);
+    const units = useMemo(
+        () => unitsOf(data.measures, meters),
+        [data.measures, meters],
+    );
     /** Count `b`'s tempo, in quarter notes per minute */
     const qBpm = useCallback(
         (b: number, d: readonly number[] = durations) =>
@@ -300,43 +301,14 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
      * Where tempo changes start: the lane's points. A show with none stored yet gets them read
      * from its counts; the first edit stores them, so they stay put from then on.
      */
-    const changes = useMemo(
-        () =>
-            data.changes.size
-                ? data.changes
-                : changesFrom(laneBpms(data.durations)),
-        [data.changes, data.durations, laneBpms],
-    );
+    const changes = useMemo(() => laneChangesOf(data, units), [data, units]);
     // The stretches between the points, each with the shape its counts make. Read against the
     // points as stored, so a stretch keeps its ends while it's dragged.
     const segmentsOf = useCallback(
         (
             lengths: readonly number[],
             at: ReadonlySet<number> = changes,
-        ): TempoSegment[] => {
-            const bpms = laneBpms(lengths);
-            return stretchesOf(bpms, at, bpms.length).map(
-                ({ from, to, shape }) => ({
-                    from,
-                    to,
-                    bpmFrom:
-                        shape.kind === "steady"
-                            ? shape.bpm
-                            : shape.kind === "ramp"
-                              ? shape.from
-                              : bpms[from]!,
-                    bpmTo:
-                        shape.kind === "steady"
-                            ? shape.bpm
-                            : shape.kind === "ramp"
-                              ? shape.to
-                              : bpms[to - 1]!,
-                    ramp: shape.kind === "ramp",
-                    uneven: shape.kind === "uneven",
-                    curve: shape.kind === "ramp" ? shape.curve : undefined,
-                }),
-            );
-        },
+        ): TempoSegment[] => laneSegments(laneBpms(lengths), at),
         [laneBpms, changes],
     );
     const segments = useMemo(
@@ -1029,22 +1001,21 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         bpmFrom: number,
         bpmTo: number,
     ) => {
-        const result = retime(
-            data.durations,
-            from,
-            to,
-            // quarter-note tempos; a count of a grouping is as long as its eighths
-            rampLengths(to - from, bpmFrom, bpmTo).map(
-                (l, i) => (l * (units[from + i] ?? 2)) / 2,
-            ),
-            { fixed: data.holds },
+        // The same plan as an agent's set_tempo: the counts typed for are a stretch of their
+        // own (the points inside go, one at each end), and holds keep their length
+        commit(
+            t("tempoMode.band.action.tempo"),
+            planSetTempo({
+                durations: data.durations,
+                holds: data.holds,
+                units,
+                changes,
+                from,
+                to,
+                bpmFrom,
+                bpmTo,
+            }),
         );
-        // the counts typed for are a stretch of their own: the points inside go, one at each end
-        const typed = typedChanges(changes, from, to, data.durations.length);
-        commit(t("tempoMode.band.action.tempo"), {
-            ...result,
-            changes: typed,
-        });
     };
     /** "120" or "120-90" as tempos, or why it isn't one (priya: say the range) */
     const parseTempo = (
@@ -1878,25 +1849,26 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
                 )
             )
                 return;
-            const key = e.key.toLowerCase();
             if (e.key === "Escape" && cancelDrag()) {
                 e.preventDefault();
                 e.stopPropagation();
-                return;
-            }
-            // T is a letter a dialog may want (or that would act behind it)
-            if (key === "t" && dialogHasKeys(target)) return;
-            if (key === "t") {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.repeat) return;
-                // when the key went down (same clock as performance.now), not when this runs
-                useTempoUi.getState().tap(e.timeStamp);
             }
         };
         window.addEventListener("keydown", onKey, true);
         return () => window.removeEventListener("keydown", onKey, true);
     });
+    // Tap tempo (T, #1493): a tap when the key went down (the same clock as performance.now),
+    // not when this runs. The key is a letter a dialog may want (or that would act behind it)
+    useActionHandler(
+        "tapTempo",
+        () => useTempoUi.getState().tap(performance.now()),
+        {
+            onPress: () => {
+                if (dialogHasKeys(document.activeElement)) return;
+                useTempoUi.getState().tap(keyPressTime() ?? performance.now());
+            },
+        },
+    );
     // Esc leaves tempo mode once nothing else takes it: a drag, a popover of the
     // band's, a dialog or menu, a text field, or selected counts (cleared first)
     const popoverOpen = !!(editor || menu || ask || ui.tapOpen);
@@ -2798,21 +2770,17 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
         const was = measureAt(start);
         // just this measure: the measures after keep their time signatures and move to follow
         // it (a 2/4 bar in 4/4 brings the downbeats after it 2 counts earlier, as in the score)
-        // past the stored counts, the plan takes in the endless measures too, and they're stored
-        const past = was?.id === null;
-        // ...up to the last one the timeline ends inside, unless that's the one set
-        const cut = data.measures.at(-1);
-        const upTo =
-            cut && cut.id === null && cut.start > start
-                ? cut.start
-                : data.durations.length;
+        const scope = meterScope({
+            measures: data.measures,
+            storedCount: data.storedCount,
+            timelineCount: data.durations.length,
+            start,
+        });
         const plan = planMeter({
             durations: data.durations,
             holds: data.holds,
-            measures: past
-                ? data.measures.filter((m) => m.start < upTo)
-                : data.measures.filter((m) => m.id !== null),
-            beatCount: past ? upTo : data.storedCount,
+            measures: scope.measures,
+            beatCount: scope.beatCount,
             start,
             meter,
             only,
@@ -2845,7 +2813,7 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             await writeMeter({
                 plan,
                 before: data.durations,
-                storeThrough: past ? upTo : undefined,
+                storeThrough: scope.storeThrough,
             });
             await refetch();
             toast.success(notes.join(". "), { id: NOTE_TOAST });

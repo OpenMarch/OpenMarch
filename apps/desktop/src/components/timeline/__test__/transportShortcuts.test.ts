@@ -39,6 +39,7 @@ describe("transport shortcuts (UI-17)", () => {
             playPage: "Shift + Space",
             playOn: "Alt + Space",
             loop: "C",
+            fit: "Shift + Z",
         });
         expect(TRANSPORT_SHORTCUTS.playOn).toBe(shown("playOn"));
         expect(TRANSPORT_SHORTCUTS.playPage).toBe(shown("playPage"));
@@ -50,6 +51,7 @@ describe("transport shortcuts (UI-17)", () => {
         expect(TRANSPORT_SHORTCUTS.lastPage).toBe(shown("lastPage"));
         expect(TRANSPORT_SHORTCUTS.previousBeat).toBe(shown("previousBeat"));
         expect(TRANSPORT_SHORTCUTS.nextBeat).toBe(shown("nextBeat"));
+        expect(TRANSPORT_SHORTCUTS.fit).toBe(shown("timelineFit"));
     });
 });
 
@@ -134,6 +136,13 @@ describe("app menu actions (docs/adr/0003-menu-actions-ipc.md)", () => {
             parseMenuChecked({ toggleMarcherOrder: true }).toggleMarcherOrder,
         ).toBe(true);
     });
+
+    it("ticks Hidden under View › Show on field, like the panel's row (fork #1245)", () => {
+        expect(SHOW_ON_FIELD_MENU_ACTIONS.map((item) => item.action)).toContain(
+            "toggleHiddenOnField",
+        );
+        expect(isMenuAction("toggleHiddenOnField")).toBe(true);
+    });
 });
 
 describe("the shortcuts list (UI-17 follow-up)", () => {
@@ -160,7 +169,7 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
         );
     });
 
-    it("shows the nudge row with the user's own keys, each direction's first (#1422)", () => {
+    it("shows the nudge row with the user's own keys, every key of each direction (#1422, #1493)", () => {
         const nudge = (overrides: Parameters<typeof shortcutGroups>[1]) =>
             shortcutGroups((key) => key, overrides, false)
                 .find((g) => g.title === "Move marchers")!
@@ -173,10 +182,10 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
                 moveSelectedMarchersUp: ["W"],
                 moveSelectedMarchersLeft: ["A", "ArrowLeft"],
             }),
-        ).toBe("W / ArrowDown / A / ArrowRight");
-        // Added after the arrow, the arrow is still the first key
+        ).toBe("W / ArrowDown / A / ArrowLeft / ArrowRight");
+        // Added after the arrow, the arrow comes first
         expect(nudge({ moveSelectedMarchersUp: ["ArrowUp", "W"] })).toBe(
-            "ArrowUp / ArrowDown / ArrowLeft / ArrowRight",
+            "ArrowUp / W / ArrowDown / ArrowLeft / ArrowRight",
         );
         // A direction with no key is left out; with none at all, so is the row
         expect(nudge({ moveSelectedMarchersDown: [] })).toBe(
@@ -190,6 +199,64 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
                 moveSelectedMarchersRight: [],
             }),
         ).toBeUndefined();
+    });
+
+    it("lists every key of an action, not just its first (#1061, #1493)", () => {
+        const keysOf = (label: string, isMac: boolean) =>
+            shortcutGroups((key) => key, {}, isMac)
+                .flatMap((g) => g.rows)
+                .find((row) => row.label === label)?.keys;
+        // Home and End go to the start and the end, as Alt+Q and Alt+E do
+        expect(keysOf("actions.navigation.firstPage", false)).toBe(
+            "Alt+Q / Home / Alt+Shift+Q",
+        );
+        expect(keysOf("actions.navigation.lastPage", false)).toBe(
+            "Alt+E / End / Alt+Shift+E",
+        );
+        // A Mac's Ctrl twin of a Cmd key (kept so Ctrl still works there) isn't a second row key
+        for (const isMac of [false, true])
+            expect(keysOf("actions.edit.undo", isMac)).toBe("$mod+Z");
+    });
+
+    it("lists Fit, Edit music, tap tempo and a cue's count earlier or later, saying where the lane and tempo keys work (#1493)", () => {
+        const rows = shortcutGroups((key) => key, {}, false).flatMap(
+            (g) => g.rows,
+        );
+        const row = (label: string) => rows.find((r) => r.label === label);
+        expect(row("actions.timeline.fit")).toEqual({
+            label: "actions.timeline.fit",
+            keys: "Shift+Z",
+            action: "timelineFit",
+        });
+        expect(row("actions.timeline.toggleTempoMode")?.keys).toBe("Shift+T");
+        expect(row("actions.timeline.tapTempo")).toEqual({
+            label: "actions.timeline.tapTempo",
+            keys: "T",
+            note: "settings.shortcuts.where.tempo",
+            action: "tapTempo",
+        });
+        expect(row("actions.cues.moveEarlier")).toEqual({
+            label: "actions.cues.moveEarlier",
+            keys: "Alt+ArrowLeft",
+            note: "settings.shortcuts.where.cueLane",
+            action: "cueMoveEarlier",
+        });
+        expect(row("actions.cues.moveLater")?.keys).toBe("Alt+ArrowRight");
+        // The hand-written Fit row is gone: the action's own row replaces it
+        expect(
+            rows.filter((r) => r.keys.split(" / ").includes("Shift+Z")),
+        ).toHaveLength(1);
+        // Rebinding the lane's key leaves the marchers' nudge alone, and the other way round
+        const rebound = shortcutGroups(
+            (key) => key,
+            {
+                cueMoveEarlier: ["Shift+ArrowLeft"],
+            },
+            false,
+        ).flatMap((g) => g.rows);
+        expect(
+            rebound.find((r) => r.label === "actions.cues.moveEarlier")?.keys,
+        ).toBe("Shift+ArrowLeft");
     });
 
     it("leaves out Play On and Loop in Basic, where they're off (UI-19)", () => {
@@ -225,12 +292,13 @@ describe("the shortcuts list (UI-17 follow-up)", () => {
             "C",
             "BracketRight",
             "BracketLeft",
-            "$mod+M",
+            "K / Control+M",
         ]);
         const timeline = groups.find((g) => g.title === "Timeline");
         expect(timeline?.rows).toContainEqual({
             label: "actions.timeline.goTo",
             keys: "G",
+            action: "timelineGoTo",
         });
         // K kept the selection on a page until kept spots were removed (holds, #467)
         expect(timeline?.rows.map((row) => row.keys)).not.toContain("K");

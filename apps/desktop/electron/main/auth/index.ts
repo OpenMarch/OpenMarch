@@ -30,6 +30,7 @@ import {
     clearTokens,
     getStoredTokens,
     getAuthState,
+    restoreStoredTokens,
     getValidAccessToken,
     setTokenRefreshCallback,
     setSignedOutCallback,
@@ -174,6 +175,9 @@ export function initAuthAfterReady(
     // Set up protocol listeners for OAuth callbacks
     setupProtocolListeners(getWindow, handleAuthCallback);
 
+    // Start reading the saved sign-in now; the handlers below wait for it.
+    void restoreStoredTokens();
+
     // Register IPC handlers
 
     /**
@@ -218,6 +222,7 @@ export function initAuthAfterReady(
     ipcMain.handle(AUTH_IPC_CHANNELS.LOGOUT, async () => {
         console.log("[Auth] Logout requested");
 
+        await restoreStoredTokens();
         const refreshToken = getStoredTokens()?.refreshToken;
         clearTokens();
         // Signed out here at once; Clerk hears about it in the background
@@ -242,6 +247,8 @@ export function initAuthAfterReady(
         // shows as signed out rather than failing on the first upload. A
         // slow network doesn't hold the answer up: a later rejection still
         // reaches the renderer as a state change.
+        // Reading the saved tokens isn't the slow part, so it isn't raced.
+        await restoreStoredTokens();
         let timer: NodeJS.Timeout | undefined;
         await Promise.race([
             getValidAccessToken(),

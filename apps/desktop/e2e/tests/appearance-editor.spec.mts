@@ -110,10 +110,13 @@ test("Create tags on marchers", async ({ electronApp }) => {
     await page.getByRole("textbox", { name: "Rename tag" }).press("Enter");
     await expect(page.getByText("even cooler tag")).toBeVisible();
     await expect(page.getByText("cool tag")).not.toBeVisible();
+    // Click empty field to close the tag menu. Not the canvas's (0, 0): the
+    // field's rounded corner clips that pixel, and Chromium 150+ (Electron 43)
+    // hit-tests the clip, so the click lands on the workspace behind it.
     await page.getByTestId("fieldCanvas").click({
         position: {
-            x: 0,
-            y: 0,
+            x: 24,
+            y: 300,
         },
     });
     await page.locator("body").press("ControlOrMeta+a");

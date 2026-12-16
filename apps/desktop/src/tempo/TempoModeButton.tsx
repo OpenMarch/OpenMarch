@@ -4,8 +4,8 @@
  * apart from the view controls (Fit, Compact). Tempo mode is
  * the code's name; the app calls it editing the music (owner, 2026-11-04). While the mode is on the
  * bar leaves this button out: the mode's header has Done, the one button out (Esc and Shift+T also leave) (owner, 2026-11-24).
- * Shift+T and tempo mode's key guard are the timeline panel's (`useTempoModeKeys`), so they work
- * in the touch layout too, where this button isn't shown.
+ * Shift+T is the `toggleTempoMode` action's key, and tempo mode's key guard is the timeline
+ * panel's (`useTempoModeKeys`), so both work in the touch layout too, where this button isn't shown.
  */
 import { MusicNotesIcon } from "@phosphor-icons/react";
 import { ShortcutTooltip } from "@/components/timeline/ShortcutTooltip";
@@ -17,7 +17,7 @@ export function TempoModeButton() {
     return (
         <ShortcutTooltip
             label={tolgee.t("tempoMode.button.label", "Edit music")}
-            shortcut="Shift + T"
+            action="toggleTempoMode"
             hint={tolgee.t(
                 "tempoMode.button.hint",
                 "The music file, and lining the counts up with it: tempo, time signatures, rehearsal marks",

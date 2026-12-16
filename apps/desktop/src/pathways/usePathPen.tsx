@@ -39,6 +39,7 @@ import {
     findTrailDrawTarget,
     findTrailTarget,
     groupMoveAt,
+    PathReads,
     pathObjectsAt,
     refitNeeded,
     readPathObjectIndex,
@@ -602,6 +603,8 @@ export function usePathPenActions(): void {
         const ask = ++asked.current;
         const beat = playheadBeat;
         void (async () => {
+            // Every target below is at this beat: their rows are read once, for all of them
+            const reads = new PathReads(db, beat);
             // A trail when the selected marchers are all in one follow move's line (step 4)
             const trail = await findTrailTarget(
                 db,
@@ -609,6 +612,7 @@ export function usePathPenActions(): void {
                 selectedIds,
                 drills,
                 beat,
+                reads,
             );
             if (trail) {
                 if (ask !== asked.current) return;
@@ -626,16 +630,17 @@ export function usePathPenActions(): void {
                 selectedIds,
                 drills,
                 beat,
+                reads,
             );
             const own =
                 group === null && one
-                    ? await findPathTarget(db, resolver, one.id, beat)
+                    ? await findPathTarget(db, resolver, one.id, beat, reads)
                     : null;
             // Where Rejoin goes (AP-R10): read the move's group paths unless a group path that
             // isn't a copy is shown (its outside marchers are the only ones it takes)
             const move =
                 group === null || group.lane?.detachedFrom != null
-                    ? await groupMoveAt(db, selectedIds, beat)
+                    ? await groupMoveAt(db, selectedIds, beat, reads)
                     : null;
             const rejoinTarget: RejoinTarget | null =
                 move === null
@@ -684,7 +689,13 @@ export function usePathPenActions(): void {
             // Several marchers, each on their own path: each one's line, faint (round 8)
             const lines =
                 one === null && selectedIds.length > 1
-                    ? await ownLinesOf(resolver, selectedIds, beat, drills)
+                    ? await ownLinesOf(
+                          resolver,
+                          selectedIds,
+                          beat,
+                          drills,
+                          reads,
+                      )
                     : [];
             if (ask !== asked.current) return;
             if (usePathPenStore.getState().session?.phase === "drawing") return;
@@ -710,17 +721,27 @@ async function ownLinesOf(
     marcherIds: readonly number[],
     beat: number,
     drills: ReadonlyMap<number, string>,
+    reads: PathReads,
 ): Promise<OwnLine[]> {
     const lines: OwnLine[] = [];
+    // Each marcher's move and lane, read for all of them at once (#1119)
+    await reads.preloadLanes(marcherIds);
     for (const id of [...marcherIds].sort((a, b) => a - b)) {
         const drill = drills.get(id) ?? `${id}`;
-        const copy = await findGroupTarget(db, resolver, [id], drills, beat);
+        const copy = await findGroupTarget(
+            db,
+            resolver,
+            [id],
+            drills,
+            beat,
+            reads,
+        );
         if (copy) {
             if (copy.lane && copy.routeId !== null)
                 lines.push({ target: copy, drill });
             continue;
         }
-        const own = await findPathTarget(db, resolver, id, beat);
+        const own = await findPathTarget(db, resolver, id, beat, reads);
         if (own && own.routeId !== null) lines.push({ target: own, drill });
     }
     return lines;

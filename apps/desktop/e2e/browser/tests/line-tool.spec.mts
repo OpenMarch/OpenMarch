@@ -735,6 +735,38 @@ test("change: typing 2*3+4*2 spaces the line in groups, shown in the group menu,
         .toBe(8);
 });
 
+test("change: after typing 2*3+4*2 and Enter, a second Enter on the focused group button places the line", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    const y = cf.y - 20 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 14 * S, y }),
+        await toScreen(page, { x: cf.x - 3.5 * S, y }),
+    );
+    const readout = page.getByTestId("shape-tool-readout");
+    await readout.getByTestId("shape-editor-interval").click();
+    await page.getByTestId("shape-editor-interval-input").fill("2*3+4*2");
+    await page.keyboard.press("Enter");
+    await expect(readout.getByTestId("shape-groups-menu")).toBeFocused();
+    const spaced = (await shapeOverlay(page))!;
+
+    // The button has keyboard focus, but its Enter still places the shape
+    await page.keyboard.press("Enter");
+    await expect(readout).toBeHidden();
+    await expect(page.getByTestId("shape-groups-content")).toBeHidden();
+    await expect.poll(() => onSpots(show, spaced.spots)).toBe(true);
+});
+
 test("change: the group menu takes a whole list, edits a row in place, and removing down to one group brings the interval back", async ({
     show,
 }) => {
@@ -1271,7 +1303,7 @@ test("change: a click on the first point closes a clicked line, Grid fills it, a
 
 // Who goes where on a Line (#528): a line drawn on marchers who all stand on
 // one placed Line keeps their order along it (Keep order, the default), the
-// menu offers Least travel and Reverse order too, and the choice is saved in the
+// menu offers Best fit, Least travel and Reverse order too, and the choice is saved in the
 // recipe, where a reopened line can pick again. Page 2 has no positions of
 // its own, so the line placed on page 1 is still standing there.
 test.describe("who goes where", () => {
@@ -1323,7 +1355,8 @@ test.describe("who goes where", () => {
                 .toEqual(ALL);
         };
 
-        // Page 1: a line drawn left to right, by least travel from home
+        // Page 1: a line drawn left to right, by Best fit from home (a new
+        // shape's own, 2026-12-05)
         await goToNextPage(show, "Page 1");
         await selectAll();
         await page.keyboard.press("l");
@@ -1335,7 +1368,7 @@ test.describe("who goes where", () => {
         );
         await expect(page.getByTestId("shape-order")).toHaveAttribute(
             "data-value",
-            "nearest",
+            "fit",
         );
         await page.getByTestId("shape-order").click();
         // Nobody stands on a placed line yet: Keep order is listed, greyed out
@@ -1347,6 +1380,7 @@ test.describe("who goes where", () => {
                 .getByRole("menuitemradio")
                 .locator("[data-label]"),
         ).toHaveText([
+            "Best fit",
             "Least travel",
             "Keep order",
             "Reverse order",
@@ -1365,9 +1399,7 @@ test.describe("who goes where", () => {
         await waitForIdle(page);
         // Its first spot is at the left: the order along it
         const alongA = await byX(show, 1);
-        expect(await orders(show)).toEqual([
-            { order_mode: "nearest", reverse: 0 },
-        ]);
+        expect(await orders(show)).toEqual([{ order_mode: "fit", reverse: 0 }]);
 
         // Page 2: everyone still on the line; a new line drawn right to left
         // below it keeps their order, so the first along A is first along B,
@@ -1392,6 +1424,7 @@ test.describe("who goes where", () => {
                 .getByRole("menuitemradio")
                 .locator("[data-label]"),
         ).toHaveText([
+            "Best fit",
             "Least travel",
             "Keep order",
             "Reverse order",
@@ -1570,6 +1603,119 @@ test("change: Curve in the Shapes tab draws a line bending through smooth points
             (p: { tension: number }) => p.tension,
         ),
     ).toEqual([1, 1, 1]);
+});
+
+/** How far the farthest of `line` is from the straight line through its ends */
+function bow(line: readonly Point[]): number {
+    const a = line[0]!;
+    const b = line[line.length - 1]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    return Math.max(
+        ...line.map(
+            (p) =>
+                Math.abs(
+                    (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x),
+                ) / len,
+        ),
+    );
+}
+
+test("change: a placed Arc is outlined along its path however its marchers are selected, never as a box round its chord (#1448)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.getByRole("tab", { name: "Shapes" }).click();
+    await page.getByTestId("shapes-tab-arc").click();
+    // A wide arc on a slant, so a box round its chord would be a thin diagonal one
+    const y = cf.y - 20 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 40 * S, y }),
+        await toScreen(page, { x: cf.x + 20 * S, y: y - 10 * S }),
+    );
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    await waitForIdle(page);
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+
+    /** The selected shape's outline, open and bowed off its chord as the arc is */
+    const editedAlongArc = async () => {
+        await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+        const outline = (await shapeOverlay(page))!.outline!;
+        expect(outline.length).toBeGreaterThan(8);
+        expect(bow(outline)).toBeGreaterThan(2 * S);
+    };
+    const marchers = await drawnMarchers(page);
+    const screen = marchers.map((m) => m.screen);
+    const left = Math.min(...screen.map((p) => p.x)) - 30;
+    const right = Math.max(...screen.map((p) => p.x)) + 30;
+    const topY = Math.min(...screen.map((p) => p.y)) - 30;
+    const bottom = Math.max(...screen.map((p) => p.y)) + 30;
+    const clearSelection = async () => {
+        await page.keyboard.press("Escape");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual([]);
+    };
+
+    // (a) A click on one of its marchers selects it whole, edited along its path
+    const t3 = marchers.find((m) => m.id === 3)!.screen;
+    await page.mouse.click(t3.x, t3.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await editedAlongArc();
+    await clearSelection();
+
+    // (c) A selection box across part of it: the whole arc outlined along its path
+    await drag(
+        page,
+        { x: left, y: topY },
+        { x: (left + right) / 2, y: bottom },
+    );
+    const part = (await readField(page)).selection;
+    expect(part.length).toBeGreaterThan(0);
+    expect(part.length).toBeLessThan(ALL.length);
+    const placed = page.getByTestId("placedBox");
+    await expect(placed).toHaveCount(1);
+    await expect(placed.locator("polygon")).toHaveCount(0);
+    const drawn = await placed
+        .locator("polyline")
+        .first()
+        .evaluate((el) =>
+            (el.getAttribute("points") ?? "")
+                .trim()
+                .split(/\s+/)
+                .map((pair) => {
+                    const [x, y] = pair.split(",").map(Number);
+                    return { x: x!, y: y! };
+                }),
+        );
+    expect(drawn.length).toBeGreaterThan(8);
+    const { zoom } = (await readField(page)).viewport;
+    expect(bow(drawn)).toBeGreaterThan(2 * S * zoom);
+    await page.mouse.click(right + 150, bottom + 150);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+
+    // (d) A selection box across all of it selects it whole, edited along its path
+    await drag(page, { x: left, y: topY }, { x: right, y: bottom });
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await expect(page.getByTestId("placedBox")).toHaveCount(0);
+    await editedAlongArc();
 });
 
 test("change: a click on a Curve's point selects it and shows its tangent bar, whose ends set its tension live; a double-click makes it a corner", async ({

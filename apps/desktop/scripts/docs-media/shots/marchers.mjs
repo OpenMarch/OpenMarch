@@ -241,6 +241,23 @@ const hideToasts = (page) =>
         )
         .catch(() => {});
 
+/** Selects G6–G10 at the end of Page 1 and hides them from there with the field menu (not filmed). */
+async function hideSabres(page, wait) {
+    const points = named(await marchers(page), SABRES);
+    await page.mouse.click(points[0].x, points[0].y);
+    await shiftSelect(page, points.slice(1), wait);
+    await page.mouse.click(points[0].x, points[0].y, { button: "right" });
+    await page.getByTestId("field-menu").waitFor();
+    await page.getByTestId("field-menu-hideFromPlayhead").click();
+    await page.getByTestId("visible-lane").waitFor();
+    await wait(1200);
+    // Let go of them: a selected marcher off the field is drawn faint
+    await page.keyboard.press("Escape");
+    await page.mouse.move(800, 990);
+    await wait(1000);
+    await hideToasts(page);
+}
+
 /** Opens the field display bar's Show on field panel. */
 async function openOverlays(page, wait) {
     await page.getByTestId("field-display-overlays").click();
@@ -917,6 +934,95 @@ const shots = [
             await page.getByRole("option").nth(2).click();
             await wait(1000);
             return { box: await sidebarPanel(page, 262) };
+        },
+    },
+    {
+        id: "marchers-hide-menu",
+        kind: "still",
+        // G6–G10 selected at the end of Page 1, the field menu open on G6 with Hide from playhead
+        // under the pointer
+        async setup({ page, wait, around }) {
+            await toPage1(page, wait);
+            const points = named(await marchers(page), SABRES);
+            await page.mouse.click(points[0].x, points[0].y);
+            await shiftSelect(page, points.slice(1), wait);
+            await page.mouse.click(points[0].x, points[0].y, {
+                button: "right",
+            });
+            await page.getByTestId("field-menu").waitFor();
+            await page.getByTestId("field-menu-hideFromPlayhead").hover();
+            await wait(600);
+            // The menu's middle: Equipment and Facing above, Show from playhead below
+            const menu = await around(page.getByTestId("field-menu"), 12);
+            const from = await page
+                .getByTestId("field-menu-equipment")
+                .boundingBox();
+            const to = await page
+                .getByTestId("field-menu-showFromPlayhead")
+                .boundingBox();
+            const top = from.y - 12;
+            return {
+                box: {
+                    x: menu.x,
+                    y: top,
+                    width: menu.width,
+                    height: to.y + to.height + 12 - top,
+                },
+            };
+        },
+    },
+    {
+        id: "marchers-visible-lane",
+        kind: "still",
+        // G6–G10 hidden from the end of Page 1: gone from the field there, and the Visible lane
+        // under the timeline with their row, Visible before and a striped Hidden bar from the
+        // playhead on
+        async setup({ page, wait }) {
+            await toPage1(page, wait);
+            await hideSabres(page, wait);
+            // The left of the timeline alone, so the lane's row reads at the guide's width (its
+            // name, the Visible bar and the start of the Hidden one) and no drill number above is
+            // cut in half
+            const pane = await page.getByTestId("timeline-pane").boundingBox();
+            return {
+                box: {
+                    x: pane.x,
+                    y: pane.y,
+                    width: Math.min(pane.width, 820),
+                    height: pane.height,
+                },
+            };
+        },
+    },
+    {
+        id: "marchers-hidden-faint",
+        kind: "still",
+        // The same guard hidden, with Show on field › Hidden on: drawn faint where they stand, the
+        // panel open beside them
+        async setup({ page, wait, union, around }) {
+            await toPage1(page, wait);
+            await hideSabres(page, wait);
+            await openOverlays(page, wait);
+            await page.getByTestId("field-display-hidden").click();
+            await page.mouse.move(800, 990);
+            await wait(1000);
+            const b = bounds(named(await marchers(page), SABRES));
+            return {
+                box: union(
+                    {
+                        x: b.left - 60,
+                        y: b.top - 60,
+                        width: b.right - b.left + 120,
+                        height: b.bottom - b.top + 120,
+                    },
+                    await around(
+                        page
+                            .locator("[data-radix-popper-content-wrapper]")
+                            .first(),
+                        12,
+                    ),
+                ),
+            };
         },
     },
     {

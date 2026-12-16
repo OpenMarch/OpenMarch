@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { ReactNode } from "react";
 import { T } from "@tolgee/react";
+import { useMobileUploadDraftStore } from "@/components/mobile/mobileUploadDraftStore";
 
 type SidebarModalStore = {
     isOpen: boolean;
@@ -25,18 +26,25 @@ export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
     ), // default
     contentId: "",
     toggleOpen: () =>
-        set((state) => ({
-            isOpen: !state.isOpen,
-        })),
+        set((state) => {
+            const nextOpen = !state.isOpen;
+            if (!nextOpen) useMobileUploadDraftStore.getState().reset();
+            return { isOpen: nextOpen };
+        }),
     setOpen: (open) =>
-        set(() => ({
-            isOpen: open,
-        })),
+        set(() => {
+            if (!open) useMobileUploadDraftStore.getState().reset();
+            return { isOpen: open };
+        }),
     setContent: (newContent, id) =>
-        set(() => ({
-            content: newContent,
-            contentId: id,
-        })),
+        set(() => {
+            if (id !== "mobile-export")
+                useMobileUploadDraftStore.getState().reset();
+            return {
+                content: newContent,
+                contentId: id,
+            };
+        }),
     setHighlightSelection: (highlight) =>
         set(() => ({
             highlightSelection: highlight,

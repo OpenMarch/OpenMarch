@@ -197,12 +197,12 @@ describe("placePropBlocks", () => {
             [
                 1,
                 [
-                    // On field from beat 1, turns to 90 degrees over 4 counts to beat 6
+                    // First changed on beat 1, turns to 90 degrees over 4 counts to beat 6
                     change({ beat: 1, rotation: 0 }),
                     change({ beat: 6, rotation: 90, transitionLength: 4 }),
                 ],
             ],
-            // A circle, on field from beat 4
+            // A circle, first changed on beat 4
             [2, [change({ beat: 4, outlineType: "circle" })]],
         ]),
     );
@@ -213,11 +213,11 @@ describe("placePropBlocks", () => {
         return true;
     };
 
-    it("leaves a prop out before its first change (Off field)", () => {
+    it("stands a prop on the field before its first change, as that change has it (#1242)", () => {
         const frame = createPropBlockFrame(keys, 2);
         placePropBlocks(tracks, 2, at(0, 0), frame, cachedShapeKey());
         expect(frame.counts[keys.indexOf("rectangle")]).toBe(1);
-        expect(frame.counts[keys.indexOf("circle")]).toBe(0);
+        expect(frame.counts[keys.indexOf("circle")]).toBe(1);
     });
 
     it("eases a turn as the 2D Outline does", () => {

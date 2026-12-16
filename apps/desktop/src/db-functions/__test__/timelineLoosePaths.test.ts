@@ -541,6 +541,10 @@ describeDbTests("Loose group paths (round 7)", (it) => {
         });
         expect(written.baked).toBe(false);
         expect(written.shared).toHaveLength(2);
+        // The same two by id, for an agent's warning (kept_as_group_path)
+        expect(written.sharedIds).toEqual(
+            [members[0]!, outsider].sort((a, b) => a - b),
+        );
         const lanes = await db
             .select()
             .from(L)

@@ -776,6 +776,24 @@ describe("a placed line", () => {
         );
     });
 
+    it("labels a saved smooth line as a curve", () => {
+        const line = keptLine();
+        const t = edit(
+            line,
+            {
+                ...paramsOf(line),
+                points: [
+                    { x: 100, y: 100, tension: 0 },
+                    { x: 150, y: 125, tension: 1 },
+                    { x: 200, y: 100, tension: 0 },
+                ],
+            },
+            ctx,
+        );
+        const placed = readBack(recipeOf(t));
+        expect(boxLabel(placed, STEP)).toBe("Curve · 2 steps");
+    });
+
     describe("a line saved by a newer build reads as plain positions", () => {
         const saved = () => {
             const recipe = recipeOf(keptLine());

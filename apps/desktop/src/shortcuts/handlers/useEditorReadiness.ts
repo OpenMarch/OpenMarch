@@ -55,7 +55,7 @@ export function useEditorReadiness() {
     /**
      * The selected marchers' positions where the selection edits (UI-9 Editing, P8.15): the
      * resolver's positions at the selected timeline's end, or homes at beat 0, for every selected
-     * marcher. A refused selection gives nothing here; the write (`useUpdateCoordinates` or
+     * marcher. A refused selection gives nothing here; the write (`runPositionEdit` or
      * `useUpdateSelectedMarchers`) says why, once.
      */
     const getSelectedMarcherPages = useCallback(

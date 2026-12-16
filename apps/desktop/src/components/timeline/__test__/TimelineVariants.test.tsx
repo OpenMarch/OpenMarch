@@ -19,8 +19,9 @@ import {
 } from "../TimelinePrimitives";
 import { Timeline, TimelineWaveformProvider } from "../Timeline";
 import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
+import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { getActionDefinition } from "@/shortcuts/definitions";
-import { findConflicts } from "@/shortcuts/keymap";
+import { findConflicts, type ShortcutOverrides } from "@/shortcuts/keymap";
 import * as platform from "@/shortcuts/platform";
 import {
     createLongTimelineStoryModel,
@@ -377,9 +378,18 @@ describe("timeline views", () => {
                 onPixelsPerBeatChange={onPixelsPerBeatChange}
             />,
         );
-        expect(
-            screen.getByRole("button", { name: /^Fit the show/ }),
-        ).toBeInTheDocument();
+        const fit = screen.getByRole("button", { name: /^Fit the show/ });
+        expect(fit).toHaveAttribute("aria-keyshortcuts", "Shift+Z");
+        // Rebound in Settings, the button names the new key (#1493)
+        act(() => {
+            useShortcutOverridesStore.setState({
+                overrides: { timelineFit: ["Shift+F"] },
+            });
+        });
+        expect(fit).toHaveAttribute("aria-keyshortcuts", "Shift+F");
+        act(() => {
+            useShortcutOverridesStore.setState({ overrides: {} });
+        });
     });
 
     it("synchronizes page boxes and clips with the selected range", () => {
@@ -2018,40 +2028,52 @@ describe("Fit (UI-12 review)", () => {
         width = 392;
     });
 
+    // Shift+Z is the Fit action's key (#1493): the app's shortcuts run it
     const Zoomed = ({
         initial,
         fitted,
         onZoom,
         onFittedChange,
+        overrides = {},
     }: {
         initial: number;
         fitted: boolean;
         onZoom: (pixelsPerBeat: number) => void;
         onFittedChange: (fitted: boolean) => void;
+        overrides?: ShortcutOverrides;
     }) => {
         const [pixelsPerBeat, setPixelsPerBeat] = useState(initial);
         const [zoomFitted, setZoomFitted] = useState(fitted);
         return (
-            <ExpandedTimeline
-                {...commonProps}
-                showTransport={false}
-                pixelsPerBeat={pixelsPerBeat}
-                onPixelsPerBeatChange={(next) => {
-                    onZoom(next);
-                    setPixelsPerBeat(next);
-                }}
-                zoomFitted={zoomFitted}
-                onZoomFittedChange={(next) => {
-                    onFittedChange(next);
-                    setZoomFitted(next);
-                }}
-            />
+            <>
+                <ShortcutDispatcher overrides={overrides} />
+                <ExpandedTimeline
+                    {...commonProps}
+                    showTransport={false}
+                    pixelsPerBeat={pixelsPerBeat}
+                    onPixelsPerBeatChange={(next) => {
+                        onZoom(next);
+                        setPixelsPerBeat(next);
+                    }}
+                    zoomFitted={zoomFitted}
+                    onZoomFittedChange={(next) => {
+                        onFittedChange(next);
+                        setZoomFitted(next);
+                    }}
+                />
+            </>
         );
     };
-    const shiftZ = () =>
+    const press = (key: string, extra: Partial<KeyboardEventInit> = {}) =>
         act(() => {
-            fireEvent.keyDown(window, { key: "Z", shiftKey: true });
+            fireEvent.keyDown(window, {
+                key,
+                code: `Key${key.toUpperCase()}`,
+                shiftKey: true,
+                ...extra,
+            });
         });
+    const shiftZ = () => press("Z");
 
     it("goes back to the zoom from before Fit", () => {
         const onZoom = vi.fn();
@@ -2112,13 +2134,7 @@ describe("Fit (UI-12 review)", () => {
                 onFittedChange={vi.fn()}
             />,
         );
-        act(() => {
-            fireEvent.keyDown(window, {
-                key: "Z",
-                shiftKey: true,
-                repeat: true,
-            });
-        });
+        press("Z", { repeat: true });
         const dialog = document.createElement("div");
         dialog.setAttribute("role", "dialog");
         dialog.setAttribute("data-state", "open");
@@ -2129,6 +2145,33 @@ describe("Fit (UI-12 review)", () => {
             dialog.remove();
         }
         expect(onZoom).not.toHaveBeenCalled();
+        // Nor to a popover, which isn't modal
+        const popover = document.createElement("div");
+        popover.setAttribute("data-radix-popper-content-wrapper", "");
+        document.body.appendChild(popover);
+        try {
+            shiftZ();
+        } finally {
+            popover.remove();
+        }
+        expect(onZoom).not.toHaveBeenCalled();
+    });
+
+    it("fits with the key it's rebound to, and no longer with Shift+Z (#1493)", () => {
+        const onZoom = vi.fn();
+        render(
+            <Zoomed
+                initial={32}
+                fitted={false}
+                onZoom={onZoom}
+                onFittedChange={vi.fn()}
+                overrides={{ timelineFit: ["Shift+F"] }}
+            />,
+        );
+        shiftZ();
+        expect(onZoom).not.toHaveBeenCalled();
+        press("F");
+        expect(onZoom).toHaveBeenLastCalledWith(10);
     });
 });
 

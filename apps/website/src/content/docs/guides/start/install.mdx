@@ -9,6 +9,9 @@ covers:
   - apps/desktop/src/components/launchpage/settings/InputSettings.tsx
   - i18n:web
   - i18n:settings.input
+  - apps/desktop/electron/main/macOS12Notice.ts
+  - apps/desktop/src/components/launchpage/MacOS12Notice.tsx
+  - i18n:launchpage.macOS12
 sidebar:
   order: 1
 ---
@@ -18,7 +21,7 @@ import InShort from "@/components/docs/InShort.astro";
 
 <InShort>Download the desktop app from [openmarch.com/download](/download/), or open [editor.openmarch.com](https://editor.openmarch.com) in a browser.</InShort>
 
-OpenMarch is free. The desktop app, for a Mac, Windows or Linux, and the web editor open the same `.dots` show files. To test the 0.2 beta, install it from GitHub instead: see [Testing the 0.2 beta](/guides/start/testing-0-2/).
+OpenMarch is free. The desktop app, for a Mac, Windows or Linux, and the web editor open the same `.dots` show files.
 
 ## The desktop app
 
@@ -26,7 +29,10 @@ OpenMarch is free. The desktop app, for a Mac, Windows or Linux, and the web edi
 2. Choose the download for your computer:
    - Windows: the `.exe` installer.
    - macOS: **Download for Apple Silicon** for a Mac with an M-series chip, or **Download for Intel** for an older Mac. Open the `.dmg` and drag OpenMarch into the Applications folder.
-   - Linux: the AppImage for your processor (x64 or ARM), or OpenMarch from the Snap Store. Before you run an AppImage, allow it to run as a program in its file properties, or run `chmod +x` on it.
+   - Linux, one of these for your processor (x64 or ARM). Pick one and stick with it: each keeps its own copy of the app.
+     - The `.deb`, for Debian, Ubuntu, Linux Mint and their relatives. Open it with your software installer, or run `sudo apt install ./OpenMarch-linux-amd64.deb` (`arm64` in place of `amd64` on ARM). OpenMarch then appears in your apps menu and opens `.dots` files.
+     - The AppImage, which runs on any Linux without installing. Before you run it, allow it to run as a program in its file properties, or run `chmod +x` on it.
+     - OpenMarch from the Snap Store, on Ubuntu and other systems with Snaps.
 3. Open OpenMarch. The first time, it asks for your language and light or dark, shows what's new, and asks how you want to work: [Basic or Expert](/guides/start/basic-and-expert/).
 
 The download page also lists earlier releases; see [Open a show in an older version](/troubleshooting/open-in-an-older-version/).
@@ -40,9 +46,17 @@ Open [editor.openmarch.com](https://editor.openmarch.com) in a browser. You don'
 
 [Save and open shows](/guides/files/save-and-open/) explains where the web editor keeps shows and how to back them up. The web editor has most of the desktop app, but no PDF exports (drill charts and coordinate sheets) and no <Ui k="settings.repairDotsFile" />. The 3D View opens in a pop-up window, so allow pop-ups for the site if your browser blocks them.
 
+## macOS 12 Monterey
+
+New versions of the desktop app stop supporting macOS 12 Monterey in January 2027, because the software OpenMarch is built on no longer runs on it. On a Mac with macOS 12, the start page shows <Ui k="launchpage.macOS12.title" /> above <Ui k="actions.ui.reportFeedback" />.
+
+- The version you have keeps working, and your shows open as before, but it won't update to newer versions.
+- To keep getting new versions, update your Mac to macOS 13 Ventura or later, if your Mac can run it.
+- Or use the [web editor](#the-web-editor): select <Ui k="launchpage.macOS12.openInBrowser" /> on the start page, or open [editor.openmarch.com](https://editor.openmarch.com). Firefox still gets updates on macOS 12; Chrome's last version for macOS 12 is 150. Back up your shows from the web editor often, as above.
+
 ## Tablets
 
-Use the web editor in Safari on an iPad or in Chrome on an Android tablet, and the desktop app on a Windows tablet. Fingers and a pen select, drag and draw on the field, and the window switches to a layout made for touch. [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/) explains how touch works. Phones are too small for now.
+Tablet support is in preview. Use the web editor in Safari on an iPad or in Chrome on an Android tablet, and the desktop app on a Windows tablet. Fingers and a pen select, drag and draw on the field, and the window switches to a layout made for touch. [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/) explains how touch works. Phones are too small for now.
 
 ## Update OpenMarch
 
@@ -52,6 +66,7 @@ The desktop app looks for a new version when it starts and every hour after. Whe
 - Updates download on their own. To be asked first, turn off <Ui k="settings.general.automaticDownload" /> in <Ui k="settings.title" /> › <Ui k="settings.general" />; the button then shows <Ui k="updates.pill.available" /> and offers <Ui k="updates.action.download" />, followed by the download's progress.
 - On a Mac, OpenMarch can only update itself from the Applications folder. Run from anywhere else, the button offers <Ui k="updates.action.moveToApplications" />.
 - If an update fails, the button turns red and offers <Ui k="updates.action.downloadInstaller" />, which opens the release page so you can install the new version yourself.
+- On Linux, the `.deb` doesn't install updates when you quit: select the button and then <Ui k="updates.action.updateNow" />, and enter your computer's password when it asks.
 - The Snap Store version updates through the Snap Store instead.
 
 ## Related

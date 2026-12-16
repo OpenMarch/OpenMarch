@@ -36,7 +36,7 @@ describe("battery models", () => {
 
     it("builds the snare 14 by 12 on the chest with a stick in each hand", () => {
         const m = batteryModel("snare");
-        expect(m.bone).toBe("spine002");
+        expect(m.bone).toBe("chest");
         const shell = m.pieces.filter((p) => p.part === PART_SHELL && !p.bone);
         const b = bounds(shell);
         expect(b.max[0] - b.min[0]).toBeCloseTo(0.356, 1);

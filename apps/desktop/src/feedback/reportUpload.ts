@@ -9,7 +9,23 @@
  * keep the `signed_id`. Then create the report with those ids.
  */
 
-export type ReportFileSlot = "recording" | "show_file" | "diagnostics";
+export type ReportFileSlot =
+    | "recording"
+    | "show_file"
+    | "diagnostics"
+    | DrillReportFileSlot;
+
+/** Files only a drill import report carries (om-online#117) */
+export type DrillReportFileSlot =
+    | "drill_file"
+    | "coordinate_sheets"
+    | "drill_charts";
+
+export const DRILL_REPORT_FILE_SLOTS: readonly DrillReportFileSlot[] = [
+    "drill_file",
+    "coordinate_sheets",
+    "drill_charts",
+];
 
 export interface ReportUploadSource {
     readonly slot: ReportFileSlot;

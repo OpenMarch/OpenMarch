@@ -152,7 +152,7 @@ export async function createMarchers({
     return transactionResult;
 }
 
-const updateMarchersInTransaction = async ({
+export const updateMarchersInTransaction = async ({
     modifiedMarchers,
     tx,
 }: {
@@ -226,6 +226,39 @@ const deleteMarchersInTransaction = async ({
 };
 
 /**
+ * Deletes the given marchers along with their timeline assignments, emptied cues, and emptied
+ * shape recipes inside an existing transaction. Shared by {@link deleteMarchers} and the
+ * `removeMarchers` command so both perform the exact same delete in one undo step.
+ */
+export async function removeMarchersInTransaction({
+    marcherIds,
+    tx,
+}: {
+    marcherIds: Set<number>;
+    tx: DbTransaction;
+}): Promise<DatabaseMarcher[]> {
+    await removeDeletedMarchersFromTimelinesInTransaction({
+        tx,
+        marcherIds: [...marcherIds],
+    });
+    // The cues these marchers are in: one left with no performers goes too, in
+    // the same edit (ADR 0004 D-2)
+    const cueIds = await cueIdsOfMarchersInTransaction({
+        tx,
+        marcherIds,
+    });
+    const deleted = await deleteMarchersInTransaction({
+        marcherIds,
+        tx,
+    });
+    await deleteCuesLeftEmptyInTransaction({ tx, cueIds });
+    // A shape (ADR 0006) whose last marcher went goes too; a database from before
+    // shapes has none
+    if (await hasShapeRecipes(tx)) await deleteEmptyRecipes(tx);
+    return deleted;
+}
+
+/**
  * Deletes the marchers with the given ids and all of their marcherPages.
  * CAUTION - This will also delete all of the marcherPages associated with the marchers.
  *
@@ -250,27 +283,7 @@ export async function deleteMarchers({
     const deleteResponse = await transactionWithHistory(
         db,
         "deleteMarchers",
-        async (tx) => {
-            await removeDeletedMarchersFromTimelinesInTransaction({
-                tx,
-                marcherIds: [...marcherIds],
-            });
-            // The cues these marchers are in: one left with no performers goes too, in
-            // the same edit (ADR 0004 D-2)
-            const cueIds = await cueIdsOfMarchersInTransaction({
-                tx,
-                marcherIds,
-            });
-            const deleted = await deleteMarchersInTransaction({
-                marcherIds,
-                tx,
-            });
-            await deleteCuesLeftEmptyInTransaction({ tx, cueIds });
-            // A shape (ADR 0006) whose last marcher went goes too; a database from before
-            // shapes has none
-            if (await hasShapeRecipes(tx)) await deleteEmptyRecipes(tx);
-            return deleted;
-        },
+        async (tx) => removeMarchersInTransaction({ marcherIds, tx }),
     );
     return deleteResponse;
 }

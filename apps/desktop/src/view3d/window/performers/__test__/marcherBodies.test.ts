@@ -30,6 +30,17 @@ import {
 import { hornRowSpec } from "../marchers/hornRows";
 import { platformRig } from "../marchers/platformClip";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
+import { bakeImage, readBone } from "@/view3d/render/bakeFormat";
+import type { ChannelBake } from "@/view3d/render/channelBake";
+
+/** Every bone of bake row `row`, one matrix after another. */
+function bakeRow(bake: ChannelBake, row: number): Float32Array {
+    const img = bakeImage(bake);
+    const out = new Float32Array(bake.bones * 16);
+    for (let b = 0; b < bake.bones; b++)
+        out.set(readBone(img, bake.bones, row, b), b * 16);
+    return out;
+}
 
 async function body(): Promise<BufferGeometry> {
     const b = fs.readFileSync(
@@ -460,12 +471,11 @@ describe("stepping off on the right foot", () => {
             Object.keys(left.rows).sort(),
         );
         // a mirrored forward march is not the same bake as the original (the feet swap)
-        const row = right.rows["8to5"];
-        const a = left.texture.image.data as Float32Array;
-        const b = right.texture.image.data as Float32Array;
+        const row = right.rows["8to5"].row;
+        const a = bakeRow(left, row);
+        const b = bakeRow(right, row);
         let differs = 0;
-        const width = left.texture.image.width * 4;
-        for (let i = row.row * width; i < (row.row + 1) * width; i++)
+        for (let i = 0; i < a.length; i++)
             if (Math.abs(a[i] - b[i]) > 1e-6) differs++;
         expect(differs).toBeGreaterThan(0);
     });
@@ -495,16 +505,8 @@ describe("stepping off on the right foot", () => {
             { slideL8to5: slideL, slideR8to5: slideR },
             "right",
         );
-        const width = whole.texture.image.width * 4;
-        const rowData = (bake: typeof whole, name: string) => {
-            const r = bake.rows[name].row;
-            return Array.from(
-                (bake.texture.image.data as Float32Array).slice(
-                    r * width,
-                    (r + 1) * width,
-                ),
-            );
-        };
+        const rowData = (bake: typeof whole, name: string) =>
+            Array.from(bakeRow(bake, bake.rows[name].row));
         expect(rowData(perRow, mirrorRow("slideL8to5"))).toEqual(
             rowData(whole, "slideL8to5"),
         );

@@ -37,18 +37,60 @@ export const isCrabFamily = (family) =>
 
 const _cache = new WeakMap();
 const _byBase = new WeakMap();
+const _loops = new WeakMap();
+
 // Every clip by base and height: a crab pack puts thousands of clips in the manifest.
+// Tracks `len` so entries pushed later (live changes) are picked up without a full rescan.
 function clipByBase(manifest, base, height) {
-    let index = _byBase.get(manifest);
-    if (!index) {
-        index = new Map();
-        for (const c of clipsOf(manifest)) {
+    const clips = clipsOf(manifest);
+    let entry = _byBase.get(manifest);
+    if (!entry || clips.length < entry.len) {
+        const map = new Map();
+        for (let i = 0; i < clips.length; i++) {
+            const c = clips[i];
             const key = `${c.base}|${c.height ?? 1}`;
-            if (!index.has(key)) index.set(key, c);
+            if (!map.has(key)) map.set(key, c);
         }
-        _byBase.set(manifest, index);
+        entry = { len: clips.length, map };
+        _byBase.set(manifest, entry);
+    } else if (clips.length > entry.len) {
+        const { map } = entry;
+        for (let i = entry.len; i < clips.length; i++) {
+            const c = clips[i];
+            const key = `${c.base}|${c.height ?? 1}`;
+            if (!map.has(key)) map.set(key, c);
+        }
+        entry.len = clips.length;
     }
-    return index.get(`${base}|${height}`);
+    return entry.map.get(`${base}|${height}`);
+}
+
+// Loop clips alone (a tiny fraction of a manifest with turns/crab packs), kept in sync with pushes.
+function loopClipsOf(manifest) {
+    const clips = clipsOf(manifest);
+    let entry = _loops.get(manifest);
+    if (!entry || clips.length < entry.len) {
+        const list = [];
+        for (let i = 0; i < clips.length; i++) {
+            const c = clips[i];
+            if (c.loop !== false && c.step_m > 0) list.push(c);
+        }
+        entry = { len: clips.length, list };
+        _loops.set(manifest, entry);
+        _cache.delete(manifest);
+    } else if (clips.length > entry.len) {
+        let added = false;
+        for (let i = entry.len; i < clips.length; i++) {
+            const c = clips[i];
+            if (c.loop !== false && c.step_m > 0) {
+                entry.list.push(c);
+                added = true;
+            }
+        }
+        entry.len = clips.length;
+        if (added) _cache.delete(manifest);
+    }
+    return entry.list;
 }
 const clipsOf = (manifest) =>
     Array.isArray(manifest) ? manifest : manifest.clips;
@@ -57,21 +99,24 @@ const sameHeight = (c, h) => Math.abs((c.height ?? 1) - h) < 1e-6;
 // The family's loops at one height class, sorted by step_m, with one clip per size: a clip with `min_bpm`
 // (6to5_fast) replaces its sibling of the same step and direction when bpm >= min_bpm, and is left out below.
 export function familySizes(manifest, family, { height = 1, bpm = 120 } = {}) {
-    const crab = isCrabFamily(family);
-    const dir = crab
-        ? null
-        : typeof family === "string"
-          ? FAMILIES[family]
-          : family;
+    const isStr = typeof family === "string";
+    const crab = isStr && isCrabFamily(family);
+    const dir = crab ? null : isStr ? FAMILIES[family] : family;
     if (!crab && !dir) throw new Error(`familySizes: unknown family ${family}`);
-    const key = `${crab ? family : dir}|${height}|${bpm}`;
-    let byKey = _cache.get(manifest);
-    if (!byKey) _cache.set(manifest, (byKey = new Map()));
-    if (byKey.has(key)) return byKey.get(key);
+    const loops = loopClipsOf(manifest);
+    let byHeight = _cache.get(manifest);
+    if (!byHeight) _cache.set(manifest, (byHeight = new Map()));
+    let byFamily = byHeight.get(height);
+    if (!byFamily) byHeight.set(height, (byFamily = new Map()));
+    const famKey = isStr ? family : String(dir);
+    let byBpm = byFamily.get(famKey);
+    if (!byBpm) byFamily.set(famKey, (byBpm = new Map()));
+    const cached = byBpm.get(bpm);
+    if (cached) return cached;
     const bySize = new Map();
-    for (const c of clipsOf(manifest)) {
-        if (c.loop === false || !(c.step_m > 0) || !sameHeight(c, height))
-            continue;
+    for (let i = 0; i < loops.length; i++) {
+        const c = loops[i];
+        if (!sameHeight(c, height)) continue;
         if (crab) {
             if (c.family !== family) continue;
         } else {
@@ -86,7 +131,7 @@ export function familySizes(manifest, family, { height = 1, bpm = 120 } = {}) {
         if (!have || (c.min_bpm ?? 0) > (have.min_bpm ?? 0)) bySize.set(k, c); // the faster technique wins at its tempo
     }
     const out = [...bySize.values()].sort((p, q) => p.step_m - q.step_m);
-    byKey.set(key, out);
+    byBpm.set(bpm, out);
     return out;
 }
 
@@ -229,9 +274,7 @@ export function turnedClips(manifest, pick, dir, kind) {
                 : null;
     const has = (base) =>
         base !== null &&
-        clipsOf(manifest).some(
-            (c) => c.base === `${kind}_${base}` && sameHeight(c, pick.height),
-        );
+        clipByBase(manifest, `${kind}_${base}`, pick.height) !== undefined;
     let built = 0;
     if (fam === "forward" || fam === "backward") {
         for (const d of TURNED_DEG) {
@@ -299,14 +342,17 @@ export function turnAt(pair, u) {
 export function turnRoot(manifest, pair, u) {
     const [x, z] = blendRoot(manifest, pair, u);
     if (!pair.residual || !pair.pivot) return [x, z];
-    const rot = (t, a, b) => [
-        Math.cos(t) * a + Math.sin(t) * b,
-        -Math.sin(t) * a + Math.cos(t) * b,
-    ];
     const [px, pz] = pair.pivot,
         t0 = turnAt(pair, 0),
         t = turnAt(pair, u);
-    const [ax, az] = rot(t0, px, pz),
-        [bx, bz] = rot(t, px - x, pz - z);
-    return [ax - bx, az - bz];
+    const c0 = Math.cos(t0),
+        s0 = Math.sin(t0);
+    const ct = Math.cos(t),
+        st = Math.sin(t);
+    const dx = px - x,
+        dz = pz - z;
+    return [
+        c0 * px + s0 * pz - (ct * dx + st * dz),
+        -s0 * px + c0 * pz - (-st * dx + ct * dz),
+    ];
 }

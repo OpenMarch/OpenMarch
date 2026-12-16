@@ -27,6 +27,7 @@ import {
     press,
     release,
     targetsOf,
+    type ToolState,
 } from "../../tool/toolMachine";
 import type { ShapeContext, XY } from "../../types";
 
@@ -542,7 +543,8 @@ describe("an outline: both spacings are the designer's, held exactly (owner on #
             at: { x: -200 + (i % 8) * 30, y: 200 + Math.floor(i / 8) * 30 },
             drillRank: i,
         }));
-        let t = openTool(boxTool, marchers);
+        // Least travel: it is what never crosses walks (Best fit, a new shape's own, may)
+        let t: ToolState = { ...openTool(boxTool, marchers), order: "nearest" };
         t = press(t, { x: 0, y: 0 }, env);
         t = pointerMove(t, { x: 70, y: 50 }, env);
         t = release(t, ctx);

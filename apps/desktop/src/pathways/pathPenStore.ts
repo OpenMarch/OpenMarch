@@ -721,6 +721,10 @@ export function selectWalkers(
     return true;
 }
 
+/** Whether `marcherId` is in the selection the pen reads and writes */
+export const isWalkerSelected = (marcherId: number): boolean =>
+    selectionPort.get().includes(marcherId);
+
 /** Shift-click on a lane: that marcher in or out of the selection. True when it's now in. */
 export function toggleWalker(marcherId: number): boolean {
     const now = selectionPort.get();

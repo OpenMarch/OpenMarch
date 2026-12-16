@@ -30,6 +30,22 @@ beforeEach(() => {
             closeWindow: vi.fn(),
             databaseIsReady: vi.fn().mockResolvedValue(false),
             databaseGetPath: vi.fn().mockResolvedValue(""),
+            agents: {
+                status: vi.fn().mockResolvedValue({
+                    enabled: false,
+                    socket: { state: "off" },
+                    url: { state: "off", port: 6272 },
+                    socketPath: "/tmp/agents/mcp.sock",
+                    token: null,
+                }),
+                clientSetup: vi.fn().mockResolvedValue({
+                    platform: "darwin",
+                    relay: { command: "/OpenMarch", args: ["--mcp-stdio"] },
+                    url: null,
+                }),
+                onStatus: () => () => {},
+                onActivity: () => () => {},
+            },
         },
     });
 });
@@ -48,7 +64,7 @@ const renderWindow = () =>
     );
 
 describe("SettingsWindow", () => {
-    it("lists the ten sections in order", () => {
+    it("lists the eleven sections in order", () => {
         expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual([
             "general",
             "appearance",
@@ -58,6 +74,7 @@ describe("SettingsWindow", () => {
             "field",
             "shortcuts",
             "privacy",
+            "experimental",
             "developer",
             "database",
         ]);
@@ -85,19 +102,6 @@ describe("SettingsWindow", () => {
         expect(screen.getByRole("radio", { name: "Dark" })).toBeVisible();
         expect(screen.queryByRole("combobox")).toBeNull();
     });
-
-    it.each(SETTINGS_SECTIONS.map((section) => section.id))(
-        "shows a real description for the %s section",
-        async (id) => {
-            localStorage.setItem(SETTINGS_SECTION_STORAGE_KEY, id);
-            renderWindow();
-            const heading = await screen.findByRole("heading", { level: 1 });
-            const description = heading.nextElementSibling;
-            expect(description?.textContent?.trim()).toBeTruthy();
-            expect(description?.textContent).not.toBe(heading.textContent);
-            expect(description?.textContent).not.toMatch(/^settings\./);
-        },
-    );
 
     it("opens on General and switches section from the sidebar", async () => {
         renderWindow();

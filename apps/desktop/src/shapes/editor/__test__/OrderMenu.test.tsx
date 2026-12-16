@@ -1,21 +1,45 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { OrderChoice } from "../../assign";
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+} from "@testing-library/react";
+import {
+    ORDER_CHOICES,
+    UNORDERED_CHOICES,
+    type MenuChoice,
+    type OrderChoice,
+} from "../../assign";
 import { OrderMenu } from "../OrderMenu";
+import {
+    pressPick,
+    releasePick,
+    setPlacedPickSubject,
+    stopPicking,
+    togglePicking,
+    type PickSubject,
+} from "../../tool/pickByHand";
 
 /**
- * Who goes where on the floating editor (#528, 09-who-goes-where.md): one menu of Least travel,
- * Keep order, Reverse order, Inside out, Zipper and Within sections, each named in words alike (no
+ * Who goes where on the floating editor (#528, 09-who-goes-where.md): one menu of Best fit, Least
+ * travel, Keep order, Reverse order, Inside out, Zipper and Within sections, each named in words alike (no
  * number pictures since 2026-11-30, owner) and shown walking in its tip. A choice that doesn't fit
  * is greyed out and says why.
  */
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    stopPicking();
+    setPlacedPickSubject(null);
+});
 
 const renderMenu = (
     current: OrderChoice,
     keepOffered = true,
-    readout?: { biggest: string | null; crossings: number },
+    readout?: { biggest: string | null; crossings: number; collisions: number },
+    choices: readonly MenuChoice[] = ORDER_CHOICES,
 ) => {
     const pick = vi.fn();
     render(
@@ -23,6 +47,7 @@ const renderMenu = (
             target={{
                 order: {
                     current,
+                    choices,
                     why: (choice) =>
                         !keepOffered &&
                         (choice === "keep" || choice === "inside")
@@ -45,6 +70,7 @@ describe("who goes where's menu", () => {
         openMenu();
         const items = screen.getAllByRole("menuitemradio");
         expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
+            "shape-order-fit",
             "shape-order-nearest",
             "shape-order-keep",
             "shape-order-reverse",
@@ -59,6 +85,7 @@ describe("who goes where's menu", () => {
                 (item) => item.querySelector("[data-label]")?.textContent,
             ),
         ).toEqual([
+            "Best fit",
             "Least travel",
             "Keep order",
             "Reverse order",
@@ -149,18 +176,81 @@ describe("who goes where's menu", () => {
         );
     });
 
-    it("says what the current answer gives: the biggest step and paths crossing", () => {
-        renderMenu("keep", true, { biggest: "6 to 5", crossings: 2 });
+    it("lists Best fit and Least travel, then By hand, on a kind with no order along it", () => {
+        const pick = renderMenu("fit", true, undefined, UNORDERED_CHOICES);
+        expect(screen.getByTestId("shape-order")).toHaveAccessibleName(
+            "Who goes where: Best fit",
+        );
+        openMenu();
+        expect(
+            screen
+                .getAllByRole("menuitemradio")
+                .map((item) => item.getAttribute("data-testid")),
+        ).toEqual([
+            "shape-order-fit",
+            "shape-order-nearest",
+            "shape-order-hand",
+        ]);
+        expect(screen.getByTestId("shape-order-fit")).toHaveAttribute(
+            "aria-checked",
+            "true",
+        );
+        fireEvent.click(screen.getByTestId("shape-order-nearest"));
+        expect(pick).toHaveBeenCalledExactlyOnceWith("nearest");
+    });
+
+    it("says what Best fit does over its walking picture, a line turned a quarter turn in order", () => {
+        const pick = renderMenu("nearest");
+        openMenu();
+        expect(
+            screen.getByTestId("shape-order-fit"),
+        ).toHaveAccessibleDescription(
+            "Turns the form to face the new shape, then takes the shortest walks. Skips answers where marchers would walk through each other.",
+        );
+        fireEvent.pointerEnter(screen.getByTestId("shape-order-fit"));
+        const picture = screen.getAllByTestId("shape-order-fit-animation")[0]!;
+        expect(picture.getAttribute("data-sequence")).toBe("1 2 3 4 5 6 7");
+        expect(picture.querySelectorAll("[data-lead]")).toHaveLength(1);
+        fireEvent.click(screen.getByTestId("shape-order-fit"));
+        expect(pick).toHaveBeenCalledExactlyOnceWith("fit");
+    });
+
+    it("says what the current answer gives: the biggest step, paths crossing and collisions", () => {
+        renderMenu("keep", true, {
+            biggest: "6 to 5",
+            crossings: 2,
+            collisions: 3,
+        });
         openMenu();
         expect(screen.getByTestId("shape-order-readout")).toHaveTextContent(
             "Biggest step 6 to 5 · 2 pairs of paths cross",
         );
+        expect(
+            screen.getByTestId("shape-order-readout-collisions"),
+        ).toHaveTextContent("3 pairs pass within a step of each other");
         cleanup();
-        renderMenu("keep", true, { biggest: null, crossings: 0 });
+        renderMenu("keep", true, {
+            biggest: null,
+            crossings: 0,
+            collisions: 1,
+        });
         openMenu();
         expect(screen.getByTestId("shape-order-readout")).toHaveTextContent(
             "No paths cross",
         );
+        expect(
+            screen.getByTestId("shape-order-readout-collisions"),
+        ).toHaveTextContent("1 pair passes within a step of each other");
+        cleanup();
+        renderMenu("keep", true, {
+            biggest: null,
+            crossings: 0,
+            collisions: 0,
+        });
+        openMenu();
+        expect(
+            screen.getByTestId("shape-order-readout-collisions"),
+        ).toHaveTextContent("Nobody passes within a step of anyone");
         cleanup();
         renderMenu("keep");
         openMenu();
@@ -180,7 +270,7 @@ describe("who goes where's menu", () => {
     });
 
     it("changes nothing when the answer it's on is picked", () => {
-        for (const current of ["nearest", "keep", "reverse"] as const) {
+        for (const current of ["fit", "nearest", "keep", "reverse"] as const) {
             const pick = renderMenu(current);
             openMenu();
             fireEvent.click(screen.getByTestId(`shape-order-${current}`));
@@ -199,5 +289,58 @@ describe("who goes where's menu", () => {
         openMenu();
         fireEvent.click(screen.getByTestId("shape-order-nearest"));
         expect(fromReverse).toHaveBeenCalledExactlyOnceWith("nearest");
+    });
+
+    it("while picking by hand, says how many pairs are made and starts over from an option chosen", () => {
+        const marchers = [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+        ];
+        const layOut = vi.fn(() => true);
+        let assignment = [0, 1];
+        const subject: PickSubject = {
+            about: "placed",
+            points: () => ({
+                marchers,
+                spots: [
+                    { x: 0, y: 400 },
+                    { x: 100, y: 400 },
+                ],
+            }),
+            assignment: () => assignment,
+            ids: () => [1, 2],
+            // The pair trades the two: the count is of pairs that hold
+            pair: ([[m, slot]]) => {
+                assignment = m === 0 ? [slot!, 1 - slot!] : [1 - slot!, slot!];
+                return true;
+            },
+            undo: () => {},
+            redo: () => {},
+            hand: () => false,
+            layOut,
+        };
+        setPlacedPickSubject(() => subject);
+        togglePicking();
+        // The shape is By hand while picking
+        const pick = renderMenu("hand");
+        expect(screen.getByTestId("shape-order")).toHaveTextContent("By hand");
+        // One pair: a marcher, then a spot
+        act(() => {
+            pressPick(marchers[0]!);
+            releasePick();
+            pressPick({ x: 100, y: 400 });
+            releasePick();
+        });
+        expect(screen.getByTestId("shape-order")).toHaveTextContent(
+            "By hand · 1 set",
+        );
+        openMenu();
+        fireEvent.click(screen.getByTestId("shape-order-reverse"));
+        // Laid out again through the session, which keeps the shape By hand: not the menu's own
+        // pick, which would leave By hand
+        expect(layOut).toHaveBeenCalledExactlyOnceWith("reverse");
+        expect(pick).not.toHaveBeenCalled();
+        expect(screen.getByTestId("shape-order")).toHaveTextContent("By hand");
+        expect(screen.getByTestId("shape-order")).not.toHaveTextContent("set");
     });
 });

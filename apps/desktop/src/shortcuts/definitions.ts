@@ -3,8 +3,27 @@ import { isWebBuild } from "@/utilities/webBuild";
  * Where an action's key works. `canvas` keys beat `global` ones on the same key; `fieldEdit` keys
  * work only in the Edit field mode (#824), whose handlers exist only while it's on, and beat both
  * there. A `fieldEdit` key may reuse a `canvas` key (Delete, H, R, the arrows) but not a global one.
+ * `tempo` keys work only while editing music (tempo mode), and may reuse a `canvas` key too, as
+ * tempo mode turns the canvas's keys off. `cueLane` keys work only on a focused cue in a cue lane
+ * (`CUE_LANE_KEY_ATTRIBUTE`) and beat every other key there, so they may reuse any key: the field's
+ * Alt+arrows nudge marchers everywhere else (#1493). Settings and the Shortcuts dialog say where
+ * (`SCOPE_NOTE_KEYS`).
  */
-export type ActionScope = "global" | "canvas" | "fieldEdit";
+export type ActionScope =
+    | "global"
+    | "canvas"
+    | "fieldEdit"
+    | "tempo"
+    | "cueLane";
+
+/** The note Settings and the Shortcuts dialog show by the keys of a scope that works in one place */
+export const SCOPE_NOTE_KEYS: Partial<Record<ActionScope, string>> = {
+    tempo: "settings.shortcuts.where.tempo",
+    cueLane: "settings.shortcuts.where.cueLane",
+};
+
+/** Marks a cue lane's focusable cue, whose keys are the `cueLane` scope's (#1493) */
+export const CUE_LANE_KEY_ATTRIBUTE = "data-cue-lane-key";
 export type ActionCategory =
     | "file"
     | "edit"
@@ -332,12 +351,12 @@ const STATIC_ACTIONS = {
         defaultBindings: isWebBuild ? ["$mod+S"] : [],
     },
     // Working-copy saves (ADR 0018): write the show file now instead of a few seconds later.
-    // No default key yet: Cmd/Ctrl+S swaps marchers on desktop.
+    // On the web, Cmd/Ctrl+S downloads the show (above) and there are no working copies.
     saveNow: {
         labelKey: "actions.file.saveNow",
         category: "file",
         scope: "global",
-        defaultBindings: [],
+        defaultBindings: isWebBuild ? [] : ["$mod+S"],
     },
     launchNewFileDialogue: {
         labelKey: "actions.file.newDialogue",
@@ -423,6 +442,13 @@ const STATIC_ACTIONS = {
         category: "edit",
         scope: "global",
         defaultBindings: ["$mod+Shift+Z", "Control+Shift+Z"],
+    },
+    // The open show's recent steps, each marked as the person's or an agent's (ADR 0022 §2)
+    showRecentChanges: {
+        labelKey: "actions.edit.recentChanges",
+        category: "edit",
+        scope: "global",
+        defaultBindings: [],
     },
 
     // Navigation and playback
@@ -539,7 +565,8 @@ const STATIC_ACTIONS = {
         labelKey: "actions.playback.toggleMetronome",
         category: "playback",
         scope: "global",
-        defaultBindings: ["$mod+M", "Control+M"],
+        // K first, the key tooltips show. Not ⌘M: macOS minimizes with it (fork #1492)
+        defaultBindings: ["K", "Control+M"],
     },
 
     // Batch editing
@@ -585,16 +612,16 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
     },
     // Holds (#472): the selected marchers on the current page box are Held where the previous
-    // page leaves them, as the page box menu's entry. ⌘H / Ctrl+H for hold (owner, 2026-11-02); plain
-    // H is the shape editor's hide-marchers. On macOS the app menu's Hide takes ⌘H, so Control+H is
-    // listed as well, as Metronome does with ⌘M
+    // page leaves them, as the page box menu's entry. Ctrl+H for hold (owner, 2026-11-02), ⌃H on a
+    // Mac, where the system's Hide takes ⌘H (fork #1491, #1492); plain H is the shape editor's
+    // hide-marchers
     timelineHoldFromPrevious: {
         labelKey: "actions.batchEdit.holdFromPrevious",
         labelHoldTerms: true,
         keywordsKey: "actions.batchEdit.holdKeywords",
         category: "batchEdit",
         scope: "canvas",
-        defaultBindings: ["$mod+H", "Control+H"],
+        defaultBindings: ["Control+H"],
     },
     // Holds, Expert (#476): the selected marchers are Held from the start flag to the playhead,
     // their moves inside the window taken out (holds review R8). Unbound
@@ -685,6 +712,21 @@ const STATIC_ACTIONS = {
     cueMoveToPlayhead: {
         labelKey: "actions.cues.moveToPlayhead",
         keywordsKey: "actions.cues.cueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // Visible (fork #1245): the selection off the field, or back on, from the playhead. Unbound
+    hideFromPlayhead: {
+        labelKey: "actions.cues.hideFromPlayhead",
+        keywordsKey: "actions.cues.visibleKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    showFromPlayhead: {
+        labelKey: "actions.cues.showFromPlayhead",
+        keywordsKey: "actions.cues.visibleKeywords",
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: [],
@@ -788,6 +830,13 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
+    toggleVisibleLane: {
+        labelKey: "actions.cues.toggleVisibleLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
     // Facing cues (fork #993): where the selected performers face from the paused playhead, one
     // lasting cue that turns each from their own angle (`cues/facing.ts`). The field menu's Facing
     // submenu runs these; the sides' labels follow the field's side names (the handlers)
@@ -864,9 +913,7 @@ const STATIC_ACTIONS = {
     },
     // A Facing keyframe (the diamond last focused, clicked or opened in the lane), else the picked
     // Facing cue, to another count without a drag (fork #1381). Move to count… asks the count in
-    // the lane (Enter on a selected diamond, F2); a count earlier or later is the focused
-    // diamond's Alt+Left and Alt+Right, which the lane runs (the window's Alt+arrows nudge
-    // marchers). Unbound
+    // the lane (Enter on a selected diamond, F2). Unbound
     cueMoveToCount: {
         labelKey: "actions.cues.moveToCount",
         keywordsKey: "actions.cues.moveKeywords",
@@ -874,19 +921,22 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // A count earlier or later: Alt+Left and Alt+Right on a focused diamond, as a DAW nudges a
+    // clip and After Effects a keyframe. Only there (the `cueLane` scope, #1493): everywhere else
+    // Alt+arrows nudge the selected marchers, and changing one doesn't change the other
     cueMoveEarlier: {
         labelKey: "actions.cues.moveEarlier",
         keywordsKey: "actions.cues.moveKeywords",
         category: "batchEdit",
-        scope: "canvas",
-        defaultBindings: [],
+        scope: "cueLane",
+        defaultBindings: ["Alt+ArrowLeft"],
     },
     cueMoveLater: {
         labelKey: "actions.cues.moveLater",
         keywordsKey: "actions.cues.moveKeywords",
         category: "batchEdit",
-        scope: "canvas",
-        defaultBindings: [],
+        scope: "cueLane",
+        defaultBindings: ["Alt+ArrowRight"],
     },
     setAllMarchersToNextPage: {
         labelKey: "actions.batchEdit.moveAllToNextSpots",
@@ -976,10 +1026,8 @@ const STATIC_ACTIONS = {
         labelKey: "actions.swap.swap",
         category: "alignment",
         scope: "canvas",
-        // On the web, Cmd/Ctrl+S downloads the show (saving), so swap moves.
-        defaultBindings: isWebBuild
-            ? ["$mod+Shift+S"]
-            : ["$mod+S", "Control+S"],
+        // Not Cmd/Ctrl+S: that saves, on desktop and on the web (fork #1491)
+        defaultBindings: ["$mod+Shift+S"],
     },
 
     // UI
@@ -1043,6 +1091,17 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // Marchers and props off the field (Visible cues, fork #1245), drawn faint: Show on field's
+    // Hidden. Unbound
+    toggleHiddenOnField: {
+        labelKey: "actions.ui.toggleHiddenOnField",
+        keywordsKey: "actions.ui.toggleHiddenOnFieldKeywords",
+        toggleOnKey: "actions.ui.showHiddenOnField",
+        toggleOffKey: "actions.ui.hideHiddenOnField",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     // The show's 3D venue under the 2D grid (#1207), back in the look last picked. Unbound: a
     // view picked now and then, from the display bar's Venue button or the palette
     toggleFieldVenue: {
@@ -1050,6 +1109,33 @@ const STATIC_ACTIONS = {
         keywordsKey: "actions.ui.toggleFieldVenueKeywords",
         toggleOnKey: "actions.ui.showFieldVenue",
         toggleOffKey: "actions.ui.hideFieldVenue",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // The field seen from the performers' side, turned half a turn (`fieldViewTurns.ts`), or back
+    // to the audience's. Unbound: from the View menu or the palette
+    toggleFieldViewFrom: {
+        labelKey: "actions.ui.toggleFieldViewFrom",
+        keywordsKey: "actions.ui.toggleFieldViewFromKeywords",
+        toggleOnKey: "actions.ui.viewFromPerformers",
+        toggleOffKey: "actions.ui.viewFromAudience",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // The field turned a quarter turn on screen (`fieldViewTurns.ts`): the zoom box's rotate
+    // button, the View menu and the palette. Unbound
+    rotateFieldViewClockwise: {
+        labelKey: "actions.ui.rotateFieldViewClockwise",
+        keywordsKey: "actions.ui.toggleFieldViewFromKeywords",
+        category: "ui",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    rotateFieldViewCounterclockwise: {
+        labelKey: "actions.ui.rotateFieldViewCounterclockwise",
+        keywordsKey: "actions.ui.toggleFieldViewFromKeywords",
         category: "ui",
         scope: "canvas",
         defaultBindings: [],
@@ -1459,8 +1545,8 @@ const STATIC_ACTIONS = {
         // One press, one turn or recalculation: a held key doesn't repeat it (review)
         ignoreRepeat: true,
     },
-    // Who goes where picked by hand on the open shape (09-who-goes-where.md): click or drag
-    // through marchers and spots; W as in "who". Again, Enter or Escape is Done
+    // Who goes where picked by hand on the open or selected placed shape (09-who-goes-where.md):
+    // click or drag through marchers and spots; W as in "who". Again, Enter or Escape is Done
     shapePickByHand: {
         labelKey: "actions.shape.pickByHand",
         keywordsKey: "actions.shape.keywords",
@@ -1566,6 +1652,18 @@ const STATIC_ACTIONS = {
         category: "path",
         scope: "canvas",
         defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    // Record path: arms Record mode on the edit window (start flag to playhead) for the selected
+    // marchers; pressed again it records a take (a count-in, then the window plays while you drag
+    // them; what you drag becomes their exact paths), and pressed while recording it stops and
+    // keeps the take. Alt+Shift+R: R and Shift+R are the shape ring's
+    recordPath: {
+        labelKey: "actions.path.record",
+        keywordsKey: "actions.path.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: ["Alt+Shift+R"],
         ignoreRepeat: true,
     },
     // Remove path (AP-R2), the path open or not: the move goes straight again. No key, so it
@@ -1926,7 +2024,7 @@ const STATIC_ACTIONS = {
         ignoreRepeat: true,
     },
 
-    // Set vs Following (#304): the selected marchers Set on the count shown lose that
+    // keyframes (#304): the selected marchers Defined on the count shown lose that
     // coordinate and follow from earlier; later pages keep their spots. Unbound
     timelineUnsetHere: {
         labelKey: "actions.timeline.unsetHere",
@@ -1937,7 +2035,7 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
     },
 
-    // Set vs Following (#305): as Unset here, but the later pages that followed the spot follow
+    // keyframes (#305): as Unset here, but the later pages that followed the spot follow
     // back to the earlier one. Its handler names the pages ("Unset here and on Pages 3–5"). Unbound
     timelineUnsetHereAndFollowing: {
         labelKey: "actions.timeline.unsetHereAndFollowing",
@@ -2023,22 +2121,35 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
     },
     // Tablet 3.5 (#888): Fit the show in view, or back to the zoom from before, for the touch
-    // transport's "…" and the palette. Shift+Z stays the timeline's own key (`useTimelineZoom`)
+    // transport's "…", the palette and Shift+Z (#1493). The timeline that owns its zoom runs it
+    // (`useTimelineZoom`); its key does nothing while a popover, menu or dialog is open
     timelineFit: {
         labelKey: "actions.timeline.fit",
         keywordsKey: "actions.timeline.zoomKeywords",
         category: "timeline",
         scope: "global",
-        defaultBindings: [],
+        defaultBindings: ["Shift+Z"],
+        ignoreRepeat: true,
     },
-    // Tablet 3.5 (#888): tempo mode ("Edit music") on or off, for the touch transport's "…" and
-    // the palette. Shift+T stays tempo mode's own key (`TempoModeButton`)
+    // Tablet 3.5 (#888): tempo mode ("Edit music") on or off, for the touch transport's "…", the
+    // palette and Shift+T (#1493). Its key does nothing while a dialog or menu has the keys
     toggleTempoMode: {
         labelKey: "actions.timeline.toggleTempoMode",
         keywordsKey: "actions.timeline.toggleTempoModeKeywords",
         category: "timeline",
         scope: "global",
-        defaultBindings: [],
+        defaultBindings: ["Shift+T"],
+        ignoreRepeat: true,
+    },
+    // Tap tempo while editing music (#1061, #1493): each press is a tap, timed from when the key
+    // went down. The tempo band runs it, so it works only in tempo mode
+    tapTempo: {
+        labelKey: "actions.timeline.tapTempo",
+        keywordsKey: "actions.timeline.tapTempoKeywords",
+        category: "timeline",
+        scope: "tempo",
+        defaultBindings: ["T"],
+        ignoreRepeat: true,
     },
     // Field edits (#823, src/field/edits): the field's checkpoints, each one undo step. The ones
     // that need no checkpoint picked are here; remove, move, update, settings and templates are
@@ -2266,8 +2377,18 @@ export type ActionId = keyof typeof ACTIONS;
 
 export const ACTION_IDS = Object.keys(ACTIONS) as ActionId[];
 
+/** Whether a string from outside the code (storage, a link) names an action */
+export function isActionId(id: string): id is ActionId {
+    return Object.hasOwn(ACTIONS, id);
+}
+
 export const NUDGE_ACTION_IDS = ACTION_IDS.filter((id) =>
     id.startsWith("moveSelectedMarchers"),
+);
+
+/** The keys of a focused cue in a cue lane (#1493) */
+export const CUE_LANE_ACTION_IDS = ACTION_IDS.filter(
+    (id) => ACTIONS[id].scope === "cueLane",
 );
 
 /** The Edit field mode's arrows (#824) */
@@ -2305,6 +2426,7 @@ const NON_EDIT_ACTIONS: ReadonlySet<string> = new Set([
     "toggleSnap",
     "toggleEditorMode",
     "toggleTempoMode",
+    "tapTempo",
     "copyFormation",
     "followPreview",
     "toggleMarcherOrder",

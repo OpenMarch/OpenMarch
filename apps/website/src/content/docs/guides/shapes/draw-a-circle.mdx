@@ -25,7 +25,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 1. In the toolbar's <Ui k="inspector.shape.shapesTab" /> tab, select <Ui k="shapes.kinds.circle.label" />, or press <Kbd action="shapeCircle" />.
 
-2. Press where the center of the circle goes, and drag out to where its edge should be. The marchers are spaced round the ring in half steps, so the edge lands near the pointer rather than exactly on it.
+2. Press where the center of the circle goes, and drag out to where its edge should be. The center and the edge both land on the half-step grid, so with the center on a yard line the marchers at the front, back and sides of the ring stand on the grid too. The interval between neighbors is whatever that size takes, so it's often not a whole half step.
 
 3. To change the spacing, drag the handle on the ring, or click the interval in the floating editor and type one.
 
@@ -40,11 +40,11 @@ import { Steps } from "@astrojs/starlight/components";
 
 ## Change the circle
 
-- The interval is the one number in the floating editor: the distance from each marcher to the next round the ring, in steps. A larger interval makes a larger circle. Dragging the handle on the ring sets the interval that puts the edge at the pointer, and keeps the center where it is.
-- Drag inside the circle, or the dot in its middle, to move it. Turning it, with the knob or the degrees in the editor, turns the spots round the ring.
+- The interval is the one number in the floating editor: the distance from each marcher to the next round the ring, in steps. A larger interval makes a larger circle. Dragging the handle on the ring moves the edge to the pointer in half steps and keeps the center where it is; the interval follows. Type an interval to set it exactly instead, and the edge goes where that puts it.
+- Drag inside the circle, or the white dot in its middle, to move it. Turning it, with the yellow knob or the degrees in the editor, turns the spots round the ring.
 - The <Ui k="shapes.edit.mode.label" /> menu on the editor's first row has <Ui k="shapes.edit.mode.outline" />, the ring, and <Ui k="shapes.edit.mode.spread" />, the marchers spread over the whole circle. They work as they do for a box; see [Choose how the box is filled](/guides/shapes/draw-a-box/#choose-how-the-box-is-filled).
 
-A circle's edge doesn't catch yard lines and hashes the way a box's does: it moves and grows in half steps only.
+A circle's edge doesn't catch yard lines and hashes the way a box's does: its center moves, and its edge grows, in half steps only.
 
 ## Related
 

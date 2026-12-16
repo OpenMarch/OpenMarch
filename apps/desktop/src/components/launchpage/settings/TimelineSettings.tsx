@@ -1,3 +1,4 @@
+import { choiceCardClass } from "@/components/ui/choiceCardClass";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { T } from "@tolgee/react";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -67,7 +68,9 @@ export default function TimelineSettings() {
                         <ToggleGroup.Item
                             key={style}
                             value={style}
-                            className="group text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent rounded-6 flex flex-col items-start gap-8 border p-12 outline-hidden duration-150 ease-out focus-visible:-translate-y-4"
+                            className={`${choiceCardClass(
+                                uiSettings.timelineWaveformStyle === style,
+                            )} group text-text text-body flex flex-col items-start gap-8 p-12`}
                         >
                             <span className="text-text-subtitle group-data-[state=on]:text-accent">
                                 <WaveformStylePreview style={style} />

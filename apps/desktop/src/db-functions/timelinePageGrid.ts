@@ -2,7 +2,7 @@ import { asc } from "drizzle-orm";
 import { generatePageNames } from "@openmarch/core";
 import * as schema from "@om-electron/database/migrations/schema";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
-import type { DbTransaction } from "./types";
+import type { DbConnection, DbTransaction } from "./types";
 
 /**
  * The page grid as the timeline commands read it: every beat and page by ordinal. Apart from the
@@ -44,7 +44,9 @@ export const showEndBeat = (grid: PageGrid): number =>
  * page runs `last_page_counts` beats (fewer if the show ends first); a page with no room keeps its
  * start beat.
  */
-export async function readPageGrid(tx: DbTransaction): Promise<PageGrid> {
+export async function readPageGrid(
+    tx: DbConnection | DbTransaction,
+): Promise<PageGrid> {
     const beats = await tx
         .select({ id: schema.beats.id })
         .from(schema.beats)
@@ -97,7 +99,7 @@ export async function readPageGrid(tx: DbTransaction): Promise<PageGrid> {
 
 /** The file's first page number (`pageNumberOffset`), read inside `tx` from `workspace_settings`. */
 export async function pageNumberOffsetInTransaction(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
 ): Promise<number> {
     const row = await tx
         .select({ json: schema.workspace_settings.json_data })

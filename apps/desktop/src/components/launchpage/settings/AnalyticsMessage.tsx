@@ -12,8 +12,15 @@ export default function AnalyticsMessage({
     if (!hasOptedOut) {
         return (
             <div className="bg-green/20 text-green-foreground rounded-6 text-body flex items-center gap-8 p-12">
-                <CheckCircleIcon size={32} className="text-green" />
-                <T keyName="settings.privacy.analytics.enabled" />
+                <CheckCircleIcon size={32} className="text-green shrink-0" />
+                <div className="flex flex-col gap-8">
+                    <p>
+                        <T keyName="settings.privacy.analytics.enabled.use" />
+                    </p>
+                    <p>
+                        <T keyName="settings.privacy.analytics.enabled.thanks" />
+                    </p>
+                </div>
             </div>
         );
     }

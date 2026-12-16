@@ -13,6 +13,7 @@ import {
     overlapArea,
     overlaps,
     rowsAround,
+    slideClear,
     type Rect,
 } from "../fieldLayers";
 import {
@@ -21,6 +22,7 @@ import {
     keepOrSlide,
     layersKey,
     pillSpotScore,
+    ZOOM_CONTROLS_CLEARANCE,
 } from "../touch/pillPlacement";
 
 // The field at 1180 × 820 landscape with the Inspector open (finding A): 747 × 556 px
@@ -385,6 +387,69 @@ describe("the pill keeps off what's dragged on the field (#933)", () => {
     });
 });
 
+describe("the pill stays at an edge of the field (#939)", () => {
+    const container = { width: 747, height: 556 };
+    const pill = { width: 645, height: 50 };
+    /** A tall selection's handle with its reach, down through the bottom: the pill is too wide to slide round it */
+    const column = () => ({
+        handles: [{ left: 250, top: 300, width: 100, height: 230 }],
+        areas: [],
+    });
+    const inMiddle = (p: { left: number; bottom: number }) => {
+        const top = container.height - p.bottom - pill.height;
+        return (
+            top > ZOOM_CONTROLS_CLEARANCE &&
+            top + pill.height < container.height - ZOOM_CONTROLS_CLEARANCE
+        );
+    };
+
+    it("finds a new spot rather than sliding from the bottom into the field's middle", () => {
+        const shown = {
+            left: 51,
+            top: 490,
+            width: pill.width,
+            height: pill.height,
+        };
+        expect(keepOrSlide(shown, container, [], column())).toBeNull();
+    });
+
+    it("picks a top spot clear of the handles over a slide into the middle", () => {
+        const spot = choosePillPosition(
+            container,
+            pill,
+            null,
+            [],
+            [],
+            column(),
+        );
+        expect(inMiddle(spot)).toBe(false);
+    });
+
+    it("leaves a slide off a layer alone, even into the middle (no handle in the way)", () => {
+        // A task card down the bottom: the pill slides above it, as the tool cards rely on
+        const card = { left: 0, top: 300, width: 747, height: 256 };
+        const shown = {
+            left: 51,
+            top: 490,
+            width: pill.width,
+            height: pill.height,
+        };
+        const next = keepOrSlide(shown, container, [card]);
+        expect(next).not.toBeNull();
+        expect(next).not.toBe("keep");
+        expect(inMiddle(next as { left: number; bottom: number })).toBe(true);
+    });
+
+    it("still slides along the bottom when that clears the handle", () => {
+        const handles = aroundPoints([{ x: 100, y: 515 }]);
+        const shown = { left: 51, top: 490, width: 200, height: pill.height };
+        const next = keepOrSlide(shown, container, [], { handles, areas: [] });
+        expect(next).not.toBeNull();
+        expect(next).not.toBe("keep");
+        expect(inMiddle(next as { left: number; bottom: number })).toBe(false);
+    });
+});
+
 describe("how bad a pill spot is (#933)", () => {
     const none = {
         overControl: false,
@@ -505,5 +570,36 @@ describe("keepOrSlide", () => {
     it("gives up (a new spot) when no slide clears them", () => {
         const all = { left: 0, top: 0, width: 747, height: 556 };
         expect(keepOrSlide(PILL, AREA, [all])).toBeNull();
+    });
+});
+
+describe("slideClear", () => {
+    const bounds = { left: 0, top: 0, width: 1000, height: 600 };
+    const chip = { left: 450, top: 8, width: 100, height: 28 };
+    const across = { x: 1, y: 0 };
+
+    it("stays where it is with nothing in the way", () => {
+        expect(slideClear(chip, across, [], bounds)).toEqual(chip);
+    });
+
+    it("slides along its edge, the nearer way, off a bar in the way", () => {
+        // A bar at the top's middle, reaching further right than left
+        const bar = { left: 420, top: 8, width: 300, height: 36 };
+        const at = slideClear(chip, across, [bar], bounds)!;
+        expect(at.top).toBe(chip.top);
+        expect(at.left + at.width + LAYER_GAP).toBeLessThanOrEqual(bar.left);
+    });
+
+    it("slides down a side edge", () => {
+        const side = { left: 8, top: 286, width: 100, height: 28 };
+        const bar = { left: 0, top: 270, width: 200, height: 60 };
+        const at = slideClear(side, { x: 0, y: 1 }, [bar], bounds)!;
+        expect(at.left).toBe(side.left);
+        expect(overlaps(at, bar)).toBe(false);
+    });
+
+    it("has no spot when the whole edge is taken", () => {
+        const wall = { left: 0, top: 0, width: 1000, height: 50 };
+        expect(slideClear(chip, across, [wall], bounds)).toBeNull();
     });
 });

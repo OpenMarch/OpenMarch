@@ -1,8 +1,6 @@
-import AnalyticsMessage from "@/components/launchpage/settings/AnalyticsMessage";
-import { Collapsible } from "@/components/ui/Collapsible";
 import { Switch } from "@openmarch/ui";
 import { usePostHog } from "posthog-js/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { T } from "@tolgee/react";
 import { applyAnalyticsConsent } from "@/utilities/analyticsConsent";
 import SettingRow from "@/settings/SettingRow";
@@ -20,66 +18,63 @@ export default function PrivacySettings() {
     useEffect(() => {
         setHasOptedOut(posthog.has_opted_out_capturing());
     }, [posthog]);
+    const link = (href: string) => (content: ReactNode) => (
+        <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent underline"
+        >
+            {content}
+        </a>
+    );
     return (
-        <div className="flex flex-col gap-16">
+        <>
             <SettingsPanel>
-                <Collapsible
-                    trigger={
-                        <p className="text-body text-text py-12">
-                            <T keyName="settings.privacy.analytics" />
-                        </p>
+                <SettingRow
+                    label={<T keyName="settings.privacy.analytics" />}
+                    htmlFor="share-usage-analytics"
+                    description={
+                        <>
+                            <T
+                                keyName="settings.privacy.analytics.description"
+                                params={{ a: link(siteUrl("/privacy")) }}
+                            />
+                            {/* Off: say how bugs still reach us */}
+                            {hasOptedOut && (
+                                <>
+                                    {" "}
+                                    <T
+                                        keyName="settings.privacy.analytics.disabled"
+                                        params={{
+                                            a: link(
+                                                siteUrl(
+                                                    "/about/submitting-feedback",
+                                                ),
+                                            ),
+                                        }}
+                                    />
+                                </>
+                            )}
+                        </>
                     }
-                    className="flex flex-col gap-12 pb-12"
                 >
-                    <p className="text-text-subtitle text-sub">
-                        <T
-                            keyName="settings.privacy.analytics.description"
-                            params={{
-                                a: (content) => (
-                                    <a
-                                        href={siteUrl("/privacy")}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-accent underline"
-                                    >
-                                        {content}
-                                    </a>
-                                ),
-                            }}
-                        />
-                    </p>
-                    <p className="text-text-subtitle text-sub">
-                        <T
-                            keyName={
-                                "settings.privacy.analytics.description.opt_out"
-                            }
-                        />
-                    </p>
-                    <SettingRow
-                        label={
-                            <T keyName="settings.privacy.analytics.toggle" />
-                        }
-                        htmlFor="share-usage-analytics"
-                    >
-                        <Switch
-                            id="share-usage-analytics"
-                            checked={!hasOptedOut}
-                            onCheckedChange={(checked) => {
-                                applyAnalyticsConsent(!checked);
-                                setHasOptedOut(!checked);
-                                window.electron.send("settings:set", {
-                                    optOutAnalytics: !checked,
-                                });
-                            }}
-                        />
-                    </SettingRow>
-                </Collapsible>
+                    <Switch
+                        id="share-usage-analytics"
+                        checked={!hasOptedOut}
+                        onCheckedChange={(checked) => {
+                            applyAnalyticsConsent(!checked);
+                            setHasOptedOut(!checked);
+                            window.electron.send("settings:set", {
+                                optOutAnalytics: !checked,
+                            });
+                        }}
+                    />
+                </SettingRow>
             </SettingsPanel>
-
-            <AnalyticsMessage hasOptedOut={hasOptedOut} />
 
             {/* A browser page can't reach the Discord app */}
             {!isWebBuild && <DiscordPresenceSettings />}
-        </div>
+        </>
     );
 }

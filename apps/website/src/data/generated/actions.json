@@ -12,7 +12,22 @@
     "saveNow": {
         "label": "Save now",
         "category": "file",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "S"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "S"
+                    ]
+                }
+            }
+        ]
     },
     "launchNewFileDialogue": {
         "label": "New file…",
@@ -135,6 +150,11 @@
                 }
             }
         ]
+    },
+    "showRecentChanges": {
+        "label": "Recent changes",
+        "category": "edit",
+        "bindings": []
     },
     "nextPage": {
         "label": "Next page",
@@ -444,14 +464,12 @@
             {
                 "mac": {
                     "keys": [
-                        "⌘",
-                        "M"
+                        "K"
                     ]
                 },
                 "other": {
                     "keys": [
-                        "Ctrl",
-                        "M"
+                        "K"
                     ]
                 }
             },
@@ -551,20 +569,6 @@
             {
                 "mac": {
                     "keys": [
-                        "⌘",
-                        "H"
-                    ]
-                },
-                "other": {
-                    "keys": [
-                        "Ctrl",
-                        "H"
-                    ]
-                }
-            },
-            {
-                "mac": {
-                    "keys": [
                         "⌃",
                         "H"
                     ]
@@ -628,6 +632,16 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "hideFromPlayhead": {
+        "label": "Hide from playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "showFromPlayhead": {
+        "label": "Show from playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "cueDelete": {
         "label": "Delete cue",
         "category": "batchEdit",
@@ -685,6 +699,11 @@
     },
     "toggleFacingLane": {
         "label": "Show or hide the Facing lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "toggleVisibleLane": {
+        "label": "Show or hide the Visible lane",
         "category": "timeline",
         "bindings": []
     },
@@ -826,12 +845,42 @@
     "cueMoveEarlier": {
         "label": "Move a count earlier",
         "category": "batchEdit",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "←"
+                    ]
+                }
+            }
+        ]
     },
     "cueMoveLater": {
         "label": "Move a count later",
         "category": "batchEdit",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "→"
+                    ]
+                }
+            }
+        ]
     },
     "setAllMarchersToNextPage": {
         "label": "Move to next page's spots (all marchers)",
@@ -1094,6 +1143,7 @@
             {
                 "mac": {
                     "keys": [
+                        "⇧",
                         "⌘",
                         "S"
                     ]
@@ -1101,20 +1151,7 @@
                 "other": {
                     "keys": [
                         "Ctrl",
-                        "S"
-                    ]
-                }
-            },
-            {
-                "mac": {
-                    "keys": [
-                        "⌃",
-                        "S"
-                    ]
-                },
-                "other": {
-                    "keys": [
-                        "Ctrl",
+                        "Shift",
                         "S"
                     ]
                 }
@@ -1177,8 +1214,28 @@
         "category": "ui",
         "bindings": []
     },
+    "toggleHiddenOnField": {
+        "label": "Show or hide marchers and props off the field",
+        "category": "ui",
+        "bindings": []
+    },
     "toggleFieldVenue": {
         "label": "Show or hide venue on field",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleFieldViewFrom": {
+        "label": "View field from audience or performers",
+        "category": "ui",
+        "bindings": []
+    },
+    "rotateFieldViewClockwise": {
+        "label": "Rotate field view clockwise",
+        "category": "ui",
+        "bindings": []
+    },
+    "rotateFieldViewCounterclockwise": {
+        "label": "Rotate field view counterclockwise",
         "category": "ui",
         "bindings": []
     },
@@ -1811,6 +1868,28 @@
         "category": "path",
         "bindings": []
     },
+    "recordPath": {
+        "label": "Record path",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
     "removePath": {
         "label": "Remove path",
         "category": "path",
@@ -2334,12 +2413,60 @@
     "timelineFit": {
         "label": "Fit the show in the timeline",
         "category": "timeline",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Z"
+                    ]
+                }
+            }
+        ]
     },
     "toggleTempoMode": {
         "label": "Edit music on / off",
         "category": "timeline",
-        "bindings": []
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "T"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "T"
+                    ]
+                }
+            }
+        ]
+    },
+    "tapTempo": {
+        "label": "Tap tempo",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "T"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "T"
+                    ]
+                }
+            }
+        ]
     },
     "fieldAddXCheckpoint": {
         "label": "Add X checkpoint on both sides",

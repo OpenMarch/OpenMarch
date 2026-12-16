@@ -169,9 +169,10 @@ describe("WelcomeFlow", () => {
         expect(electron.send).toHaveBeenCalledWith("settings:set", {
             editorMode: "basic",
         });
-        expect(electron.send).toHaveBeenCalledWith("settings:set", {
-            optOutAnalytics: true,
-        });
+        expect(electron.send).toHaveBeenCalledWith(
+            "analytics:setConsent",
+            true,
+        );
         expect(onFinish).toHaveBeenCalledWith({ willReload: true });
         expect(reload).toHaveBeenCalled();
     });
@@ -207,9 +208,10 @@ describe("WelcomeFlow", () => {
         expect(electron.send).toHaveBeenCalledWith("settings:set", {
             editorMode: "expert",
         });
-        expect(electron.send).toHaveBeenCalledWith("settings:set", {
-            optOutAnalytics: true,
-        });
+        expect(electron.send).toHaveBeenCalledWith(
+            "analytics:setConsent",
+            true,
+        );
         expect(onFinish).toHaveBeenCalledWith({ willReload: true });
         expect(reload).toHaveBeenCalled();
     });
@@ -416,6 +418,9 @@ describe("WelcomeFlow", () => {
         expect(slideTitles).toEqual([
             "The timeline",
             "Shapes",
+            "Follow the leader",
+            "Copy and paste formations",
+            "Paste mirrored",
             "The 3D View",
             "Props",
             "Edit music",
@@ -509,7 +514,7 @@ describe("WelcomeFlow", () => {
         fireEvent.keyDown(window, { key: "ArrowRight" });
         await screen.findByTestId("whats-new-slide-shapes");
         fireEvent.keyDown(window, { key: "ArrowRight" });
-        await screen.findByTestId("whats-new-slide-view3d");
+        await screen.findByTestId("whats-new-slide-follow");
         fireEvent.keyDown(window, { key: "ArrowLeft" });
         await screen.findByTestId("whats-new-slide-shapes");
         // Modified arrows are left alone.
@@ -623,9 +628,10 @@ describe("WelcomeFlow", () => {
         expect(screen.queryByText(/Step \d of/)).toBeNull();
 
         fireEvent.click(screen.getByTestId("welcome-analytics-opt-in"));
-        expect(electron.send).toHaveBeenCalledWith("settings:set", {
-            optOutAnalytics: false,
-        });
+        expect(electron.send).toHaveBeenCalledWith(
+            "analytics:setConsent",
+            false,
+        );
         expect(electron.send).not.toHaveBeenCalledWith(
             "settings:set",
             expect.objectContaining({ editorMode: expect.anything() }),

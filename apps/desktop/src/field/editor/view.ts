@@ -95,6 +95,8 @@ export function clampPan(view: FieldView, field: FieldSize): FieldView {
 
 /** The room kept around the fitted field on each side, in CSS pixels. */
 const FIT_MARGIN = 16;
+/** The same, with the field turned: room for the audience mark past the labels (`AudienceMark`) */
+export const TURNED_FIT_MARGIN = 56;
 
 /**
  * The base zoom (100% in the zoom controls): the zoom at which the whole
@@ -106,11 +108,12 @@ export function baseZoom(
     width: number,
     height: number,
     field: FieldSize,
+    margin = FIT_MARGIN,
 ): number {
     if (field.width <= 0 || field.height <= 0) return 1;
     if (width <= 0 || height <= 0) return 1;
     // A small pane keeps most of its room for the field
-    const room = (size: number) => size - 2 * Math.min(FIT_MARGIN, size * 0.05);
+    const room = (size: number) => size - 2 * Math.min(margin, size * 0.05);
     return clampZoom(
         Math.min(room(width) / field.width, room(height) / field.height),
     );
@@ -124,8 +127,9 @@ export function centerAtBase(
     width: number,
     height: number,
     field: FieldSize,
+    margin = FIT_MARGIN,
 ): FieldView {
-    const zoom = baseZoom(width, height, field);
+    const zoom = baseZoom(width, height, field, margin);
     return clampPan(
         {
             width,

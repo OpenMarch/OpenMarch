@@ -12,7 +12,7 @@ import {
 import { savedPositions } from "../positions.mjs";
 import { seedShowSql } from "../seed.mjs";
 
-// Unset here (Set vs Following, #300 and #304): the selected marchers Set on
+// Unset here (keyframes, #300 and #304): the selected marchers Set on
 // the playhead's count lose that coordinate and follow from earlier; the later
 // pages that followed it keep their spots. It's the timelineUnsetHere action,
 // run here from the command palette.

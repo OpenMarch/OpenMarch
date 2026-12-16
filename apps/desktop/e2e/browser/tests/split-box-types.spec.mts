@@ -203,8 +203,8 @@ async function tryMark(
             return false;
         }
     };
-    // The middle cut's mark off the back stands past the rotate knob, 2.4 reaches further
-    if (!(await showsAt(at)) && !(await showsAt({ x: at.x, y: at.y - 24 })))
+    // The middle cut's mark off the back stands past the rotate knob, 3.6 reaches further on a box
+    if (!(await showsAt(at)) && !(await showsAt({ x: at.x, y: at.y - 36 })))
         return null;
     const labels = await page.getByTestId("fieldSplitCount").allTextContents();
     const box = (await scissors.boundingBox())!;

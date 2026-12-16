@@ -32,6 +32,11 @@ import { framingOf, useFollowStore } from "../camera/followStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { seatViewLook } from "@/view3d/core/post/seatViewSource";
 import { seatLens } from "../camera/seatLens";
+import { useDirectorStore } from "../cinema/directorStore";
+
+/** The camera ids the camera lane's cuts name, in every venue. */
+const cutCameraIds = () =>
+    useDirectorStore.getState().cuts.map((cut) => cut.cameraId);
 
 export interface CameraList {
     /** The listed cameras, in menu order. */
@@ -152,7 +157,7 @@ export function useCameraList(): CameraList {
         const store = useCameraStore.getState();
         const pose = store.currentPose();
         if (!list || !pose || list.length >= MAX_CAMERAS) return null;
-        const id = newCameraId(list);
+        const id = newCameraId(list, cutCameraIds());
         const name = newCameraName(cameras.map(label), (n) =>
             t("view3d.cameras.newName", { n }),
         );
@@ -182,7 +187,7 @@ export function useCameraList(): CameraList {
         const list = currentList();
         const camera = cameras.find((c) => c.id === id);
         if (!list || !camera || list.length >= MAX_CAMERAS) return null;
-        const copyId = newCameraId(list);
+        const copyId = newCameraId(list, cutCameraIds());
         const original = label(camera);
         const name = newCameraName(cameras.map(label), (n) =>
             n === 1

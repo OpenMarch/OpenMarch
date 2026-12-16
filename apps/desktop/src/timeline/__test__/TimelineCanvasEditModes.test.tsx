@@ -28,7 +28,7 @@ import { runActionWhenReady } from "@/test/runActionWhenReady";
  */
 
 const app = vi.hoisted(() => ({ client: (): unknown => null }));
-vi.mock("@/App", () => ({
+vi.mock("@/global/queryClient", () => ({
     get queryClient() {
         return app.client();
     },

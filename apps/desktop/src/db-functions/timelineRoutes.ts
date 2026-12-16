@@ -162,7 +162,10 @@ export async function refuseSharedSpot(
 }
 
 /** A marcher's drill number, as refusals name it. */
-export const marcherName = async (tx: DbTransaction, marcherId: number) => {
+export const marcherName = async (
+    tx: DbConnection | DbTransaction,
+    marcherId: number,
+) => {
     const m = await tx
         .select({
             prefix: schema.marchers.drill_prefix,
@@ -175,7 +178,10 @@ export const marcherName = async (tx: DbTransaction, marcherId: number) => {
 };
 
 /** How refusals name the move (timeline) `timelineId`. */
-export const moveNameOf = async (tx: DbTransaction, timelineId: number) => {
+export const moveNameOf = async (
+    tx: DbConnection | DbTransaction,
+    timelineId: number,
+) => {
     const t = await tx
         .select()
         .from(schema.timelines)
@@ -272,6 +278,8 @@ export interface MoveRoute {
     laneCount: number;
     /** The group path the route was Detached from (K6, AP-R9), or null */
     detachedFrom: number | null;
+    /** The route walks an exact path (ADR 0018), not `geometry`, whose ends are all it holds */
+    exact?: boolean;
 }
 
 /**
@@ -291,6 +299,7 @@ export async function readRoutes(
             routeId: R.id,
             laneId: L.id,
             geometry: R.geometry,
+            exact: sql<number>`(${R.exact_path} IS NOT NULL)`,
             transitionId: T.id,
             slot: L.slot_index,
             timelineId: T.timeline_id,
@@ -322,8 +331,9 @@ export async function readRoutes(
         )
         .orderBy(asc(R.id), asc(A.marcher_id), asc(A.start_beat))
         .all();
-    return rows.map(({ offsetX, offsetY, geometry, adjust, ...r }) => ({
+    return rows.map(({ offsetX, offsetY, geometry, adjust, exact, ...r }) => ({
         ...r,
+        exact: Boolean(Number(exact)),
         laneCount: Number(r.laneCount),
         detachedFrom: r.detachedFrom === null ? null : Number(r.detachedFrom),
         offset:
@@ -563,7 +573,7 @@ export async function drawRouteInTransaction({
 
 /** Where slot `slot` of `transition` ends (R-13): its shape's sample or its placed point. */
 export async function destinationOf(
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     transition: typeof schema.timeline_transitions.$inferSelect,
     slot: number,
 ): Promise<XY> {

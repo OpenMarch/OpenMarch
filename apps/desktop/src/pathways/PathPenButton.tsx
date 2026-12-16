@@ -8,7 +8,8 @@ import { usePathPenStore } from "./pathPenStore";
 import { penRefusal } from "./usePathPen";
 import { useOrderHoverProps } from "./marcherOrderStore";
 
-const BUTTON =
+/** The Paths tab's text-and-icon tool button look, shared with Record */
+export const TOOL_BUTTON =
     "enabled:hover:text-accent flex items-center gap-6 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
@@ -44,7 +45,7 @@ export function PathPenButton({ performers }: { performers: number }) {
                         aria-label={label}
                         data-testid="toolbar-path-pen"
                         className={clsx(
-                            BUTTON,
+                            TOOL_BUTTON,
                             drawing ? "text-accent" : "text-text",
                         )}
                     >
@@ -76,7 +77,7 @@ export function PathPenButton({ performers }: { performers: number }) {
                         aria-label={followLabel}
                         data-testid="toolbar-follow-trail"
                         className={clsx(
-                            BUTTON,
+                            TOOL_BUTTON,
                             following ? "text-accent" : "text-text",
                         )}
                     >

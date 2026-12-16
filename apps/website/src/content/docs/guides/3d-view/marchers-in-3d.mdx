@@ -4,6 +4,9 @@ description: Why a marcher carries a trumpet or a flag in 3D, how they step and 
 type: concept
 covers:
   - apps/desktop/src/view3d/core/marchers
+  - apps/desktop/src/view3d/window/performers/marchers/liveSites.ts
+  - apps/desktop/src/view3d/window/overlay/DirectionChangeProgress.tsx
+  - i18n:view3d.directionChanges
   - apps/desktop/src/view3d/core/instruments/catalog.ts
   - apps/desktop/src/view3d/core/performerDefaults.ts
   - packages/core/src/cues
@@ -34,7 +37,7 @@ What a marcher carries comes from their <Term id="section">section</Term>'s name
 
 That's what each marcher holds until an equipment change: from that count on they hold the item it sets, drawn as that instrument or piece of equipment and held the usual way for it ([Change what performers hold](/guides/marchers/equipment/)).
 
-Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. The section's color ([Change how marchers look](/guides/marchers/appearance/)) colors drum shells and flag silks, not the uniform. Marchers you hide in the editor are hidden here too, and marchers you select in the editor get a ring at their feet. Uniforms and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)). Flags with your own designs are handed to the performers who carry them, like any other equipment ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)).
+Each marcher's body and skin tone come from their marcher number, so the same marcher looks the same every time. At High quality, heights vary a little too. The section's color ([Change how marchers look](/guides/marchers/appearance/)) colors drum shells and flag silks, not the uniform. Marchers you take off the field ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)) are hidden here too, and marchers you select in the editor get a ring at their feet. Uniforms and horns are chosen for the whole show ([Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/)). Flags with your own designs are handed to the performers who carry them, like any other equipment ([Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags)).
 
 ## How marchers move
 
@@ -42,6 +45,8 @@ The marchers march the drill as written: every <Term id="move">move</Term>, at t
 
 - While moving, they step on every count and keep facing the front, or the way a facing change turned them ([Set where marchers face](/guides/marchers/facing/)). Moving sideways to the way they face, they slide; moving away from it, they march backward.
 - When a wind player changes direction, the last step of the old move lands on the ball of the foot, turned partway to the new direction, and the first step of the new move goes straight into the new path. A full turn around re-steps on the first count instead.
+- Drummers and every other change of direction, step size or pace keep a step on every count too: the planted foot stays where it is and the other foot steps the new way.
+- The 3D View makes those steps only for the counts around the playhead, and lets go of the ones far from it to save memory. Each takes a moment to make, so right after you open the show or jump the playhead, a performer whose step isn't ready yet snaps into the new direction on the count. A step that can't be made, or that has no room left on your computer, snaps too. While steps near the playhead are being made, a ring fills next to <Ui k="view3d.settings.panelTitle" plain />: hover it to see how far along it is, or select it to open the <Ui k="view3d.settings.tabs.performers" plain /> tab, which counts the steps near the playhead that are made, still being made, can't be made and didn't fit. A 3D video export waits for each frame's steps, so the video never snaps where a step can be made.
 - Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard holds their equipment at set.
 - While a marcher holds still, they stand, unless the show or the hold says to mark time (below).
 - When the show is paused, everyone stands in the closed position on their dot, unless you've chosen to see the actual step ([Open the 3D View](/guides/3d-view/open-the-3d-view/#see-the-marchers-mid-step-when-paused)).

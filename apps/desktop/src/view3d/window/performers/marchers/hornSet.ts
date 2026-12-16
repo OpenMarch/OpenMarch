@@ -25,6 +25,7 @@ import {
 import type { LoadedBody } from "./marcherAssets";
 import { poseArms } from "./armPose";
 import { instrumentGeometry } from "./instrumentGeometry";
+import { fullDetail } from "@/view3d/core/exportDetail";
 import type { MarcherQuality, MarcherSlotLook } from "./marcherBodies";
 
 /** Closer than this (m) an instrument switches to full detail... */
@@ -44,6 +45,8 @@ export function isNearCarrier(
     camera: readonly [number, number, number],
     was: boolean | undefined,
 ): boolean {
+    // A Full-quality video export draws every instrument at full detail
+    if (fullDetail()) return true;
     const d = Math.hypot(x - camera[0], camera[1] - 1.4, z - camera[2]);
     if (was === undefined) return d < (HORN_NEAR_M + HORN_FAR_M) / 2;
     return was ? d < HORN_FAR_M : d < HORN_NEAR_M;

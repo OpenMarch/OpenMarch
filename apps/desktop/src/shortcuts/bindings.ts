@@ -1,7 +1,10 @@
+// cspell:words AZERTY QWERTZ
 /**
  * Binding strings are human-editable: "$mod+Shift+Z", "Alt+V", "Space", "ArrowUp", "1".
  * `$mod` is Cmd on macOS and Ctrl elsewhere.
  */
+import { currentKeyboardLayout } from "./keyboardLayout";
+
 export type Modifier = "$mod" | "Control" | "Meta" | "Alt" | "Shift";
 
 export interface ParsedBinding {
@@ -56,6 +59,8 @@ function canonicalKey(raw: string): string {
     const alias = KEY_ALIASES[raw.toLowerCase()];
     if (alias) return alias;
     if (/^[a-z]$/i.test(raw)) return raw.toUpperCase();
+    // A key named by its position ("KeyM"): see `keyFromEvent`
+    if (/^key[a-z]$/i.test(raw)) return `Key${raw[3].toUpperCase()}`;
     if (/^f\d{1,2}$/i.test(raw)) return raw.toUpperCase();
     return raw;
 }
@@ -100,15 +105,104 @@ type KeyPress = Pick<
     "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"
 >;
 
-function keyFromEvent({ key, code }: KeyPress): string {
-    const letter = /^Key([A-Z])$/.exec(code);
-    if (letter) return letter[1];
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(code);
-    if (digit) return digit[1];
-    if (code === "Space" || key === " ") return "Space";
-    // Punctuation uses event.code ("Slash", "Equal"): event.key varies by layout and "+" is the separator.
-    if (key.length === 1) return code;
-    return key;
+const ASCII_LETTER = /^[a-z]$/i;
+const ASCII_DIGIT = /^\d$/;
+/** One letter of the Latin script that isn't A to Z: "ı", "ğ", "é" */
+const OTHER_LATIN_LETTER = /^(?![a-z]$)\p{Script=Latin}$/iu;
+const isLetterOrDigit = (key: string) => /^[A-Z\d]$/.test(key);
+/** A key with a name ("Enter", "ArrowUp", "F2"), not a character or a key that types nothing yet */
+const NAMED_KEY = /^(?!(?:Dead|Unidentified|Process)$)[A-Za-z][A-Za-z\d]+$/;
+/** A key named by its position where a US keyboard has a letter: "KeyM" */
+const LETTER_POSITION = /^Key([A-Z])$/;
+
+/** Whether the layout prints `letter` on a key other than the one at `code` */
+function printsElsewhere(
+    layout: ReadonlyMap<string, string>,
+    letter: string,
+    code: string,
+): boolean {
+    const printed = letter.toLowerCase();
+    let elsewhere = false;
+    layout.forEach((character, other) => {
+        if (other !== code && character === printed) elsewhere = true;
+    });
+    return elsewhere;
+}
+
+/**
+ * The key of a press, as bindings name it: "Z", "1", "Slash", "ArrowUp", "Space".
+ *
+ * Letters follow the printed key (`event.key`), so Ctrl+Z is the key printed Z on AZERTY and
+ * QWERTZ too, whatever Shift or Caps Lock do to its case. When the press doesn't say which Latin
+ * letter it is (Option on a Mac types "œ" for ⌥Q, a dead key), the letter is the one the layout
+ * prints on that key, if the browser knows the layout (`keyboardLayout.ts`).
+ *
+ * Every other key is named by its position (`event.code`): punctuation ("Slash", "Equal", since
+ * `event.key` varies by layout and "+" is the separator), and a US letter position that prints no
+ * Latin letter, which is that letter ("Z" for "я" on a Russian keyboard, "Q" for "/" on a Hebrew
+ * one). When the layout prints that letter on another key, the position keeps its raw name
+ * ("KeyM" for AZERTY's comma, "KeyI" for Turkish "ı"), so one letter never names two keys.
+ * Without the layout, that is only known for a key that types another Latin letter.
+ *
+ * Digits are the digit the key types, else its top-row or numpad position: Shift+1 is "1" whether
+ * it types "!" (US) or "1" (AZERTY, whose 1 key types "&" without Shift). Arrows and other named
+ * keys are `event.key`, so the numpad with Num Lock off is its arrows, Home and End.
+ */
+export function keyFromEvent(
+    event: Pick<KeyPress, "key" | "code" | "altKey"> & {
+        getModifierState?: KeyboardEvent["getModifierState"];
+    },
+    layout?: ReadonlyMap<string, string>,
+): string {
+    const { key, code } = event;
+    const printed = layout?.get(code);
+    if (ASCII_DIGIT.test(key)) return key;
+    // Turkish: Shift+ı types "I", on a key that isn't the one printed I
+    const capitalOfAnother =
+        printed !== undefined &&
+        !ASCII_LETTER.test(printed) &&
+        printed.toUpperCase() === key;
+    if (ASCII_LETTER.test(key) && !capitalOfAnother) return key.toUpperCase();
+    if (printed !== undefined && ASCII_LETTER.test(printed))
+        return printed.toUpperCase();
+
+    const letter = LETTER_POSITION.exec(code);
+    if (letter) {
+        // Option and AltGr type Latin letters ("œ") on keys printed with a plain one
+        const typesItsOwn =
+            !event.altKey && !event.getModifierState?.("AltGraph");
+        const letterIsElsewhere = layout
+            ? printsElsewhere(layout, letter[1], code)
+            : typesItsOwn && OTHER_LATIN_LETTER.test(key);
+        return letterIsElsewhere ? code : letter[1];
+    }
+    const digit = /^(Digit|Numpad)(\d)$/.exec(code);
+    if (digit) {
+        // The numpad with Num Lock off: its arrows, Home and End
+        if (digit[1] === "Numpad" && NAMED_KEY.test(key)) return key;
+        return digit[2];
+    }
+    if (code === "Space") return "Space";
+    return NAMED_KEY.test(key) ? key : code;
+}
+
+/**
+ * Whether a press is the key a binding names (`ParsedBinding.key`); modifiers are checked apart.
+ * A binding written with the character itself ("/") also matches the press that types it.
+ */
+export function eventMatchesKey(
+    event: Pick<KeyPress, "key" | "code" | "altKey">,
+    bindingKey: string,
+    layout?: ReadonlyMap<string, string>,
+): boolean {
+    const pressed = keyFromEvent(event, layout);
+    if (pressed === bindingKey) return true;
+    return (
+        bindingKey.length === 1 &&
+        !isLetterOrDigit(bindingKey) &&
+        !isLetterOrDigit(pressed) &&
+        event.key === bindingKey
+    );
 }
 
 /**
@@ -118,6 +212,7 @@ function keyFromEvent({ key, code }: KeyPress): string {
 export function bindingFromEvent(
     event: KeyPress,
     isMac: boolean,
+    layout: ReadonlyMap<string, string> | undefined = currentKeyboardLayout(),
 ): string | undefined {
     if (MODIFIER_KEY_NAMES.has(event.key) || !event.code) return undefined;
     const modifiers: string[] = [];
@@ -125,7 +220,9 @@ export function bindingFromEvent(
     if (event.metaKey) modifiers.push(isMac ? "$mod" : "Meta");
     if (event.altKey) modifiers.push("Alt");
     if (event.shiftKey) modifiers.push("Shift");
-    return canonicalBinding([...modifiers, keyFromEvent(event)].join("+"));
+    return canonicalBinding(
+        [...modifiers, keyFromEvent(event, layout)].join("+"),
+    );
 }
 
 /** Canonical binding with `$mod` resolved to the platform's modifier, so equal key presses compare equal. */
@@ -135,20 +232,6 @@ export function platformBinding(binding: string, isMac: boolean): string {
         m === "$mod" ? (isMac ? "Meta" : "Control") : m,
     );
     return canonicalBinding([...resolved, key].join("+"));
-}
-
-/* cspell: disable-next-line */
-/**
- * Converts to tinykeys syntax. Letters/digits match on event.code so macOS Option doesn't break them;
- * digits also match the numpad, as the old handler did.
- */
-/* cspell: disable-next-line */
-export function toTinykeys(binding: string): string {
-    const { modifiers, key } = parseBinding(binding);
-    let tinyKey = key;
-    if (/^[A-Z]$/.test(key)) tinyKey = `Key${key}`;
-    else if (/^\d$/.test(key)) tinyKey = `(Digit${key}|Numpad${key})`;
-    return [...modifiers, tinyKey].join("+");
 }
 
 const MAC_MODIFIER_SYMBOLS: Record<Modifier, string> = {
@@ -197,6 +280,9 @@ const PUNCTUATION: Record<string, string> = {
 /* cspell: enable */
 
 function formatKey(key: string, isMac: boolean): string {
+    // A US letter position that prints something else: what it prints, when the layout is known
+    if (LETTER_POSITION.test(key))
+        return currentKeyboardLayout()?.get(key) ?? key;
     if (ARROWS[key]) return ARROWS[key];
     if (PUNCTUATION[key]) return PUNCTUATION[key];
     if (key === "Escape") return "Esc";

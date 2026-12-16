@@ -69,7 +69,7 @@ function blend(
         // The aim and the zoom snap across early while the camera body eases.
         const fast = Math.pow(Math.min(1, Math.max(0, t)), WHIP_EXPONENT);
         return {
-            position: lerpVec3(from.position, to.position, e),
+            ...lerpPose(from, to, e),
             target: lerpVec3(from.target, to.target, fast),
             fovDeg: from.fovDeg + (to.fovDeg - from.fovDeg) * fast,
         };

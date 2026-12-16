@@ -1,14 +1,14 @@
 import { useMemo } from "react";
-import { isInsideHeldMark } from "@/db-functions/timelineHeldArrival";
 import { useTimingObjects } from "@/hooks";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { clearHoldLight, setHoldLight } from "./holdLight";
+import { heldAt } from "./marcherState";
 import { holdOverWindowLight } from "./timelineExpertHolds";
 import { movesFromSpans } from "./timelineKeepLater";
 import { pageFlags } from "./timelinePlayhead";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
-import { useHeldMarksStore } from "./useHeldMarks";
+import { useHeldMarksStore, useSelectionStateReads } from "./useHeldMarks";
 
 /** Who lights the hold bars while **Hold over the window** is highlighted (`setHoldLight`) */
 const WINDOW_PREVIEW_LIGHT = "hold-over-window";
@@ -20,7 +20,10 @@ export interface ExpertHolds {
      * mode, outside isolation, with a window and marchers selected; null otherwise
      */
     readonly window: { readonly start: number; readonly end: number } | null;
-    /** How many selected marchers are Held at the playhead, when it's only some of them */
+    /**
+     * How many selected marchers are Held at the playhead (`marcherState.ts`), when it's only some
+     * of them
+     */
     readonly partlyHeld: {
         readonly held: number;
         readonly total: number;
@@ -45,6 +48,7 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
     const resolver = useTimelineResolverStore((s) => s.resolver);
     const version = useTimelineResolverStore((s) => s.version);
     const marks = useHeldMarksStore((s) => s.marks);
+    const reads = useSelectionStateReads(marcherIds);
     const pages = useTimingObjects()?.pages;
     const showEnd = useTimelineSelectionStore((s) =>
         s.pageBoxes.reduce((end, box) => Math.max(end, box.end), 0),
@@ -55,15 +59,11 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
         if (selection.kind !== "range" || isolated || marcherIds.length === 0)
             return none;
         // No resolver: not in timeline mode, or still loading
-        if (!resolver || !pages) return none;
+        if (!resolver || !reads || !pages) return none;
         const window = basic
             ? null
             : { start: selection.start, end: selection.end };
-        const held = marcherIds.filter((id) =>
-            marks.some(
-                (m) => m.marcherId === id && isInsideHeldMark(m, selection.end),
-            ),
-        ).length;
+        const held = heldAt(reads, selection.end).size;
         return {
             window,
             partlyHeld:
@@ -95,6 +95,7 @@ export function useExpertHolds(marcherIds: readonly number[]): ExpertHolds {
         resolver,
         version,
         marks,
+        reads,
         pages,
         showEnd,
         marcherIds,

@@ -36,6 +36,9 @@ import { getPaletteUsageScores, recordPaletteUsage } from "./usage";
 import Shortcut from "@/components/ui/Shortcut";
 import { reportPaletteSearchFoundNothing } from "@/analytics/usageEvents";
 import { reportRefusedAction } from "../registry";
+import type { ActionId } from "../definitions";
+import { ChangeShortcutButton, ChangeShortcutMenu } from "../ChangeShortcut";
+import { openShortcutSettingsAt } from "@/settings/openSettingsAt";
 import "./CommandPalette.css";
 
 interface Section {
@@ -321,6 +324,37 @@ export default function CommandPalette() {
         closePalette();
     };
 
+    // Shortcuts mean nothing until a keyboard is used, as the keycaps (#1496)
+    const changeable = (
+        item: PaletteItem | undefined,
+    ): item is PaletteItem & { actionId: ActionId } =>
+        showHints && item?.actionId !== undefined;
+
+    // A row's right-click menu from the keyboard: the menu opens at the row's gear
+    const openRowMenu = (index: number) => {
+        const row = inner?.querySelector<HTMLElement>(
+            `[data-index="${index}"]`,
+        );
+        if (!row) return;
+        const at = (
+            row.querySelector(".palette-item-change") ?? row
+        ).getBoundingClientRect();
+        row.dispatchEvent(
+            new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+                clientX: at.left + at.width / 2,
+                clientY: at.top + at.height / 2,
+            }),
+        );
+    };
+
+    // Settings › Shortcuts on this action's row, recording (#1496), once the palette has closed
+    const changeShortcut = (id: ActionId) => {
+        pendingRun.current = () => openShortcutSettingsAt(id);
+        closePalette();
+    };
+
     const isToggleShortcut = (event: React.KeyboardEvent) => {
         const isMac = isMacPlatform();
         const pressed = bindingFromEvent(event.nativeEvent, isMac);
@@ -344,7 +378,15 @@ export default function CommandPalette() {
         };
         if (event.key === "ArrowDown") moveTo(position + 1);
         else if (event.key === "ArrowUp") moveTo(position - 1);
-        else if (event.key === "Home") moveTo(0);
+        else if (
+            (event.key === "ContextMenu" ||
+                (event.key === "F10" && event.shiftKey)) &&
+            changeable(items[activeIndex])
+        ) {
+            // The highlighted row's menu (Change shortcut…), as a right-click on it opens it
+            event.preventDefault();
+            openRowMenu(activeIndex);
+        } else if (event.key === "Home") moveTo(0);
         else if (event.key === "End") moveTo(selectable.length - 1);
         else if (event.key === "Enter") {
             event.preventDefault();
@@ -467,78 +509,111 @@ export default function CommandPalette() {
                                             </div>
                                         )}
                                         {section.items.map(
-                                            ({ item, index }) => (
-                                                <div
-                                                    key={item.id}
-                                                    id={`command-palette-item-${index}`}
-                                                    data-index={index}
-                                                    role="option"
-                                                    aria-selected={
-                                                        index === activeIndex
-                                                    }
-                                                    aria-disabled={
-                                                        item.disabled ||
-                                                        undefined
-                                                    }
-                                                    title={
-                                                        item.disabled
-                                                            ? (item.disabledReason ??
-                                                              t(
-                                                                  "commandPalette.unavailable",
-                                                              ))
-                                                            : undefined
-                                                    }
-                                                    className="palette-item"
-                                                    onPointerMove={() => {
-                                                        if (!item.disabled)
-                                                            setActiveIndex(
-                                                                index,
-                                                            );
-                                                    }}
-                                                    onClick={() => choose(item)}
-                                                >
-                                                    {item.icon && (
-                                                        <span className="palette-item-icon">
-                                                            {item.icon}
-                                                        </span>
-                                                    )}
-                                                    <span className="palette-item-label">
-                                                        {item.label}
-                                                    </span>
-                                                    {item.disabled &&
-                                                        item.disabledReason && (
-                                                            <span
-                                                                className="palette-item-reason"
-                                                                data-testid="palette-item-reason"
-                                                            >
-                                                                {
-                                                                    item.disabledReason
-                                                                }
+                                            ({ item, index }) => {
+                                                const row = (
+                                                    <div
+                                                        key={item.id}
+                                                        id={`command-palette-item-${index}`}
+                                                        data-index={index}
+                                                        role="option"
+                                                        aria-selected={
+                                                            index ===
+                                                            activeIndex
+                                                        }
+                                                        aria-disabled={
+                                                            item.disabled ||
+                                                            undefined
+                                                        }
+                                                        title={
+                                                            item.disabled
+                                                                ? (item.disabledReason ??
+                                                                  t(
+                                                                      "commandPalette.unavailable",
+                                                                  ))
+                                                                : undefined
+                                                        }
+                                                        className="palette-item"
+                                                        onPointerMove={() => {
+                                                            if (!item.disabled)
+                                                                setActiveIndex(
+                                                                    index,
+                                                                );
+                                                        }}
+                                                        onClick={() =>
+                                                            choose(item)
+                                                        }
+                                                    >
+                                                        {item.icon && (
+                                                            <span className="palette-item-icon">
+                                                                {item.icon}
                                                             </span>
                                                         )}
-                                                    {item.children && (
-                                                        <CaretRightIcon
-                                                            size={14}
-                                                            className="palette-item-branch"
-                                                            aria-hidden
-                                                        />
-                                                    )}
-                                                    {!section.heading && (
-                                                        <span className="palette-item-group">
-                                                            {item.group}
+                                                        <span className="palette-item-label">
+                                                            {item.label}
                                                         </span>
-                                                    )}
-                                                    {showHints &&
-                                                        item.shortcut && (
-                                                            <Shortcut
-                                                                keys={
-                                                                    item.shortcut
-                                                                }
-                                                                size="md"
+                                                        {item.disabled &&
+                                                            item.disabledReason && (
+                                                                <span
+                                                                    className="palette-item-reason"
+                                                                    data-testid="palette-item-reason"
+                                                                >
+                                                                    {
+                                                                        item.disabledReason
+                                                                    }
+                                                                </span>
+                                                            )}
+                                                        {item.children && (
+                                                            <CaretRightIcon
+                                                                size={14}
+                                                                className="palette-item-branch"
+                                                                aria-hidden
                                                             />
                                                         )}
-                                                </div>
-                                            ),
+                                                        {!section.heading && (
+                                                            <span className="palette-item-group">
+                                                                {item.group}
+                                                            </span>
+                                                        )}
+                                                        {showHints &&
+                                                            item.shortcut && (
+                                                                <Shortcut
+                                                                    keys={
+                                                                        item.shortcut
+                                                                    }
+                                                                    size="md"
+                                                                />
+                                                            )}
+                                                        {changeable(item) && (
+                                                            <ChangeShortcutButton
+                                                                className="palette-item-change"
+                                                                tabbable={false}
+                                                                actionLabel={
+                                                                    item.label
+                                                                }
+                                                                onChange={() =>
+                                                                    changeShortcut(
+                                                                        item.actionId,
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
+                                                    </div>
+                                                );
+                                                return changeable(item) ? (
+                                                    <ChangeShortcutMenu
+                                                        key={item.id}
+                                                        onChange={() =>
+                                                            changeShortcut(
+                                                                item.actionId,
+                                                            )
+                                                        }
+                                                    >
+                                                        {row}
+                                                    </ChangeShortcutMenu>
+                                                ) : (
+                                                    row
+                                                );
+                                            },
                                         )}
                                     </div>
                                 ))}

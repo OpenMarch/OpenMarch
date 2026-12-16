@@ -250,6 +250,7 @@ export default function FiguresLayer({
             marchers.ids.forEach((id, i) => {
                 const shown =
                     !marchers.isItem[i] &&
+                    !marchers.hidden[i] &&
                     resolveMarcherLook(marchers.stacks[i] ?? [], theme).visible;
                 const amount = notDefinedAmount(dimming, look, id);
                 const pick = keys.get(id);

@@ -6,6 +6,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 import { getActionShortcutLabel } from "@/shortcuts/labels";
 import Shortcut from "@/components/ui/Shortcut";
+import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import {
     isStartFlagHoldActive,
@@ -102,6 +103,7 @@ function LevelsBlock({
  */
 export function StartFlagPositionsButton() {
     const { t } = useTranslate();
+    const showHints = useShowShortcutHints();
     const settings = useUiSettingsStore((s) => s.uiSettings.startFlagPositions);
     const nextPaths = useUiSettingsStore((s) => s.uiSettings.nextPaths);
     const held = useStartFlagKeyStore((s) => s.held);
@@ -109,35 +111,40 @@ export function StartFlagPositionsButton() {
     const keyState = { held, latched };
     const hold = isStartFlagHoldActive(keyState);
     const overrides = useShortcutOverridesStore((s) => s.overrides);
-    const nextPathsKey = getActionShortcutLabel("toggleNextPagePaths", {
-        overrides,
-    });
-    // As plain text for the hint line and titles; drawn as a Shortcut elsewhere
-    const key = getActionShortcutLabel("toggleStartFlagPositions", {
-        overrides,
-    });
+    // As plain text for accessible labels; drawn as a Shortcut elsewhere
+    const key = showHints
+        ? getActionShortcutLabel("toggleStartFlagPositions", { overrides })
+        : undefined;
     const levels = startFlagLevelsInEffect(settings, keyState);
     // What the field actually draws, as it publishes it (`useStartFlagOverlay`)
     const drawing = useStartFlagKeyStore((s) => s.drawn);
     const label = t("timeline.startFlagPositions.label");
-    // With the action unbound there is no key to hold
-    const holdTitle =
-        key === undefined
-            ? t("timeline.startFlagPositions.holdNoKey")
-            : t("timeline.startFlagPositions.hold", { key });
+    const holdTitle = !showHints
+        ? t("timeline.startFlagPositions.toggledHeading")
+        : key === undefined
+          ? t("timeline.startFlagPositions.holdNoKey")
+          : t("timeline.startFlagPositions.hold", { key });
     // The levels as ids: each line words them itself (ICU select)
     const dots = levels.dots;
     const paths = levels.paths;
     // Plain text for the button's screen-reader label
     const stateLine = !hold
         ? t("timeline.startFlagPositions.stateLine", { dots, paths })
-        : key === undefined
-          ? t("timeline.startFlagPositions.stateLineHoldNoKey", { dots, paths })
-          : t("timeline.startFlagPositions.stateLineHoldText", {
-                key,
+        : !showHints
+          ? t("timeline.startFlagPositions.stateLineToggled", {
                 dots,
                 paths,
-            });
+            })
+          : key === undefined
+            ? t("timeline.startFlagPositions.stateLineHoldNoKey", {
+                  dots,
+                  paths,
+              })
+            : t("timeline.startFlagPositions.stateLineHoldText", {
+                  key,
+                  dots,
+                  paths,
+              });
     // The tooltip's hint line shows the held key as a keycap
     const hint =
         hold && key !== undefined ? (
@@ -160,7 +167,7 @@ export function StartFlagPositionsButton() {
         <Popover.Root>
             <ShortcutTooltip
                 label={label}
-                action="toggleStartFlagPositions"
+                action={showHints ? "toggleStartFlagPositions" : undefined}
                 hint={hint}
                 side="left"
             >
@@ -222,7 +229,7 @@ export function StartFlagPositionsButton() {
                     <label className="border-stroke flex items-center justify-between gap-8 border-t pt-12">
                         <span className="text-body flex items-center gap-4">
                             {t("toolbar.view.nextPaths")}
-                            {nextPathsKey !== undefined && (
+                            {showHints && (
                                 <Shortcut action="toggleNextPagePaths" />
                             )}
                         </span>

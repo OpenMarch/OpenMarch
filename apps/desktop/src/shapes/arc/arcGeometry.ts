@@ -6,6 +6,7 @@ import {
     drawLine,
     isClosed,
     isLineParams,
+    landPoint,
     lineInFrame,
     lineSegments,
     segmentMidpoint,
@@ -15,6 +16,15 @@ import {
 } from "../line/lineGeometry";
 import { ellipsePoint } from "../geometry/path";
 import { linePull } from "../frame/edgeGuides";
+import {
+    add,
+    dist,
+    dot,
+    mid as midpoint,
+    perp,
+    sub,
+    unit,
+} from "../geometry/vec";
 
 /**
  * The Arc (#634): a Line of two points whose segment bends as a circular arc, stored as the
@@ -430,52 +440,27 @@ export function withFootprint(
 }
 
 /**
- * One of the arc's handles dragged to `to` (owner on #634), stretching the arc as a box's handles
- * do, its sweep kept: an end stretches it side to side along its width, the middle front to back
- * along its depth. The opposite side of the arc stays put, or with `fromCenter` the circle's
- * center; `constrain` keeps its proportions. Sizes land on half steps across with the ladder on,
- * and stick to a circle within {@link ROUND_STICK}. Stretched one way only, a circle becomes an
- * ellipse.
+ * The arc stretched front to back by its middle handle dragged to `to` (owner on #634), its sweep
+ * kept: its ends' line stays put, or with `fromCenter` the circle's center; `constrain` flips the
+ * ratio lock. Its depth lands on half steps with the ladder on, or on a hash or sideline it comes
+ * near (on an arc square to the field), and sticks to a circle within {@link ROUND_STICK}.
+ * Stretched one way only, a circle becomes an ellipse.
  */
-export function stretchArc(
-    base: LineParams,
-    key: string,
-    to: XY,
-    env: ToolEnv,
-): LineParams {
+function stretchedDepth(base: LineParams, to: XY, env: ToolEnv): LineParams {
     const g = arcGuide(base);
     if (!g) return base;
-    const end = (END_KEYS as readonly string[]).indexOf(key);
-    if (end < 0 && key !== MIDDLE_KEY) return base;
-    const width = end >= 0;
     const box = extentOnAxes(g);
     const local = onAxes(g, to);
-    const handle = onAxes(
-        g,
-        width
-            ? guidePoint(g, end === 0 ? g.start : g.start + g.sweep)
-            : guidePoint(g, g.start + g.sweep / 2),
-    );
-    // The side that stays: across from the handle, or the circle's center
-    const along = (q: XY) => (width ? q.x : q.y);
-    const far = env.fromCenter
-        ? 0
-        : along(handle) >= 0
-          ? width
-              ? box.left
-              : box.low
-          : width
-            ? box.right
-            : box.high;
-    const reach = along(handle) - far;
+    const handle = onAxes(g, guidePoint(g, g.start + g.sweep / 2));
+    // The side that stays: the arc's back, or the circle's center
+    const far = env.fromCenter ? 0 : handle.y >= 0 ? box.low : box.high;
+    const reach = handle.y - far;
     if (Math.abs(reach) < 1e-9) return base;
-    // The handle pulled onto a field line it comes near, as a box's edge is (#425): a yard line
-    // for an end, a hash or sideline for the middle, on an arc square to the field
-    const pulled = pullAlong(g, width, handle, local, env);
-    const k = ((pulled ?? along(local)) - far) / reach;
-    // The arc's footprint that way, landed on half steps unless the handle's on a line
-    const was = width ? box.right - box.left : box.high - box.low;
-    const other = width ? box.high - box.low : box.right - box.left;
+    const pulled = pulledDepth(g, handle, local, env);
+    const k = ((pulled ?? local.y) - far) / reach;
+    // Its depth, landed on half steps unless the handle's on a line
+    const was = box.high - box.low;
+    const across = box.right - box.left;
     if (!(was > 0)) return base;
     let size = Math.max(env.stepPx / 2, was * k);
     if (env.snap && pulled === null) size = onHalfSteps(size, env.stepPx);
@@ -483,35 +468,28 @@ export function stretchArc(
     // The ratio lock, flipped by constrain for the drag (as a box's side is)
     const keep = env.sizesLocked ?? env.constrain;
     const then = keep
-        ? follower(other, scale, env.snap ? env.stepPx : null)
+        ? follower(across, scale, env.snap ? env.stepPx : null)
         : 1;
     // Near a circle, it sticks to one
-    const rx = g.rx * (width ? scale : then);
-    const ry = g.ry * (width ? then : scale);
+    const rx = g.rx * then;
+    const ry = g.ry * scale;
     if (
         !keep &&
         pulled === null &&
         Math.abs(rx - ry) <= ROUND_STICK * Math.max(rx, ry)
-    ) {
-        if (width) scale = ry / g.rx;
-        else scale = rx / g.ry;
-    }
-    // Scaled about the side that stays: along the handle's way about `far`; the other way (kept
-    // in proportion) about the arc's back, so a stretched arc keeps its ends' line
-    const otherFar = env.fromCenter || !width ? 0 : backOf(g, box);
-    return width
-        ? rescaled(base, g, scale, then, far, otherFar)
-        : rescaled(base, g, then, scale, otherFar, far);
+    )
+        scale = rx / g.ry;
+    // Its width, kept in proportion, about its middle
+    return rescaled(base, g, then, scale, 0, far);
 }
 
 /**
- * Where along its way (on the guide's axes) a handle at `handle`, dragged to `local`, lands when
- * the field line nearest it is within reach: null when none is, the pulls are off, or the arc is
- * turned off the field's axes (its handle then moves slantwise across the lines)
+ * Where along its depth (on the guide's axes) the middle handle at `handle`, dragged to `local`,
+ * lands when the field line nearest it is within reach: null when none is, the pulls are off, or
+ * the arc is turned off the field's axes (its handle then moves slantwise across the lines)
  */
-function pullAlong(
+function pulledDepth(
     g: ArcGuide,
-    width: boolean,
     handle: XY,
     local: XY,
     env: ToolEnv,
@@ -520,14 +498,10 @@ function pullAlong(
     const c = Math.cos(g.axis);
     const s = Math.sin(g.axis);
     // The handle's way on the field, and where it is with the pointer's reach
-    const way = width ? { x: c, y: s } : { x: -s, y: c };
-    const at = width ? local.x : local.y;
-    const off = width ? handle.y : handle.x;
-    const ax = width ? at : off;
-    const ay = width ? off : at;
+    const way = { x: -s, y: c };
     const raw = {
-        x: g.center.x + ax * c - ay * s,
-        y: g.center.y + ax * s + ay * c,
+        x: g.center.x + handle.x * c - local.y * s,
+        y: g.center.y + handle.x * s + local.y * c,
     };
     const pull = linePull(
         [raw],
@@ -535,9 +509,222 @@ function pullAlong(
         Math.min(env.pullRadius ?? 0, env.stepPx / 4),
     );
     const SQUARE = 0.999;
-    if (Math.abs(way.x) > SQUARE && pull.x !== null) return at + pull.x / way.x;
-    if (Math.abs(way.y) > SQUARE && pull.y !== null) return at + pull.y / way.y;
+    if (Math.abs(way.x) > SQUARE && pull.x !== null)
+        return local.y + pull.x / way.x;
+    if (Math.abs(way.y) > SQUARE && pull.y !== null)
+        return local.y + pull.y / way.y;
     return null;
+}
+
+/** An angle in degrees, from -180 up to 180 */
+const wrapDegrees = (d: number): number =>
+    ((((d + 180) % 360) + 360) % 360) - 180;
+
+/** The way from `a` to `b` on the field, in degrees */
+const degreesFrom = (a: XY, b: XY): number =>
+    (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+
+/**
+ * The arc with its ends at `a` and `b`, its degrees and stretch kept: its ellipse turns with its
+ * ends' line, so the arc looks the same, turned and sized to its new ends
+ */
+function withEndsAt(p: LineParams, a: XY, b: XY): LineParams {
+    const [p0, p1] = p.points as [LinePoint, LinePoint];
+    const turn = degreesFrom(a, b) - degreesFrom(p0, p1);
+    const { ellipse, ...first } = p0;
+    const turned = ellipse
+        ? { ellipse: { ...ellipse, axis: wrapDegrees(ellipse.axis + turn) } }
+        : {};
+    const points: LinePoint[] = [
+        { ...first, x: a.x, y: a.y, ...turned },
+        { ...p1, x: b.x, y: b.y },
+    ];
+    return {
+        ...p,
+        points: withPoints({ ...p, points }, bendOf(p), arcEnds(p)),
+    };
+}
+
+/**
+ * The arc mirrored across a line along its ends' line, through `through` (its ends' middle when
+ * absent): bowing the other way, mirrored onto the other side of that line
+ */
+export function flippedArc(p: LineParams, through?: XY): LineParams {
+    const [a, b] = p.points as [LinePoint, LinePoint];
+    const { ellipse, ...first } = a;
+    const chord = degreesFrom(a, b);
+    const normal = perp(unit(sub(b, a)));
+    const on = through ?? midpoint(a, b);
+    const mirrored = (q: XY): XY => {
+        const off = 2 * dot(sub(q, on), normal);
+        return { x: q.x - off * normal.x, y: q.y - off * normal.y };
+    };
+    const point: LinePoint = {
+        ...first,
+        ...mirrored(a),
+        ...(ellipse
+            ? {
+                  ellipse: {
+                      ...ellipse,
+                      axis: wrapDegrees(2 * chord - ellipse.axis),
+                  },
+              }
+            : {}),
+    };
+    return {
+        ...p,
+        points: withPoints(
+            { ...p, points: [point, { ...b, ...mirrored(b) }] },
+            -bendOf(p),
+            arcEnds(p),
+        ),
+    };
+}
+
+/**
+ * The middle handle dragged to `to`: stretched front to back ({@link stretchedDepth}), and once
+ * the pointer crosses the line its depth runs out at (its ends' line, or with `fromCenter` the
+ * line through its circle's center), flipped across that line to bow the other way and stretched
+ * from there, so the arc can be pulled through itself (owner, 2026-12-10)
+ */
+function draggedMiddle(base: LineParams, to: XY, env: ToolEnv): LineParams {
+    const [a, b] = base.points as [LinePoint, LinePoint];
+    const g = arcGuide(base);
+    if (!g) return base;
+    const through = env.fromCenter ? g.center : midpoint(a, b);
+    const normal = perp(unit(sub(b, a)));
+    const side = (q: XY) => dot(sub(q, through), normal);
+    const across = side(to) * side(bendHandlePoint(base)) < 0;
+    return stretchedDepth(across ? flippedArc(base, through) : base, to, env);
+}
+
+/**
+ * An end of an arc dragged to `to`, anywhere on the field as when the arc is drawn (owner,
+ * 2026-12-10): it lands as a drawn end does, the other end stays, and the arc keeps its degrees
+ * and stretch, turning and growing with its ends. The ends stay at least half a step apart.
+ * `constrain` keeps the ends' direction, sliding the end along their line on half steps;
+ * `fromCenter` moves the other end the opposite way.
+ */
+function draggedEnd(
+    base: LineParams,
+    end: 0 | 1,
+    to: XY,
+    env: ToolEnv,
+): LineParams {
+    const [a, b] = base.points as [LinePoint, LinePoint];
+    const moving = end === 0 ? a : b;
+    const fixed = end === 0 ? b : a;
+    const center = env.fromCenter === true;
+    const pivot = center ? midpoint(a, b) : fixed;
+    // How far the moving end is from the pivot when the ends are as close as they go
+    const nearest = center ? env.stepPx / 4 : env.stepPx / 2;
+    let at: XY;
+    if (env.constrain) {
+        const u = unit(sub(moving, fixed));
+        // How far the end goes along the ends' line, the whole arc's width on half steps
+        const k = center ? 2 : 1;
+        const half = env.stepPx / 2;
+        let reach = dot(sub(to, pivot), u);
+        if (env.snap) reach = (Math.round((reach * k) / half) * half) / k;
+        at = add(pivot, { x: u.x * reach, y: u.y * reach });
+    } else {
+        at = landPoint(to, env);
+    }
+    // Too close to the other end, it stops half a step from it, the way the pointer is
+    if (dist(at, pivot) < nearest - 1e-9) {
+        const toward =
+            dist(at, pivot) > 1e-9 ? sub(at, pivot) : sub(moving, pivot);
+        const u = unit(toward);
+        at = add(pivot, { x: u.x * nearest, y: u.y * nearest });
+    }
+    const other = center
+        ? { x: 2 * pivot.x - at.x, y: 2 * pivot.y - at.y }
+        : fixed;
+    if (dist(at, moving) < 1e-12 && dist(other, fixed) < 1e-12) return base;
+    return end === 0
+        ? withEndsAt(base, at, other)
+        : withEndsAt(base, other, at);
+}
+
+/** Whether the arc turns past a half turn, so its ends slide round its circle when dragged */
+export const isWide = (p: LineParams): boolean =>
+    Math.abs(bendOf(p)) > HALF_TURN;
+
+/**
+ * An end of an arc past a half turn dragged to `to` (owner, 2026-12-10): it slides round the
+ * arc's circle or ellipse, which stays where it is, the other end staying too (with `fromCenter`,
+ * both ends go round evenly about the arc's middle). Moved off it, the circle would balloon as
+ * the ends close in. Its degrees land on whole ones with the ladder on, no further round than
+ * {@link MAX_BEND} or back than {@link MIN_BEND}.
+ */
+function slidRound(
+    base: LineParams,
+    g: ArcGuide,
+    end: 0 | 1,
+    to: XY,
+    env: ToolEnv,
+): LineParams {
+    const local = onAxes(g, to);
+    if (Math.hypot(local.x, local.y) < 1e-9) return base;
+    const t = Math.atan2(local.y / g.ry, local.x / g.rx);
+    const fixedAngle = end === 0 ? g.start + g.sweep : g.start;
+    const raw = end === 1 ? t - fixedAngle : fixedAngle - t;
+    // The way round nearest the arc as it was, so it never jumps across its gap
+    const turn = 2 * Math.PI;
+    let sweep = raw + turn * Math.round((g.sweep - raw) / turn);
+    if (env.fromCenter) sweep = g.sweep + 2 * (sweep - g.sweep);
+    const way = Math.sign(g.sweep) || 1;
+    let degrees =
+        Math.sign(sweep) === way ? (Math.abs(sweep) * 180) / Math.PI : 0;
+    if (env.snap) degrees = Math.round(degrees);
+    degrees = Math.min(MAX_BEND, Math.max(MIN_BEND, degrees));
+    const s = (way * degrees * Math.PI) / 180;
+    if (Math.abs(s - g.sweep) < 1e-12) return base;
+    const start = env.fromCenter
+        ? g.start + g.sweep / 2 - s / 2
+        : end === 1
+          ? g.start
+          : fixedAngle - s;
+    return onGuide(base, { ...g, start, sweep: s });
+}
+
+/**
+ * One of the arc's handles dragged to `to` (owner, 2026-12-10): an end moves anywhere, as when
+ * drawn ({@link draggedEnd}), or round the circle on an arc past a half turn ({@link slidRound});
+ * the middle stretches it front to back, through its ends' line to bow the other way
+ * ({@link draggedMiddle})
+ */
+export function dragArcHandle(
+    base: LineParams,
+    key: string,
+    to: XY,
+    env: ToolEnv,
+): LineParams {
+    const g = arcGuide(base);
+    if (!g) return base;
+    if (key === MIDDLE_KEY) return draggedMiddle(base, to, env);
+    const end = (END_KEYS as readonly string[]).indexOf(key);
+    if (end !== 0 && end !== 1) return base;
+    return isWide(base)
+        ? slidRound(base, g, end, to, env)
+        : draggedEnd(base, end, to, env);
+}
+
+/**
+ * The point an end's drag keeps where it is (owner, 2026-12-10): the other end, or with
+ * `fromCenter` the ends' middle; null for the middle handle. A Keep interval arc sized to its
+ * interval after the drag is moved back onto it.
+ */
+export function heldBy(
+    key: string,
+    env: Pick<ToolEnv, "fromCenter">,
+): ((p: LineParams) => XY) | null {
+    const end = (END_KEYS as readonly string[]).indexOf(key);
+    if (end < 0) return null;
+    return (p) =>
+        env.fromCenter
+            ? midpoint(p.points[0]!, p.points[1]!)
+            : { x: p.points[1 - end]!.x, y: p.points[1 - end]!.y };
 }
 
 /** How near 1 a stretch reads as a circle */
@@ -587,6 +774,15 @@ export function withStretch(p: LineParams, stretch: number): LineParams {
     const k = stretch / now;
     // On a circle exactly, the arc drops its ellipse (onGuide)
     return rescaled(p, g, 1, k, 0, backOf(g, box));
+}
+
+/** The arc scaled about its guide's center so its width radius is `radius` (its stretch and sweep kept) */
+export function withArcRadius(p: LineParams, radius: number): LineParams {
+    const g = arcGuide(p);
+    if (!g || !(radius > 0) || !(g.rx > 0)) return p;
+    const scale = radius / g.rx;
+    if (Math.abs(scale - 1) < 1e-12) return p;
+    return onGuide(p, { ...g, rx: g.rx * scale, ry: g.ry * scale });
 }
 
 /** An arc drawn from `from` to `to`: its ends landed as a Line's, bowing a quarter turn left */

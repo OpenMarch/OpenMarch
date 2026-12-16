@@ -6,7 +6,7 @@ import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates
 import { StepSize } from "@/global/classes/StepSize";
 import { evaluatePathWarning } from "@/timeline/stepSizeWarning";
 import { GOLDEN_FIXTURES } from "../fixtures/goldenFixtures";
-import { sampleMarcherPath } from "../timelineKeyframes";
+import { sampleMarcherPath } from "../timelineSamples";
 import {
     PATH_DRAW_TOLERANCE,
     pathIntoPage,

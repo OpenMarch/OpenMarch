@@ -18,7 +18,7 @@ import {
 import { skippedRefusal } from "./timelineMoveCuts";
 
 /**
- * **Unset** (Set vs Following, #300): takes back the coordinate marchers have on one count, so
+ * **Unset** (keyframes, #300): takes back the coordinate marchers have on one count, so
  * they follow from earlier there. Each marcher's moves ending on the count are deleted, with their
  * transitions and any timeline that leaves empty (`clearOwnPageMoves`).
  *
@@ -44,7 +44,7 @@ import { skippedRefusal } from "./timelineMoveCuts";
  * keep the plain Remove, and `notTakenApart` names them. Where their join is refused, the
  * emptied move of their own before the count is deleted (`deleteEmptiedOwnMoves`).
  *
- * Callers pass the marchers that are Set on the count (`timelineSetFollowing`); a marcher with no
+ * Callers pass the marchers that are Defined on the count (`marcherState.ts`); a marcher with no
  * move ending there is skipped. Nobody to unset writes nothing and adds no undo step.
  */
 

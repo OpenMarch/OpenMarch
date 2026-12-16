@@ -933,6 +933,149 @@ new record supersedes the affected section.
   **Amended 2026-11-03 by [ADR 0016](0016-moves-follow-drawn-paths.md):** a move can now follow
   a drawn path (a new `route` path style). The rest of C-8 stands.
 
+### 8. The motion data model, settled (project owner, 2026-12-06)
+
+The owner reviewed the whole motion model (moves, pages, holds, shapes, paths) between 2026-11-30
+and 2026-12-06, one case at a time, and made the calls below. This section is the summary. Where
+it disagrees with older text in this record or in ADRs 0006, 0016, 0017 and 0018, this section
+wins. Nothing here is built by this change; "Follow-up work" lists what it asks for. The words
+are in [CONTEXT.md](../../CONTEXT.md), under Motion.
+
+**8.1 What is saved, and what is worked out**
+
+- **Positions are the truth.** Playback reads end spots and routes. A shape is a composer: an
+  editing aid that arranges marchers into spots. Playback never reads it (ADR 0006 decision 1
+  stands).
+- **A spot is saved once**, as the end of a move. A marcher stands where its last move left it,
+  and each move starts from wherever the marcher is.
+- **A page is a bookmark.** It saves no spots.
+- **A move's counts are saved three times** (the move, its motion and each marcher's row). That
+  mirror is deliberate (C-11) and stays.
+- **Time keys stay as they are.** A page's flag points at a beat id; moves hold beat ordinals,
+  and the app rewrites them when counts are added or removed. Rule: every new record that holds
+  a count must be covered by that rewrite, with a test per edit that moves counts. Notations
+  smaller than a count (exact paths' ticks, an order mark's fractional beat) stay per feature.
+
+**8.2 How moves stack**
+
+- A page's own move always sits underneath a move drawn by hand. Between moves drawn by hand, the
+  later start wins. On the same start, the shorter one plays first and the longer one resumes.
+  (This restates the amendment of 2026-10-16.) Two rows of one marcher can't share both start and
+  end (spec I-L2), so no further tie-break is needed.
+- **The level is worked out from that rule and not chosen by any edit.** `stealLayer` and Basic's
+  "layer of the move it replaces" go. The stored `layer` integer stays for the resolver.
+- **A page saves which moves it made, at the time it makes them**, so nothing has to guess. The
+  two guesses (`pageTimelineIds`/oldest-over-the-box and `isPageMove`) go once the label exists.
+- **Files without labels are labelled once when they open.** A move is a page's own if either old
+  guess picks it; then every level is worked out. Shows from the last full release are labelled
+  by the converter. On open, a notice names the marchers whose playback changes.
+- **"Delete page and its moves"** removes every move that lies wholly inside the page's counts,
+  including moves drawn by hand. A move that crosses the page's edge is cut at the edge. This
+  replaces the part of V-149 that kept "a track the user made".
+
+**8.3 The four states**
+
+For one marcher on one page:
+
+| State | Meaning | Keyframe? | Saved |
+| --- | --- | --- | --- |
+| **Defined** | A move of its own lands here | Yes, the diamond | The end spot |
+| **Moving** | It is travelling through this page to a later landing | No | Nothing extra; the move says it |
+| **Held** | It stands here on purpose | No | A Held mark: marcher, start, end, feet style. No spot |
+| **Not defined** | Nothing has been said yet; it shows its last spot | No | Nothing |
+
+- Defined, Moving and Held mean the marcher knows what it is doing. **A page is finished when no
+  marcher on it is Not defined.**
+- **A keyframe is the diamond only.** The points the export writes are renamed "samples" in code.
+- **One calculation gives the state everywhere** (timeline diamonds, the field, the info panel).
+  It replaces `timelineSetFollowing`, `timelineDecided` and `timelineHoldState`'s own rules, and
+  fixes the info panel saying "Moves here" on a page where the marcher has no diamond.
+- **A marcher's state comes from its own moves and holds, never from a shape's mark.**
+- **A shape that is only carried onto a page leaves its members Not defined there.** Only a saved
+  hold counts as Held. To finish the page, select the shape and use Hold from last keyframe.
+  (Today the app shows carried members as Held; that changes.)
+
+**8.4 Holds**
+
+- A hold means **the same spot on these pages**. It always starts where the marcher last landed
+  and reaches back over Not defined pages to that landing (2026-11-09, built). So a Not defined
+  stretch can follow a hold but never come before one.
+- **One rule for edits: any edit to a held marcher moves the whole hold**, whether the marcher is
+  dragged alone or its shape is edited. The landing spot changes on every page of the hold.
+  Members who aren't held walk as normal.
+  - A shape whose members are all held changes on every page of the hold, and nobody walks.
+  - In a shape with some held members, a held member stands on its new spot on the earlier page
+    too. It stays listed in the earlier page's shape and is shown off its spot there (ADR 0006
+    §9.1: membership changes only when the shape is edited at that count).
+  - The edit is not refused once shapes are stored at a count; `shapePartlyHeld` is interim.
+  - Expert's rule is unchanged: a move added inside a hold ends the hold there.
+  - **Decided, to be confirmed by trying it in a build** (owner, 2026-12-06). When quizzed, the
+    owner's first answer was twice that a held member walks to its new spot. The rule changes an
+    earlier page while the designer looks at a later one, so #1460 puts a build in front of the
+    owner before it ships. The alternative on the table is that a shape edit ends the hold at
+    that page and the rest of the hold continues from the new spot.
+- Hold from last keyframe holds exactly the selected marchers. A box is never held as a whole.
+- The resolver's `hold` span means any standing still and is an internal word.
+
+**8.5 Shapes**
+
+- A shape belongs to a count (ADR 0006, revision of 2026-11-25). Each mark lists its own members.
+- **Leaving a shape lasts** over the pages that only carry it, and ends at the next page where the
+  shape was set with that marcher listed.
+- A shape's mark is saved data. Showing it as a diamond on the timeline is a display choice that
+  can change without touching storage. A mock study (2026-12-05, nine simulated first-time users)
+  found the diamond was the only thing that told a shape edit from one moved marcher without
+  clicking through pages; the owner keeps it for now.
+- An empty shape, and swapping or rotating members between spots, fit this model. Only the rule
+  that deletes a recipe with no members stands in the way of empty shapes.
+
+**8.6 Follow, and what is still open**
+
+- In a Follow, the trail and the end formation are one line to the designer. Editing either
+  should move the walk and the end spots together, with no straight legs. Today a Follow saves
+  three unlinked copies of that line (the trail route, the end spots and a Curve recipe).
+  **How the shape's line and the travel line are joined is not designed yet.**
+- What a single marcher's drag does on a Follow line (step off, or a morph) is a feel question
+  for a prototype. It doesn't block storage.
+- Line order is already specified (spec DL-26 to DL-45): the latest of an order mark, a Line or a
+  trail wins, and a Follow reads it when it is written. A Follow's saved slot order is what
+  plays. Whether an existing Follow re-reads a later Set order belongs to the join design above.
+
+**8.7 Group paths**
+
+- What is built stays binding: one route, a lane per marcher with its offset, Adjust and Detach
+  (ADR 0017).
+- **The four unbuilt parts are "planned, may change":** pins and mark time, late join over the
+  whole path, linked Adjust, and handoff. Their storage is confirmed when each is built. Handoff
+  in particular is part of the join in 8.6. ADR 0018's converter must not rely on them before
+  then; its own text already lists them as future motion.
+
+**8.8 The stored-shape link goes**
+
+- `timeline_shapes`, `timeline_transitions.dest_shape_id`, the resolver's shape destinations and
+  each edit path's branch for them are removed. Playback then reads only end spots and routes.
+- Nothing a user can click creates these rows; the only writer outside tests is the developer
+  console's sample loader. The code that reads them is still live in about 30 files.
+- The migration converts any such rows to plain end spots. It does not drop them.
+
+**Follow-up work** (none of it in this change; issue numbers are on the fork):
+
+- #1458: save which moves a page made, work out stacking levels, label old files on open, and the
+  new "Delete page and its moves" rule.
+- #505, narrowed to the stored-shape link. It shares one migration with #1458, after
+  shapes-at-a-count merges, and takes the next free migration number and file version then.
+- #1457: the single state calculation, the "Moving" line in the info panel, carried shapes as Not
+  defined, and "samples".
+- #1460: editing a shape with held members moves their holds.
+- #1459: the timeline shows when dragging a move's edge changes which move wins.
+- #1208: the Follow join and the single-marcher drag, which need a prototype.
+
+**Stale text this section does not rewrite:** migration numbers quoted in older amendments of this
+record predate the collapse of the fork's migrations (ADR 0011) and later merges; the files in
+`apps/desktop/electron/database/migrations/` are authoritative. Two records are numbered 0018. ADR 0016 still says "proposed" though
+paths are built and in use.
+The `findTimelineByRange` docstring still says a range has at most one timeline.
+
 ## Consequences
 
 - Motion moves from a desktop table to a published core package. Other consumers

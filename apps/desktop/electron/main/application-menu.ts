@@ -1,13 +1,18 @@
 import * as mainProcess from "./index";
 import { openView3dWindow } from "./view3dWindow";
 import { t } from "./i18n";
-import { app, dialog, Menu, shell } from "electron";
+import { app, BaseWindow, dialog, Menu, shell } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import {
     CHECK_FOR_UPDATES_MENU_ACTION,
+    FIELD_VIEW_MENU_ACTIONS,
+    EDIT_MENU_ACTIONS,
+    type MenuHistoryLabels,
     FILE_MENU_ACTIONS,
+    ROTATE_VIEW_MENU_ACTIONS,
     HELP_MENU_ACTIONS,
     PLAYBACK_MENU_ACTIONS,
+    SAVE_NOW_ACCELERATOR,
     SHOW_ON_FIELD_MENU_ACTIONS,
     VIEW_MENU_ACTIONS,
     type MenuAction,
@@ -15,37 +20,48 @@ import {
 import { SITE_URL, siteUrl } from "../../src/global/siteUrl";
 
 /**
- * A menu item that runs a renderer action (docs/adr/0003-menu-actions-ipc.md). The shortcut is
- * shown but never registered: the renderer's keyboard handler owns the key, so Space and single
- * letters still type in text fields. macOS always registers a menu accelerator, so there the
- * shortcut goes in the label instead.
+ * A menu item's text and shortcut for a key the renderer's keyboard handler owns: the shortcut is
+ * shown but never registered, so the key still reaches the renderer (Space and single letters
+ * type in text fields, and a key the user moved to another action runs that action). macOS
+ * always registers a menu accelerator, so there the shortcut goes in the label instead.
  */
+const shownShortcut = (
+    isMacOS: boolean,
+    label: string,
+    accelerator: string,
+): MenuItemConstructorOptions =>
+    isMacOS
+        ? {
+              label: t("menu.withShortcut", {
+                  label,
+                  shortcut: accelerator
+                      .replace("Shift+/", "?")
+                      .replace("CmdOrCtrl+Shift+", "⇧⌘")
+                      .replace("CmdOrCtrl+", "⌘"),
+              }),
+          }
+        : { label, accelerator, registerAccelerator: false };
+
+/** A menu item that runs a renderer action (docs/adr/0003-menu-actions-ipc.md). */
 const rendererActionItem =
     (isMacOS: boolean) =>
     ({
         action,
         labelKey,
         accelerator,
-    }: MenuAction): MenuItemConstructorOptions =>
-        !accelerator
-            ? {
-                  label: t(labelKey),
-                  click: () => mainProcess.sendMenuAction(action),
-              }
-            : isMacOS
-              ? {
-                    label: t("menu.withShortcut", {
-                        label: t(labelKey),
-                        shortcut: accelerator.replace("Shift+/", "?"),
-                    }),
-                    click: () => mainProcess.sendMenuAction(action),
-                }
-              : {
-                    label: t(labelKey),
-                    accelerator,
-                    registerAccelerator: false,
-                    click: () => mainProcess.sendMenuAction(action),
-                };
+        label: named,
+    }: MenuAction & {
+        /** The item's text when it names state (Undo's step); its label key's otherwise */
+        label?: string;
+    }): MenuItemConstructorOptions => {
+        const label = named ?? t(labelKey);
+        return {
+            ...(accelerator
+                ? shownShortcut(isMacOS, label, accelerator)
+                : { label }),
+            click: () => mainProcess.sendMenuAction(action),
+        };
+    };
 
 /** "Check for Updates…": the renderer runs the check and says what it found */
 const checkForUpdatesItem = (): MenuItemConstructorOptions => ({
@@ -62,6 +78,9 @@ const linkItem = (label: string, url: string): MenuItemConstructorOptions => ({
     },
 });
 
+/** File ▸ Close's id, for `buildApplicationMenu` to find it */
+export const FILE_CLOSE_ID = "fileClose";
+
 /**
  * The application menu in the app language (`./i18n`). Built again whenever the language
  * changes, since Electron can't relabel a menu in place, and when the editor mode changes: in
@@ -72,20 +91,74 @@ export function buildApplicationMenu({
     basic = false,
     saveNow = false,
     checked = {},
+    history = { undo: null, redo: null },
+    recentFiles = [],
+    closeEnabled,
 }: {
     basic?: boolean;
     saveNow?: boolean;
     checked?: Readonly<Record<string, boolean>>;
+    history?: MenuHistoryLabels;
+    recentFiles?: readonly MenuRecentFile[];
+    /** Whether File ▸ Close would close anything in the window in front, asked each time */
+    closeEnabled?: () => boolean;
 } = {}): Menu {
-    return Menu.buildFromTemplate(
+    const menu = Menu.buildFromTemplate(
         applicationMenuTemplate({
             basic,
             saveNow,
             checked,
+            history,
+            recentFiles,
+            developer: !app.isPackaged,
             isMacOS: process.platform === "darwin",
+            isWindows: process.platform === "win32",
         }),
     );
+    // Close is greyed out where it would do nothing (the start page, the new show steps). That
+    // changes with the window in front and the open show, so the item works it out whenever
+    // Electron asks, when the menu opens or its key is pressed, instead of when the menu is built.
+    const close = menu.getMenuItemById(FILE_CLOSE_ID);
+    if (close && closeEnabled)
+        Object.defineProperty(close, "enabled", {
+            configurable: true,
+            get: closeEnabled,
+            set() {},
+        });
+    return menu;
 }
+
+/** A show in File ▸ Open Recent */
+export interface MenuRecentFile {
+    path: string;
+    name: string;
+    /** Moved or deleted since: listed, but can't be opened */
+    isMissing?: boolean;
+}
+
+/** File ▸ Open Recent: the launch page's recent shows, newest first */
+const openRecentItem = (
+    recentFiles: readonly MenuRecentFile[],
+): MenuItemConstructorOptions => ({
+    label: t("menu.file.openRecent"),
+    enabled: recentFiles.length > 0,
+    submenu: recentFiles.map((file) => ({
+        label: file.name,
+        enabled: !file.isMissing,
+        click() {
+            void mainProcess.openRecentFromMenu(file.path);
+        },
+    })),
+});
+
+/** Settings…: Cmd+, opens it from any window, as in other apps */
+const settingsItem = (): MenuItemConstructorOptions => ({
+    label: t("menu.settings"),
+    accelerator: "CommandOrControl+,",
+    click() {
+        mainProcess.openSettings();
+    },
+});
 
 /**
  * A ticked item for a renderer action that switches something on or off (Show on field). The
@@ -110,14 +183,26 @@ export function applicationMenuTemplate({
     basic,
     saveNow = false,
     checked = {},
+    history = { undo: null, redo: null },
+    recentFiles = [],
+    developer = false,
     isMacOS,
+    isWindows = false,
 }: {
     basic: boolean;
-    /** Show File ▸ Save Now (working-copy saves are on). */
+    /** File ▸ Open Recent's shows */
+    recentFiles?: readonly MenuRecentFile[];
+    /** Show View ▸ Reload, Force Reload and Toggle Developer Tools: development builds only */
+    developer?: boolean;
+    /** What Undo and Redo would do now, named (`MENU_HISTORY_CHANNEL`) */
+    history?: MenuHistoryLabels;
+    /** Show File ▸ Save Now (the open show saves through a working copy). */
     saveNow?: boolean;
     /** Which ticked items are on, by action (`MENU_CHECKED_CHANNEL`) */
     checked?: Readonly<Record<string, boolean>>;
     isMacOS: boolean;
+    /** Windows says Exit, with no key of its own (Alt+F4); Linux says Quit, with Ctrl+Q */
+    isWindows?: boolean;
 }): MenuItemConstructorOptions[] {
     const appName = app.name;
     const template: MenuItemConstructorOptions[] = [];
@@ -128,6 +213,8 @@ export function applicationMenuTemplate({
             submenu: [
                 { role: "about", label: t("menu.app.about", { appName }) },
                 checkForUpdatesItem(),
+                { type: "separator" },
+                settingsItem(),
                 { type: "separator" },
                 { role: "services", label: t("menu.app.services") },
                 { type: "separator" },
@@ -151,6 +238,7 @@ export function applicationMenuTemplate({
                         void mainProcess.loadDatabaseFile();
                     },
                 },
+                openRecentItem(recentFiles),
                 { type: "separator" },
                 {
                     label: t("menu.file.createNew"),
@@ -165,8 +253,12 @@ export function applicationMenuTemplate({
                 ...(saveNow
                     ? ([
                           {
-                              // No accelerator: Cmd/Ctrl+S swaps marchers.
-                              label: t("menu.file.saveNow"),
+                              // Save now's default key (`saveNow`, shortcuts/definitions.ts)
+                              ...shownShortcut(
+                                  isMacOS,
+                                  t("menu.file.saveNow"),
+                                  SAVE_NOW_ACCELERATOR,
+                              ),
                               click() {
                                   void mainProcess.publishNow();
                               },
@@ -185,17 +277,53 @@ export function applicationMenuTemplate({
                         void mainProcess.saveFile();
                     },
                 },
+                { type: "separator" },
+                {
+                    // The window in front; in the editor, the show (closing the editor quits)
+                    id: FILE_CLOSE_ID,
+                    label: t("menu.file.close"),
+                    accelerator: "CommandOrControl+W",
+                    click(_item, focusedWindow) {
+                        mainProcess.closeFromMenu(focusedWindow);
+                    },
+                },
                 {
                     label: t("menu.file.closeFile"),
                     click() {
                         void mainProcess.closeCurrentFile();
                     },
                 },
+                // macOS has these in the app menu
+                ...(isMacOS
+                    ? []
+                    : ([
+                          { type: "separator" },
+                          settingsItem(),
+                          { type: "separator" },
+                          {
+                              // The quit role's key: none on Windows (Alt+F4 quits), Ctrl+Q on Linux
+                              role: "quit",
+                              label: isWindows
+                                  ? t("menu.file.exit")
+                                  : t("menu.file.quit"),
+                          },
+                      ] satisfies MenuItemConstructorOptions[])),
             ],
         },
         {
             label: t("menu.edit.title"),
             submenu: [
+                ...EDIT_MENU_ACTIONS.map((item) =>
+                    rendererActionItem(isMacOS)({
+                        ...item,
+                        label:
+                            (item.action === "performUndo"
+                                ? history.undo
+                                : item.action === "performRedo"
+                                  ? history.redo
+                                  : null) ?? undefined,
+                    }),
+                ),
                 { type: "separator" },
                 { role: "cut", label: t("menu.edit.cut") },
                 { role: "copy", label: t("menu.edit.copy") },
@@ -250,17 +378,29 @@ export function applicationMenuTemplate({
                 { label: t("menu.view.showOnField"), enabled: false },
                 ...SHOW_ON_FIELD_MENU_ACTIONS.map(checkedActionItem(checked)),
                 { type: "separator" },
+                // Which side the field is seen from: the audience's, or turned for the performers'
+                ...FIELD_VIEW_MENU_ACTIONS.map(checkedActionItem(checked)),
+                ...ROTATE_VIEW_MENU_ACTIONS.map(rendererActionItem(isMacOS)),
+                { type: "separator" },
                 // The timeline's lanes (fork #992), as the Lanes menu shows and hides them
                 ...VIEW_MENU_ACTIONS.filter(
                     (item) => !(basic && item.expertOnly),
                 ).map(rendererActionItem(isMacOS)),
-                { type: "separator" },
-                { role: "reload", label: t("menu.view.reload") },
-                { role: "forceReload", label: t("menu.view.forceReload") },
-                {
-                    role: "toggleDevTools",
-                    label: t("menu.view.toggleDevTools"),
-                },
+                // Developer items stay out of release builds: Reload restarts the editor
+                ...(developer
+                    ? ([
+                          { type: "separator" },
+                          { role: "reload", label: t("menu.view.reload") },
+                          {
+                              role: "forceReload",
+                              label: t("menu.view.forceReload"),
+                          },
+                          {
+                              role: "toggleDevTools",
+                              label: t("menu.view.toggleDevTools"),
+                          },
+                      ] satisfies MenuItemConstructorOptions[])
+                    : []),
                 { type: "separator" },
                 { role: "resetZoom", label: t("menu.view.resetZoom") },
                 { role: "zoomIn", label: t("menu.view.zoomIn") },
@@ -280,22 +420,31 @@ export function applicationMenuTemplate({
         },
         isMacOS
             ? {
+                  // The window role makes this the Window menu: macOS lists the open windows in it
+                  role: "window",
                   label: t("menu.window.title"),
                   submenu: [
                       { role: "minimize", label: t("menu.window.minimize") },
                       { role: "zoom", label: t("menu.window.zoom") },
                       { type: "separator" },
                       { role: "front", label: t("menu.window.front") },
-                      { type: "separator" },
-                      { role: "window", label: t("menu.window.title") },
                   ],
               }
             : {
                   label: t("menu.window.title"),
                   submenu: [
                       { role: "minimize", label: t("menu.window.minimize") },
-                      { role: "zoom", label: t("menu.window.zoom") },
-                      { role: "close", label: t("menu.window.close") },
+                      {
+                          // Zoom is a macOS role, so Windows and Linux maximize by hand
+                          label: t("menu.window.maximize"),
+                          click(_item, focusedWindow) {
+                              if (!(focusedWindow instanceof BaseWindow))
+                                  return;
+                              if (focusedWindow.isMaximized())
+                                  focusedWindow.unmaximize();
+                              else focusedWindow.maximize();
+                          },
+                      },
                   ],
               },
         {

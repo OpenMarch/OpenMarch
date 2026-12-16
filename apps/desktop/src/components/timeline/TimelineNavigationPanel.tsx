@@ -24,6 +24,7 @@ import {
 } from "./Timeline";
 import { TimelineSoundButton, TimelineSpeedButton } from "./TimelineControls";
 import { PlayingTimeline } from "./TimelineModePanel";
+import { useCamerasLaneBand } from "./cues/CamerasLane";
 
 const NO_WAVEFORM = { peaksByBeat: [] };
 const NO_CLIPS: TimelineInput[] = [];
@@ -106,6 +107,8 @@ export function PreviewTimelinePanel() {
     // The counts go on past the stored ones, as on the drill timeline (endless counts)
     const stopBeat = usePlaybackStopBeat();
     const zoomFit = useSavedZoomFit();
+    // Camera work happens here: the Cameras lane, where it's offered (dev and lab builds)
+    const camerasLane = useCamerasLaneBand();
     return (
         <TimelineWaveformProvider waveform={waveform ?? NO_WAVEFORM}>
             <PlayingTimeline
@@ -125,6 +128,7 @@ export function PreviewTimelinePanel() {
                 onSelectionChange={goTo}
                 countGrid={countGrid}
                 fitBeat={stopBeat}
+                lanes={camerasLane}
             />
         </TimelineWaveformProvider>
     );

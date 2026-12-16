@@ -96,8 +96,11 @@ function useFieldCameraFeed(shown: boolean) {
  */
 export default function CameraMarkerLayer({
     fieldProperties,
+    opacity = 1,
 }: {
     fieldProperties: FieldProperties;
+    /** How opaque the wedge is, over its own fade: 1 unless it steps back outside a spotlight */
+    opacity?: number;
 }) {
     const shown = useUiSettingsStore(
         (s) => s.uiSettings.view3dCameraOnField === true,
@@ -148,6 +151,12 @@ export default function CameraMarkerLayer({
         });
         return { group, fill, edges };
     }, []);
+
+    useEffect(() => {
+        fill.material.opacity = opacity;
+        edges.material.opacity = opacity;
+        invalidate();
+    }, [opacity, fill, edges, invalidate]);
 
     // The theme's accent, again when the theme changes: a frame later, once the dark class follows
     const { theme: appTheme } = useTheme();

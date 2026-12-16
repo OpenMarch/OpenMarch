@@ -392,6 +392,77 @@ describe.each(["in-thread", "worker"] as const)(
     },
 );
 
+describe("a v0.1.7 file with a hidden section (the eye, fork #1245)", () => {
+    let tempDir: string;
+    beforeEach(() => {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "openmarch-v017-eye-"));
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "debug").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+        DatabaseServices.forceResumeSqlProxy();
+        DatabaseServices.closePersistentConnection();
+        DatabaseServices.setDbPath("", false);
+        fs.rmSync(tempDir, { recursive: true, force: true });
+        vi.restoreAllMocks();
+    });
+
+    it("converts, then keeps the section off the field by a Visible cue, written as 24", async () => {
+        const showPath = path.join(tempDir, "small.dots");
+        fs.copyFileSync(FIXTURES[0]!.file, showPath);
+        const raw = new DatabaseSync(showPath);
+        try {
+            raw.exec(
+                "INSERT INTO section_appearances (section, fill_color, visible) VALUES ('Snare', 'rgba(255,0,0,1)', 0)",
+            );
+        } finally {
+            raw.close();
+        }
+        const { dialogs } = fakeDialogs();
+        const result = await openShowFile(
+            showPath,
+            false,
+            { migrationsFolder, dialogs: () => dialogs },
+            { conversionConfirmed: true },
+        );
+        result.db?.close();
+        if (result.sqlSuspension !== undefined)
+            DatabaseServices.resumeSqlProxy(result.sqlSuspension);
+        expect(result.status).toBe(200);
+        withDb(showPath, (db) => {
+            expect(
+                (
+                    db.prepare("PRAGMA user_version").get() as {
+                        user_version: number;
+                    }
+                ).user_version,
+            ).toBe(24);
+            expect(
+                db
+                    .prepare(
+                        `SELECT c.value, b.position, group_concat(m.marcher_id) AS marchers
+                         FROM cues c JOIN cue_marchers m ON m.cue_id = c.id JOIN beats b ON b.id = c.beat_id
+                         WHERE c.type = 'visible' GROUP BY c.id`,
+                    )
+                    .all()
+                    .map((row) => ({ ...row })),
+            ).toEqual([
+                { value: "builtin:visible.off", position: 1, marchers: "5,6" },
+            ]);
+            // Its color stays; only the eye moved
+            expect(
+                db
+                    .prepare(
+                        "SELECT fill_color, visible FROM section_appearances",
+                    )
+                    .all()
+                    .map((row) => ({ ...row })),
+            ).toEqual([{ fill_color: "rgba(255,0,0,1)", visible: 1 }]);
+        });
+    });
+});
+
 /** A file's version, schema and every row of every table, for comparing files by contents. */
 function contentsOf(filePath: string) {
     return withDb(filePath, (db) => {

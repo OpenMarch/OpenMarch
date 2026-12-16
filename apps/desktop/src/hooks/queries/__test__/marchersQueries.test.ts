@@ -7,7 +7,7 @@ import {
     getMarchers,
 } from "@/db-functions/marcher";
 
-vi.mock("@/App", () => ({ queryClient: undefined }));
+vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 
 const { allMarchersQueryOptions, allMarcherRowsQueryOptions, marcherKeys } =
     await import("../useMarchers");

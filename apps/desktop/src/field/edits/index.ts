@@ -51,8 +51,10 @@ export {
     applyTemplate,
     FIELD_TEMPLATE_IDS,
     GEOMETRY_KEYS,
+    isTemplateId,
     LOOK_KEYS,
     setFieldSettings,
+    templateIdOf,
     type FieldTemplateId,
 } from "./settingsEdits";
 export {

@@ -25,6 +25,16 @@ export interface FieldItemSource {
     drawnAt(id: number, beat: number): boolean;
 }
 
+/**
+ * Who's off the field (a Visible cue, fork #1245) at a beat, and whether they're drawn anyway.
+ * An off marcher or prop is hidden (neither drawn nor hit) unless `showHidden` is on or it's
+ * selected: then it's drawn faint (`faintIds`) and can be pressed.
+ */
+export interface FieldPresence {
+    offAt(id: number, beat: number): boolean;
+    readonly showHidden: boolean;
+}
+
 /** The open file's resolver store. */
 const resolverStore: PositionSource = {
     marcherIds: timelineMarcherIds,
@@ -82,6 +92,12 @@ export class FieldMarchers {
     appearanceVersion = 0;
     /** 1 for each marcher in `ids` that is an item: the items layer draws its Outline. */
     isItem: Uint8Array = new Uint8Array(0);
+    /**
+     * The marchers off the field at the beat drawn but shown anyway, faint (`FieldPresence`):
+     * the same set while nobody's changes, so a listener can compare it cheaply.
+     */
+    faintIds: ReadonlySet<number> = new Set();
+    private presence: FieldPresence | null = null;
 
     private items: FieldItemSource | null = null;
     /** `hidden` from the appearances alone, before items not drawn at the beat are added. */
@@ -131,6 +147,16 @@ export class FieldMarchers {
     /** The beat last filled, or null before the first fill. */
     get drawnBeat(): number | null {
         return this.beat;
+    }
+
+    /**
+     * Who's off the field at a beat (Visible cues), and whether hidden ones are drawn faint. Call
+     * again when either changes; null puts everyone on the field.
+     */
+    setPresence(presence: FieldPresence | null) {
+        this.presence = presence;
+        this.markItems(true);
+        this.emit();
     }
 
     /**
@@ -220,9 +246,11 @@ export class FieldMarchers {
         const items = this.items;
         const n = this.ids.length;
         // A show with no items, marked so already: nothing to do on each frame
+        const presence = this.presence;
         if (
             !force &&
             (!items || items.ids.size === 0) &&
+            !presence &&
             this.isItem.length === n &&
             this.hidden === this.appearanceHidden
         )
@@ -242,6 +270,18 @@ export class FieldMarchers {
                     hidden[i] = 1;
             }
         }
+        // Off the field (a Visible cue): hidden, or faint while shown anyway or selected
+        let faint: number[] | null = null;
+        if (presence && this.beat !== null) {
+            for (let i = 0; i < n; i++) {
+                const id = this.ids[i];
+                if (hidden[i] || !presence.offAt(id, this.beat)) continue;
+                if (presence.showHidden || this.selectedIds.has(id))
+                    (faint ??= []).push(id);
+                else hidden[i] = 1;
+            }
+        }
+        this.markFaint(faint);
         if (
             !force &&
             sameBytes(isItem, this.isItem) &&
@@ -260,7 +300,20 @@ export class FieldMarchers {
     setSelection(ids: Iterable<number>) {
         this.selectedIds = new Set(ids);
         this.markSelected();
+        // A selected marcher that's off the field is drawn faint, not hidden
+        if (this.presence) this.markItems(false);
         this.emit();
+    }
+
+    /** Keeps `faintIds` the same set while the same marchers are faint. */
+    private markFaint(ids: readonly number[] | null) {
+        const now = this.faintIds;
+        if (
+            (ids?.length ?? 0) === now.size &&
+            (ids ?? []).every((id) => now.has(id))
+        )
+            return;
+        this.faintIds = new Set(ids);
     }
 
     /** Where the marchers in `ids` are drawn, skipping any not drawn or hidden. */

@@ -6,6 +6,9 @@ words:
   - fsyncs
   - fstop
   - xattr
+  # Xcode's asset catalog compiler and tool runner, which compile the macOS app icon
+  - actool
+  - xcrun
   - retarget
   - recents
   - discordapp
@@ -23,7 +26,6 @@ words:
   - Crossmen
   - BORD
   - COLR
-  - Ashburn
   - CTITL
   - endline
   - endlines
@@ -36,11 +38,9 @@ words:
   - VTMJ
   - VTMN
   - ciphertext
-  - curatin
   - fflate
   - overcounts
   - PTBT
-  - PYJAVA
   - RMAP
   - setlist
   - baselined
@@ -80,6 +80,8 @@ words:
   - bpms
   - APPIMAGE
   - pipefail
+  # The Linux password prompt the .deb updater runs installs through
+  - pkexec
   - nyquist
   - respace
   - neighbours
@@ -218,6 +220,7 @@ words:
   - Cubase
   - customizer
   - dbstat
+  - dedup
   - DELME
   - Dhruva
   - domcontentloaded
@@ -351,6 +354,7 @@ words:
   - toplevel
   - trackpad
   - trackpads
+  - triaging
   - Tribbiani
   - turborepo
   - umami

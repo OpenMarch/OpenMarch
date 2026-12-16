@@ -1,10 +1,16 @@
 import AddDrillDialog from "@/drillImport/AddDrillDialog";
 import { threeZoomControls } from "@/field/three/fieldNavigation";
+import { useRecordPathStore } from "@/pathways/recordPathStore";
 import { reportWindowLoaded } from "@/analytics/usageEvents";
 import {
     reportExtras,
     takeDrillImportReportOnLoad,
 } from "@/drillImport/importReport";
+import {
+    checkDrillImport,
+    DrillImportCheckCard,
+    DrillImportFailedDialog,
+} from "@/drillImport/DrillImportNotices";
 import Toolbar, { PreviewToolbar } from "@/components/toolbar/Toolbar";
 import Inspector from "@/components/inspector/Inspector";
 import SidebarModal from "@/components/sidebar/SidebarModal";
@@ -47,13 +53,18 @@ import { PreviewModeHost } from "./components/preview/PreviewMode";
 import { useEditorModeStore } from "./stores/EditorModeStore";
 import { useIsFieldEditMode } from "./field/editMode/fieldEditModeStore";
 import ErrorBoundary from "./ErrorBoundary";
-import {
-    QueryCache,
-    QueryClient,
-    QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./global/queryClient";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { createAllUndoTriggers, resetTimelineChangeLog } from "./db-functions";
+import { resetHistorySteps } from "./db-functions/historySteps";
+import { startAgentBridge } from "./agents/agentBridge";
+import {
+    nameOpenShow,
+    showClosed,
+    showNameFromPath,
+    showOpened,
+} from "./agents/openShow";
 import { db } from "./global/database/db";
 import {
     historyKeys,
@@ -97,26 +108,14 @@ import { siteUrl } from "@/global/siteUrl";
 // The field's own chunk, so the launch page doesn't load three.js
 const ThreeField = lazy(() => import("@/field/three/ThreeField"));
 
-export const queryClient = new QueryClient({
-    defaultOptions: {
-        queries: {
-            networkMode: "always",
-        },
-    },
-    queryCache: new QueryCache({
-        onError: (_error, query) => {
-            if (query?.meta?.errorMessage) {
-                console.error(query.meta.errorMessage);
-            }
-        },
-    }),
-});
 // The Props panel's model import (fork #999) runs in a worker and saves through this client
 configureModelImportSession(appModelImportDeps(queryClient));
 
 function App() {
     useLoadFileErrorHandler();
     const [databaseIsReady, setDatabaseIsReady] = useState(false);
+    /** Whether the window knows if a show is open: agents' calls wait for it (`app_closed`) */
+    const [showStateKnown, setShowStateKnown] = useState(false);
     /** Whether a show was open as this window loaded, rather than opened in it since */
     const [showOpenAtLoad, setShowOpenAtLoad] = useState(false);
     const editorModeLoaded = useEditorModeStore((s) => s.loaded);
@@ -175,6 +174,7 @@ function App() {
         // Check if database is ready
         void window.electron.databaseIsReady().then((result: boolean) => {
             setDatabaseIsReady(result);
+            setShowStateKnown(true);
             setShowOpenAtLoad(result);
             // Only here, as the window loads: opening, creating or closing a show reloads it,
             // and the page being left must not report the show it hands over
@@ -211,18 +211,21 @@ function App() {
         if (!report) return;
         const shown = report.pages.slice(0, 12);
         const lead =
-            report.notices > 0
-                ? tolgee.t("app.drillImported", {
-                      count: report.notices,
-                      pages:
-                          shown.join(", ") +
-                          (report.pages.length > shown.length ? ", …" : ""),
-                  })
-                : tolgee.t("app.drillImportedClean");
+            report.notices === 0
+                ? tolgee.t("app.drillImportedClean")
+                : // Every notice is about the whole show: no page to name
+                  report.pages.length === 0
+                  ? tolgee.t("app.drillImportedShow", { count: report.notices })
+                  : tolgee.t("app.drillImported", {
+                        count: report.notices,
+                        pages:
+                            shown.join(", ") +
+                            (report.pages.length > shown.length ? ", …" : ""),
+                    });
         const extras = reportExtras(report, (key, params) =>
             tolgee.t(key, params as Record<string, string | number>),
         );
-        toast.info([lead, ...extras].join(" "), { duration: 20_000 });
+        checkDrillImport({ lines: [lead, ...extras], source: "new show" });
     }, [showOpenAtLoad]);
 
     // A forgotten Snap toggle doesn't carry into the file just opened or made
@@ -253,6 +256,33 @@ function App() {
                 console.error("Error creating undo triggers:", error);
             });
     }, [databaseIsReady]);
+
+    // Who made each undo step is kept for the open show only: steps from before an open count as
+    // the person's, and an agent's step ids from another show are unknown (ADR 0022 §5)
+    useEffect(() => resetHistorySteps(), [databaseIsReady]);
+
+    // Each open gives the show a new id for agents (ADR 0022 §4 "Which show")
+    useEffect(() => {
+        if (!databaseIsReady) {
+            showClosed();
+            return;
+        }
+        const { id } = showOpened();
+        void window.electron
+            ?.databaseGetPath?.()
+            .then((path: string | null | undefined) =>
+                nameOpenShow(id, showNameFromPath(path)),
+            )
+            .catch(() => undefined);
+    }, [databaseIsReady]);
+
+    // Agents' calls (ADR 0022): the server is in main and off unless turned on in Settings. The
+    // editor says it is ready only once it knows whether a show is open; until then main answers
+    // `app_closed`, not `no_show_open`
+    useEffect(
+        () => (isWebBuild || !showStateKnown ? undefined : startAgentBridge()),
+        [showStateKnown],
+    );
 
     useEffect(() => {
         // A file was just opened (the window reloads on every open): drop change-log rows left by
@@ -292,6 +322,14 @@ function App() {
         "transition-opacity duration-200",
         tempoMode && "pointer-events-none opacity-30 select-none",
     );
+    // Record mode (Record path, owner 2026-12-03): only the field and its Record bar take input;
+    // the rest is shaded and inert until Done, so it's plain takes are still being recorded. The
+    // timeline is shaded less: its red band is where the takes record.
+    const recordMode = useRecordPathStore((s) => s.phase !== "idle");
+    const recordModeClass = clsx(
+        "transition-opacity duration-200",
+        recordMode && "pointer-events-none opacity-30 select-none",
+    );
 
     return (
         <ErrorBoundary>
@@ -324,6 +362,8 @@ function App() {
                     <ShortcutsDialog />
                     <HelpDialog />
                     {databaseIsReady && <AddDrillDialog />}
+                    <DrillImportFailedDialog />
+                    {databaseIsReady && <DrillImportCheckCard />}
                     <MusicXmlChecksDialog />
                     <LongPressGuard />
                     <WindowTooSmallNotice size={windowSize} />
@@ -351,6 +391,9 @@ function App() {
                                             <EditorActionHandlers />
                                             <ModelFileDrop />
                                             <ExportCoordinatesModal />
+                                            {/* Below SelectedMarchersProvider: its page bridge moves the
+                                                playhead to a page in the same commit before the provider
+                                                drops hidden marchers (fork #1552) */}
                                             <TimelineResolverHost />
                                             <View3dPublisher />
                                             <SvgPreviewHandler />
@@ -371,11 +414,13 @@ function App() {
                                                             <PreviewToolbar />
                                                         ) : (
                                                             <div
-                                                                className={
-                                                                    tempoModeClass
-                                                                }
+                                                                className={clsx(
+                                                                    tempoModeClass,
+                                                                    recordModeClass,
+                                                                )}
                                                                 inert={
-                                                                    tempoMode
+                                                                    tempoMode ||
+                                                                    recordMode
                                                                 }
                                                             >
                                                                 <Toolbar
@@ -399,7 +444,15 @@ function App() {
                                                             inert={tempoMode}
                                                         >
                                                             {!preview && (
-                                                                <div className="flex h-full min-h-0 shrink-0">
+                                                                <div
+                                                                    className={clsx(
+                                                                        "flex h-full min-h-0 shrink-0",
+                                                                        recordModeClass,
+                                                                    )}
+                                                                    inert={
+                                                                        recordMode
+                                                                    }
+                                                                >
                                                                     <Sidebar />
                                                                     <SidebarModal />
                                                                 </div>
@@ -420,7 +473,16 @@ function App() {
                                                             )}
                                                         </div>
                                                         <TimelineSplitter>
-                                                            <div className="flex min-h-0 flex-1 flex-col">
+                                                            <div
+                                                                className={clsx(
+                                                                    "flex min-h-0 flex-1 flex-col transition-opacity duration-200",
+                                                                    recordMode &&
+                                                                        "pointer-events-none opacity-60 select-none",
+                                                                )}
+                                                                inert={
+                                                                    recordMode
+                                                                }
+                                                            >
                                                                 <TimelineContainer />
                                                             </div>
                                                         </TimelineSplitter>
@@ -431,10 +493,14 @@ function App() {
                                                             onOpenChange={
                                                                 setInspectorOpen
                                                             }
-                                                            className={
-                                                                tempoModeClass
+                                                            className={clsx(
+                                                                tempoModeClass,
+                                                                recordModeClass,
+                                                            )}
+                                                            inert={
+                                                                tempoMode ||
+                                                                recordMode
                                                             }
-                                                            inert={tempoMode}
                                                         >
                                                             <Inspector />
                                                         </InspectorDock>

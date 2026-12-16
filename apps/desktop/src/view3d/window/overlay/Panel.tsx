@@ -52,6 +52,7 @@ export function ToggleButton({
     icon,
     label,
     tooltip,
+    hint,
     shortcut,
     tooltipSide = "bottom",
     iconOnly = false,
@@ -65,6 +66,8 @@ export function ToggleButton({
     icon: ReactNode;
     label: string;
     tooltip?: string;
+    /** A second, quieter tooltip line under `tooltip` (`Tip`'s hint) */
+    hint?: string;
     /** A binding ("F") the tooltip shows after `tooltip`, as a `Shortcut` */
     shortcut?: string;
     tooltipSide?: "top" | "bottom" | "left" | "right";
@@ -83,7 +86,9 @@ export function ToggleButton({
             aria-pressed={pressed}
             aria-label={label}
             // A tooltip with a shortcut is the app's own (`Tip`), which can show it as a key
-            tooltipText={shortcut === undefined ? tip : undefined}
+            tooltipText={
+                shortcut === undefined && hint === undefined ? tip : undefined
+            }
             tooltipSide={tooltipSide}
             disabled={disabled}
             // Not `disabled`, so the tooltip still says why
@@ -103,10 +108,10 @@ export function ToggleButton({
             {!iconOnly && label}
         </Button>
     );
-    return shortcut === undefined ? (
+    return shortcut === undefined && hint === undefined ? (
         button
     ) : (
-        <Tip label={tip} shortcut={shortcut} side={tooltipSide}>
+        <Tip label={tip} shortcut={shortcut} hint={hint} side={tooltipSide}>
             {button}
         </Tip>
     );

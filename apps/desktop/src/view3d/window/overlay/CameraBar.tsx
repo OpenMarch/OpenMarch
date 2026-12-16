@@ -4,10 +4,10 @@
  * until the show changes them) with their number keys, then "Edit cameras…",
  * which opens the Cameras panel; then "Pick a seat" and "Follow a performer"
  * (P). While following, the menu button names the performer, and two more
- * buttons switch to their point of view (V) and stop following (Esc). Where
- * the Director is
- * available it is the menu's first item: a camera track that follows the
- * show. Camera movement belongs to the rig (P3.2); this only calls its store.
+ * buttons switch to their point of view (V) and stop following (Esc). In
+ * Preview's Director Mode the view follows the Cameras lane instead
+ * (`DirectorBanner`). Camera movement belongs to the rig (P3.2); this only
+ * calls its store.
  * In the touch layout the number keys show only once a hardware keyboard has
  * been used (#880).
  */
@@ -33,11 +33,7 @@ import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { useCameraStore } from "../camera/cameraStore";
 import { FOLLOW_KEY, POV_KEY, useFollowStore } from "../camera/followStore";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
-import {
-    directorAvailable,
-    toggleDirector,
-    useDirectorStore,
-} from "../cinema/directorStore";
+import { directorAvailable, useDirectorStore } from "../cinema/directorStore";
 import { useView3dSceneStore } from "../sceneStore";
 import { Panel, PanelSeparator, ToggleButton } from "./Panel";
 import { useCameraList } from "./useCameraList";
@@ -61,6 +57,7 @@ export function CameraBar({
     const pickMode = useCameraStore((s) => s.pickMode);
     const setPickMode = useCameraStore((s) => s.setPickMode);
     const directing = useDirectorStore((s) => s.directing);
+    const directorMode = useDirectorStore((s) => s.mode);
     const pickingPerformer = useFollowStore((s) => s.picking);
     const setPickingPerformer = useFollowStore((s) => s.setPicking);
     const follow = useFollowStore((s) => s.follow);
@@ -110,18 +107,17 @@ export function CameraBar({
                     data-following={follow?.mode ?? ""}
                     className="rounded-4 text-body hover:bg-text/10 data-[state=open]:bg-text/10 focus-visible:outline-accent flex h-28 min-w-0 items-center gap-6 px-8 whitespace-nowrap outline-hidden focus-visible:outline-2"
                 >
-                    {directing ? (
-                        <FilmSlateIcon size={16} className="shrink-0" />
-                    ) : follow?.mode === "pov" ? (
+                    {/* While directing, the lit Director Mode button beside it says so */}
+                    {follow?.mode === "pov" && !directing ? (
                         <EyeIcon size={16} className="shrink-0" />
-                    ) : follow ? (
+                    ) : follow && !directing ? (
                         <PersonSimpleWalkIcon size={16} className="shrink-0" />
                     ) : (
                         <VideoCameraIcon size={16} className="shrink-0" />
                     )}
                     <span className="truncate">
                         {directing
-                            ? t("view3d.overlay.director")
+                            ? t("view3d.overlay.cameraLane")
                             : follow?.mode === "pov"
                               ? t("view3d.overlay.povOf", {
                                     name: followedName,
@@ -143,34 +139,6 @@ export function CameraBar({
                         data-testid="view3d-camera-picker"
                         className="border-stroke bg-modal backdrop-blur-32 rounded-6 shadow-modal text-text z-50 flex min-w-[13rem] flex-col border p-4"
                     >
-                        {directorAvailable() && (
-                            <>
-                                <DropdownMenu.Item
-                                    data-testid="view3d-camera-director"
-                                    data-state={directing ? "on" : "off"}
-                                    onSelect={toggleDirector}
-                                    className={clsx(
-                                        ITEM_CLASS,
-                                        directing && "text-accent",
-                                    )}
-                                >
-                                    <CheckIcon
-                                        size={14}
-                                        className={clsx(
-                                            "shrink-0",
-                                            !directing && "invisible",
-                                        )}
-                                    />
-                                    <span className="flex-1 truncate">
-                                        {t("view3d.overlay.director")}
-                                    </span>
-                                    {showHints && <Shortcut keys={["D"]} />}
-                                </DropdownMenu.Item>
-                                <DropdownMenu.Separator
-                                    className={MENU_SEPARATOR_CLASS}
-                                />
-                            </>
-                        )}
                         {cameras.length === 0 && (
                             <p className="text-body text-text/60 px-8 py-4">
                                 {t("view3d.cameras.none")}
@@ -223,6 +191,25 @@ export function CameraBar({
                     </DropdownMenu.Content>
                 </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            {directorAvailable() && (
+                // Preview's Director Mode, from here too: the editor turns it on
+                <ToggleButton
+                    pressed={directorMode}
+                    onClick={() =>
+                        window.view3d.requestDirectorMode(!directorMode)
+                    }
+                    icon={
+                        <FilmSlateIcon
+                            size={16}
+                            weight={directorMode ? "fill" : "regular"}
+                        />
+                    }
+                    label={t("view3d.director.mode")}
+                    tooltip={t("view3d.director.modeHint")}
+                    iconOnly
+                    testId="view3d-director-mode"
+                />
+            )}
             <PanelSeparator />
             <ToggleButton
                 pressed={eyeLens && eyeDrawable}

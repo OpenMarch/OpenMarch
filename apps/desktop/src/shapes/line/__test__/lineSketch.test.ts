@@ -148,6 +148,51 @@ describe("sketchLine: a stroke becomes a line", () => {
         expect(lineSpots(p, 8)).toHaveLength(8);
     });
 
+    /** Samples a unit apart along the corners given, the first included */
+    const through = (...corners: XY[]) =>
+        corners.slice(1).flatMap((b, k) => {
+            const a = corners[k]!;
+            const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+            return Array.from({ length: n }, (_, i) => ({
+                x: a.x + ((b.x - a.x) * (i + 1)) / n,
+                y: a.y + ((b.y - a.y) * (i + 1)) / n,
+            }));
+        });
+    /** The closest two neighboring points come, round the ring when it's closed */
+    const closest = (p: LineParams) => {
+        const pts = isClosed(p) ? [...p.points, p.points[0]!] : p.points;
+        return Math.min(
+            ...pts
+                .slice(1)
+                .map((b, i) => Math.hypot(b.x - pts[i]!.x, b.y - pts[i]!.y)),
+        );
+    };
+
+    it("its end landed on the grid still keeps a step from the point before (#1419)", () => {
+        const from = { x: 0, y: 0 };
+        // A corner kept a step from where the stroke ends, the end landing closer to it
+        const samples = through(from, { x: 100, y: 0 }, { x: 107.4, y: 7.4 });
+        const p = sketchLine(from, samples, 4, env)!;
+        expect(isClosed(p)).toBe(false);
+        expect(p.points.at(-1)).toMatchObject({ x: 105, y: 5 });
+        expect(closest(p)).toBeGreaterThanOrEqual(STEP);
+    });
+
+    it("a closed stroke's last point keeps a step from its start (#1419)", () => {
+        const from = { x: 0, y: 0 };
+        const samples = through(
+            from,
+            { x: 100, y: 0 },
+            { x: 100, y: 100 },
+            { x: 0, y: 100 },
+            { x: 0, y: 9 },
+            { x: 12, y: 14 },
+        );
+        const p = sketchLine(from, samples, 8, env)!;
+        expect(isClosed(p)).toBe(true);
+        expect(closest(p)).toBeGreaterThanOrEqual(STEP);
+    });
+
     it("a stroke that never gets a step away draws nothing", () => {
         const from = { x: 100, y: 100 };
         expect(
@@ -186,6 +231,27 @@ describe("the Curve tool drawn by hand, the Line kept straight", () => {
         expect(t.gesture).toBeNull();
         expect(t.past.length).toBe(1);
         expect(lineSpots(p, 8)).toHaveLength(8);
+    });
+
+    it("a fast zig-zag merged into one move still bends the stroke (#1430)", () => {
+        let t = openTool(curveTool, marchers(8));
+        t = pointerMove(t, from, env);
+        t = press(t, from, env);
+        // The browser merged the zig-zag into one move ending back on the straight line
+        const end = { x: from.x + 20 * STEP, y: from.y };
+        const merged = [
+            { x: from.x + 5 * STEP, y: from.y + 4 * STEP },
+            { x: from.x + 10 * STEP, y: from.y - 4 * STEP },
+            end,
+        ];
+        const onlyEnd = pointerMove(t, end, env);
+        expect(onlyEnd.gesture).toMatchObject({ bent: false });
+        const all = pointerMove(t, end, env, merged);
+        expect(all.gesture).toMatchObject({ bent: true });
+        expect((all.gesture as { sketch: XY[] }).sketch).toEqual([
+            from,
+            ...merged,
+        ]);
     });
 
     it("a Curve loop drawn back to its start is a closed line", () => {

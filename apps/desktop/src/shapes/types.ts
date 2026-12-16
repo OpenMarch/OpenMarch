@@ -170,7 +170,17 @@ export interface ShapeIssue {
     readonly slots?: readonly number[];
     /** `steps`: steps too big, drawn apart from the rest */
     readonly mark?: "steps";
+    /** Which check found it, for code that reports issues without their text (an agent's result) */
+    readonly code?: ShapeIssueCode;
 }
+
+/** The checks every kind gets (`validate.ts`) */
+export type ShapeIssueCode =
+    | "no_position"
+    | "same_spot"
+    | "too_close"
+    | "off_field"
+    | "big_steps";
 
 /**
  * A parameter the panel renders without knowing the kind. `key` names a top-level field of the
@@ -249,7 +259,8 @@ export interface ShapeKind<P> {
     readonly family: "path" | "fill";
     /**
      * Who goes where when the tool opens: an open path keeps the marchers' order along it, a
-     * closed or filled shape has no natural start, so nearest spots usually read better
+     * closed or filled shape has no natural start, so nearest spots usually read better. Nothing
+     * reads this: the shape tool's choice for a new shape is `NEW_SHAPE_ORDER` (`assign.ts`).
      */
     readonly defaultOrder?: "keep" | "nearest";
     readonly groups: readonly ParamGroup<P>[];

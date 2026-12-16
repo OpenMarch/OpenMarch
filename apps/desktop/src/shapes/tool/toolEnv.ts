@@ -109,6 +109,7 @@ export function toolEnvFor(
                 : marcherHitRadius(field.zoom() || 1, kind),
         keepGrab: kind !== "mouse",
         zoom: field.zoom() || 1,
+        kind,
         fieldLines: fieldLinesOf(fieldProperties),
         pullRadius: EDGE_PULL_PX / (field.zoom() || 1),
         // constrain flips the box's ratio lock for the drag: one idea, not two (modifier roles, 2)

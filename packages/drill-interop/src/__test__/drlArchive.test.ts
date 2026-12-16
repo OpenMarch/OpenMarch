@@ -207,6 +207,42 @@ describe("follow-the-leader trails along curves", () => {
     });
 });
 
+describe("follow-the-leader trails along arcs", () => {
+    it("samples an arc along its circle as smooth points", () => {
+        // a quarter circle of radius 2 about (2, 2), from (2, 0) to (4, 2), after a straight leg
+        const lead: DrillPath = {
+            from: { x: 1, y: 0 },
+            segments: [
+                { kind: "line", to: { x: 2, y: 0 }, at: 0.25 },
+                {
+                    kind: "arc",
+                    to: { x: 4, y: 2 },
+                    bend: -Math.tan(Math.PI / 8) / 2,
+                    at: 1,
+                },
+            ],
+        };
+        const tail: DrillPath = {
+            from: { x: 0, y: 0 },
+            segments: [{ kind: "line", to: { x: 1, y: 0 }, at: 1 }],
+        };
+        const [group] = followGroups(
+            { tail, lead },
+            { tail: { x: 0, y: 0 }, lead: { x: 1, y: 0 } },
+        );
+        const along = group!.trail.filter((p) => p.y > 1e-9 && p.y < 2);
+        expect(along.length).toBeGreaterThan(2);
+        expect(along.every((p) => p.smooth)).toBe(true);
+        for (const p of along) {
+            expect(Math.hypot(p.x - 2, p.y - 2)).toBeCloseTo(2, 9);
+        }
+        expect(group!.trail[group!.trail.length - 1]).toMatchObject({
+            x: 4,
+            y: 2,
+        });
+    });
+});
+
 describe("follow-the-leader trails along joined curves", () => {
     it("keeps the join between two curves smooth", () => {
         const lead: DrillPath = {

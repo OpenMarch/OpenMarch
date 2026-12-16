@@ -1,13 +1,20 @@
 import type { HeldMark } from "@/db-functions/timelineHeldArrival";
 import type { CarrySpan } from "./timelineCarryForward";
 import { windowWinsOverHold } from "./heldRules";
+import {
+    marksByMarcher,
+    readMarcherState,
+    type MarcherStateRead,
+} from "./marcherState";
 
 /**
  * The selection's holds on the timeline (holds README decisions 10 and 11; fork #472, #477): for
  * each selected marcher, every stretch where it stands still, as a bar at exact counts from its
  * arrival (where the keyframe diamond is) to its departure (where its next move takes over).
  *
- * - **Held** (a stored mark, `timeline_held_marks`) draws solid.
+ * - **Held** draws solid: where the marcher's state is Held (`marcherState.ts`, the one
+ *   calculation; fork #1507), which is its stored marks (`timeline_held_marks`) without any count
+ *   a move of its own covers.
  * - **Not defined** (nothing decided: the marcher shows the last spot, and moves with edits to
  *   it) draws light and dashed.
  * - A placed shape's members are no different (owner, 2026-11-15): a shape only arranges
@@ -100,24 +107,34 @@ export interface MarcherHoldPiece extends BeatRange {
 }
 
 /**
- * One marcher's hold pieces: its Held marks, cut to its holds (a mark read before the resolver
- * took an undo or redo can reach over a move for a moment), then the rest of each hold (Not
- * defined), then split again where `lit` starts and ends.
+ * One marcher's hold pieces: its Held marks where its state is Held, then the rest of each hold
+ * (Not defined), then split again where `lit` starts and ends.
+ *
+ * What makes a piece Held is the marcher's state (`held`), and nothing else: a mark read before
+ * the resolver took an undo or redo can reach over a move for a moment, and the marcher is Moving
+ * there, so nothing draws. The marks only say where one piece ends and the next starts, so two
+ * marks that touch stay two bars. The holds cut the pieces to the show (`marcherHolds`); over a
+ * move they agree with `held`, since a marcher's holds are the counts none of its moves cover.
  *
  * @param marks this marcher's Held marks
+ * @param held where this marcher's state is Held (`MarcherStateRead.held`)
  * @param lit the ranges an edit would carry into for this marcher
  */
 export function marcherHoldPieces({
     holds,
     marks,
+    held,
     lit = [],
 }: {
     holds: readonly MarcherHold[];
     marks: readonly BeatRange[];
+    held: MarcherStateRead["held"];
     lit?: readonly BeatRange[];
 }): MarcherHoldPiece[] {
     const pieces: Omit<MarcherHoldPiece, "lit">[] = [];
-    const sortedMarks = [...marks].sort((a, b) => a.start - b.start);
+    const sortedMarks = marks
+        .flatMap((mark) => intersect(mark, held))
+        .sort((a, b) => a.start - b.start);
     for (const hold of holds) {
         for (const mark of intersect(hold, sortedMarks))
             pieces.push({ ...mark, kind: "held" });
@@ -295,19 +312,15 @@ export function selectionHolds({
 }): SelectionHolds {
     if (marcherIds.length === 0) return NO_HOLDS;
     const total = marcherIds.length;
-    const marksOf = new Map<number, BeatRange[]>();
-    for (const mark of marks) {
-        const list = marksOf.get(mark.marcherId);
-        if (list) list.push(mark);
-        else marksOf.set(mark.marcherId, [mark]);
-    }
+    const marksOf = marksByMarcher(marks);
     const bars = new Map<
         string,
         Omit<SelectionHoldBar, "total"> & { marcherIds: number[] }
     >();
     const departures = new Map<number, number[]>();
     for (const id of marcherIds) {
-        const holds = marcherHolds(spansOf(id), showEnd);
+        const spans = spansOf(id);
+        const holds = marcherHolds(spans, showEnd);
         const own = marksOf.get(id) ?? [];
         const lightRanges = light?.byMarcher.get(id) ?? [];
         const lit = [
@@ -319,6 +332,7 @@ export function selectionHolds({
         const pieces = marcherHoldPieces({
             holds,
             marks: own,
+            held: readMarcherState(spans, own).held,
             lit,
         });
         const previews: (MarcherHoldPiece & { preview?: true })[] =

@@ -108,7 +108,7 @@ test("arrow nudges, with their modifiers", async ({ show }) => {
         await expectAt(show, 1, { x: x0 + x * STEP, y: y0 + y * STEP });
     };
 
-    // A step, snapped to whole steps
+    // A step (nothing snaps in a new show: coordinate rounding is off)
     await step("ArrowRight", 1, 0);
     await step("ArrowLeft", 0, 0);
     await step("ArrowUp", 0, -1);
@@ -121,15 +121,15 @@ test("arrow nudges, with their modifiers", async ({ show }) => {
         await step("ArrowRight", 1, 0);
         await step("ArrowLeft", 0, 0);
     }
-    // Four steps, snapped to fours
+    // Four steps
     await step("ControlOrMeta+ArrowRight", 4, 0);
     // A free step, a quarter, a tenth and four free steps
     await step("Alt+ArrowRight", 5, 0);
     await step("Shift+ArrowRight", 5.25, 0);
     await step("ControlOrMeta+Shift+ArrowRight", 5.35, 0);
     await step("ControlOrMeta+Alt+ArrowLeft", 1.35, 0);
-    // A snapped step lands on a whole step again
-    await step("ArrowRight", 2, 0);
+    // With rounding off, the plain step is exact too: it doesn't land on a whole step
+    await step("ArrowRight", 2.35, 0);
 
     expect(
         (await savedPositions(show, 0)).filter(({ id }) => id !== 1),

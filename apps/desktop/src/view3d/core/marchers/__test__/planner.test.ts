@@ -4,21 +4,23 @@ import path from "node:path";
 import type { Manifest } from "../../../render/step-blend.js";
 import {
     bodyAt,
-    crossfadeWeight,
     eventIndexAt,
     GO_HANDOFF,
     eventRows,
     headingAt,
+    resolveSites,
     mirrorRow,
     prepName,
     planMarcher,
     plannedClips,
     type DotMode,
     type FeetSettings,
+    type LiveChangeRequest,
     type MarcherPlan,
     type PlanInput,
 } from "../planner";
 import type { HeightClass } from "../looks";
+import { fillMirrorTravel } from "../../../window/performers/marchers/fillMirrorTravel";
 
 const manifest = JSON.parse(
     fs.readFileSync(
@@ -41,6 +43,29 @@ const withCrab: Manifest = {
                     "utf8",
                 ),
             ) as Manifest,
+        ),
+    ],
+};
+
+/**
+ * The winds' manifest with the direction changes at the other sizes (the
+ * turns pack), mirrored clips' travel filled in as the app's loader does.
+ */
+const withTurns: Manifest = {
+    clips: [
+        ...clipList(manifest),
+        ...clipList(
+            fillMirrorTravel(
+                JSON.parse(
+                    fs.readFileSync(
+                        path.resolve(
+                            __dirname,
+                            "../../../assets/om-pose/turns/manifest.json",
+                        ),
+                        "utf8",
+                    ),
+                ) as Manifest,
+            ),
         ),
     ],
 };
@@ -431,8 +456,8 @@ describe("in-between step sizes", () => {
 
 describe("moves back to back", () => {
     it("centers a move-to-move change on the page boundary", () => {
-        // 8 forward then 8 slide left toward the 50: the fade runs from the
-        // middle of count 7 (the last of the old move) to the middle of count 8
+        // 8 forward then 8 slide left toward the 50: the crossfade covers
+        // counts 7 and 8 and swaps to the slide on the page boundary (count 8)
         const plan = planMarcher(
             input(
                 [
@@ -446,14 +471,14 @@ describe("moves back to back", () => {
         const fade = plan.events[eventIndexAt(plan, 7.5)];
         expect(fade.kind).toBe("crossfade");
         expect(fade.count).toBe(7);
-        expect(fade.fadeStart).toBe(7.5);
-        expect(fade.fadeEnd).toBe(8.5);
+        expect(fade.fadeStart).toBe(8);
+        expect(fade.fadeEnd).toBe(8);
         expect([fade.clip, fade.clip2]).toEqual(["8to5", "slideL8to5"]);
         // the same fade covers both counts (the second may carry its own
         // body placement span, for the swing to the new direction)
         const second = plan.events[eventIndexAt(plan, 8.9)];
         expect(second.kind).toBe("crossfade");
-        expect([second.fadeStart, second.fadeEnd]).toEqual([7.5, 8.5]);
+        expect([second.fadeStart, second.fadeEnd]).toEqual([8, 8]);
         expect([second.clip, second.clip2]).toEqual(["8to5", "slideL8to5"]);
         expect(second.phaseStart).toBe(fade.phaseStart);
         const clips = clipPerCount(plan);
@@ -481,7 +506,7 @@ describe("moves back to back", () => {
         expect(fade.kind).toBe("crossfade");
         expect(fade.count).toBe(1);
         expect(fade.fadeStart).toBe(1);
-        expect(fade.fadeEnd).toBe(2);
+        expect(fade.fadeEnd).toBe(1);
     });
 
     it("fades a size change the same way", () => {
@@ -495,7 +520,7 @@ describe("moves back to back", () => {
         const fade = plan.events[eventIndexAt(plan, 3.5)];
         expect(fade.kind).toBe("crossfade");
         expect([fade.clip, fade.clip2]).toEqual(["8to5", "6to5"]);
-        expect(fade.fadeStart).toBe(3.5);
+        expect(fade.fadeStart).toBe(4);
     });
 
     it("crossfades between loops when no change clip exists, keeping the loop time", () => {
@@ -596,8 +621,8 @@ describe("moves back to back", () => {
         const [y0, y1] = fade.legYaw as [number, number, number, number];
         expect((y0 * 180) / Math.PI).toBeCloseTo(45, 6);
         expect((y1 * 180) / Math.PI).toBeCloseTo(-45, 6);
-        expect(fade.fadeStart).toBe(3.5);
-        expect(fade.fadeEnd).toBe(4.5);
+        expect(fade.fadeStart).toBe(4);
+        expect(fade.fadeEnd).toBe(4);
     });
 
     it("keeps the hand-made change clips for mark time", () => {
@@ -880,16 +905,13 @@ describe("prep steps at the end of a move (sizes without direction change clips)
         expect(plan.events[eventIndexAt(plan, 5.5)].prep ?? null).toBeNull();
     });
 
-    it("is halfway into the new direction on the prep landing", () => {
+    it("swaps to the new direction on the prep landing", () => {
         const { plan } = plan2([STEP, 0]);
         const fade = plan.events[eventIndexAt(plan, B - 0.25)];
-        // the slide's leg turn lives in its clip: halfway is a 50-50 blend
-        // of the old gait and the new one, plus half of any residual leg turn
-        const u = (B - fade.fadeStart) / (fade.fadeEnd - fade.fadeStart);
-        expect(crossfadeWeight(u)).toBeCloseTo(0.5, 9);
-        const [y0, y1] = fade.legYaw as [number, number, number, number];
-        const yaw = y0 + (y1 - y0) * crossfadeWeight(u);
-        expect(yaw).toBeCloseTo((y0 + y1) / 2, 9);
+        // a crossfade is a swap on the count: the old gait up to the
+        // landing, the new one (and its leg turn) from it
+        expect(fade.fadeStart).toBe(B);
+        expect(fade.fadeEnd).toBe(B);
     });
 
     it("preps a 15 degree change, but not one under 10 degrees", () => {
@@ -1537,12 +1559,76 @@ describe("wind direction changes (the Bluecoats handbook)", () => {
         expect(plan.events.some((e) => e.kind === "crossfade")).toBe(false);
     });
 
-    it("fades straight across instead when Show settings say so", () => {
+    describe("the body through the corner (the foot hits the dot, not the body)", () => {
+        // boundary 10 is the corner dot: 2 holds, then 8 counts of the old move
+        const corner = (inp: PlanInput) => ({
+            x: inp.positions[20],
+            z: inp.positions[21],
+        });
+        const cases: [string, Count, Count][] = [
+            ["forward into a left slide", [0, STEP], [STEP, 0]],
+            ["a right slide into backward", [-STEP, 0], [0, -STEP]],
+            ["a left slide into forward", [STEP, 0], [0, STEP]],
+        ];
+
+        it.each(cases)(
+            "stays on the old line up to count 8: %s",
+            (_, first, next) => {
+                const { inp, plan } = plan2(next, -10, first);
+                const c0 = corner(inp);
+                // the old move travels along x or along z: the other is its line
+                const off = (b: { x: number; z: number }) =>
+                    first[0] === 0 ? b.x - c0.x : b.z - c0.z;
+                for (let c = 3; c <= 10; c += 0.05)
+                    expect(Math.abs(off(body(plan, inp, c)))).toBeLessThan(
+                        0.03,
+                    );
+            },
+        );
+
+        it.each(cases)(
+            "goes straight from its place on count 8 to its place on count 1: %s",
+            (_, first, next) => {
+                const { inp, plan } = plan2(next, -10, first);
+                const c0 = corner(inp);
+                const a = body(plan, inp, 10);
+                const b = body(plan, inp, 11);
+                // half a step short of the corner dot, and half a step past it
+                expect(a.x).toBeCloseTo(c0.x - first[0] / 2, 2);
+                expect(a.z).toBeCloseTo(c0.z - first[1] / 2, 2);
+                expect(b.x).toBeCloseTo(c0.x + next[0] / 2, 2);
+                expect(b.z).toBeCloseTo(c0.z + next[1] / 2, 2);
+                const len = Math.hypot(b.x - a.x, b.z - a.z);
+                for (let c = 10; c <= 11; c += 0.05) {
+                    const p = body(plan, inp, c);
+                    const cross =
+                        (p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x);
+                    expect(Math.abs(cross) / len).toBeLessThan(0.02);
+                }
+            },
+        );
+    });
+
+    it("cuts straight across unless Show settings say round the corner", () => {
         const { inp } = plan2([STEP, 0]);
-        const plan = planMarcher({ ...inp, directionChange: "direct" });
-        const clips = clipPerCount(plan);
-        expect(clips.some((c) => /^(place|cut)/.test(c ?? ""))).toBe(false);
-        expect(plan.events.some((e) => e.kind === "crossfade")).toBe(true);
+        expect(clipPerCount(planMarcher(inp))[10]).toBe(
+            "cut2_8to5__slideL8to5",
+        );
+        const round = clipPerCount(
+            planMarcher({ ...inp, directionChange: "corner" }),
+        );
+        // the same placement, then the foot up its own line and out
+        expect(round[9]).toBe("place_8to5__slideL8to5");
+        expect(round[10]).toBe("round2_8to5__slideL8to5");
+    });
+
+    it("rounds only the square corners: a 45 keeps its cut", () => {
+        const d = STEP * Math.SQRT1_2;
+        const { inp } = plan2([d, d]);
+        const clips = clipPerCount(
+            planMarcher({ ...inp, directionChange: "corner" }),
+        );
+        expect(clips[10]).toBe("cut2_8to5__8to5_L45");
     });
 
     it("takes the setting per count", () => {
@@ -1550,13 +1636,11 @@ describe("wind direction changes (the Bluecoats handbook)", () => {
         const direct = Array.from({ length: 22 }, () => "direct" as const);
         const corner = Array.from({ length: 22 }, () => "corner" as const);
         expect(
-            clipPerCount(planMarcher({ ...inp, directionChange: corner }))[9],
-        ).toBe("place_8to5__slideL8to5");
+            clipPerCount(planMarcher({ ...inp, directionChange: corner }))[10],
+        ).toBe("round2_8to5__slideL8to5");
         expect(
-            clipPerCount(planMarcher({ ...inp, directionChange: direct })).some(
-                (c) => /^(place|cut)/.test(c ?? ""),
-            ),
-        ).toBe(false);
+            clipPerCount(planMarcher({ ...inp, directionChange: direct }))[10],
+        ).toBe("cut2_8to5__slideL8to5");
     });
 
     it("places on the right 45 out of a backward march into the left slide, as the Figure 8 block says", () => {
@@ -1606,6 +1690,67 @@ describe("wind direction changes (the Bluecoats handbook)", () => {
         expect(plan.events.some((e) => e.kind === "crossfade")).toBe(true);
     });
 
+    describe("at the other step sizes (the turns pack)", () => {
+        /** 2 holds, 8 counts of `first`, 8 of `next`, 4 holds, every size from the turns pack. */
+        const planAt = (first: Count, next: Count, x0 = -10) => {
+            const inp = input(
+                [
+                    ...repeat(2, "hold" as const),
+                    ...repeat<Count>(8, first),
+                    ...repeat<Count>(8, next),
+                    ...repeat(4, "hold" as const),
+                ],
+                { x0, m: withTurns },
+            );
+            return { inp, plan: planMarcher(inp) };
+        };
+        const at = (n: number) => 4.572 / n;
+
+        it("places and cuts the corner at 6-to-5, forward into a left slide", () => {
+            const { plan } = planAt([0, at(6)], [at(6), 0]);
+            const clips = clipPerCount(plan);
+            expect(clips[9]).toBe("place_6to5__slideL6to5");
+            expect(clips[10]).toBe("cut2_6to5__slideL6to5");
+            expect(plan.events.some((e) => e.kind === "crossfade")).toBe(false);
+        });
+
+        it("re-steps a 16-to-5 reversal", () => {
+            const { plan } = planAt([0, at(16)], [0, -at(16)]);
+            expect(clipPerCount(plan)[10]).toBe("restep2_16to5__back16to5");
+        });
+
+        it("plays 4-to-5 with the loops it has: the 5-to-5 slide and the 6-to-5 backward march", () => {
+            const into = planAt([0, at(4)], [0, -at(4)]).plan;
+            expect(clipPerCount(into)[10]).toBe("restep2_4to5__back6to5");
+            const slide = planAt([0, at(4)], [at(4), 0]).plan;
+            expect(clipPerCount(slide)[9]).toBe("place_4to5__slideL5to5");
+        });
+
+        it("plays a mirrored clip with its partner's travel, x flipped", () => {
+            const clip = (name: string) =>
+                clipList(withTurns).find((c) => c.name === name)!;
+            const m = clip("place2_6to5__slideR6to5");
+            expect(m.mirror_of).toBe("place_6to5__slideL6to5");
+            const of = clip("place_6to5__slideL6to5");
+            expect(m.root_x).toEqual(of.root_x!.map((x) => -x));
+            expect(m.root_z).toEqual(of.root_z);
+        });
+
+        it("ends on the dot", () => {
+            for (const n of [16, 6, 4]) {
+                const { plan, inp } = planAt([0, at(n)], [at(n), 0]);
+                const end = body(plan, inp, 21);
+                expect(end.x).toBeCloseTo(end.drillX, 9);
+                expect(end.z).toBeCloseTo(end.drillZ, 9);
+            }
+        });
+
+        it("still fades at 3-to-5, which has none", () => {
+            const { plan } = planAt([0, at(3)], [at(3), 0]);
+            expect(plan.events.some((e) => e.kind === "crossfade")).toBe(true);
+        });
+    });
+
     it("plays the mirrored rows off the right foot", () => {
         const inp = input(
             [
@@ -1618,5 +1763,336 @@ describe("wind direction changes (the Bluecoats handbook)", () => {
         );
         const rows = plannedClips([planMarcher(inp)]);
         expect(rows.has(mirrorRow("place_8to5__slideL8to5"))).toBe(true);
+    });
+});
+
+describe("live changes (no fade where no clip covers a change)", () => {
+    /**
+     * A stand-in for the 3D View's live changes: records each request and
+     * adds a clip that travels straight from A's travel to B's, or builds
+     * nothing when `refuse` says so.
+     */
+    const hook = (m: Manifest, refuse = (_: LiveChangeRequest) => false) => {
+        const manifest: Manifest = { clips: [...clipList(m)] };
+        const asked: LiveChangeRequest[] = [];
+        const liveChange = (r: LiveChangeRequest) => {
+            asked.push(r);
+            if (refuse(r)) return null;
+            const name = `live${r.fromCount === 2 ? "2" : ""}_${r.a}__${r.b}`;
+            if (!clipList(manifest).some((c) => c.name === name))
+                clipList(manifest).push({
+                    name,
+                    base: name,
+                    loop: false,
+                    step_m: 0,
+                    root_x: Array.from({ length: 31 }, () => 0),
+                    root_z: Array.from(
+                        { length: 31 },
+                        (_, i) => (i / 30) * STEP,
+                    ),
+                });
+            return { name, residual: [0.01, -0.01] as [number, number] };
+        };
+        return { manifest, asked, liveChange };
+    };
+    const at = (n: number) => 4.572 / n;
+
+    it("builds a 3-to-5 turn live instead of fading", () => {
+        const h = hook(withTurns);
+        const plan = planMarcher({
+            ...input(
+                [
+                    ...repeat(2, "hold" as const),
+                    ...repeat<Count>(8, [0, at(3)]),
+                    ...repeat<Count>(8, [at(3), 0]),
+                    ...repeat(2, "hold" as const),
+                ],
+                { m: withTurns, x0: -10 },
+            ),
+            manifest: h.manifest,
+            liveChange: h.liveChange,
+            directionChange: "corner",
+        });
+        // planned once: the swap stands in until the change is built
+        expect(plan.events.some((e) => e.kind === "crossfade")).toBe(true);
+        expect(plan.sites).toHaveLength(1);
+        const built = resolveSites(plan, h.manifest, () => true);
+        expect(built.events.some((e) => e.kind === "crossfade")).toBe(false);
+        const change = built.events.find((e) => e.clip.startsWith("live"))!;
+        expect(change.kind).toBe("transition");
+        expect(change.count).toBe(10);
+        // the rounding of the legs' turn turns at runtime over the count
+        expect(change.legYaw).toEqual([0.01, -0.01, 0, 1]);
+        const r = h.asked[0];
+        expect(r.a).toBe("3to5");
+        expect(r.b).toMatch(/^slideL/);
+        // the new move's count 1 starts at loop time 1, as `restep2_` does: the right foot planted
+        expect(r.fromCount).toBe(2);
+        // a turn of 90 degrees rounds the corner where Show settings ask for it
+        expect(r.corner).toBe(true);
+    });
+
+    it("prefers the built clips: a 6-to-5 placement isn't asked for", () => {
+        const h = hook(withTurns);
+        planMarcher({
+            ...input(
+                [
+                    ...repeat(2, "hold" as const),
+                    ...repeat<Count>(8, [0, at(6)]),
+                    ...repeat<Count>(8, [at(6), 0]),
+                    ...repeat(2, "hold" as const),
+                ],
+                { m: withTurns },
+            ),
+            manifest: h.manifest,
+            liveChange: h.liveChange,
+        });
+        expect(h.asked).toEqual([]);
+    });
+
+    it("keeps the body where it is through a reversal between two step sizes", () => {
+        // backward at 4-to-5 (the 6-to-5 backward loop) into forward: the foot
+        // is on the dot on count 8 and one step back on count 1, the body
+        // between them both times. The clip stands, then travels; made up
+        // evenly over the count, the body went 31 cm toward the dot and back.
+        const inp = input(
+            [
+                ...repeat(2, "hold" as const),
+                ...repeat<Count>(8, [0, -at(4)]),
+                ...repeat<Count>(8, [0, at(4)]),
+                ...repeat(2, "hold" as const),
+            ],
+            { m: withTurns, x0: -10 },
+        );
+        const plan = planMarcher(inp);
+        const turn = plan.events[eventIndexAt(plan, 10.5)];
+        expect(turn.clip).toBe("restep2_back6to5__4to5");
+        const at10 = (c: number) => {
+            const k = Math.floor(c);
+            const p = inp.positions;
+            const lerp = (j: number) =>
+                p[k * 2 + j] + (p[(k + 1) * 2 + j] - p[k * 2 + j]) * (c - k);
+            const out = { x: 0, z: 0 };
+            bodyAt(
+                withTurns,
+                plan,
+                eventIndexAt(plan, c),
+                c,
+                lerp(0),
+                lerp(1),
+                out,
+            );
+            return out;
+        };
+        const start = at10(10);
+        for (let c = 10; c <= 11; c += 0.05) {
+            const b = at10(c);
+            expect(Math.hypot(b.x - start.x, b.z - start.z)).toBeLessThan(0.03);
+        }
+    });
+
+    describe("on a drum's crab reversal", () => {
+        const reverse = (
+            m: Manifest,
+            refuse?: (r: LiveChangeRequest) => boolean,
+        ) => {
+            const h = hook(m, refuse);
+            const big = at(6);
+            const plan = planMarcher({
+                ...input([
+                    ...repeat<Count>(4, [big, 0]),
+                    ...repeat<Count>(4, [-big, 0]),
+                    ...repeat(2, "hold" as const),
+                ]),
+                manifest: h.manifest,
+                crab: true,
+                liveChange: h.liveChange,
+            });
+            return { plan, h };
+        };
+
+        it("builds 6-to-5 live, with no still count", () => {
+            const { plan, h } = reverse(withCrab);
+            const built = resolveSites(plan, h.manifest, () => true);
+            const clips = built.events.map((e) => e.clip);
+            expect(clips.some((c) => /^(stop|hold|go)2?_/.test(c))).toBe(false);
+            expect(clips.some((c) => c.startsWith("live"))).toBe(true);
+        });
+
+        it("keeps the smooth reversal where it's built (8-to-5)", () => {
+            const h = hook(withCrab);
+            planMarcher({
+                ...input([
+                    ...repeat<Count>(4, [STEP, 0]),
+                    ...repeat<Count>(4, [-STEP, 0]),
+                    ...repeat(2, "hold" as const),
+                ]),
+                manifest: h.manifest,
+                crab: true,
+                liveChange: h.liveChange,
+            });
+            expect(h.asked).toEqual([]);
+        });
+
+        it("still stops and goes when the live change doesn't hold up", () => {
+            const { plan } = reverse(withCrab, () => true);
+            expect(plan.events.some((e) => /^stop2?_/.test(e.clip))).toBe(true);
+        });
+    });
+
+    it("changes from mark time into a turned move live", () => {
+        const h = hook(manifest);
+        const plan = planMarcher({
+            ...input(
+                [
+                    ...repeat(2, "hold" as const),
+                    ...repeat<Count>(4, [
+                        STEP * 0.5,
+                        (STEP * Math.sqrt(3)) / 2,
+                    ]),
+                    ...repeat(2, "hold" as const),
+                ],
+                { feet: { onHolds: "markTime" } },
+            ),
+            manifest: h.manifest,
+            liveChange: h.liveChange,
+        });
+        const built = resolveSites(plan, h.manifest, () => true);
+        expect(built.events.some((e) => e.kind === "crossfade")).toBe(false);
+        expect(h.asked.some((r) => /^marktime/.test(r.a))).toBe(true);
+    });
+
+    describe("planned once, the swap standing in (fork #1682)", () => {
+        const turn = () => {
+            const h = hook(withTurns);
+            const inp = {
+                ...input(
+                    [
+                        ...repeat(2, "hold" as const),
+                        ...repeat<Count>(8, [0, at(3)]),
+                        ...repeat<Count>(8, [at(3), 0]),
+                        ...repeat(2, "hold" as const),
+                    ],
+                    { m: withTurns, x0: -10 },
+                ),
+                manifest: h.manifest,
+                liveChange: h.liveChange,
+                directionChange: "corner" as const,
+            };
+            return { h, inp, plan: planMarcher(inp) };
+        };
+        const bodyOf = (
+            m: Manifest,
+            plan: ReturnType<typeof planMarcher>,
+            p: Float64Array,
+            c: number,
+        ) => {
+            const k = Math.min(Math.floor(c), p.length / 2 - 2);
+            const f = c - k;
+            const out = { x: 0, z: 0 };
+            bodyAt(
+                m,
+                plan,
+                eventIndexAt(plan, c),
+                c,
+                p[k * 2] + (p[k * 2 + 2] - p[k * 2]) * f,
+                p[k * 2 + 1] + (p[k * 2 + 3] - p[k * 2 + 1]) * f,
+                out,
+            );
+            return out;
+        };
+
+        it("names the change and where its swap stands in", () => {
+            const { plan } = turn();
+            const [site] = plan.sites!;
+            expect(site.row).toBe(site.clip);
+            expect(site.clip.startsWith("live")).toBe(true);
+            // the swap is centered on the boundary: the old move's last count and the change's
+            expect([site.from, site.to]).toEqual([9, 11]);
+            const standIn = plan.events.slice(site.at, site.at + site.standIn);
+            expect(standIn.every((e) => e.count >= 9 && e.count < 11)).toBe(
+                true,
+            );
+            expect(standIn.some((e) => e.kind === "crossfade")).toBe(true);
+            expect(site.live[site.live.length - 1].live?.name).toBe(site.clip);
+        });
+
+        it("plays the same outside the change, built or not", () => {
+            const { h, inp, plan } = turn();
+            const built = resolveSites(plan, h.manifest, () => true);
+            const [site] = plan.sites!;
+            for (let c = 0; c < 20; c += 0.25) {
+                if (c >= site.from && c < site.to) continue;
+                const a = bodyOf(h.manifest, plan, inp.positions, c);
+                const b = bodyOf(h.manifest, built, inp.positions, c);
+                expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(1e-9);
+                expect(headingAt(built, c)).toBeCloseTo(headingAt(plan, c), 9);
+            }
+        });
+
+        it("keeps the swap where the change isn't picked, or isn't in the manifest", () => {
+            const { h, plan } = turn();
+            expect(resolveSites(plan, h.manifest, () => false)).toBe(plan);
+            const bare: Manifest = { clips: clipList(withTurns) };
+            expect(resolveSites(plan, bare, () => true)).toBe(plan);
+        });
+    });
+});
+
+describe("lazy turns pack detection", () => {
+    it("does not request the turns pack for shows without non-8-to-5 wind direction changes", () => {
+        // Straight move + hold
+        const straight = planMarcher(
+            input([
+                ...repeat(2, "hold" as const),
+                ...repeat<Count>(8, [0, 4.572 / 6]),
+                ...repeat(2, "hold" as const),
+            ]),
+        );
+        expect(straight.needsTurns).toBeFalsy();
+
+        // 8-to-5 direction change is already in the main manifest
+        const turn8 = planMarcher(
+            input([
+                ...repeat(2, "hold" as const),
+                ...repeat<Count>(4, [0, STEP]),
+                ...repeat<Count>(4, [STEP, 0]),
+                ...repeat(2, "hold" as const),
+            ]),
+        );
+        expect(turn8.needsTurns).toBeFalsy();
+    });
+
+    it("flags needsTurns and defers throwaway live changes for 6-to-5 wind turns until turns loads", () => {
+        const step6 = 4.572 / 6;
+        const drill: Count[] = [
+            ...repeat(2, "hold" as const),
+            ...repeat<Count>(4, [0, step6]),
+            ...repeat<Count>(4, [step6, 0]),
+            ...repeat(2, "hold" as const),
+        ];
+        const asked: LiveChangeRequest[] = [];
+        const mainOnly = planMarcher({
+            ...input(drill),
+            manifest,
+            deferTurns: true,
+            liveChange: (r) => {
+                asked.push(r);
+                return null;
+            },
+        });
+        expect(mainOnly.needsTurns).toBe(true);
+        expect(asked).toEqual([]);
+
+        // Once the turns pack is joined, the same drill uses built clips and needsTurns clears
+        const loaded = planMarcher({
+            ...input(drill),
+            manifest: withTurns,
+            deferTurns: false,
+        });
+        expect(loaded.needsTurns).toBeFalsy();
+        expect(loaded.events.some((e) => /^place2?_6to5__/.test(e.clip))).toBe(
+            true,
+        );
     });
 });

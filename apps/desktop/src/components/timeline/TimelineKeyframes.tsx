@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { TouchHitArea } from "./TouchHitArea";
 import tolgee from "@/global/singletons/Tolgee";
 import { holdTerms } from "@/timeline/holdTerms";
-import type { SelectionKeyframe } from "@/timeline/timelineSetFollowing";
+import type { SelectionKeyframe } from "@/timeline/marcherState";
 import type { HoldLight } from "@/timeline/timelineHoldBars";
 import type { TimelinePageMarker } from "./TimelineViewModel";
 import {
@@ -21,7 +21,7 @@ import {
 import { MENU_ITEM_CLASS } from "@/components/ui/popupClasses";
 
 /**
- * A selection keyframe as the timeline draws it, with the selected marchers Set there by name
+ * A selection keyframe as the timeline draws it, with the selected marchers Defined there by name
  * ("B1, B2 and 4 others"), or null when a name isn't known and the tooltip only counts them.
  */
 export interface TimelineKeyframe extends SelectionKeyframe {
@@ -31,11 +31,11 @@ export interface TimelineKeyframe extends SelectionKeyframe {
 /**
  * A keyframe diamond's right-click menu (#306), by the diamond's beat: **Remove keyframe** and,
  * where pages follow the spot, **Remove keyframe, Pages N–M follow back** (the Unset actions), for
- * the selected marchers Set at that count. The playhead doesn't move.
+ * the selected marchers Defined at that count. The playhead doesn't move.
  */
 export interface TimelineKeyframeMenu {
     /**
-     * Read when the menu opens: whether **Unset here** can run (some selected marchers are Set at
+     * Read when the menu opens: whether **Unset here** can run (some selected marchers are Defined at
      * `beat` and nothing plays), and the second entry's label, or null where no pages follow
      */
     readonly stateFor: (beat: number) => {
@@ -59,7 +59,7 @@ const TARGET_SIZE = 13;
 
 /**
  * The selection's keyframes (#303, `useSelectionKeyframes`): a diamond at every count where a
- * selected marcher is Set, filled where all of them are, hollow where only some are. Drawn on the
+ * selected marcher is Defined, filled where all of them are, hollow where only some are. Drawn on the
  * page row's bottom edge, half over the measure row, so it covers no page label or the
  * playhead's handle, and only the bottom few pixels of a flag's grip (above it there, so a
  * diamond on a flag still seeks). Only the diamond takes the pointer: the page boxes around it
@@ -117,7 +117,7 @@ function keyframeLabel(
         { page: pageLabel, count },
     );
     if (keyframe.total === 1) return { title, detail: null };
-    const counted = { set: keyframe.set, total: keyframe.total };
+    const counted = { set: keyframe.defined, total: keyframe.total };
     return {
         title,
         detail: keyframe.names
@@ -153,7 +153,7 @@ const KeyframeDiamond = memo(function KeyframeDiamond({
     onSeek?: (beat: number) => void;
     menu?: TimelineKeyframeMenu;
 }) {
-    const filled = keyframe.set === keyframe.total;
+    const filled = keyframe.defined === keyframe.total;
     const button = (
         <button
             type="button"

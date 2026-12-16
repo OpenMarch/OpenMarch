@@ -5,7 +5,7 @@ import {
     mutationOptions,
     QueryClient,
 } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { conToastError } from "@/utilities/utils";
 import {
     DbConnection,
@@ -24,6 +24,7 @@ import {
 import { DEFAULT_STALE_TIME } from "./constants";
 import { beatKeys } from "./useBeats";
 import { cueKeys } from "./useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
 import { itemGeometryKeys } from "./useItems";
 import tolgee from "@/global/singletons/Tolgee";
 
@@ -208,6 +209,7 @@ export const deleteMeasuresAndBeatsMutationOptions = (qc: QueryClient) => {
             // Item Outline changes and cues on the deleted beats were carried to other beats
             void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
             void qc.invalidateQueries({ queryKey: cueKeys.all() });
+            void qc.invalidateQueries({ queryKey: cameraCutKeys.all() });
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("measures.removeFailed"), e, variables);

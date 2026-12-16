@@ -146,7 +146,27 @@ const UNLIT_SCENE_FIELDS: ReadonlySet<string> = new Set([
     "controlScheme",
     "qualityMode",
     "autoLowered",
+    "loading",
 ]);
+
+/**
+ * Scene store fields that only affect DOM overlays (e.g. loading pill, input
+ * scheme): changing them alters nothing on the WebGL canvas, so the renderer
+ * doesn't need to wake up at all.
+ */
+const OVERLAY_ONLY_FIELDS: ReadonlySet<string> = new Set([
+    "loading",
+    "controlScheme",
+]);
+
+/** True when only DOM-overlay fields changed and no WebGL redraw is needed. */
+export function onlyOverlayChanged(next: object, prev: object): boolean {
+    const a = next as Record<string, unknown>;
+    const b = prev as Record<string, unknown>;
+    return Object.keys(a).every(
+        (key) => a[key] === b[key] || OVERLAY_ONLY_FIELDS.has(key),
+    );
+}
 
 /** True when only fields that don't touch shadows changed. */
 export function onlyUnlitChanged(next: object, prev: object): boolean {

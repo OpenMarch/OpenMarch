@@ -11,7 +11,9 @@ export type DiagnosticKind =
     | "error"
     | "rejection"
     | "console.error"
-    | "console.warn";
+    | "console.warn"
+    /** What a drill import from another app said: what it couldn't keep, or why it failed */
+    | "drillImport";
 
 export interface DiagnosticEntry {
     /** Milliseconds since the epoch */

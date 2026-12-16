@@ -21,6 +21,7 @@ import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { marcherKeys } from "./useMarchers";
+import { cueKeys } from "./useCues";
 
 // The table names, so undo and redo invalidate them (`singleTableNameToQueryKey`)
 const ITEMS_KEY = "items";
@@ -34,12 +35,18 @@ export const itemGeometryKeys = {
     all: () => [GEOMETRY_KEY] as const,
 };
 
-/** After items are added or removed: their marchers rows, canvas visuals, items and Outlines */
+/**
+ * After items are added or removed: their marchers rows, canvas visuals, items and Outlines, and
+ * the cues. A prop's turn is a Facing cue: one made turned gets a cue, and a deleted one leaves its
+ * cues (a cue left with nobody goes too). A new marcher can take a deleted one's id, so cues kept
+ * from before would turn the next prop made.
+ */
 export const invalidateItemsAndMarchers = async (qc: QueryClient) => {
     // The marchers first: the canvas makes an item's Outline from its visual group
     await qc.invalidateQueries({ queryKey: marcherKeys.all() });
     void qc.invalidateQueries({ queryKey: itemKeys.all() });
     void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
+    void qc.invalidateQueries({ queryKey: cueKeys.all() });
 };
 
 /** Every item with its marchers row, in creation order */

@@ -67,14 +67,30 @@ const circle = (interval: number, extra: Partial<CircleParams> = {}) =>
     }) as CircleParams;
 
 describe("drawing a circle", () => {
-    it("draws from the center out, its interval in half steps", () => {
-        // 8 marchers on a radius of 26: a chord of 19.9, so 2 steps
+    it("draws from the center out, its radius in half steps", () => {
+        // A rim 27 from the center on the grid: a radius of 25, the interval whatever that takes
         const t = drawn(8, { x: 101, y: 99 }, { x: 127, y: 99 });
         const p = paramsOf(t);
         expect(p.center).toEqual({ x: 100, y: 100 });
-        expect(p.interval).toBe(20);
+        expect(radiusOf(p, 8)).toBeCloseTo(25, 9);
+        expect(p.interval).toBeCloseTo(2 * 25 * Math.sin(Math.PI / 8), 9);
         expect(p.rotation).toBe(0);
-        expect(radiusOf(p, 8)).toBeCloseTo(radiusFor(20, 8));
+    });
+
+    it("stands the marchers at its extremes on the grid", () => {
+        // 12 marchers, 12 steps out: one each at the front, back and both sides
+        const p = paramsOf(drawn(12, { x: 100, y: 100 }, { x: 221, y: 100 }));
+        const spots = spotsOf(p, 12);
+        for (const at of [
+            { x: 100, y: 220 },
+            { x: 100, y: -20 },
+            { x: 220, y: 100 },
+            { x: -20, y: 100 },
+        ])
+            expect(Math.min(...spots.map((s) => dist(s, at)))).toBeCloseTo(
+                0,
+                6,
+            );
     });
 
     it("draws hundredths of a step and off the grid with fine (#411)", () => {
@@ -150,20 +166,21 @@ describe("editing a circle", () => {
     const base = () =>
         paramsOf(drawn(N, { x: 100, y: 100 }, { x: 132, y: 100 }));
 
-    it("has one radius handle, which changes the interval in half steps and keeps the center", () => {
+    it("has one radius handle, which sets the radius in half steps and keeps the center", () => {
         const p = base();
         const handles = circleTool.handles(p, N);
         expect(handles.map((h) => h.key)).toEqual(["radius"]);
         expect(handles[0]!.at.x).toBeCloseTo(100 + radiusOf(p, N));
-        // A rim at 50: 2 · 50 · sin(π/10) = 30.9, so 3 steps
+        // A rim at 52: a radius of 50, so 2 · 50 · sin(π/10) = 30.9 between neighbors
         const out = circleTool.dragHandle(
             p,
             N,
             "radius",
-            { x: 100, y: 150 },
+            { x: 100, y: 152 },
             env,
         );
-        expect(out.interval).toBe(30);
+        expect(radiusOf(out, N)).toBeCloseTo(50, 9);
+        expect(out.interval).toBeCloseTo(30.9, 2);
         expect(out.center).toEqual(p.center);
         // fine: hundredths, 30.90
         const hundredths = circleTool.dragHandle(
@@ -214,7 +231,7 @@ describe("editing a circle", () => {
     });
 
     it("scales by interval in half steps", () => {
-        const p = base();
+        const p = circle(20);
         const bigger = scaleShape(
             circleTool,
             p,
@@ -246,7 +263,8 @@ describe("editing a circle", () => {
     it("takes the interval typed in the chip, and undoes a drawn circle", () => {
         const t = drawn(N, { x: 100, y: 100 }, { x: 132, y: 100 });
         const [param] = circleTool.params;
-        expect(param!.display(t.params, N, STEP)).toBe("2");
+        // A radius of 30 puts ten marchers 1.85 steps apart
+        expect(param!.display(t.params, N, STEP)).toBe("1.85");
         expect(
             (param!.type(t.params, N, "3.5", env) as CircleParams).interval,
         ).toBe(35);

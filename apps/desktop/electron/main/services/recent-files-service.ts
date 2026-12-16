@@ -61,6 +61,11 @@ export function addRecentFile(filePath: string, svgPreview?: string): void {
     store.set("recentFiles", updatedFiles);
 }
 
+/** Calls `callback` whenever the list of recent files changes (File ▸ Open Recent follows it) */
+export function onRecentFilesChange(callback: () => void): () => void {
+    return store.onDidChange("recentFiles", () => callback());
+}
+
 /**
  * Gets all recent files
  * @returns Array of recent files sorted by most recently opened

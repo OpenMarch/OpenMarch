@@ -1,6 +1,14 @@
 import { readDrillFile } from "@/drillImport/importDrill";
+import { fieldWithDrill } from "@/drillImport/drillShowAssets";
 import { isIndoorFloorActivity } from "@/global/classes/Activities";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -24,7 +32,8 @@ import PerformersStep from "./newShow/steps/PerformersStep";
 import AudioStep from "./newShow/steps/AudioStep";
 import FrontEnsembleStep from "./newShow/steps/FrontEnsembleStep";
 import TempoStep from "./newShow/steps/TempoStep";
-import { useNewShowValidation } from "./newShow/hooks/useNewShowValidation";
+import { useNewShowStepBlocker } from "./newShow/hooks/useNewShowValidation";
+import { wizardKeyIntent } from "./newShow/wizardKeys";
 import {
     DEFAULT_NEW_SHOW_WIZARD_STATE,
     hasNewShowProgress,
@@ -43,7 +52,7 @@ import {
 import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
 import { completeNewShow, NewShowError } from "./newShowCompletion";
 import { conToastError } from "@/utilities/utils";
-import { withDrillImportHelp } from "@/drillImport/DrillImportPreview";
+import { drillImportFailed } from "@/drillImport/DrillImportNotices";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { DEFAULT_ACTIVITY } from "@/global/classes/Activities";
 import { FieldProperties } from "@openmarch/core";
@@ -137,7 +146,8 @@ export default function NewShowDialog({
         [wizardState],
     );
     const currentStep = wizardSteps[currentStepIndex] ?? wizardSteps[0];
-    const canGoNext = useNewShowValidation(wizardState, currentStep);
+    const blocker = useNewShowStepBlocker(wizardState, currentStep);
+    const canGoNext = blocker === null;
     const isLastStep = currentStepIndex === wizardSteps.length - 1;
     const isFirstStep = currentStepIndex === 0;
     const canSkip = currentStep === "performers" || currentStep === "audio";
@@ -218,18 +228,20 @@ export default function NewShowDialog({
         }
     }, [wizardState.draftFilePath, t]);
 
-    const handleNext = useCallback(async () => {
-        if (!canGoNext || isCompleting || isCreatingDraft) return;
+    const handleNext = useCallback(async (): Promise<boolean> => {
+        if (!canGoNext || isCompleting || isCreatingDraft) return false;
 
         if (currentStep === "project") {
             const draftFilePath = await ensureDraftCreated();
-            if (!draftFilePath) return;
+            if (!draftFilePath) return false;
         }
 
         markStepComplete();
         if (currentStepIndex < wizardSteps.length - 1) {
             setCurrentStepIndex((i) => i + 1);
+            return true;
         }
+        return false;
     }, [
         canGoNext,
         isCompleting,
@@ -288,11 +300,11 @@ export default function NewShowDialog({
         });
     }, []);
 
-    const handleImportPrevious = useCallback(async () => {
+    const handleImportPrevious = useCallback(async (): Promise<boolean> => {
         setIsCreatingDraft(true);
         try {
             const result = await window.electron.choosePreviousDotsFile();
-            if (!result) return;
+            if (!result) return false;
 
             const fieldTemplate = new FieldProperties(
                 JSON.parse(result.fieldPropertiesJson),
@@ -348,18 +360,22 @@ export default function NewShowDialog({
                 next.delete(0);
                 return next;
             });
+            return true;
         } catch (error) {
             conToastError(t("launchpage.newShow.errors.importFailed"), error);
+            return false;
         } finally {
             setIsCreatingDraft(false);
         }
     }, [t]);
 
-    const handleImportDrill = useCallback(async () => {
+    const handleImportDrill = useCallback(async (): Promise<boolean> => {
         setIsCreatingDraft(true);
+        let fileName: string | null = null;
         try {
             const file = await window.electron.chooseDrillFile();
-            if (!file) return;
+            if (!file) return false;
+            fileName = file.path.split(/[\\/]/).pop() ?? file.path;
             const show = await readDrillFile(file.path, file.bytes);
             setWizardState((prev) => ({
                 ...prev,
@@ -371,6 +387,11 @@ export default function NewShowDialog({
                     designer: prev.project?.designer,
                     client: prev.project?.client,
                 },
+                // Known before the Field step opens, so its activity picker doesn't reset the
+                // drill's field to the default activity's
+                ensemble: prev.ensemble ?? { activity: DEFAULT_ACTIVITY },
+                // Preset from the drill's grid; the field step can still change it
+                field: fieldWithDrill(prev.field, show.grid),
                 // The drill brings the cast and the counts
                 performers: { method: "skip", marchers: [] },
                 tempo: { method: "skip" },
@@ -382,20 +403,27 @@ export default function NewShowDialog({
                 next.delete(0);
                 return next;
             });
+            return true;
         } catch (error) {
-            conToastError(
-                withDrillImportHelp(
+            console.error("Drill import failed", error);
+            drillImportFailed({
+                message: [
                     t("launchpage.newShow.errors.drillImportFailed"),
-                ),
-                error,
-            );
+                    error instanceof Error ? error.message : String(error),
+                ].join(" "),
+                fileName,
+                source: "new show",
+                // The report drawer can't be used under the wizard; nothing's been made yet
+                beforeReport: () => void closeAndReset(),
+            });
+            return false;
         } finally {
             setIsCreatingDraft(false);
         }
-    }, [t]);
+    }, [t, closeAndReset]);
 
-    const handleComplete = useCallback(async () => {
-        if (isCompleting) return;
+    const handleComplete = useCallback(async (): Promise<boolean> => {
+        if (isCompleting) return false;
         setIsCompleting(true);
         try {
             const withDefaults: NewShowWizardState = {
@@ -418,7 +446,7 @@ export default function NewShowDialog({
 
             const draftFilePath =
                 withDefaults.draftFilePath ?? (await ensureDraftCreated());
-            if (!draftFilePath) return;
+            if (!draftFilePath) return false;
 
             const form = wizardStateToFormState({
                 ...withDefaults,
@@ -429,6 +457,7 @@ export default function NewShowDialog({
             resetWizard();
             onCreated();
             onOpenChange(false);
+            return true;
         } catch (error) {
             // Only NewShowError messages are written for people; anything else is internal
             // detail ("Missing beat at position…"), logged by conToastError
@@ -437,6 +466,7 @@ export default function NewShowDialog({
                     ? error.message
                     : t("launchpage.newShow.errors.createFailed");
             conToastError(message, error);
+            return false;
         } finally {
             setIsCompleting(false);
         }
@@ -450,6 +480,66 @@ export default function NewShowDialog({
         onCreated,
         onOpenChange,
     ]);
+
+    // Enter (or choosing a Start card with Enter) asks to go on; it runs once the press's own
+    // changes have rendered, so it judges the step as it now is: a field that keeps its value
+    // on blur, or a file just picked, counts
+    const [advanceRequest, setAdvanceRequest] = useState(0);
+    const [refusedEnterCount, setRefusedEnterCount] = useState(0);
+    const blurredField = useRef<HTMLElement | null>(null);
+    const requestAdvance = useCallback(
+        () => setAdvanceRequest((n) => n + 1),
+        [],
+    );
+    useEffect(() => {
+        if (advanceRequest === 0) return;
+        const field = blurredField.current;
+        blurredField.current = null;
+        // Focus goes back to the field Enter was pressed in whenever the dialog stays on its
+        // step (refused, busy, or the show's file couldn't be made), so the keys go on working
+        const refocusField = () => {
+            const active = document.activeElement;
+            if (
+                field?.isConnected &&
+                (active === null || active === document.body)
+            )
+                field.focus({ preventScroll: true });
+        };
+        if (isCompleting || isCreatingDraft) {
+            refocusField();
+            return;
+        }
+        if (!canGoNext) {
+            // Next lights up and says why; the field stays where it was, to fix
+            setRefusedEnterCount((n) => n + 1);
+            refocusField();
+            return;
+        }
+        // Only when it stayed: a new step moves focus itself, and refocusing the old field first
+        // would have a screen reader read it out on the way
+        void (isLastStep ? handleComplete() : handleNext()).then((movedOn) => {
+            if (!movedOn) refocusField();
+        });
+        // Only a new request runs it
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [advanceRequest]);
+
+    const handleDialogKeyDown = useCallback(
+        (event: ReactKeyboardEvent<HTMLDivElement>) => {
+            if (wizardKeyIntent(event) !== "next") return;
+            event.preventDefault();
+            if (isCompleting || isCreatingDraft) return;
+            // As a click on Next would, the field gives up focus first, so one that keeps what
+            // was typed on blur (the step size warning, the tempo) has kept it
+            const active = document.activeElement;
+            if (active instanceof HTMLInputElement) {
+                blurredField.current = active;
+                active.blur();
+            }
+            requestAdvance();
+        },
+        [isCompleting, isCreatingDraft, requestAdvance],
+    );
 
     const handleProjectChange = useCallback((project: NewShowProjectData) => {
         setWizardState((prev) => ({ ...prev, project }));
@@ -504,8 +594,9 @@ export default function NewShowDialog({
                         onStartBlank={() => {
                             handleStartBlank();
                         }}
-                        onImportPrevious={() => void handleImportPrevious()}
-                        onImportDrill={() => void handleImportDrill()}
+                        onImportPrevious={handleImportPrevious}
+                        onImportDrill={handleImportDrill}
+                        onContinue={requestAdvance}
                         drillSourcePath={wizardState.drillImport?.sourcePath}
                         drillPerformerCount={
                             wizardState.drillImport?.show.performers.length
@@ -586,6 +677,7 @@ export default function NewShowDialog({
         handleStartBlank,
         handleImportPrevious,
         handleImportDrill,
+        requestAdvance,
         handleProjectChange,
         handleEnsembleChange,
         handleFieldChange,
@@ -611,6 +703,7 @@ export default function NewShowDialog({
                         e.preventDefault();
                         requestClose();
                     }}
+                    onKeyDown={handleDialogKeyDown}
                 >
                     <DialogTitle>
                         <T keyName="launchpage.newShow.title" />
@@ -641,6 +734,8 @@ export default function NewShowDialog({
                         canSkip={canSkip}
                         isCompleting={isCompleting || isCreatingDraft}
                         completedSteps={completedSteps}
+                        blockedReason={blocker ? t(blocker) : undefined}
+                        refusedEnterCount={refusedEnterCount}
                     >
                         {stepContent}
                     </NewShowModalLayout>

@@ -18,6 +18,11 @@
  *   click moves the playhead there, a drag scrubs. Presses on cues, the lane's name and its buttons
  *   stay in the lane. Cue bars and grips are timeline controls (`data-timeline-interactive`), so a
  *   finger drags them rather than panning, and a finger's tap on empty space seeks.
+ *
+ * The Visible lane (fork #1245) is this lane drawn from Visible cues (`kind` "visible"): rows of
+ * performers and props, a "Hidden" bar while they're hidden and "Visible" once
+ * they're back. Visible cues are lasting only, so their bars have no end edge and their menu no
+ * momentary lengths.
  */
 import {
     useMemo,
@@ -37,7 +42,7 @@ import {
 import { useTranslate } from "@tolgee/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import type { PerformerCarry } from "@openmarch/core";
+import { VISIBLE_OFF } from "@openmarch/core";
 import {
     LANE_LABEL_INSET,
     LANE_LABEL_STICKY_CLASS,
@@ -84,7 +89,11 @@ import {
 import type { ActionId } from "@/shortcuts/definitions";
 import { getActionLabel } from "@/shortcuts/labels";
 import { useIsPlaying } from "@/context/IsPlayingContext";
-import { useShowCues, type EditorCues } from "@/cues/useShowCues";
+import {
+    facingMarcherIds,
+    useShowCues,
+    type EditorCues,
+} from "@/cues/useShowCues";
 import { pickedCueIn, useCueSelectionStore } from "@/cues/cueSelectionStore";
 import { describePerformers } from "@/cues/cueLabel";
 import { cueChangeEdit } from "@/cues/useCueCommands";
@@ -116,20 +125,66 @@ import {
 import {
     countToSpecBeat,
     equipmentLane,
+    visibleLane,
     type EquipmentLane as LaneData,
     type LanePiece,
     type LaneRow,
+    type LaneTone,
 } from "@/cues/equipmentLane";
 
-/** Each thing held, as a lane color. */
-const FILL: Readonly<Record<PerformerCarry, string>> = {
+/** Which cue lane this is: Equipment, or Visible (fork #1245), drawn the same way */
+export type ValueLaneKind = "equipment" | "visible";
+
+/** Each thing held, or on or off the field, as a lane color. */
+const FILL: Readonly<Record<LaneTone, string>> = {
     flag: "bg-accent/60",
     rifle: "bg-yellow/70",
     sabre: "bg-green/70",
     winds: "bg-text/20",
     battery: "bg-red/30",
     none: "bg-text/10",
+    on: "bg-green/40",
+    // Hidden: faint stripes, as the field draws hidden ones faint
+    off: "bg-text/10 bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_srgb,currentColor_18%,transparent)_4px_8px)]",
 };
+
+/** Each lane's words and controls */
+const KIND = {
+    equipment: {
+        testId: "equipment-lane",
+        labelKey: "cues.lane.equipment",
+        emptyKey: "cues.lane.empty",
+        toggle: "toggleEquipmentLane",
+    },
+    visible: {
+        testId: "visible-lane",
+        labelKey: "cues.lane.visible",
+        emptyKey: "cues.lane.visibleEmpty",
+        toggle: "toggleVisibleLane",
+    },
+} as const satisfies Record<
+    ValueLaneKind,
+    { testId: string; labelKey: string; emptyKey: string; toggle: ActionId }
+>;
+
+/** The lane's rows from a show's cues */
+function laneOf(
+    kind: ValueLaneKind,
+    show: Pick<EditorCues, "compiled" | "cues" | "usual">,
+    takers: () => readonly number[],
+): LaneData {
+    return kind === "equipment"
+        ? equipmentLane({
+              compiled: show.compiled,
+              cues: show.cues,
+              usual: show.usual,
+          })
+        : visibleLane({
+              compiled: show.compiled,
+              cues: show.cues,
+              takers: takers(),
+          });
+}
 
 const MOMENTARY_LENGTHS = [1, 2, 4, 8, 16] as const;
 /** A bar's padding inside each end, in px (`px-4`) */
@@ -151,18 +206,18 @@ export function equipmentLaneHeight(
 export function useEquipmentLaneBand(): TimelineBand | undefined {
     const shown = useLaneShown("equipment");
     const folded = useLaneFolded("equipment");
+    const visibleShown = useLaneShown("visible");
+    const visibleFolded = useLaneFolded("visible");
     const facing = useFacingLaneParts();
     const show = useShowCues();
     const beats = useTimingObjects()?.beats;
     const lane = useMemo(
+        () => (show ? laneOf("equipment", show, () => []) : null),
+        [show],
+    );
+    const visible = useMemo(
         () =>
-            show
-                ? equipmentLane({
-                      compiled: show.compiled,
-                      cues: show.cues,
-                      usual: show.usual,
-                  })
-                : null,
+            show ? laneOf("visible", show, () => facingMarcherIds(show)) : null,
         [show],
     );
     return useMemo(() => {
@@ -171,15 +226,19 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         // timeline's bottom-left corner (`corner`), where it's in view however the timeline scrolls
         const equipmentHeight = shown ? equipmentLaneHeight(lane, folded) : 0;
         const facingHeight = facing.height;
-        const lanesHeight = equipmentHeight + facingHeight;
+        const visibleHeight = visibleShown
+            ? equipmentLaneHeight(visible, visibleFolded)
+            : 0;
+        const lanesHeight = equipmentHeight + facingHeight + visibleHeight;
         return {
             height: lanesHeight,
             // Only a shown cue lane keeps the playhead and start flag above it
-            takesPresses: shown || facingHeight > 0,
+            takesPresses: shown || facingHeight > 0 || visibleShown,
             render: (geometry) => (
                 <>
                     {shown && (
                         <EquipmentLaneView
+                            kind="equipment"
                             geometry={geometry}
                             lane={lane}
                             show={show}
@@ -191,11 +250,37 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
                         ...geometry,
                         top: geometry.top + equipmentHeight,
                     })}
+                    {visibleShown && (
+                        <EquipmentLaneView
+                            kind="visible"
+                            geometry={{
+                                ...geometry,
+                                top:
+                                    geometry.top +
+                                    equipmentHeight +
+                                    facingHeight,
+                            }}
+                            lane={visible}
+                            show={show}
+                            beats={beats}
+                            folded={visibleFolded}
+                        />
+                    )}
                 </>
             ),
             corner: <LanesButton />,
         };
-    }, [shown, folded, lane, show, beats, facing]);
+    }, [
+        shown,
+        folded,
+        lane,
+        visibleShown,
+        visibleFolded,
+        visible,
+        show,
+        beats,
+        facing,
+    ]);
 }
 
 type CueMenu = { x: number; y: number; cueId: number };
@@ -212,12 +297,14 @@ type LaneDrag = {
 };
 
 export function EquipmentLaneView({
+    kind = "equipment",
     geometry,
     lane,
     show,
     beats,
     folded,
 }: {
+    kind?: ValueLaneKind;
     geometry: TimelineBandGeometry;
     lane: LaneData | null;
     show: EditorCues | null;
@@ -248,7 +335,11 @@ export function EquipmentLaneView({
     const [drag, setDrag] = useState<LaneDrag | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     // A cue just set shows its lane, below the fold or not (#1315)
-    useLaneReveal("equipment", rootRef);
+    useLaneReveal(kind, rootRef);
+    const parts = KIND[kind];
+    const testId = parts.testId;
+    // Visible cues are lasting only: no end edge, no momentary lengths
+    const lastingOnly = kind === "visible";
     const ppb = geometry.pixelsPerBeat;
     const { xOf, axis, specOf } = useMemo(() => {
         const axis = createTimelineBeatAxis(beats);
@@ -270,19 +361,26 @@ export function EquipmentLaneView({
             beats,
             cues,
             show.values,
+            show.propIds,
         );
-        return equipmentLane({
-            compiled: compiled.compiled,
-            cues,
-            usual: compiled.usual,
-        });
-    }, [drag, show, beats]);
+        return laneOf(
+            kind,
+            { compiled: compiled.compiled, cues, usual: compiled.usual },
+            () => facingMarcherIds(show),
+        );
+    }, [drag, show, beats, kind]);
     const rows = (previewLane ?? lane)?.rows ?? [];
     const flagOf = (value: string | null): ShowFlag | undefined => {
         const flags = show?.flags ?? [];
         return value ? flags.find((f) => f.value === value) : undefined;
     };
     const valueName = (value: string | null) => {
+        if (kind === "visible")
+            return t(
+                value === VISIBLE_OFF
+                    ? "cues.value.visibleOff"
+                    : "cues.value.visibleOn",
+            );
         // one of the show's flags (fork #985): its own name
         const flag = flagOf(value);
         if (flag) return flag.name;
@@ -478,12 +576,12 @@ export function EquipmentLaneView({
         window.addEventListener("pointercancel", onCancel);
     };
 
-    const nameMenu = useLaneNameMenu("equipment");
+    const nameMenu = useLaneNameMenu(kind);
     const height = equipmentLaneHeight(lane, folded);
     return (
         <div
             ref={rootRef}
-            data-testid="equipment-lane"
+            data-testid={testId}
             className="border-stroke absolute left-0 border-t"
             style={{ top: geometry.top, width: geometry.width, height }}
             // A press on empty lane space goes on to the timeline, which moves the playhead or
@@ -498,7 +596,7 @@ export function EquipmentLaneView({
                     !e.currentTarget.contains(e.target) ||
                     (e.target instanceof Element &&
                         e.target.closest(
-                            '[data-testid="equipment-lane-header"], button',
+                            `[data-testid="${testId}-header"], button`,
                         ))
                 )
                     e.stopPropagation();
@@ -510,7 +608,7 @@ export function EquipmentLaneView({
             }}
         >
             <div
-                data-testid="equipment-lane-header"
+                data-testid={`${testId}-header`}
                 className={clsx(
                     "text-micro text-text-subtitle z-10 flex w-fit items-center gap-4 px-4",
                     LANE_LABEL_STICKY_CLASS,
@@ -522,7 +620,7 @@ export function EquipmentLaneView({
                 {nameMenu.menu}
                 <button
                     type="button"
-                    data-testid="equipment-lane-fold"
+                    data-testid={`${testId}-fold`}
                     // The same words as the lane name's menu
                     aria-label={t(
                         folded
@@ -536,7 +634,7 @@ export function EquipmentLaneView({
                     )}
                     aria-expanded={!folded}
                     className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
-                    onClick={() => setLaneFolded("equipment", !folded)}
+                    onClick={() => setLaneFolded(kind, !folded)}
                 >
                     {folded ? (
                         <CaretRightIcon size={12} />
@@ -545,7 +643,7 @@ export function EquipmentLaneView({
                     )}
                 </button>
                 <span className="text-text font-medium">
-                    {t("cues.lane.equipment")}
+                    {t(parts.labelKey)}
                 </span>
                 {folded && rows.length > 0 && (
                     <span>
@@ -557,11 +655,11 @@ export function EquipmentLaneView({
                 )}
                 <button
                     type="button"
-                    data-testid="equipment-lane-hide"
+                    data-testid={`${testId}-hide`}
                     aria-label={t("cues.lane.hide")}
                     title={t("cues.lane.hide")}
                     className="hover:text-text touch:before:absolute touch:before:-inset-14 touch:before:content-[''] relative flex size-16 items-center justify-center rounded-full"
-                    onClick={() => runAction("toggleEquipmentLane")}
+                    onClick={() => runAction(parts.toggle)}
                 >
                     <EyeSlashIcon size={12} />
                 </button>
@@ -574,10 +672,11 @@ export function EquipmentLaneView({
                     )}
                     style={{ height: EMPTY }}
                 >
-                    {t("cues.lane.empty")}
+                    {t(parts.emptyKey)}
                 </div>
             ) : folded ? (
                 <Summary
+                    testId={testId}
                     lane={lane!}
                     xOf={xOf}
                     picked={picked}
@@ -588,6 +687,7 @@ export function EquipmentLaneView({
             ) : (
                 rows.map((row) => (
                     <EquipmentRow
+                        testId={testId}
                         key={row.key}
                         row={row}
                         name={rowName(row.marcherIds, row.label)}
@@ -598,6 +698,11 @@ export function EquipmentLaneView({
                                     drag !== null && drag.cueId === piece.cueId;
                                 return (
                                     <Piece
+                                        testId={testId}
+                                        endEdge={
+                                            !lastingOnly ||
+                                            piece.kind === "momentary"
+                                        }
                                         key={`${piece.from}-${piece.cueId ?? "d"}`}
                                         piece={piece}
                                         left={xOf(piece.from)}
@@ -641,6 +746,7 @@ export function EquipmentLaneView({
             )}
             {menu && show && (
                 <CueMenuView
+                    lastingOnly={lastingOnly}
                     menu={menu}
                     show={show}
                     heading={cueHeading(menu.cueId)}
@@ -656,10 +762,12 @@ export function EquipmentLaneView({
  * bars get the name's width, to pin their own names just past it.
  */
 function EquipmentRow({
+    testId,
     row,
     name,
     children,
 }: {
+    testId: string;
     row: LaneRow;
     name: string;
     children: (nameInset: number) => ReactNode;
@@ -668,7 +776,7 @@ function EquipmentRow({
     const rowName = useRowNameWidth<HTMLButtonElement>();
     return (
         <div
-            data-testid="equipment-lane-row"
+            data-testid={`${testId}-row`}
             data-marchers={row.marcherIds.join(",")}
             className="relative"
             style={{ height: ROW }}
@@ -679,7 +787,7 @@ function EquipmentRow({
                 type="button"
                 // Drawn the row's height on a tablet too, so it doesn't spill over the rows
                 // beside it; an invisible margin makes a finger's target 44 px tall
-                data-testid="equipment-lane-row-name"
+                data-testid={`${testId}-row-name`}
                 title={t("cues.lane.selectRow")}
                 className={clsx(
                     "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-160 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
@@ -698,6 +806,8 @@ function EquipmentRow({
 
 /** One piece of a row: a cue's bar or pill, or the dashed default. */
 function Piece({
+    testId,
+    endEdge,
     piece,
     left,
     width,
@@ -711,6 +821,9 @@ function Piece({
     onPress,
     onMenu,
 }: {
+    testId: string;
+    /** Whether its end can be dragged (not a Visible cue's: they last until the next one) */
+    endEdge: boolean;
     piece: LanePiece;
     left: number;
     width: number;
@@ -746,7 +859,7 @@ function Piece({
         );
         return (
             <span
-                data-testid={`equipment-lane-cue-${side}`}
+                data-testid={`${testId}-cue-${side}`}
                 data-timeline-interactive=""
                 title={label}
                 aria-label={label}
@@ -793,9 +906,7 @@ function Piece({
     };
     return (
         <div
-            data-testid={
-                isCue ? "equipment-lane-cue" : "equipment-lane-default"
-            }
+            data-testid={isCue ? `${testId}-cue` : `${testId}-default`}
             data-cue-id={piece.cueId ?? undefined}
             data-holds={piece.holds}
             data-value={piece.value ?? undefined}
@@ -838,7 +949,7 @@ function Piece({
             {/* Clear of the row's name: pushed past it where the bar starts under it, and
                 pinned past it once the bar's start scrolls away; it never leaves the bar */}
             <span
-                data-testid="equipment-lane-cue-name"
+                data-testid={`${testId}-cue-name`}
                 className="sticky flex min-w-0 items-center gap-4"
                 style={{
                     left: `calc(${LANE_LABEL_INSET} + ${nameInset + ROW_NAME_GAP}px)`,
@@ -854,13 +965,14 @@ function Piece({
                 <span className="min-w-0 truncate">{name}</span>
             </span>
             {edges && startsHere && edge("start")}
-            {edges && edge("end")}
+            {edges && endEdge && edge("end")}
         </div>
     );
 }
 
 /** The folded lane: how many hold each thing, slice by slice, and a mark on every cue. */
 function Summary({
+    testId,
     lane,
     xOf,
     picked,
@@ -868,6 +980,7 @@ function Summary({
     nameOf,
     onMenu,
 }: {
+    testId: string;
     lane: LaneData;
     xOf: (count: number) => number;
     picked: number | null;
@@ -880,7 +993,7 @@ function Summary({
     const total = lane.marcherIds.length || 1;
     return (
         <div
-            data-testid="equipment-lane-summary"
+            data-testid={`${testId}-summary`}
             className="relative"
             style={{ height: SUMMARY }}
         >
@@ -905,6 +1018,7 @@ function Summary({
             ))}
             {lane.marks.map((mark) => (
                 <SummaryMarkButton
+                    testId={testId}
                     key={mark.cueId}
                     mark={mark}
                     left={xOf(mark.count)}
@@ -924,6 +1038,7 @@ function Summary({
  * target around it.
  */
 function SummaryMarkButton({
+    testId,
     mark,
     left,
     picked,
@@ -931,6 +1046,7 @@ function SummaryMarkButton({
     onPick,
     onMenu,
 }: {
+    testId: string;
     mark: LaneData["marks"][number];
     left: number;
     picked: boolean;
@@ -942,7 +1058,7 @@ function SummaryMarkButton({
     return (
         <button
             type="button"
-            data-testid="equipment-lane-mark"
+            data-testid={`${testId}-mark`}
             data-cue-id={mark.cueId}
             data-timeline-interactive=""
             aria-label={label}
@@ -987,11 +1103,14 @@ const cueMenuSnapshot = () =>
 
 /** A cue's menu: the cue commands, which act on the picked cue, and selecting its performers. */
 function CueMenuView({
+    lastingOnly,
     menu,
     show,
     heading,
     onClose,
 }: {
+    /** A Visible cue's menu: no end, lasting or momentary choices, as it lasts until the next */
+    lastingOnly: boolean;
     menu: CueMenu;
     show: EditorCues;
     /** What the cue sets and for whom ("Flag · Rifles"), so it's plain which cue it is */
@@ -1071,12 +1190,14 @@ function CueMenuView({
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {item("cueMoveToPlayhead")}
-                    {item("cueEndAtPlayhead")}
-                    {item("cueMakeLasting")}
-                    <DropdownMenu.Label className={MENU_LABEL_CLASS}>
-                        {label("cueMakeMomentary")}
-                    </DropdownMenu.Label>
-                    {MOMENTARY_LENGTHS.map((length) => (
+                    {!lastingOnly && item("cueEndAtPlayhead")}
+                    {!lastingOnly && item("cueMakeLasting")}
+                    {!lastingOnly && (
+                        <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                            {label("cueMakeMomentary")}
+                        </DropdownMenu.Label>
+                    )}
+                    {(lastingOnly ? [] : MOMENTARY_LENGTHS).map((length) => (
                         // The length in effect shows chosen; greyed out, the reason says why
                         <MenuItemWithReason
                             key={length}

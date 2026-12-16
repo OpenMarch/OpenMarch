@@ -215,6 +215,18 @@ test("change: P with a block selected draws one path; each member walks its own 
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await expect.poll(async () => routes(show)).toEqual(saved);
 
+    // One member selected, its path closed: Shift-clicking a marcher in the row below adds them,
+    // since the closed bar keeps off the marchers beside it (#1375)
+    await clickMarcher(page, "T1");
+    await expect(page.getByTestId("path-editor")).toHaveAttribute(
+        "data-phase",
+        "closed",
+    );
+    await clickMarcher(page, "T3", { add: true });
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([1, 3]);
+
     // One member selected: only its own line. Remove path takes only its copy, as one undo step
     await clickMarcher(page, "T2");
     await expect.poll(async () => (await overlay(page))?.lanes).toBe(1);

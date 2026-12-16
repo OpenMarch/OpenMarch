@@ -1,8 +1,10 @@
 /**
  * Picks the container and codecs for a video export.
  *
- * The desktop app (Electron) keeps its original rule: MP4 (H.264 + AAC),
- * else WebM (VP9/AV1/VP8 + Opus), else fail.
+ * The desktop app (Electron) prefers MP4 (H.264 + AAC), else WebM (VP9/AV1/VP8 + Opus), else
+ * fails. Where Chromium can't encode AAC (Linux), the AAC track comes from the same WebAssembly
+ * encoder as on the web, run in its own worker (`aacEncode.worker.ts`), because the desktop page
+ * may not compile WebAssembly (ADR 0010 D-15). If that worker can't run, the video is WebM.
  *
  * The web editor prefers MP4 everywhere, because it is the only format an
  * iPad saves to Photos and plays everywhere. Safari before 26 encodes H.264
@@ -32,9 +34,10 @@ export interface EncodingTarget {
     audioCodec: AudioCodec | null;
     /**
      * Where the sound comes from: the browser's own encoder, the bundled
-     * WebAssembly AAC encoder, or nowhere (silent video).
+     * WebAssembly AAC encoder in the page (web) or in its own worker
+     * (desktop), or nowhere (silent video).
      */
-    audio: "native" | "wasm" | "none";
+    audio: "native" | "wasm" | "worker" | "none";
 }
 
 /** The codec probes, injectable for tests. Defaults to mediabunny's. */
@@ -49,12 +52,14 @@ export interface EncodingProbes {
      * did (afterwards `firstAudioCodec(["aac"])` finds it).
      */
     loadAacFallback: () => Promise<boolean>;
+    /** Whether `aacEncode.worker.ts` can encode AAC here (desktop) */
+    aacWorkerWorks: () => Promise<boolean>;
 }
 
 export interface ChooseEncodingOptions {
     /**
-     * Web rules: MP4 first (with the WebAssembly AAC encoder when needed),
-     * and a silent video rather than none. Off in Electron.
+     * Web rules: the WebAssembly AAC encoder runs in the page, and a silent
+     * video rather than none. Off in Electron, where it runs in a worker.
      */
     web?: boolean;
     probes?: Partial<EncodingProbes>;
@@ -85,6 +90,7 @@ const defaultProbes: EncodingProbes = {
         getFirstEncodableVideoCodec(codecs, size),
     firstAudioCodec: (codecs) => getFirstEncodableAudioCodec(codecs),
     loadAacFallback,
+    aacWorkerWorks: async () => (await import("./aacWorker")).aacWorkerWorks(),
 };
 
 const mp4 = () => new Mp4OutputFormat({ fastStart: "reserve" });
@@ -125,6 +131,15 @@ export async function chooseEncodingTarget(
                 audio: "wasm",
             };
     }
+
+    if (!web && avc && (await probe.aacWorkerWorks()))
+        return {
+            format: mp4(),
+            fileExtension: "mp4",
+            videoCodec: avc,
+            audioCodec: "aac",
+            audio: "worker",
+        };
 
     const webmVideo = await probe.firstVideoCodec(WEBM_VIDEO_CODECS, size);
     const opus = await probe.firstAudioCodec(["opus"]);

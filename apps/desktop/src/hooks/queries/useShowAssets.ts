@@ -94,46 +94,63 @@ export const showAssetSizesQueryOptions = () =>
 
 /**
  * Removes the chosen assets that nothing in the show names, read again inside the removal: one a
+ * prop or cue started naming since the list was shown is kept. Resolves with how many rows were
+ * removed and how many blob bytes were freed.
+ */
+export async function removeUnusedShowAssets(
+    refs: readonly ShowAssetRef[],
+): Promise<{ readonly removed: number; readonly freedBytes: number }> {
+    return await db.transaction(async (tx) => {
+        const [sizesBefore, namedRefs, assets] = await Promise.all([
+            getShowAssetBlobSizes({ db: tx }),
+            getShowAssetReferences({ db: tx }),
+            getShowAssets({ db: tx }),
+        ]);
+        const named = new Set([...namedRefs, ...armedModelValues()]);
+        const removable = new Set(
+            assets
+                .filter((asset) => REMOVABLE_ASSET_KINDS.has(asset.kind))
+                .map(showAssetRefValue),
+        );
+        // an imported uniform an undo or redo would dress the band in again stays, as
+        // does a flag an undone or redone Equipment cue hands out
+        const kept = await valuesNamedInHistory({
+            db: tx,
+            values: assets
+                .filter((asset) => HISTORY_CHECKED_ASSET_KINDS.has(asset.kind))
+                .map(showAssetRefValue),
+        });
+        const toRemove = refs.filter((ref) => {
+            const value = showAssetRefValue(ref);
+            return (
+                removable.has(value) && !named.has(value) && !kept.has(value)
+            );
+        });
+        const removed = await removeShowAssetsInTransaction({
+            tx,
+            refs: toRemove,
+        });
+        if (removed === 0) return { removed: 0, freedBytes: 0 };
+        const sizesAfter = await getShowAssetBlobSizes({ db: tx });
+        let beforeBytes = 0;
+        for (const bytes of sizesBefore.values()) beforeBytes += bytes;
+        let afterBytes = 0;
+        for (const bytes of sizesAfter.values()) afterBytes += bytes;
+        return {
+            removed,
+            freedBytes: Math.max(0, beforeBytes - afterBytes),
+        };
+    });
+}
+
+/**
+ * Removes the chosen assets that nothing in the show names, read again inside the removal: one a
  * prop or cue started naming since the list was shown is kept. Resolves with how many it removed.
  */
 export const removeUnusedShowAssetsMutationOptions = (qc: QueryClient) =>
     mutationOptions({
         mutationFn: async (refs: readonly ShowAssetRef[]) =>
-            await db.transaction(async (tx) => {
-                const named = new Set([
-                    ...(await getShowAssetReferences({ db: tx })),
-                    ...armedModelValues(),
-                ]);
-                const assets = await getShowAssets({ db: tx });
-                const removable = new Set(
-                    assets
-                        .filter((asset) =>
-                            REMOVABLE_ASSET_KINDS.has(asset.kind),
-                        )
-                        .map(showAssetRefValue),
-                );
-                // an imported uniform an undo or redo would dress the band in again stays, as
-                // does a flag an undone or redone Equipment cue hands out
-                const kept = await valuesNamedInHistory({
-                    db: tx,
-                    values: assets
-                        .filter((asset) =>
-                            HISTORY_CHECKED_ASSET_KINDS.has(asset.kind),
-                        )
-                        .map(showAssetRefValue),
-                });
-                return await removeShowAssetsInTransaction({
-                    tx,
-                    refs: refs.filter((ref) => {
-                        const value = showAssetRefValue(ref);
-                        return (
-                            removable.has(value) &&
-                            !named.has(value) &&
-                            !kept.has(value)
-                        );
-                    }),
-                });
-            }),
+            (await removeUnusedShowAssets(refs)).removed,
         onSettled: async () => {
             await qc.invalidateQueries({ queryKey: showAssetKeys.all() });
         },

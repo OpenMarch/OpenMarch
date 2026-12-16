@@ -24,6 +24,7 @@ import {
     PART_SHELL,
     PART_SILK,
     PART_WOOD,
+    type Piece,
 } from "@/view3d/core/instruments/mesh";
 import { composedSkinning, type Composer } from "@/view3d/render/composer";
 import type { ArmPose } from "./armPose";
@@ -98,10 +99,15 @@ export function gripMatrix(
         .multiply(placement(hold));
 }
 
-const BONE_NAMES: Record<InstrumentBone, string> = {
+/**
+ * The skeleton bone each instrument bone is. A carrier rides the chest, which
+ * the arms hang from: the drum stays square to the shoulders and the mallets
+ * while the waist twists under it with the march.
+ */
+export const INSTRUMENT_BONE_NAMES: Record<InstrumentBone, string> = {
     handR: "DEF-handR",
     handL: "DEF-handL",
-    spine002: "DEF-spine002",
+    chest: "DEF-spine003",
     head: "DEF-spine006",
 };
 
@@ -139,10 +145,12 @@ export function instrumentFrames(
             return f;
         }
         const index = skeleton.bones.findIndex(
-            (b) => b.name === BONE_NAMES[bone],
+            (b) => b.name === INSTRUMENT_BONE_NAMES[bone],
         );
         if (index < 0)
-            throw new Error(`instrumentGeometry: no ${BONE_NAMES[bone]} bone`);
+            throw new Error(
+                `instrumentGeometry: no ${INSTRUMENT_BONE_NAMES[bone]} bone`,
+            );
         const bind = skeleton.boneInverses[index].clone().invert();
         if (bone === "head") {
             // head pieces are built in the body's frame at bind already
@@ -161,6 +169,45 @@ export function instrumentFrames(
     };
 }
 
+/**
+ * Per bone, how body-frame points skin to it for pieces built in the body's
+ * frame with the arms in `pose` (a pit player's mallets): hand pieces ride
+ * their own hand bone from where `pose` puts it, so they follow the hand
+ * wherever the arms go; chest and head pieces are taken at bind.
+ */
+export function bodyFrames(
+    skeleton: THREE.Skeleton,
+    pose: ArmPose,
+): (bone: InstrumentBone) => InstrumentFrame {
+    const frames = new Map<InstrumentBone, InstrumentFrame>();
+    return (bone) => {
+        let f = frames.get(bone);
+        if (f) return f;
+        const index = skeleton.bones.findIndex(
+            (b) => b.name === INSTRUMENT_BONE_NAMES[bone],
+        );
+        if (index < 0)
+            throw new Error(
+                `bodyFrames: no ${INSTRUMENT_BONE_NAMES[bone]} bone`,
+            );
+        const posed =
+            bone === "handR"
+                ? pose.handR
+                : bone === "handL"
+                  ? pose.handL
+                  : null;
+        const toBind = posed
+            ? skeleton.boneInverses[index]
+                  .clone()
+                  .invert()
+                  .multiply(posed.clone().invert())
+            : new THREE.Matrix4();
+        f = { index, toBind };
+        frames.set(bone, f);
+        return f;
+    };
+}
+
 export function instrumentGeometry(
     skeleton: THREE.Skeleton,
     pose: ArmPose,
@@ -170,7 +217,28 @@ export function instrumentGeometry(
     /** sRGB: the section's color, for drum shells and flag silks. */
     sectionColor = 0xffffff,
 ): THREE.BufferGeometry {
-    const frameOf = instrumentFrames(skeleton, pose, hold);
+    return piecesGeometry(
+        model.pieces,
+        instrumentFrames(skeleton, pose, hold),
+        model.bone ?? "handR",
+        finish,
+        sectionColor,
+    );
+}
+
+/**
+ * `pieces` as one skinned geometry for the instruments' material: each
+ * piece placed on its bone (`frameOf`, by the piece's bone or `bone`),
+ * colored per vertex by its part, its own colors or the finish.
+ */
+export function piecesGeometry(
+    pieces: readonly Piece[],
+    frameOf: (bone: InstrumentBone) => InstrumentFrame,
+    bone: InstrumentBone = "handR",
+    finish: Finish = "brass",
+    /** sRGB: the section's color, for drum shells and flag silks. */
+    sectionColor = 0xffffff,
+): THREE.BufferGeometry {
     const metal = linear(FINISH_COLORS[finish]);
     const section = linear(sectionColor);
     const pos: number[] = [];
@@ -182,10 +250,8 @@ export function instrumentGeometry(
     const surf: number[] = [];
     const idx: number[] = [];
     const v = new THREE.Vector3();
-    for (const piece of model.pieces) {
-        const { index: boneIndex, toBind } = frameOf(
-            piece.bone ?? model.bone ?? "handR",
-        );
+    for (const piece of pieces) {
+        const { index: boneIndex, toBind } = frameOf(piece.bone ?? bone);
         const normalM = new THREE.Matrix3().getNormalMatrix(toBind);
         const first = pos.length / 3;
         const fallback = linear(

@@ -336,10 +336,6 @@ export default function CoordinateRoundingSettings() {
                                           )}
                                 </button>
                             </div>
-                            <p className="text-sub text-text-subtitle">
-                                <T keyName="coordinateRoundingSettings.groupNotice" />
-                            </p>
-
                             <AxisSettings
                                 axis="X"
                                 referencePoint={

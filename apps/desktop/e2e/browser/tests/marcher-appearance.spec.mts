@@ -1,6 +1,7 @@
 import { test, expect } from "../fixtures.mjs";
 import {
     clickMarcher,
+    dragMarcher,
     drawnMarchers,
     expectCanvasMatchesShow,
     selectedDrillNumbers,
@@ -146,4 +147,33 @@ test("a click goes through a hidden marcher", async ({ show }) => {
     await clickMarcher(page, "F2");
 
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["F1"]);
+});
+
+test("undo and redo select a marcher hidden only on the page they leave", async ({
+    show,
+}) => {
+    const { page } = show;
+    const onPage = (n: number) =>
+        expect(page.getByRole("heading", { name: `Page ${n}` })).toBeVisible();
+    await page.keyboard.press("e");
+    await onPage(1);
+    await expectCanvasMatchesShow(show);
+    await dragMarcher(page, "F2", { x: 30, y: -20 });
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["F2"]);
+
+    // From page 2, where F2 is hidden, undo goes to page 1 and selects F2 (fork #1552)
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("e");
+    await onPage(2);
+    await page.keyboard.press("ControlOrMeta+z");
+    await onPage(1);
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["F2"]);
+
+    // Redo too
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("e");
+    await onPage(2);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await onPage(1);
+    await expect.poll(() => selectedDrillNumbers(page)).toEqual(["F2"]);
 });

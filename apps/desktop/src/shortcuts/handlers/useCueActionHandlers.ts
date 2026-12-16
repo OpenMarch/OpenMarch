@@ -76,14 +76,49 @@ function useSetFacing(
     const choice: FacingChoice = { kind: pick };
     const checked = commands.facingAlready(choice);
     useActionHandler(FACING_ACTIONS[pick], () => commands.setFacing(choice), {
-        enabled: !isPlaying && commands.canSet("usual") && !checked,
+        enabled: !isPlaying && commands.canSetFacing() && !checked,
         checked,
         disabledReason: checked
             ? undefined
-            : setReason(commands, isPlaying, false, "cues.reason.pausedFacing"),
+            : setReason(
+                  commands,
+                  isPlaying,
+                  false,
+                  "cues.reason.pausedFacing",
+                  commands.facingIds,
+              ),
         label: sideName
             ? () => tolgee.t("actions.cues.setFacing", { item: sideName })
             : undefined,
+    });
+}
+
+/**
+ * Hide from playhead or Show from playhead (fork #1245): on with performers or props selected at
+ * a count, greyed out with why when they're all off (or on) there already.
+ */
+function useSetVisible(
+    action: "hideFromPlayhead" | "showFromPlayhead",
+    on: boolean,
+    commands: CueCommands,
+    isPlaying: boolean,
+) {
+    const already = commands.visibleAlready(on);
+    useActionHandler(action, () => commands.setVisible(on), {
+        enabled: !isPlaying && commands.canSetFacing() && !already,
+        disabledReason:
+            setReason(
+                commands,
+                isPlaying,
+                false,
+                "cues.reason.pausedVisible",
+                commands.facingIds,
+            ) ??
+            (already
+                ? tolgee.t(
+                      on ? "cues.reason.alreadyOn" : "cues.reason.alreadyOff",
+                  )
+                : undefined),
     });
 }
 
@@ -120,11 +155,13 @@ function setReason(
     isPlaying: boolean,
     select = false,
     pausedKey = "cues.reason.paused",
+    /** Who it would reach: the selected performers, or for Facing, props too */
+    reached: readonly number[] = commands.selectedIds,
 ): string | undefined {
     if (isPlaying)
         return tolgee.t(select ? "cues.reason.pausedSelect" : pausedKey);
     const needsSelection = !select;
-    if (needsSelection && commands.selectedIds.length === 0)
+    if (needsSelection && reached.length === 0)
         return tolgee.t("actions.shape.noMarchersSelected");
     if (commands.count === null) return tolgee.t("cues.reason.noCount");
     return undefined;
@@ -353,15 +390,18 @@ export function useCueActionHandlers() {
             commands.setFacing({ kind: "angle", degrees });
         },
         {
-            enabled: !isPlaying && commands.canSet("usual"),
+            enabled: !isPlaying && commands.canSetFacing(),
             disabledReason: setReason(
                 commands,
                 isPlaying,
                 false,
                 "cues.reason.pausedFacing",
+                commands.facingIds,
             ),
         },
     );
+    useSetVisible("hideFromPlayhead", false, commands, isPlaying);
+    useSetVisible("showFromPlayhead", true, commands, isPlaying);
     const facingCue = commands.cue?.type === "facing";
     useActionHandler(
         "cueEditTurn",
@@ -377,11 +417,15 @@ export function useCueActionHandlers() {
     );
 
     const editable = !isPlaying && commands.cue !== null;
+    const visibleCue = commands.cue?.type === "visible";
+    // Who the picked cue's Add/Remove selected reaches: Facing and Visible cues take props too
+    const reachedIds =
+        facingCue || visibleCue ? commands.facingIds : commands.selectedIds;
     useActionHandler("cueAddSelected", () => commands.editPerformers("add"), {
         enabled: editable && commands.edited("add") !== null,
         disabledReason:
             cueWhy ??
-            (commands.selectedIds.length === 0
+            (reachedIds.length === 0
                 ? tolgee.t("actions.shape.noMarchersSelected")
                 : commands.edited("add") === null
                   ? tolgee.t("cues.reason.allIn")
@@ -394,7 +438,7 @@ export function useCueActionHandlers() {
             enabled: editable && commands.edited("remove") !== null,
             disabledReason:
                 cueWhy ??
-                (commands.selectedIds.length === 0
+                (reachedIds.length === 0
                     ? tolgee.t("actions.shape.noMarchersSelected")
                     : commands.edited("remove") === null
                       ? tolgee.t("cues.reason.noneIn")
@@ -402,10 +446,12 @@ export function useCueActionHandlers() {
         },
     );
     const lasting = commands.cue?.length === null;
-    // Facing cues are lasting only (#993)
+    // Facing cues are lasting only (#993), and Visible cues (#1245)
     const lastingOnly = facingCue
         ? tolgee.t("cues.reason.facingLasting")
-        : undefined;
+        : visibleCue
+          ? tolgee.t("cues.reason.visibleLasting")
+          : undefined;
     useActionHandler("cueMakeLasting", () => commands.setLength(null), {
         enabled: editable && !lasting,
         checked: editable && lasting,
@@ -419,7 +465,7 @@ export function useCueActionHandlers() {
                 commands.setLength(length);
         },
         {
-            enabled: editable && !facingCue,
+            enabled: editable && !facingCue && !visibleCue,
             disabledReason: cueWhy ?? lastingOnly,
         },
     );
@@ -460,7 +506,7 @@ export function useCueActionHandlers() {
                 show,
                 keyTargetIn(show.cues, useFacingKeyStore.getState().refs),
             ),
-            new Set(commands.selectedIds),
+            new Set(commands.facingIds),
         );
         if (onKey.length > 0)
             commands.moveCues(
@@ -526,7 +572,9 @@ export function useCueActionHandlers() {
             cueWhy ??
             (endRefused === null
                 ? undefined
-                : tolgee.t(END_REASONS[endRefused])),
+                : endRefused === "lastingOnly" && visibleCue
+                  ? tolgee.t("cues.reason.visibleLasting")
+                  : tolgee.t(END_REASONS[endRefused])),
     });
     useActionHandler("cueDelete", () => commands.deleteCue(), {
         enabled: editable,

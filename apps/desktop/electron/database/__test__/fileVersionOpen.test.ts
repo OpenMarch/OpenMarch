@@ -25,6 +25,7 @@ import {
     applyFileVersionDecision,
     FILE_TOO_NEW_STATUS,
     readUserVersion,
+    versionMarkPending,
 } from "../fileVersion";
 
 const migrationsFolder = path.resolve(__dirname, "../migrations");
@@ -177,6 +178,179 @@ describe("opening files by format version", () => {
             const filePath = await showWithOrderMark(14);
             expect(await openLikeSetActiveDb(filePath)).toBe(200);
             expect(userVersionOf(filePath)).toBe(14);
+        });
+    });
+
+    describe("a file whose section style hides its marchers (the old eye, fork #1245)", () => {
+        it("opens with them off the field by a Visible cue, written as 24, and no undo step", async () => {
+            const filePath = path.join(tempDir, "eye-22.dots");
+            await createShowFile(filePath, 22);
+            const db = new DatabaseSync(filePath);
+            try {
+                db.exec(`
+                    INSERT INTO marchers (section, drill_prefix, drill_order) VALUES ('Trumpet', 'T', 1);
+                    INSERT INTO section_appearances (section, visible) VALUES ('Trumpet', 0);
+                `);
+            } finally {
+                db.close();
+            }
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(24);
+            const after = new DatabaseSync(filePath, { readOnly: true });
+            try {
+                expect(
+                    after
+                        .prepare(
+                            "SELECT c.value, m.marcher_id FROM cues c JOIN cue_marchers m ON m.cue_id = c.id WHERE c.type = 'visible'",
+                        )
+                        .all()
+                        .map((row) => ({ ...row })),
+                ).toEqual([{ value: "builtin:visible.off", marcher_id: 1 }]);
+                expect(
+                    after
+                        .prepare("SELECT visible FROM section_appearances")
+                        .all()
+                        .map((row) => ({ ...row })),
+                ).toEqual([{ visible: 1 }]);
+                expect(
+                    after
+                        .prepare("SELECT COUNT(*) AS n FROM history_undo")
+                        .get(),
+                ).toEqual({ n: 0 });
+            } finally {
+                after.close();
+            }
+            // And opens again at 24 without moving anything twice
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(24);
+        });
+    });
+
+    describe("a file with a prop turned the old way, saved before props took Facing cues", () => {
+        /** A show file at 21 holding a prop turned 90° (its Outline's rotation) from a timed beat. */
+        async function showWithTurnedProp() {
+            const filePath = path.join(tempDir, "turned-prop.dots");
+            await createShowFile(filePath, 21);
+            const db = new DatabaseSync(filePath);
+            try {
+                db.exec(`
+                    INSERT INTO beats (id, position, duration) VALUES (50, 1, 0.5);
+                    INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y, type)
+                        VALUES (70, 'Prop', 'PROP', 1, 0, 0, 'item');
+                    INSERT INTO items (id, marcher_id, kind, surface_type) VALUES (1, 70, 'prop', 'floor');
+                    INSERT INTO item_geometry (item_id, beat_id, outline_type, width, depth, rotation)
+                        VALUES (1, 50, 'rectangle', 4, 2, 90);
+                `);
+                // Seeding isn't an undo step of the user's
+                db.exec("DELETE FROM history_undo; DELETE FROM history_redo;");
+            } finally {
+                db.close();
+            }
+            return filePath;
+        }
+
+        it("moves the turn into a Facing cue as it opens, written as 22, with no undo step", async () => {
+            const filePath = await showWithTurnedProp();
+            // What makes the open back the file up first (`beforeMigrations`)
+            const before = new DatabaseSync(filePath, { readOnly: true });
+            try {
+                expect(versionMarkPending(before)).toBe(true);
+            } finally {
+                before.close();
+            }
+
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+
+            expect(userVersionOf(filePath)).toBe(22);
+            const db = new DatabaseSync(filePath, { readOnly: true });
+            try {
+                expect(
+                    db
+                        .prepare(
+                            `SELECT c.type, c.beat_id, c.settings_json, m.marcher_id
+                             FROM cues c JOIN cue_marchers m ON m.cue_id = c.id`,
+                        )
+                        .all()
+                        .map((row) => ({ ...row })),
+                ).toEqual([
+                    {
+                        type: "facing",
+                        beat_id: 50,
+                        settings_json: JSON.stringify({ degrees: -90 }),
+                        marcher_id: 70,
+                    },
+                ]);
+                expect(
+                    db.prepare("SELECT rotation FROM item_geometry").all(),
+                ).toEqual([{ rotation: 0 }]);
+                expect(
+                    db.prepare("SELECT COUNT(*) AS n FROM history_undo").get(),
+                ).toEqual({ n: 0 });
+                expect(versionMarkPending(db)).toBe(false);
+            } finally {
+                db.close();
+            }
+            // And opens again at 22, unchanged
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(22);
+        });
+    });
+
+    describe("a file with both a prop turned the old way and a hidden section", () => {
+        it("opens with both moved, its turn as a Facing cue and the section off by a Visible cue, written as 24", async () => {
+            const filePath = path.join(tempDir, "both-21.dots");
+            await createShowFile(filePath, 21);
+            const db = new DatabaseSync(filePath);
+            try {
+                db.exec(`
+                    INSERT INTO beats (id, position, duration) VALUES (50, 1, 0.5);
+                    INSERT INTO marchers (id, section, drill_prefix, drill_order) VALUES (1, 'Trumpet', 'T', 1);
+                    INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y, type)
+                        VALUES (70, 'Prop', 'PROP', 1, 0, 0, 'item');
+                    INSERT INTO items (id, marcher_id, kind, surface_type) VALUES (1, 70, 'prop', 'floor');
+                    INSERT INTO item_geometry (item_id, beat_id, outline_type, width, depth, rotation)
+                        VALUES (1, 50, 'rectangle', 4, 2, 90);
+                    INSERT INTO section_appearances (section, visible) VALUES ('Trumpet', 0);
+                `);
+                db.exec("DELETE FROM history_undo; DELETE FROM history_redo;");
+            } finally {
+                db.close();
+            }
+            expect(await openLikeSetActiveDb(filePath)).toBe(200);
+            expect(userVersionOf(filePath)).toBe(24);
+            const after = new DatabaseSync(filePath, { readOnly: true });
+            try {
+                expect(
+                    after
+                        .prepare(
+                            `SELECT c.type, c.value, m.marcher_id FROM cues c
+                             JOIN cue_marchers m ON m.cue_id = c.id ORDER BY c.id`,
+                        )
+                        .all()
+                        .map((row) => ({ ...row })),
+                ).toEqual([
+                    {
+                        type: "facing",
+                        value: "builtin:facing.angle",
+                        marcher_id: 70,
+                    },
+                    {
+                        type: "visible",
+                        value: "builtin:visible.off",
+                        marcher_id: 1,
+                    },
+                ]);
+                expect(
+                    after.prepare("SELECT rotation FROM item_geometry").all(),
+                ).toEqual([{ rotation: 0 }]);
+                expect(
+                    after
+                        .prepare("SELECT visible FROM section_appearances")
+                        .all(),
+                ).toEqual([{ visible: 1 }]);
+            } finally {
+                after.close();
+            }
         });
     });
 

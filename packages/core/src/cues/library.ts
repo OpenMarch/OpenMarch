@@ -223,7 +223,15 @@ export const CUE_LIBRARY: readonly CueValue[] = [
         defaultTransition: 3,
         standingOnly: true,
     }),
+    // Visible (fork #1245): on or off the field from a count, at once
+    lasting("visible.on", "visible", "Visible", "Visible", ALL_CARRIES),
+    lasting("visible.off", "visible", "Hidden", "Hidden", ALL_CARRIES),
 ];
+
+/** The Visible value that takes a marcher or prop off the field. */
+export const VISIBLE_OFF = "builtin:visible.off";
+/** The Visible value that puts a marcher or prop on the field, everyone's default. */
+export const VISIBLE_ON = "builtin:visible.on";
 
 const BY_ID = new Map(CUE_LIBRARY.map((v) => [v.id, v]));
 
@@ -300,5 +308,7 @@ export function defaultCueValue(
             return "builtin:facing.front";
         case "posture":
             return "builtin:posture.neutral";
+        case "visible":
+            return VISIBLE_ON;
     }
 }

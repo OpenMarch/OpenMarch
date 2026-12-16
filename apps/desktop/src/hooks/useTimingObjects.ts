@@ -13,7 +13,7 @@ import Measure, { fromDatabaseMeasures } from "@/global/classes/Measure";
 import Page, { fromDatabasePages } from "@/global/classes/Page";
 import { DatabaseUtility } from "@/db-functions/utility";
 import { DatabaseBeat, DatabaseMeasure, DatabasePage } from "@/db-functions";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { WorkspaceSettings } from "@/settings/workspaceSettings";
 import { workspaceSettingsQueryOptions } from "./queries/useWorkspaceSettings";
 import { useDatabaseReady } from "./useDatabaseReady";

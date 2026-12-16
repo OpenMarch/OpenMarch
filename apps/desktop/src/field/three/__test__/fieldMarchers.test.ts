@@ -235,3 +235,51 @@ describe("FieldMarchers with items", () => {
         expect(marchers.drawnBeat).toBe(7.5);
     });
 });
+
+describe("FieldMarchers presence (Visible cues, fork #1245)", () => {
+    /** Marcher 2 is off the field from beat 4 */
+    const presence = (showHidden = false) => ({
+        showHidden,
+        offAt: (id: number, beat: number) => id === 2 && beat >= 4,
+    });
+
+    it("hides a marcher off the field, so it's neither drawn nor hit", () => {
+        const { positionSource } = source([1, 2]);
+        const marchers = new FieldMarchers(positionSource);
+        marchers.setPresence(presence());
+        marchers.fill(3);
+        expect(Array.from(marchers.hidden)).toEqual([0, 0]);
+        marchers.fill(4);
+        expect(Array.from(marchers.hidden)).toEqual([0, 1]);
+        expect([...marchers.faintIds]).toEqual([]);
+        expect(marchers.drawn([1, 2]).has(2)).toBe(false);
+    });
+
+    it("draws it faint instead while hidden ones are shown, or while it's selected", () => {
+        const { positionSource } = source([1, 2]);
+        const shown = new FieldMarchers(positionSource);
+        shown.setPresence(presence(true));
+        shown.fill(5);
+        expect(Array.from(shown.hidden)).toEqual([0, 0]);
+        expect([...shown.faintIds]).toEqual([2]);
+
+        const selected = new FieldMarchers(positionSource);
+        selected.setPresence(presence());
+        selected.fill(5);
+        expect(Array.from(selected.hidden)).toEqual([0, 1]);
+        selected.setSelection([2]);
+        expect(Array.from(selected.hidden)).toEqual([0, 0]);
+        expect([...selected.faintIds]).toEqual([2]);
+        selected.setSelection([]);
+        expect(Array.from(selected.hidden)).toEqual([0, 1]);
+    });
+
+    it("puts everyone back on the field with no presence", () => {
+        const { positionSource } = source([1, 2]);
+        const marchers = new FieldMarchers(positionSource);
+        marchers.setPresence(presence());
+        marchers.fill(5);
+        marchers.setPresence(null);
+        expect(Array.from(marchers.hidden)).toEqual([0, 0]);
+    });
+});

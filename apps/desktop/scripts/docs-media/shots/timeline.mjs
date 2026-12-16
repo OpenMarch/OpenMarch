@@ -1125,6 +1125,37 @@ const shots = [
             return { box: await around(line, 14) };
         },
     },
+    {
+        id: "timeline-moving-line",
+        kind: "still",
+        // The inspector's state line for a marcher walking through a page: T4 has one move over
+        // Pages 4 and 5 (the start flag dragged back to Page 3's flag, then a drag on Page 5), so
+        // on Page 4 it reads "Moving · lands on Page 5"
+        async setup({ page, wait, around }) {
+            await ready(page, wait);
+            await selectPage(page, 13, wait);
+            const { box, perCount } = await countWidth(page, 12);
+            await dragStartFlag(
+                page,
+                perCount,
+                -Math.round(box.width / perCount),
+                wait,
+            );
+            const [t4] = await select(page, ["T4"], wait);
+            await dragMarchers(page, t4, 0, -40, wait);
+            await tidy(page);
+            await selectPage(page, 12, wait);
+            await select(page, ["T4"], wait);
+            await tidy(page);
+            const line = page.getByTestId("timeline-hold-line").first();
+            await line.evaluate((el) => el.scrollIntoView({ block: "center" }));
+            await wait(400);
+            const text = await line.innerText();
+            if (!text.startsWith("Moving"))
+                throw new Error(`The line reads "${text}", not Moving`);
+            return { box: await around(line, 14) };
+        },
+    },
 
     {
         id: "timeline-hold-drag",
@@ -1411,6 +1442,40 @@ const shots = [
             await page.mouse.up();
             await page.mouse.move(rest.x, rest.y);
             await film.hold(1.2);
+        },
+    },
+
+    // Record a path: Record mode armed on Page 2 for B3 and B4, the Record bar over the field,
+    // the rest of the window shaded
+    {
+        id: "timeline-record-mode",
+        kind: "still",
+        covers: ["apps/desktop/src/pathways/RecordPath.tsx"],
+        async setup({ page, wait, around, union }) {
+            await ready(page, wait);
+            await selectPage(page, 10, wait);
+            await select(page, ["B3", "B4"], wait);
+            await page.getByTestId("toolbar-paths-tab").click();
+            await wait(400);
+            await page.getByTestId("toolbar-record-path").click();
+            await wait(1500);
+            await page.mouse.move(800, 990);
+            await tidy(page);
+            const bar = await around(page.getByTestId("record-mode-bar"), 24);
+            const all = await marchers(page);
+            const b3 = all.get("B3");
+            const b4 = all.get("B4");
+            const field = await page.getByTestId("threeField").boundingBox();
+            const top = Math.round(field.y - 4);
+            const bottom = Math.round(Math.max(b3.y, b4.y) + 60);
+            return {
+                box: union(bar, {
+                    x: Math.round(Math.min(bar.x, b3.x - 80)),
+                    y: top,
+                    width: Math.round(bar.width),
+                    height: bottom - top,
+                }),
+            };
         },
     },
 ];

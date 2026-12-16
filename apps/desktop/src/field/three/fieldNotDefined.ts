@@ -1,13 +1,13 @@
 import { sameMembers, type FieldDimming } from "./fieldDimming";
 
 /**
- * How the field draws whether each marcher's position is decided (holds decisions 8 and 9, review
+ * How the field draws each marcher's state (`marcherState.ts`; holds decisions 8 and 9, review
  * M8; fork #478), outside React. Two things, both read at the count the field shows:
  *
- * - **Not defined** marchers (`timelineDecided.ts`: no move or Held hold decides them there) draw
+ * - **Not defined** marchers (`marcherState.ts`: no move or saved hold of their own covers the count) draw
  *   with a dashed edge (`NOT_DEFINED_LOOK`). Walking, Held and arriving marchers draw solid.
  * - The label is **bold only on a keyframe**, the count where the marcher's own coordinate is set
- *   (`timelineSetFollowing.ts`); off it, the label is drawn lighter in weight.
+ *   (`marcherState.ts`); off it, the label is drawn lighter in weight.
  *
  * Its own channel next to isolation's `FieldDimming`: a Not defined marcher stays selectable and
  * draggable, so the editor's "dimmed can't be selected or hit" rules never read it, and

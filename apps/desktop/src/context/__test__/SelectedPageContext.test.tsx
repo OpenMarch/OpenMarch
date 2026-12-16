@@ -3,10 +3,11 @@ import {
     useSelectedPage,
     SelectedPageProvider,
 } from "@/context/SelectedPageContext";
-import { ElectronApi } from "electron/preload";
+import type { ElectronApi } from "electron/preload";
 import { mockPages } from "@/__mocks__/globalMocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTimingObjects } from "@/hooks";
+import { getSelectedPage, selectPage } from "@/stores/SelectedPageStore";
 
 // Mock the electron api
 window.electron = {
@@ -152,5 +153,30 @@ describe("SelectedPageContext", () => {
         timing.mockImplementation(withPages([]) as never);
         rerender();
         expect(result.current?.selectedPage).toBeNull();
+    });
+
+    // The selection is a store, so code outside React can read and select a page (fork #376)
+    it("a page selected outside React shows in components, and closing the show clears it", async () => {
+        timing.mockImplementation(withPages(mockPages) as never);
+        const { result, unmount } = renderHook(() => useSelectedPage(), {
+            wrapper: SelectedPageProvider,
+        });
+        void act(() => {
+            expect(selectPage(mockPages[1])).toBe(true);
+        });
+        expect(result.current.selectedPage?.id).toBe(mockPages[1].id);
+        void act(() => result.current.setSelectedPage(mockPages[2]));
+        expect(getSelectedPage()?.id).toBe(mockPages[2].id);
+        unmount();
+        expect(getSelectedPage()).toBeNull();
+    });
+
+    it("a page asked for with no show open isn't selected when one opens", async () => {
+        timing.mockImplementation(withPages(mockPages) as never);
+        expect(selectPage(mockPages[2])).toBe(false);
+        const { result } = renderHook(() => useSelectedPage(), {
+            wrapper: SelectedPageProvider,
+        });
+        expect(result.current.selectedPage).toBeNull();
     });
 });

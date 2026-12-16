@@ -64,6 +64,7 @@ function dialog(basic: boolean) {
         title: group.title,
         rows: group.rows.map((row, r) => ({
             label: row.label,
+            ...(row.note ? { note: row.note } : {}),
             other: rowShortcuts(row.keys).map((s) => s.other),
             mac: rowShortcuts(mac[g].rows[r].keys).map((s) => s.mac),
         })),
@@ -199,15 +200,25 @@ function menus(isMac: boolean) {
         if (out.length && "separator" in out[out.length - 1]) out.pop();
         return out;
     };
-    return entries(applicationMenuTemplate({ basic: false, isMacOS: isMac }));
+    // Windows' File ▸ Exit stands for Linux's Quit (Ctrl+Q) too; the Menus page says so
+    return entries(
+        applicationMenuTemplate({
+            basic: false,
+            isMacOS: isMac,
+            isWindows: !isMac,
+        }),
+    );
 }
 
 // Every setting in the Settings window, by section, for the check that the guide describes each
-// one. A search key under another key of its section ("…appearance.light") is one of its options.
+// one. A search key under another key of its section ("…appearance.light") is one of its options,
+// and so is one the section lists in `searchOptions` under a setting's key.
 const settings = ALL_SETTINGS_SECTIONS.map((section) => {
     const keys = section.searchKeys;
+    const listed = section.searchOptions ?? {};
     const isOption = (key: string) =>
-        keys.some((other) => key.startsWith(`${other}.`));
+        keys.some((other) => key.startsWith(`${other}.`)) ||
+        Object.values(listed).some((options) => options.includes(key));
     return {
         id: section.id,
         label: t(section.labelKey),
@@ -215,7 +226,10 @@ const settings = ALL_SETTINGS_SECTIONS.map((section) => {
         settings: keys
             .filter((key) => !isOption(key))
             .map((key) => {
-                const options = keys.filter((o) => o.startsWith(`${key}.`));
+                const options = [
+                    ...keys.filter((o) => o.startsWith(`${key}.`)),
+                    ...(listed[key] ?? []),
+                ];
                 return {
                     key,
                     label: t(key),

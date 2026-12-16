@@ -9,7 +9,7 @@ import type { TimelineSetAsShownMenu } from "@/components/timeline/TimelineRange
 import type { PageBoxRange } from "./timelinePageBoxState";
 import { pagesText, type PageKeepState } from "./timelineKeepLater";
 import { holdTerms } from "./holdTerms";
-import { holdEntryStates, marcherPageStates } from "./holdMenuState";
+import { holdEntryIds, holdEntryStates } from "./holdMenuState";
 import type { HeldMark } from "@/db-functions/timelineHeldMarks";
 import { toastTimelineError } from "./timelineErrorMessages";
 
@@ -69,10 +69,9 @@ export function setAsShownMenu(
         const state = of(pageId);
         return state && holdEntryStates(state, marks).defineAsShown;
     };
-    const notDefined = (state: PageKeepState) => {
-        const states = marcherPageStates(state, marks);
-        return state.follows.filter((id) => states.get(id) === "notDefined");
-    };
+    // The keep state's `follows` are the selected marchers with no move of their own there
+    const notDefined = (state: PageKeepState) =>
+        holdEntryIds(state, state.follows, marks).defineAsShown;
     return {
         entryOn,
         reasonFor: (pageId) => {

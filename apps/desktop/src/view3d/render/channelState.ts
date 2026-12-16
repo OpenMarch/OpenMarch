@@ -15,7 +15,7 @@
  * | 4     | Body rate    | once          |                 |          |
  * | 5     | Horn row     | samples       | counts          | phase    |
  * | 6     | Horn rate    | once          | prop in body    |          |
- * | 7     | head yaw     |               |                 |          |
+ * | 7     | head yaw     | upper shift x | upper shift y   | upper shift z |
  *
  * A Body or Horn row of -1 means the channel has nothing of its own: its
  * bones follow the channel under it (Horn follows Body, Body follows Feet).
@@ -25,6 +25,11 @@
  * The head yaw (radians, the heading's sense) turns the neck and head from the
  * chest: eyes front (`eyesFrontYaw`). It follows the performer's heading, so it
  * is written whenever that changes, which is every frame of a Facing turn.
+ *
+ * The upper shift (metres, the skeleton's space) moves every bone that isn't
+ * the Feet's (the chest up, the arms, the head and the prop) by that much:
+ * a drummer's upper body glides over the march's sway
+ * (`upperBodySway.ts`). It changes every frame while the performer moves.
  */
 
 export const STATE_TEXELS = 8;
@@ -133,6 +138,33 @@ export function writeHeadYaw(
     const o = stateOffset(slot) + HEAD_YAW;
     if (Math.abs(state[o] - yaw) < 1e-5) return false;
     state[o] = yaw;
+    return true;
+}
+
+/** The upper shift's first float in a slot's state. */
+const UPPER_SHIFT = 7 * 4 + 1;
+
+/**
+ * Sets slot `slot`'s upper shift (metres, x, y, z); false when it already had
+ * that one, so the caller needn't upload the state again.
+ */
+export function writeUpperShift(
+    state: Float32Array,
+    slot: number,
+    x: number,
+    y: number,
+    z: number,
+): boolean {
+    const o = stateOffset(slot) + UPPER_SHIFT;
+    if (
+        Math.abs(state[o] - x) < 1e-6 &&
+        Math.abs(state[o + 1] - y) < 1e-6 &&
+        Math.abs(state[o + 2] - z) < 1e-6
+    )
+        return false;
+    state[o] = x;
+    state[o + 1] = y;
+    state[o + 2] = z;
     return true;
 }
 

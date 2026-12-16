@@ -734,6 +734,71 @@ const shots = [
         },
     },
     {
+        id: "start-report-drawer-drill",
+        kind: "still",
+        // The report drawer signed in (the session is stubbed) on "A drill didn't import right",
+        // with the last imported drill attached (main's remembered drill is stubbed too)
+        async setup({ app, page, around, wait }) {
+            await wait(2000);
+            await tidy(page);
+            await app.evaluate(({ ipcMain, BrowserWindow }) => {
+                const state = {
+                    isAuthenticated: true,
+                    isLoading: false,
+                    user: {
+                        id: "user_docs",
+                        email: "director@example.com",
+                        firstName: "Sam",
+                        lastName: "Rivera",
+                        imageUrl: null,
+                    },
+                    error: null,
+                };
+                ipcMain.removeHandler("auth:get-state");
+                ipcMain.handle("auth:get-state", () => state);
+                ipcMain.removeHandler("report:last-drill-file");
+                ipcMain.handle("report:last-drill-file", () => ({
+                    name: "Fall Show.3dz",
+                    bytes: new Uint8Array(2_400_000),
+                }));
+                for (const w of BrowserWindow.getAllWindows())
+                    w.webContents.send("auth:state-changed", state);
+            });
+            await wait(800);
+            await page
+                .getByRole("button", { name: "Submit bug or feedback" })
+                .click();
+            const drawer = page.getByRole("dialog", {
+                name: "Report a bug or send feedback",
+            });
+            await drawer.waitFor({ timeout: 10000 });
+            await wait(800);
+            await drawer
+                .getByText("A drill didn't import right", { exact: true })
+                .click();
+            await drawer
+                .getByTestId("report-drill-file")
+                .waitFor({ timeout: 10000 });
+            await drawer.getByLabel("Spots are off").click();
+            await drawer.getByLabel("Curved paths came in straight").click();
+            // The chosen type at the top, then the drill, the boxes and the charts
+            await drawer
+                .getByText("A drill didn't import right", { exact: true })
+                .evaluate((el) => {
+                    const card = el.closest("label");
+                    card?.scrollIntoView({ block: "start" });
+                    // Room above it for the drawer's Hide and Close buttons
+                    let box = card?.parentElement;
+                    while (box && box.scrollHeight <= box.clientHeight)
+                        box = box.parentElement;
+                    if (box) box.scrollTop -= 56;
+                });
+            await page.mouse.move(5, 500);
+            await wait(500);
+            return { box: await around(drawer, 8) };
+        },
+    },
+    {
         id: "start-help-window",
         kind: "still",
         // The Help window from the title bar's question mark, with a question typed in

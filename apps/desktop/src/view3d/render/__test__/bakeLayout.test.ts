@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { bakeLayout, rowTexel } from "../bakeLayout";
+import { bakeLayout } from "../bakeLayout";
+import { rowTexel } from "../bakeFormat";
 
 // Worked by hand: each entry takes its samples plus a closing one, channels
 // in the order Feet, Horn/Equipment, Body whatever order they come in.

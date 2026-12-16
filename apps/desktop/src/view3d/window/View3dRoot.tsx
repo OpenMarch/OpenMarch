@@ -1,10 +1,12 @@
 /**
- * Entry for the 3D View window (`?view=3d`, ADR 0010 D-3, design §7).
+ * Entry for the 3D View window (`view3d.html?view=3d`, ADR 0010 D-3, design §7).
  *
- * `main.tsx` loads this with a dynamic `import()`, so the editor doesn't pay
- * for three.js. The window gets the editor's query client setup, theme,
- * Tolgee and TitleBar, but none of the editor's contexts. Main passes the
- * show name, theme and language in the query string.
+ * Loaded directly from `view3d.html` (`src/view3d/window/main.tsx`) so opening
+ * the 3D View never parses the 2D editor, and `src/main.tsx` keeps a dynamic
+ * `import()` fallback for `?view=3d` so the editor never pays for three.js. The
+ * window gets the editor's query client setup, theme, Tolgee and TitleBar, but
+ * none of the editor's contexts. Main passes the show name, theme and language
+ * in the query string.
  *
  * `Scene.tsx` (P3.1) draws the venue, and `overlay/` (P3.3) floats the
  * venue, lighting and camera controls and the readout over it.
@@ -25,6 +27,7 @@ import { startPrefsSync, useView3dSceneStore } from "./sceneStore";
 import Scene from "./Scene";
 import { useKitShowCredits } from "./useKitShowCredits";
 import { composeChecksUniformPacks } from "@/hooks/queries/useUniformPack";
+import { prefetchBaseMarcherAssets } from "./performers/marchers/marcherAssets";
 
 /**
  * What the viewport shows instead of the scene, as a translation key, or null
@@ -87,6 +90,9 @@ export default function View3dRoot() {
         const stopSync = startView3dSync(window.view3d, queryClient);
         // Graphics choices saved elsewhere on this computer apply at once.
         const stopPrefs = startPrefsSync();
+        // Start fetching base marcher assets (manifest, h100 clips, neutral body)
+        // in parallel with initial SQL queries so real 3D models land sooner.
+        prefetchBaseMarcherAssets();
         return () => {
             stopSync();
             stopPrefs();
@@ -115,6 +121,11 @@ function View3dWindow() {
         return kind;
     });
     const fallback = viewportFallback(glKind);
+
+    useEffect(() => {
+        if (!fallback) return;
+        settleLoadingState();
+    }, [fallback]);
 
     useEffect(() => {
         document.title = title;
@@ -152,6 +163,18 @@ function ViewportMessage({ keyName }: { keyName: string }) {
     );
 }
 
+function settleLoadingState(): void {
+    useView3dSceneStore.getState()._setLoading({
+        fieldReady: true,
+        venueReady: true,
+        crowdReady: true,
+        fieldDetailReady: true,
+        performersReady: true,
+        performersFullReady: true,
+        directionChangesReady: true,
+    });
+}
+
 /**
  * Keeps the title bar up when the scene can't render, for example when WebGL
  * context creation fails, and says why instead of leaving a blank window.
@@ -167,6 +190,7 @@ class ViewportErrorBoundary extends Component<
     }
 
     componentDidCatch(error: unknown) {
+        settleLoadingState();
         console.error("3D View failed to render:", error);
     }
 

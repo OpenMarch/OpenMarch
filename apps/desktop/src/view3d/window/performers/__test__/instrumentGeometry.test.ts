@@ -113,7 +113,7 @@ describe("pieces on other bones", () => {
     it("weights each piece to its own bone: the chest for a drum, the prop bone and the left hand for the sticks", async () => {
         const mesh = await body();
         const h = hold("snare", "up");
-        const cube = (bone: "handR" | "handL" | "spine002"): Piece => ({
+        const cube = (bone: "handR" | "handL" | "chest"): Piece => ({
             part: 19,
             bone,
             positions: [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0],
@@ -122,8 +122,8 @@ describe("pieces on other bones", () => {
         });
         const model: InstrumentModel = {
             id: "snare",
-            bone: "spine002",
-            pieces: [cube("spine002"), cube("handR"), cube("handL")],
+            bone: "chest",
+            pieces: [cube("chest"), cube("handR"), cube("handL")],
             leftGrip: [0, 0, 0],
             mouthpiece: [0, 0, 0],
         };
@@ -136,7 +136,7 @@ describe("pieces on other bones", () => {
         const index = (name: string) =>
             mesh.skeleton.bones.findIndex((b) => b.name === name);
         const si = g.getAttribute("skinIndex");
-        expect(si.getX(0)).toBe(index("DEF-spine002"));
+        expect(si.getX(0)).toBe(index("DEF-spine003"));
         // a right-hand piece rides the prop bone, after the skeleton's bones
         expect(si.getX(3)).toBe(mesh.skeleton.bones.length);
         expect(si.getX(6)).toBe(index("DEF-handL"));
@@ -147,7 +147,7 @@ describe("pieces on other bones", () => {
         const h = hold("snare", "up");
         const model: InstrumentModel = {
             id: "snare",
-            bone: "spine002",
+            bone: "chest",
             pieces: [
                 {
                     part: 19,

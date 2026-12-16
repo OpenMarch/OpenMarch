@@ -7,16 +7,28 @@
 type Waker = (ms: number) => void;
 
 let current: Waker | null = null;
+let currentLit: Waker | null = null;
 
-/** Registers the scene's waker; returns a function that removes it. */
-export function registerDrawWaker(waker: Waker): () => void {
+/** Registers the scene's waker (and optional lit/shadow waker); returns a remover. */
+export function registerDrawWaker(waker: Waker, litWaker?: Waker): () => void {
     current = waker;
+    currentLit = litWaker ?? waker;
     return () => {
         if (current === waker) current = null;
+        if (currentLit === (litWaker ?? waker)) currentLit = null;
     };
 }
 
 /** Keep drawing for at least `ms` from now. */
 export function requestDraw(ms: number): void {
     current?.(ms);
+}
+
+/**
+ * Keep drawing AND refresh the sun shadow map for at least `ms` from now.
+ * Use when async shadow-casting geometry mounts or swaps (3D marchers, props,
+ * front ensemble models) while the show may be paused.
+ */
+export function requestLitDraw(ms: number): void {
+    (currentLit ?? current)?.(ms);
 }

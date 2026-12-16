@@ -103,10 +103,16 @@ export function fieldOutlineWrite({
     shown,
     rows,
     heightScalesFrom,
+    transitionLength,
 }: {
     itemId: number;
     beatId: number;
     drawn: DrawnItemGeometry;
+    /**
+     * How many counts the change takes, from the edit window (`windowTransition`); omitted, a
+     * change already on that beat keeps its length and a new one is instant
+     */
+    transitionLength?: number;
     /** The Outline drawn before the edit */
     shown: ItemGeometry;
     rows: readonly DatabaseItemGeometry[];
@@ -129,10 +135,26 @@ export function fieldOutlineWrite({
                     ? shown.height * (drawn.width / heightScalesFrom)
                     : shown.height,
             rotation: drawn.rotation,
-            transitionLength: existing?.transition_length ?? 1,
+            transitionLength:
+                transitionLength ?? existing?.transition_length ?? 1,
             rollsOutFrom: shown.rollsOut ? shown.leadingEdge : null,
         },
     };
+}
+
+/**
+ * How many counts an Outline change written at beat `beatIndex` takes when the edit window starts
+ * at `startBeat` (spec beats): the whole window, counted inclusively as a change's transition is,
+ * so it grows or shrinks as the movers travel from the start flag and is in place as they arrive.
+ * Undefined with no window (home), or one that ends before it starts.
+ */
+export function windowTransition(
+    beatIndex: number,
+    startBeat: number | null,
+): number | undefined {
+    if (startBeat === null) return undefined;
+    const length = beatIndex - Math.round(startBeat) + 1;
+    return length >= 1 ? length : undefined;
 }
 
 /** `outlineWriteBeat` at the beat the timeline shows now (the paused playhead or a held frame) */

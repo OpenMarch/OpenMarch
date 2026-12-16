@@ -26,7 +26,11 @@ import {
 import { LongPressBubble, useLongPress } from "@openmarch/ui";
 import { T, useTranslate } from "@tolgee/react";
 import type { FieldMarchers } from "@/field/three/fieldMarchers";
-import { fieldToElement, useFieldViewStore } from "@/field/three/fieldView";
+import {
+    fieldToElement,
+    shownArea,
+    useFieldViewStore,
+} from "@/field/three/fieldView";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
@@ -337,11 +341,13 @@ function fieldLayout(marchers: FieldMarchers | null): {
     const view = useFieldViewStore.getState();
     if (view.width === 0 || view.field.width === 0)
         return { field: null, marchers: [] };
+    // The field as drawn, turned (`fieldViewTurns.ts`)
+    const area = shownArea(view.field, view.turn);
     const field: Rect = {
         left: view.panX,
-        top: view.panY,
-        width: view.field.width * view.zoom,
-        height: view.field.height * view.zoom,
+        top: view.panY + (area.top ?? 0) * view.zoom,
+        width: area.width * view.zoom,
+        height: area.height * view.zoom,
     };
     const points: { x: number; y: number }[] = [];
     if (marchers) {

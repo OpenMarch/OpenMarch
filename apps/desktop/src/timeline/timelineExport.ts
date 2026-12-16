@@ -1,16 +1,21 @@
 import { createResolver, type Resolver } from "@openmarch/core";
-import { getBeats } from "@/db-functions/beat";
+import { asc } from "drizzle-orm";
+import * as schema from "@om-electron/database/migrations/schema";
+import { realDatabaseBeatToDatabaseBeat } from "@/db-functions/rowMappers";
 import type { DbConnection } from "@/db-functions/types";
 import { calculateTimestamps, fromDatabaseBeat } from "@/global/classes/Beat";
 import { beatAtTime, type BeatTiming } from "./timeMap";
 import type { PositionSource } from "./positionBuffer";
-import { readTimelineTablesSnapshot } from "./timelineRows";
 import {
-    buildKeyframes,
-    keyframesToJson,
-    DEFAULT_KEYFRAME_TOLERANCE,
-    type KeyframeExportOptions,
-} from "./timelineKeyframes";
+    readTimelineTablesSnapshot,
+    readTimelineTablesSnapshotWith,
+} from "./timelineRows";
+import {
+    buildSamples,
+    samplesToJson,
+    DEFAULT_SAMPLE_TOLERANCE,
+    type SampleExportOptions,
+} from "./timelineSamples";
 
 /**
  * What the exports need from the timeline (docs/timeline/phases/07-page-parity.md P7.8, P7.9):
@@ -32,10 +37,35 @@ export async function acquireExportResolver(
     return createResolver(snapshot);
 }
 
-/** The show's beats with cumulative timestamps, as the tempo map (`timeMap.ts`) reads them. */
-export async function readExportBeats(db: DbConnection): Promise<BeatTiming[]> {
-    const rows = await getBeats({ db });
-    return calculateTimestamps(rows.map((row, i) => fromDatabaseBeat(row, i)));
+/** What an export reads: its resolver and the show's beats, from one committed state. */
+export interface ExportSnapshot {
+    resolver: Resolver;
+    /** The beats with cumulative timestamps, as the tempo map (`timeMap.ts`) reads them */
+    beats: BeatTiming[];
+}
+
+/**
+ * The export's resolver (as {@link acquireExportResolver} builds it) and the show's beats, read in
+ * one snapshot (#244): a tempo or beat edit can't commit between the two, so the export's timing
+ * always matches its resolver.
+ */
+export async function readExportSnapshot(
+    db: DbConnection,
+): Promise<ExportSnapshot> {
+    const {
+        tables,
+        extra: [beatRows],
+    } = await readTimelineTablesSnapshotWith(db, [
+        db.select().from(schema.beats).orderBy(asc(schema.beats.position)),
+    ]);
+    return {
+        resolver: createResolver(tables.snapshot),
+        beats: calculateTimestamps(
+            beatRows.map((row, i) =>
+                fromDatabaseBeat(realDatabaseBeatToDatabaseBeat(row), i),
+            ),
+        ),
+    };
 }
 
 /**
@@ -67,19 +97,16 @@ export class ResolverFrameSampler {
 }
 
 /**
- * Builds the keyframe export for the open file and returns it as JSON text. A dev and console
- * export only (`window.openmarchTimeline.exportKeyframes()`); no UI, and nothing reads it back.
+ * Builds the sample export for the open file and returns it as JSON text. A dev and console
+ * export only (`window.openmarchTimeline.exportSamples()`); no UI, and nothing reads it back.
  */
-export async function exportTimelineKeyframesJson(
+export async function exportTimelineSamplesJson(
     db: DbConnection,
-    options: KeyframeExportOptions = {},
+    options: SampleExportOptions = {},
 ): Promise<string> {
-    const [resolver, beats] = await Promise.all([
-        acquireExportResolver(db),
-        readExportBeats(db),
-    ]);
-    return keyframesToJson(
-        buildKeyframes(resolver, beats, options),
-        options.tolerance ?? DEFAULT_KEYFRAME_TOLERANCE,
+    const { resolver, beats } = await readExportSnapshot(db);
+    return samplesToJson(
+        buildSamples(resolver, beats, options),
+        options.tolerance ?? DEFAULT_SAMPLE_TOLERANCE,
     );
 }

@@ -27,7 +27,7 @@ function getKey(): Promise<CryptoKey> {
         base64ToBytes(KEY_BASE64),
         { name: "AES-CBC" },
         false,
-        ["decrypt"],
+        ["encrypt", "decrypt"],
     );
     return keyPromise;
 }
@@ -55,4 +55,24 @@ export async function decodeCoordinateBlock(encoded: string): Promise<string> {
     } catch {
         return trimmed;
     }
+}
+
+/**
+ * The inverse of {@link decodeCoordinateBlock}: encrypts a record string with
+ * the fixed key and Base64-encodes it. Used to write test documents; the reader
+ * itself never encrypts.
+ */
+export async function encodeCoordinateBlock(plain: string): Promise<string> {
+    const bytes = new Uint8Array(plain.length);
+    for (let i = 0; i < plain.length; i++) bytes[i] = plain.charCodeAt(i);
+    const cipher = new Uint8Array(
+        await crypto.subtle.encrypt(
+            { name: "AES-CBC", iv: IV },
+            await getKey(),
+            bytes,
+        ),
+    );
+    let binary = "";
+    for (const byte of cipher) binary += String.fromCharCode(byte);
+    return btoa(binary);
 }

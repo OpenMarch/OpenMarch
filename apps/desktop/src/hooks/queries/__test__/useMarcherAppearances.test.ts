@@ -8,7 +8,7 @@ import type Marcher from "@/global/classes/Marcher";
  * (docs/timeline/phases/07-page-parity.md P7.14, P7.16).
  */
 
-vi.mock("@/App", () => ({ queryClient: undefined }));
+vi.mock("@/global/queryClient", () => ({ queryClient: undefined }));
 vi.mock("@/global/database/db", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     db: {},

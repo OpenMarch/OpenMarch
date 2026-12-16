@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import {
-    marcherSetBeats,
+    marcherKeyframes,
     selectionKeyframes,
     type SelectionKeyframe,
-} from "./timelineSetFollowing";
+} from "./marcherState";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
 
 export const NO_KEYFRAMES: readonly SelectionKeyframe[] = [];
@@ -25,7 +25,7 @@ export function useSelectionKeyframes(
         if (!resolver || marcherIds.length === 0) return NO_KEYFRAMES;
         return selectionKeyframes(
             marcherIds.map((id) =>
-                marcherSetBeats(resolverSpans(resolver, id)),
+                marcherKeyframes(resolverSpans(resolver, id)),
             ),
             marcherIds,
         );

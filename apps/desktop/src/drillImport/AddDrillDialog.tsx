@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { create } from "zustand";
-import { toast } from "sonner";
 import { T, useTranslate } from "@tolgee/react";
 import {
     AlertDialog,
@@ -11,20 +10,19 @@ import {
 } from "@openmarch/ui";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { db } from "@/global/database/db";
-import { transactionWithHistory } from "@/db-functions/history";
 import { useQueryClient } from "@tanstack/react-query";
 import tolgee from "@/global/singletons/Tolgee";
 import { readDrillFile } from "./importDrill";
 import {
-    appendDrillInTransaction,
+    addDrillToShow,
     planDrillAppendInTransaction,
 } from "./appendDrillImport";
 import { reportExtras, reportOf } from "./importReport";
 import {
     DrillImportPreviewBadge,
     DrillImportPreviewNote,
-    withDrillImportHelp,
 } from "./DrillImportPreview";
+import { checkDrillImport, drillImportFailed } from "./DrillImportNotices";
 
 const DEFAULT_LEAD_IN_COUNTS = 8;
 
@@ -76,15 +74,14 @@ export async function chooseDrillToAdd(): Promise<void> {
             refusals,
         });
     } catch (error) {
-        toast.error(
-            withDrillImportHelp(
-                tolgee.t("addDrill.readFailed", {
-                    fileName,
-                    error:
-                        error instanceof Error ? error.message : String(error),
-                }),
-            ),
-        );
+        drillImportFailed({
+            message: tolgee.t("addDrill.readFailed", {
+                fileName,
+                error: error instanceof Error ? error.message : String(error),
+            }),
+            fileName,
+            source: "add drill",
+        });
     }
 }
 
@@ -112,14 +109,10 @@ export default function AddDrillDialog() {
     const add = async () => {
         setAdding(true);
         try {
-            const result = await transactionWithHistory(
-                db,
-                "importDrill",
-                (tx) =>
-                    appendDrillInTransaction(tx, pending.show, {
-                        leadInCounts: leadIn,
-                    }),
-            );
+            // The props it adds wear their pictures; one matched to the show's keeps its model
+            const result = await addDrillToShow(db, pending.show, {
+                leadInCounts: leadIn,
+            });
             await queryClient.invalidateQueries();
             const report = reportOf(
                 result.notices.filter(
@@ -130,33 +123,35 @@ export default function AddDrillDialog() {
                 t(key, params as Record<string, string | number>),
             );
             const lead =
-                report.notices > 0
-                    ? t("addDrill.doneCheck", {
-                          page: pending.page,
-                          count: report.notices,
-                          pages: listed(report.pages),
-                      })
-                    : t("addDrill.done", { page: pending.page });
-            toast.success([lead, ...extras].join(" "), {
-                duration:
-                    report.notices > 0 || extras.length > 0
-                        ? 20_000
-                        : undefined,
-            });
+                report.notices === 0
+                    ? t("addDrill.done", { page: pending.page })
+                    : // Every notice is about the whole drill: no page to name
+                      report.pages.length === 0
+                      ? t("addDrill.doneCheckShow", {
+                            page: pending.page,
+                            count: report.notices,
+                        })
+                      : t("addDrill.doneCheck", {
+                            page: pending.page,
+                            count: report.notices,
+                            pages: listed(report.pages),
+                        });
+            // Asks whether it looks right; without reports, a plain toast says what happened
+            checkDrillImport({ lines: [lead, ...extras], source: "add drill" });
             setAdding(false);
             setPending(null);
         } catch (error) {
             setAdding(false);
-            toast.error(
-                withDrillImportHelp(
-                    t("addDrill.failed", {
-                        error:
-                            error instanceof Error
-                                ? error.message
-                                : String(error),
-                    }),
-                ),
-            );
+            drillImportFailed({
+                message: t("addDrill.failed", {
+                    error:
+                        error instanceof Error ? error.message : String(error),
+                }),
+                fileName: pending.fileName,
+                source: "add drill",
+                // The drawer can't be used under this dialog
+                beforeReport: () => setPending(null),
+            });
         }
     };
     const refused = pending.refusals.length > 0;

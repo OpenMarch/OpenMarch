@@ -392,23 +392,42 @@ export async function readTimelineTables(
 
 /** A connection whose `batch` runs its reads as one snapshot (the renderer's `db`). */
 type BatchDb = DbConnection & {
-    batch: (queries: TimelineTableQueries) => Promise<TimelineTableRows>;
+    batch: (queries: readonly unknown[]) => Promise<unknown[]>;
 };
 
 /**
- * Reads the timeline tables as one committed state, from anywhere (#224): the five reads go to
- * main in one `db.batch`, which runs them in one synchronous call, and waits out any open
- * transaction, so neither a write committing between two reads nor a write still in progress
- * can tear the snapshot. Needs no lock, so the 3D View window (a separate renderer, outside the
- * editor's write lock) and the exports read through it.
+ * Reads the timeline tables as one committed state, from anywhere (#224): the reads go to main in
+ * one `db.batch`, which runs them in one synchronous call, and waits out any open transaction, so
+ * neither a write committing between two reads nor a write still in progress can tear the
+ * snapshot. Needs no lock, so the 3D View window (a separate renderer, outside the editor's write
+ * lock) and the exports read through it.
  */
 export async function readTimelineTablesSnapshot(
     db: DbConnection,
 ): Promise<TimelineTables> {
+    return (await readTimelineTablesSnapshotWith(db, [])).tables;
+}
+
+/**
+ * {@link readTimelineTablesSnapshot}, with `extra` reads in the same batch, so their rows come
+ * from the same committed state as the tables (the exports read the beats this way, #244).
+ */
+export async function readTimelineTablesSnapshotWith<
+    const Extra extends readonly Promise<unknown>[],
+>(
+    db: DbConnection,
+    extra: Extra,
+): Promise<{ tables: TimelineTables; extra: RowsOf<Extra> }> {
     if (typeof (db as Partial<BatchDb>).batch !== "function")
         throw new Error(
             "readTimelineTablesSnapshot needs a connection with batch reads",
         );
-    const rows = await (db as BatchDb).batch(timelineTableQueries(db));
-    return assembleTimelineTables(rows);
+    const queries = timelineTableQueries(db);
+    const rows = await (db as BatchDb).batch([...queries, ...extra]);
+    return {
+        tables: assembleTimelineTables(
+            rows.slice(0, queries.length) as TimelineTableRows,
+        ),
+        extra: rows.slice(queries.length) as RowsOf<Extra>,
+    };
 }

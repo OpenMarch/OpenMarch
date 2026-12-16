@@ -17,6 +17,31 @@ test("Edit music offers the music file and an Import menu", async ({
     await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
 });
 
+// Tap tempo is the tapTempo action's key (T, #1493): it taps only while editing music, a held
+// key taps once, and an open menu keeps it
+test("T taps the tempo in Edit music, once per press", async ({ show }) => {
+    const { page } = show;
+    const panel = page.getByTestId("tap-tempo");
+    await page.keyboard.press("t");
+    await expect(panel).toHaveCount(0);
+    await page.getByTestId("timeline-tempo-mode").click();
+    await page.keyboard.press("t");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText("1 tap");
+    // A held T is one tap
+    await page.keyboard.down("t");
+    await page.keyboard.down("t");
+    await page.keyboard.up("t");
+    await expect(panel).toContainText("2 taps");
+    // Not while a menu has the keys
+    await page.getByTestId("tempo-import").click();
+    await expect(page.getByTestId("tempo-import-audio")).toBeVisible();
+    await page.keyboard.press("t");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("tempo-import-audio")).toBeHidden();
+    await expect(panel).toContainText("2 taps");
+});
+
 test("Import MusicXML says what it replaces, and Cancel changes nothing", async ({
     show,
 }) => {

@@ -6,6 +6,13 @@
  * heading, and switches its Horn/Equipment channel where its horn event
  * changes. A crossfade rewrites its blend weight and leg turn every frame;
  * everything else is written once.
+ *
+ * A direction change no shipped clip covers is planned once, with the swap
+ * standing in for it (`MarcherPlan.sites`); each frame plays the change
+ * where it's built into the bake's pool and the swap where it isn't
+ * (`liveSites.ts`, fork #1682). While playing, a performer switches only
+ * outside the change and the counts either side of it, never partway
+ * through; paused, or after a jump, at once.
  */
 import {
     compileCues,
@@ -23,14 +30,16 @@ import {
     type CountClock,
 } from "@/view3d/core/marchers/countClock";
 import {
-    crossfadeWeight,
     planMarcher,
     REST_EPS,
-    eventRows,
     headingAt,
 } from "@/view3d/core/marchers/planner";
-import type { MarcherPlan } from "@/view3d/core/marchers/planner";
-import { bodyAt, eventIndexAt } from "@/view3d/core/marchers/planner";
+import type { MarcherPlan, PlanInput } from "@/view3d/core/marchers/planner";
+import {
+    bodyAt,
+    eventIndexAt,
+    resolveSites,
+} from "@/view3d/core/marchers/planner";
 import type { HeightClass } from "@/view3d/core/marchers/looks";
 import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
 import { eyesFrontYaw } from "@/view3d/core/marchers/facing";
@@ -47,6 +56,8 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
 import { hornPlay } from "./hornRows";
+import { feetPlayOf, upperBodySway } from "./upperBodySway";
+import type { LiveSiteIndex, SiteRef } from "./liveSites";
 
 /**
  * One slot's Horn/Equipment channel over the show. An event that names its
@@ -66,9 +77,15 @@ export interface ShowPlans {
     planMs: number;
     /** How many marchers were planned again (the rest were reused). */
     replanned: number;
+    /** True when any marcher in the show needs a clip from the lazy `turns/` pack. */
+    needsTurns: boolean;
     /** What each plan was made from, so the next call can reuse it. */
     inputs: {
         positions: (Float64Array | null)[];
+        positionsSource: ShowPositions | null;
+        clock: CountClock;
+        fieldProperties: FieldProperties;
+        manifest: Manifest;
         heightClasses: readonly HeightClass[];
         bpm: Float64Array;
         ids: readonly number[];
@@ -76,7 +93,23 @@ export interface ShowPlans {
         dotMode: DotMode | readonly DotMode[] | null;
         crabs: readonly boolean[] | null;
         directionChange: DirectionChange | readonly DirectionChange[] | null;
+        deferTurns: boolean;
     };
+}
+
+/**
+ * Whether these plans name every direction change they'll play: made, with
+ * the lazy turns pack they need loaded. Their changes are built as the
+ * playhead nears them (`liveSites.ts`), an export's frame by frame
+ * (`prepareLiveChanges`), so a video export waits only for this (fork #1666,
+ * #1682).
+ */
+export function changesSettled(
+    plans: Pick<ShowPlans, "needsTurns"> | null,
+    hasTurns: boolean,
+): boolean {
+    if (!plans) return false;
+    return !plans.needsTurns || hasTurns;
 }
 
 /** What the window's compile reads besides the marchers and beats. */
@@ -166,7 +199,7 @@ const sameArray = (
  * null for a marcher without positions. Boundary by boundary, so the resolver
  * is sampled once per boundary for every marcher.
  */
-function sampleDrill(
+export function sampleDrill(
     ids: readonly number[],
     positions: ShowPositions | null,
     clock: CountClock,
@@ -202,17 +235,15 @@ function sampleDrill(
 
 /**
  * 1 for each count on which any marcher's dot travels (the planner's
- * `REST_EPS`), from drill samples at each count boundary.
+ * `REST_EPS`), from pre-sampled drill boundaries (`sampleDrill`).
  */
-export function bandMovingCounts(
-    ids: readonly number[],
-    positions: ShowPositions | null,
-    clock: CountClock,
-    fieldProperties: FieldProperties,
+export function bandMovingFromSamples(
+    sampled: readonly (Float64Array | null)[],
+    counts: number,
 ): Uint8Array {
-    const K = clock.counts;
+    const K = counts;
     const moving = new Uint8Array(Math.max(K, 0));
-    for (const p of sampleDrill(ids, positions, clock, fieldProperties)) {
+    for (const p of sampled) {
         if (!p) continue;
         for (let k = 0; k < K; k++)
             if (
@@ -225,6 +256,22 @@ export function bandMovingCounts(
                 moving[k] = 1;
     }
     return moving;
+}
+
+/**
+ * 1 for each count on which any marcher's dot travels (the planner's
+ * `REST_EPS`), from drill samples at each count boundary.
+ */
+export function bandMovingCounts(
+    ids: readonly number[],
+    positions: ShowPositions | null,
+    clock: CountClock,
+    fieldProperties: FieldProperties,
+): Uint8Array {
+    return bandMovingFromSamples(
+        sampleDrill(ids, positions, clock, fieldProperties),
+        clock.counts,
+    );
 }
 
 /**
@@ -248,14 +295,33 @@ export function planShow(
     crabs: readonly boolean[] | null = null,
     /** How direction changes go, for the show or per count; null is the default. */
     directionChange: DirectionChange | readonly DirectionChange[] | null = null,
+    /** Names the changes no shipped clip covers (`PlanInput.liveChange`). */
+    liveChange: PlanInput["liveChange"] = undefined,
+    /** Defer live changes for turns-pack pairs while the lazy `turns/` pack loads. */
+    deferTurns = false,
+    /** Optional pre-sampled drill boundaries (`sampleDrill`) to avoid sampling twice. */
+    preSampled?: (Float64Array | null)[],
 ): ShowPlans {
     const t0 = performance.now();
-    const sampled = sampleDrill(ids, positions, clock, fieldProperties);
-    // A drill edit usually moves a few marchers: reuse every plan whose
-    // inputs are unchanged (same marcher, drill samples, class and cues).
+    // A drill edit usually moves a few marchers; a live-change replan or cue
+    // change keeps the exact same ShowPositions, clock and field, so skip
+    // re-sampling the resolver altogether when those references match.
     const prev = previous?.inputs;
+    const reuseSampled =
+        !!prev &&
+        prev.positionsSource === positions &&
+        prev.clock === clock &&
+        prev.fieldProperties === fieldProperties &&
+        sameArray(prev.ids, ids);
+    const sampled = reuseSampled
+        ? prev.positions
+        : (preSampled ?? sampleDrill(ids, positions, clock, fieldProperties));
+    // Reuse every plan whose inputs are unchanged (same marcher, drill
+    // samples, class, manifest and cues).
     const reuseAll =
         !!prev &&
+        prev.manifest === manifest &&
+        prev.deferTurns === deferTurns &&
         prev.cues === cues &&
         prev.dotMode === dotMode &&
         prev.directionChange === directionChange &&
@@ -264,6 +330,7 @@ export function planShow(
     const prevIndex = new Map((prev?.ids ?? []).map((id, i) => [id, i]));
     const secondsPerCount = (k: number) => countSeconds(clock, k);
     let replanned = 0;
+    let needsTurns = false;
     const plans = sampled.map((positions, i) => {
         if (!positions) return null;
         const h = heightClasses[i] ?? 1;
@@ -275,8 +342,10 @@ export function planShow(
             (prev!.crabs?.[j] ?? false) === (crabs?.[i] ?? false) &&
             sameArray(prev!.positions[j], positions) &&
             previous!.plans[j]
-        )
+        ) {
+            if (previous!.plans[j]!.needsTurns) needsTurns = true;
             return previous!.plans[j];
+        }
         replanned++;
         const fromCues = cues
             ? marcherCueInputs(cues.compiled, ids[i], positions, {
@@ -289,7 +358,7 @@ export function planShow(
                   stepOffFoot: cues.stepOffFoot,
               })
             : null;
-        return planMarcher({
+        const plan = planMarcher({
             manifest,
             heightClass: h,
             heading: fromCues?.heading ?? 0,
@@ -300,14 +369,23 @@ export function planShow(
             crab: crabs?.[i] ?? false,
             positions,
             bpm: clock.bpm,
+            liveChange,
+            deferTurns,
         });
+        if (plan.needsTurns) needsTurns = true;
+        return plan;
     });
     return {
         plans,
+        needsTurns,
         planMs: performance.now() - t0,
         replanned,
         inputs: {
             positions: sampled,
+            positionsSource: positions,
+            clock,
+            fieldProperties,
+            manifest,
             heightClasses,
             bpm: clock.bpm,
             ids,
@@ -315,6 +393,7 @@ export function planShow(
             dotMode,
             crabs,
             directionChange,
+            deferTurns,
         },
     };
 }
@@ -340,14 +419,51 @@ const ON_PODIUM = -4;
 /** The same, standing at attention because the podium stance isn't baked yet. */
 const ON_PODIUM_ATTENTION = -5;
 
+/** Where a show's built direction changes are (`MarcherMotion`'s `live`). */
+export interface MotionLive {
+    /** Every performer's changes (`LiveSiteIndex`). */
+    index: LiveSiteIndex;
+    /** Whether row `row` is in the bake's pool, ready to play. */
+    has: (row: string) => boolean;
+    /** Bumped whenever the pool's rows change (`LivePool.version`). */
+    version: () => number;
+    /** Whether row `row` can't be built (its performers keep the swap), for {@link MotionStats}. */
+    failed?: (row: string) => boolean;
+}
+
+/** How the changes played went, counted as performers start them while playing on. */
+export interface MotionStats {
+    /** Started as built. */
+    built: number;
+    /** Started as the swap though they could be built (not built in time, or no room). */
+    snapped: number;
+    /** Started as the swap because they can't be built. */
+    failed: number;
+}
+
 /** Per-frame state: which event each marcher plays. */
 export class MarcherMotion {
     private readonly cursor: Int32Array;
+    /** Per slot: 1 while it holds the playing pose, as last told to the bodies (`markPlaying`). */
+    private readonly playingNow: Uint8Array;
     private readonly hornCursor: Int32Array;
     private readonly out = { x: 0, z: 0 };
+    private readonly shift: [number, number, number] = [0, 0, 0];
+    /** Each slot's plan with its built changes put in (`resolveSites`). */
+    private readonly plans: (MarcherPlan | null)[];
+    /** Per slot, per site: 1 where the built change plays. */
+    private readonly chosen: (Uint8Array | null)[];
+    /** The plan count the last `update` played. */
+    private lastPlanC = Number.NaN;
+    /** The next `update` may switch anywhere (after `updateClosed`). */
+    private freeNext = true;
+    private seenVersion = -1;
+    /** A change waits for its performers to leave it before switching. */
+    private pending = false;
+    readonly stats: MotionStats = { built: 0, snapped: 0, failed: 0 };
 
     constructor(
-        private readonly plans: readonly (MarcherPlan | null)[],
+        private readonly base: readonly (MarcherPlan | null)[],
         private readonly manifest: Manifest,
         private readonly bodies: MarcherBodies,
         /** Per slot; null (or none given) leaves the slot's arms on the Feet. */
@@ -374,9 +490,123 @@ export class MarcherMotion {
          * given, none do.
          */
         private readonly eyesFront: readonly boolean[] = [],
+        /**
+         * Per slot: glides its upper body over the march (percussion in a
+         * crab step, `upperBodySway.ts`). None given, none do.
+         */
+        private readonly steady: readonly boolean[] = [],
+        /** The show's direction changes and the pool they're built into; none plays every swap. */
+        private readonly live: MotionLive | null = null,
     ) {
-        this.cursor = new Int32Array(plans.length).fill(-1);
-        this.hornCursor = new Int32Array(plans.length).fill(-1);
+        this.plans = [...base];
+        this.chosen = base.map((p) =>
+            p?.sites?.length ? new Uint8Array(p.sites.length) : null,
+        );
+        this.cursor = new Int32Array(base.length).fill(-1);
+        this.playingNow = new Uint8Array(base.length);
+        this.hornCursor = new Int32Array(base.length).fill(-1);
+    }
+
+    /**
+     * Lets the next `update` switch every change to built or swap at once,
+     * wherever the performers are, as after a jump: a video export's first
+     * frame, so it starts the same whatever the frames before it played.
+     */
+    unlock(): void {
+        this.freeNext = true;
+    }
+
+    /** Slot `slot`'s plan as it plays now: its built changes in, the swap for the rest. */
+    planOf(slot: number): MarcherPlan | null {
+        return this.plans[slot];
+    }
+
+    /** Whether site `r` is too near plan count `planC` to switch while playing. */
+    private static locked(r: SiteRef, planC: number): boolean {
+        return planC >= r.from - 1 && planC < r.to + 1;
+    }
+
+    private resolve(slot: number): void {
+        const plan = this.base[slot];
+        const chosen = this.chosen[slot];
+        if (!plan || !chosen) return;
+        this.plans[slot] = resolveSites(
+            plan,
+            this.manifest,
+            (_, i) => chosen[i] === 1,
+        );
+        // the events moved: find this slot's again and write its clip
+        if (this.cursor[slot] >= 0) this.cursor[slot] = -1;
+    }
+
+    /**
+     * Plays each change built where it may switch at plan count `planC`:
+     * anywhere when `free`, else only where its performers aren't in it or
+     * the counts either side.
+     */
+    private pickChanges(planC: number, free: boolean): void {
+        const live = this.live;
+        if (!live) return;
+        const last = this.lastPlanC;
+        // a jump, or going back: switch anywhere
+        if (!(planC >= last && planC - last <= 1)) free = true;
+        else {
+            // the changes performers start now, for the stats
+            live.index.touching(last, planC + 1e-9, (r) => {
+                if (r.from <= last || r.from > planC) return;
+                if (this.chosen[r.slot]?.[r.site]) this.stats.built++;
+                else if (live.failed?.(r.row)) this.stats.failed++;
+                else this.stats.snapped++;
+            });
+        }
+        this.lastPlanC = planC;
+        const version = live.version();
+        if (!free && !this.pending && version === this.seenVersion) return;
+        this.seenVersion = version;
+        this.pending = false;
+        let dirty: Set<number> | null = null;
+        for (const r of live.index.refs) {
+            const chosen = this.chosen[r.slot];
+            if (!chosen) continue;
+            const want = live.has(r.row) ? 1 : 0;
+            if (chosen[r.site] === want) continue;
+            if (!free && MarcherMotion.locked(r, planC)) {
+                this.pending = true;
+                continue;
+            }
+            chosen[r.site] = want;
+            (dirty ??= new Set()).add(r.slot);
+        }
+        if (dirty) for (const slot of dirty) this.resolve(slot);
+    }
+
+    /**
+     * Lets go of row `row` (a built change leaving the pool), the playhead at
+     * plan count `planC`: its performers play the swap from the next
+     * `update`. False while one of them plays the change or is about to, at
+     * `planC` or where the last `update` left them, paused or not: a paused
+     * show may play on from there, and the next frame mustn't switch the
+     * change out partway.
+     */
+    release(row: string, planC: number = this.lastPlanC): boolean {
+        const refs = this.live?.index.byRow.get(row);
+        if (!refs) return true;
+        for (const r of refs)
+            if (
+                this.chosen[r.slot]?.[r.site] &&
+                (MarcherMotion.locked(r, this.lastPlanC) ||
+                    MarcherMotion.locked(r, planC))
+            )
+                return false;
+        const dirty = new Set<number>();
+        for (const r of refs) {
+            const chosen = this.chosen[r.slot];
+            if (!chosen?.[r.site]) continue;
+            chosen[r.site] = 0;
+            dirty.add(r.slot);
+        }
+        for (const slot of dirty) this.resolve(slot);
+        return true;
     }
 
     private apply(
@@ -385,39 +615,34 @@ export class MarcherMotion {
         index: number,
         planCount: number,
     ): void {
-        const e = plan.events[index];
-        const rows = this.bodies.bake.rows;
-        const [clip, clip2] = eventRows(e);
-        const row = rows[clip];
-        if (!row) return; // not baked yet (the bake set is catching up)
-        const row2 = clip2 ? (rows[clip2] ?? null) : null;
-        let weight = e.weight;
-        let legYaw = e.legYaw;
-        if (e.kind === "crossfade" || e.handoff) {
-            // the fade's progress, 0 before its window and 1 after
-            const u = Math.min(
-                Math.max(
-                    (planCount - e.fadeStart) / (e.fadeEnd - e.fadeStart),
-                    0,
-                ),
-                1,
+        const play = feetPlayOf(
+            plan.events[index],
+            this.bodies.bake.rows,
+            planCount,
+            STEP_AHEAD,
+        );
+        if (!play) return; // not baked yet (the bake set is catching up)
+        this.bodies.setClip(slot, play);
+    }
+
+    /** Glides slot `slot`'s upper body at plan clock `planCount`, if it glides at all. */
+    private glide(slot: number, plan: MarcherPlan | null, planCount: number) {
+        if (!this.steady[slot]) return;
+        const s = this.shift;
+        if (plan) {
+            const composer = this.bodies.composer;
+            upperBodySway(
+                plan,
+                planCount,
+                this.bodies.bake.rows,
+                composer.animSource(),
+                this.bodies.bake.bones,
+                composer.setup.anchorHorn,
+                STEP_AHEAD,
+                s,
             );
-            const t = crossfadeWeight(u);
-            weight = t;
-            if (Array.isArray(legYaw))
-                legYaw = legYaw[0] + (legYaw[1] - legYaw[0]) * t;
-        }
-        this.bodies.setClip(slot, {
-            row,
-            row2,
-            weight: row2 ? weight : 0,
-            // the shader plays clip time uCount * rate + phase, and uCount is
-            // the show's count clock: the plan clock (uCount + STEP_AHEAD)
-            // minus the event's phase start, in steps
-            phase: (STEP_AHEAD - e.phaseStart) * e.rate,
-            rate: e.rate,
-            legYaw,
-        });
+        } else s[0] = s[1] = s[2] = 0;
+        this.bodies.setUpperShift(slot, s[0], s[1], s[2]);
     }
 
     /**
@@ -442,16 +667,26 @@ export class MarcherMotion {
         headings?: Float32Array,
         players?: Int32Array,
         onPodium?: Uint8Array,
+        /** Paused: built changes may switch in anywhere, at once. */
+        paused = false,
     ): void {
         const out = this.out;
         const planCount = count + STEP_AHEAD;
+        this.pickChanges(planCount, paused || this.freeNext);
+        this.freeNext = false;
         this.updateHorns(count);
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
-            if (players && players[i] >= 0 && this.holdPlaying(i)) continue;
+            const playing = !!players && players[i] >= 0 && this.holdPlaying(i);
+            this.markPlaying(i, playing);
+            if (playing) {
+                this.glide(i, null, planCount);
+                continue;
+            }
             const index = eventIndexAt(plan, planCount, this.cursor[i]);
-            if (onPodium && onPodium[i] && this.holdPodium(i)) {
+            const podium = !!onPodium && !!onPodium[i] && this.holdPodium(i);
+            if (podium) {
                 // stands in the podium stance; placed and turned below
             } else if (
                 index !== this.cursor[i] ||
@@ -461,6 +696,7 @@ export class MarcherMotion {
                 this.apply(i, plan, index, planCount);
                 this.cursor[i] = index;
             }
+            this.glide(i, podium ? null : plan, planCount);
             if (headings) headings[i] = headingAt(plan, planCount);
             if (!placed[i]) continue;
             bodyAt(
@@ -497,6 +733,8 @@ export class MarcherMotion {
         onPodium?: Uint8Array,
     ): void {
         this.updateHorns(count);
+        // standing still: the next `update` plays the changes built by then
+        this.freeNext = true;
         const rows = this.bodies.bake.rows;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
@@ -504,7 +742,11 @@ export class MarcherMotion {
             // the plan's headings carry its one-count lead, as `update` reads them: the
             // facing at the dot's own count (#1405)
             if (headings) headings[i] = headingAt(plan, count + STEP_AHEAD);
-            if (players && players[i] >= 0 && this.holdPlaying(i)) continue;
+            // standing still, nothing sways
+            this.glide(i, null, count);
+            const playing = !!players && players[i] >= 0 && this.holdPlaying(i);
+            this.markPlaying(i, playing);
+            if (playing) continue;
             if (onPodium && onPodium[i] && this.holdPodium(i)) continue;
             const row = rows[this.attention[i]];
             if (!row) continue; // not baked yet: keeps its last clip
@@ -534,6 +776,14 @@ export class MarcherMotion {
             const playing = players !== undefined && players[i] >= 0;
             this.bodies.setHeadYaw(i, playing ? 0 : eyesFrontYaw(headings[i]));
         }
+    }
+
+    /** Puts the mallets in slot `i`'s hands while it holds the playing pose, and takes them out after. */
+    private markPlaying(i: number, playing: boolean): void {
+        const now = playing ? 1 : 0;
+        if (this.playingNow[i] === now) return;
+        this.playingNow[i] = now;
+        this.bodies.setPlaying(i, playing);
     }
 
     /**

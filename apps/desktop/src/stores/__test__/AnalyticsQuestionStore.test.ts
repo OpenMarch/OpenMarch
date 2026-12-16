@@ -70,9 +70,10 @@ describe("AnalyticsQuestionStore", () => {
             const electron = stubElectron(undefined, env);
             initAnalyticsQuestionStore();
             expect(await settled()).toBe("answered");
-            expect(electron.send).toHaveBeenCalledWith("settings:set", {
-                optOutAnalytics: true,
-            });
+            expect(electron.send).toHaveBeenCalledWith(
+                "analytics:setConsent",
+                true,
+            );
         }
         expect(applied.optOut).toEqual([true, true]);
     });

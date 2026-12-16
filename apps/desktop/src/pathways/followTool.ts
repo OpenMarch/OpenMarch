@@ -20,7 +20,10 @@ import {
 } from "@/db-functions/timelineTrailRipplePlan";
 import type { DbConnection } from "@/db-functions/types";
 import { isBasicMode } from "@/stores/EditorModeStore";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    useTimelineSelectionStore,
+    type TimelineSelectionState,
+} from "@/stores/TimelineSelectionStore";
 import { basicPageBox } from "@/timeline/timelineCoordinateWrites";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { currentShapeField } from "@/shapes/field/shapeField";
@@ -35,10 +38,20 @@ import type { RippleForm } from "@/db-functions/timelineTrailRipplePlan";
  * the page box at the playhead (past the last page, the window after the last flag). Null at home.
  */
 export function followWindowNow(): TrailWindow | null {
-    const state = useTimelineSelectionStore.getState();
+    return followWindowIn(useTimelineSelectionStore.getState(), isBasicMode());
+}
+
+/**
+ * The window a trail is dragged in for a time selection `state` (`followWindowNow`'s rule): an
+ * agent's `when` gives the state instead of the person's timeline (`commands/follow.ts`)
+ */
+export function followWindowIn(
+    state: Pick<TimelineSelectionState, "selection" | "pageBoxes">,
+    basic: boolean,
+): TrailWindow | null {
     const { selection } = state;
     if (selection.kind !== "range") return null;
-    if (isBasicMode()) {
+    if (basic) {
         const box = basicPageBox(state, selection.end);
         if (box) return box;
     }
@@ -162,6 +175,39 @@ async function followFormOf(
 }
 
 /**
+ * The trail the Follow tool draws while its ends pulse: the line `order` (tail first) standing
+ * `at` its starts in `window`, with nothing drawn yet, led by its last
+ */
+function followTarget(
+    window: TrailWindow,
+    order: readonly number[],
+    at: ReadonlyMap<number, XY>,
+    drills: ReadonlyMap<number, string>,
+): PathTarget {
+    const members = order.map((m) => ({
+        marcherId: m,
+        drill: drills.get(m) ?? `${m}`,
+        from: at.get(m)!,
+        to: at.get(m)!,
+    }));
+    const leader = members.at(-1)!;
+    return {
+        timelineId: -1,
+        transitionId: -1,
+        marcherId: leader.marcherId,
+        start: window.start,
+        end: window.end,
+        from: leader.from,
+        to: leader.from,
+        routeId: null,
+        points: [],
+        ends: null,
+        group: null,
+        trail: { members, leaderId: leader.marcherId, reverse: false },
+    };
+}
+
+/**
  * Opens the Follow tool on the selected marchers `ids`: their ends pulse, ready to drag a trail
  * out of one. `beat` is the playhead, whose move Keep end spots follows into. Resolves to why not
  * (translated), or null when it opened.
@@ -216,31 +262,10 @@ export async function openFollowTool(
         formWhy,
         step: field.fieldProperties.pixelsPerStep,
     };
-    const members = order.map((m) => ({
-        marcherId: m,
-        drill: drills.get(m) ?? `${m}`,
-        from: at.get(m)!,
-        to: at.get(m)!,
-    }));
-    const leader = members.at(-1)!;
-    const target: PathTarget = {
-        timelineId: -1,
-        transitionId: -1,
-        marcherId: leader.marcherId,
-        start: window.start,
-        end: window.end,
-        from: leader.from,
-        to: leader.from,
-        routeId: null,
-        points: [],
-        ends: null,
-        group: null,
-        trail: { members, leaderId: leader.marcherId, reverse: false },
-    };
     usePathPenStore.setState({
         session: {
             phase: "drawing",
-            target,
+            target: followTarget(window, order, at, drills),
             drill: `${sorted.length}`,
             points: [],
             pointer: null,

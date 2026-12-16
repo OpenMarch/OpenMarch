@@ -126,11 +126,11 @@ test("change: the pen's curving drag draws freehand, smooth points ending on a c
         await page.mouse.move(at.x, at.y);
     }
     await page.mouse.up();
-    // A click places a corner (after the double-click time). While drawing, the pen's bar stays
-    // pinned just under the marchers, so the corner goes further down, on the field below it,
-    // where a person sees open field to click
+    // A click places a corner (after the double-click time). While drawing, the pen's bar keeps
+    // to the field's edge, clear of the marchers and the line, so the field just under them,
+    // where the next corner often goes, is open to click (#1374)
     await page.waitForTimeout(600);
-    const c2 = onGrid({ x: 800, y: 300 + 12 * S });
+    const c2 = onGrid({ x: 720, y: 300 + 4 * S });
     const at2 = await toScreen(page, c2);
     expect(await fieldAt(page, at2)).toBe(true);
     await page.mouse.move(at2.x, at2.y, { steps: 4 });

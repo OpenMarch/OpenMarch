@@ -149,22 +149,22 @@ People search the guide, and agents pick pages from its index, by what they want
 Use these words, and only these, for these things. If the app's wording changes, change it here
 and in the glossary page together.
 
-| Term                       | Meaning                                                                          |
-| -------------------------- | -------------------------------------------------------------------------------- |
-| show                       | One `.dots` file: marchers, music, field and drill                               |
-| marcher                    | Anyone on the field (performers in sections). Not "performer" or "dot"           |
-| section                    | A group of marchers by instrument or role (Trumpet, Color guard)                 |
-| field                      | The playing surface and its markings                                             |
-| count                      | One beat of the show's music                                                     |
-| page                       | A numbered stretch of counts that ends at a set the marchers reach               |
-| move                       | A stretch of time on the timeline in which marchers go from one place to another |
-| playhead                   | The line on the timeline that marks the count you're looking at                  |
-| start flag                 | In Expert, where Play starts and where moved marchers leave from                 |
-| page's flag                | The line at the end of a page on the timeline ("Page 3's flag")                  |
-| Defined, Held, Not defined | A marcher's state on a page (the app's own words, from `timeline.terms`)         |
-| keyframe                   | A position you set for a marcher at a count                                      |
-| Basic, Expert              | The two editor modes                                                             |
-| Editor, Preview            | The two ways to view the show: making changes, or watching it                    |
+| Term                               | Meaning                                                                          |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| show                               | One `.dots` file: marchers, music, field and drill                               |
+| marcher                            | Anyone on the field (performers in sections). Not "performer" or "dot"           |
+| section                            | A group of marchers by instrument or role (Trumpet, Color guard)                 |
+| field                              | The playing surface and its markings                                             |
+| count                              | One beat of the show's music                                                     |
+| page                               | A numbered stretch of counts that ends at a set the marchers reach               |
+| move                               | A stretch of time on the timeline in which marchers go from one place to another |
+| playhead                           | The line on the timeline that marks the count you're looking at                  |
+| start flag                         | In Expert, where Play starts and where moved marchers leave from                 |
+| page's flag                        | The line at the end of a page on the timeline ("Page 3's flag")                  |
+| Defined, Moving, Held, Not defined | A marcher's state on a page (the app's own words, from `timeline.terms`)         |
+| keyframe                           | A position you set for a marcher at a count                                      |
+| Basic, Expert                      | The two editor modes                                                             |
+| Editor, Preview                    | The two ways to view the show: making changes, or watching it                    |
 
 ## Pictures and clips
 

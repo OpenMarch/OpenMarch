@@ -17,6 +17,7 @@ covers:
   - action:launchLoadFileDialogue
   - action:launchSaveFileDialogue
   - action:closeFile
+  - action:saveNow
   - i18n:fileTab
   - i18n:launchpage.files
   - i18n:web.library
@@ -76,7 +77,9 @@ The menu is the menu bar on a Mac, or the <Ui k="titlebar.menu" plain /> button 
 
 3. Enter a <Ui k="launchpage.newShow.showName" plain /> and choose where to save the file. Then work through the remaining steps, or select <Ui k="launchpage.newShow.skip" /> on any you want to do later: the activity, the field, the marchers, the front ensemble, the music and the tempo. A show started from another show skips the field, the marchers and the front ensemble, since it takes them from that show.
 
-4. Select <Ui k="launchpage.newShow.create" />.
+   To go to the next step, select <Ui k="launchpage.newShow.next" />, or press <Kbd keys="Enter" /> in a text field such as the show name. In the marchers step's add form, Enter adds the marchers instead. When <Ui k="launchpage.newShow.next" plain /> is greyed out, select it to see what the step still needs.
+
+4. Select <Ui k="launchpage.newShow.create" /> (or press <Kbd keys="Enter" />).
 
 </Steps>
 
@@ -84,7 +87,7 @@ The menu is the menu bar on a Mac, or the <Ui k="titlebar.menu" plain /> button 
 
 ## Open a show
 
-Select <Ui k="fileTab.openFile" /> in the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, or <Ui k="launchpage.files.openFile" /> on the start page, and choose a `.dots` file. In the desktop app, **File › Open File** in the app menu (<Kbd keys="Mod+O" />) does the same.
+Select <Ui k="fileTab.openFile" /> in the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, or <Ui k="launchpage.files.openFile" /> on the start page, and choose a `.dots` file. In the desktop app, **File › Open File** in the app menu (<Kbd keys="Mod+O" />) does the same, and **File › <Ui k="menu.file.openRecent" plain />** lists the shows you opened last, as the start page does.
 
 A show made in OpenMarch 0.1 opens after you confirm that it can be converted to timelines; see [Coming from OpenMarch 0.1](/guides/start/coming-from-0-1/). If a show won't open, see [File errors](/troubleshooting/file-errors/).
 
@@ -94,11 +97,11 @@ Every change is saved to the show's file straight away. To take a change back, u
 
 To keep a separate copy, for example before trying something big or to send to another staff member, select <Ui k="fileTab.saveFile" /> in the <Ui k="inspector.shape.fileTab" plain /> tab and choose where to save it. The copy is a whole show; the file you're working in stays open.
 
-To close the show and go back to the start page, select <Ui k="fileTab.exitFile" />.
+To close the show and go back to the start page, select <Ui k="fileTab.exitFile" />. In the desktop app, you can also press <Kbd keys="Mod+W" /> in the editor (**File › <Ui k="menu.file.close" plain />**): OpenMarch keeps running and shows the start page. On the start page and while you set up a new show, <Ui k="menu.file.close" plain /> is greyed out.
 
 ## How the desktop app saves
 
-Your changes go to a private copy inside OpenMarch, and the show file is updated in one step: about 15 seconds after you stop editing (at most 30 seconds while you keep going), when you switch to another app, when you close the show, and when you choose **File › <Ui k="menu.file.saveNow" plain />** or <Ui k="workingCopy.saveNow" plain /> in the title bar. A sync app such as OneDrive, iCloud Drive or Dropbox never sees a half-written show or a `-journal` file next to it, so shows are safe to keep in folders they sync.
+Your changes go to a private copy inside OpenMarch, and the show file is updated in one step: about 15 seconds after you stop editing (at most 30 seconds while you keep going), when you switch to another app, when you close the show, and when you press <Kbd action="saveNow" /> or choose **File › <Ui k="menu.file.saveNow" plain />** or <Ui k="workingCopy.saveNow" plain /> in the title bar. When nothing is waiting to be written, <Kbd action="saveNow" /> says <Ui k="workingCopy.status.saved" /> and writes nothing. A sync app such as OneDrive, iCloud Drive or Dropbox never sees a half-written show or a `-journal` file next to it, so shows are safe to keep in folders they sync.
 
 The title bar shows where the show stands. Select it for details and a <Ui k="workingCopy.saveNow" /> button.
 

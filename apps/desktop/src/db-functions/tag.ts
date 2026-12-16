@@ -1,11 +1,11 @@
 import { eq, inArray } from "drizzle-orm";
 import {
-    DatabasePage,
     DbConnection,
     DbTransaction,
     transactionWithHistory,
 } from "@/db-functions";
 import { schema } from "@/global/database/db";
+import type { TagAppearanceIdsByPageId } from "@/services/appearance/tagAppearancePages";
 import {
     AppearanceComponent,
     AppearanceComponentOptional,
@@ -218,98 +218,10 @@ const modifiedTagAppearanceArgsToRealModifiedTagAppearanceArgs = (
     return result;
 };
 
-export type TagAppearanceIdsByPageId = Map<number, Set<number>>;
-/**
- * Calculate the tag_appearance ID for every page.
- */
-export const _calculateMapAllTagAppearanceIdsByPageId = ({
-    tagAppearances,
-    pagesInOrder,
-}: {
-    tagAppearances: Pick<TagAppearance, "id" | "tag_id" | "start_page_id">[];
-    pagesInOrder: Pick<DatabasePage, "id">[];
-}): TagAppearanceIdsByPageId => {
-    const output: TagAppearanceIdsByPageId = new Map();
-
-    const pageIdToOrder: Record<number, number> = {};
-    pagesInOrder.forEach((page, index) => {
-        pageIdToOrder[page.id] = index;
-    });
-
-    // Initialize the map with empty sets for each page
-    for (const page of pagesInOrder) output.set(page.id, new Set<number>());
-
-    // Group tag appearances by tag_id
-    const appearancesByTagId: Record<number, typeof tagAppearances> = {};
-    for (const appearance of tagAppearances) {
-        if (!appearancesByTagId[appearance.tag_id])
-            appearancesByTagId[appearance.tag_id] = [];
-        appearancesByTagId[appearance.tag_id].push(appearance);
-    }
-
-    // Track the earliest start page order for each unique appearance ID
-    // This handles the case where the same appearance ID appears with different start_page_ids
-    const earliestStartOrderByAppearanceId: Record<number, number> = {};
-    for (const appearance of tagAppearances) {
-        const startPageOrder = pageIdToOrder[appearance.start_page_id];
-        if (startPageOrder === undefined) continue;
-
-        if (
-            earliestStartOrderByAppearanceId[appearance.id] === undefined ||
-            startPageOrder < earliestStartOrderByAppearanceId[appearance.id]
-        ) {
-            earliestStartOrderByAppearanceId[appearance.id] = startPageOrder;
-        }
-    }
-
-    // For each tag, sort its appearances by page order and determine which pages they apply to
-    for (const appearances of Object.values(appearancesByTagId)) {
-        // Sort appearances by the order of their start_page_id
-        const sortedAppearances = [...appearances].sort((a, b) => {
-            const orderA = pageIdToOrder[a.start_page_id] ?? -1;
-            const orderB = pageIdToOrder[b.start_page_id] ?? -1;
-            return orderA - orderB;
-        });
-
-        // For each appearance, determine which pages it applies to
-        for (let i = 0; i < sortedAppearances.length; i++) {
-            const currentAppearance = sortedAppearances[i];
-            const nextAppearance = sortedAppearances[i + 1];
-
-            // Use the earliest start page order for this appearance ID
-            // This ensures an appearance ID never appears before any of its start_page_ids
-            const effectiveStartPageOrder =
-                earliestStartOrderByAppearanceId[currentAppearance.id];
-            if (effectiveStartPageOrder === undefined) continue;
-
-            // Determine the end page order (exclusive)
-            // Find the next appearance of the same tag that starts later
-            let endPageOrder = pagesInOrder.length;
-            if (nextAppearance) {
-                const nextStartOrder =
-                    pageIdToOrder[nextAppearance.start_page_id];
-                if (nextStartOrder !== undefined) {
-                    endPageOrder = nextStartOrder;
-                }
-            }
-
-            // Add this appearance to all pages from the effective start to end (exclusive)
-            for (
-                let pageOrder = effectiveStartPageOrder;
-                pageOrder < endPageOrder;
-                pageOrder++
-            ) {
-                const page = pagesInOrder[pageOrder];
-                const pageAppearances = output.get(page.id);
-                if (pageAppearances) {
-                    pageAppearances.add(currentAppearance.id);
-                }
-            }
-        }
-    }
-
-    return output;
-};
+export {
+    _calculateMapAllTagAppearanceIdsByPageId,
+    type TagAppearanceIdsByPageId,
+} from "@/services/appearance/tagAppearancePages";
 
 /**
  * Gets all tag appearances from the database.
@@ -709,6 +621,22 @@ export const _updateMarcherTagsInTransaction = async ({
 };
 
 /**
+ * The marcher_tags rows that take tag `tagId` off `marcherIds`: the Inspector's "Remove selected
+ * from tag" and the `tag_marchers` agent command
+ */
+export const marcherTagIdsOf = (
+    marcherTags: readonly Pick<
+        DatabaseMarcherTag,
+        "id" | "tag_id" | "marcher_id"
+    >[],
+    tagId: number,
+    marcherIds: ReadonlySet<number>,
+): number[] =>
+    marcherTags
+        .filter((mt) => mt.tag_id === tagId && marcherIds.has(mt.marcher_id))
+        .map((mt) => mt.id);
+
+/**
  * Deletes marcher_tags from the database.
  */
 export async function deleteMarcherTags({
@@ -733,7 +661,7 @@ export async function deleteMarcherTags({
     return response;
 }
 
-const _deleteMarcherTagsInTransaction = async ({
+export const _deleteMarcherTagsInTransaction = async ({
     marcherTagIds,
     tx,
 }: {

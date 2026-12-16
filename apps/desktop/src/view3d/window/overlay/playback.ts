@@ -4,6 +4,8 @@
  * `window.view3d.requestPlayback`.
  */
 import type { View3dPlaybackAction } from "@/view3d/sync/protocol";
+import { keyFromEvent } from "@/shortcuts/bindings";
+import { currentKeyboardLayout } from "@/shortcuts/keyboardLayout";
 
 /** Actions that last while their key is held: the playback speed keys */
 export const HELD_PLAYBACK_ACTIONS: ReadonlySet<View3dPlaybackAction> = new Set(
@@ -15,29 +17,40 @@ export const HELD_PLAYBACK_ACTIONS: ReadonlySet<View3dPlaybackAction> = new Set(
  * plays or stops, Shift+Space plays from the playhead or pauses, Q
  * and E step a page, Shift+Q and Shift+E a beat, Alt+Q and Alt+E (or Home and
  * End) go to the first and last page, and ] and [ play at double or half
- * speed while held. Matches on `code`, like the editor, so the keys stay put
- * on other layouts.
+ * speed while held. Keys are named like the editor's (`keyFromEvent`): Q and
+ * E are the keys printed Q and E on the user's layout, the rest stay put.
  */
 export function playbackActionForKey(event: {
+    key?: string;
     code: string;
     shiftKey: boolean;
     ctrlKey: boolean;
     metaKey: boolean;
     altKey: boolean;
+    getModifierState?: KeyboardEvent["getModifierState"];
 }): View3dPlaybackAction | null {
     if (event.ctrlKey || event.metaKey) return null;
+    const key = keyFromEvent(
+        {
+            key: event.key ?? "",
+            code: event.code,
+            altKey: event.altKey,
+            getModifierState: event.getModifierState?.bind(event),
+        },
+        currentKeyboardLayout(),
+    );
     if (event.altKey) {
         if (event.shiftKey) return null;
-        if (event.code === "KeyQ") return "firstPage";
-        if (event.code === "KeyE") return "lastPage";
+        if (key === "Q") return "firstPage";
+        if (key === "E") return "lastPage";
         return null;
     }
-    switch (event.code) {
+    switch (key) {
         case "Space":
             return event.shiftKey ? "playPage" : "playPause";
-        case "KeyQ":
+        case "Q":
             return event.shiftKey ? "previousBeat" : "previousPage";
-        case "KeyE":
+        case "E":
             return event.shiftKey ? "nextBeat" : "nextPage";
         case "Home":
             return event.shiftKey ? null : "firstPage";

@@ -12,8 +12,11 @@ import { isWebBuild } from "@/utilities/webBuild";
 import { canSendReports, openReport } from "@/feedback/openReport";
 import { useActionHandler } from "../useActionHandler";
 import { MY_REPORTS_URL } from "@/feedback/reportsApi";
-import { workingCopyIsActive } from "@/hooks/useWorkingCopyStatus";
+import { saveShowNow } from "@/components/workingCopy/saveShowNow";
 import { chooseDrillToAdd } from "@/drillImport/AddDrillDialog";
+
+/** One "Saved" toast however often Cmd/Ctrl+S is pressed */
+const SAVED_TOAST = "save-now-saved";
 
 // eslint-disable-next-line max-lines-per-function
 export function useFileActionHandlers() {
@@ -44,12 +47,29 @@ export function useFileActionHandlers() {
         window.open(MY_REPORTS_URL, "_blank", "noopener,noreferrer");
     });
 
-    // Only while the open show is edited through a working copy; otherwise every change is
-    // already in the file.
+    // Cmd/Ctrl+S (fork #1491): writes a working copy's changes, or says there are none waiting.
+    // A failed write shows in the title bar's save state, not here (`saveShowNow`); the error
+    // toast is for a request that couldn't be sent at all. The web has no working copies, and
+    // saves by downloading (`launchSaveFileDialogue`).
     useActionHandler(
         "saveNow",
-        () => void window.electron.workingCopy?.saveNow(),
-        { enabled: () => workingCopyIsActive() },
+        () => {
+            saveShowNow()
+                .then((result) => {
+                    if (result === "alreadySaved")
+                        toast.success(t("workingCopy.status.saved"), {
+                            id: SAVED_TOAST,
+                        });
+                })
+                .catch((err: Error) =>
+                    toast.error(
+                        t("fileTab.toasts.errorWithDetails", {
+                            error: err.message,
+                        }),
+                    ),
+                );
+        },
+        { enabled: !isWebBuild },
     );
 
     useActionHandler("launchLoadFileDialogue", () => {

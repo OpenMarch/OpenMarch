@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ActionId } from "../definitions";
 import type { Translate } from "../labels";
 import type { ParamCommand } from "./commandBar";
 
@@ -31,6 +32,8 @@ export interface PaletteItem {
     children?: () => readonly PaletteItem[];
     /** A command that asks for parameters (`commandBar.ts`): choosing it docks the bar */
     command?: ParamCommand;
+    /** The action the row runs, whose shortcut "Change shortcut…" opens in Settings (#1496) */
+    actionId?: ActionId;
 }
 
 export interface PaletteContext {

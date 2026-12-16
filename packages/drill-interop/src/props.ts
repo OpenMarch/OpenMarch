@@ -13,19 +13,27 @@ export interface CoordinateRecord {
     symbol: string;
     point: DrillPoint;
     /**
-     * The marker's creation group, from the page frame's binary marker table
-     * (§2.6): every marker the author placed in one action shares this id and
-     * carries its own index within it. Undefined when the table is unreadable.
+     * Tuple 0 id: bytes 0–7 of the 69-byte record as 16 hex chars (§2.6). The
+     * action that last formed the marker. Every marker the author placed in one
+     * action shares it on that frame. Undefined when the table is unreadable.
      *
-     * Markers created together are one object — a line of platforms, a ring of
+     * Markers formed together are one object — a line of platforms, a ring of
      * reference ticks — so classification is decided for the whole group. See
      * {@link discoverMarkers}.
      */
-    groupId?: string;
+    formGroupId?: string;
+    /** u16 at offset 8, big-endian: the marker's place in that action. */
+    formSlot?: number;
+    /** Tuple 1 id: bytes 10–17 as 16 hex chars. Nearly fixed per marker. */
+    createGroupId?: string;
+    /** u16 at offset 18. */
+    createSlot?: number;
+    /** Byte 41: a 0-based index into the `COLR` palette, fixed for the marker's life. */
+    colorIndex?: number;
 }
 
 /** Minimum spread between sampled positions to treat a marker as moving, in steps. */
-const MOVEMENT_THRESHOLD_STEPS = 0.8;
+export const MOVEMENT_THRESHOLD_STEPS = 0.8;
 
 // All thresholds are in real 8-to-5 steps and measured against the grid's own
 // landmarks (via `coords.ts`), so they hold for any field size, unit, or grid.
@@ -99,6 +107,16 @@ export function isLikelyPropPosition(
     );
 }
 
+/** On the field: inside or on its sidelines and endlines. */
+export function isOnField(point: DrillPoint, grid: DrillGrid): boolean {
+    const yFromCenter = Math.abs(yUnitsToStepsFromCenter(point.y, grid));
+    const xSteps = Math.abs(xUnitsToSteps(point.x, grid));
+    return (
+        yFromCenter <= fieldDepthSteps(grid) / 2 &&
+        xSteps <= halfWidthSteps(grid)
+    );
+}
+
 /** The largest distance between any two sampled positions, in steps. */
 function maxPositionSpreadSteps(
     points: readonly DrillPoint[],
@@ -164,20 +182,31 @@ export interface DiscoveredMarkers {
  * Position alone cannot decide: a real prop and a reference dot are found at
  * byte-identical coordinates in different shows. So the per-marker test is only
  * the first pass — the verdict is then taken for the whole **creation group**
- * ({@link CoordinateRecord.groupId}). A group is one object the author placed in
+ * ({@link CoordinateRecord.formGroupId}). A group is one object the author placed in
  * one action, so if any of its markers reads as a prop, all of them are props.
  * That recovers the members a group leaves in reference-like spots — the middle
  * of a platform line crossing field center, the end of one running out toward a
  * sideline — without loosening any threshold. Groups where nothing reads as a prop
  * (sideline ticks, yard-number arcs, center dots) are still dropped whole.
+ *
+ * `shapeIds` are the non-cast markers whose settings give them a shape model and a size
+ * (`settingsModel.ts`): the file says they are props. One the cast list leaves out but the block
+ * labels (`s`) is a prop, not a supplemental performer. An `X` one is a prop when its first
+ * position is on the field ({@link isOnField}) or where a static prop can stand
+ * ({@link isLikelyPropPosition}); one outside the field on reference geometry is judged as any
+ * other marker. Only the verdict by position and motion carries a creation group: one by the
+ * settings alone does not.
  */
 export function discoverMarkers(
     pages: ReadonlyArray<{ records: ReadonlyMap<string, CoordinateRecord> }>,
     castIds: ReadonlySet<string>,
     grid: DrillGrid,
     setBoundaryIndices: readonly number[],
+    shapeIds: ReadonlySet<string> = new Set(),
 ): DiscoveredMarkers {
     const propIds = new Set<string>();
+    /** Props by their settings alone, added after the group verdicts. */
+    const shapePropIds = new Set<string>();
     const supplementalIds = new Set<string>();
     const candidateIds = new Set<string>();
 
@@ -195,6 +224,17 @@ export function discoverMarkers(
         const record = firstRecord(pages, id);
         const symbol = record?.symbol ?? "X";
 
+        if (shapeIds.has(id) && record) {
+            if (symbol === "s") {
+                shapePropIds.add(id);
+                continue;
+            }
+            const point = record.point;
+            if (isOnField(point, grid) || isLikelyPropPosition(point, grid)) {
+                shapePropIds.add(id);
+            }
+        }
+
         if (symbol === "s") {
             supplementalIds.add(id);
             continue;
@@ -202,7 +242,7 @@ export function discoverMarkers(
 
         if (symbol !== "X") continue;
 
-        const groupId = record?.groupId;
+        const groupId = record?.formGroupId;
         if (groupId !== undefined) {
             const members = groupMembers.get(groupId);
             if (members) members.push(id);
@@ -226,6 +266,7 @@ export function discoverMarkers(
             for (const id of members) propIds.add(id);
         }
     }
+    for (const id of shapePropIds) propIds.add(id);
 
     return {
         props: labelPerformers(sortedIds(propIds), "PR"),

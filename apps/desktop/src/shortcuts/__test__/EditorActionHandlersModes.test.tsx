@@ -25,9 +25,9 @@ import { runActionWhenReady } from "@/test/runActionWhenReady";
  */
 
 // Mutations invalidate through the app's query client; use the harness's. The getter
-// is read lazily, after this file's imports (the harness imports modules that import `@/App`).
+// is read lazily, after this file's imports (the harness imports modules that import `@/global/queryClient`).
 const app = vi.hoisted(() => ({ client: (): unknown => null }));
-vi.mock("@/App", () => ({
+vi.mock("@/global/queryClient", () => ({
     get queryClient() {
         return app.client();
     },

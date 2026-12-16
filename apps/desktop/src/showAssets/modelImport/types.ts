@@ -201,6 +201,24 @@ export interface ModelCredits {
     attribution?: string;
 }
 
+/**
+ * Beside an Original-detail model: one of its pictures that was shrunk for the 3D View, larger (up
+ * to `EXPORT_TEXTURE_CAP`), by its index among the stored GLB's images (`json.images`, which
+ * glTF-transform writes in `listTextures()` order), for a Full-quality video export to put on it
+ * (fork #1522). An image index, not a glTF texture index: one image can back several textures.
+ */
+export type ExportTextureRole = `export-image-${number}`;
+
+/** The part role of the larger copy of the stored model's image `index`. */
+export const exportTextureRole = (index: number): ExportTextureRole =>
+    `export-image-${index}`;
+
+/** The image index a part role names, or null when it isn't an export picture. */
+export function exportTextureIndex(role: string): number | null {
+    const match = /^export-image-(\d+)$/.exec(role);
+    return match ? Number(match[1]) : null;
+}
+
 /** A model ready for the store: `kind: "model"`, these parts, sidecar and credits. */
 export interface ImportedModel {
     name: string;
@@ -210,7 +228,7 @@ export interface ImportedModel {
         thumbnail: Uint8Array;
         /** Beside a level heavier than Light: the Light copy, for devices that can't draw it */
         light?: Uint8Array;
-    };
+    } & Record<ExportTextureRole, Uint8Array>;
     sidecar: ModelSidecar;
     credits: ModelCredits;
 }

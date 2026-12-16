@@ -76,7 +76,7 @@ export function previewDrawing<D extends FieldModeDrawing>(
                       flash: [],
                       paired: [],
                       hover: null,
-                      picked: [],
+                      lines: [],
                       trail: null,
                   },
               }

@@ -10,8 +10,9 @@ Terms the code, docs and issues use. Add a term when a design decision settles i
   **shape host** owns drawing, gestures, history, who goes where and placing.
 - **Recipe**: a placed shape's stored kind and parameters, kept beside the positions it wrote
   (ADR 0006).
-- **Path**: a shape whose marchers stand along a line, open or closed. A code and docs word, not
-  shown in the UI. Only a closed path can be filled.
+- **Line** (outline): the line a Line shape's marchers stand along, open or closed. Only a closed
+  one can be filled. Older code and docs call this the shape's "path".
+  _Avoid_: path, which now means a drawn route a move walks (see Motion).
 - **Point**: a point a Line passes through. It has a **tension**: 0 is a **corner**, more makes
   the line pass smoothly through it. The two ends always hold a marcher, smooth or not; a smooth
   point between them doesn't, unless it says so. A **closed** Line joins its last point to its
@@ -103,3 +104,31 @@ The page-state words (Defined, Held, Not defined) are in
 - **Show setting** (for holds): Show settings' "Holding while others move". Stand by default. Set
   to mark time, a holding marcher marks time on counts where anyone in the band travels and stands
   while the whole band holds. A hold's own style wins over it.
+
+## Motion
+
+Settled by the owner on 2026-12-06 (ADR 0012 §8).
+
+- **Page**: a bookmark at a count. It saves no spots.
+- **Move**: takes marchers to saved end spots over a range of counts. Shown as "Move N", or as a
+  page's box when the page made it.
+  _Avoid_: timeline, track (old names for a move; the tables keep the name).
+- **Page's move**: a move a page made. It always sits underneath a move drawn by hand.
+- **Row**: one marcher's part in a move. A code and docs word.
+- **End spot**: where a move leaves a marcher. The only place a spot is saved.
+- **Keyframe**: the diamond, where one of a marcher's own moves lands. Nothing else is a keyframe.
+  _Avoid_: keyframe for the points an export writes; those are **samples**.
+- **Defined**: the marcher has a keyframe on this page.
+- **Moving**: the marcher is travelling through this page to a later landing. Not a keyframe, and
+  nothing extra is saved.
+- **Held**: the marcher stands on purpose, from where it last landed. A saved mark with no spot of
+  its own, so the hold is the same spot on every page it covers.
+- **Not defined**: nothing has been said for this marcher here. It shows its last spot. A page is
+  finished when no marcher on it is Not defined.
+- **Shape's mark**: the record that a shape was set or edited at a count, drawn as the shape's own
+  diamond. Pages after it **carry** the shape until its next mark.
+- **Path**: a drawn route that a move walks (ADR 0016). A group shares one path, each marcher in
+  its own **lane**.
+  _Avoid_: path for a Line shape's outline.
+- **Trail**: the path a Follow walks.
+- Internal words, never shown in the app: layer, lane, span, transition.

@@ -1,8 +1,17 @@
 import tolgee from "@/global/singletons/Tolgee";
 import type { QueryClient } from "@tanstack/react-query";
-import { orderFields, type OrderChoice, type OrderMode } from "../assign";
+import {
+    orderFields,
+    type AssignMarcher,
+    type OrderChoice,
+    type OrderMode,
+} from "../assign";
 import type { XY } from "../types";
-import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
+import {
+    currentShapeField,
+    placedSources,
+    shapeContextFor,
+} from "../field/shapeFieldContext";
 import {
     planCanvasEdit,
     timelinePositionsSettled,
@@ -59,14 +68,15 @@ export function carriedOnto(plan: CanvasEditPlan, box: PlacedBox): boolean {
 let unsaved = 0;
 
 /**
- * Who goes where as a placed shape's recipe saves it: a Line's order (#528), Least travel
- * otherwise. Drill order is gone (#429); a kind without an order keeps its stored reverse.
+ * Who goes where as a placed shape's recipe saves it: a Line's order (#528), Best fit or By hand
+ * on any kind, Least travel otherwise. Drill order is gone (#429); a kind without an order keeps
+ * its stored reverse.
  */
 export const recipeOrderFields = (
     box: PlacedBox,
     order: OrderChoice,
 ): { orderMode: OrderMode; reverse?: boolean } =>
-    box.kind.ordered || order === "hand"
+    box.kind.ordered || order === "hand" || order === "fit"
         ? orderFields(order)
         : { orderMode: "nearest" };
 
@@ -104,6 +114,10 @@ export function commitBox(
 ): Promise<void> {
     const field = currentShapeField();
     if (!field) return Promise.resolve();
+    // Laid out again from where they come from (an order picked, Recalculate): read as the open
+    // shape reads them, the Line each stood on at the start flag included (09-who-goes-where.md)
+    const sources =
+        layOutAgain && origins ? placedSources(field, box) : undefined;
     const shown = liveTargets(
         withSlots(box, slots),
         params,
@@ -111,6 +125,7 @@ export function commitBox(
         layOutAgain,
         origins,
         order,
+        sources,
     );
     const at: SaveAt = {
         plan: planCanvasEdit(),
@@ -128,7 +143,12 @@ export function commitBox(
     }
     useSavingBoxStore.setState({
         // As it's stored now: a kept drag's box may be from before this page got its own copy
-        box: savedAs(withSlots(storedBox(box, at.beat), slots), params, shown),
+        box: savedAs(
+            withSlots(storedBox(box, at.beat), slots),
+            params,
+            shown,
+            order,
+        ),
         // Isolation takes the playhead to the edit's end as it writes, so it's shown there too
         beats: at.plan.ok ? [at.beat, at.plan.beat] : [at.beat],
     });
@@ -148,6 +168,7 @@ export function commitBox(
                 layOutAgain,
                 origins,
                 order,
+                sources,
             );
         } catch (e) {
             console.error("Couldn't save the shape", e);
@@ -186,11 +207,12 @@ interface SaveAt {
     readonly waits: boolean;
 }
 
-/** `box` drawn with `params`, its members on the spots `targets` gives them */
+/** `box` drawn with `params`, its members on the spots `targets` gives them, laid out by `order` */
 function savedAs(
     box: PlacedBox,
     params: unknown,
     targets: ReturnType<typeof liveTargets>,
+    order: OrderChoice,
 ): PlacedBox {
     const { members, spots } = targets;
     return {
@@ -200,6 +222,9 @@ function savedAs(
         recipe: {
             ...box.recipe,
             params: { ...(params as object), spots },
+            // Who goes where as the save writes it, so what reads the shape meanwhile (picking
+            // by hand asking whether it's By hand yet) sees it as saved
+            ...recipeOrderFields(box, order),
             members,
         },
     };
@@ -236,6 +261,7 @@ async function saveBox(
     layOutAgain?: boolean,
     origins?: ReadonlyMap<number, XY>,
     order: OrderChoice = placedOrderChoice(box),
+    sources?: readonly AssignMarcher[],
 ): Promise<void> {
     const field = currentShapeField();
     if (!field) return;
@@ -246,6 +272,7 @@ async function saveBox(
         layOutAgain,
         origins,
         order,
+        sources,
     );
     const next = { ...(params as object), spots };
     await writePlacement(

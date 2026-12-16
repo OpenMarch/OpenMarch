@@ -23,7 +23,11 @@ import { type GridPage, readPageGrid } from "./timelineRipple";
  *   assignment in it, unless the batch also changes that transition's assignments or destinations,
  *   which then name the marchers (so a slot count grown for a new marcher selects only that
  *   marcher). Assignments the action deleted count too: the caller drops marchers that no longer
- *   exist, and undoing a marcher delete selects the restored marchers.
+ *   exist, and undoing a marcher delete selects the restored marchers. A marcher whose only change
+ *   is a renumbered slot is not named (#935): its assignment row differs only in its slot, and its
+ *   destination point is the same before and after, as when compacting a shared transition moves
+ *   the marcher in the last slot into a vacated one (split, marcher delete, Basic, holds). Its rows
+ *   still place their page, and the slot destinations it took or left don't name it either.
  * - **Page to show:** the current page if the action changed it, so undoing an edit on the page
  *   you are looking at doesn't move you; otherwise the earliest changed page, which is where a
  *   ripple begins.
@@ -83,7 +87,24 @@ interface BatchScan {
     transitionsWithSlotChanges: Set<number>;
     /** Marchers whose row the action inserted or deleted, rather than only moved their home */
     addedOrRemovedMarchers: Set<number>;
+    /** Each assignment row's net change: its image before the action and after it */
+    netAssignments: Map<
+        number,
+        { before: RowImage | null; after: RowImage | null }
+    >;
 }
+
+const slotKey = (transition: number, slot: number) => `${transition}:${slot}`;
+
+/** A slot destination image's key and point, or undefined if it lacks one. */
+const destination = (
+    image: RowImage | null,
+): { key: string; x: unknown; y: unknown } | undefined => {
+    const transition = num(image, "transition");
+    const slot = num(image, "slot");
+    if (transition === undefined || slot === undefined) return undefined;
+    return { key: slotKey(transition, slot), x: image!["x"], y: image!["y"] };
+};
 
 const scanBatch = (batch: ChangeBatch, beatsChanged: boolean): BatchScan => {
     const scan: BatchScan = {
@@ -94,9 +115,19 @@ const scanBatch = (batch: ChangeBatch, beatsChanged: boolean): BatchScan => {
         transitionIds: new Set(),
         transitionsWithSlotChanges: new Set(),
         addedOrRemovedMarchers: new Set(),
+        netAssignments: new Map(),
     };
     for (const change of batch.changes) {
         const image = current(change, scan.beatsChanged);
+        if (change.table === "assignments") {
+            const net = scan.netAssignments.get(change.rowId);
+            if (net) net.after = change.after;
+            else
+                scan.netAssignments.set(change.rowId, {
+                    before: change.before,
+                    after: change.after,
+                });
+        }
         if (change.table === "transitions") {
             const end = num(image, "end");
             if (end !== undefined) scan.transitionEnd.set(change.rowId, end);
@@ -139,7 +170,8 @@ const readLiveRows = async (reader: DbTransaction, scan: BatchScan) => {
     for (const { id } of shapeTransitions) scan.transitionIds.add(id);
 
     const ids = [...scan.transitionIds];
-    if (ids.length === 0) return { shapeTransitions, assignments: [] };
+    if (ids.length === 0)
+        return { shapeTransitions, assignments: [], destinations: [] };
     const transitions = await reader
         .select({ id: t.id, end: t.end_beat })
         .from(t)
@@ -155,7 +187,97 @@ const readLiveRows = async (reader: DbTransaction, scan: BatchScan) => {
         .from(a)
         .where(inArray(a.transition_id, ids))
         .all();
-    return { shapeTransitions, assignments };
+    const d = schema.timeline_slot_destinations;
+    const destinations = await reader
+        .select({
+            transition: d.transition_id,
+            slot: d.slot_index,
+            x: d.x,
+            y: d.y,
+        })
+        .from(d)
+        .where(inArray(d.transition_id, ids))
+        .all();
+    return { shapeTransitions, assignments, destinations };
+};
+
+/**
+ * Assignment rows whose only change is a renumbered slot (#935), by row id, with the transition
+ * each renumbered marcher is in: the row's images differ only in `slot`, and the destination of its
+ * old slot before the action is the point of its new slot after it. The destinations after the
+ * action are the live rows; before it, those with the batch's slot destination changes undone.
+ */
+const renumberedSlots = (
+    batch: ChangeBatch,
+    scan: BatchScan,
+    live: Awaited<ReturnType<typeof readLiveRows>>,
+): { rowIds: Set<number>; marchersByTransition: Map<number, Set<number>> } => {
+    const rowIds = new Set<number>();
+    const marchersByTransition = new Map<number, Set<number>>();
+    const after = new Map<string, { x: unknown; y: unknown }>();
+    for (const row of live.destinations)
+        after.set(slotKey(row.transition, row.slot), row);
+    const before = new Map(after);
+    for (let i = batch.changes.length - 1; i >= 0; i--) {
+        const change = batch.changes[i]!;
+        if (change.table !== "slot_destinations") continue;
+        const was = destination(change.after);
+        if (was) before.delete(was.key);
+        const restored = destination(change.before);
+        if (restored) before.set(restored.key, restored);
+    }
+    for (const [rowId, { before: b, after: a }] of scan.netAssignments) {
+        if (!b || !a) continue;
+        const keys = new Set([...Object.keys(b), ...Object.keys(a)]);
+        keys.delete("slot");
+        if ([...keys].some((key) => b[key] !== a[key])) continue;
+        const transition = num(a, "transition");
+        const marcher = num(a, "marcher");
+        const oldSlot = num(b, "slot");
+        const newSlot = num(a, "slot");
+        if (
+            transition === undefined ||
+            marcher === undefined ||
+            oldSlot === undefined ||
+            newSlot === undefined ||
+            oldSlot === newSlot
+        )
+            continue;
+        const from = before.get(slotKey(transition, oldSlot));
+        const to = after.get(slotKey(transition, newSlot));
+        if (!from || !to || from.x !== to.x || from.y !== to.y) continue;
+        rowIds.add(rowId);
+        const set = marchersByTransition.get(transition) ?? new Set<number>();
+        set.add(marcher);
+        marchersByTransition.set(transition, set);
+    }
+    return { rowIds, marchersByTransition };
+};
+
+/** Marchers with an assignment in `transitionId` (in `slot`, if given), now or in the batch */
+const marchersInTransition = (
+    scan: BatchScan,
+    live: Awaited<ReturnType<typeof readLiveRows>>,
+    transitionId: number,
+    slot?: number,
+): number[] => {
+    const out: number[] = [];
+    for (const a of live.assignments)
+        if (
+            a.transition === transitionId &&
+            (slot === undefined || a.slot === slot)
+        )
+            out.push(a.marcher);
+    for (const image of scan.assignments) {
+        const marcher = num(image, "marcher");
+        if (
+            marcher !== undefined &&
+            num(image, "transition") === transitionId &&
+            (slot === undefined || num(image, "slot") === slot)
+        )
+            out.push(marcher);
+    }
+    return out;
 };
 
 /** Each changed page with the marchers changed on it. */
@@ -166,26 +288,9 @@ const changedPages = (
     live: Awaited<ReturnType<typeof readLiveRows>>,
     currentPage: GridPage | undefined,
 ): Map<number, Set<number>> => {
-    /** Marchers with an assignment in `transitionId` (in `slot`, if given), now or in the batch */
-    const marchersIn = (transitionId: number, slot?: number): number[] => {
-        const out: number[] = [];
-        for (const a of live.assignments)
-            if (
-                a.transition === transitionId &&
-                (slot === undefined || a.slot === slot)
-            )
-                out.push(a.marcher);
-        for (const image of scan.assignments) {
-            const marcher = num(image, "marcher");
-            if (
-                marcher !== undefined &&
-                num(image, "transition") === transitionId &&
-                (slot === undefined || num(image, "slot") === slot)
-            )
-                out.push(marcher);
-        }
-        return out;
-    };
+    const renumbered = renumberedSlots(batch, scan, live);
+    const marchersIn = (transitionId: number, slot?: number) =>
+        marchersInTransition(scan, live, transitionId, slot);
 
     const byPage = new Map<number, Set<number>>();
     const add = (page: GridPage | undefined, marchers: Iterable<number>) => {
@@ -213,10 +318,14 @@ const changedPages = (
             case "assignments": {
                 const end = num(image, "end");
                 const marcher = num(image, "marcher");
+                // A renumbered slot still places its page, but names nobody
                 if (end !== undefined)
                     add(
                         pageForEndBeat(pages, end),
-                        marcher === undefined ? [] : [marcher],
+                        marcher === undefined ||
+                            renumbered.rowIds.has(change.rowId)
+                            ? []
+                            : [marcher],
                     );
                 break;
             }
@@ -229,12 +338,17 @@ const changedPages = (
                         : marchersIn(change.rowId),
                 );
                 break;
-            case "slot_destinations":
+            case "slot_destinations": {
+                // The slot a renumbered marcher took or left doesn't name it
+                const moved = renumbered.marchersByTransition.get(change.rowId);
                 addForTransition(
                     change.rowId,
-                    marchersIn(change.rowId, num(image, "slot")),
+                    marchersIn(change.rowId, num(image, "slot")).filter(
+                        (m) => !moved?.has(m),
+                    ),
                 );
                 break;
+            }
             case "shapes":
                 for (const { id } of live.shapeTransitions)
                     addForTransition(id, marchersIn(id));

@@ -1,6 +1,6 @@
 import { asc, eq, type SQL } from "drizzle-orm";
 import { schema } from "@/global/database/db";
-import type { DbTransaction } from "./types";
+import type { DbConnection, DbTransaction } from "./types";
 import type { DatabaseTimeline } from "./timelines";
 
 /**
@@ -17,7 +17,7 @@ export interface MemberRow {
 
 /** The assignment rows matching `where`, each with its transition and timeline, by row id. */
 export const memberRowsWhere = async (
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     where: SQL | undefined,
 ): Promise<MemberRow[]> => {
     const a = schema.timeline_assignments;
@@ -35,7 +35,7 @@ export const memberRowsWhere = async (
 
 /** Every assignment row of timeline `timelineId`, by row id. */
 export const memberRows = (
-    tx: DbTransaction,
+    tx: DbConnection | DbTransaction,
     timelineId: number,
 ): Promise<MemberRow[]> =>
     memberRowsWhere(

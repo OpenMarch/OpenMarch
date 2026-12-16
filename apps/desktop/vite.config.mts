@@ -1,4 +1,4 @@
-// cspell:words ndarray
+// cspell:words ndarray mcpb
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
@@ -10,6 +10,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { thirdPartyNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
+import { relayBuild } from "./vite.relay.mjs";
 
 // https://vitejs.dev/config/
 // eslint-disable-next-line max-lines-per-function
@@ -35,6 +36,14 @@ export default defineConfig(({ command }) => {
             ],
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
+        build: {
+            rollupOptions: {
+                input: {
+                    main: path.join(__dirname, "index.html"),
+                    view3d: path.join(__dirname, "view3d.html"),
+                },
+            },
+        },
         // The model import worker's Draco decoder (fork #998)
         worker: { plugins: () => [modelImportWorker()] },
         plugins: [
@@ -50,8 +59,9 @@ export default defineConfig(({ command }) => {
             }),
             electron([
                 {
-                    // Main-Process entry file of the Electron App.
-                    entry: "electron/main/index.ts",
+                    // Main-Process entry file of the Electron App: `start.ts` checks for the
+                    // agents relay (`--mcp-stdio`) before the app's own startup (`index.ts`) loads
+                    entry: { index: "electron/main/start.ts" },
                     onstart(options) {
                         if (process.env.VSCODE_DEBUG) {
                             console.log(
@@ -120,6 +130,13 @@ export default defineConfig(({ command }) => {
                         },
                     },
                 },
+                // The agents relay for Claude Desktop's `.mcpb`, built alone as one file
+                relayBuild({
+                    outDir: "dist-electron/relay",
+                    sourcemap,
+                    minify: isBuild,
+                    alias: electronAlias,
+                }),
                 {
                     // The editor's preload, and the 3D View window's. The 3D
                     // View preload runs sandboxed, so it must import only

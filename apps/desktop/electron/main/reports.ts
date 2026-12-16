@@ -18,9 +18,15 @@ import {
     submitReportFromMain,
     type ReportFileToSend,
 } from "./reportSubmit";
+import {
+    drillUpload,
+    type ReportDrillFile,
+} from "../../src/feedback/drillReportFiles";
 
 export const REPORT_CHANNELS = {
     showInfo: "report:show-info",
+    /** The drill file last picked for importing, to send with a drill import report */
+    lastDrillFile: "report:last-drill-file",
     submit: "report:submit",
     /** Main → editor: which step of sending is under way */
     progress: "report:progress",
@@ -43,6 +49,22 @@ export interface ReportSubmitRequest {
     };
     /** The editor's recent actions and errors (src/feedback/diagnostics.ts) */
     readonly diagnostics: readonly unknown[];
+    /** Drill import reports: the drill, and charts to compare it with */
+    readonly drillFiles?: readonly ReportDrillFile[];
+}
+
+/** Refused before anything is uploaded (like the API's 422) */
+export const DRILL_FILE_REFUSED_STATUS = 422;
+
+/**
+ * The drill file last picked in a drill file dialog. Main keeps the path, not the bytes, so a
+ * drill import report can still send it after the new show's window reloads; only a file the
+ * person picked in the dialog is ever read back.
+ */
+let lastDrillFilePath: string | null = null;
+
+export function rememberDrillFile(filePath: string) {
+    lastDrillFilePath = filePath;
 }
 
 const ensureSlash = (url: string) => (url.endsWith("/") ? url : `${url}/`);
@@ -165,6 +187,17 @@ async function gatherReportFiles(
             durationSeconds: request.recording.seconds,
         });
     }
+    for (const [index, drillFile] of (request.drillFiles ?? []).entries()) {
+        const upload = drillUpload(drillFile);
+        if (!upload)
+            throw new ReportSubmitError(
+                `The ${drillFile.slot} can't be sent`,
+                DRILL_FILE_REFUSED_STATUS,
+            );
+        const file = path.join(dir, `drill-${index}-${upload.filename}`);
+        fs.writeFileSync(file, Buffer.from(drillFile.bytes));
+        files.push({ slot: drillFile.slot, path: file, ...upload });
+    }
     const diagnostics = path.join(dir, "diagnostics.json");
     fs.writeFileSync(
         diagnostics,
@@ -236,6 +269,20 @@ export function registerReports(options: ReportOptions) {
         if (!isEditor(event.sender) || !source || !fs.existsSync(source))
             return null;
         return { fileName: path.basename(source) };
+    });
+
+    ipcMain.handle(REPORT_CHANNELS.lastDrillFile, async (event) => {
+        const filePath = lastDrillFilePath;
+        if (!isEditor(event.sender) || !filePath) return null;
+        try {
+            return {
+                name: path.basename(filePath),
+                bytes: new Uint8Array(await fs.promises.readFile(filePath)),
+            };
+        } catch {
+            // Moved or deleted since: the form asks for it again
+            return null;
+        }
     });
 
     ipcMain.handle(

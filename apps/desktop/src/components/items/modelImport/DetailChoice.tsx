@@ -24,6 +24,7 @@ import type {
     ImportedModel,
 } from "@/showAssets/modelImport/types";
 import type { CompareVersion } from "./ModelCompareView";
+import { exportTextureIndex } from "@/showAssets/modelImport/types";
 
 const ModelCompareView = lazy(() => import("./ModelCompareView"));
 
@@ -139,6 +140,17 @@ export default function DetailChoice({
                 >
                     <InfoIcon size={16} className="mt-2 shrink-0" />
                     <T keyName="props.import.detail.heavy" />
+                </p>
+            )}
+            {Object.keys(model.parts).some(
+                (role) => exportTextureIndex(role) !== null,
+            ) && (
+                // Original keeps its textures full size for a Full video export (fork #1522)
+                <p
+                    className="text-sub text-text-subtitle"
+                    data-testid="model-import-detail-export-textures"
+                >
+                    <T keyName="props.import.detail.exportTextures" />
                 </p>
             )}
             <Button

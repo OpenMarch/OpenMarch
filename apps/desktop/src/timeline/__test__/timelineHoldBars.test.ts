@@ -76,7 +76,11 @@ describe("marcherHoldPieces", () => {
 
     it("is Not defined where no mark is, and Held over the marks", () => {
         expect(
-            marcherHoldPieces({ holds, marks: [{ start: 16, end: 24 }] }),
+            marcherHoldPieces({
+                holds,
+                marks: [{ start: 16, end: 24 }],
+                held: [{ start: 16, end: 24 }],
+            }),
         ).toEqual([
             { start: 8, end: 16, kind: "notDefined", lit: false },
             { start: 16, end: 24, kind: "held", lit: false },
@@ -90,16 +94,51 @@ describe("marcherHoldPieces", () => {
         ]);
     });
 
-    it("cuts a Held mark to the holds: a mark read before an undo reached the resolver draws nothing over a move", () => {
+    it("is Held only where the marcher's state is: a mark read before an undo reached the resolver draws nothing over a move", () => {
         expect(
             marcherHoldPieces({
                 holds: [{ start: 8, end: 16, departs: true }],
                 marks: [{ start: 8, end: 24 }],
+                held: [{ start: 8, end: 16 }],
             }),
         ).toEqual([{ start: 8, end: 16, kind: "held", lit: false }]);
         expect(
-            marcherHoldPieces({ holds: [], marks: [{ start: 8, end: 24 }] }),
+            marcherHoldPieces({
+                holds: [],
+                marks: [{ start: 8, end: 24 }],
+                held: [],
+            }),
         ).toEqual([]);
+        // The state decides, not the mark: no Held piece where the state isn't Held (#1507)
+        expect(
+            marcherHoldPieces({
+                holds,
+                marks: [{ start: 8, end: 24 }],
+                held: [
+                    { start: 8, end: 12 },
+                    { start: 20, end: 24 },
+                ],
+            }).filter((p) => p.kind === "held"),
+        ).toEqual([
+            { start: 8, end: 12, kind: "held", lit: false },
+            { start: 20, end: 24, kind: "held", lit: false },
+        ]);
+    });
+
+    it("keeps one piece per mark where two marks touch", () => {
+        expect(
+            marcherHoldPieces({
+                holds,
+                marks: [
+                    { start: 8, end: 16 },
+                    { start: 16, end: 24 },
+                ],
+                held: [{ start: 8, end: 24 }],
+            }).filter((p) => p.kind === "held"),
+        ).toEqual([
+            { start: 8, end: 16, kind: "held", lit: false },
+            { start: 16, end: 24, kind: "held", lit: false },
+        ]);
     });
 
     it("splits where an edit would carry, and marks those parts lit", () => {
@@ -107,6 +146,7 @@ describe("marcherHoldPieces", () => {
             marcherHoldPieces({
                 holds,
                 marks: [{ start: 24, end: 32 }],
+                held: [{ start: 24, end: 32 }],
                 lit: [{ start: 12, end: 28 }],
             }),
         ).toEqual([

@@ -31,9 +31,13 @@ vi.mock("electron", () => ({
     },
     BrowserWindow: class {},
     safeStorage: {
-        isEncryptionAvailable: () => true,
-        encryptString: (value: string) => Buffer.from(value, "utf-8"),
-        decryptString: (buffer: Buffer) => buffer.toString("utf-8"),
+        isAsyncEncryptionAvailable: async () => true,
+        encryptStringAsync: async (value: string) =>
+            Buffer.from(value, "utf-8"),
+        decryptStringAsync: async (buffer: Buffer) => ({
+            result: buffer.toString("utf-8"),
+            shouldReEncrypt: false,
+        }),
     },
 }));
 vi.mock("../protocol-handler", () => ({

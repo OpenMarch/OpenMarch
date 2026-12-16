@@ -1,4 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { RecordRangeTint } from "@/pathways/RecordPath";
 import { isModifierHeld } from "@/input/modifierGrace";
 import * as Popover from "@radix-ui/react-popover";
 import {
@@ -22,6 +23,7 @@ import { START_INK } from "./startFlagInk";
 import { isMac } from "./platform";
 import { prefersReducedMotion } from "./reducedMotion";
 import {
+    TRANSPORT_SHORTCUTS,
     TransportButton,
     TransportNavigationButton,
     TransportPlayButton,
@@ -338,7 +340,8 @@ export const TimelineTransport = memo(function TimelineTransport({
     const fit = onFit && (
         <TransportButton
             label={t("timeline.fit.label")}
-            shortcut="Shift + Z"
+            shortcut={TRANSPORT_SHORTCUTS.fit}
+            action="timelineFit"
             hint={
                 <span className="text-text-subtitle text-sub flex items-center gap-4">
                     <T
@@ -2893,6 +2896,13 @@ export const TimelineSelectionRange = memo(function TimelineSelectionRange({
                     top: TIMELINE_PAGE_ROW_TOP + 1,
                     height: Math.max(0, height - TIMELINE_PAGE_ROW_TOP - 1),
                 }}
+            />
+            {/* Record mode's window, wiped red across from the start flag */}
+            <RecordRangeTint
+                left={startX}
+                width={endX - startX}
+                top={TIMELINE_PAGE_ROW_TOP + 1}
+                height={Math.max(0, height - TIMELINE_PAGE_ROW_TOP - 1)}
             />
             <div className="pointer-events-none absolute inset-0">
                 {flag(

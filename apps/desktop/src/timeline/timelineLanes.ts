@@ -24,7 +24,7 @@ import { useIsBasicMode } from "@/stores/EditorModeStore";
 import { allCuesQueryOptions } from "@/hooks/queries/useCues";
 import { useDatabaseReady } from "@/hooks/useDatabaseReady";
 
-export type TimelineLaneId = "moves" | "equipment" | "facing";
+export type TimelineLaneId = "moves" | "equipment" | "facing" | "visible";
 
 export interface TimelineLaneDefinition {
     readonly id: TimelineLaneId;
@@ -58,6 +58,13 @@ export const TIMELINE_LANES: readonly TimelineLaneDefinition[] = [
         toggleAction: "toggleFacingLane",
         cueType: "facing",
         familyKey: "cues.laneFamily.facing",
+    },
+    {
+        id: "visible",
+        labelKey: "cues.lane.visible",
+        toggleAction: "toggleVisibleLane",
+        cueType: "visible",
+        familyKey: "cues.laneFamily.visible",
     },
 ];
 

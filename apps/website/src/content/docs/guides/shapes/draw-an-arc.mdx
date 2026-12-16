@@ -28,7 +28,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 2. Drag on the field from one end of the arc to the other. The arc bows out to the left of the way you dragged, a quarter of a circle: dragged left to right, it bows toward the back of the field.
 
-3. Drag the handle in the middle of the arc to make it deeper or shallower, or the handle on either end to make it wider or narrower.
+3. To change its shape, drag its handles (see [Reshape it with its handles](#reshape-it-with-its-handles)).
 
 4. Select <Ui k="shapes.edit.place" />, or press <Kbd action="applyShape" />.
 
@@ -40,6 +40,15 @@ Both ends of the arc always hold a marcher, and the rest are spaced evenly betwe
   id="shapes-draw-arc"
   alt="A drag from left to right on empty field draws an arc of spots that bows toward the back of the field, with a faint guide circle and two lines from its center. The pointer then drags the arc's middle handle further back, making it deeper, and clicks Place; the trumpets move onto the arc."
 />
+
+## Reshape it with its handles
+
+- Drag the handle in the middle of the arc to make it deeper or shallower. Drag it past the line between the ends and the arc bows the other way.
+- Drag the handle on either end to move that end anywhere, as when you drew the arc. The other end stays, and the arc keeps its degrees and shape, turning and growing with its ends.
+- On an arc that turns more than 180°, an end slides round the arc's circle instead, so the circle stays the same size and the arc turns more or fewer degrees.
+- With the interval locked, the arc keeps its length: the end you drag sets which way it points, and the other end stays.
+
+To move the whole arc, drag the white dot halfway between its ends. To turn it, drag the yellow knob on the short stem beside that dot.
 
 ## Change the arc
 
@@ -55,7 +64,7 @@ The floating editor holds the arc's numbers. Click one to type it, or drag it. F
 - The stretch: 1× circle when the arc is round, or how many times taller than wide, or wider than tall, its ellipse is.
 - The interval: how far apart neighbors stand along the arc, in steps. The lock keeps it while you drag the arc's handles.
 
-Dragging the ends or the middle so the arc is no longer round puts it on an ellipse, and the guides show the whole ellipse.
+Dragging the middle so the arc is no longer round puts it on an ellipse, and the guides show the whole ellipse. Moving an end keeps the ellipse's shape, turned with the arc.
 
 ## Close an arc
 
@@ -85,5 +94,5 @@ While the arc is open, the field draws the whole circle it's part of, and lines 
 - [Draw a circle](/guides/shapes/draw-a-circle/): a whole ring, sized by its interval.
 - [Draw a line or curve](/guides/shapes/draw-a-line/): spacing, intervals and who goes where along a path.
 - [Split a line into rows](/guides/shapes/split-into-rows/): rings, slid copies, or rows straight back on the field.
-- [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): stretch the arc from its center, or keep its proportions.
+- [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): move both ends at once, keep the ends' direction, or keep the arc's proportions.
 - [Split a line in two](/guides/shapes/place-marchers/#split-a-line-in-two): cut a placed arc into two arcs between two marchers.

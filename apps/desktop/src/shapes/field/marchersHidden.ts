@@ -130,26 +130,19 @@ export interface ShapeSight {
 export const isShapeInSight = (s: ShapeSight): boolean =>
     (s.open || s.placed) && !s.playing && !s.preview && !(s.open && s.away);
 
-/**
- * Whether the field hides the shape's marchers, spots and walks now: held or latched, with a shape
- * in sight ({@link isShapeInSight}). With none (out of sight, or nothing edited) they show, whatever
- * the key.
- */
-export function useMarchersHidden(): boolean {
-    const hiding = useMarchersHiddenStore(isHiding);
-    const inSight = isShapeInSight({
+/** {@link isShapeInSight} now, for components */
+export function useShapeInSight(): boolean {
+    return isShapeInSight({
         open: useShapeToolStore((s) => s.tool !== null),
         placed: useBoxSelectionStore((s) => s.selected !== null),
         away: useShapeAway(),
         playing: useTimelineSelectionStore((s) => s.playback !== null),
         preview: usePreviewModeStore((s) => s.isPreview),
     });
-    return hiding && inSight;
 }
 
-/** {@link useMarchersHidden} outside React (the field test API) */
-export const marchersHiddenNow = (): boolean =>
-    isHiding(useMarchersHiddenStore.getState()) &&
+/** {@link useShapeInSight} outside React */
+export const shapeInSightNow = (): boolean =>
     isShapeInSight({
         open: useShapeToolStore.getState().tool !== null,
         placed: useBoxSelectionStore.getState().selected !== null,
@@ -157,6 +150,21 @@ export const marchersHiddenNow = (): boolean =>
         playing: useTimelineSelectionStore.getState().playback !== null,
         preview: usePreviewModeStore.getState().isPreview,
     });
+
+/**
+ * Whether the field hides the shape's marchers, spots and walks now: held or latched, with a shape
+ * in sight ({@link isShapeInSight}). With none (out of sight, or nothing edited) they show, whatever
+ * the key.
+ */
+export function useMarchersHidden(): boolean {
+    const hiding = useMarchersHiddenStore(isHiding);
+    const inSight = useShapeInSight();
+    return hiding && inSight;
+}
+
+/** {@link useMarchersHidden} outside React (the field test API) */
+export const marchersHiddenNow = (): boolean =>
+    isHiding(useMarchersHiddenStore.getState()) && shapeInSightNow();
 
 /**
  * The marchers the edited shape moves, whose dots follow it as it's edited: the open shape's, or

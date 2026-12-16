@@ -108,3 +108,28 @@ export function holdEntryStates(
         ),
     };
 }
+
+/**
+ * Which of `marcherIds` each hold command would change on the page `state` is for, ascending: the
+ * marchers `holdEntryStates` counts, by id. Pure, from explicit inputs (the keep state from the
+ * resolver's spans and every Held mark), so the page box menu and an agent's dry run
+ * (`commands/holds.ts`) name the same marchers. A command can still skip some for reasons only the
+ * write sees (a shape, follow the leader), and says so.
+ */
+export function holdEntryIds(
+    state: PageKeepState,
+    marcherIds: readonly number[],
+    marks: readonly Mark[],
+): Record<HoldCommand, number[]> {
+    const known = marcherPageStates(state, marks);
+    const stateOf = (id: number): MarcherPageState =>
+        known.get(id) ?? "defined";
+    const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
+    const where = (...states: MarcherPageState[]) =>
+        ids.filter((id) => states.includes(stateOf(id)));
+    return {
+        defineAsShown: where("notDefined"),
+        holdFromPrevious: where("defined", "notDefined"),
+        clearThisPage: where("defined", "held", "midMove"),
+    };
+}

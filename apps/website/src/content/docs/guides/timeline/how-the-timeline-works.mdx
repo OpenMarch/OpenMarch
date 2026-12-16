@@ -82,9 +82,10 @@ When you drag marchers on the field, you set where they are at the playhead's co
   alt="The playhead is dragged from the end of Page 2 to the end of Page 3, and the marchers on the field walk from Page 2's set to Page 3's set as it moves."
 />
 
-A position you set for a marcher at a count is a keyframe. On each page, a marcher is in one of three states:
+A position you set for a marcher at a count is a keyframe. On each page, a marcher is in one of four states:
 
 - <Ui k="timeline.terms.defined" />: it has a keyframe on this page.
+- <Ui k="timeline.terms.moving" />: it's partway through a move that lands on a later page.
 - <Ui k="timeline.terms.held" />: you've chosen to keep it still, where its last keyframe put it.
 - <Ui k="timeline.terms.notDefined" />: nothing is decided yet, so it stays where it last was.
 
@@ -100,7 +101,7 @@ In Expert, a move can also start or end in the middle of a page, run across seve
 
 Under the page row and the count ruler, the timeline's rows are **lanes**: the move bars (<Ui k="timeline.lanes.moves" />) and a lane for each kind of cue the show uses, such as Equipment, who holds what over the show, and Facing, which way they face ([Set where marchers face](/guides/marchers/facing/)). The page row and the ruler always show: they're how you read time.
 
-Only the lanes the show uses appear: Moves (in Expert, where moves have bars) and each cue lane the show has cues for. Giving performers equipment for the first time makes the Equipment lane appear, and turning marchers for the first time makes the Facing lane appear. When you set equipment or a facing and its lane is below the bottom of the timeline, the timeline opens, or scrolls, far enough to show it.
+Only the lanes the show uses appear: Moves (in Expert, where moves have bars) and each cue lane the show has cues for. Giving performers equipment for the first time makes the Equipment lane appear, turning marchers for the first time makes the Facing lane appear, and hiding marchers or props for the first time makes the Visible lane appear. When you set equipment or a facing, or hide someone, and its lane is below the bottom of the timeline, the timeline opens, or scrolls, far enough to show it.
 
 In the timeline's bottom-left corner is the <Ui k="cues.lane.lanes" /> button, and it stays in view as the timeline scrolls. When some of the show's lanes are hidden, a number beside its icon shows how many, and its tooltip reads "Lanes · 2 hidden". Click it for the list of lanes:
 

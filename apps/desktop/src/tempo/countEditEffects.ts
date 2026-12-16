@@ -7,6 +7,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
 import { cueKeys } from "@/hooks/queries/useCues";
+import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
 import type { CountEditResult } from "./tempoWrites";
 
 export function afterCountEdit(
@@ -16,4 +17,5 @@ export function afterCountEdit(
     if (!result.removedCounts) return;
     void queryClient.invalidateQueries({ queryKey: itemGeometryKeys.all() });
     void queryClient.invalidateQueries({ queryKey: cueKeys.all() });
+    void queryClient.invalidateQueries({ queryKey: cameraCutKeys.all() });
 }

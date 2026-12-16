@@ -64,7 +64,7 @@ export const roundToThousandths = (value: number): number =>
  * Creates an array of rounded coordinates of the marcherPages with the given marcher_id and page_id
  * to the nearest multiple of the denominator.
  *
- * After you call this, you will need to write the changes (`useUpdateCoordinates`) to apply them.
+ * After you call this, you will need to write the changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  *
  * Example: if the denominator is 10, the coordinates will be rounded to the nearest .1.
  * If the denominator is 4, the coordinates will be rounded to the nearest .25.
@@ -298,7 +298,7 @@ export function alignHorizontally({
  * @param marcherPages - The marcherPages to evenly distribute horizontally.
  * @param sortingThreshold - In steps. If the X difference between two marcher's is less than this threshold, they will be sorted by Y coordinate. By default, this is .1 steps.
  * @returns - The changes to be made to the marcherPages to evenly distribute them horizontally.
- *           Write these changes (`useUpdateCoordinates`) to apply them.
+ *           Write these changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  */
 export function evenlyDistributeHorizontally({
     marcherPages,
@@ -365,7 +365,7 @@ export function evenlyDistributeHorizontally({
  * @param marcherPages - The marcherPages to evenly distribute vertically.
  * @param sortingThreshold - In steps. If the Y difference between two marcher's is less than this threshold, they will be sorted by X coordinate. By default, this is .1 steps.
  * @returns - The changes to be made to the marcherPages to evenly distribute them vertically.
- *           Write these changes (`useUpdateCoordinates`) to apply them.
+ *           Write these changes (`runPositionEdit`, `commands/positionEdit.ts`) to apply them.
  */
 export function evenlyDistributeVertically({
     marcherPages,
@@ -425,80 +425,6 @@ export function evenlyDistributeVertically({
     );
 
     return changes;
-}
-/**
- * Moves the given marcherPages in the specified direction by the specified distance.
- * If snap is true, the coordinates will be snapped to the grid.
- *
- * @param marcherPages - The marcherPages to move.
- * @param direction - The direction to move the marcherPages in. Can be "up", "down", "left", or "right".
- * @param distance - The distance to move the marcherPages in steps. Default is 1 step.
- * @param snap - Whether to snap the coordinates to the grid. Default is false.
- * @param fieldProperties - The field properties to use for snapping.
- * @param snapDenominatorX - The denominator for snapping on the X axis. Default is 1 (grid).
- * @param snapDenominatorY - The denominator for snapping on the Y axis. Default is 1 (grid).
- * @returns The modified marcherPages with updated coordinates.
- */
-export function moveMarchersXY({
-    marcherPages,
-    direction,
-    distance = 1,
-    snap = false,
-    fieldProperties,
-    snapDenominatorX = 1, // default for grid
-    snapDenominatorY = 1,
-}: {
-    marcherPages: CoordinateRecord[];
-    direction: "up" | "down" | "left" | "right";
-    distance?: number;
-    snap?: boolean;
-    fieldProperties: FieldProperties;
-    snapDenominatorX?: number;
-    snapDenominatorY?: number;
-}): ModifiedMarcherPageArgs[] {
-    checkMarcherPagesAreSamePage(marcherPages);
-
-    // calculate actual distance to move
-    const stepSize = fieldProperties.pixelsPerStep * distance;
-
-    // Move all marchers
-    const movedPages = marcherPages.map((page) => {
-        let { x, y } = page;
-        switch (direction) {
-            case "up":
-                y -= stepSize;
-                break;
-            case "down":
-                y += stepSize;
-                break;
-            case "left":
-                x -= stepSize;
-                break;
-            case "right":
-                x += stepSize;
-                break;
-        }
-        return { ...page, x, y };
-    });
-
-    if (snap) {
-        return getRoundCoordinates({
-            marcherPages: movedPages,
-            denominatorX: snapDenominatorX,
-            denominatorY: snapDenominatorY,
-            fieldProperties,
-            xAxis: direction === "left" || direction === "right",
-            yAxis: direction === "up" || direction === "down",
-        });
-    }
-
-    return movedPages.map((page) => ({
-        marcher_id: page.marcher_id,
-        page_id: page.page_id,
-        x: page.x as number,
-        y: page.y as number,
-        notes: page.notes || undefined,
-    }));
 }
 // type Point = {
 //     x: number;

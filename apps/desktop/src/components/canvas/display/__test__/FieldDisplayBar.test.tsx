@@ -171,6 +171,7 @@ describe("FieldDisplayBar", () => {
             "Drill numbers",
             "Equipment icons",
             "Facing",
+            "Hidden",
             "Figures",
             "Shape outlines",
             "Line order",

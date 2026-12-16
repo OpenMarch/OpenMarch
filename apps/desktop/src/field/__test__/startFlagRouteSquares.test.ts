@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createResolver, type Resolver } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { GOLDEN_FIXTURES } from "@/timeline/fixtures/goldenFixtures";
-import { marcherSetBeats } from "@/timeline/timelineSetFollowing";
+import { marcherKeyframes } from "@/timeline/marcherState";
 import { resolverSpans } from "@/timeline/timelineStore";
 import type { StartFlagLevels } from "@/timeline/startFlagLevels";
 import {
@@ -20,7 +20,7 @@ import {
 /**
  * Route squares (holds decision 9, fork #479): on a selected marcher's drawn start flag route, a
  * square at each spot where a coordinate is set (a keyframe: the end of one of its own moves, as
- * `marcherSetBeats` finds them), and none at the counts it only passes through.
+ * `marcherKeyframes` finds them), and none at the counts it only passes through.
  */
 
 const resolverFor = (name: string): Resolver =>
@@ -30,8 +30,8 @@ const fieldProperties =
     FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES;
 
 /** The shared keyframe computation the timeline's diamonds use. */
-const setBeatsOf = (resolver: Resolver) => (id: number) =>
-    marcherSetBeats(resolverSpans(resolver, id));
+const keyframesOf = (resolver: Resolver) => (id: number) =>
+    marcherKeyframes(resolverSpans(resolver, id));
 
 function input(
     resolver: Resolver,
@@ -47,7 +47,7 @@ function input(
         levels,
         stepSizeWarnings: false,
         fieldProperties,
-        setBeatsOf: setBeatsOf(resolver),
+        keyframesOf: keyframesOf(resolver),
         ...overrides,
     };
 }
@@ -194,7 +194,7 @@ describe("route squares", () => {
                 input(g6, {
                     ...window,
                     selectedIds: new Set(),
-                    setBeatsOf: undefined,
+                    keyframesOf: undefined,
                 }),
             ),
         );

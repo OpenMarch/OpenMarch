@@ -1,9 +1,10 @@
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { Button } from "@openmarch/ui";
 import { T } from "@tolgee/react";
+import { WEB_EDITOR_URL } from "@/global/siteUrl";
 
 /** Where OpenMarch can sign in, to upload to the mobile app. */
-const SIGN_IN_EDITOR_URL = "https://editor.openmarch.com";
+const SIGN_IN_EDITOR_URL = WEB_EDITOR_URL;
 
 /**
  * Mobile upload in a web build that can't sign in: a test or development

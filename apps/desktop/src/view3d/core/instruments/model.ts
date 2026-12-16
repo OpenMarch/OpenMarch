@@ -46,8 +46,8 @@ export interface ModelOptions {
     silkShape?: SilkShapeId;
 }
 
-/** The bones instrument pieces ride: the hands, or the chest for a carrier. */
-export type InstrumentBone = "handR" | "handL" | "spine002" | "head";
+/** The bones instrument pieces ride: the hands, or the chest (DEF-spine.003) for a carrier. */
+export type InstrumentBone = "handR" | "handL" | "chest" | "head";
 
 export type Detail = "high" | "low";
 

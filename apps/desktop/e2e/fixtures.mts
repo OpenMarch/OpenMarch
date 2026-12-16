@@ -3,6 +3,7 @@
 import { test as base, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Page } from "playwright";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs-extra";
@@ -16,14 +17,14 @@ const __dirname = path.dirname(__filename);
 
 // Define paths similar to _codegen.mjs
 const distAssetsDir = path.resolve(__dirname, "../dist-electron/main");
-const mainFile = path.resolve(distAssetsDir, "index.js");
+export const mainFile = path.resolve(distAssetsDir, "index.js");
 const dbPath = "../electron/database/migrations/_blank.dots";
 const blankDatabaseFile = path.resolve(__dirname, dbPath);
 const requireFromDesktop = createRequire(
     path.join(__dirname, "../package.json"),
 );
 // Resolve from the desktop package so pnpm does not depend on Playwright's lookup path.
-const electronExecutable = requireFromDesktop("electron") as string;
+export const electronExecutable = requireFromDesktop("electron") as string;
 
 // Ensure necessary directories and files exist (similar to _codegen.mjs checks)
 if (!fs.existsSync(distAssetsDir)) {
@@ -42,8 +43,11 @@ if (!fs.existsSync(blankDatabaseFile)) {
     );
 }
 
+const { ELECTRON_RUN_AS_NODE: _ignoreRunAsNode, ...baseProcessEnv } =
+    process.env;
+
 const PLAYWRIGHT_ENV = {
-    ...process.env,
+    ...baseProcessEnv,
     NODE_ENV: "development",
     ELECTRON_ENABLE_LOGGING: "1",
     ELECTRON_ENABLE_STACK_DUMPING: "1",
@@ -80,14 +84,16 @@ const launchElectron = async (
     options: {
         args: string[];
         env?: typeof PLAYWRIGHT_ENV;
+        userDataDir?: string;
     },
 ) => {
+    const { userDataDir, ...launchOptions } = options;
     const app = await electron.launch({
         executablePath: electronExecutable,
-        ...options,
+        ...launchOptions,
         args: [
-            ...options.args,
-            `--user-data-dir=${path.resolve(testInfo.outputDir, "user-data")}`,
+            ...launchOptions.args,
+            `--user-data-dir=${userDataDir ?? path.resolve(testInfo.outputDir, "user-data")}`,
         ],
     });
     await markQualityNoticeSeen(app);
@@ -153,7 +159,12 @@ type MyFixtures = {
      */
     seedSql: string[];
     setupDb: { databasePath: string };
-    electronApp: { app: ElectronApplication; databasePath: string; page: Page };
+    electronApp: {
+        app: ElectronApplication;
+        databasePath: string;
+        page: Page;
+        userDataDir: string;
+    };
     electronAppEmpty: { app: ElectronApplication; page: Page };
     electronAppNewFile: {
         app: ElectronApplication;
@@ -204,6 +215,10 @@ export const test = base.extend<MyFixtures>({
         }
         console.log("Launching app with args:", [mainFile, tempDatabaseFile]);
 
+        // Keep userDataDir short (under os.tmpdir()) so Unix domain sockets like
+        // `<userDataDir>/agents/mcp.sock` fit within sun_path's 103/107-byte limit
+        // even when the checkout or Playwright outputDir path is deep.
+        const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "om-e2e-"));
         let browser: ElectronApplication | undefined;
         try {
             browser = await launchElectron(testInfo, {
@@ -215,6 +230,7 @@ export const test = base.extend<MyFixtures>({
                     "--disable-audio-input",
                 ],
                 env: PLAYWRIGHT_ENV,
+                userDataDir,
             });
 
             // Capture main process logs (optional, but good for debugging)
@@ -227,12 +243,18 @@ export const test = base.extend<MyFixtures>({
             const page = await browser.firstWindow();
 
             // Provide the ElectronApp instance to the test
-            await use({ app: browser, databasePath: tempDatabaseFile, page });
+            await use({
+                app: browser,
+                databasePath: tempDatabaseFile,
+                page,
+                userDataDir,
+            });
         } finally {
-            // Cleanup: Close the browser and delete the temporary database file
+            // Cleanup: Close the browser and delete the temporary user-data dir
             if (browser) {
                 await browser.close();
             }
+            await fs.remove(userDataDir);
         }
     },
     electronAppEmpty: async ({}, use, testInfo) => {

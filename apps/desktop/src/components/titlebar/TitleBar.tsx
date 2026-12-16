@@ -19,6 +19,7 @@ import {
     Button,
 } from "@openmarch/ui";
 import UpdatePill from "@/updates/UpdatePill";
+import AgentIndicator from "@/agents/AgentIndicator";
 import FileControls from "./FileControls";
 import { T, useTranslate } from "@tolgee/react";
 import ActionButton from "@/shortcuts/ActionButton";
@@ -93,8 +94,11 @@ function SecondaryWindowTitleBar({
     return (
         <div
             className="main-app-titlebar text-text relative flex h-fit w-full items-center"
-            // Leave room for the system's window controls overlay.
+            // Leave room for the system's window controls overlay. On Linux
+            // they follow the desktop's layout (Electron 43+), so they can sit
+            // on the left, the right or both.
             style={{
+                paddingLeft: "env(titlebar-area-x, 0px)",
                 paddingRight:
                     "calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))",
             }}
@@ -243,6 +247,7 @@ function EditorTitleBar({
                                     </button>
                                 )}
                                 {!isWebBuild && <UpdatePill />}
+                                {!isWebBuild && <AgentIndicator />}
                                 {showControls && <FileControls />}
                             </>
                         )}

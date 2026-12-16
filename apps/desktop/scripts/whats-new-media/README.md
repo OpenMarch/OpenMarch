@@ -34,9 +34,17 @@ The clips (`clips.mjs`):
 | `view3d`   | demo                 | The 3D View in the Pro dome from a higher box angle than the press box seat, the band mid-march                                                                                                                                                           |
 | `props`    | demo                 | An amber riser sliding and turning along the back of the field in the 3D View, clear of every marcher (checked on every frame), from a camera high enough that the guard's flags don't rise over it; the frame follows the riser, found by its color      |
 | `tempo`    | `tempo-changes.dots` | Edit music (tempo mode) in the timeline pane, measures 6–11: it plays at ♩118, slows gradually to ♩81 (a ramp), then jumps back to ♩118 on measure 10                                                                                                     |
-| `pathways` | demo                 | Waits for #674 (see below)                                                                                                                                                                                                                                |
 
 The demo is `web/public/demos/part1-demo.dots`, converted to timelines when the app opens it.
+
+Three slides use screen recordings made by hand instead, not `record.mjs`: `follow.mp4`
+(follow the leader: a trail drawn out of a line's end, then played), `copy.mp4` (a curve copied
+and pasted onto a loose group) and `mirror.mp4` (the curve pasted mirrored, its mirror point
+moved). Each was cropped to the field and toolbar, sped up where long, and encoded the same way:
+1280 × 800, 60 fps, H.264 with no audio, its last 0.6 s blended into its first frames so it
+loops, and its first frame as the WebP poster. The guide's What's new page shows the same files
+(`whats-new-follow`, `whats-new-copy` and `whats-new-mirror` in `apps/website/public/docs/media/start`).
+To change one, record it again by hand.
 
 ## Recording on a desktop machine (macOS, Windows or Linux)
 
@@ -122,18 +130,13 @@ are per platform, so a host install won't run there).
 
 ## Slides waiting on a feature
 
-The Pathways slide (fork PR #674) is written but hidden. It has a `requires` field in
-`src/components/welcome/whatsNewSlides.ts`, checked against `SHIPPED_FEATURES`, and a
-placeholder poster from `placeholder.mjs` (needs ffmpeg's drawtext). When the Path pen is on
-main:
+A slide written before its feature reaches main can wait hidden: give it a `requires` field in
+`src/components/welcome/whatsNewSlides.ts`, checked against `SHIPPED_FEATURES`, a placeholder
+poster from `placeholder.mjs` (needs ffmpeg's drawtext), and `pending` on its `clips.mjs` entry
+so it's recorded only when named. When the feature lands, record its clip, add the video to its
+slide and set its switch in `SHIPPED_FEATURES` to `true`. None is waiting now.
 
-1. Check the selectors in its `clips.mjs` entry (marked `TODO(#674)`), then record it:
-   `node scripts/whats-new-media/record.mjs pathways`. This writes the real clip and poster
-   over the placeholder.
-2. Add the video to its slide and set its switch in `SHIPPED_FEATURES` to `true`.
-
-To review the hidden slides before then, run or build the app with
-`VITE_PUBLIC_WHATS_NEW_PREVIEW=true`.
+To review hidden slides, run or build the app with `VITE_PUBLIC_WHATS_NEW_PREVIEW=true`.
 
 ## The files
 

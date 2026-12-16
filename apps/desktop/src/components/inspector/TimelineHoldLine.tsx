@@ -5,14 +5,14 @@ import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useTimingObjects } from "@/hooks";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import {
-    heldSince,
-    marcherHoldState,
-    readsHeld,
-    sharedHoldState,
-    withHoldKind,
-    type HoldState,
+    marcherStateOnPage,
+    marksByMarcher,
+    readMarcherState,
+    sharedPageState,
     type NamedFlag,
-} from "@/timeline/timelineHoldState";
+    type SharedPageState,
+    type SincePage,
+} from "@/timeline/marcherState";
 import { holdTerms } from "@/timeline/holdTerms";
 import { useHeldMarksStore } from "@/timeline/useHeldMarks";
 import { pageFlags } from "@/timeline/timelinePlayhead";
@@ -26,15 +26,14 @@ import { Tip } from "@/components/ui/Tip";
 import { useExpertHolds } from "@/timeline/useExpertHolds";
 
 /**
- * The selection's state on the current page, in timeline mode (docs/timeline/ui.md UI-18):
- * moving on this page, or holding since Page X, where the selected marchers agree; nothing when
- * they don't. A hold says what decides it (`HoldKind`, fork #478) where every marcher agrees on
- * that too. The current page is the selected page, which follows the paused playhead
- * (`useTimelinePageBridge`).
+ * The selection's state on the current page, in timeline mode (docs/timeline/ui.md UI-18;
+ * `marcherState.ts`, ADR 0012 §8.3): Defined, Moving, Held or Not defined, where the selected
+ * marchers agree; nothing when they don't, and nothing on the first page. The current page is the
+ * selected page, which follows the paused playhead (`useTimelinePageBridge`).
  */
-export function useSelectionHoldState(
+export function useSelectionPageState(
     marcherIds: readonly number[],
-): HoldState | null {
+): SharedPageState | null {
     const resolver = useTimelineResolverStore((s) => s.resolver);
     const version = useTimelineResolverStore((s) => s.version);
     const { pages } = useTimingObjects()!;
@@ -44,31 +43,23 @@ export function useSelectionHoldState(
         void version; // a new version means new spans
         if (!resolver || !selectedPage || marcherIds.length === 0) return null;
         const all = pageFlags(pages);
-        const current = all.find((f) => f.page.id === selectedPage.id);
-        if (!current) return null;
+        const current = all.findIndex((f) => f.page.id === selectedPage.id);
+        // The first page is everyone's starting spot: no line
+        if (current <= 0) return null;
         const flags: NamedFlag[] = all.map((f) => ({
             beat: f.flag,
             name: f.page.name,
         }));
-        // Where the Held mark over the flag starts (Hold from last keyframe: this page only, R3)
-        const heldOnFlag = (id: number) => {
-            const mark = marks.find(
-                (m) =>
-                    m.marcherId === id &&
-                    m.start < current.flag &&
-                    current.flag <= m.end,
-            );
-            return mark ? heldSince(mark.start, flags) : null;
-        };
-        return sharedHoldState(
+        const held = marksByMarcher(marks);
+        return sharedPageState(
             marcherIds.map((id) =>
-                withHoldKind(
-                    marcherHoldState(
+                marcherStateOnPage(
+                    readMarcherState(
                         resolverSpans(resolver, id),
-                        current.flag,
-                        flags,
+                        held.get(id) ?? [],
                     ),
-                    { held: heldOnFlag(id) },
+                    flags[current]!.beat,
+                    flags,
                 ),
             ),
         );
@@ -79,12 +70,13 @@ const LINK_CLASS =
     "text-body text-text decoration-text/40 hover:decoration-text focus-visible:ring-accent rounded-6 inline-flex items-center gap-4 leading-none underline underline-offset-4 focus-visible:ring focus-visible:outline-none";
 
 /**
- * The marcher inspector's line for the selected marchers (UI-18), under Step Size: whether they
- * move on the current page or hold there, with a link to the page they last moved on
- * (defined-coordinates 08: readable, and visibly a link). A hold names its state in the working
- * words (`holdTerms`, fork #478): "Not defined · showing Page 2", or "Held · since Page 3" for the
- * page its Held mark starts on (holds review R3). A mix of Held and Not defined keeps "Last moved on Page 2". Nothing where they don't
- * agree.
+ * The marcher inspector's line for the selected marchers (UI-18), under Step Size: their state on
+ * the current page (`marcherState.ts`), in the working words (`holdTerms`). A Defined marcher
+ * "Moves on this page". The others are a link (defined-coordinates 08: readable, and visibly a
+ * link) to the page the state points at: "Moving · lands on Page 5" for the page its move lands
+ * on, "Held · since Page 3" for the page its hold starts on, "Not defined · showing Page 2" for
+ * the page it last landed on. A mix of Held and Not defined keeps "Last moved on Page 2". Nothing
+ * where they don't agree.
  *
  * How many of the selection are Held is `TimelineHeldCount`'s line, higher up.
  */
@@ -94,44 +86,31 @@ export default function TimelineHoldLine({
     marcherIds: readonly number[];
 }) {
     const { t } = useTranslate();
-    const state = useSelectionHoldState(marcherIds);
+    const state = useSelectionPageState(marcherIds);
     let line: ReactNode = null;
-    if (state?.kind === "movesHere")
-        line = (
-            <p
-                className="text-body text-text px-6 leading-none"
-                data-testid="timeline-hold-line"
-            >
-                {t("inspector.marcher.timeline.movesOnThisPage", {
-                    defaultValue: "Moves on this page",
-                })}
-            </p>
+    const plain = (text: string) => (
+        <p
+            className="text-body text-text px-6 leading-none"
+            data-testid="timeline-hold-line"
+        >
+            {text}
+        </p>
+    );
+    if (state?.kind === "defined")
+        line = plain(
+            t("inspector.marcher.timeline.movesOnThisPage", {
+                defaultValue: "Moves on this page",
+            }),
         );
+    else if (state?.kind === "moving" && !state.landing)
+        // A move that lands after the last page: nowhere to jump to
+        line = plain(holdTerms().moving);
     else if (state) {
-        const { page: holdPage, fromStart } = state;
+        const target = state.kind === "moving" ? state.landing! : state.page;
         line = (
             <p className="flex flex-wrap items-center gap-6 px-6 leading-none">
                 {/* A long press shows it on a tablet, where nothing hovers (tablet plan 4.2) */}
-                <Tip
-                    side="bottom"
-                    label={
-                        fromStart
-                            ? t("inspector.marcher.timeline.goToStart", {
-                                  defaultValue: "Go to the start",
-                              })
-                            : readsHeld(state.how)
-                              ? t("inspector.marcher.timeline.goToHeldPage", {
-                                    defaultValue:
-                                        "Go to Page {page}, where this hold starts",
-                                    page: holdPage.name,
-                                })
-                              : t("inspector.marcher.timeline.goToPage", {
-                                    defaultValue:
-                                        "Go to Page {page}, where these marchers last moved",
-                                    page: holdPage.name,
-                                })
-                    }
-                >
+                <Tip side="bottom" label={linkTip(t, state)}>
                     <button
                         type="button"
                         className={LINK_CLASS}
@@ -141,10 +120,10 @@ export default function TimelineHoldLine({
                         onClick={() =>
                             useTimelineSelectionStore
                                 .getState()
-                                .seek(holdPage.beat)
+                                .seek(target.beat)
                         }
                     >
-                        {holdText(t, state)}
+                        {linkText(t, state)}
                         <ArrowRightIcon size={14} aria-hidden />
                     </button>
                 </Tip>
@@ -190,13 +169,42 @@ export function TimelineHeldCount({
 
 type Translate = ReturnType<typeof useTranslate>["t"];
 
-/** The hold link's words: the state that decides the hold, where known, and the page it shows. */
-function holdText(
-    t: Translate,
-    state: Extract<HoldState, { kind: "holding" }>,
-): string {
-    const { page, fromStart, how } = state;
-    if (how === "notDefined")
+/** A state the line shows as a link to a page. */
+type LinkedState = Exclude<SharedPageState, { kind: "defined" }>;
+
+/** Where the link goes, and why: its tooltip. */
+function linkTip(t: Translate, state: LinkedState): string {
+    if (state.kind === "moving")
+        return t("inspector.marcher.timeline.goToLandingPage", {
+            defaultValue: "Go to Page {page}, where this move lands",
+            page: state.landing?.name,
+        });
+    if (state.fromStart)
+        return t("inspector.marcher.timeline.goToStart", {
+            defaultValue: "Go to the start",
+        });
+    return state.kind === "held"
+        ? t("inspector.marcher.timeline.goToHeldPage", {
+              defaultValue: "Go to Page {page}, where this hold starts",
+              page: state.page.name,
+          })
+        : t("inspector.marcher.timeline.goToPage", {
+              defaultValue:
+                  "Go to Page {page}, where these marchers last moved",
+              page: state.page.name,
+          });
+}
+
+/** The link's words: the state, and the page it points at. */
+function linkText(t: Translate, state: LinkedState): string {
+    if (state.kind === "moving")
+        return t("inspector.marcher.timeline.movingLandsOn", {
+            defaultValue: "{moving} · lands on Page {page}",
+            ...holdTerms(),
+            page: state.landing?.name,
+        });
+    const { page, fromStart }: SincePage = state;
+    if (state.kind === "notDefined")
         return fromStart
             ? t("inspector.marcher.timeline.notDefinedFromStart", {
                   defaultValue: "{notDefined} · showing the start",
@@ -207,7 +215,7 @@ function holdText(
                   ...holdTerms(),
                   page: page.name,
               });
-    if (readsHeld(how))
+    if (state.kind === "held")
         return fromStart
             ? t("inspector.marcher.timeline.heldFromStart", {
                   defaultValue: "{held} · since the start",

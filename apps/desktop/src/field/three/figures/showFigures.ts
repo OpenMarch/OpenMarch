@@ -31,7 +31,23 @@ import { flagDesignOf } from "@/view3d/window/performers/marchers/flagDesigns";
 import { showAssetBlobCache } from "@/hooks/queries/useShowAssets";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { BakedFigure, FigureLayout } from "./bakeFigures";
-import type { FigureBakeReply, FigureBakeRequest } from "./figureBakeProtocol";
+import type {
+    FigureBakeReply,
+    FigureBakeRequest,
+    FigureFlatsArt,
+} from "./figureBakeProtocol";
+import { FIGURE_BODY } from "@/view3d/core/marchers/figureDress";
+import {
+    flatsArtworkOf,
+    flatsDpi,
+    isUniformPackValue,
+} from "@/view3d/core/marchers/uniformArtwork";
+import {
+    flatsBody,
+    flatsResourceKey,
+} from "@/view3d/window/performers/marchers/marcherBodies";
+import { useFlatsWear } from "@/view3d/window/uniformPack/useFlatsWear";
+import { uniformPackQueryOptions } from "@/hooks/queries/useUniformPack";
 import FigureBakeWorker from "./figureBake.worker.ts?worker";
 import { fillToNumber, type UniformLook } from "@/view3d/core/marchers/looks";
 
@@ -93,6 +109,7 @@ const logReport = (text: string) => console.info(text);
 function bakeInWorker(
     looks: readonly UniformLook[],
     flagArtworks: ReadonlyMap<string, Uint8Array>,
+    flats: readonly FigureFlatsArt[],
 ): Promise<(BakedFigure | null)[] | null> {
     return new Promise((resolve) => {
         let worker: Worker;
@@ -123,8 +140,12 @@ function bakeInWorker(
             console.warn("Performer figures: the bake worker failed", event);
             done(null);
         };
-        // copied, not moved: the designs' bytes stay in the assets' cache
-        worker.postMessage({ looks, flagArtworks } satisfies FigureBakeRequest);
+        // the designs' bytes are copied (they stay in the assets' cache); the uniforms' art,
+        // copied for this bake, moves
+        worker.postMessage(
+            { looks, flagArtworks, flats } satisfies FigureBakeRequest,
+            flats.flatMap((f) => [f.atlas, f.lut.buffer]),
+        );
     });
 }
 
@@ -145,23 +166,86 @@ async function readFlagArtworks(
     return out;
 }
 
+/**
+ * The art of each custom uniform `looks` wear, on the figures' body, composed here as the 3D
+ * View composes it (a worker can't). `copy` makes a bake's own copy of it (a worker bake takes
+ * it); `release` lets go of the atlases once the bake is done.
+ */
+async function readFlatsArt(looks: readonly UniformLook[]): Promise<{
+    copy: () => Promise<FigureFlatsArt[]>;
+    release: () => void;
+}> {
+    const ids = [...new Set(looks.flatMap((l) => l.options.artwork ?? []))];
+    if (ids.length === 0) return { copy: async () => [], release: () => {} };
+    const { acquireFlats, releaseFlats, loadFlatsGeometry, loadFlatsLut } =
+        await import("@/view3d/window/performers/marchers/flatsAtlas");
+    // the bake's marchers are "high" quality, so they wear their own body type's art
+    const body = flatsBody(FIGURE_BODY.bodyType, "high");
+    const dpi = flatsDpi("high");
+    const acquired: typeof ids = [];
+    const release = () => {
+        for (const id of acquired) releaseFlats(id, body, dpi);
+    };
+    try {
+        const [{ layout }, lut] = await Promise.all([
+            loadFlatsGeometry(),
+            loadFlatsLut(body),
+        ]);
+        const atlases = await Promise.all(
+            ids.map((id) => {
+                acquired.push(id);
+                return acquireFlats(id, body, dpi);
+            }),
+        );
+        const table = lut.image.data as Uint16Array;
+        return {
+            copy: () =>
+                Promise.all(
+                    ids.map(async (id, i) => ({
+                        key: flatsResourceKey(id, body),
+                        atlas: await createImageBitmap(
+                            atlases[i].texture.image as ImageBitmap,
+                        ),
+                        rect: atlases[i].rect,
+                        lut: table.slice(),
+                        layout,
+                    })),
+                ),
+            release,
+        };
+    } catch (error) {
+        release();
+        throw error;
+    }
+}
+
 /** Bakes `looks` in a worker, or on the main thread when a worker can't. */
 async function bakeLooks(
     looks: readonly UniformLook[],
 ): Promise<(BakedFigure | null)[]> {
     const flagArtworks = await readFlagArtworks(looks);
-    if (workerBakes) {
-        const baked = await bakeInWorker(looks, flagArtworks);
-        if (baked) return baked;
-        workerBakes = false;
+    const flats = await readFlatsArt(looks);
+    try {
+        if (workerBakes) {
+            const baked = await bakeInWorker(
+                looks,
+                flagArtworks,
+                await flats.copy(),
+            );
+            if (baked) return baked;
+            workerBakes = false;
+        }
+        const { bakeFigures } = await import("./bakeFigures");
+        const art = await flats.copy();
+        // one at a time: a main-thread bake lends the flags' texture to the shared silk material
+        const run = mainThreadBakes.then(() =>
+            bakeFigures(looks, undefined, undefined, flagArtworks, art),
+        );
+        mainThreadBakes = run.catch(() => undefined);
+        return await run;
+    } finally {
+        flats.release();
     }
-    const { bakeFigures } = await import("./bakeFigures");
-    // one at a time: a main-thread bake lends the flags' texture to the shared silk material
-    const run = mainThreadBakes.then(() =>
-        bakeFigures(looks, undefined, undefined, flagArtworks),
-    );
-    mainThreadBakes = run.catch(() => undefined);
-    return run;
 }
 
 /** The main-thread bake running now, if any: the next waits for it. */
@@ -378,6 +462,15 @@ export function useShowFigures(
     const { data: venue } = useVenueSettings();
     const { uniforms, guardUniforms, brassFinish, tuba } = venue ?? {};
     const hasVenue = !!venue;
+    // the band's custom uniform, as the 3D View wears it
+    const artwork = useFlatsWear(venue?.uniformArtwork, venue?.uniformMode);
+    const artworkKey = flatsArtworkOf(venue?.uniformArtwork);
+    const packValue =
+        artworkKey && isUniformPackValue(artworkKey) ? artworkKey : null;
+    const { status: packStatus } = useQuery(uniformPackQueryOptions(packValue));
+    // a custom uniform still being read: wait for it, so nothing bakes in the preset first. One
+    // that can't be read leaves the band in its preset, as in the 3D View
+    const artworkReady = !packValue || !!artwork || packStatus !== "pending";
     // a section's fill colors its drum shells and flag silks, as in the 3D View
     const { data: sectionAppearances } = useQuery(
         allSectionAppearancesQueryOptions(),
@@ -400,7 +493,8 @@ export function useShowFigures(
     }, [performers, sectionAppearances]);
     // each count's length, for snaps keyed in fixed time
     const beats = useTimingObjects()?.beats;
-    const ready = hasVenue && !!sectionAppearances && !!cues && !!beats;
+    const ready =
+        hasVenue && artworkReady && !!sectionAppearances && !!cues && !!beats;
     const computed = useMemo(() => {
         if (!ready) return null;
         const duration = new Map(beats.map((b) => [b.id, b.duration]));
@@ -412,7 +506,7 @@ export function useShowFigures(
             (
                 JSON.parse(performersKey) as [number, string, number | null][]
             ).map(([id, section, fill]) => ({ id, section, fill })),
-            { uniforms, guardUniforms, brassFinish, tuba },
+            { uniforms, guardUniforms, brassFinish, tuba, artwork },
             (id, base) =>
                 performerLook(cues.compiled, id, base, {
                     secondsPerCount,
@@ -428,6 +522,7 @@ export function useShowFigures(
         guardUniforms,
         brassFinish,
         tuba,
+        artwork,
     ]);
     // the same figures object while nothing a figure shows changed (a cue edit elsewhere)
     const figures = useStableFigures(computed);

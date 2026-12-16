@@ -19,10 +19,16 @@ import {
     isSignInEnabled,
 } from "../../src/global/auth/constants";
 import { handOffShow } from "./handoff";
-import { registerReportHandlers } from "./report";
+import { registerReportHandlers, rememberWebDrillFile } from "./report";
 import { webChannel, webExampleShows } from "../../src/utilities/webBuild";
 import { isStandalone } from "../../src/utilities/homeScreen";
 import { GPU_CRASHED_CHANNEL } from "../../electron/main/gpu";
+import {
+    AGENTS_TURN_OFF_CHANNEL,
+    ANALYTICS_SET_CONSENT_CHANNEL,
+    SETTINGS_SET_FROM_AGENT_CHANNEL,
+} from "../../src/settings/settingsChannels";
+import { checkAudioBytes } from "../../electron/main/audioBytes";
 import { useWebLibraryStore } from "../../src/stores/WebLibraryStore";
 import { requestOpenSettings } from "../../src/utilities/settingsSheet";
 import tolgee from "../../src/global/singletons/Tolgee";
@@ -453,6 +459,25 @@ async function openExampleShow(path: string): Promise<number> {
     return openShowFile(new File([await response.blob()], name));
 }
 
+/** Stores audio as the selected audio file, in the worker; worded for the page */
+async function insertAudio(data: ArrayBuffer, name: string) {
+    const response = await invokeWorker<{
+        success: boolean;
+        error?: { message?: string };
+    }>(WEB_CHANNELS.insertAudio, data, name);
+    // The worker sends a key for the page to word (`WORKER_ERRORS`)
+    const message = response.error?.message;
+    return message === undefined
+        ? response
+        : {
+              ...response,
+              error: {
+                  ...response.error,
+                  message: workerErrorText(message),
+              },
+          };
+}
+
 // eslint-disable-next-line max-lines-per-function
 export function registerPageHandlers({ isSettingsTab = false } = {}) {
     // Settings, theme and language, from electron/main/index.ts.
@@ -463,6 +488,13 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     listenInPage("settings:set", (values: Record<string, unknown>) =>
         setSettings(values),
     );
+    listenInPage(AGENTS_TURN_OFF_CHANNEL, () => {});
+    listenInPage(ANALYTICS_SET_CONSENT_CHANNEL, () => {});
+    handleInPage(SETTINGS_SET_FROM_AGENT_CHANNEL, () => ({
+        ok: false,
+        code: "setting_protected",
+        rejectedKeys: [],
+    }));
     handleInPage("get-theme", () => settings.get("theme") ?? "light");
     handleInPage("set-theme", (theme: string) => setSettings({ theme }));
     handleInPage("get-language", () => settings.get("language") ?? "en");
@@ -569,10 +601,10 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage("newShow:chooseDrillFile", async () => {
         const file = await pickFile(".drl,.3dz");
         if (!file) return null;
-        return {
-            path: file.name,
-            bytes: new Uint8Array(await file.arrayBuffer()),
-        };
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        // A drill import report can send it later
+        rememberWebDrillFile({ name: file.name, bytes });
+        return { path: file.name, bytes };
     });
     // The wizard needs a location to be valid; the worker names the show
     // from its title, so any will do, and the wizard doesn't show it.
@@ -614,21 +646,20 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
             }
         }
         if (!file) return { success: false, cancelled: true };
-        const response = await invokeWorker<{
-            success: boolean;
-            error?: { message?: string };
-        }>(WEB_CHANNELS.insertAudio, await file.arrayBuffer(), file.name);
-        // The worker sends a key for the page to word (`WORKER_ERRORS`)
-        const message = response.error?.message;
-        return message === undefined
-            ? response
-            : {
-                  ...response,
-                  error: {
-                      ...response.error,
-                      message: workerErrorText(message),
-                  },
-              };
+        return insertAudio(await file.arrayBuffer(), file.name);
+    });
+    // A drill's music, already in the page: no picker. Refused as on desktop
+    // (`checkAudioBytes`), in the same error shape
+    handleInPage("audio:insertBytes", (audio: unknown) => {
+        const checked = checkAudioBytes(audio);
+        if (!checked.ok)
+            return {
+                success: false,
+                error: {
+                    message: tolgee.t(checked.messageKey, checked.params),
+                },
+            };
+        return insertAudio(checked.data.slice().buffer, checked.name);
     });
     // Video export: the renderer encodes, the file goes to browser storage
     // and is saved from a tap (see ./videoExport.ts).

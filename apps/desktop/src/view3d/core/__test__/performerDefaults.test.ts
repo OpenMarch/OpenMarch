@@ -6,11 +6,11 @@ import {
 } from "../performerDefaults";
 
 describe("performerDefaults", () => {
-    it("is left foot, foot on the dot, round the corner, stand on holds, drums crab", () => {
+    it("is left foot, foot on the dot, straight across, stand on holds, drums crab", () => {
         expect(performerDefaults(undefined)).toEqual({
             stepOffFoot: "left",
             dotMode: "foot",
-            directionChange: "corner",
+            directionChange: "direct",
             holdWhileBandMoves: "stand",
             percussionTravel: "crab",
         });

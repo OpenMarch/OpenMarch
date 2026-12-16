@@ -47,10 +47,14 @@ import { useTheme } from "@/context/ThemeContext";
 import type { FieldVenueAround } from "@/stores/UiSettingsStore";
 import { NOTHING_PAINTED, type PaintedMarkings } from "@/field/fieldPlan";
 import {
+    fieldWash,
     planBaseColor,
+    standsWash,
     venuePaintedMarkings,
     venuePasses,
+    type Rgb,
     type VenueLook,
+    type Wash,
 } from "./fieldVenue";
 
 /**
@@ -68,6 +72,12 @@ const FIELD_ORDER = -1.6;
 
 /** Turf around the field for the edge, in meters, feathered over its outer half. */
 const EDGE = 9;
+/**
+ * How far past the field's line the edge's wash turns from the field's background to the page's
+ * in dark mode, in meters: short, so the edge is turf against the page, not a halo of the field's
+ * color (#1228). Light mode keeps the field's background, so this changes nothing there.
+ */
+const EDGE_EASE = 1;
 /** Texture size: a wash doesn't need the 3D View's detail, and tablets have little memory. */
 const LONG_SIDE = 2048;
 /** How far past the field the stands render reaches, in meters. */
@@ -81,8 +91,16 @@ interface Surface {
     base: [number, number, number];
     /** Its colors are linear (a render), not sRGB (a canvas). */
     linear: boolean;
+    /** The field's own part of the texture, in UV: min u, min v, max u, max v. */
+    inner: [number, number, number, number];
+    /** How far past `inner` (in UV) the wash eases from the field's background to the page. */
+    ramp: [number, number];
     dispose(): void;
 }
+
+/** A surface that is all field (or all stands): the wash never reaches the page's color. */
+const ALL_INNER: Surface["inner"] = [0, 0, 1, 1];
+const NO_RAMP: Surface["ramp"] = [1, 1];
 
 function canvasTexture(canvas: HTMLCanvasElement): CanvasTexture {
     const texture = new CanvasTexture(canvas);
@@ -130,11 +148,17 @@ function paintSurface(
         if (m > 0) feather(g, layout.width, layout.height, m * layout.scaleX);
     }
     const texture = canvasTexture(canvas);
+    // The edge as a share of the texture, each way. Past the field's line the wash eases to the
+    // edge's background over `EDGE_EASE`: the page in dark mode, so the edge fades into it (#1228)
+    const w = footprint.maxX - footprint.minX;
+    const d = footprint.maxZ - footprint.minZ;
     return {
         texture,
         footprint,
         base,
         linear: false,
+        inner: m > 0 ? [m / w, m / d, 1 - m / w, 1 - m / d] : ALL_INNER,
+        ramp: m > 0 ? [EDGE_EASE / w, EDGE_EASE / d] : NO_RAMP,
         dispose: () => texture.dispose(),
     };
 }
@@ -312,6 +336,8 @@ function renderAround(
         footprint: { ...footprint, minZ: footprint.maxZ, maxZ: footprint.minZ },
         base: [0.5, 0.5, 0.5],
         linear: true,
+        inner: ALL_INNER,
+        ramp: NO_RAMP,
         dispose: () => target.dispose(),
     };
 }
@@ -326,6 +352,9 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform vec3 bg;
+uniform vec3 edgeBg;
+uniform vec4 inner;
+uniform vec2 ramp;
 uniform vec3 base;
 uniform float amount;
 uniform float saturation;
@@ -336,6 +365,11 @@ varying vec2 vUv;
 vec3 saturate3(vec3 c, float s) {
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     return mix(vec3(l), c, s);
+}
+// The field's background on the field, easing to the page past it (fieldVenue's washBackground)
+vec3 washBg() {
+    vec2 past = max(max(inner.xy - vUv, vUv - inner.zw), 0.0) / ramp;
+    return mix(bg, edgeBg, smoothstep(0.0, 1.0, max(past.x, past.y)));
 }
 vec3 toSrgb(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -348,18 +382,9 @@ void main() {
         return;
     }
     vec3 g = saturate3(c.rgb, saturation);
-    vec3 washed = mix(bg, g, amount) + (g - saturate3(base, saturation)) * detail;
+    vec3 washed = mix(washBg(), g, amount) + (g - saturate3(base, saturation)) * detail;
     gl_FragColor = vec4(clamp(washed, 0.0, 1.0), c.a);
 }`;
-
-interface Wash {
-    amount: number;
-    saturation: number;
-    detail: number;
-    ink: boolean;
-    /** What the wash fades toward, 0..1 RGB. */
-    background: [number, number, number];
-}
 
 /** A plane in field pixels showing `surface`, washed. */
 function useSurfaceMesh(
@@ -378,6 +403,9 @@ function useSurfaceMesh(
             uniforms: {
                 map: { value: surface.texture },
                 bg: { value: wash.background },
+                edgeBg: { value: wash.edgeBackground },
+                inner: { value: surface.inner },
+                ramp: { value: surface.ramp },
                 base: { value: surface.base },
                 amount: { value: wash.amount },
                 saturation: { value: wash.saturation },
@@ -441,7 +469,7 @@ function useFontsReady(): boolean {
 }
 
 /** The app's background, which shows around the field, 0..1 RGB. */
-function pageBackground(): [number, number, number] {
+function pageBackground(): Rgb {
     const css = getComputedStyle(document.documentElement)
         .getPropertyValue("--color-bg-1")
         .match(/\d+(\.\d+)?/g);
@@ -587,40 +615,30 @@ export default function VenueUnderlayLayer({
     // keeps drawing the old render target while the new one renders
     useEffect(() => () => stands?.dispose(), [stands]);
 
-    const fieldBackground = fieldProperties.theme.background;
-    const fieldMesh = useSurfaceMesh(
-        field,
-        fieldProperties,
-        look && {
-            amount: look.amount,
-            saturation: look.saturation,
-            detail: look.detail,
-            ink: look.ink,
-            background: [
-                fieldBackground.r / 255,
-                fieldBackground.g / 255,
-                fieldBackground.b / 255,
-            ],
-        },
-        FIELD_ORDER,
-    );
-    // Around the field the page shows, so the stands fade toward it (dark in dark mode)
+    // Around the field the page shows, so the stands fade toward it, and in dark mode the turf
+    // edge too (light mode keeps the edge fading to the field's background, as before)
     const page = useMemo(
         () => pageBackground(),
         // `appTheme` is what the dark class follows
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [appTheme],
     );
+    const fieldMesh = useSurfaceMesh(
+        field,
+        fieldProperties,
+        look &&
+            fieldWash(
+                look,
+                fieldProperties.theme.background,
+                page,
+                appTheme === "dark",
+            ),
+        FIELD_ORDER,
+    );
     const standsMesh = useSurfaceMesh(
         stands,
         fieldProperties,
-        look && {
-            amount: look.aroundAmount,
-            saturation: look.ink ? 0 : look.saturation,
-            detail: 0,
-            ink: false,
-            background: page,
-        },
+        look && standsWash(look, page),
         AROUND_ORDER,
     );
 

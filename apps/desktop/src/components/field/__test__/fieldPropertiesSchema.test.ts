@@ -19,6 +19,21 @@ const template =
     FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES;
 
 describe(".fieldots import and export", () => {
+    it("keeps the template id", () => {
+        const field = new FieldProperties({
+            ...template,
+            name: "Lincoln High field",
+            templateId: "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES",
+        });
+        expect(imported(exported(field)).templateId).toBe(
+            "HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES",
+        );
+    });
+
+    it("opens a file without a template id", () => {
+        expect(imported(exported(template)).templateId).toBeUndefined();
+    });
+
     it("keeps a non-default step size warning threshold", () => {
         const field = new FieldProperties({
             ...template,

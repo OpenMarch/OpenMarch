@@ -16,6 +16,7 @@
  */
 import type { Detail } from "@/view3d/core/instruments/model";
 import manifestJson from "@/view3d/assets/pit/manifest.json";
+import { fullDetail } from "../exportDetail";
 
 /** One model's size in meters. */
 interface PitSize {
@@ -196,6 +197,8 @@ export function isNearPitItem(
     was: boolean | undefined,
     sizeM = 0,
 ): boolean {
+    // A Full-quality video export draws every prop at full detail
+    if (fullDetail()) return true;
     const near = Math.min(
         PIT_NEAR_MAX_M,
         Math.max(PIT_NEAR_M, sizeM * PIT_NEAR_PER_M),

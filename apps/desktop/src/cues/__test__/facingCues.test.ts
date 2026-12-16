@@ -259,6 +259,28 @@ describe("the Facing lane (#993)", () => {
         ]);
     });
 
+    it("draws a prop's turns in a row of its own, and leaves equipment out (2026-12-05)", () => {
+        // Marcher 20 is a prop, 21 an equipment item: the compile has the props alone
+        const cues = [
+            stored(8, "builtin:facing.angle", [20, 21], {
+                settings: { degrees: 90 },
+                transition: 3,
+            }),
+        ];
+        const show = compileShowCues(MARCHERS, BEATS, cues, [], new Set([20]));
+        expect(facingAt(show.compiled, 20, 8)).toBe(90);
+        expect(show.compiled.segments(21, "facing")).toEqual([]);
+        const lane = facingLane({
+            compiled: show.compiled,
+            cues,
+            marcherIds: [1, 2, 3, 4, 20],
+        });
+        expect(lane.rows.map((r) => r.marcherIds)).toEqual([[20]]);
+        expect(lane.keys).toEqual([
+            { count: 8, cueIds: [cues[0]!.id], marcherIds: [20] },
+        ]);
+    });
+
     it("names a turn by its angles, and a hold by its facing", () => {
         const names = {
             front: "Front",

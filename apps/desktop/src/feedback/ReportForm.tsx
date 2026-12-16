@@ -2,7 +2,7 @@
  * The report form inside the #report window (fork #801): what kind of report,
  * a title, that kind's questions, what to attach, and what may be made public.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { T, useTranslate } from "@tolgee/react";
 import {
     Button,
@@ -42,6 +42,15 @@ import { useReportRecording } from "./useReportRecording";
 import { ReportSendError, submitReport } from "./reportsApi";
 import { sendFailure, type SendFailure } from "./sendFailure";
 import { useReportDrawerStore } from "./openReport";
+import Field from "./ReportField";
+import DrillReportFields, {
+    chooseDrillForReport,
+    toArrayBuffer,
+    type ChartSlot,
+    type PickedFile,
+    type PickProblem,
+} from "./DrillReportFields";
+import { drillFileProblem, type ReportDrillFile } from "./drillReportFiles";
 
 export interface RecordingInProgress {
     readonly startedAt: number;
@@ -73,10 +82,93 @@ export default function ReportForm({
     const recording = useReportRecording();
     const problems = draftProblems(draft);
 
+    // A drill import report: the drill file, and charts to compare it with
+    const [drillFile, setDrillFile] = useState<PickedFile | null>(null);
+    const [loadingDrillFile, setLoadingDrillFile] = useState(false);
+    const [charts, setCharts] = useState<
+        Partial<Record<ChartSlot, PickedFile>>
+    >({});
+    const [pickProblem, setPickProblem] = useState<PickProblem | null>(null);
+    const drillImport = draft.type === "drill_import";
+    const needsDrillFile = drillImport && drillFile === null;
+
+    // Whatever opened the drawer may ask for a kind of report ("Report this drill")
+    const requested = useReportDrawerStore((s) => s.requested);
+    useEffect(() => {
+        if (requested) setDraft((d) => ({ ...d, type: requested.type }));
+    }, [requested]);
+
+    // A drill import report starts with the drill last picked for importing, named in the title
+    const takeDrill = (file: PickedFile) => {
+        setDrillFile(file);
+        setDraft((d) =>
+            d.title.trim()
+                ? d
+                : {
+                      ...d,
+                      title: t("feedback.drill.titleDefault", {
+                          fileName: file.name,
+                      }),
+                  },
+        );
+    };
+    // Once when the form turns to a drill import, and again on each "Report this drill"
+    const lastDrillAsk = useRef<number | null>(null);
+    const drillAsk = requested?.type === "drill_import" ? requested.nonce : 0;
+    useEffect(() => {
+        if (!drillImport || lastDrillAsk.current === drillAsk) return;
+        lastDrillAsk.current = drillAsk;
+        setLoadingDrillFile(true);
+        void window.electron.report
+            .lastDrillFile()
+            .then((file) => {
+                if (
+                    file &&
+                    !drillFileProblem(
+                        "drill_file",
+                        file.name,
+                        file.bytes.byteLength,
+                    )
+                )
+                    takeDrill({
+                        name: file.name,
+                        bytes: toArrayBuffer(file.bytes),
+                    });
+            })
+            .catch(() => {
+                // Nothing remembered: the form asks for it
+            })
+            .finally(() => setLoadingDrillFile(false));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [drillImport, drillAsk]);
+    const chooseDrill = async () => {
+        const file = await chooseDrillForReport();
+        if (!file) return;
+        const reason = drillFileProblem(
+            "drill_file",
+            file.name,
+            file.bytes.byteLength,
+        );
+        setPickProblem(reason ? { slot: "drill_file", reason } : null);
+        if (!reason) takeDrill(file);
+    };
+    const drillFilesToSend = (): ReportDrillFile[] =>
+        drillImport && drillFile
+            ? [
+                  { slot: "drill_file", ...drillFile },
+                  ...Object.entries(charts).map(([slot, file]) => ({
+                      slot: slot as ChartSlot,
+                      ...file,
+                  })),
+              ]
+            : [];
+
     // Closing the drawer asks first once there's something to lose
     const dirty =
         recording.state.status === "done" ||
         draft.title.trim() !== "" ||
+        draft.drillProblems.length > 0 ||
+        Object.keys(charts).length > 0 ||
         Object.values(draft.answers).some((a) => a?.trim());
     useEffect(() => setDirty(dirty), [dirty, setDirty]);
     // The drawer can't be closed mid-send: the send would carry on unseen
@@ -140,9 +232,11 @@ export default function ReportForm({
         setStep(null);
         setError(null);
         try {
+            const drillFiles = drillFilesToSend();
             const payload = buildPayload(draft, context, {
                 hasVideo,
                 hasShowFile: sendsShowFile,
+                hasDrillFile: drillFiles.length > 0,
             });
             const { url, showFileTooLarge } = await submitReport(payload, {
                 sendShowFile: sendsShowFile,
@@ -156,6 +250,7 @@ export default function ReportForm({
                               seconds: recording.state.seconds,
                           }
                         : undefined,
+                drillFiles,
             });
             onSent({ url, showFileTooLarge });
         } catch (error) {
@@ -177,7 +272,8 @@ export default function ReportForm({
             className="mx-auto flex max-w-[36rem] flex-col gap-24 px-24 py-24"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (problems.length === 0 && !sending) void send();
+                if (problems.length === 0 && !needsDrillFile && !sending)
+                    void send();
             }}
         >
             <h1 className="text-h4">
@@ -210,6 +306,27 @@ export default function ReportForm({
                     ))}
                 </RadioGroup>
             </Field>
+
+            {drillImport && (
+                <DrillReportFields
+                    drillFile={drillFile}
+                    loadingDrillFile={loadingDrillFile}
+                    onChooseDrill={() => void chooseDrill()}
+                    problems={draft.drillProblems}
+                    onProblems={(drillProblems) => update({ drillProblems })}
+                    charts={charts}
+                    onChart={(slot, file) =>
+                        setCharts((c) => {
+                            const next = { ...c };
+                            if (file) next[slot] = file;
+                            else delete next[slot];
+                            return next;
+                        })
+                    }
+                    pickProblem={pickProblem}
+                    onPickProblem={setPickProblem}
+                />
+            )}
 
             {draft.type && (
                 <>
@@ -317,6 +434,21 @@ export default function ReportForm({
                                     }
                                 />
                             )}
+                            {drillImport && drillFile && (
+                                <CheckRow
+                                    id="report-drill-test-public"
+                                    checked={draft.consent.drillTestPublic}
+                                    onChange={(v) =>
+                                        setConsent("drillTestPublic", v)
+                                    }
+                                    label={
+                                        <T keyName="feedback.public.drillTest" />
+                                    }
+                                    hint={
+                                        <T keyName="feedback.public.drillTest.hint" />
+                                    }
+                                />
+                            )}
                             <CheckRow
                                 id="report-credit"
                                 checked={draft.consent.creditByName}
@@ -332,6 +464,7 @@ export default function ReportForm({
                             className="self-start"
                             disabled={
                                 problems.length > 0 ||
+                                needsDrillFile ||
                                 sending ||
                                 recording.state.status === "recording"
                             }
@@ -344,6 +477,11 @@ export default function ReportForm({
                                 }
                             />
                         </Button>
+                        {needsDrillFile && !loadingDrillFile && (
+                            <p className="text-sub text-text-subtitle">
+                                <T keyName="feedback.drill.file.needed" />
+                            </p>
+                        )}
                         {error && (
                             <div
                                 role="alert"
@@ -369,29 +507,6 @@ export default function ReportForm({
                 </>
             )}
         </form>
-    );
-}
-
-function Field({
-    label,
-    htmlFor,
-    children,
-}: {
-    label: ReactNode;
-    htmlFor?: string;
-    children: ReactNode;
-}) {
-    return (
-        <div className="flex flex-col gap-8">
-            {htmlFor ? (
-                <label htmlFor={htmlFor} className="text-body font-medium">
-                    {label}
-                </label>
-            ) : (
-                <span className="text-body font-medium">{label}</span>
-            )}
-            {children}
-        </div>
     );
 }
 

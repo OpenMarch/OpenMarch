@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerspectiveCamera } from "three";
-import type { CinemaContext, CinemaShot } from "@openmarch/core";
+import type { CinemaContext } from "@openmarch/core";
+import type { TimedCut } from "@/cameraLane/cameraLaneModel";
+import { CAMERA_LANE_STORAGE_KEY } from "@/cameraLane/available";
 import { useCameraStore } from "../../camera/cameraStore";
 import { RigController } from "../../camera/rigController";
-import { demoTrack } from "../demoTrack";
 import {
-    DIRECTOR_STORAGE_KEY,
-    directedPose,
     directorAvailable,
-    toggleDirector,
+    isLaneCutting,
+    laneCutAt,
+    backToCameras,
     useDirectorStore,
+    whileLaneCuts,
+    wideShotPose,
 } from "../directorStore";
 
 const ctx: CinemaContext = {
@@ -21,10 +24,20 @@ const ctx: CinemaContext = {
         { x: 10, z: -25 },
     ],
 };
-const track = (): CinemaShot[] => demoTrack(64, (count) => count * 500);
+const cuts = (): TimedCut[] => [
+    { cutId: 1, startMs: 2000, cameraId: "pressBox" },
+    { cutId: 2, startMs: 8000, cameraId: "endZone" },
+    { cutId: 3, startMs: 16000, cameraId: "gone" },
+];
 
 beforeEach(() => {
-    useDirectorStore.setState({ directing: false, track: [] });
+    useDirectorStore.setState({
+        directing: false,
+        mode: false,
+        free: false,
+        look: null,
+        cuts: [],
+    });
     useCameraStore.setState({
         activeCameraId: null,
         pickMode: false,
@@ -51,10 +64,10 @@ describe("directorAvailable", () => {
 
     it("is on in a release build with the flag set", () => {
         vi.stubEnv("DEV", false);
-        localStorage.setItem(DIRECTOR_STORAGE_KEY, "1");
-        expect(DIRECTOR_STORAGE_KEY).toBe("view3d.director");
+        localStorage.setItem(CAMERA_LANE_STORAGE_KEY, "1");
+        expect(CAMERA_LANE_STORAGE_KEY).toBe("view3d.director");
         expect(directorAvailable()).toBe(true);
-        localStorage.setItem(DIRECTOR_STORAGE_KEY, "0");
+        localStorage.setItem(CAMERA_LANE_STORAGE_KEY, "0");
         expect(directorAvailable()).toBe(false);
     });
 
@@ -68,86 +81,170 @@ describe("directorAvailable", () => {
 });
 
 describe("the director store", () => {
-    it("turns on and off, and keeps its track", () => {
-        const shots = track();
-        useDirectorStore.getState().setTrack(shots);
-        useDirectorStore.getState().setDirecting(true);
+    it("doesn't turn on while the lane has no cuts", () => {
+        useDirectorStore.getState().setMode(true);
+        expect(useDirectorStore.getState().directing).toBe(false);
+    });
+
+    it("follows in Director Mode; the viewer taking the view makes it Free view", () => {
+        const lane = cuts();
+        useDirectorStore.getState().setCuts(lane);
+        useDirectorStore.getState().setMode(true);
         expect(useDirectorStore.getState().directing).toBe(true);
         useDirectorStore.getState().setDirecting(false);
         expect(useDirectorStore.getState().directing).toBe(false);
-        expect(useDirectorStore.getState().track).toBe(shots);
+        expect(useDirectorStore.getState().free).toBe(true);
+        expect(useDirectorStore.getState().cuts).toBe(lane);
+        useDirectorStore.getState().setMode(false);
+        expect(useDirectorStore.getState().free).toBe(false);
+    });
+
+    it("looks through Preview's camera, even with no cuts, until the look ends", () => {
+        useDirectorStore.getState().setMode(true, "podium");
+        expect(useDirectorStore.getState().directing).toBe(true);
+        expect(laneCutAt(5000)?.cameraId).toBe("podium");
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true, null);
+        expect(laneCutAt(9000)?.cameraId).toBe("endZone");
+    });
+
+    it("leaves Free view for a new camera to look through, not for the same message again", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        useDirectorStore.getState().setDirecting(false);
+        useDirectorStore.getState().setMode(true);
+        expect(useDirectorStore.getState().free).toBe(true);
+        useDirectorStore.getState().setMode(true, "podium");
+        expect(useDirectorStore.getState().free).toBe(false);
+        expect(laneCutAt(0)?.cameraId).toBe("podium");
+    });
+
+    it("keeps what it looked through in Free view, and goes back to it", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true, "podium");
+        useDirectorStore.getState().setDirecting(false);
+        expect(useDirectorStore.getState()).toMatchObject({
+            free: true,
+            look: "podium",
+            directing: false,
+        });
+        // The editor sends the same again: still free
+        useDirectorStore.getState().setMode(true, "podium");
+        expect(useDirectorStore.getState().free).toBe(true);
+        useDirectorStore.getState().setDirecting(true);
+        expect(laneCutAt(9000)?.cameraId).toBe("podium");
+    });
+
+    it("has no Free view while there is nothing to follow", () => {
+        useDirectorStore.getState().setMode(true);
+        useDirectorStore.getState().setDirecting(false);
+        expect(useDirectorStore.getState().free).toBe(false);
+    });
+
+    it("is off outside Director Mode", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setDirecting(true);
+        expect(useDirectorStore.getState().directing).toBe(false);
+        expect(laneCutAt(9000)).toBeNull();
+    });
+
+    it("turns off when the last cut goes", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        useDirectorStore.getState().setCuts([]);
+        expect(useDirectorStore.getState().directing).toBe(false);
     });
 
     it("leaves no camera selected, and ends pick-a-seat, when it turns on", () => {
+        useDirectorStore.getState().setCuts(cuts());
         useCameraStore.setState({ activeCameraId: "pressBox", pickMode: true });
-        useDirectorStore.getState().setDirecting(true);
+        useDirectorStore.getState().setMode(true);
         expect(useCameraStore.getState().activeCameraId).toBeNull();
         expect(useCameraStore.getState().pickMode).toBe(false);
         expect(useDirectorStore.getState().directing).toBe(true);
     });
 
     it("turns off when the viewer chooses a camera", () => {
-        useDirectorStore.getState().setDirecting(true);
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
         useCameraStore.getState().selectCamera("pressBox");
         expect(useDirectorStore.getState().directing).toBe(false);
         expect(useCameraStore.getState().activeCameraId).toBe("pressBox");
     });
 
     it("turns off when the view is saved as a camera", () => {
-        useDirectorStore.getState().setDirecting(true);
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
         useCameraStore.getState().markActive("saved");
         expect(useDirectorStore.getState().directing).toBe(false);
     });
 
-    it("toggles only where the director is available", () => {
+    it("stays on when the lane itself puts the view on a camera", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        whileLaneCuts(() => {
+            expect(isLaneCutting()).toBe(true);
+            useCameraStore.getState()._setActive("follow-cam");
+        });
+        expect(isLaneCutting()).toBe(false);
+        expect(useDirectorStore.getState().directing).toBe(true);
+    });
+
+    it("goes back to the cameras from Free view only where it is available", () => {
+        vi.stubEnv("DEV", true);
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        useDirectorStore.getState().setDirecting(false);
         vi.stubEnv("DEV", false);
-        toggleDirector();
+        backToCameras();
         expect(useDirectorStore.getState().directing).toBe(false);
         vi.stubEnv("DEV", true);
-        toggleDirector();
+        backToCameras();
         expect(useDirectorStore.getState().directing).toBe(true);
-        toggleDirector();
-        expect(useDirectorStore.getState().directing).toBe(false);
+        expect(useDirectorStore.getState().free).toBe(false);
     });
 });
 
-describe("directedPose", () => {
-    it("is null while the director is off or has no track", () => {
-        expect(directedPose(0, ctx)).toBeNull();
-        useDirectorStore.getState().setDirecting(true);
-        expect(directedPose(0, ctx)).toBeNull();
-        useDirectorStore.getState().setTrack(track());
-        useDirectorStore.getState().setDirecting(false);
-        expect(directedPose(0, ctx)).toBeNull();
+describe("laneCutAt", () => {
+    it("is null while the lane is off", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        expect(laneCutAt(9000)).toBeNull();
     });
 
-    it("is the track's camera at the show time, whatever was asked before", () => {
-        useDirectorStore.getState().setTrack(track());
-        useDirectorStore.getState().setDirecting(true);
-        const forward = [0, 4000, 9000, 20000].map((ms) =>
-            directedPose(ms, ctx),
-        );
-        const backward = [20000, 9000, 4000, 0]
-            .map((ms) => directedPose(ms, ctx))
+    it("is the last cut at or before the show time, whatever was asked before", () => {
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        const times = [0, 2000, 7999, 8000, 20000];
+        const forward = times.map((ms) => laneCutAt(ms)?.cameraId);
+        const backward = [...times]
+            .reverse()
+            .map((ms) => laneCutAt(ms)?.cameraId)
             .reverse();
+        expect(forward).toEqual([
+            "pressBox",
+            "pressBox",
+            "pressBox",
+            "endZone",
+            "gone",
+        ]);
         expect(backward).toEqual(forward);
-        expect(forward[0]).not.toEqual(forward[3]);
     });
 });
 
-describe("the viewer takes the camera back from the director", () => {
-    it("leaves the camera where the director had it", () => {
+describe("the viewer takes the camera back from the lane", () => {
+    it("leaves the camera where the lane had it", () => {
         const camera = new PerspectiveCamera(45, 16 / 9, 0.1, 5000);
         const rig = new RigController(camera);
-        useDirectorStore.getState().setTrack(track());
-        useDirectorStore.getState().setDirecting(true);
-        const pose = directedPose(9000, ctx)!;
+        useDirectorStore.getState().setCuts(cuts());
+        useDirectorStore.getState().setMode(true);
+        // A missing camera's wide shot, as the rig shows it
+        const pose = wideShotPose(17000, ctx);
         rig.jumpTo(pose.position, pose.target, pose.fovDeg);
         const at = camera.position.toArray();
 
         // what any drag, scroll or key does first
         useDirectorStore.getState().setDirecting(false);
-        expect(directedPose(9000, ctx)).toBeNull();
+        expect(laneCutAt(17000)).toBeNull();
         rig.update(16);
         rig.update(32);
         camera.position.toArray().forEach((v, i) => {

@@ -1,15 +1,30 @@
 /**
  * The bug and feedback report form (fork #801; fields and limits from
  * OpenMarch/om-online#91): which questions each kind of report asks, what
- * must be filled in, and the report as it's sent.
+ * must be filled in, and the report as it's sent. A drill import report
+ * (om-online#117) carries the drill file that didn't come in right.
  */
-export type ReportType = "broken" | "feature" | "feedback";
+export type ReportType = "broken" | "feature" | "feedback" | "drill_import";
 
 export const REPORT_TYPES: readonly ReportType[] = [
     "broken",
     "feature",
     "feedback",
+    "drill_import",
 ];
+
+/** "What came in wrong?" on a drill import report, in the order the boxes show */
+export const DRILL_PROBLEMS = [
+    "spots_off",
+    "performers_missing",
+    "paths_straight",
+    "counts_off",
+    "props_wrong",
+    "equipment_wrong",
+    "labels_wrong",
+    "would_not_open",
+] as const;
+export type DrillProblem = (typeof DRILL_PROBLEMS)[number];
 
 export type AnswerKey =
     | "whatWentWrong"
@@ -17,7 +32,8 @@ export type AnswerKey =
     | "steps"
     | "feature"
     | "ideas"
-    | "feedback";
+    | "feedback"
+    | "drillNotes";
 
 export interface Question {
     readonly key: AnswerKey;
@@ -35,6 +51,8 @@ export const QUESTIONS: Readonly<Record<ReportType, readonly Question[]>> = {
         { key: "ideas", required: false },
     ],
     feedback: [{ key: "feedback", required: true }],
+    // The drill file is the report; the boxes say what to look for
+    drill_import: [{ key: "drillNotes", required: false }],
 };
 
 export const TITLE_MAX_LENGTH = 120;
@@ -42,6 +60,9 @@ export const TITLE_MAX_LENGTH = 120;
 export const MAX_RECORDING_SECONDS = 5 * 60;
 export const MAX_RECORDING_BYTES = 500 * 1024 * 1024;
 export const MAX_SHOW_FILE_BYTES = 1024 * 1024 * 1024;
+/** Drill import file caps from om-online#117 */
+export const MAX_DRILL_FILE_BYTES = 500 * 1024 * 1024;
+export const MAX_DRILL_CHART_BYTES = 100 * 1024 * 1024;
 
 export interface ReportDraft {
     readonly type: ReportType | null;
@@ -51,10 +72,14 @@ export interface ReportDraft {
     readonly includeMusic: boolean;
     /** Send imported models' files with the show copy (fork #1027) */
     readonly includeModels: boolean;
+    /** Drill import reports: the ticked "What came in wrong?" boxes */
+    readonly drillProblems: readonly DrillProblem[];
     readonly consent: {
         readonly videoPublic: boolean;
         readonly showFilePublic: boolean;
         readonly creditByName: boolean;
+        /** Drill import reports: the drill may become one of OpenMarch's public test files */
+        readonly drillTestPublic: boolean;
     };
 }
 
@@ -65,7 +90,13 @@ export const EMPTY_DRAFT: ReportDraft = {
     sendShowFile: true,
     includeMusic: false,
     includeModels: false,
-    consent: { videoPublic: false, showFilePublic: false, creditByName: false },
+    drillProblems: [],
+    consent: {
+        videoPublic: false,
+        showFilePublic: false,
+        creditByName: false,
+        drillTestPublic: false,
+    },
 };
 
 export type DraftProblem = "type" | "title" | AnswerKey;
@@ -96,6 +127,7 @@ export const API_ANSWER_KEYS: Readonly<Record<AnswerKey, string>> = {
     feature: "feature",
     ideas: "ideas",
     feedback: "message",
+    drillNotes: "what_went_wrong",
 };
 
 /** The API's `report` object, without `files` (the main process adds those after uploading). */
@@ -104,6 +136,8 @@ export interface ReportPayload {
     readonly channel: "desktop" | "web";
     readonly title: string;
     readonly answers: Record<string, string>;
+    /** Drill import reports only, in checkbox order */
+    readonly drill_problems?: readonly DrillProblem[];
     readonly context: {
         readonly app_version: string;
         readonly platform: string;
@@ -114,6 +148,7 @@ export interface ReportPayload {
         readonly video_public: boolean;
         readonly show_file_public: boolean;
         readonly credit_name: boolean;
+        readonly drill_test_public?: boolean;
     };
 }
 
@@ -124,7 +159,11 @@ export interface ReportPayload {
 export function buildPayload(
     draft: ReportDraft,
     context: ReportContext,
-    { hasVideo, hasShowFile }: { hasVideo: boolean; hasShowFile: boolean },
+    {
+        hasVideo,
+        hasShowFile,
+        hasDrillFile = false,
+    }: { hasVideo: boolean; hasShowFile: boolean; hasDrillFile?: boolean },
 ): ReportPayload {
     if (draftProblems(draft).length > 0 || !draft.type)
         throw new Error("The report isn't ready to send");
@@ -133,11 +172,19 @@ export function buildPayload(
         const value = draft.answers[q.key]?.trim();
         if (value) answers[API_ANSWER_KEYS[q.key]] = value;
     }
+    const drillImport = draft.type === "drill_import";
     return {
         kind: draft.type,
         channel: context.channel,
         title: draft.title.trim().slice(0, TITLE_MAX_LENGTH),
         answers,
+        ...(drillImport
+            ? {
+                  drill_problems: DRILL_PROBLEMS.filter((p) =>
+                      draft.drillProblems.includes(p),
+                  ),
+              }
+            : {}),
         context: {
             app_version: context.appVersion,
             platform: context.platform,
@@ -152,6 +199,12 @@ export function buildPayload(
             video_public: hasVideo && draft.consent.videoPublic,
             show_file_public: hasShowFile && draft.consent.showFilePublic,
             credit_name: draft.consent.creditByName,
+            ...(drillImport
+                ? {
+                      drill_test_public:
+                          hasDrillFile && draft.consent.drillTestPublic,
+                  }
+                : {}),
         },
     };
 }

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
 import {
     drawnMarchers,
@@ -120,6 +120,7 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
             .getByRole("menuitemradio")
             .locator("[data-label]"),
     ).toHaveText([
+        "Best fit",
         "Least travel",
         "Keep order",
         "Reverse order",
@@ -154,6 +155,15 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         page.getByTestId("shape-order-hand-animation-pointer").first(),
     ).toBeVisible();
     await expect(page.getByTestId("shape-order-readout")).toBeVisible();
+    // Under the biggest step and crossing paths: who passes within a step
+    await expect(
+        page.getByTestId("shape-order-readout-collisions"),
+    ).toContainText(/within a step/);
+    // A new shape opens on Best fit, the first option
+    await expect(page.getByTestId("shape-order")).toHaveAttribute(
+        "data-value",
+        "fit",
+    );
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("shape-order-content")).toBeHidden();
 
@@ -166,13 +176,15 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
     expect(await page.getByTestId("shape-pick-bar").boundingBox()).toEqual(
         shownAt,
     );
-    // Its own bar in place of the editor's rows: Preview and Done, no Who goes
-    // where menu, since it's By hand while picking (owner)
+    // Its own bar in place of the editor's rows: the Who goes where menu
+    // (reading By hand, to start over from another option), Preview, Undo
+    // (nothing to undo yet) and Done
     await expect(page.getByTestId("shape-tool-readout-bar")).toBeHidden();
     await expect(page.getByTestId("shape-tool-readout-fill")).toBeHidden();
     await expect(
         page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
-    ).toHaveCount(0);
+    ).toHaveText("By hand");
+    await expect(page.getByTestId("shape-pick-undo")).toBeDisabled();
     // No words saying what to click (owner): the field shows it. The bar
     // doesn't fade with the pointer away from the shape
     await expect(page.getByTestId("shape-pick-status")).toHaveCount(0);
@@ -192,6 +204,11 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
         "T6",
     ]);
     await expect(page.getByTestId("fieldShapeSpotLabel")).toHaveCount(0);
+    // Everyone's walk to their spot is drawn, none placed by hand yet
+    await expect(page.getByTestId("fieldShapePickWalk")).toHaveCount(6);
+    await expect(
+        page.locator('[data-testid="fieldShapePickWalk"][data-hand="true"]'),
+    ).toHaveCount(0);
     // T1, T2 and T3, then the three rightmost spots, right to left
     await clickAt(page, home(1));
     await clickAt(page, home(2));
@@ -227,6 +244,14 @@ test("change: the menu greys out what doesn't fit, W picks by hand back and fort
                 els.map((e) => e.getAttribute("data-marcher")),
             ),
     ).toEqual(["1", "2", "3"]);
+    // Their walks are drawn heavier, the menu counts the pairs, and Undo is on
+    await expect(
+        page.locator('[data-testid="fieldShapePickWalk"][data-hand="true"]'),
+    ).toHaveCount(3);
+    await expect(
+        page.getByTestId("shape-pick-bar").getByTestId("shape-order"),
+    ).toHaveText("By hand · 3 set");
+    await expect(page.getByTestId("shape-pick-undo")).toBeEnabled();
     // A spot already paired isn't picked again: its pair flashes at both ends
     await clickAt(page, spots[5]!);
     await expect(page.getByTestId("fieldShapePickFlash")).toHaveCount(2);
@@ -579,3 +604,57 @@ test.describe("with a finger", () => {
         await expect(marks).toHaveText(["1", "1", "2", "2"]);
     });
 });
+
+test("change: Recalculate's word appearing leaves Place where it is (#1350)", async ({
+    show,
+}) => {
+    const { page } = show;
+    // Narrow enough that the shape's row folds, so the move's row, Place at its end, is the
+    // editor's widest
+    await page.setViewportSize({ width: 880, height: 900 });
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    // Beside the column, in view in the narrow window
+    await drag(
+        page,
+        await toScreen(page, { x: 400, y: 300 }),
+        await toScreen(page, { x: 560, y: 300 }),
+    );
+    const recalculate = page.getByTestId("shape-editor-recalculate");
+    const place = page.getByTestId("shape-editor-place");
+    // A flip keeps who goes where, so Recalculate can act; Recalculate then can't, and undo
+    // brings it back with the shape itself unchanged
+    await page.keyboard.press("Alt+F");
+    await expect(recalculate).toBeEnabled();
+    await recalculate.click();
+    await expect(recalculate).toBeDisabled();
+    await expect(recalculate).toHaveText("");
+    const before = await settled(place);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(recalculate).toBeEnabled();
+    await expect(recalculate).toHaveText("Recalculate");
+    // The word has sprung all the way open
+    await expect(recalculate.locator("[data-flashing]")).toHaveCount(0, {
+        timeout: 3000,
+    });
+    const after = await settled(place);
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+});
+
+/** Where `el` is once the floating editor has stopped springing to its place */
+async function settled(el: Locator) {
+    let last = "";
+    await expect
+        .poll(async () => {
+            const now = JSON.stringify(await el.boundingBox());
+            const still = now === last;
+            last = now;
+            return still;
+        })
+        .toBe(true);
+    return JSON.parse(last) as { x: number; y: number };
+}

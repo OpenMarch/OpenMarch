@@ -1,3 +1,4 @@
+// cspell:words AZERTY QWERTZ
 import { fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
@@ -125,6 +126,25 @@ describe("ShortcutDispatcher", () => {
         expect(undo).toHaveBeenCalledTimes(1);
     });
 
+    it("undoes with Ctrl+Z on the key printed Z (AZERTY)", () => {
+        const undo = handle("performUndo");
+        render(<ShortcutDispatcher />);
+        // AZERTY: W is printed where a US keyboard has Z
+        fireEvent.keyDown(window, { key: "w", code: "KeyZ", ctrlKey: true });
+        expect(undo).not.toHaveBeenCalled();
+        fireEvent.keyDown(window, { key: "z", code: "KeyW", ctrlKey: true });
+        expect(undo).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs an action on K wherever the key printed K is", () => {
+        const run = handle("toggleMetronome");
+        render(<ShortcutDispatcher overrides={{ toggleMetronome: ["K"] }} />);
+        fireEvent.keyDown(window, { key: "k", code: "KeyV" });
+        expect(run).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(window, { key: "k", code: "KeyK" });
+        expect(run).toHaveBeenCalledTimes(2);
+    });
+
     it("uses saved overrides and picks up changes", () => {
         const run = handle("nextPage");
         render(<ShortcutDispatcher />);
@@ -171,6 +191,8 @@ describe("ShortcutDispatcher, the field's menu (#315)", () => {
                 disabledReason: () => "Select 2 marchers to swap them",
             }),
         );
+        // Save now can run: its default Cmd/Ctrl+S yields to the key the user gave Swap
+        const save = handle("saveNow");
         // A button on screen showed it
         const refused = vi.fn(() => true);
         offs.push(onRefusedPress(refused));
@@ -189,11 +211,12 @@ describe("ShortcutDispatcher, the field's menu (#315)", () => {
             window.dispatchEvent(event);
             return event;
         };
-        // Ctrl+S is Swap here (not macOS, not the web build)
+        // Ctrl+S is Swap's here, by the user's override, and only Swap's
         const first = press();
         expect(refused).toHaveBeenCalledExactlyOnceWith("swapMarchers");
         expect(first.defaultPrevented).toBe(true);
         expect(run).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
         // A held key keeps it lit
         press(true);
         expect(refused).toHaveBeenCalledTimes(2);

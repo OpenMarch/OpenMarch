@@ -114,6 +114,11 @@
                     "other": [
                         {
                             "keys": [
+                                "K"
+                            ]
+                        },
+                        {
+                            "keys": [
                                 "Ctrl",
                                 "M"
                             ]
@@ -122,7 +127,12 @@
                     "mac": [
                         {
                             "keys": [
-                                "⌘",
+                                "K"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌃",
                                 "M"
                             ]
                         }
@@ -158,12 +168,36 @@
                                 "Alt",
                                 "E"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "End"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "E"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌥",
+                                "E"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "End"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
                                 "E"
                             ]
                         }
@@ -194,12 +228,36 @@
                                 "Alt",
                                 "Q"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Home"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "Q"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌥",
+                                "Q"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Home"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
                                 "Q"
                             ]
                         }
@@ -302,7 +360,7 @@
                     ]
                 },
                 {
-                    "label": "Fit the show, or back",
+                    "label": "Fit the show in the timeline",
                     "other": [
                         {
                             "keys": [
@@ -316,6 +374,43 @@
                             "keys": [
                                 "⇧",
                                 "Z"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Edit music on / off",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "T"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Tap tempo",
+                    "note": "while editing music",
+                    "other": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "T"
                             ]
                         }
                     ]
@@ -847,6 +942,7 @@
                         {
                             "keys": [
                                 "Ctrl",
+                                "Shift",
                                 "S"
                             ]
                         }
@@ -854,6 +950,7 @@
                     "mac": [
                         {
                             "keys": [
+                                "⇧",
                                 "⌘",
                                 "S"
                             ]
@@ -976,12 +1073,22 @@
                             "keys": [
                                 "Backspace"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Del"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌫"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌦"
                             ]
                         }
                     ]
@@ -1178,6 +1285,27 @@
                     ]
                 },
                 {
+                    "label": "Record path",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "R"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
+                                "R"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Follow",
                     "other": [
                         {
@@ -1311,7 +1439,7 @@
                     "mac": [
                         {
                             "keys": [
-                                "⌘",
+                                "⌃",
                                 "H"
                             ]
                         }
@@ -1427,6 +1555,46 @@
                             "keys": [
                                 "⌥",
                                 "]"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Move a count earlier",
+                    "note": "in a cue lane",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "←"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "←"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Move a count later",
+                    "note": "in a cue lane",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "→"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "→"
                             ]
                         }
                     ]
@@ -1572,12 +1740,22 @@
                             "keys": [
                                 "Enter"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "F2"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "↩"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "F2"
                             ]
                         }
                     ]
@@ -1589,12 +1767,22 @@
                             "keys": [
                                 "Del"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Backspace"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌦"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌫"
                             ]
                         }
                     ]
@@ -1917,12 +2105,24 @@
                             "keys": [
                                 "ContextMenu"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Shift",
+                                "F10"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "ContextMenu"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⇧",
+                                "F10"
                             ]
                         }
                     ]
@@ -2036,6 +2236,30 @@
                     ]
                 }
             ]
+        },
+        {
+            "title": "File",
+            "rows": [
+                {
+                    "label": "Save now",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "S"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "S"
+                            ]
+                        }
+                    ]
+                }
+            ]
         }
     ],
     "basic": [
@@ -2117,6 +2341,11 @@
                     "other": [
                         {
                             "keys": [
+                                "K"
+                            ]
+                        },
+                        {
+                            "keys": [
                                 "Ctrl",
                                 "M"
                             ]
@@ -2125,7 +2354,12 @@
                     "mac": [
                         {
                             "keys": [
-                                "⌘",
+                                "K"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌃",
                                 "M"
                             ]
                         }
@@ -2161,12 +2395,36 @@
                                 "Alt",
                                 "E"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "End"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "E"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌥",
+                                "E"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "End"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
                                 "E"
                             ]
                         }
@@ -2197,12 +2455,36 @@
                                 "Alt",
                                 "Q"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Home"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "Q"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌥",
+                                "Q"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Home"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
                                 "Q"
                             ]
                         }
@@ -2305,7 +2587,7 @@
                     ]
                 },
                 {
-                    "label": "Fit the show, or back",
+                    "label": "Fit the show in the timeline",
                     "other": [
                         {
                             "keys": [
@@ -2319,6 +2601,43 @@
                             "keys": [
                                 "⇧",
                                 "Z"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Edit music on / off",
+                    "other": [
+                        {
+                            "keys": [
+                                "Shift",
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⇧",
+                                "T"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Tap tempo",
+                    "note": "while editing music",
+                    "other": [
+                        {
+                            "keys": [
+                                "T"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "T"
                             ]
                         }
                     ]
@@ -2814,6 +3133,7 @@
                         {
                             "keys": [
                                 "Ctrl",
+                                "Shift",
                                 "S"
                             ]
                         }
@@ -2821,6 +3141,7 @@
                     "mac": [
                         {
                             "keys": [
+                                "⇧",
                                 "⌘",
                                 "S"
                             ]
@@ -2943,12 +3264,22 @@
                             "keys": [
                                 "Backspace"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Del"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌫"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌦"
                             ]
                         }
                     ]
@@ -3145,6 +3476,27 @@
                     ]
                 },
                 {
+                    "label": "Record path",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "Shift",
+                                "R"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "⇧",
+                                "R"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Follow",
                     "other": [
                         {
@@ -3278,7 +3630,7 @@
                     "mac": [
                         {
                             "keys": [
-                                "⌘",
+                                "⌃",
                                 "H"
                             ]
                         }
@@ -3394,6 +3746,46 @@
                             "keys": [
                                 "⌥",
                                 "]"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Move a count earlier",
+                    "note": "in a cue lane",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "←"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "←"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Move a count later",
+                    "note": "in a cue lane",
+                    "other": [
+                        {
+                            "keys": [
+                                "Alt",
+                                "→"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌥",
+                                "→"
                             ]
                         }
                     ]
@@ -3539,12 +3931,22 @@
                             "keys": [
                                 "Enter"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "F2"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "↩"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "F2"
                             ]
                         }
                     ]
@@ -3556,12 +3958,22 @@
                             "keys": [
                                 "Del"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Backspace"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "⌦"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌫"
                             ]
                         }
                     ]
@@ -3884,12 +4296,24 @@
                             "keys": [
                                 "ContextMenu"
                             ]
+                        },
+                        {
+                            "keys": [
+                                "Shift",
+                                "F10"
+                            ]
                         }
                     ],
                     "mac": [
                         {
                             "keys": [
                                 "ContextMenu"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⇧",
+                                "F10"
                             ]
                         }
                     ]
@@ -3998,6 +4422,30 @@
                         {
                             "keys": [
                                 "/"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "File",
+            "rows": [
+                {
+                    "label": "Save now",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "S"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "S"
                             ]
                         }
                     ]

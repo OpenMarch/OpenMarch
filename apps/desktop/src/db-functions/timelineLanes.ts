@@ -34,6 +34,9 @@ import {
     ARC_MODEL_USER_VERSION,
     EXACT_PATH_USER_VERSION,
     ORDER_MODEL_USER_VERSION,
+    PROP_FACING_USER_VERSION,
+    VISIBLE_USER_VERSION,
+    CAMERA_SHOT_USER_VERSION,
 } from "@om-electron/database/fileVersion";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { DbConnection, DbTransaction } from "./types";
@@ -267,6 +270,21 @@ export const markExactPathModelInTransaction = (tx: DbTransaction) =>
  */
 export const markOrderModelInTransaction = (tx: DbTransaction) =>
     raiseFileVersion(tx, ORDER_MODEL_USER_VERSION);
+
+/**
+ * Writes the prop-Facing file version (22) with a file's first cue on a prop: a prop turns by its
+ * Facing cues (ADR 0015, 2026-12-05 amendment; fork #1094)
+ */
+export const markPropFacingModelInTransaction = (tx: DbTransaction) =>
+    raiseFileVersion(tx, PROP_FACING_USER_VERSION);
+
+/** Writes the Visible file version (24) with a file's first Visible cue (fork #1245) */
+export const markVisibleModelInTransaction = (tx: DbTransaction) =>
+    raiseFileVersion(tx, VISIBLE_USER_VERSION);
+
+/** Writes the camera-shot file version (25) with a file's first camera lane cut (ADR 0021 D-10) */
+export const markCameraShotModelInTransaction = (tx: DbTransaction) =>
+    raiseFileVersion(tx, CAMERA_SHOT_USER_VERSION);
 
 /**
  * EP-T retime (ADR 0018 §5, spec M.4a) after a range edit: every exact path walked through a lane

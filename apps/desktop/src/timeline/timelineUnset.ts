@@ -26,15 +26,15 @@ import {
     type KeepTranslate,
 } from "./timelineKeepLater";
 import { keepPagesOfBoxes } from "./timelineOnlyThisPage";
-import { isSetAt, marcherSetBeats } from "./timelineSetFollowing";
+import { isKeyframeAt, marcherKeyframes } from "./marcherState";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
 import { holdTerms } from "./holdTerms";
 import type { BeatRange, HoldLight } from "./timelineHoldBars";
 import { clearHoldLight, setHoldLight } from "./holdLight";
 
 /**
- * **Unset here** as the UI runs it (Set vs Following, #300 and #304): the selected marchers that
- * are Set on the playhead's count lose that coordinate and follow from earlier, while later pages
+ * **Unset here** as the UI runs it (keyframes, #300 and #304): the selected marchers that
+ * are Defined on the playhead's count lose that coordinate and follow from earlier, while later pages
  * keep their spots (`unsetMarchersAt`). **Unset here and on Pages N–M** (#305) lets the later
  * pages that followed the spot follow back instead, and is offered only when some do
  * (`unsetFollowingPages`). Each is one undo step; a refusal is a toast, never thrown.
@@ -51,7 +51,7 @@ interface UnsetReads {
 
 /**
  * The Unset actions' reads for `marcherIds` at any count (`unsetTargets`, `unsetFollowingPages`).
- * Each marcher's Set beats are worked out once, and each count's answers the first time it's
+ * Each marcher's keyframes are worked out once, and each count's answers the first time it's
  * asked, so scrubbing with a large selection looks counts up instead of walking every move again.
  * Make a new one when the resolver version, selection or page boxes change.
  */
@@ -60,17 +60,17 @@ export function unsetReader({ resolver, marcherIds, boxes = [] }: UnsetReads): {
     followingPages: (beat: number) => string[] | null;
     followingLight: (beat: number) => HoldLight | null;
 } {
-    let setBeats: Map<number, readonly number[]> | null = null;
-    const setBeatsOf = (id: number) => {
-        setBeats ??= new Map(
+    let keyframes: Map<number, readonly number[]> | null = null;
+    const keyframesOf = (id: number) => {
+        keyframes ??= new Map(
             resolver
                 ? marcherIds.map((m) => [
                       m,
-                      marcherSetBeats(resolverSpans(resolver, m)),
+                      marcherKeyframes(resolverSpans(resolver, m)),
                   ])
                 : [],
         );
-        return setBeats.get(id) ?? [];
+        return keyframes.get(id) ?? [];
     };
     const targetsAt = new Map<number, number[]>();
     const targets = (beat: number): number[] => {
@@ -78,7 +78,7 @@ export function unsetReader({ resolver, marcherIds, boxes = [] }: UnsetReads): {
         let out = targetsAt.get(beat);
         if (!out) {
             out = marcherIds
-                .filter((id) => isSetAt(setBeatsOf(id), beat))
+                .filter((id) => isKeyframeAt(keyframesOf(id), beat))
                 .sort((a, b) => a - b);
             targetsAt.set(beat, out);
         }
@@ -140,14 +140,46 @@ interface FollowingRun {
 }
 
 /**
- * Of `marcherIds`, the ones Set at `beat` (`timelineSetFollowing`), ascending: what Unset acts on.
- * None on the first page (beat 0), where everyone is Set but nobody has a move to take back.
+ * Of `marcherIds`, the ones with a keyframe at `beat` (`marcherState.ts`), ascending: what Unset acts on.
+ * None on the first page (beat 0), where everyone is Defined but nobody has a move to take back.
  */
 export function unsetTargets({
     beat,
     ...reads
 }: UnsetReads & { beat: number }): number[] {
     return unsetReader(reads).targets(beat);
+}
+
+/** Who an Unset acts on (`planUnset`) */
+export interface UnsetPlan {
+    /** The marchers to unset: Defined at the count, and not locked there, ascending */
+    readonly targets: number[];
+    /** Those Defined there that Basic leaves alone (their moves there need Expert), ascending */
+    readonly locked: number[];
+}
+
+/**
+ * Who **Unset here** acts on at `beat`, from explicit reads rather than the app's stores, so the
+ * person's actions (`unsetHere`) and an agent's `unset_keyframes` choose the same marchers: of
+ * `marcherIds`, those with a keyframe there (`unsetTargets`), less the ones `locked` there (Basic's
+ * locks on the page holding the count; empty in Expert).
+ */
+export function planUnset({
+    resolver,
+    marcherIds,
+    beat,
+    locked,
+}: {
+    resolver: Resolver | null;
+    marcherIds: readonly number[];
+    beat: number;
+    locked: ReadonlySet<number>;
+}): UnsetPlan {
+    const defined = unsetTargets({ resolver, marcherIds, beat });
+    return {
+        targets: defined.filter((id) => !locked.has(id)),
+        locked: defined.filter((id) => locked.has(id)),
+    };
 }
 
 /** `unsetReader` for `marcherIds` and the page boxes, new when the show or selection changes. */
@@ -169,7 +201,7 @@ export function useUnsetTargets(marcherIds: readonly number[]): number[] {
 }
 
 /**
- * The pages that follow the spot `marcherIds` have at `beat`, in page order: for the ones Set
+ * The pages that follow the spot `marcherIds` have at `beat`, in page order: for the ones Defined
  * there (`unsetTargets`), the page boxes after the one holding `beat`, in a row, that some of them
  * follow into without a move of their own (`followingPages`, as **Only Page N** reads
  * it). What **Unset here and on Pages N–M** lets follow back; null when none follow.
@@ -225,7 +257,7 @@ export function useUnsetFollowingPages(marcherIds: readonly number[]): {
 
 /**
  * A keyframe diamond's menu at `beat` (#306), as the inspector offers the Unset actions at the count
- * shown: **Unset here** where some of `marcherIds` are Set at `beat`, and the second entry's label
+ * shown: **Unset here** where some of `marcherIds` are Defined at `beat`, and the second entry's label
  * where pages follow (`unsetFollowingPages`). Neither while playing.
  */
 export function unsetMenuStateAt({
@@ -324,21 +356,17 @@ async function unsetSetMarchers(
         database = db,
     }: UnsetOptions,
 ): Promise<UnsetResult> {
-    let targets = unsetTargets({
+    const basic = isBasicMode();
+    const box = basic ? boxHolding(beat) : undefined;
+    const { targets, locked } = planUnset({
         resolver: useTimelineResolverStore.getState().resolver,
         marcherIds,
         beat,
+        locked: basic
+            ? new Set(box ? lockedOnBox(box).keys() : [])
+            : new Set<number>(),
     });
-    const basic = isBasicMode();
-    if (basic) {
-        const box = boxHolding(beat);
-        const locked = box ? lockedOnBox(box) : new Map<number, unknown>();
-        const skipped = targets.filter((id) => locked.has(id));
-        if (skipped.length > 0) {
-            targets = targets.filter((id) => !locked.has(id));
-            toastLockedUnset(skipped.length, targets.length > 0);
-        }
-    }
+    if (locked.length > 0) toastLockedUnset(locked.length, targets.length > 0);
     if (targets.length === 0) return NOTHING;
     try {
         const result = await unsetMarchersAt({

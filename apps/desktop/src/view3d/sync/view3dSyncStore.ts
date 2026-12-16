@@ -10,6 +10,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
     VIEW3D_CAMERA_MOVE_CHANNEL,
     VIEW3D_CAMERA_WANTED_CHANNEL,
+    VIEW3D_DIRECTOR_CHANNEL,
     VIEW3D_CLOCK_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
     VIEW3D_INVALIDATE_CHANNEL,
@@ -17,6 +18,7 @@ import {
     isView3dCameraWanted,
     isView3dClock,
     isView3dHiddenProps,
+    isView3dDirector,
     isView3dInvalidate,
     isView3dSelection,
     newerClock,
@@ -25,6 +27,7 @@ import {
     wallNowMs,
     type View3dCameraMove,
     type View3dClock,
+    type View3dDirector,
     type View3dSelection,
 } from "./protocol";
 
@@ -38,6 +41,8 @@ export interface View3dSyncState {
     cameraWanted: boolean;
     /** The newest camera move from the 2D field; a new object for every move */
     cameraMove: View3dCameraMove | null;
+    /** Preview's Director Mode (fork #1519) */
+    director: View3dDirector;
     /** Keeps `clock` unless `incoming` has a newer `seq`. */
     receiveClock: (incoming: View3dClock) => void;
     receiveSelection: (selection: View3dSelection) => void;
@@ -57,6 +62,11 @@ export const useView3dSyncStore = create<View3dSyncState>()((set, get) => ({
     hiddenItemIds: new Set(),
     cameraWanted: false,
     cameraMove: null,
+    director: {
+        on: false,
+        look: null,
+        cutBlocked: { playhead: null, look: null },
+    },
     receiveClock: (incoming) =>
         set((state) => {
             const clock = newerClock(state.clock, incoming);
@@ -108,6 +118,17 @@ export function startView3dSync(
         api.on(VIEW3D_CAMERA_WANTED_CHANNEL, (payload) => {
             if (isView3dCameraWanted(payload))
                 useView3dSyncStore.setState({ cameraWanted: payload.wanted });
+        }),
+        api.on(VIEW3D_DIRECTOR_CHANNEL, (payload) => {
+            if (isView3dDirector(payload))
+                useView3dSyncStore.setState({
+                    director: {
+                        on: payload.on,
+                        look: payload.look,
+                        preview: payload.preview ?? null,
+                        cutBlocked: payload.cutBlocked,
+                    },
+                });
         }),
         api.on(VIEW3D_CAMERA_MOVE_CHANNEL, (payload) => {
             const cameraMove = parseCameraMove(payload);

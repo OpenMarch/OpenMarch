@@ -93,7 +93,7 @@ export default function DatabaseRepairSettings() {
                 <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
                     <AlertDialogTrigger asChild>
                         <Button variant="secondary" id="repair-dots-file">
-                            <T keyName="settings.repairDotsFile" />
+                            <T keyName="settings.repairDotsFile.open" />
                         </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>

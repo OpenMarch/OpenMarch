@@ -4,6 +4,8 @@ import { createSharedMaterials } from "../environment";
 import type {
     CameraSeat,
     KitBuilder,
+    KitBuildInput,
+    KitResult,
     LightingPreset,
     SeatRow,
     ShowCredits,
@@ -73,22 +75,27 @@ type CreditsPart = DieselPart & { setCredits(credits: ShowCredits): void };
 const showsCredits = (part: DieselPart): part is CreditsPart =>
     typeof (part as Partial<CreditsPart>).setCredits === "function";
 
-export const buildMarkDiesel: KitBuilder = ({
-    footprint: showFootprint,
-    params,
-    quality,
-    fieldStyle,
-}) => {
-    // The stadium never shrinks below a football field. A floor (indoor,
-    // SoundSport) lies at midfield of the stadium's own field; a football
-    // field a little short of regulation (a small step) just gets more apron.
-    const { footprint, grown } = fixedFieldFootprint(showFootprint);
-    const ownField = grown && fieldStyle !== "turf";
-    const shared = createSharedMaterials();
-    const frame = dieselFrame(footprint);
-    const { CENTER } = frame;
-    const ctx: DieselCtx = { footprint, params, quality, shared, frame };
+function yieldToBrowser(): Promise<void> {
+    return new Promise((resolve) => {
+        if (
+            typeof window !== "undefined" &&
+            typeof window.requestAnimationFrame === "function"
+        ) {
+            window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+        } else {
+            setTimeout(resolve, 0);
+        }
+    });
+}
 
+function assembleMarkDiesel(
+    ctx: DieselCtx,
+    bowl: ReturnType<typeof buildDieselBowl>,
+    parts: DieselPart[],
+    ownField: boolean,
+): KitResult {
+    const { frame, params, shared } = ctx;
+    const { CENTER } = frame;
     const root = new Group();
     root.name = "kit.markDiesel";
     // The parts are built around the field center; this puts them on it.
@@ -96,18 +103,6 @@ export const buildMarkDiesel: KitBuilder = ({
     placed.name = "markDiesel.frame";
     placed.position.set(CENTER.x, 0, CENTER.z);
     root.add(placed);
-
-    const bowl = buildDieselBowl(ctx);
-    const parts: DieselPart[] = [
-        buildDieselSite(ctx),
-        buildDieselFacade(ctx),
-        bowl,
-        buildDieselRoof(ctx),
-        buildDieselDrape(ctx),
-        buildDieselBoards(ctx),
-        buildDieselLighting(ctx),
-        buildDieselTurf(ctx),
-    ];
     parts.forEach((part) => placed.add(part.object));
     const field = ownField ? buildDieselOwnField(params, CENTER) : null;
     if (field) root.add(field.mesh);
@@ -183,7 +178,108 @@ export const buildMarkDiesel: KitBuilder = ({
             root.clear();
         },
     };
+}
+
+function createDieselContext({
+    footprint: showFootprint,
+    params,
+    quality,
+    fieldStyle,
+}: KitBuildInput): { ctx: DieselCtx; ownField: boolean } {
+    // The stadium never shrinks below a football field. A floor (indoor,
+    // SoundSport) lies at midfield of the stadium's own field; a football
+    // field a little short of regulation (a small step) just gets more apron.
+    const { footprint, grown } = fixedFieldFootprint(showFootprint);
+    const ownField = grown && fieldStyle !== "turf";
+    const shared = createSharedMaterials();
+    const frame = dieselFrame(footprint);
+    return {
+        ctx: { footprint, params, quality, shared, frame },
+        ownField,
+    };
+}
+
+export const buildMarkDiesel: KitBuilder = (input) => {
+    const { ctx, ownField } = createDieselContext(input);
+    const bowl = buildDieselBowl(ctx);
+    const parts: DieselPart[] = [
+        buildDieselSite(ctx),
+        buildDieselFacade(ctx),
+        bowl,
+        buildDieselRoof(ctx),
+        buildDieselDrape(ctx),
+        buildDieselBoards(ctx),
+        buildDieselLighting(ctx),
+        buildDieselTurf(ctx),
+    ];
+    return assembleMarkDiesel(ctx, bowl, parts, ownField);
 };
+
+/**
+ * Cooperative time-sliced builder for Mark Diesel: yields a browser frame
+ * between each stadium subsystem so playback and camera input stay responsive
+ * while the heavy indoor bowl, roof, facade, and drape are constructed.
+ */
+export async function buildMarkDieselAsync(
+    input: KitBuildInput,
+    isCancelled?: () => boolean,
+): Promise<KitResult | null> {
+    if (isCancelled?.()) return null;
+    const { ctx, ownField } = createDieselContext(input);
+    const parts: DieselPart[] = [];
+    const abort = (): null => {
+        parts.forEach((part) => part.dispose());
+        ctx.shared.dispose();
+        return null;
+    };
+
+    try {
+        const site = buildDieselSite(ctx);
+        parts.push(site);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const facade = buildDieselFacade(ctx);
+        parts.push(facade);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const bowl = buildDieselBowl(ctx);
+        parts.push(bowl);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const roof = buildDieselRoof(ctx);
+        parts.push(roof);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const drape = buildDieselDrape(ctx);
+        parts.push(drape);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const boards = buildDieselBoards(ctx);
+        parts.push(boards);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const lighting = buildDieselLighting(ctx);
+        parts.push(lighting);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        const turf = buildDieselTurf(ctx);
+        parts.push(turf);
+        await yieldToBrowser();
+        if (isCancelled?.()) return abort();
+
+        return assembleMarkDiesel(ctx, bowl, parts, ownField);
+    } catch (error: unknown) {
+        abort();
+        throw error;
+    }
+}
 
 /**
  * Seat view's lens here (`KitResult.seatView`). The bowl is far bigger than

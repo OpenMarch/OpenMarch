@@ -45,7 +45,7 @@ keepFixturesInPageMode("its tests convert the show themselves");
 
 // Modules these import invalidate through the app's query client; give them the test's
 const app = vi.hoisted(() => ({ client: null as unknown }));
-vi.mock("@/App", () => ({
+vi.mock("@/global/queryClient", () => ({
     get queryClient() {
         return app.client;
     },

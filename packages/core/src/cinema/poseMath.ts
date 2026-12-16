@@ -36,13 +36,29 @@ export function vec3Distance(a: Vec3, b: Vec3): number {
     return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
 
-/** Linear on position, target and field of view. */
+/**
+ * Linear on position, target, field of view and roll (the short way round).
+ * The lens and focus are the nearer pose's: `a`'s before halfway, then `b`'s.
+ */
 export function lerpPose(a: CameraPose, b: CameraPose, t: number): CameraPose {
-    return {
+    const pose: CameraPose = {
         position: lerpVec3(a.position, b.position, t),
         target: lerpVec3(a.target, b.target, t),
         fovDeg: a.fovDeg + (b.fovDeg - a.fovDeg) * t,
     };
+    const rollA = a.rollDeg ?? 0;
+    const rollB = b.rollDeg ?? 0;
+    if (rollA !== 0 || rollB !== 0) {
+        // The shorter turn: -180 to 180 degrees from a to b.
+        const turn = rollB - rollA - 360 * Math.round((rollB - rollA) / 360);
+        const roll = rollA + turn * t;
+        if (roll !== 0) pose.rollDeg = roll;
+    }
+    const near = t < 0.5 ? a : b;
+    if (near.lens !== undefined) pose.lens = near.lens;
+    if (near.eyeWidthDeg !== undefined) pose.eyeWidthDeg = near.eyeWidthDeg;
+    if (near.focus !== undefined) pose.focus = near.focus;
+    return pose;
 }
 
 /**

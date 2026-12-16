@@ -12,6 +12,7 @@
  * - Y is flipped to the {@link DrillPoint} convention (positive toward the
  *   front). One source unit is 10 feet, so 16/3 eight-to-five steps.
  */
+import { arcCircle } from "@openmarch/schema";
 import { parseDrillLabel } from "../label";
 import type {
     DrillFollowGroup,
@@ -348,11 +349,26 @@ function corners(path: DrillPath): DrillPoint[] {
     return out;
 }
 
-/** A path as a polyline: corners, with each cubic sampled along its curve. */
+/** A path as a polyline: corners, with each cubic and arc sampled along its curve. */
 function polyline(path: DrillPath, perCubic = 12): DrillTrailPoint[] {
     const out: DrillTrailPoint[] = [{ ...path.from }];
     path.segments.forEach((s, index) => {
         const from = out[out.length - 1]!;
+        if (s.kind === "arc") {
+            const circle = arcCircle(
+                [from.x, from.y],
+                [s.to.x, s.to.y],
+                s.bend,
+            );
+            for (let i = 1; circle && i < perCubic; i++) {
+                const angle = circle.startAngle + (circle.sweep * i) / perCubic;
+                out.push({
+                    x: circle.center[0] + circle.radius * Math.cos(angle),
+                    y: circle.center[1] + circle.radius * Math.sin(angle),
+                    smooth: true,
+                });
+            }
+        }
         if (s.kind === "cubic") {
             for (let i = 1; i < perCubic; i++) {
                 const u = i / perCubic;
@@ -370,9 +386,9 @@ function polyline(path: DrillPath, perCubic = 12): DrillTrailPoint[] {
         }
         if (Math.hypot(from.x - s.to.x, from.y - s.to.y) > 1e-6) {
             // where one curve runs into the next the trail stays smooth
+            const next = path.segments[index + 1]?.kind;
             const joinsCurve =
-                s.kind === "cubic" &&
-                path.segments[index + 1]?.kind === "cubic";
+                s.kind !== "line" && next !== undefined && next !== "line";
             out.push(joinsCurve ? { ...s.to, smooth: true } : { ...s.to });
         }
     });

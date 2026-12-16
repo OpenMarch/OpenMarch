@@ -148,6 +148,18 @@
     color: var(--color-text-subtitle);
     font-size: 12px;
 }
+/* "Change shortcut…" (#1496): on the highlighted or hovered row only, keeping its room so the
+   keycaps don't shift as the highlight moves */
+.palette-item-change {
+    margin-right: -4px;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.palette-item[aria-selected="true"] .palette-item-change,
+.palette-item:hover .palette-item-change,
+.palette-item-change:focus-visible {
+    opacity: 1;
+}
 /* Why a greyed-out row can't run. The command's name keeps its room; the reason takes what's
    left and is cut short (the row's title has all of it) */
 .palette-item-label:has(+ .palette-item-reason) {
@@ -166,6 +178,9 @@
 }
 .palette-item[aria-disabled="true"] {
     cursor: default;
+}
+/* Greyed out, except the gear: a command that can't run now still has a shortcut to change */
+.palette-item[aria-disabled="true"] > :not(.palette-item-change) {
     opacity: 0.45;
 }
 

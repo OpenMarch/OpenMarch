@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it as plainIt } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import type Page from "@/global/classes/Page";
 import { convertPagesToTimeline } from "@/test/convertPages";
@@ -23,6 +23,7 @@ import { deletePages } from "../page";
 import { createMarchers, deleteMarchers } from "../marcher";
 import { moveMarchersInTarget, moveMarchersOnPage } from "../timelineMoves";
 import { pageForEndBeat, timelineHistoryFocus } from "../timelineHistoryFocus";
+import { splitMarchersIntoNewMove } from "../timelineSplitMoves";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
 
 // P7.17: these tests set up timeline mode themselves
@@ -234,8 +235,92 @@ describeDbTests("undo and redo in timeline mode", (it) => {
             currentPageId: pages[4]!.id,
         });
         expect(undo.pageIdToGoTo).toBe(pages[4]!.id);
-        // With the marcher whose slot the delete compacted into its place
-        expect(undo.marcherIdsToSelect?.has(a!)).toBe(true);
+        // Not the marcher whose slot the delete compacted into its place: only its slot changed (#935)
+        expect(undo.marcherIdsToSelect).toEqual(new Set([a]));
+        await expectStoreMatchesColdBuild(db, pages);
+    });
+
+    it("a split: undo and redo select only the split-off marcher, not the one whose slot compaction renumbered (#935)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        const page = pages[3]!;
+        const all = await marcherIds(db);
+        expect(all.length).toBeGreaterThanOrEqual(3);
+        const l = schema.timelines;
+        const pageMove = (await db.select().from(l).all()).find(
+            (row) =>
+                row.start_beat === pageEndBeat(pages[2]!) &&
+                row.end_beat === pageEndBeat(page),
+        )!;
+        // The first marcher's slot is filled by the one in the last slot, whose slot index changes
+        const [first] = all;
+        await splitMarchersIntoNewMove({
+            db,
+            timelineId: pageMove.id,
+            marcherIds: [first!],
+        });
+
+        const undo = await performHistoryAction("undo", db, {
+            currentPageId: pages[0]!.id,
+        });
+        expect(undo.pageIdToGoTo).toBe(page.id);
+        expect(undo.marcherIdsToSelect).toEqual(new Set([first]));
+        await expectStoreMatchesColdBuild(db, pages);
+
+        const redo = await performHistoryAction("redo", db, {
+            currentPageId: pages[0]!.id,
+        });
+        expect(redo.pageIdToGoTo).toBe(page.id);
+        expect(redo.marcherIdsToSelect).toEqual(new Set([first]));
+        await expectStoreMatchesColdBuild(db, pages);
+    });
+
+    it("two splits off the same move, both undone: each undo selects only its marcher (#935)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        const page = pages[2]!;
+        const [a, b] = await marcherIds(db);
+        const pageMoveId = async () =>
+            (
+                await db
+                    .select()
+                    .from(schema.timelines)
+                    .where(
+                        and(
+                            eq(
+                                schema.timelines.start_beat,
+                                pageEndBeat(pages[1]!),
+                            ),
+                            eq(schema.timelines.end_beat, pageEndBeat(page)),
+                        ),
+                    )
+                    .all()
+            ).sort((x, y) => x.id - y.id)[0]!.id;
+        await splitMarchersIntoNewMove({
+            db,
+            timelineId: await pageMoveId(),
+            marcherIds: [a!],
+        });
+        await splitMarchersIntoNewMove({
+            db,
+            timelineId: await pageMoveId(),
+            marcherIds: [b!],
+        });
+
+        const second = await performHistoryAction("undo", db, {
+            currentPageId: page.id,
+        });
+        expect(second.pageIdToGoTo).toBe(page.id);
+        expect(second.marcherIdsToSelect).toEqual(new Set([b]));
+        const first = await performHistoryAction("undo", db, {
+            currentPageId: page.id,
+        });
+        expect(first.pageIdToGoTo).toBe(page.id);
+        expect(first.marcherIdsToSelect).toEqual(new Set([a]));
         await expectStoreMatchesColdBuild(db, pages);
     });
 

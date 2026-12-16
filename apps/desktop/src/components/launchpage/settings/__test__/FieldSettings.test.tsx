@@ -26,6 +26,20 @@ const renderSettings = async () => {
 const settings = () => useUiSettingsStore.getState().uiSettings;
 
 describe("FieldSettings", () => {
+    it("names every choice by its row's label", async () => {
+        await renderSettings();
+        for (const name of [
+            "Label size",
+            "Label position",
+            "Icon place",
+            "Look",
+            "Around the field",
+        ])
+            expect(screen.getByRole("group", { name })).toBeVisible();
+        for (const group of screen.getAllByRole("group"))
+            expect(group).not.toHaveAccessibleName(/^settings\./);
+    });
+
     it("shows the stored values, defaulting like the View tab did", async () => {
         await renderSettings();
         expect(

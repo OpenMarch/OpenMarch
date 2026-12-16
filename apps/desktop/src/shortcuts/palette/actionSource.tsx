@@ -111,6 +111,7 @@ export function getActionPaletteItems(
                 const label = actionLabelNow(id) ?? getActionLabel(id, t);
                 return {
                     id: `action:${id}`,
+                    actionId: id,
                     label,
                     group: t(`settings.shortcuts.category.${def.category}`),
                     icon: <CategoryIcon size={18} />,

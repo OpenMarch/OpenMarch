@@ -1,9 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { db } from "@/global/database/db";
+import type { DbConnection } from "@/db-functions/types";
+import { topStepIsCameraLaneOnly } from "@/db-functions/cameraCuts";
+import { isPreviewMode } from "@/stores/PreviewModeStore";
+import { directorModeActive } from "@/cameraLane/directorModeStore";
 import { toast } from "sonner";
 import { useTranslate } from "@tolgee/react";
 import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
 import { useDatabaseReady } from "@/hooks/useDatabaseReady";
 import { useActionHandler } from "../useActionHandler";
+import { historyActionLabel, historyDoneMessage } from "@/agents/historyLabels";
+import type { HistoryIssue } from "@/stores/HistoryFocusStore";
 import {
     queueHistoryAction,
     setHistoryPerformer,
@@ -36,8 +43,24 @@ export function useHistoryActionHandlers() {
     // right after an edit or another undo would read them stale (#223).
     // A key press with nothing to undo does nothing, as in other editors: the title bar's Undo
     // is greyed out then. A finger tap, with no button to look at, still says so (`press`).
-    const run = async (direction: HistoryDirection): Promise<boolean> => {
-        const response = await performHistoryAction(direction);
+    const run = async (
+        direction: HistoryDirection,
+        issued?: HistoryIssue,
+    ): Promise<boolean> => {
+        // In Preview's Director Mode only Cameras lane steps go back, checked here, in the
+        // queue, against the stack the press before left (`topStepIsCameraLaneOnly`)
+        if (
+            isPreviewMode() &&
+            directorModeActive() &&
+            !(await topStepIsCameraLaneOnly(
+                db as unknown as DbConnection,
+                direction,
+            ))
+        )
+            return false;
+        const response = await performHistoryAction(
+            issued ? { direction, issued } : direction,
+        );
         return !response.nothingToDo;
     };
     const runRef = useRef(run);
@@ -51,8 +74,8 @@ export function useHistoryActionHandlers() {
     // Undo buttons and title bar buttons still call the action directly.
     useEffect(
         () =>
-            setHistoryPerformer((direction) =>
-                runRef.current(direction).catch((error: unknown) => {
+            setHistoryPerformer((direction, issued) =>
+                runRef.current(direction, issued).catch((error: unknown) => {
                     // The queue swallows a failed press, so it's logged here
                     console.error(`${direction} failed:`, error);
                     throw error;
@@ -69,7 +92,13 @@ export function useHistoryActionHandlers() {
         void queueHistoryAction(direction)
             .then((did) => {
                 if (!announce) return;
-                if (did) toast(t(DONE_KEYS[direction]), { duration: 1200 });
+                // Names the step and, for an agent's, who made it (ADR 0022 §2)
+                if (did)
+                    toast(
+                        historyDoneMessage(direction, t) ??
+                            t(DONE_KEYS[direction]),
+                        { duration: 1200 },
+                    );
                 else
                     toast(t(NOTHING_TO_DO_KEYS[direction]), {
                         duration: 1500,
@@ -83,14 +112,16 @@ export function useHistoryActionHandlers() {
         enabled: databaseReady,
         ignoreRepeat: () => pending.count > 0,
     };
+    // Undo and Redo name the step they would take back and who made it, "Undo Configure the
+    // field · Claude Desktop", in the palette and the title bar's tooltips (ADR 0022 §2)
     useActionHandler(
         "performUndo",
         (args) => press("undo", args?.[ANNOUNCE_HISTORY_ARG] === true),
-        options,
+        { ...options, label: () => historyActionLabel("undo", t) },
     );
     useActionHandler(
         "performRedo",
         (args) => press("redo", args?.[ANNOUNCE_HISTORY_ARG] === true),
-        options,
+        { ...options, label: () => historyActionLabel("redo", t) },
     );
 }

@@ -12,7 +12,7 @@ import { evaluatePathWarning } from "@/timeline/stepSizeWarning";
 import { GOLDEN_FIXTURES } from "../fixtures/goldenFixtures";
 import { P, rowBuilder, tr } from "../fixtures/fixtureTypes";
 import { pageEndBeat } from "../timelineCanvas";
-import { sampleMarcherPath } from "../timelineKeyframes";
+import { sampleMarcherPath } from "../timelineSamples";
 import {
     pathsIntoPage,
     sampleTimelinePath,

@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { composeSlot, type ComposeSetup } from "../composeMath";
+import { composeSlot, feetBoneOrigin, type ComposeSetup } from "../composeMath";
 import {
     emptyState,
     writeChannelState,
     writeFeetState,
     writeHeadYaw,
+    writeUpperShift,
 } from "../channelState";
 
 // A five-bone rig, every matrix worked by hand. Bones: 0 legs (Feet),
@@ -300,6 +301,72 @@ describe("composing a performer's bones (CPU reference)", () => {
         const s = setup();
         s.headTurn = { neck: 2, head: 3, at: [0, 0, 0] };
         close(compose(a, none, 0, s)(3), T(1, 2, 0));
+    });
+
+    it("moves every bone off the Feet by the upper shift, the legs and waist staying put", () => {
+        const row = [
+            T(0, 0.5, 0),
+            T(0, 1, 0),
+            T(0, 1.2, 0),
+            T(0.2, 1.4, 0),
+            T(0.3, 1.1, 0.2),
+        ];
+        const a = anim([row, row, row, row]);
+        const st = emptyState(1);
+        feet(st, 0, 1);
+        writeUpperShift(st, 0, 0.01, -0.02, 0.03);
+        const shifted = (m: M) => mul(T(0.01, -0.02, 0.03), m);
+        // with no Horn row, the arm and the prop follow the Feet: shifted all the same
+        let bone = compose(a, st, 0);
+        close(bone(0), row[0]);
+        close(bone(1), row[1]);
+        for (const b of [2, 3, 4]) close(bone(b), shifted(row[b]));
+        // re-anchored to the chest, the Horn chain moves with it
+        writeChannelState(st, 0, "horn", {
+            row: 2,
+            frames: 1,
+            counts: 1 / 30,
+            phase: 0,
+            rate: 1,
+            once: false,
+        });
+        bone = compose(a, st, 0);
+        for (const b of [2, 3, 4]) close(bone(b), shifted(row[b]));
+    });
+
+    it("samples a Feet bone's origin as the Feet play it, blended", () => {
+        // rows 0..2 at x = 0, 2, 4 and rows 3..5 at z = 0, 2, 4
+        const a = anim([
+            ...[0, 1, 2].map((r) => new Array(BONES).fill(T(2 * r, 0, 0))),
+            ...[0, 1, 2].map((r) => new Array(BONES).fill(T(0, 0, 2 * r))),
+        ]);
+        const out: [number, number, number] = [0, 0, 0];
+        const play = {
+            row: 0,
+            frames: 2,
+            counts: 2,
+            phase: 0,
+            rate: 1,
+            row2: 3,
+            weight: 0.25,
+        };
+        feetBoneOrigin(a, BONES, play, 0.5, 2, out);
+        // a quarter through: x 1 at three quarters, z 1 at a quarter
+        expect(out[0]).toBeCloseTo(0.75, 6);
+        expect(out[2]).toBeCloseTo(0.25, 6);
+        // the composer agrees, bone for bone
+        const st = emptyState(1);
+        writeFeetState(st, 0, {
+            row: { row: 0, frames: 2, counts: 2 },
+            row2: { row: 3, frames: 2, counts: 2 },
+            weight: 0.25,
+            phase: 0,
+            rate: 1,
+        });
+        const m = compose(a, st, 0.5)(2);
+        expect(out).toEqual(
+            [m[12], m[13], m[14]].map((v) => expect.closeTo(v, 6)),
+        );
     });
 });
 

@@ -1,6 +1,6 @@
 import { db } from "@/global/database/db";
 import { queryOptions, mutationOptions } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import {

@@ -10,8 +10,9 @@
 /**
  * A cue type controls exactly one parameter of a performer (ADR 0015 D-3):
  * what they hold (Equipment), how they hold it (Position), a held flag's
- * design (Silk), their uniform look (Look), where they face (Facing) and
- * their body's posture (Posture).
+ * design (Silk), their uniform look (Look), where they face (Facing), their
+ * body's posture (Posture) and whether they're on the field (Visible, fork
+ * #1245).
  */
 export type CueType =
     | "equipment"
@@ -19,7 +20,8 @@ export type CueType =
     | "silk"
     | "look"
     | "facing"
-    | "posture";
+    | "posture"
+    | "visible";
 
 export const CUE_TYPES: readonly CueType[] = [
     "equipment",
@@ -28,6 +30,7 @@ export const CUE_TYPES: readonly CueType[] = [
     "look",
     "facing",
     "posture",
+    "visible",
 ];
 
 /** Whether this build knows a stored cue's type. Cues of other types are kept and ignored. */

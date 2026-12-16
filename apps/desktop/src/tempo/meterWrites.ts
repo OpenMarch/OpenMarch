@@ -16,7 +16,7 @@ import { beatIdsInTransaction } from "./tempoWrites";
 import type { MeterPlan, NewMeasure } from "./meterPlan";
 import type { Meter } from "./meters";
 
-export { planMeter, type MeterPlan } from "./meterPlan";
+export { meterScope, planMeter, type MeterPlan } from "./meterPlan";
 
 /** A time signature as stored on a measure ("7/8" and "2+2+3"), or none */
 export const storedMeter = (m: Meter | null) => ({
@@ -38,19 +38,35 @@ export async function writeMeter({
      */
     storeThrough?: number;
 }): Promise<void> {
-    await transactionWithHistory(db, "tempoMeter", async (tx) => {
-        if (storeThrough !== undefined)
-            await ensureCountsInTransaction({ tx, through: storeThrough });
-        await writeMeasuresInTransaction(tx, plan.measures);
-        const ids = await beatIdsInTransaction(tx);
-        const after = plan.result.durations;
-        const changed: { id: number; duration: number }[] = [];
-        for (let b = 1; b < after.length && b < ids.length; b++)
-            if (Math.abs((before[b] ?? NaN) - after[b]!) > 1e-9)
-                changed.push({ id: ids[b]!, duration: after[b]! });
-        if (changed.length)
-            await updateBeatsInTransaction({ tx, modifiedBeats: changed });
-    });
+    await transactionWithHistory(db, "tempoMeter", (tx) =>
+        writeMeterInTransaction(tx, { plan, before, storeThrough }),
+    );
+}
+
+/** `writeMeter` inside a transaction the caller holds (the Set time signature command) */
+export async function writeMeterInTransaction(
+    tx: DbTransaction,
+    {
+        plan,
+        before,
+        storeThrough,
+    }: {
+        plan: MeterPlan;
+        before: readonly number[];
+        storeThrough?: number;
+    },
+): Promise<void> {
+    if (storeThrough !== undefined)
+        await ensureCountsInTransaction({ tx, through: storeThrough });
+    await writeMeasuresInTransaction(tx, plan.measures);
+    const ids = await beatIdsInTransaction(tx);
+    const after = plan.result.durations;
+    const changed: { id: number; duration: number }[] = [];
+    for (let b = 1; b < after.length && b < ids.length; b++)
+        if (Math.abs((before[b] ?? NaN) - after[b]!) > 1e-9)
+            changed.push({ id: ids[b]!, duration: after[b]! });
+    if (changed.length)
+        await updateBeatsInTransaction({ tx, modifiedBeats: changed });
 }
 
 /**
@@ -73,8 +89,14 @@ async function writeMeasuresInTransaction(
         const o = ordinalOf.get(r.start_beat);
         if (o !== undefined && !byStart.has(o)) byStart.set(o, r);
     }
+    // the stored measure a planned one was; none when it was only drawn (a show with no measures
+    // stored, or the endless measures past them), so it's added
+    const storedOf = (m: NewMeasure) =>
+        m.from === null ? undefined : byStart.get(m.from);
     const kept = new Set(
-        measures.flatMap((m) => (m.from === null ? [] : [m.from])),
+        measures.flatMap((m) =>
+            m.from !== null && storedOf(m) ? [m.from] : [],
+        ),
     );
     const gone = rows.filter((r) => {
         const o = ordinalOf.get(r.start_beat);
@@ -103,8 +125,8 @@ async function writeMeasuresInTransaction(
             itemIds: new Set(gone.map((r) => r.id)),
         });
     const updates = measures.flatMap((m) => {
-        if (m.from === null) return [];
-        const r = byStart.get(m.from)!;
+        const r = storedOf(m);
+        if (!r) return [];
         const stored = storedMeter(m.meter);
         const got = moved.get(m);
         const change = {
@@ -123,7 +145,7 @@ async function writeMeasuresInTransaction(
     });
     if (updates.length)
         await updateMeasuresInTransaction({ tx, modifiedItems: updates });
-    const added = measures.filter((m) => m.from === null);
+    const added = measures.filter((m) => !storedOf(m));
     if (added.length)
         await createMeasuresInTransaction({
             tx,

@@ -18,7 +18,7 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>Select the music notes button, <Ui k="tempoMode.button.label" />, in the timeline's controls (<Kbd keys="Shift+T" />), drag the tempo line up or down until the clicks match the music, and right-click a count or a measure for fermatas, time signatures and more.</InShort>
+<InShort>Select the music notes button, <Ui k="tempoMode.button.label" />, in the timeline's controls (<Kbd action="toggleTempoMode" />), drag the tempo line up or down until the clicks match the music, and right-click a count or a measure for fermatas, time signatures and more.</InShort>
 
 Edit music is where you make the show's counts follow the recording. The recording never changes: every edit changes how long counts are, or how many there are, and pages and moves stay on their counts, so the drill follows. What counts, <Term id="tempo">tempo</Term> and time signatures are is on [How counts and the music fit together](/guides/music/counts-and-music/).
 
@@ -26,7 +26,7 @@ Add the music file first, and set where it starts so count 1 lands on the first 
 
 ## Open and leave Edit music
 
-The music notes button, <Ui k="tempoMode.button.label" />, is at the end of the timeline's controls. While Edit music is on, it's hidden. To leave, select <Ui k="tempoMode.toolbar.done" />, press <Kbd keys="Escape" /> with nothing selected, or press <Kbd keys="Shift+T" /> again.
+The music notes button, <Ui k="tempoMode.button.label" />, is at the end of the timeline's controls. While Edit music is on, it's hidden. To leave, select <Ui k="tempoMode.toolbar.done" />, press <Kbd keys="Escape" /> with nothing selected, or press <Kbd action="toggleTempoMode" /> again.
 
 <Media
   id="music-edit-music"
@@ -52,8 +52,8 @@ Turn on <Ui k="tempoMode.toolbar.metronome" /> in the header so each count click
 
 <Steps>
 
-1. Select <Ui k="tempoMode.tap.name" /> in the header, or press <Kbd keys="T" />.
-2. Play the music and tap <Kbd keys="T" /> on each beat. The panel shows the average of your taps. A pause of two seconds starts over.
+1. Select <Ui k="tempoMode.tap.name" /> in the header, or press <Kbd action="tapTempo" />.
+2. Play the music and tap <Kbd action="tapTempo" /> on each beat. The panel shows the average of your taps. A pause of two seconds starts over.
 3. Select <Ui k="tempoMode.tap.use" />. It sets a steady tempo on the selected counts, or, with nothing selected, on the tempo stretch under the playhead.
 
 </Steps>

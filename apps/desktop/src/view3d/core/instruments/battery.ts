@@ -8,7 +8,7 @@
  * the body: +Z the hold's bell axis, +Y its caps axis, +X = Y × Z):
  * - snare, tenors: origin at the top of the drum on the carrier, +Z up
  *   (the head's normal), +Y forward, so +X is the performer's right; the
- *   shells hang along −Z. They ride the chest (`spine002`).
+ *   shells hang along −Z. They ride the chest (`DEF-spine.003`).
  * - bass: origin at the drum's center, +Z the heads' axis toward the
  *   performer's left, +Y up, so +X points back at the player, where the
  *   carrier plate is. It rides the chest.
@@ -815,7 +815,7 @@ function snare(detail: Detail, options: ModelOptions): InstrumentModel {
         ),
         ...sticks("snare", s),
     ];
-    return finish("snare", pieces, { bone: "spine002", options });
+    return finish("snare", pieces, { bone: "chest", options });
 }
 
 /**
@@ -901,7 +901,7 @@ function tenors(detail: Detail, options: ModelOptions): InstrumentModel {
         ),
         ...sticks("tenors", s),
     );
-    return finish("tenors", pieces, { bone: "spine002", options });
+    return finish("tenors", pieces, { bone: "chest", options });
 }
 
 /**
@@ -999,7 +999,7 @@ function bass(detail: Detail, options: ModelOptions): InstrumentModel {
         );
     }
     return finish("bass", pieces, {
-        bone: "spine002",
+        bone: "chest",
         options: { ...options, bassInches: inches },
     });
 }

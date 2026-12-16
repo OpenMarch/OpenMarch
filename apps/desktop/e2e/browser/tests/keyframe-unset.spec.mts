@@ -12,7 +12,7 @@ import {
 import { savedPositions } from "../positions.mjs";
 import { seedShowSql } from "../seed.mjs";
 
-// Unset from a keyframe diamond's right-click (Set vs Following, #300 and
+// Unset from a keyframe diamond's right-click (keyframes, #300 and
 // #306): the diamond's menu offers Unset here and, where pages follow, Unset
 // here and on Pages N–M, for the selected marchers Set at that diamond's count.
 // The playhead stays where it is.

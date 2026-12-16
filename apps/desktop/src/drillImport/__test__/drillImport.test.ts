@@ -1,7 +1,7 @@
 import { expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import {
     checkExactPath,
     compileCues,
@@ -13,10 +13,30 @@ import {
 } from "@openmarch/core";
 import {
     followGroups,
+    frontSidelineUnits,
+    parseDrillPackage,
+    parseDrlDocument,
     type DrillPath,
     type DrillPoint,
     type DrillShow,
 } from "@openmarch/drill-interop";
+// Generated test shows, reached by path: the package entry does not export its test helpers
+import {
+    ALL_SHOWS,
+    dressedShow,
+    fileSizedPropsShow,
+    followTailHoldShow,
+    rigidPropShow,
+    spinPropShow,
+    straightShow,
+    supplementalFollowShow,
+} from "../../../../../packages/drill-interop/src/__test__/threeDzShows";
+import {
+    writeThreeDz,
+    type Synth3dShow,
+} from "../../../../../packages/drill-interop/src/__test__/threeDzWriter";
+import { twoMarchersThreeSets } from "../../../../../packages/drill-interop/src/__test__/drlShows";
+import { writeDrl } from "../../../../../packages/drill-interop/src/__test__/drlWriter";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     performRedo,
@@ -26,15 +46,28 @@ import {
 import { getFieldPropertiesInTransaction } from "@/db-functions/fieldEdits";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import { getCues } from "@/db-functions/cues";
+import { propTurns } from "@/items/propTurns";
 import { compileShowCues } from "@/cues/showCues";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
-import { planDrillImport, type DrillImportPlan } from "../planDrillImport";
-import { writeDrillImportInTransaction } from "../writeDrillImport";
-import { readDrillFile } from "../importDrill";
+import { createSectionAppearances } from "@/db-functions/sectionAppearance";
 import {
+    CURVE_TOLERANCE_STEPS,
+    planDrillImport,
+    type DrillImportPlan,
+} from "../planDrillImport";
+import { writeDrillImportInTransaction } from "../writeDrillImport";
+import { importDrillShow, readDrillFile } from "../importDrill";
+import {
+    addDrillToShow,
     appendDrillInTransaction,
     planDrillAppendInTransaction,
 } from "../appendDrillImport";
+import type { PropPictureModelDeps } from "../drillPropPictures";
+import type {
+    ImportedModel,
+    ModelSidecar,
+} from "@/showAssets/modelImport/types";
+import { pngHeaderOnly } from "@/showAssets/modelImport/__test__/fixtures";
 
 const STEPS_PER_UNIT = 120 / 22.5;
 
@@ -333,7 +366,153 @@ async function cuesByBeat(db: DbConnection, ids: Map<string, number>) {
         .map((c) => c.row);
 }
 
+/** Each prop's turn at beat `position`, by its marcher id, as the field draws it. */
+async function turnsAt(db: DbConnection, position: number) {
+    const beats = await db
+        .select()
+        .from(schema.beats)
+        .orderBy(asc(schema.beats.position))
+        .all();
+    const items = await db.select().from(schema.items).all();
+    // A prop's turn is its Facing cue, read as the field reads it
+    const turns = propTurns(
+        beats.map((b) => ({ id: b.id, duration: b.duration })),
+        await getCues({ db }),
+        items.filter((i) => i.kind === "prop").map((i) => i.marcher_id),
+    );
+    return new Map([...turns].map(([id, at]) => [id, at(position)]));
+}
+
+const generatedShow = async (synth: Synth3dShow) =>
+    parseDrillPackage(await writeThreeDz(synth));
+
+/**
+ * Stand-ins for making prop pictures into models: any picture decodes as a small opaque one, the
+ * model import takes every box (the real one runs in `drillPropPictures.test.ts`: it needs Node's
+ * streams, which this environment lacks), and storing a model gives `value`. Records the files
+ * imported.
+ */
+function pictureDeps(value: string): PropPictureModelDeps & {
+    imported: string[];
+} {
+    const imported: string[] = [];
+    return {
+        imported,
+        codec: {
+            async decode() {
+                return {
+                    width: 4,
+                    height: 2,
+                    seeThrough: async () => false,
+                    encode: async () => pngHeaderOnly(4, 2),
+                    close() {},
+                };
+            },
+        },
+        async importModel(files) {
+            imported.push(...files.map((f) => f.name));
+            return {
+                ok: true,
+                report: {
+                    cantImport: [],
+                    needsChoice: [],
+                    fixedForYou: [],
+                    notes: [],
+                },
+                model: {
+                    name: files[0]!.name,
+                    parts: {
+                        model: files[0]!.bytes,
+                        distant: files[0]!.bytes,
+                        thumbnail: new Uint8Array(),
+                    },
+                    sidecar: {} as ModelSidecar,
+                    credits: null,
+                } as ImportedModel,
+            };
+        },
+        save: async () => value,
+    };
+}
+
 describeDbTests("drill import", (it) => {
+    it("draws a prop as the model its picture was made into, in the import's one undo step", async ({
+        db,
+    }) => {
+        const tree = `library:tree@${"a".repeat(64)}`;
+        const base = syntheticShow();
+        const show: DrillShow = {
+            ...base,
+            props: [{ ...base.props[0]!, propImage: "tree.png" }],
+            images: [
+                {
+                    name: "tree.png",
+                    data: pngHeaderOnly(4, 2),
+                    role: "prop",
+                },
+            ],
+        };
+        const deps = pictureDeps(tree);
+        const plan = await importDrillShow(show, { pictureDeps: deps });
+        expect(deps.imported).toEqual(["tree.glb"]);
+        expect(plan.items.map((i) => i.model)).toEqual([tree]);
+        expect(
+            plan.notices.filter((n) => n.kind.startsWith("picture")),
+        ).toEqual([]);
+        expect(
+            (await db.select().from(schema.items).all()).map((i) => i.model),
+        ).toEqual([tree]);
+        await performUndo(db);
+        expect(await db.select().from(schema.items).all()).toEqual([]);
+    });
+
+    it("makes no model when the drill can't be planned", async ({ db }) => {
+        const base = syntheticShow();
+        const show: DrillShow = {
+            ...base,
+            props: [{ ...base.props[0]!, propImage: "tree.png" }],
+            sets: [],
+            images: [
+                {
+                    name: "tree.png",
+                    data: pngHeaderOnly(4, 2),
+                    role: "prop",
+                },
+            ],
+        };
+        const deps = pictureDeps(`library:tree@${"a".repeat(64)}`);
+        await expect(
+            importDrillShow(show, { pictureDeps: deps }),
+        ).rejects.toThrow();
+        expect(deps.imported).toEqual([]);
+        expect(await db.select().from(schema.items).all()).toEqual([]);
+    });
+
+    it("starts a .3dz prop turned the way the file faces it", async ({
+        db,
+    }) => {
+        const synth = fileSizedPropsShow();
+        // The box faces the audience's right at count 0: its width runs toward the back
+        synth.settings = synth.settings!.map((chunk) => ({
+            ...chunk,
+            records: chunk.records.map((r) =>
+                r.markerId === "201" ? { ...r, facing: Math.PI / 2 } : r,
+            ),
+        }));
+        const { plan, result } = await importShow(
+            db,
+            await generatedShow(synth),
+        );
+        expect(plan.items.find((i) => i.key === "201")?.rotation).toBe(-90);
+        // The others face the audience, unturned
+        expect(
+            plan.items.filter((i) => i.key !== "201").map((i) => i.rotation),
+        ).toEqual(plan.items.slice(1).map(() => 0));
+        expect(
+            (await turnsAt(db, 0)).get(result.marcherIds.get("201")!),
+        ).toBeCloseTo(-90, 6);
+    });
+
     it("imports marchers, a prop, pages with subsets and notes, and every set's spots", async ({
         db,
     }) => {
@@ -419,26 +598,31 @@ describeDbTests("drill import", (it) => {
     it("gives what the first set holds from count 0, as the editor and the 3D View compile it", async ({
         db,
     }) => {
-        const equipment = (
-            performerId: string,
-            count: number,
-            carry: "sabre" | "flag",
-        ) => ({
+        const sabre = (performerId: string, count: number) => ({
             kind: "equipment" as const,
             performerId,
             count,
-            carry,
-            source: carry === "sabre" ? "7000" : "5000",
+            carry: "sabre" as const,
+            instrument: "sabre" as const,
+            source: "5:7000",
+        });
+        const flag = (performerId: string, count: number) => ({
+            kind: "equipment" as const,
+            performerId,
+            count,
+            carry: "flag" as const,
+            instrument: "flag" as const,
+            source: "5:5000",
         });
         const show: DrillShow = {
             ...syntheticShow(),
             changes: [
                 { kind: "facing", performerId: "t2", count: 0, degrees: 180 },
-                equipment("t1", 0, "sabre"),
-                equipment("t3", 0, "flag"),
-                equipment("t3", 4, "sabre"),
-                equipment("t1", 6, "flag"),
-                equipment("t3", 9, "flag"),
+                sabre("t1", 0),
+                flag("t3", 0),
+                sabre("t3", 4),
+                flag("t1", 6),
+                flag("t3", 9),
             ],
         };
         const { result } = await importShow(db, show);
@@ -451,6 +635,8 @@ describeDbTests("drill import", (it) => {
         );
         const held = (key: string, count: number) =>
             cueValueAt(compiled, id(key), "equipment", count);
+        expect(marchers.find((m) => m.id === id("t1"))!.section).toBe("Rifle");
+        expect(marchers.find((m) => m.id === id("t3"))!.section).toBe("Flag");
         // a sabre from count 0, a flag from the drill's count 6
         expect([0, 1, 5, 6, 7].map((c) => [c, held("t1", c)])).toEqual([
             [0, "builtin:equipment.sabre"],
@@ -459,7 +645,7 @@ describeDbTests("drill import", (it) => {
             [6, "builtin:equipment.flag"],
             [7, "builtin:equipment.flag"],
         ]);
-        // a flag from count 0, a sabre from count 4, a flag again from count 9
+        // a flag (its section's own, no cue), a sabre from count 4, a flag again from count 9
         expect([0, 3, 4, 8, 9].map((c) => [c, held("t3", c)])).toEqual([
             [0, "builtin:equipment.flag"],
             [3, "builtin:equipment.flag"],
@@ -471,6 +657,87 @@ describeDbTests("drill import", (it) => {
         expect(cueValueAt(compiled, id("t2"), "facing", 0)).toBe(
             "builtin:facing.back",
         );
+    });
+
+    it("turns a generated .3dz's facing and equipment into cues, and lists a visual it has no cue for", async ({
+        db,
+    }) => {
+        const synth = straightShow();
+        synth.markers[0]!.sectionName = "Trumpet";
+        const show = await generatedShow({
+            ...synth,
+            settings: [
+                {
+                    count: 0,
+                    records: [
+                        {
+                            markerId: "1",
+                            model: 1000,
+                            equipment: { category: 3, id: 1 },
+                        },
+                    ],
+                },
+                { count: 2, records: [{ markerId: "1", visual: 7 }] },
+                { count: 3, records: [{ markerId: "1", facing: Math.PI }] },
+                {
+                    count: 5,
+                    records: [
+                        { markerId: "1", equipment: { category: 4, id: 1 } },
+                    ],
+                },
+            ],
+        });
+        const { plan, result } = await importShow(db, show);
+        // count c is beat c + 1; facing front and a horn at the start are a trumpet's defaults
+        expect(await cuesByBeat(db, result.marcherIds)).toEqual([
+            ["4 facing builtin:facing.back 1", null, null],
+            ["6 equipment builtin:equipment.battery 1", null, null],
+        ]);
+        expect(
+            plan.notices
+                .filter((n) => n.kind === "animation")
+                .map((n) => [n.label, n.amount]),
+        ).toEqual([["visual 7", 1]]);
+    });
+
+    it("cues a .3dz change on the show's last count on its last beat", async ({
+        db,
+    }) => {
+        // No closing hold: the beats stop at count 8, the last set's
+        const show = await generatedShow({
+            ...straightShow(),
+            settings: [
+                { count: 0, records: [{ markerId: "1", model: 1000 }] },
+                { count: 8, records: [{ markerId: "1", facing: Math.PI }] },
+            ],
+        });
+        const { plan, result } = await importShow(db, show);
+        expect(plan.beatDurations).toHaveLength(8);
+        expect(await cuesByBeat(db, result.marcherIds)).toEqual([
+            ["8 facing builtin:facing.back 1", null, null],
+        ]);
+    });
+
+    it("cues a .drl change on the show's last count on its last beat", async ({
+        db,
+    }) => {
+        const synth = twoMarchersThreeSets();
+        // No counts after the last set (reached on count 12)
+        synth.sets[2]!.subsets[0]!.counts = 0;
+        synth.performers[0]!.keyframes[2] = {
+            ...synth.performers[0]!.keyframes[2]!,
+            changes: [{ atCount: 0, kind: "upper", angle: 180 }],
+        };
+        const show = parseDrlDocument(writeDrl(synth));
+        expect(show.trailingCounts ?? 0).toBe(0);
+        const { plan, result } = await importShow(db, show);
+        expect(plan.beatDurations).toHaveLength(12);
+        const facings = (await cuesByBeat(db, result.marcherIds)).filter((c) =>
+            String(c[0]).includes(" facing "),
+        );
+        expect(facings).toEqual([
+            ["12 facing builtin:facing.back 7", null, null],
+        ]);
     });
 
     it("flags a hold inside a move, which a move can't keep yet, and still arrives on time", async ({
@@ -566,6 +833,216 @@ describeDbTests("drill import", (it) => {
         expect(await rows()).toEqual(before);
         expect((await performRedo(db)).success).toBe(true);
         expect(await rows()).toEqual(after);
+    });
+
+    it("turns a prop over its last page, done on its last beat, undone in the same step", async ({
+        db,
+    }) => {
+        const tables = [
+            schema.beats,
+            schema.utility,
+            schema.marchers,
+            schema.items,
+            schema.item_geometry,
+            schema.section_appearances,
+            schema.cues,
+            schema.cue_marchers,
+        ];
+        const rows = async () => {
+            const out: unknown[][] = [];
+            for (const table of tables)
+                out.push(await db.select().from(table).all());
+            return out;
+        };
+        const before = await rows();
+        const { plan, result, resolver, pps } = await importShow(
+            db,
+            await generatedShow(rigidPropShow()),
+        );
+        const prop = result.marcherIds.get("101")!;
+        // One page, beats 1 to 16 (it ends on 17), the show's last: no beat is stored past the
+        // show's end, so the quarter turn clockwise runs from the page's start to its last beat, a
+        // count before the move arrives; halfway at half that time
+        const page = plan.pages[0]!;
+        expect([page.startBeat, page.endBeat]).toEqual([1, 17]);
+        expect((await turnsAt(db, 0)).get(prop)).toBe(0);
+        expect((await turnsAt(db, 1)).get(prop)).toBe(0);
+        expect((await turnsAt(db, 8.5)).get(prop)).toBeCloseTo(45, 6);
+        expect((await turnsAt(db, 15)).get(prop)).toBeLessThan(89);
+        expect((await turnsAt(db, 16)).get(prop)).toBeCloseTo(90, 6);
+        expect((await turnsAt(db, 17)).get(prop)).toBeCloseTo(90, 6);
+        // The import stores only the beats the pages cover: beat 0 and the page's 16, none at or
+        // past its end, and no turn sits past the last page's last beat
+        const beats = await db
+            .select()
+            .from(schema.beats)
+            .orderBy(asc(schema.beats.position))
+            .all();
+        expect(beats).toHaveLength(17);
+        expect(plan.beatDurations).toHaveLength(16);
+        // The turn is the prop's Facing cue, on the page's last beat
+        const turnCue = (await getCues({ db })).find(
+            (c) => c.type === "facing" && c.marcherIds.includes(prop),
+        )!;
+        expect(beats.findIndex((b) => b.id === turnCue.beatId)).toBe(
+            page.endBeat - 1,
+        );
+        const utility = await db.select().from(schema.utility).get();
+        expect(utility!.last_page_counts).toBe(16);
+        expect(
+            stepsApart(
+                resolver.positionAt(prop, 17),
+                page.spots.get("101")!,
+                pps,
+            ),
+        ).toBeLessThan(1e-6);
+        // Its Outline never turns: one change, at rotation 0
+        const geometry = await db.select().from(schema.item_geometry).all();
+        expect(geometry.map((g) => [g.outline_type, g.rotation])).toEqual([
+            ["rectangle", 0],
+        ]);
+
+        expect((await performUndo(db)).success).toBe(true);
+        expect(await rows()).toEqual(before);
+    });
+
+    it("spins a prop 450° over its page, never turning back", async ({
+        db,
+    }) => {
+        const { plan, result } = await importShow(
+            db,
+            await generatedShow(spinPropShow()),
+        );
+        const prop = result.marcherIds.get("101")!;
+        const page = plan.pages.at(-1)!;
+        let was = -Infinity;
+        for (let beat = page.startBeat; beat <= page.endBeat; beat++) {
+            const rotation = (await turnsAt(db, beat)).get(prop)!;
+            expect(rotation, `beat ${beat}`).toBeGreaterThanOrEqual(was);
+            was = rotation;
+        }
+        expect((await turnsAt(db, page.endBeat - 1)).get(prop)).toBeCloseTo(
+            450,
+            6,
+        );
+        expect(was).toBeCloseTo(450, 6);
+    });
+
+    it("turns a prop over a 1-count page and a longer one, and the closing hold keeps the turn", async ({
+        db,
+    }) => {
+        const at = (x: number) => ({ a: { x, y: 0 }, p: { x: x + 2, y: 2 } });
+        const set = (
+            name: string,
+            startCount: number,
+            counts: number,
+            x: number,
+        ) => ({
+            name,
+            startCount,
+            counts,
+            isSubset: false,
+            coordinates: at(x),
+        });
+        const show: DrillShow = {
+            performers: [
+                {
+                    id: "a",
+                    label: "A1",
+                    drill_prefix: "A",
+                    drill_order: 1,
+                    section: "Trumpet",
+                },
+            ],
+            props: [
+                {
+                    id: "p",
+                    label: "P1",
+                    drill_prefix: "P",
+                    drill_order: 1,
+                    propSize: { width: 1, depth: 1, height: 0 },
+                    propSizeSource: "file",
+                },
+            ],
+            supplemental: [],
+            // Set 2 is one count after set 1; set 3 four counts after; then a 3-count closing hold
+            sets: [set("1", 0, 0, 0), set("2", 1, 1, 1), set("3", 5, 4, 2)],
+            field: grid.border,
+            grid,
+            totalCounts: 8,
+            trailingCounts: 3,
+            propTurns: { p: [0, 30, 45, 60, 75, 90, 90, 90, 90] },
+        };
+        const { plan, result } = await importShow(db, show);
+        const prop = result.marcherIds.get("p")!;
+        expect(plan.items[0]!.turns).toEqual([
+            [0, 30],
+            [1, 90],
+        ]);
+        expect(plan.pages.map((p) => [p.startBeat, p.endBeat])).toEqual([
+            [1, 2],
+            [2, 6],
+            [6, 9],
+        ]);
+        const turn = async (beat: number) =>
+            (await turnsAt(db, beat)).get(prop)!;
+        // The 1-count page turns over its count, not on its first click
+        expect(await turn(1)).toBe(0);
+        expect(await turn(1.5)).toBeCloseTo(15, 6);
+        expect(await turn(2)).toBeCloseTo(30, 6);
+        // The 4-count page starts from 30 and arrives at 90 on its end beat
+        expect(await turn(5)).toBeGreaterThan(30);
+        expect(await turn(5)).toBeLessThan(90);
+        expect(await turn(6)).toBeCloseTo(90, 6);
+        // The closing hold neither undoes nor delays it, and stores no count past the show
+        for (const beat of [6.5, 7, 8, 9])
+            expect(await turn(beat)).toBeCloseTo(90, 6);
+        expect(await db.select().from(schema.beats).all()).toHaveLength(9);
+    });
+
+    it("writes section colors, continuity and set names into the show", async ({
+        db,
+    }) => {
+        // The show already has a Trumpet appearance: it is updated, not doubled
+        await createSectionAppearances({
+            db,
+            newItems: [
+                {
+                    section: "Trumpet",
+                    fill_color: { r: 1, g: 2, b: 3, a: 1 },
+                    visible: true,
+                    label_visible: true,
+                },
+            ],
+        });
+        const before = await db.select().from(schema.section_appearances).all();
+        const { result } = await importShow(
+            db,
+            await generatedShow(dressedShow()),
+        );
+        const appearances = await db
+            .select()
+            .from(schema.section_appearances)
+            .all();
+        expect(
+            appearances.map((a) => [a.section, a.fill_color]).sort(),
+        ).toEqual([
+            ["Snare", "rgba(20, 200, 40, 1)"],
+            ["Trumpet", "rgba(0, 128, 255, 1)"],
+        ]);
+        const pages = await db.select().from(schema.pages).all();
+        expect(pages[1]!.notes).toBe("T1, T2: Forward march");
+        const marchers = await db.select().from(schema.marchers).all();
+        expect(
+            marchers.find((m) => m.id === result.marcherIds.get("3"))!.notes,
+        ).toBe("Slide right");
+        const items = await db.select().from(schema.items).all();
+        expect(items[0]!.color).toBe("rgba(255, 0, 0, 1)");
+
+        expect((await performUndo(db)).success).toBe(true);
+        expect(
+            await db.select().from(schema.section_appearances).all(),
+        ).toEqual(before);
     });
 
     it("follows the leader around the corner and walks the curve", async ({
@@ -819,13 +1296,57 @@ describeDbTests("drill import into an existing show", (it) => {
             ["added", "X1", "2"],
             ["absent", "C1", "2"],
         ]);
-        // every notice names a new page, numbered on from the show's own (0, 1, 1A, 1B)
+        // every notice names a new page, numbered on from the show's own (0, 1, 1A, 1B), or none
+        // when it is about the whole drill
         for (const n of notices)
-            expect(["2", "3", "3A", "3B"]).toContain(n.page);
+            expect(["2", "3", "3A", "3B", ""]).toContain(n.page);
 
         // one undo step back to the first show
         expect((await performUndo(db)).success).toBe(true);
         expect(await db.select().from(schema.pages).all()).toEqual(before);
+    });
+
+    it("keeps a matched marcher's section, and gives a marcher it adds its instrument's", async ({
+        db,
+    }) => {
+        const show = await importShow(db, syntheticShow());
+        const sabre = (performerId: string) => ({
+            kind: "equipment" as const,
+            performerId,
+            count: 0,
+            carry: "sabre" as const,
+            instrument: "sabre" as const,
+            source: "5:7000",
+        });
+        const drill = { ...secondShow(), changes: [sabre("t1"), sabre("x1")] };
+        const { notices } = await planDrillAppendInTransaction(db, drill, {
+            leadInCounts: 8,
+        });
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, drill, { leadInCounts: 8 }),
+        );
+        const sectionOf = async (key: string) =>
+            (
+                await db
+                    .select({ section: schema.marchers.section })
+                    .from(schema.marchers)
+                    .where(eq(schema.marchers.id, result.marcherIds.get(key)!))
+                    .get()
+            )?.section;
+        expect(await sectionOf("t1")).toBe("Trumpet");
+        expect(await sectionOf("x1")).toBe("Rifle");
+        // both hold a sabre from the drill's first set: a cue names it, so nothing to say
+        const first = (await cuesByBeat(db, result.marcherIds)).filter((c) =>
+            String(c[0]).includes("equipment"),
+        );
+        expect(first.map((c) => c[0])).toEqual([
+            `${show.plan.pages.at(-1)!.endBeat} equipment builtin:equipment.sabre t1,x1`,
+        ]);
+        expect(
+            notices
+                .filter((n) => n.kind !== "added" && n.kind !== "absent")
+                .map((n) => n.kind),
+        ).toEqual([]);
     });
 
     it("brings the drill's cues along, on its new counts, keeping its performers' starting state", async ({
@@ -855,6 +1376,314 @@ describeDbTests("drill import into an existing show", (it) => {
         ]);
     });
 
+    it("turns only the props it adds, and leaves the show's section colors alone", async ({
+        db,
+    }) => {
+        const first = await importShow(db, syntheticShow());
+        const sections = await db
+            .select()
+            .from(schema.section_appearances)
+            .all();
+        const turning = await generatedShow(rigidPropShow());
+        const { plan, notices } = await planDrillAppendInTransaction(
+            db,
+            turning,
+            { leadInCounts: 8 },
+        );
+        // The new prop's size is a guess; the show's own prop isn't in this drill
+        expect(notices.filter((n) => n.kind === "sizeInferred")).toEqual([
+            { kind: "sizeInferred", page: "", label: "props", amount: 1 },
+        ]);
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, turning, { leadInCounts: 8 }),
+        );
+        const added = result.marcherIds.get("101")!;
+        const own = first.result.marcherIds.get("p1")!;
+        // The new prop stands unturned through the lead-in, then turns over the drill's page
+        const leadIn = plan.pages[0]!;
+        // The drill's last page is the show's: its turn is done on that page's last beat
+        const end = plan.pages.at(-1)!.endBeat;
+        expect((await turnsAt(db, leadIn.endBeat)).get(added)).toBe(0);
+        expect((await turnsAt(db, end - 2)).get(added)).toBeLessThan(90);
+        expect((await turnsAt(db, end - 1)).get(added)).toBeCloseTo(90, 6);
+        expect((await turnsAt(db, end)).get(own)).toBe(0);
+
+        // Added again, the prop is the show's own by name: it keeps its size, so no notice
+        const again = await planDrillAppendInTransaction(db, turning, {
+            leadInCounts: 8,
+        });
+        expect(again.notices.some((n) => n.kind === "sizeInferred")).toBe(
+            false,
+        );
+
+        const dressed = await generatedShow(dressedShow());
+        await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, dressed, { leadInCounts: 4 }),
+        );
+        expect(
+            await db.select().from(schema.section_appearances).all(),
+        ).toEqual(sections);
+    });
+
+    it("matches a .3dz cast member that is a prop to the show's prop of its name, never to a marcher", async ({
+        db,
+    }) => {
+        const first = await importShow(
+            db,
+            await generatedShow(fileSizedPropsShow()),
+        );
+        const marchersBefore = await db.select().from(schema.marchers).all();
+        const again = await generatedShow(fileSizedPropsShow());
+        const { notices, matched } = await planDrillAppendInTransaction(
+            db,
+            again,
+            { leadInCounts: 4 },
+        );
+        // P1 (cast id 5) is the show's own prop by name; no performer is new or missing
+        expect(matched.get("5")).toBe(first.result.marcherIds.get("5"));
+        expect(
+            notices.filter((n) => n.kind === "added" || n.kind === "absent"),
+        ).toEqual([]);
+        await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, again, { leadInCounts: 4 }),
+        );
+        expect(await db.select().from(schema.marchers).all()).toHaveLength(
+            marchersBefore.length,
+        );
+    });
+
+    it("names an added prop with no label by the drill number it gets after the show's props", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const base = syntheticShow();
+        const drill: DrillShow = {
+            ...base,
+            props: base.props.map((p) => ({
+                ...p,
+                label: "",
+                propImage: "tree.png",
+            })),
+            images: [
+                { name: "tree.png", data: new Uint8Array(1), role: "prop" },
+            ],
+        };
+        const { notices } = await planDrillAppendInTransaction(db, drill, {
+            leadInCounts: 4,
+        });
+        const named = notices.find((n) => n.kind === "pictureNotApplied");
+        expect(named?.label).toBe("PROP2");
+
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, drill, { leadInCounts: 4 }),
+        );
+        const added = (await db.select().from(schema.marchers).all()).find(
+            (m) => m.id === result.marcherIds.get("p1"),
+        );
+        expect(`${added?.drill_prefix}${added?.drill_order}`).toBe(
+            named?.label,
+        );
+    });
+
+    it("draws an added prop as its picture's model, but keeps the show's own prop of that name as it is", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const tree = `library:tree@${"a".repeat(64)}`;
+        const base = syntheticShow();
+        const panel = {
+            id: "p2",
+            label: "Panel A",
+            drill_prefix: "",
+            drill_order: 2,
+            propSize: { width: 1, depth: 0.1, height: 0.5 },
+            propSizeSource: "file" as const,
+            propImage: "tree.png",
+        };
+        const drill: DrillShow = {
+            ...base,
+            // p1 is the show's own prop "1", matched by name; it wears a picture of its own
+            props: [{ ...base.props[0]!, propImage: "cloud.png" }, panel],
+            sets: base.sets.map((s) => ({
+                ...s,
+                coordinates: { ...s.coordinates, p2: { x: 4, y: 6 } },
+            })),
+            images: [
+                {
+                    name: "tree.png",
+                    data: pngHeaderOnly(4, 2),
+                    role: "prop",
+                },
+                {
+                    name: "cloud.png",
+                    data: pngHeaderOnly(4, 2),
+                    role: "prop",
+                },
+            ],
+        };
+        const pictureNotices = (notices: { kind: string; label: string }[]) =>
+            notices
+                .filter((n) => n.kind === "pictureNotApplied")
+                .map((n) => n.label);
+
+        // Without its model the added prop is named; the matched one keeps its own look
+        const planned = await planDrillAppendInTransaction(db, drill, {
+            leadInCounts: 4,
+        });
+        expect(planned.matched.has("p1")).toBe(true);
+        expect(pictureNotices(planned.notices)).toEqual(["Panel A"]);
+
+        // Only the added prop's picture is made into a model
+        const deps = pictureDeps(tree);
+        const result = await addDrillToShow(db, drill, {
+            leadInCounts: 4,
+            pictureDeps: deps,
+        });
+        expect(deps.imported).toEqual(["tree.glb"]);
+        expect(pictureNotices(result.notices)).toEqual([]);
+        const models = new Map(
+            (await db.select().from(schema.items).all()).map((i) => [
+                i.marcher_id,
+                i.model,
+            ]),
+        );
+        expect(models.get(result.marcherIds.get("p1")!)).toBeNull();
+        expect(models.get(result.marcherIds.get("p2")!)).toBe(tree);
+        // One undo step takes the whole drill away
+        await performUndo(db);
+        expect(
+            (await db.select().from(schema.items).all()).map((i) => i.model),
+        ).toEqual([null]);
+    });
+
+    it("adds a .3dz cast prop as a prop even when the show has a marcher of its drill number", async ({
+        db,
+    }) => {
+        // The same show where P1 is a performer (model 1000, no size): a marcher P1
+        const asMarcher = fileSizedPropsShow();
+        asMarcher.settings = asMarcher.settings!.map((chunk) => ({
+            ...chunk,
+            records: chunk.records.map((r) =>
+                r.markerId === "5" ? { markerId: "5", model: 1000 } : r,
+            ),
+        }));
+        const first = await importShow(db, await generatedShow(asMarcher));
+        const p1 = first.result.marcherIds.get("5")!;
+        expect(
+            (await db.select().from(schema.marchers).all()).find(
+                (m) => m.id === p1,
+            )?.type,
+        ).toBe("marcher");
+
+        const drill = await generatedShow(fileSizedPropsShow());
+        const { notices, matched, plan } = await planDrillAppendInTransaction(
+            db,
+            drill,
+            { leadInCounts: 4 },
+        );
+        expect(matched.has("5")).toBe(false);
+        expect(plan.marchers.map((m) => m.key)).not.toContain("5");
+        // The show's marcher P1 isn't in the drill: it holds
+        expect(
+            notices
+                .filter((n) => n.kind === "added" || n.kind === "absent")
+                .map((n) => [n.kind, n.label]),
+        ).toEqual([["absent", "P1"]]);
+        const itemsBefore = (await db.select().from(schema.items).all()).length;
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, drill, { leadInCounts: 4 }),
+        );
+        expect(result.marcherIds.get("5")).not.toBe(p1);
+        const items = await db.select().from(schema.items).all();
+        // P1 is new; PR1 is the show's own by name
+        expect(items.length).toBe(itemsBefore + 1);
+        expect(items.map((i) => i.marcher_id)).toContain(
+            result.marcherIds.get("5"),
+        );
+    });
+
+    it("keeps the show's last turn on its own last page when a drill is added after it", async ({
+        db,
+    }) => {
+        const first = await importShow(
+            db,
+            await generatedShow(rigidPropShow()),
+        );
+        const prop = first.result.marcherIds.get("101")!;
+        const ownEnd = first.plan.pages.at(-1)!.endBeat;
+        const after = await generatedShow(straightShow());
+        const { plan } = await planDrillAppendInTransaction(db, after, {
+            leadInCounts: 4,
+        });
+        await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, after, { leadInCounts: 4 }),
+        );
+        // Turned by the end of its own last page, and held from there through the added drill
+        expect((await turnsAt(db, ownEnd - 2)).get(prop)).toBeLessThan(90);
+        for (let beat = ownEnd - 1; beat <= plan.pages.at(-1)!.endBeat; beat++)
+            expect(
+                (await turnsAt(db, beat)).get(prop),
+                `beat ${beat}`,
+            ).toBeCloseTo(90, 6);
+    });
+
+    it("stores no beat past the last page's end, imported or added after a show", async ({
+        db,
+    }) => {
+        /** Beats stored, and the position the last page ends on */
+        const ends = async () => {
+            const beats = await db
+                .select()
+                .from(schema.beats)
+                .orderBy(asc(schema.beats.position))
+                .all();
+            const pages = await db.select().from(schema.pages).all();
+            const lastStart = Math.max(
+                ...pages.map((p) =>
+                    beats.findIndex((b) => b.id === p.start_beat),
+                ),
+            );
+            const utility = await db.select().from(schema.utility).get();
+            return {
+                stored: beats.length,
+                lastPageEnd: lastStart + utility!.last_page_counts!,
+            };
+        };
+        const first = await importShow(db, await generatedShow(straightShow()));
+        expect(first.plan.pages.at(-1)!.endBeat).toBe(9);
+        expect(await ends()).toEqual({ stored: 9, lastPageEnd: 9 });
+
+        const added = await generatedShow(straightShow());
+        await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, added, { leadInCounts: 4 }),
+        );
+        // 4 lead-in counts and the added drill's 8: still nothing past the end
+        expect(await ends()).toEqual({ stored: 21, lastPageEnd: 21 });
+    });
+
+    it("cues an added .3dz's change on its last count on the last stored beat", async ({
+        db,
+    }) => {
+        await importShow(db, await generatedShow(straightShow()));
+        const added = await generatedShow({
+            ...straightShow(),
+            settings: [
+                { count: 0, records: [{ markerId: "1", model: 1000 }] },
+                { count: 8, records: [{ markerId: "1", facing: Math.PI }] },
+            ],
+        });
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, added, { leadInCounts: 4 }),
+        );
+        // 9 beats of the show, 4 lead-in counts and the drill's 8: beat ordinals 0–20
+        expect((await db.select().from(schema.beats).all()).length).toBe(21);
+        expect((await cuesByBeat(db, result.marcherIds)).at(-1)).toEqual([
+            "20 facing builtin:facing.back 1",
+            null,
+            null,
+        ]);
+    });
+
     it("refuses before writing when a move runs past the show's last page", async ({
         db,
     }) => {
@@ -874,5 +1703,140 @@ describeDbTests("drill import into an existing show", (it) => {
                 appendDrillInTransaction(tx, secondShow(), { leadInCounts: 8 }),
             ),
         ).rejects.toThrow();
+        // Nor is any prop's picture made into a model first
+        const pictured: DrillShow = {
+            ...secondShow(),
+            images: [
+                {
+                    name: "tree.png",
+                    data: pngHeaderOnly(4, 2),
+                    role: "prop",
+                },
+            ],
+        };
+        // A prop the show doesn't have, so its picture would be made into a model
+        pictured.props = pictured.props.map((p) => ({
+            ...p,
+            label: "Panel A",
+            propImage: "tree.png",
+        }));
+        const deps = pictureDeps(`library:tree@${"a".repeat(64)}`);
+        await expect(
+            addDrillToShow(db, pictured, {
+                leadInCounts: 8,
+                pictureDeps: deps,
+            }),
+        ).rejects.toThrow();
+        expect(deps.imported).toEqual([]);
+    });
+});
+
+/** Every generated show, and the two whose follow groups the planner must not draw as is. */
+const ROUND_TRIP_SHOWS: [string, () => Synth3dShow][] = [
+    ...ALL_SHOWS,
+    ["supplementalFollowShow", supplementalFollowShow],
+    ["followTailHoldShow", followTailHoldShow],
+];
+
+/** Notices that say a move's timing or shape between its sets isn't kept. */
+const LOSSY_NOTICES = new Set(["pause", "pace", "curve", "trail"]);
+
+/** The worst gap, in steps, between where the app puts a show's marchers and where it put them. */
+interface RoundTripGap {
+    /** No drawn path; one with no lossy notice; or one with a lossy notice */
+    kind: "straight" | "kept" | "reported";
+    /** Worst gap on the first and last count of each move */
+    endpoints: number;
+    /** Worst gap on any count */
+    anyCount: number;
+}
+
+// Spec J: a generated .3dz through the importer's plan and the timeline resolver, compared with
+// the generated positions at every count
+describeDbTests("drill import round trip of generated .3dz shows", (it) => {
+    const gaps: Record<string, RoundTripGap> = {};
+
+    for (const [name, make] of ROUND_TRIP_SHOWS) {
+        it(`${name} arrives where it was generated`, async ({ db }) => {
+            const synth = make();
+            const show = await parseDrillPackage(await writeThreeDz(synth));
+            const { plan, result, resolver } = await importShow(db, show);
+
+            // The same mapping the planner is given: source units to canvas pixels
+            const field = await getFieldPropertiesInTransaction({ tx: db });
+            const front = frontSidelineUnits(show.grid);
+            const toFieldSteps = 22.5 / field.stepSizeInches;
+            const toCanvas = (p: DrillPoint): [number, number] => [
+                field.centerFrontPoint.xPixels +
+                    p.x *
+                        show.grid.stepsPerUnitX *
+                        toFieldSteps *
+                        field.pixelsPerStep,
+                field.centerFrontPoint.yPixels -
+                    (front - p.y) *
+                        show.grid.stepsPerUnitY *
+                        toFieldSteps *
+                        field.pixelsPerStep,
+            ];
+            /** Pixels as eight-to-five steps, the unit of the generated tracks */
+            const pxToSteps = (px: number) =>
+                px / field.pixelsPerStep / toFieldSteps;
+
+            const boundaries = new Set(synth.sets.map((s) => s.count));
+            const kind: RoundTripGap["kind"] =
+                plan.exactPaths.length === 0
+                    ? "straight"
+                    : plan.notices.some((n) => LOSSY_NOTICES.has(n.kind))
+                      ? "reported"
+                      : "kept";
+            const gap: RoundTripGap = { kind, endpoints: 0, anyCount: 0 };
+            let worstAt = "";
+            for (const marcher of plan.marchers) {
+                const generated = synth.markers.find(
+                    (m) => m.id === marcher.key,
+                )!;
+                const id = result.marcherIds.get(marcher.key)!;
+                for (const [count, p] of generated.track.entries()) {
+                    if (!p) continue;
+                    // Count k is beat position k + 1: beat 0 is page 0's
+                    const [x, y] = resolver.positionAt(id, count + 1);
+                    const [wx, wy] = toCanvas(p);
+                    const steps = pxToSteps(Math.hypot(x - wx, y - wy));
+                    if (steps > gap.anyCount) {
+                        gap.anyCount = steps;
+                        worstAt = `${marcher.key} count ${count}`;
+                    }
+                    if (boundaries.has(count)) {
+                        gap.endpoints = Math.max(gap.endpoints, steps);
+                    }
+                }
+            }
+            gaps[name] = gap;
+
+            expect(result.marcherIds.size).toBe(
+                plan.marchers.length + plan.items.length,
+            );
+            if (kind === "straight") {
+                expect(gap.anyCount, worstAt).toBeLessThanOrEqual(0.01);
+            } else if (kind === "kept") {
+                expect(gap.anyCount, worstAt).toBeLessThanOrEqual(
+                    CURVE_TOLERANCE_STEPS,
+                );
+            }
+            expect(gap.endpoints, worstAt).toBeLessThanOrEqual(0.01);
+        });
+    }
+
+    it("records the worst gap of every show", () => {
+        // Set DRILL_ROUND_TRIP_OUT to a file path to keep the gaps as JSON
+        const out = process.env.DRILL_ROUND_TRIP_OUT;
+        if (out) writeFileSync(out, JSON.stringify(gaps, null, 2));
+        expect(Object.keys(gaps).sort()).toEqual(
+            ROUND_TRIP_SHOWS.map(([n]) => n).sort(),
+        );
+        for (const gap of Object.values(gaps)) {
+            expect(Number.isFinite(gap.anyCount)).toBe(true);
+            expect(gap.anyCount).toBeGreaterThanOrEqual(gap.endpoints);
+        }
     });
 });

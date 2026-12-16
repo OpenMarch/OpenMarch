@@ -14,6 +14,18 @@ const BOUNDS_KEY = "settingsWindowBounds";
 
 let settingsWindow: BrowserWindow | null = null;
 
+/** Whether `contents` belongs to the open Settings window. */
+export function isSettingsWindowContents(
+    contents: Electron.WebContents | null | undefined,
+): boolean {
+    return (
+        contents != null &&
+        settingsWindow !== null &&
+        !settingsWindow.isDestroyed() &&
+        settingsWindow.webContents === contents
+    );
+}
+
 interface OpenOptions {
     store: Store;
     parent: BrowserWindow | null;

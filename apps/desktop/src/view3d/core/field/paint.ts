@@ -220,6 +220,9 @@ const GRAIN_LAYERS: Record<
     ],
 };
 
+/** Cached 256×256 value-noise tile canvases, keyed by `(surface, seed)`. */
+const grainTileCache = new Map<string, (HTMLCanvasElement | null)[]>();
+
 /**
  * Overlays seamless noise tiles in soft light (`GRAIN_LAYERS`).
  * Needs a DOM canvas for the tiles; skipped without one (tests).
@@ -231,43 +234,67 @@ function paintGrain(
 ): void {
     if (typeof document === "undefined" || typeof DOMMatrix === "undefined")
         return;
-    const rng = createRng(grain.seed);
-    /**
-     * A seamless GRAIN_TILE tile of value noise over a `cx` x `cy` grid,
-     * smoothly interpolated and wrapped at the edges.
-     */
-    const tile = (cx: number, cy: number) => {
-        const grid = Array.from({ length: cx * cy }, () => rng());
-        const at = (i: number, j: number) => grid[(j % cy) * cx + (i % cx)];
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = GRAIN_TILE;
-        const tg = canvas.getContext("2d");
-        if (!tg) return null;
-        const img = tg.createImageData(GRAIN_TILE, GRAIN_TILE);
-        const perX = GRAIN_TILE / cx;
-        const perY = GRAIN_TILE / cy;
-        const ease = (t: number) => t * t * (3 - 2 * t);
-        for (let y = 0; y < GRAIN_TILE; y++)
-            for (let x = 0; x < GRAIN_TILE; x++) {
-                const i = Math.floor(x / perX);
-                const j = Math.floor(y / perY);
-                const u = ease(x / perX - i);
-                const w = ease(y / perY - j);
-                const top = at(i, j) + (at(i + 1, j) - at(i, j)) * u;
-                const bottom =
-                    at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
-                const v = Math.round((top + (bottom - top) * w) * 255);
-                img.data.set([v, v, v, 255], (y * GRAIN_TILE + x) * 4);
+    const surface = grain.surface ?? "grass";
+    const layers = GRAIN_LAYERS[surface];
+    const cacheKey = `${surface}|${grain.seed}`;
+    let tiles = grainTileCache.get(cacheKey);
+    if (!tiles) {
+        const rng = createRng(grain.seed);
+        /**
+         * A seamless GRAIN_TILE tile of value noise over a `cx` x `cy` grid,
+         * smoothly interpolated and wrapped at the edges.
+         */
+        const makeTile = (cx: number, cy: number) => {
+            const grid = new Float32Array(cx * cy);
+            for (let k = 0; k < grid.length; k++) grid[k] = rng();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = GRAIN_TILE;
+            const tg = canvas.getContext("2d");
+            if (!tg) return null;
+            const img = tg.createImageData(GRAIN_TILE, GRAIN_TILE);
+            const data = img.data;
+            const perX = GRAIN_TILE / cx;
+            const perY = GRAIN_TILE / cy;
+            for (let y = 0; y < GRAIN_TILE; y++) {
+                const fy = y / perY;
+                const j = Math.floor(fy);
+                const wy = fy - j;
+                const w = wy * wy * (3 - 2 * wy);
+                const r0 = (j % cy) * cx;
+                const r1 = ((j + 1) % cy) * cx;
+                const rowOut = y * GRAIN_TILE * 4;
+                for (let x = 0; x < GRAIN_TILE; x++) {
+                    const fx = x / perX;
+                    const i = Math.floor(fx);
+                    const ux = fx - i;
+                    const u = ux * ux * (3 - 2 * ux);
+                    const i0 = i % cx;
+                    const i1 = (i + 1) % cx;
+                    const g00 = grid[r0 + i0];
+                    const g10 = grid[r0 + i1];
+                    const g01 = grid[r1 + i0];
+                    const g11 = grid[r1 + i1];
+                    const top = g00 + (g10 - g00) * u;
+                    const bottom = g01 + (g11 - g01) * u;
+                    const v = Math.round((top + (bottom - top) * w) * 255);
+                    const o = rowOut + x * 4;
+                    data[o] = v;
+                    data[o + 1] = v;
+                    data[o + 2] = v;
+                    data[o + 3] = 255;
+                }
             }
-        tg.putImageData(img, 0, 0);
-        return canvas;
-    };
+            tg.putImageData(img, 0, 0);
+            return canvas;
+        };
+        tiles = layers.map(({ cellsX, cellsY }) => makeTile(cellsX, cellsY));
+        if (tiles.every(Boolean)) grainTileCache.set(cacheKey, tiles);
+    }
     g.save();
     g.globalCompositeOperation = "soft-light";
-    for (const { cellsX, cellsY, meters, alpha } of GRAIN_LAYERS[
-        grain.surface ?? "grass"
-    ]) {
-        const t = tile(cellsX, cellsY);
+    for (let idx = 0; idx < layers.length; idx++) {
+        const { meters, alpha } = layers[idx];
+        const t = tiles[idx];
         const pattern = t && g.createPattern(t, "repeat");
         if (!pattern) continue;
         const k = (meters * layout.scaleX) / GRAIN_TILE;

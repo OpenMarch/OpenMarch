@@ -39,13 +39,13 @@ const commonProps = {
 const KEYFRAMES: readonly TimelineKeyframe[] = [
     {
         beat: 16,
-        set: 3,
+        defined: 3,
         total: 3,
         marcherIds: [1, 2, 3],
         names: "B1, B2 and B3",
     },
-    { beat: 20, set: 1, total: 3, marcherIds: [2] },
-    { beat: 26, set: 2, total: 3, marcherIds: [1, 3], names: null },
+    { beat: 20, defined: 1, total: 3, marcherIds: [2] },
+    { beat: 26, defined: 2, total: 3, marcherIds: [1, 3], names: null },
 ];
 
 const diamonds = () =>
@@ -98,7 +98,7 @@ describe.each([
                 keyframes={[
                     {
                         beat: 20,
-                        set: 1,
+                        defined: 1,
                         total: 1,
                         marcherIds: [2],
                         names: "B2",
@@ -380,7 +380,7 @@ const showTimeline = (props: Partial<Parameters<typeof Timeline>[0]> = {}) =>
             timelines={[]}
             showTransport={false}
             pixelsPerBeat={16}
-            keyframes={[{ beat: 17, set: 1, total: 1, marcherIds: [1] }]}
+            keyframes={[{ beat: 17, defined: 1, total: 1, marcherIds: [1] }]}
             {...props}
         />,
     );

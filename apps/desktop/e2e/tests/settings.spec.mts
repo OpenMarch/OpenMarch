@@ -54,38 +54,31 @@ settingsMenus.forEach(({ name, navigate }) => {
         await goToSection(page, "Appearance");
         await page.getByRole("radio", { name: "Dark" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Dark" [checked]:
-          - img
+        - radio "Dark" [checked]
         `);
         await page.getByRole("radio", { name: "Light" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Light" [checked]:
-          - img
+        - radio "Light" [checked]
         `);
         await page.getByRole("radio", { name: "Dark" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Dark" [checked]:
-          - img
+        - radio "Dark" [checked]
         `);
         await page.getByRole("radio", { name: "Light" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Light" [checked]:
-          - img
+        - radio "Light" [checked]
         `);
         await page.getByRole("radio", { name: "Light" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Light" [checked]:
-          - img
+        - radio "Light" [checked]
         `);
         await page.getByRole("radio", { name: "Dark" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Dark" [checked]:
-          - img
+        - radio "Dark" [checked]
         `);
         await page.getByRole("radio", { name: "Dark" }).click();
         await expect(page.getByRole("group")).toMatchAriaSnapshot(`
-        - radio "Dark" [checked]:
-          - img
+        - radio "Dark" [checked]
         `);
     });
 });
@@ -162,13 +155,14 @@ settingsMenus.forEach(({ name, navigate }) => {
         const { app, page: mainPage } = electronApp;
         const page = await navigate(app, mainPage);
         await goToSection(page, "Privacy");
-        await page
-            .getByRole("button", { name: "Share usage analytics" })
-            .click();
-        await page.locator("#share-usage-analytics").click();
-        await page.locator("#share-usage-analytics").click();
-        await page
-            .getByRole("button", { name: "Share usage analytics" })
-            .click();
+        // A plain row: the switch is labelled by the row's label
+        const analytics = page.getByRole("switch", {
+            name: "Share usage analytics",
+        });
+        const was = await analytics.isChecked();
+        await analytics.click();
+        await expect(analytics).toBeChecked({ checked: !was });
+        await analytics.click();
+        await expect(analytics).toBeChecked({ checked: was });
     });
 });

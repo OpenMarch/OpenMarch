@@ -22,10 +22,13 @@ const START_FLAG_DOTS_ORDER = 1.7;
  */
 export default function StartFlagLayers({
     marchers,
+    opacity = 1,
     ...props
 }: Omit<Parameters<typeof useStartFlagOverlay>[0], "shapeOf"> & {
     /** The drawn marchers, whose shapes the dots take */
     marchers: FieldMarchers;
+    /** How opaque both layers are: 1 unless they step back outside a spotlight */
+    opacity?: number;
 }) {
     // An open shape's own marchers show its ghosts and walks instead (#417)
     const members = useShowingShapeMarchers();
@@ -40,10 +43,12 @@ export default function StartFlagLayers({
             <OverlayLayer
                 plan={plans?.paths ?? null}
                 renderOrder={START_FLAG_PATHS_ORDER}
+                opacity={opacity}
             />
             <OverlayLayer
                 plan={plans?.dots ?? null}
                 renderOrder={START_FLAG_DOTS_ORDER}
+                opacity={opacity}
             />
         </>
     );

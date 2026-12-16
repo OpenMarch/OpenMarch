@@ -1,17 +1,35 @@
-import { BinaryReader } from "./binaryReader";
+import { hasContent, readPalette } from "./appearance";
+import { BinaryReader, BinaryReaderError } from "./binaryReader";
+import {
+    buildContinuity,
+    readContinuity,
+    type ContinuityPhrase,
+} from "./continuity";
 import { decodeCoordinateBlock } from "./crypto";
 import type {
     DrillAudioSync,
+    DrillContinuity,
     DrillFieldBorder,
     DrillGrid,
     DrillPerformer,
     DrillPoint,
     DrillSet,
+    DrillTracks,
 } from "./types";
 import { parseDrillLabel } from "./label";
+import { fillPaths } from "./motion/fillPaths";
+import { fillFollowGroups } from "./motion/followTheLeader";
+import { mergeRigidProps } from "./propGroups";
 import { discoverMarkers, type CoordinateRecord } from "./props";
+import {
+    readPictureSlots,
+    readSettings,
+    type PictureSlot,
+    type SettingsRecord,
+} from "./settings";
+import { propFacts, settingsAtStart } from "./settingsModel";
 import { readAudioSync } from "./sync";
-import { readFieldText, type DrillFieldText } from "./text";
+import { readFieldObjects, type DrillFieldText } from "./text";
 
 /** Number of characters describing a single performer in a coordinate block. */
 const RECORD_LENGTH = 39;
@@ -40,9 +58,40 @@ export interface DrillDocument {
     productionNotes?: string;
     /** Total number of counts (page frames) in the show. */
     totalCounts: number;
+    /**
+     * Frames after the last set in which everyone holds within 0.1 step of
+     * their final spot, up to where the file's count timing ends (at most 8
+     * with none): the show's closing hold. Undefined when the show ends on its
+     * last set. See {@link findShowEnd}.
+     */
+    trailingCounts?: number;
     /** Per-count audio timestamps from `SYNC`, when present. */
     audioSync?: DrillAudioSync;
+    /** Every kept marker's position at every count. Only readers with per-count data fill it. */
+    tracks?: DrillTracks;
+    /** Degrees each merged prop has turned since count 0, per count. See {@link mergeRigidProps}. */
+    propTurns?: Record<string, (number | null)[]>;
+    /** The show's palette as CSS rgb() strings, in file order. */
+    palette?: string[];
+    /** Written move instructions and who they are for. */
+    continuity?: DrillContinuity[];
+    /** Fixed codes for things the file holds that are not carried, e.g. "FAB1". */
+    notCarried?: string[];
+    /**
+     * The per-marker settings, one entry per `VIS2` chunk the reader could read, in count order:
+     * the count of the page frame the chunk follows. Absent when the file has none.
+     */
+    settings?: { count: number; records: SettingsRecord[] }[];
+    /** The `PLS2` picture slots the settings' picture slot numbers point into. */
+    pictureSlots?: PictureSlot[];
 }
+
+/**
+ * Chunks the reader does not carry, in the order {@link DrillDocument.notCarried} names them. A
+ * file names one only when the chunk holds something ({@link hasContent}). `PLS2` is never named:
+ * its pictures are carried as the package's images, and only its slot and kind numbers are not.
+ */
+const NOT_CARRIED_CHUNKS = ["FAB1", "PRP1", "CVR1"] as const;
 
 /** Sentinel grid used when a document lacks a readable `GRD1` chunk. */
 const EMPTY_GRID: DrillGrid = {
@@ -76,6 +125,23 @@ interface ParsedSet {
 export async function parseDrillDocument(
     bytes: Uint8Array,
 ): Promise<DrillDocument> {
+    return (await parseDrill(bytes)).document;
+}
+
+/**
+ * Every page frame's decoded marker records, one entry per count. Reads the
+ * same frames {@link parseDrillDocument} does; for tests and diagnostics that
+ * look at the records themselves.
+ */
+export async function readDrillPageFrames(
+    bytes: Uint8Array,
+): Promise<{ records: ReadonlyMap<string, CoordinateRecord> }[]> {
+    return (await parseDrill(bytes)).pages;
+}
+
+async function parseDrill(
+    bytes: Uint8Array,
+): Promise<{ document: DrillDocument; pages: PageFrame[] }> {
     const reader = new BinaryReader(bytes);
     if (reader.remaining < 4 || reader.ascii(4) !== MAGIC) {
         throw new Error("Not a recognized drill document");
@@ -84,11 +150,19 @@ export async function parseDrillDocument(
 
     let title: string | undefined;
     let performers: DrillPerformer[] = [];
-    let parsedSets: ParsedSet[] = [];
+    let setListPayload: Uint8Array | undefined;
     let grid: DrillGrid = EMPTY_GRID;
     let audioSync: DrillAudioSync | undefined;
     const rawPages: RawPageFrame[] = [];
     const fieldText: DrillFieldText[] = [];
+    let hasShapes = false;
+    let hasType4 = false;
+    let palette: string[] | undefined;
+    const phrases: ContinuityPhrase[] = [];
+    const chunksNotCarried = new Set<string>();
+    const settings: { count: number; records: SettingsRecord[] }[] = [];
+    let settingsRejected = false;
+    let pictureSlots: PictureSlot[] | undefined;
 
     while (reader.remaining >= 4) {
         const tag = reader.ascii(4);
@@ -99,7 +173,7 @@ export async function parseDrillDocument(
             rawPages.push(readPageFrame(reader));
             continue;
         }
-        if (tag === "SEL2" || tag === "VIS2") {
+        if (tag === "SEL2") {
             skipChunk(reader);
             continue;
         }
@@ -118,21 +192,53 @@ export async function parseDrillDocument(
                 performers = readCast(payload);
                 break;
             case "PTB7":
-                parsedSets = readSetList(payload);
+                // Read once the frames are counted: they bound the set counts
+                setListPayload = payload;
                 break;
             case "GRD1":
-                grid = readGrid(payload) ?? grid;
+                grid = readGrid(payload, reader.position - length) ?? grid;
                 break;
             case "SYNC":
                 audioSync = readAudioSync(payload) ?? audioSync;
                 break;
-            case "PRP8":
+            case "COLR":
+                palette = readPalette(payload);
+                break;
+            case "COM2":
+                phrases.push(...readContinuity(payload));
+                break;
+            case "FAB1":
+            case "PRP1":
+            case "CVR1":
+                if (hasContent(payload)) chunksNotCarried.add(tag);
+                break;
+            case "VIS2": {
+                // Follows the page frame of the count it applies to, as PRP8 does
+                const records = readSettings(payload);
+                if (records) {
+                    settings.push({
+                        count: Math.max(0, rawPages.length - 1),
+                        records,
+                    });
+                } else {
+                    settingsRejected = true;
+                }
+                break;
+            }
+            case "PLS2":
+                pictureSlots = readPictureSlots(payload);
+                break;
+            case "PRP8": {
                 // Interleaved with the page frames: the chunk follows the frame
                 // it annotates, so the last frame read is that formation.
-                fieldText.push(...readFieldText(payload, rawPages.length - 1));
+                const objects = readFieldObjects(payload, rawPages.length - 1);
+                fieldText.push(...objects.texts);
+                hasShapes ||= objects.hasShapes;
+                hasType4 ||= objects.hasType4;
                 break;
+            }
             default:
-                // Unhandled chunk (colors, playlist, props, editor state, etc.).
+                // Unhandled chunk (playlist, editor state, etc.).
                 // Page frames (PG15) are often interleaved with PRP8/SEL2/VIS2, so
                 // we must not stop after the first page — keep scanning to END.
                 break;
@@ -140,22 +246,86 @@ export async function parseDrillDocument(
     }
 
     const pages = await Promise.all(rawPages.map(decodePageFrame));
+    const parsedSets = setListPayload
+        ? readSetList(setListPayload, pages.length)
+        : [];
     const castIds = new Set(performers.map((p) => p.id));
+    // A marker whose settings give it a shape model and a size is a prop, cast or not
+    const facts = shapePropFacts(settings, pictureSlots ?? [], grid);
+    const castProps = performers.filter((p) => facts.has(p.id));
+    performers = performers.filter((p) => !facts.has(p.id));
     const boundaries = deriveSetStartCounts(parsedSets, pages.length);
+    // The show runs to its final frame (see findShowEnd), so discovery samples
+    // it too: a prop that moves, or first appears, after the last named set
+    const lastFrame = pages.length - 1;
     const { props, supplemental } = discoverMarkers(
         pages,
         castIds,
         grid,
-        boundaries,
+        lastFrame >= 0 && boundaries.at(-1) !== lastFrame
+            ? [...boundaries, lastFrame]
+            : boundaries,
+        new Set([...facts.keys()].filter((id) => !castIds.has(id))),
     );
     const markerIds = new Set([
         ...castIds,
         ...props.map((p) => p.id),
         ...supplemental.map((p) => p.id),
     ]);
-    const sets = buildSets(parsedSets, pages, markerIds, fieldText);
+    const tracks = buildTracks(pages, markerIds);
+    const showEnd =
+        parsedSets.length > 0 && pages.length > 0
+            ? findShowEnd(
+                  tracks,
+                  grid,
+                  boundaries.at(-1)!,
+                  pages.length,
+                  audioSync?.timestamps.length ?? 0,
+              )
+            : {};
+    const sets = buildSets(
+        parsedSets,
+        pages,
+        markerIds,
+        fieldText,
+        showEnd.endCount,
+    );
+    for (const prop of props) Object.assign(prop, facts.get(prop.id));
+    // Markers placed as one rigid object become one prop, before its centroid track is fitted.
+    // A cast member that is a prop keeps its own label, so it is added after the renumbering
+    const propTurns = mergeRigidProps(
+        props,
+        sets,
+        tracks,
+        firstRecords(pages, props),
+        grid,
+    );
+    for (const prop of castProps) Object.assign(prop, facts.get(prop.id));
+    props.push(...castProps);
+    // After the added END set, so its move is fitted too
+    fillPaths(sets, tracks, grid);
+    // Only performers walk a follow-the-leader; props never join one
+    const performerTracks: DrillTracks = {};
+    for (const { id } of [...performers, ...supplemental]) {
+        if (tracks[id]) performerTracks[id] = tracks[id];
+    }
+    fillFollowGroups(sets, performerTracks, grid);
     const productionNotes = extractProductionNotes(sets);
-    return {
+    const kept = [...performers, ...supplemental, ...props];
+    if (palette) colorMarkers(kept, pages, palette);
+    // A cast member that is a prop is not one the continuity is for
+    const continuity = buildContinuity(
+        phrases,
+        kept.filter((marker) => !castProps.includes(marker)),
+        sets,
+    );
+    const notCarried = [
+        ...(hasShapes ? ["shapes"] : []),
+        ...(hasType4 ? ["PRP8 type 4"] : []),
+        ...NOT_CARRIED_CHUNKS.filter((tag) => chunksNotCarried.has(tag)),
+        ...(settingsRejected ? ["VIS2"] : []),
+    ];
+    const document: DrillDocument = {
         title,
         performers,
         props,
@@ -165,8 +335,64 @@ export async function parseDrillDocument(
         grid,
         productionNotes,
         totalCounts: pages.length,
+        trailingCounts: showEnd.trailingCounts,
         audioSync,
+        tracks,
+        propTurns: Object.keys(propTurns).length > 0 ? propTurns : undefined,
+        palette,
+        continuity: continuity.length > 0 ? continuity : undefined,
+        notCarried: notCarried.length > 0 ? notCarried : undefined,
+        ...(settings.length > 0 ? { settings } : {}),
+        ...(pictureSlots ? { pictureSlots } : {}),
     };
+    return { document, pages };
+}
+
+/** Each marker whose settings at count 0 make it a prop the file sizes, by id: its prop facts. */
+function shapePropFacts(
+    settings: { count: number; records: SettingsRecord[] }[],
+    slots: PictureSlot[],
+    grid: DrillGrid,
+): Map<string, NonNullable<ReturnType<typeof propFacts>>> {
+    const facts = new Map<string, NonNullable<ReturnType<typeof propFacts>>>();
+    for (const [id, record] of settingsAtStart(settings)) {
+        const fact = propFacts(record, slots, grid);
+        if (fact) facts.set(id, fact);
+    }
+    return facts;
+}
+
+/**
+ * Sets each marker's color to `palette[byte 41]` of its record on the first frame that carries
+ * it. A merged prop keeps its first marker's id, so it takes that marker's color. No color when
+ * the marker is on no frame or its index is past the palette.
+ */
+function colorMarkers(
+    markers: DrillPerformer[],
+    pages: PageFrame[],
+    palette: string[],
+): void {
+    const records = firstRecords(pages, markers);
+    for (const marker of markers) {
+        const index = records.get(marker.id)?.colorIndex;
+        const color = index === undefined ? undefined : palette[index];
+        if (color) marker.color = color;
+    }
+}
+
+/** Each marker's record on the first frame that carries it. */
+function firstRecords(
+    pages: PageFrame[],
+    markers: DrillPerformer[],
+): Map<string, CoordinateRecord> {
+    const records = new Map<string, CoordinateRecord>();
+    for (const page of pages) {
+        for (const { id } of markers) {
+            const record = page.records.get(id);
+            if (record && !records.has(id)) records.set(id, record);
+        }
+    }
+    return records;
 }
 
 /**
@@ -203,39 +429,66 @@ interface RawPageFrame {
     count: number;
     block: string;
     /**
-     * Creation-group id per marker, positionally aligned with the coordinate
-     * block: entry `i` describes the same marker as coordinate record `i`.
+     * The id and slot tuples of each marker's 69-byte record (§2.6), positionally
+     * aligned with the coordinate block: entry `i` describes the same marker as
+     * coordinate record `i`.
      */
-    groupIds: string[];
+    tuples: MarkerTuples[];
 }
 
-/** Offset of the 6-byte creation-group id inside a 69-byte marker record. */
-const MARKER_GROUP_ID_OFFSET = 2;
-/** Width of that id. The two bytes before it are zero; the two after are the
- * marker's index within its group. */
-const MARKER_GROUP_ID_BYTES = 6;
+/** Tuples 0 and 1 of one marker's record, ids as 16 hex chars. */
+interface MarkerTuples {
+    formGroupId: string;
+    formSlot: number;
+    createGroupId: string;
+    createSlot: number;
+    /** Undefined when the record is cut short before byte 41. */
+    colorIndex?: number;
+}
+
+/** Offsets of the two `(u64 id, u16 slot)` tuples read from a 69-byte marker record (§2.6). */
+const FORM_ID_OFFSET = 0;
+const FORM_SLOT_OFFSET = 8;
+const CREATE_ID_OFFSET = 10;
+const CREATE_SLOT_OFFSET = 18;
+/** Byte 41: the marker's 0-based palette index (FORMAT.md §2.7). */
+const COLOR_INDEX_OFFSET = 41;
+/** Width of a tuple's id: all 8 bytes, as 16 hex characters. */
+const TUPLE_ID_BYTES = 8;
+
+function hexId(table: Uint8Array, start: number): string {
+    let id = "";
+    for (let b = 0; b < TUPLE_ID_BYTES; b++) {
+        id += table[start + b]!.toString(16).padStart(2, "0");
+    }
+    return id;
+}
 
 /**
- * Reads the creation-group id out of each entry of a page frame's binary marker
- * table (§2.6). Markers the author placed in one action share this id, which is
- * what lets {@link discoverMarkers} classify a placed object as a whole instead
- * of marker by marker.
+ * Reads tuples 0 and 1 (§2.6) and the palette index out of each entry of a page frame's binary marker
+ * table. Markers one action formed share tuple 0's id on that frame;
+ * {@link discoverMarkers} takes it from each marker's first frame, where a
+ * placed object's markers share it, to classify the object as a whole instead
+ * of marker by marker. Tuple 1 is nearly fixed per marker.
  *
  * The table is positionally aligned with the coordinate block — entry `i` and
  * coordinate record `i` are the same marker — so the ids need no join key.
  */
-function readMarkerGroupIds(table: Uint8Array, count: number): string[] {
-    const ids: string[] = [];
+function readMarkerTuples(table: Uint8Array, count: number): MarkerTuples[] {
+    const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
+    const tuples: MarkerTuples[] = [];
     for (let i = 0; i < count; i++) {
-        const start = i * PAGE_RECORD_BYTES + MARKER_GROUP_ID_OFFSET;
-        if (start + MARKER_GROUP_ID_BYTES > table.length) break;
-        let id = "";
-        for (let b = 0; b < MARKER_GROUP_ID_BYTES; b++) {
-            id += table[start + b]!.toString(16).padStart(2, "0");
-        }
-        ids.push(id);
+        const at = i * PAGE_RECORD_BYTES;
+        if (at + CREATE_SLOT_OFFSET + 2 > table.length) break;
+        tuples.push({
+            formGroupId: hexId(table, at + FORM_ID_OFFSET),
+            formSlot: view.getUint16(at + FORM_SLOT_OFFSET),
+            createGroupId: hexId(table, at + CREATE_ID_OFFSET),
+            createSlot: view.getUint16(at + CREATE_SLOT_OFFSET),
+            colorIndex: table[at + COLOR_INDEX_OFFSET],
+        });
     }
-    return ids;
+    return tuples;
 }
 
 /** Skips a `tag + i32 length + payload` chunk; a negative or oversized length throws. */
@@ -257,14 +510,14 @@ function readPageFrame(reader: BinaryReader): RawPageFrame {
     const table = reader.slice(count * PAGE_RECORD_BYTES);
     const blockLength = reader.u16();
     const block = reader.ascii(blockLength);
-    return { count, block, groupIds: readMarkerGroupIds(table, count) };
+    return { count, block, tuples: readMarkerTuples(table, count) };
 }
 
 /** Decrypts a page frame's coordinate block into per-marker records. */
 async function decodePageFrame({
     count,
     block,
-    groupIds,
+    tuples,
 }: RawPageFrame): Promise<PageFrame> {
     const decoded = await decodeCoordinateBlock(block);
     const records = new Map<string, CoordinateRecord>();
@@ -279,7 +532,7 @@ async function decodePageFrame({
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         // The marker table is positionally aligned with this block, so entry i
         // describes this same marker.
-        records.set(id, { id, symbol, point: { x, y }, groupId: groupIds[i] });
+        records.set(id, { id, symbol, point: { x, y }, ...tuples[i] });
     }
     return { records };
 }
@@ -296,11 +549,9 @@ function readTitle(payload: Uint8Array): string | undefined {
  * `CST7`: `u16 count`, then per performer: `u64 id, u32 labelLen, label,
  * u16 nameLen, name, 6 reserved bytes`. `name` is the performer's
  * instrument/section label assigned by the source tool (e.g. "Piccolo",
- * "Guard"); we don't use it (section comes from the drill label's prefix),
- * but its length-prefixed bytes must still be consumed to stay aligned.
- * Older exports always have `nameLen === 0`, making this a strict
- * generalization of the previous flat "8 reserved bytes" reading, not a
- * breaking change.
+ * "Guard"), kept as `section` when it is not empty. Older exports always have
+ * `nameLen === 0`, making this a strict generalization of the previous flat
+ * "8 reserved bytes" reading, not a breaking change.
  */
 export function readCast(payload: Uint8Array): DrillPerformer[] {
     const reader = new BinaryReader(payload);
@@ -311,7 +562,7 @@ export function readCast(payload: Uint8Array): DrillPerformer[] {
         const labelLength = reader.u32();
         const label = reader.ascii(labelLength);
         const nameLength = reader.u16();
-        reader.skip(nameLength); // instrument/section name — unused for now
+        const section = reader.utf8(nameLength);
         reader.skip(6);
         const parsed = parseDrillLabel(label);
         performers.push({
@@ -319,6 +570,7 @@ export function readCast(payload: Uint8Array): DrillPerformer[] {
             label,
             drill_prefix: parsed.drill_prefix,
             drill_order: parsed.drill_order,
+            ...(section ? { section } : {}),
         });
     }
     if (performers.length < count) {
@@ -326,7 +578,41 @@ export function readCast(payload: Uint8Array): DrillPerformer[] {
             `readCast: expected ${count} performers from CST7 but only recovered ${performers.length}; the record layout may have drifted further.`,
         );
     }
-    return performers;
+    return dedupeBareNumericLabels(performers);
+}
+
+/**
+ * Disambiguates performers whose label carried no section prefix at all
+ * ({@link parseDrillLabel}'s `drill_prefix: "-"` case). Some exporters number
+ * performers with bare digits — several sections each restarting their own
+ * numbering at 1 is common — so distinct performers can legitimately share the
+ * same digits. Every performer still needs a unique `(drill_prefix,
+ * drill_order)` pair downstream: OpenMarch's `marchers` table enforces that
+ * uniqueness, and a batch import of a colliding cast fails entirely.
+ *
+ * Performers that don't collide keep the plain `"-"` prefix. Performers that
+ * do collide on the same numeral get `"1-", "2-", "3-", ...` (1-based, in file
+ * order) in place of `"-"`; `drill_order` is left as the original numeral so
+ * the true source number stays visible in every case.
+ */
+function dedupeBareNumericLabels(
+    performers: DrillPerformer[],
+): DrillPerformer[] {
+    const groups = new Map<number, number>();
+    for (const p of performers) {
+        if (p.drill_prefix !== "-") continue;
+        groups.set(p.drill_order, (groups.get(p.drill_order) ?? 0) + 1);
+    }
+
+    const seen = new Map<number, number>();
+    return performers.map((p) => {
+        if (p.drill_prefix !== "-" || (groups.get(p.drill_order) ?? 0) <= 1) {
+            return p;
+        }
+        const index = (seen.get(p.drill_order) ?? 0) + 1;
+        seen.set(p.drill_order, index);
+        return { ...p, drill_prefix: `${index}-` };
+    });
 }
 
 /**
@@ -337,8 +623,15 @@ export function readCast(payload: Uint8Array): DrillPerformer[] {
 interface SetLayout {
     /** Reserved bytes between the cumulative count and the title length. */
     skip: number;
-    /** Width of the title length prefix. */
-    title: 1 | 2;
+    /**
+     * Width of the title length prefix: always a u16. A one-byte prefix after
+     * `skip` reserved bytes reads the same as a u16 after `skip - 1` (titles are
+     * at most 64 bytes, and the reserved bytes are zero), so it adds no shape
+     * except a one-byte length straight after the count. No export uses that,
+     * and allowing it let a u32 note length swallow a short name's u16 length
+     * and the name: `"1"` read as an empty name with the note `"1"`.
+     */
+    title: 2;
     /** Width of the move-note length prefix. */
     note1: 1 | 2 | 4;
     /** Width of the secondary-note length prefix; 0 when the field is absent. */
@@ -384,15 +677,24 @@ const CONTROL = /[\x00-\x08\x0e-\x1f]/;
  *    monotonic). The resume is kept only when it finishes the file or recovers
  *    more real text than the uniform head alone.
  *
+ * The reserved bytes before the title are zero in every export seen, and a
+ * shape whose skip covers a non-zero byte is rejected: that is how a short
+ * title's length and text get skipped and its note read as the name.
+ *
  * The subset marker is the byte {@link SUBSET_MARKER_FROM_END} bytes before each
  * record's end: `1` means the *next* set is a labeled subset (a hold like
  * `12A`). Reading it from the record end is invariant to the skip/trailer split.
  *
- * The leading placeholder set (nameless, no note, count 0) is dropped — it maps
- * to OpenMarch's own page-0 anchor. Other nameless sets are kept: some exports
- * label every set only by its note.
+ * Nameless sets are kept: some exports label every set only by its note.
+ *
+ * `frameCount`, when known, breaks ties between shapes that recover the same
+ * text: one whose counts all fall on a frame beats one that reads a count past
+ * the last frame (see {@link tieBreak}).
  */
-export function readSetList(payload: Uint8Array): ParsedSet[] {
+export function readSetList(
+    payload: Uint8Array,
+    frameCount?: number,
+): ParsedSet[] {
     const reader = new BinaryReader(payload);
     if (reader.remaining < 4) return [];
     reader.u16(); // version — unreliable as a layout key (see above)
@@ -407,8 +709,23 @@ export function readSetList(payload: Uint8Array): ParsedSet[] {
         const r = tileSetRecords(body, count, layout);
         if (!r) continue;
         if (r.score > 0) anyText = true;
-        if (!best || rank(r) > rank(best.result)) best = { result: r, layout };
-        if (r.complete && (!bestEmpty || r.parsed > bestEmpty.parsed)) {
+        if (
+            !best ||
+            rank(r) > rank(best.result) ||
+            (rank(r) === rank(best.result) &&
+                tieBreak(r.sets, frameCount) >
+                    tieBreak(best.result.sets, frameCount))
+        ) {
+            best = { result: r, layout };
+        }
+        if (
+            r.complete &&
+            (!bestEmpty ||
+                r.parsed > bestEmpty.parsed ||
+                (r.parsed === bestEmpty.parsed &&
+                    tieBreak(r.sets, frameCount) >
+                        tieBreak(bestEmpty.sets, frameCount)))
+        ) {
             bestEmpty = r;
         }
     }
@@ -440,7 +757,7 @@ export function readSetList(payload: Uint8Array): ParsedSet[] {
 /** Every shape the detector tries for a single `PTB7` record. */
 function* layoutCandidates(): Generator<SetLayout> {
     for (let skip = 0; skip <= 10; skip++)
-        for (const title of [2, 1] as const)
+        for (const title of [2] as const)
             for (const note1 of [4, 2, 1] as const)
                 for (const note2 of [2, 4, 1, 0] as const)
                     // `PTU1` names five note slots; a record can carry any
@@ -488,6 +805,28 @@ function rank(r: TileResult): number {
     return r.score * 1e6 + r.parsed;
 }
 
+/**
+ * Orders shapes that recover the same text. Wrongly framed shapes read their counts
+ * out of id or reserved bytes. First, a shape whose counts all fall on a frame
+ * (when the frame count is known) beats one that reads a count past the last
+ * frame: a wrongly framed count is often one id byte times 256. Then, a shape whose
+ * counts advance more often wins: a set list moves through the show, while a
+ * wrongly framed count read from zero bytes stalls (an empty record before a short
+ * name can be framed so the next set's count reads 0).
+ */
+function tieBreak(sets: ParsedSet[], frameCount: number | undefined): number {
+    const fits =
+        frameCount === undefined ||
+        sets.every((s) => s.cumulativeCount < frameCount);
+    let advances = 0;
+    for (let i = 1; i < sets.length; i++) {
+        if (sets[i]!.cumulativeCount > sets[i - 1]!.cumulativeCount) {
+            advances++;
+        }
+    }
+    return (fits ? 1e6 : 0) + advances;
+}
+
 const meaningful = (s: string) =>
     s.length > 0 && PRINTABLE.test(s) && /[A-Za-z0-9]/.test(s);
 
@@ -519,7 +858,12 @@ function parseOneRecord(
     const id = reader.u64String();
     const cumulativeCount = reader.u16();
     if (cumulativeCount < lastCum || cumulativeCount > 10_000) return undefined;
-    reader.skip(layout.skip);
+    // The pre-title bytes are reserved and always zero. A shape whose skip runs
+    // over non-zero bytes has skipped real fields: with a title of three
+    // characters or fewer, a skip of 3 + 2 + title + 2 lands on the low half of
+    // the note's u32 length, and reads the note as the title. Names outscore
+    // notes, so without this check that misreading wins.
+    if (reader.slice(layout.skip).some((b) => b !== 0)) return undefined;
 
     if (reader.remaining < layout.title) return undefined;
     const titleLength = readLen(layout.title);
@@ -781,7 +1125,7 @@ const NUM = String.raw`(-?\d+(?:\.\d+)?)`;
  * - `CTITL path` — the grid template file the drill was designed on.
  * - `SRFC path` — the field-surface image.
  */
-function readGrid(payload: Uint8Array): DrillGrid | undefined {
+function readGrid(payload: Uint8Array, offset: number): DrillGrid | undefined {
     const text = new BinaryReader(payload).ascii(payload.length);
 
     const border = matchBorder(text);
@@ -792,6 +1136,12 @@ function readGrid(payload: Uint8Array): DrillGrid | undefined {
     );
     const stepsPerUnitX = grid ? ratio(grid[1]!, grid[2]!) : 1;
     const stepsPerUnitY = grid ? ratio(grid[3]!, grid[4]!) : 1;
+    // Everything after reading works in steps, so a scale far from any real field (the sample is
+    // 1.6) would blow distances up or down by orders of magnitude: the file is damaged.
+    for (const scale of [stepsPerUnitX, stepsPerUnitY]) {
+        if (!isPlausibleScale(scale))
+            throw new BinaryReaderError(`Bad grid scale ${scale}`, offset);
+    }
 
     const unit = text.match(new RegExp(`UNIT\\s+${NUM}`));
     const measurementSystem =
@@ -821,6 +1171,18 @@ function matchBorder(text: string): DrillFieldBorder | undefined {
         maxX: parseFloat(match[3]!),
         maxY: parseFloat(match[4]!),
     };
+}
+
+/** Steps per source unit a real grid can have: real files sit near 1.6 (8 to 5 per yard). */
+const MIN_STEPS_PER_UNIT = 0.01;
+const MAX_STEPS_PER_UNIT = 100;
+
+function isPlausibleScale(scale: number): boolean {
+    return (
+        Number.isFinite(scale) &&
+        scale >= MIN_STEPS_PER_UNIT &&
+        scale <= MAX_STEPS_PER_UNIT
+    );
 }
 
 /** Ratio of two numeric strings, guarding against a zero/invalid denominator. */
@@ -860,23 +1222,6 @@ function baseName(path: string | undefined): string | undefined {
 }
 
 /**
- * Joins the named set list to the per-count page frames. Each named set is
- * reached at a specific cumulative count; the page frame at that count holds
- * the set's formation. Cast members and discovered props are kept.
- *
- * A set is marked `isSubset` from the source's own marker: the previous set's
- * {@link ParsedSet.isSubset} flag. This matches source page numbering like
- * `1`, `1A`, `2`, and — unlike a geometry heuristic — catches labeled holds
- * that still contain movement.
- *
- * Every set (including the last) carries a cumulative count. For non-final sets
- * that count is the next set's start; the final set's count marks one more
- * formation the source reaches afterward — a closing page/hold that has no
- * record of its own. We emit it too, so the imported page list matches the
- * source's. Its type follows the same rule: it is a subset when the final named
- * set is flagged (a closing hold like `15A`), and a plain page otherwise.
- */
-/**
  * Turns parsed set records into pages.
  *
  * A record's formation stands on its own `cumulativeCount`, and its note and
@@ -890,12 +1235,16 @@ function baseName(path: string | undefined): string | undefined {
  * the on-field text (§2.9): every flagged record in Show R has a `"HOLD"`
  * box on its own count, and the one reading `"Subset for drums."` sits on the
  * record flagged as a subset.
+ *
+ * `endCount`, when given, adds one set after the named ones: {@link END_SET_NAME}
+ * on that count, for a move the show makes after its last named set.
  */
 function buildSets(
     parsedSets: ParsedSet[],
     pages: PageFrame[],
     markerIds: Set<string>,
     fieldText: DrillFieldText[] = [],
+    endCount?: number,
 ): DrillSet[] {
     if (parsedSets.length === 0 || pages.length === 0) return [];
 
@@ -944,7 +1293,104 @@ function buildSets(
         });
     }
 
+    if (endCount !== undefined) {
+        sets.push({
+            name: END_SET_NAME,
+            startCount: endCount,
+            counts: endCount - counts[counts.length - 1]!,
+            isSubset: false,
+            notes: notesFor(endCount, undefined),
+            added: true,
+            coordinates: pickCoordinates(pages, endCount, markerIds),
+        });
+    }
+
     return sets;
+}
+
+/** Name of the set added for a move after the last named set. */
+const END_SET_NAME = "END";
+/** A marker this close to its spot on the final frame, in steps, is holding. */
+const SHOW_END_HOLD_STEPS = 0.1;
+
+/** With no `SYNC`, the most counts of closing hold kept. */
+const NO_SYNC_HOLD_COUNTS = 8;
+
+/**
+ * Where the show really ends. Exports keep writing frames after the last named
+ * set, and in some files the show is still moving there. The hold starts on
+ * {@link closingHoldStart}: when that is after `lastSetCount`, it becomes an
+ * added set (`endCount`). The hold after it (or after the last set) is
+ * `trailingCounts`, ending where the file's own count timing ends: counts after
+ * the last `SYNC` timestamp (`timedCounts` of them, count 0 first) are not part
+ * of the show, and with no `SYNC` the hold is at most
+ * {@link NO_SYNC_HOLD_COUNTS}. Exports pad the frames to a round length (500 is
+ * common) past the music, so the frames alone overstate the hold.
+ */
+function findShowEnd(
+    tracks: DrillTracks,
+    grid: DrillGrid,
+    lastSetCount: number,
+    frameCount: number,
+    timedCounts: number,
+): { endCount?: number; trailingCounts?: number } {
+    const lastFrame = frameCount - 1;
+    const holdStart = closingHoldStart(tracks, grid, lastSetCount, frameCount);
+    const endCount = holdStart > lastSetCount ? holdStart : undefined;
+    const holdFrom = endCount ?? lastSetCount;
+    const holdEnd = Math.min(
+        lastFrame,
+        timedCounts > 0 ? timedCounts - 1 : holdFrom + NO_SYNC_HOLD_COUNTS,
+    );
+    const trailing = holdEnd - holdFrom;
+    return { endCount, trailingCounts: trailing > 0 ? trailing : undefined };
+}
+
+/**
+ * The first frame of the show's closing hold: the longest run of frames at the
+ * end in which every kept marker is within {@link SHOW_END_HOLD_STEPS} steps of
+ * its own spot on the final frame, looking no further back than
+ * `lastSetCount`. Measured against the final frame, not frame to frame, so slow
+ * creep that adds up past the tolerance is a move. A marker with no record on
+ * a frame is not compared on that frame (nor at all, when the final frame lacks
+ * it). Exported for the show-end diagnostic.
+ */
+export function closingHoldStart(
+    tracks: DrillTracks,
+    grid: DrillGrid,
+    lastSetCount: number,
+    frameCount: number,
+): number {
+    const lastFrame = frameCount - 1;
+    const finals = Object.values(tracks).flatMap((track) => {
+        const final = track[lastFrame];
+        return final ? [{ track, final }] : [];
+    });
+    const holds = (frame: number) =>
+        finals.every(({ track, final }) => {
+            const at = track[frame];
+            if (!at) return true;
+            const steps = Math.hypot(
+                (at.x - final.x) * grid.stepsPerUnitX,
+                (at.y - final.y) * grid.stepsPerUnitY,
+            );
+            return steps <= SHOW_END_HOLD_STEPS;
+        });
+    let holdStart = lastFrame;
+    while (holdStart > lastSetCount && holds(holdStart - 1)) holdStart--;
+    return holdStart;
+}
+
+/**
+ * Every kept marker's position on every page frame, one entry per count. A
+ * frame with no record for the marker gives `null` at that count.
+ */
+function buildTracks(pages: PageFrame[], markerIds: Set<string>): DrillTracks {
+    const tracks: DrillTracks = {};
+    for (const id of markerIds) {
+        tracks[id] = pages.map((frame) => frame.records.get(id)?.point ?? null);
+    }
+    return tracks;
 }
 
 function pickCoordinates(
@@ -961,13 +1407,9 @@ function pickCoordinates(
 }
 
 /**
- * The set list stores a running count for each set. The first set sits at count
- * 0 and subsequent sets at the previous cumulative value, giving the page-frame
- * index that holds each set's formation.
- */
-/**
  * The count each set's formation stands on: its own `cumulativeCount`, clamped
- * to the frames actually present.
+ * to the frames actually present. The last of them is where the named sets end;
+ * {@link findShowEnd} reads the frames after it.
  */
 function deriveSetStartCounts(
     parsedSets: ParsedSet[],

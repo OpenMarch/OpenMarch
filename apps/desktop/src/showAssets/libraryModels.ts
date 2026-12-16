@@ -7,7 +7,7 @@
  */
 import type { ShowAsset } from "@/db-functions/showAssets";
 import { MODEL_ASSET_KIND, TRIANGLE_CAP } from "./modelImport/rules";
-import type { ModelSidecar } from "./modelImport/types";
+import { exportTextureIndex, type ModelSidecar } from "./modelImport/types";
 import { showAssetRefValue } from "./ref";
 
 /** At least this many triangles, a model with a Light copy draws it once the view stutters */
@@ -17,6 +17,8 @@ export const HEAVY_MODEL_TRIANGLES = TRIANGLE_CAP * 2;
 export interface LibraryModel {
     /** The `items.model` value that names it */
     value: string;
+    /** The asset's display name, used to number placed instances */
+    name: string;
     /** The detailed GLB's blob hash */
     modelHash: string;
     /** The distant GLB's blob hash */
@@ -26,6 +28,12 @@ export interface LibraryModel {
      * instead of the model once the 3D View lightens heavy models
      */
     lightHash: string | null;
+    /**
+     * Beside an Original-detail model: its textures that were shrunk for the 3D View, larger, by
+     * their index in the model, for a Full-quality video export to put on it (fork #1522); null
+     * when it kept none
+     */
+    exportTextures: ReadonlyMap<number, string> | null;
     sidecar: ModelSidecar;
 }
 
@@ -48,6 +56,11 @@ export function libraryModels(
     for (const asset of assets ?? []) {
         if (!isModelAsset(asset)) continue;
         const { model, distant, light } = asset.parts;
+        const exportTextures = new Map<number, string>();
+        for (const [role, hash] of Object.entries(asset.parts)) {
+            const index = exportTextureIndex(role);
+            if (index !== null) exportTextures.set(index, hash);
+        }
         // A Light copy helps only beside a model clearly heavier than it (#1091): an Original of
         // 21k triangles isn't worth the fallback's first step
         const heavy =
@@ -56,9 +69,11 @@ export function libraryModels(
         const value = showAssetRefValue(asset);
         out.set(value, {
             value,
+            name: asset.name,
             modelHash: model,
             distantHash: distant,
             lightHash: heavy ? light : null,
+            exportTextures: exportTextures.size > 0 ? exportTextures : null,
             sidecar: asset.sidecar,
         });
     }
