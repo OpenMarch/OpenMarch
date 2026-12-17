@@ -35,6 +35,7 @@
         "prepare": "husky"
     },
     "devDependencies": {
+        "@emnapi/runtime": "^1.11.3",
         "@tanstack/eslint-plugin-query": "^5.89.0",
         "@types/bun": "latest",
         "@typescript-eslint/parser": "^8.36.0",
