@@ -2,12 +2,16 @@
 import { Badge, getButtonClassName } from "@openmarch/ui";
 import { Image } from "astro:assets";
 
-import shapesDark from "@/assets/desktop/shapesdark.png";
-import shapesLight from "@/assets/desktop/shapeslight.png";
-import tagsDark from "@/assets/desktop/tagsdark.png";
-import tagsLight from "@/assets/desktop/tagslight.png";
-import fieldDark from "@/assets/desktop/fielddark.png";
-import fieldLight from "@/assets/desktop/fieldlight.png";
+import leaderPathDark from "@/assets/editor/leaderpath.dark.png";
+import leaderPathLight from "@/assets/editor/leaderpath.light.png";
+
+import marcherFiguresDark from "@/assets/editor/marcherfigures.dark.png";
+import marcherFiguresLight from "@/assets/editor/marcherfigures.light.png";
+
+import indoor from "@/assets/editor/3d/indoor.png";
+
+import timelineDark from "@/assets/editor/timeline.dark.png";
+import timelineLight from "@/assets/editor/timeline.light.png";
 ---
 
 <section class="flex w-full min-w-0 flex-col gap-8" id="desktop">
@@ -15,7 +19,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
     <h1
         class="text-text text-[3.5rem] leading-[115%] max-[768px]:text-h1 max-[520px]:text-h2"
     >
-        Intuitive, modern, free and open-source drill writing app
+        The free and easy to use drill writing app
     </h1>
     <section
         class="grid grid-cols-2 grid-rows-2 gap-16 max-[850px]:grid-cols-1 max-[850px]:grid-rows-none"
@@ -31,7 +35,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
             </p>
 
             <Image
-                src={shapesDark}
+                src={leaderPathDark}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -40,7 +44,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
                 class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
             />
             <Image
-                src={shapesLight}
+                src={leaderPathLight}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -60,7 +64,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
             </p>
 
             <Image
-                src={tagsDark}
+                src={marcherFiguresDark}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -69,7 +73,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
                 class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
             />
             <Image
-                src={tagsLight}
+                src={marcherFiguresLight}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -89,22 +93,13 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
             </p>
 
             <Image
-                src={fieldDark}
+                src={indoor}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
                 format="webp"
                 quality={80}
-                class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-            <Image
-                src={fieldLight}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="block dark:hidden border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
+                class="border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
             />
         </div>
         <div
@@ -120,7 +115,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
             </p>
 
             <Image
-                src={fieldDark}
+                src={timelineDark}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -129,7 +124,7 @@ import fieldLight from "@/assets/desktop/fieldlight.png";
                 class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
             />
             <Image
-                src={fieldLight}
+                src={timelineLight}
                 alt="App Screenshot"
                 width={1328}
                 height={800}

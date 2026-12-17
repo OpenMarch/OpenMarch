@@ -3,9 +3,9 @@ import { Button } from "@openmarch/ui";
 import { ArrowUpRightIcon, GlobeSimpleIcon } from "@phosphor-icons/react";
 ---
 
-<section id="web-app" class="w-full pb-64 max-[640px]:px-16">
+<section id="web-app" class="w-full pb-64">
     <div
-        class="flex items-center justify-between gap-24 rounded-6 border border-stroke bg-fg-1 p-32 max-[720px]:flex-col max-[720px]:items-stretch max-[720px]:p-24"
+        class="flex items-center justify-between gap-8 gap-y-8 rounded-6 border border-stroke bg-fg-1 p-32 max-[800px]:flex-col max-[800px]:items-stretch max-[950px]:p-16"
     >
         <div class="flex items-center gap-12">
             <GlobeSimpleIcon
@@ -13,11 +13,15 @@ import { ArrowUpRightIcon, GlobeSimpleIcon } from "@phosphor-icons/react";
                 weight="regular"
                 className="shrink-0 text-text"
             />
-            <p class="text-h4 text-text">
+            <p class="text-h4 max-[950px]:text-body [800px]:text-h5 text-text">
                 Try the editor in a local web app. Shows are saved in your
                 browser.
             </p>
         </div>
+
+        <p class="text-body text-text-subtitle min-[800px]:hidden">
+            Only available on desktop or tablets.
+        </p>
         <a href="https://editor.openmarch.com" target="_blank">
             <Button>
                 Web app

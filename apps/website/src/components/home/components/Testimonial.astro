@@ -30,7 +30,7 @@ const optimizedImg = bgImageSrc
 
 <div
     class:list={[
-        "p-24 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-center bg-no-repeat",
+        "relative overflow-hidden p-24 max-[1200px]:p-12 max-[760px]:p-8 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-center bg-no-repeat",
         {
             "justify-end": align === "bottom",
             "justify-start": align === "top",
@@ -44,9 +44,21 @@ const optimizedImg = bgImageSrc
         : undefined}
 >
     {
+        bgImageSrc && (
+            <div
+                aria-hidden="true"
+                class:list={[
+                    "pointer-events-none absolute inset-x-0 h-1/2",
+                    align === "bottom" ? "bottom-0" : "top-0",
+                ]}
+                style={`background: linear-gradient(${align === "bottom" ? "0deg" : "180deg"}, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 100%);`}
+            />
+        )
+    }
+    {
         href ? (
             <a
-                class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6 hover:border-accent duration-150"
+                class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-16 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6 hover:border-accent duration-150"
                 href={href}
             >
                 <div class="w-full flex justify-between items-center">
@@ -70,7 +82,7 @@ const optimizedImg = bgImageSrc
                 )}
             </a>
         ) : (
-            <div class="bg-modal backdrop-blur-32 shadow-lg p-16 flex flex-col gap-8 border border-stroke rounded-6">
+            <div class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-16 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6">
                 <div class="w-full flex justify-between items-center">
                     <h3 class="text-h4">
                         {typeof title !== "string" ? (

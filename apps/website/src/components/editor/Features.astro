@@ -1,0 +1,219 @@
+---
+import { Image } from "astro:assets";
+import {
+    MegaphoneIcon,
+    BuildingsIcon,
+    PersonSimpleIcon,
+} from "@phosphor-icons/react";
+
+import shapeBoxDark from "@/assets/editor/shapebox.dark.png";
+import shapeBoxLight from "@/assets/editor/shapebox.light.png";
+
+import equipmentDark from "@/assets/editor/equipment.dark.png";
+import equipmentLight from "@/assets/editor/equipment.light.png";
+
+import fieldLineDark from "@/assets/editor/fieldline.dark.png";
+import fieldLineLight from "@/assets/editor/fieldline.light.png";
+
+import fieldDark from "@/assets/editor/field.dark.png";
+import fieldLight from "@/assets/editor/field.light.png";
+
+import timelineDark from "@/assets/editor/timeline.dark.png";
+import timelineLight from "@/assets/editor/timeline.light.png";
+
+import college from "@/assets/editor/3d/college.png";
+import corner from "@/assets/editor/3d/corner.png";
+---
+
+<div class="flex w-full flex-col gap-16">
+    <h2 class="text-h1 max-[580px]:text-h2">Professional design tools</h2>
+    <div class="grid w-full grid-cols-3 gap-10 max-[850px]:grid-cols-1">
+        <article
+            class="flex flex-col gap-12 rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Shapes &amp; paths</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Powerful shape building tools, follow the leader and curved
+                pathways.
+            </p>
+            <Image
+                src={shapeBoxDark}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:block hidden aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+            <Image
+                src={shapeBoxLight}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:hidden block aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+        <article
+            class="flex flex-col gap-12 rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Props</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Draw or import 3D props to move around, and add in front
+                ensemble equipment.
+            </p>
+            <Image
+                src={equipmentDark}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:block hidden aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+            <Image
+                src={equipmentLight}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:hidden block aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+        <article
+            class="flex flex-col gap-12 rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Flexible field</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Customize the field/floor into any dimensions you need, to fully
+                fit where you perform.
+            </p>
+            <Image
+                src={fieldLineDark}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:block hidden aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+            <Image
+                src={fieldLineLight}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:hidden block aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+    </div>
+</div>
+<div class="flex w-full flex-col gap-16">
+    <h2 class="text-h1 max-[580px]:text-h2">Powerful timeline</h2>
+    <div
+        class="grid h-384 w-full grid-cols-3 gap-10 max-[850px]:h-auto max-[850px]:grid-cols-1"
+    >
+        <article
+            class="flex flex-col gap-12 overflow-hidden rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Music support</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Import your show's music, create counts based on MusicXML, or
+                edit counts and tempo changes all in the app.
+            </p>
+            <Image
+                src={fieldDark}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:block hidden aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+            <Image
+                src={fieldLight}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:hidden block aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+        <article
+            class="col-span-2 flex items-center gap-12 overflow-hidden rounded-6 border border-stroke bg-fg-1 p-24 max-[850px]:col-span-1 max-[850px]:flex-col max-[580px]:p-16"
+        >
+            <div class="flex w-300 shrink-0 flex-col gap-12 max-[850px]:w-full">
+                <h3 class="text-h3">Expert mode</h3>
+                <p class="text-body leading-relaxed text-text-subtitle">
+                    Coordinate complex moves spanning across pages with
+                    precision, and change marcher facing directions.
+                </p>
+            </div>
+            <Image
+                src={timelineDark}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:block hidden aspect-[1623/960] h-full w-full rounded-6 border border-stroke object-cover max-[850px]:h-auto"
+            />
+            <Image
+                src={timelineLight}
+                alt="Shape and pathway editing in OpenMarch"
+                class="dark:hidden block aspect-[1623/960] h-full w-full rounded-6 border border-stroke object-cover max-[850px]:h-auto"
+            />
+        </article>
+    </div>
+</div>
+<div class="flex w-full flex-col gap-16">
+    <h2 class="text-h1 max-[580px]:text-h2">3D preview</h2>
+    <div class="grid w-full grid-cols-2 gap-10 max-[850px]:grid-cols-1">
+        <article
+            class="flex flex-col gap-12 overflow-hidden rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Watch in any venue</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                View your show perform live in many venues, from any time of
+                day. Watch from any angle, you can even spectate a marcher.
+            </p>
+            <Image
+                src={college}
+                alt="3D show preview in a venue"
+                class="aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+        <article
+            class="flex flex-col gap-12 overflow-hidden rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
+        >
+            <h3 class="text-h3">Customize appearances</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Customize uniforms, props, and field details to make the 3D view
+                your own.
+            </p>
+            <Image
+                src={corner}
+                alt="Custom marcher appearance in OpenMarch"
+                class="aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
+            />
+        </article>
+    </div>
+</div>
+<div class="flex w-full flex-col gap-16">
+    <h2 class="text-h1 max-[580px]:text-h2">Flexible &amp; easy to use</h2>
+    <div class="grid w-full grid-cols-3 gap-10 max-[850px]:grid-cols-1">
+        <article
+            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+        >
+            <MegaphoneIcon
+                size={32}
+                weight="regular"
+                aria-hidden="true"
+                className="mx-auto shrink-0 text-accent"
+            />
+            <h3 class="text-h3">For band directors</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Import drill from other apps, and make quick edits to your show
+                on the fly. Write customized, quick warmups for your band.
+            </p>
+        </article>
+        <article
+            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+        >
+            <BuildingsIcon
+                size={32}
+                weight="regular"
+                aria-hidden="true"
+                className="mx-auto shrink-0 text-accent"
+            />
+            <h3 class="text-h3">For universities</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Teach drill writing in the classroom with an easy to use tool,
+                empower the next generation of band directors.
+            </p>
+        </article>
+        <article
+            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+        >
+            <PersonSimpleIcon
+                size={32}
+                weight="regular"
+                aria-hidden="true"
+                className="mx-auto shrink-0 text-accent"
+            />
+            <h3 class="text-h3">For hobbyists</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Practice drill writing by designing the shows of your dreams, in
+                a free, easy to use drill editor.
+            </p>
+        </article>
+    </div>
+</div>

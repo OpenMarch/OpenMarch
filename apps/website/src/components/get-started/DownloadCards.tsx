@@ -71,50 +71,75 @@ export default function DownloadCards() {
                 <div className="rounded-6 border-stroke bg-fg-1 flex flex-col items-center justify-center gap-24 border p-48 max-[600px]:p-24">
                     <LogoLinux />
                     <h1 className="text-h1 max-[520px]:text-h2">Linux</h1>
-                    <div className="flex flex-col items-center justify-center gap-12">
-                        <a
-                            href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-x86_64.AppImage`}
-                            onClick={handleDownloadClick}
-                            download
-                        >
-                            <Button variant="secondary">
-                                Download AppImage (x64)
-                            </Button>
-                        </a>
-                        <a
-                            href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.AppImage`}
-                            onClick={handleDownloadClick}
-                            download
-                        >
-                            <Button variant="secondary">
-                                Download AppImage (ARM)
-                            </Button>
-                        </a>
+                    <div className="flex w-full flex-col items-center gap-16">
+                        <div className="flex flex-wrap items-center justify-center gap-8">
+                            <h2 className="text-body text-text-subtitle">
+                                AppImage
+                            </h2>
+                            <div className="flex flex-wrap justify-center gap-8">
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-x86_64.AppImage`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary" size="compact">
+                                        x64
+                                    </Button>
+                                </a>
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.AppImage`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary" size="compact">
+                                        ARM
+                                    </Button>
+                                </a>
+                            </div>
+                        </div>
                         {import.meta.env.PUBLIC_HAS_DEB && (
-                            <>
-                                <a
-                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-amd64.deb`}
-                                    onClick={handleDownloadClick}
-                                    download
-                                >
-                                    <Button variant="secondary">
-                                        Download .deb (x64)
-                                    </Button>
-                                </a>
-                                <a
-                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.deb`}
-                                    onClick={handleDownloadClick}
-                                    download
-                                >
-                                    <Button variant="secondary">
-                                        Download .deb (ARM)
-                                    </Button>
-                                </a>
-                            </>
+                            <div className="flex flex-wrap items-center justify-center gap-8">
+                                <h2 className="text-body text-text-subtitle">
+                                    Debian package
+                                </h2>
+                                <div className="flex flex-wrap justify-center gap-8">
+                                    <a
+                                        href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-amd64.deb`}
+                                        onClick={handleDownloadClick}
+                                        download
+                                    >
+                                        <Button
+                                            variant="secondary"
+                                            size="compact"
+                                        >
+                                            x64
+                                        </Button>
+                                    </a>
+                                    <a
+                                        href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.deb`}
+                                        onClick={handleDownloadClick}
+                                        download
+                                    >
+                                        <Button
+                                            variant="secondary"
+                                            size="compact"
+                                        >
+                                            ARM
+                                        </Button>
+                                    </a>
+                                </div>
+                            </div>
                         )}
-                        <a href="https://snapcraft.io/openmarch">
-                            <Button variant="secondary">Go to Snapcraft</Button>
-                        </a>
+                        <div className="flex flex-wrap items-center justify-center gap-8">
+                            <h2 className="text-body text-text-subtitle">
+                                Snap
+                            </h2>
+                            <a href="https://snapcraft.io/openmarch">
+                                <Button variant="secondary" size="compact">
+                                    Snapcraft
+                                </Button>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>

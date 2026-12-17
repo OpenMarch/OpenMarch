@@ -1,16 +1,17 @@
 ---
 import { Button } from "@openmarch/ui";
 import { getImage } from "astro:assets";
-import editorDark from "@/assets/desktop/landerdark.png";
-import editorLight from "@/assets/desktop/landerlight.png";
+
+import nextPathsDark from "@/assets/editor/nextpaths.dark.png";
+import nextPathsLight from "@/assets/editor/leaderpath.light.png";
 
 const editorDarkImg = await getImage({
-    src: editorDark,
+    src: nextPathsDark,
     format: "webp",
     quality: 85,
 });
 const editorLightImg = await getImage({
-    src: editorLight,
+    src: nextPathsLight,
     format: "webp",
     quality: 85,
 });
@@ -21,14 +22,18 @@ const editorLightImg = await getImage({
         class="relative flex h-fit w-full min-w-0 flex-col items-start justify-center gap-16 overflow-hidden rounded-6 border border-stroke p-32"
     >
         <h1
-            class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full tracking-tighter text-center motion-preset-slide-up motion-delay-150"
+            class="text-h1 leading-[130%] max-[580px]:text-h2 max-[580px]:w-full tracking-tighter text-left motion-preset-slide-up motion-delay-150"
         >
             OpenMarch Editor
         </h1>
-        <p class="text-body leading-loose motion-delay-250">
+        <p
+            class="text-body leading-loose motion-preset-fade-lg motion-delay-250"
+        >
             Intuitive, modern, free and open-source drill writing app
         </p>
-        <div class="flex flex-col items-center gap-16 motion-delay-250">
+        <div
+            class="flex flex-col items-center gap-16 motion-preset-fade-lg motion-delay-250"
+        >
             <div class="flex flex-wrap justify-center gap-8">
                 <a href="/get-started">
                     <Button>Get started</Button>
@@ -45,11 +50,22 @@ const editorLightImg = await getImage({
         </div>
     </div>
     <div
-        class="dark:flex hidden items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719"
+        class="dark:flex hidden items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719 motion-preset-fade-lg motion-delay-300 max-[760px]:aspect-1200/719 max-[760px]:p-12"
         style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 40%), url(${editorDarkImg.src})`}
     >
         <div
-            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit"
+            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit max-[760px]:hidden"
+        >
+            <h3 class="text-h5">
+                <span class="text-accent">0.2:</span> Powerful shape building tools,
+                follow the leader, curved paths, props, and music management built
+                into one editor. Preview your show in a featured 3D viewer.
+            </h3>
+        </div>
+    </div>
+    <div class="hidden dark:block max-[760px]:block">
+        <div
+            class="hidden max-[760px]:block rounded-6 border border-stroke bg-modal p-12"
         >
             <h3 class="text-h5">
                 <span class="text-accent">0.2:</span> Powerful shape building tools,
@@ -59,11 +75,22 @@ const editorLightImg = await getImage({
         </div>
     </div>
     <div
-        class="flex items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719 dark:hidden"
+        class="flex items-end border border-stroke rounded-6 p-24 bg-cover aspect-1200/719 dark:hidden motion-preset-fade-lg motion-delay-300 max-[760px]:aspect-1200/719 max-[760px]:p-12"
         style={`background-image: linear-gradient(0deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0) 40%), url(${editorLightImg.src})`}
     >
         <div
-            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit"
+            class="p-12 rounded-6 w-lg bg-modal backdrop-blur-32 border border-stroke shadow-2xl h-fit max-[760px]:hidden"
+        >
+            <h3 class="text-h5">
+                <span class="text-accent">0.2:</span> Powerful shape building tools,
+                follow the leader, curved paths, props, and music management built
+                into one editor. Preview your show in a featured 3D viewer.
+            </h3>
+        </div>
+    </div>
+    <div class="block dark:hidden max-[760px]:block">
+        <div
+            class="hidden max-[760px]:block rounded-6 border border-stroke bg-modal p-12"
         >
             <h3 class="text-h5">
                 <span class="text-accent">0.2:</span> Powerful shape building tools,

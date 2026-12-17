@@ -31,12 +31,12 @@ const guides = [
 ---
 
 <section id="blogs" class="flex flex-col gap-16">
-    <div class="flex justify-between w-full items-center">
+    <div class="flex justify-between w-full items-center flex-wrap">
         <h1 class="text-h2">Tutorials and documentation</h1>
         <a href="/guides"><Button>See all guides</Button></a>
     </div>
     <div
-        class="grid grid-cols-4 gap-8 max-[850px]:col-span-1 max-[850px]:row-span-1 max-[650px]:grid-cols-1 max-[650px]:grid-rows-4"
+        class="grid grid-cols-4 max-[900px]:grid-cols-2 gap-8 max-[850px]:col-span-1 max-[850px]:row-span-1 max-[550px]:grid-cols-1"
     >
         {
             guides.map((guide) => (

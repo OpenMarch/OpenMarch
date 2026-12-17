@@ -2,19 +2,15 @@
 import { Image } from "astro:assets";
 import { Badge, Button, Switch } from "@openmarch/ui";
 import LandingImages from "@/components/home/LandingImages.tsx";
-import fullscreenDark from "@/assets/desktop/perdark.png";
-import fullscreenLight from "@/assets/desktop/perlight.png";
 import otmViewDark from "@/assets/otm/viewdark.png";
 import otmViewLight from "@/assets/otm/viewlight.png";
-import editorDark from "@/assets/desktop/landerdark.png";
-import editorLight from "@/assets/desktop/landerlight.png";
 ---
 
 <section
     id="landing"
-    class="relative grid grid-cols-5 h-[80vh] min-w-0 w-full items-center justify-center gap-16 border border-stroke p-72 rounded-[14px]"
+    class="relative grid min-h-[80vh] grid-cols-5 min-w-0 w-full items-center justify-center gap-16 overflow-hidden rounded-[14px] border border-stroke p-72 max-[1200px]:min-h-0 max-[1200px]:grid-cols-1 max-[1200px]:gap-32 max-[1200px]:p-32 max-[580px]:p-20"
 >
-    <div class="flex flex-col gap-16 col-span-2">
+    <div class="col-span-2 flex flex-col gap-16 max-[1200px]:col-span-1">
         <a href="/editor"
             ><Badge variant="secondary"
                 ><span class="text-accent">New:</span> v0.2: 3D Update</Badge
@@ -25,10 +21,12 @@ import editorLight from "@/assets/desktop/landerlight.png";
         >
             Free & open-source drill writing software
         </h1>
-        <p class="text-body text-left motion-delay-250">
+        <p class="text-body text-left motion-preset-fade-lg motion-delay-250">
             OpenMarch is an easy to use drill writing app for the marching arts.
         </p>
-        <div class="flex flex-wrap gap-8 motion-delay-250">
+        <div
+            class="flex flex-wrap gap-8 motion-preset-fade-lg motion-delay-250"
+        >
             <a href="/get-started">
                 <Button>Get started</Button>
             </a>
@@ -38,10 +36,12 @@ import editorLight from "@/assets/desktop/landerlight.png";
         </div>
     </div>
 
-    <div class="flex flex-col gap-8 w-full col-span-3">
+    <div
+        class="relative col-span-3 flex w-full flex-col gap-8 max-[1200px]:col-span-1 max-[1200px]:pb-48 max-[580px]:pb-32"
+    >
         <LandingImages client:load />
         <div
-            class="flex flex-col gap-4 absolute z-50 top-[60%] right-0 rotate-6"
+            class="absolute -right-[5%] top-[70%] z-50 flex rotate-6 flex-col gap-4 motion-preset-fade-lg motion-delay-300 max-[1200px]:static max-[1200px]:mt-16 max-[1200px]:w-full max-[1200px]:rotate-0 max-[1200px]:scale-100 max-[1200px]:items-center"
         >
             <Image
                 src={otmViewDark}
@@ -50,7 +50,7 @@ import editorLight from "@/assets/desktop/landerlight.png";
                 height={535}
                 format="webp"
                 quality={80}
-                class="hidden dark:block aspect-1094/535 h-auto w-500 rounded-6 object-center object-cover"
+                class="hidden dark:block aspect-1094/535 h-auto w-500 max-[1200px]:w-[70%] max-[580px]:w-[72%] rounded-6 object-center object-cover"
             />
             <Image
                 src={otmViewLight}
@@ -59,7 +59,7 @@ import editorLight from "@/assets/desktop/landerlight.png";
                 height={535}
                 format="webp"
                 quality={80}
-                class="block dark:hidden aspect-1094/535 h-auto w-500 rounded-6 object-center object-cover"
+                class="block dark:hidden aspect-1094/535 h-auto w-500 max-[1200px]:w-[70%] max-[580px]:w-[72%] rounded-6 object-center object-cover"
             />
             <h3 class="text-h4">OpenMarch: On The Move</h3>
         </div>

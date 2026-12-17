@@ -1,9 +1,10 @@
 ---
-import { Badge, getButtonClassName } from "@openmarch/ui";
+import { Badge } from "@openmarch/ui";
 import { Image } from "astro:assets";
 
-import shapesDark from "@/assets/desktop/shapesdark.png";
-import shapesLight from "@/assets/desktop/shapeslight.png";
+import venueMarchersDark from "@/assets/editor/venuemarchers.dark.png";
+import venueMarchersLight from "@/assets/editor/venuemarchers.light.png";
+
 import viewDark from "@/assets/otm/viewdark.png";
 import viewLight from "@/assets/otm/viewlight.png";
 import jmuLogo from "@/assets/unis/jmu.png";
@@ -77,7 +78,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
             </p>
 
             <Image
-                src={shapesDark}
+                src={venueMarchersDark}
                 alt="App Screenshot"
                 width={1328}
                 height={800}
@@ -86,7 +87,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
                 class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
             />
             <Image
-                src={shapesLight}
+                src={venueMarchersLight}
                 alt="App Screenshot"
                 width={1328}
                 height={800}

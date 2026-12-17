@@ -10,7 +10,10 @@ import jmuLogo from "@/assets/unis/jmu.png";
 import gwuLogo from "@/assets/unis/gwu.png";
 ---
 
-<section id="testimonials" class="grid grid-cols-3 grid-rows-3 gap-8 h-[95vh]">
+<section
+    id="testimonials"
+    class="grid h-[95vh] grid-cols-3 grid-rows-3 gap-8 max-[1200px]:h-auto max-[1200px]:grid-cols-2 max-[1200px]:grid-rows-none max-[1200px]:auto-rows-[320px] max-[760px]:grid-cols-1 max-[760px]:gap-8"
+>
     <Testimonial
         bgImageSrc={carolineSrc}
         title="Caroline HS"
@@ -35,7 +38,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
         bgImageSrc={vmeaSrc}
     />
     <div
-        class="border border-stroke flex justify-center items-center rounded-6 p-24"
+        class="order-first flex justify-center items-center rounded-6 p-24 max-[1200px]:p-12 min-[1201px]:order-none"
     >
         <h2 class="text-h2 text-center">
             Changing how ensembles design and perform

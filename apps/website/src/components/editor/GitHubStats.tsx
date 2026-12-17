@@ -141,14 +141,14 @@ export default function GitHubStats() {
             id="github-stats"
             className="flex w-full flex-col items-center gap-12"
         >
-            <h2 className="text-h1 max-[520px]:text-h3">
+            <h2 className="text-h1 max-[950px]:text-h2 max-[520px]:text-h3 text-center">
                 Open source, community based core
             </h2>
 
             {loading ? (
                 <>
                     {/* Top contributors */}
-                    <div className="grid w-full grid-cols-12 place-items-center max-[768px]:grid-cols-4 max-[520px]:grid-cols-3">
+                    <div className="grid w-full grid-cols-12 place-items-center gap-x-8 gap-y-24 max-[768px]:grid-cols-4 max-[520px]:grid-cols-3 max-[520px]:gap-x-16">
                         {Array.from({ length: 12 }).map((_, i) => (
                             <div
                                 className="size-48 self-center rounded-full"
@@ -183,7 +183,7 @@ export default function GitHubStats() {
             ) : stats ? (
                 <>
                     {/* Top contributors */}
-                    <div className="grid w-full grid-cols-12 place-items-center max-[768px]:grid-cols-4 max-[520px]:grid-cols-3">
+                    <div className="grid w-full grid-cols-12 place-items-center gap-x-8 gap-y-24 max-[768px]:grid-cols-4 max-[520px]:grid-cols-3 max-[520px]:gap-x-16">
                         {stats.topContributors.map((contributor) => (
                             <a
                                 key={contributor.username}
@@ -201,22 +201,22 @@ export default function GitHubStats() {
                         ))}
                     </div>
                     {/* Statistics */}
-                    <div className="flex gap-24">
-                        <p className="font-mono">
+                    <div className="flex gap-24 max-[768px]:flex-col max-[768px]:items-center max-[768px]:gap-8">
+                        <p className="font-mono max-[768px]:text-center">
                             <span className="text-accent">
                                 {stats.totalContributors.toLocaleString()}
                             </span>
                             &nbsp;Contributors
                         </p>
 
-                        <p className="font-mono">
+                        <p className="font-mono max-[768px]:text-center">
                             <span className="text-accent">
                                 {stats.commits.toLocaleString()}
                             </span>
                             &nbsp;Commits in {stats.year}
                         </p>
 
-                        <p className="font-mono">
+                        <p className="font-mono max-[768px]:text-center">
                             <span className="text-accent">
                                 {stats.mergedPRs.toLocaleString()}
                             </span>
