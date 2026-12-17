@@ -2,6 +2,8 @@ words:
   # the uniform pack file's extension (.omasset), used across code, docs and test names
   - omasset
   - autocheckpoint
+  # Payload storage plugin column (media._objectkey)
+  - objectkey
   - FULLFSYNC
   - fsyncs
   - fstop
