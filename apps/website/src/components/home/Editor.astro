@@ -1,5 +1,5 @@
 ---
-import { Badge, getButtonClassName } from "@openmarch/ui";
+import { Badge, Button } from "@openmarch/ui";
 import { Image } from "astro:assets";
 
 import leaderPathDark from "@/assets/editor/leaderpath.dark.png";
@@ -30,8 +30,8 @@ import timelineLight from "@/assets/editor/timeline.light.png";
             <h3 class="text-h3 leading-none max-[520px]:text-h4">Design</h3>
             <p class="text-body leading-relaxed text-text-subtitle">
                 For designers, powerful shape editing tools, follow the leader,
-                props and music management are all built in an intuitive editor,
-                with a new 3D viewer.
+                props and an advanced timeline are all built in an intuitive
+                editor, with a new 3D viewer.
             </p>
 
             <Image
@@ -60,7 +60,7 @@ import timelineLight from "@/assets/editor/timeline.light.png";
             <p class="text-body leading-relaxed text-text-subtitle">
                 For band directors, create quick edits to shows received from
                 other drill writing tools. Export charts to PDF, or export to On
-                The Move.
+                The Move. Make quick tweaks to drill on a tablet.
             </p>
 
             <Image
@@ -138,14 +138,8 @@ import timelineLight from "@/assets/editor/timeline.light.png";
         class="p-32 flex justify-between items-center gap-16 border border-accent rounded-full max-[640px]:rounded-6 max-[640px]:p-16 max-[640px]:flex-col max-[640px]:items-stretch"
     >
         <h1 class="text-h1 max-[640px]:text-h2">Learn more</h1>
-        <a
-            href="/editor"
-            class={getButtonClassName({
-                variant: "primary",
-                className: "max-[640px]:w-full",
-            })}
+        <a href="/editor" class="max-[640px]:w-full"
+            ><Button className="max-[640px]:w-full">OpenMarch Editor</Button></a
         >
-            OpenMarch Editor
-        </a>
     </div>
 </section>

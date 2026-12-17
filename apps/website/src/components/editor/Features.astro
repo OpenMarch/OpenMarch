@@ -23,11 +23,15 @@ import timelineLight from "@/assets/editor/timeline.light.png";
 
 import college from "@/assets/editor/3d/college.png";
 import corner from "@/assets/editor/3d/corner.png";
+import jmuLogo from "@/assets/unis/jmu.png";
+import gwuLogo from "@/assets/unis/gwu.png";
 ---
 
 <div class="flex w-full flex-col gap-16">
     <h2 class="text-h1 max-[580px]:text-h2">Professional design tools</h2>
-    <div class="grid w-full grid-cols-3 gap-10 max-[850px]:grid-cols-1">
+    <div
+        class="grid w-full grid-cols-3 items-stretch gap-10 max-[850px]:grid-cols-1"
+    >
         <article
             class="flex flex-col gap-12 rounded-6 border border-stroke bg-fg-1 p-24 max-[580px]:p-16"
         >
@@ -167,11 +171,13 @@ import corner from "@/assets/editor/3d/corner.png";
         </article>
     </div>
 </div>
-<div class="flex w-full flex-col gap-16">
-    <h2 class="text-h1 max-[580px]:text-h2">Flexible &amp; easy to use</h2>
+<div class="flex w-full flex-col gap-16 items-center">
+    <h2 class="text-h1 max-[580px]:text-h2 text-center">
+        Flexible &amp; easy to use
+    </h2>
     <div class="grid w-full grid-cols-3 gap-10 max-[850px]:grid-cols-1">
         <article
-            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <MegaphoneIcon
                 size={32}
@@ -182,11 +188,12 @@ import corner from "@/assets/editor/3d/corner.png";
             <h3 class="text-h3">For band directors</h3>
             <p class="text-body leading-relaxed text-text-subtitle">
                 Import drill from other apps, and make quick edits to your show
-                on the fly. Write customized, quick warmups for your band.
+                on the fly, even on a tablet. Write customized, quick warmups
+                for your band.
             </p>
         </article>
         <article
-            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <BuildingsIcon
                 size={32}
@@ -199,9 +206,21 @@ import corner from "@/assets/editor/3d/corner.png";
                 Teach drill writing in the classroom with an easy to use tool,
                 empower the next generation of band directors.
             </p>
+            <div class="mt-auto flex items-center justify-center gap-12">
+                <Image
+                    src={jmuLogo}
+                    alt="James Madison University"
+                    class="h-16 w-auto dark:invert"
+                />
+                <Image
+                    src={gwuLogo}
+                    alt="Gardner-Webb University"
+                    class="h-16 w-auto dark:invert"
+                />
+            </div>
         </article>
         <article
-            class="flex flex-col items-center gap-12 self-start rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <PersonSimpleIcon
                 size={32}

@@ -91,10 +91,10 @@ const footerItems = [
         )
     }
     <div
-        class="grid grid-cols-6 gap-0 px-8 py-12 divide-x divide-stroke max-[1400px]:grid-cols-3 max-[900px]:grid-cols-2 max-[900px]:gap-y-32 max-[900px]:divide-x-0 max-[520px]:grid-cols-1 max-[520px]:px-0"
+        class="grid grid-cols-6 gap-0 px-8 py-12 divide-x divide-stroke max-[1400px]:grid-cols-3 max-[900px]:grid-cols-2 max-[900px]:gap-y-32 max-[900px]:divide-x-0 max-[520px]:grid-cols-1 max-[520px]:px-16"
     >
         <div
-            class="flex flex-col justify-between px-16 py-12 max-[1024px]:col-span-2 max-[900px]:col-span-2 max-[520px]:col-span-1"
+            class="flex flex-col justify-between px-16 py-12 max-[1024px]:col-span-2 max-[900px]:col-span-2 max-[520px]:col-span-1 max-[520px]:px-0 max-[520px]:pb-24"
         >
             <div class="flex flex-col gap-16">
                 <a href="/">
@@ -111,7 +111,7 @@ const footerItems = [
         </div>
         {
             footerItems.map(({ header, items }) => (
-                <div class="flex flex-col gap-16 px-16 py-12 max-[520px]:border-t max-[520px]:border-stroke">
+                <div class="flex flex-col gap-12 px-16 py-12 max-[520px]:border-t max-[520px]:border-stroke max-[520px]:px-0 max-[520px]:py-20">
                     <h4 class="text-h4">{header}</h4>
                     {items.map((item) => (
                         <a

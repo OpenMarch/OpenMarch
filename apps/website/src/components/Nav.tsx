@@ -153,7 +153,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                         </button>
                     </DialogTrigger>
                     <DialogContent
-                        className="h-[calc(100dvh-1rem)]! max-h-[calc(100dvh-1rem)]! w-[calc(100vw-1rem)]! max-w-none gap-20 overflow-y-auto p-20"
+                        className="h-dvh! max-h-none! w-screen! max-w-none! gap-20 overflow-y-auto p-20"
                         overlayClassName="max-[850px]:block"
                     >
                         <DialogTitle>Menu</DialogTitle>
