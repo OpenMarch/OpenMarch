@@ -7,6 +7,7 @@ import {
     boxDistribution,
     boxFrame,
     isSpread,
+    slanted,
     spreadShapeOf,
     type BoxParams,
 } from "./boxGeometry";
@@ -85,18 +86,22 @@ export const boxShape: ShapeKind<BoxParams> = {
             const corners = boxCorners(p, n);
             return [[...corners, corners[0]!]];
         }
-        const spots = localSpots(p, n);
+        // Around the spots as they'd stand without the slant, then leaned with them
+        const spots = localSpots(p, n).map((s) => slanted(p, s, -1));
         if (spots.length === 0) return [];
         const xs = spots.map((s) => s.x);
         const ys = spots.map((s) => s.y);
         const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
         const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
         const corners = [
-            toField(p, x0, y0),
-            toField(p, x1, y0),
-            toField(p, x1, y1),
-            toField(p, x0, y1),
-        ];
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 },
+        ].map((c) => {
+            const at = slanted(p, c);
+            return toField(p, at.x, at.y);
+        });
         return [[...corners, corners[0]!]];
     },
 };

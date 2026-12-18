@@ -101,6 +101,12 @@ export interface FilesDistribution {
      * and Notched center their lines.
      */
     readonly stagger: Fraction;
+    /**
+     * How much further along each line starts than the one in front, in field units (+ toward the
+     * audience's right, as the stagger): every layout leans by it, the block's center kept.
+     * Absent: no slant. Unlike the stagger it doesn't wrap, so the block becomes a parallelogram.
+     */
+    readonly slant?: number;
 }
 
 /** A side of a shape with corners, in its own frame: the back is away from the audience */
@@ -227,8 +233,13 @@ export function storedDistribution(
                 : {}),
         },
         stagger: readFraction((d as { stagger?: unknown }).stagger),
+        ...readSlant((d as { slant?: unknown }).slant),
     };
 }
+
+/** A slant as stored: a number other than 0, or none */
+const readSlant = (v: unknown): { slant?: number } =>
+    typeof v === "number" && Number.isFinite(v) && v !== 0 ? { slant: v } : {};
 
 /** An outline's gap as stored, each part that isn't one read as the default's */
 function readOddGap(v: unknown): OddGap {

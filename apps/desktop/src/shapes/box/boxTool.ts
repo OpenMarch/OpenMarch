@@ -26,6 +26,7 @@ import {
     drawBox,
     handleDirection,
     handleKeysOf,
+    handleLean,
     insideBox,
     moveBox,
     evenedOutline,
@@ -58,8 +59,17 @@ export const boxTool: ToolKind<BoxParams> = {
             ),
         }));
     },
-    dragHandle: (base, n, key, to, env) =>
-        stretchBox(base, n, key as BoxHandleKey, to, env),
+    dragHandle: (base, n, key, to, env) => {
+        // A slanted box stretches as if it had no lean, the handle kept under the pointer
+        const lean = handleLean(base, n, key as BoxHandleKey);
+        return stretchBox(
+            base,
+            n,
+            key as BoxHandleKey,
+            { x: to.x - lean.x, y: to.y - lean.y },
+            env,
+        );
+    },
     // An outline's spacings are each held as set, the other worked out (#459): no proportion lock
     ratioLockFor: (params) => boxDistribution(params).mode !== "outline",
     // A draw or a corner makes the spacings equal, a side flips the ratio lock for the drag; all

@@ -2817,8 +2817,10 @@
                 "short": "{count} short",
                 "size": "Size, across × deep",
                 "spacingAcross": "Side-to-side spacing, in steps",
-                "spacingDeep": "Front-to-back spacing, in steps"
-            }
+                "spacingDeep": "Front-to-back spacing, in steps",
+                "slant": "How much further along each rank starts than the one in front, in steps"
+            },
+            "slant": "Slant"
         },
         "edit": {
             "closeUp": {

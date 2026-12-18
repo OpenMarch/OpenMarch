@@ -417,6 +417,31 @@ export function footprintOf(p: BoxParams, n: number): Footprint {
 }
 
 /**
+ * How far the box's lines lean along themselves per field unit across them: its Files slant over
+ * the gap between lines (ranks; files when turned). 0 without a slant, or with no gap to lean
+ * over.
+ */
+function slantShear(p: BoxParams): { k: number; byFile: boolean } {
+    const d = boxDistribution(p);
+    if (d.mode !== "files" || !d.slant) return { k: 0, byFile: false };
+    const byFile = d.layout.byFile;
+    const apart = byFile ? p.across : p.deep;
+    return { k: apart > 0 ? d.slant / apart : 0, byFile };
+}
+
+/**
+ * A point in the box's own axes leaned by its slant (`way` 1), or straightened back (`way` −1):
+ * the back rank leans toward the audience's right by a + slant, as `filesSpots` lays it out
+ */
+export function slanted(p: BoxParams, local: XY, way: 1 | -1 = 1): XY {
+    const { k, byFile } = slantShear(p);
+    if (k === 0) return local;
+    return byFile
+        ? { x: local.x, y: local.y + way * k * local.x }
+        : { x: local.x - way * k * local.y, y: local.y };
+}
+
+/**
  * The box's frame: its center, the half sizes through its edge marchers (a spread's edge, which
  * its marchers keep their distance from), its turn and flip
  */
@@ -930,7 +955,19 @@ export function handleKeysOf(p: BoxParams, n: number): BoxHandleKey[] {
 /** Where handle `key` is on the field, on the box's corner or edge marchers, turned with it */
 export function boxHandlePoint(p: BoxParams, n: number, key: BoxHandleKey): XY {
     const frame = boxFrame(p, n);
-    return frameToField(frame, handleDirection(key, frame));
+    return frameToField(frame, slanted(p, handleDirection(key, frame)));
+}
+
+/**
+ * How far the slant moves handle `key` off where it would be without one, on the field: a drag of
+ * it works on the box as if it had no lean, so the handle stays under the pointer
+ */
+export function handleLean(p: BoxParams, n: number, key: BoxHandleKey): XY {
+    const frame = boxFrame(p, n);
+    const at = handleDirection(key, frame);
+    const leaned = frameToField(frame, slanted(p, at));
+    const straight = frameToField(frame, at);
+    return { x: leaned.x - straight.x, y: leaned.y - straight.y };
 }
 
 /** Which way handle `key` faces in the box's axes, scaled to reach its corner or side */
@@ -1453,7 +1490,7 @@ function growthBias(before: BoxParams, after: BoxParams, n: number): XY {
  */
 export function insideBox(p: BoxParams, n: number, at: XY): boolean {
     const frame = boxFrame(p, n);
-    const local = fieldToFrame(frame, at);
+    const local = slanted(p, fieldToFrame(frame, at), -1);
     return (
         Math.abs(local.x) <= frame.halfWidth + p.across / 2 &&
         Math.abs(local.y) <= frame.halfDepth + p.deep / 2
@@ -1465,11 +1502,11 @@ export function boxCorners(p: BoxParams, n: number): XY[] {
     const frame = boxFrame(p, n);
     const { halfWidth: w, halfDepth: d } = frame;
     return [
-        frameToField(frame, { x: -w, y: -d }),
-        frameToField(frame, { x: w, y: -d }),
-        frameToField(frame, { x: w, y: d }),
-        frameToField(frame, { x: -w, y: d }),
-    ];
+        { x: -w, y: -d },
+        { x: w, y: -d },
+        { x: w, y: d },
+        { x: -w, y: d },
+    ].map((c) => frameToField(frame, slanted(p, c)));
 }
 
 /**

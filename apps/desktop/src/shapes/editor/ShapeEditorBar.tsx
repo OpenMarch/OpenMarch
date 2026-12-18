@@ -151,6 +151,8 @@ import {
 import { parseDegrees, scrubDistance } from "./scrub";
 import { ScrubNumber, type ScrubMove } from "./ScrubNumber";
 import { LayoutMenu } from "./LayoutPicker";
+import { BOX_SLANT, slantLabel } from "../box/boxSlant";
+import type { BoxParams } from "../box/boxGeometry";
 import { ReshuffleButton } from "./ReshuffleButton";
 import { EdgeToggle } from "./EdgeToggle";
 import { ModeMenu } from "./ModeMenu";
@@ -1822,7 +1824,15 @@ const FillPill = memo(function FillPill({
             className="border-stroke flex items-center gap-6 border-l pl-6 empty:hidden"
             data-testid={`${testId}-mode-extras`}
         >
-            <LayoutMenu target={target} envFor={env} />
+            <LayoutMenu
+                target={target}
+                envFor={env}
+                footer={<SlantRow target={target} />}
+                badge={slantLabel(
+                    target.params as BoxParams,
+                    envFor()?.stepPx ?? 0,
+                )}
+            />
             <OutlineGap target={target} envFor={env} clickToMove={canPlace} />
             <ReshuffleButton
                 target={target}
@@ -1952,6 +1962,56 @@ const MoveControls = memo(function MoveControls({
         </>
     );
 });
+
+/**
+ * A block's Slant, at the foot of its Layout menu (owner, 2026-12-17): how much further along each
+ * rank starts than the one in front, in steps, dragged or typed like the editor's other numbers.
+ * Only the box has a Layout menu.
+ */
+function SlantRow({ target }: { target: ShapeEditTarget }) {
+    const run = useRef<SizeRun | null>(null);
+    const chips = useRef<{ layout: ChipLayout; anchor: XY }>({
+        layout: {
+            values: [],
+            intervals: [],
+            groups: null,
+            ratioLock: false,
+            lock: null,
+        },
+        anchor: { x: 0, y: 0 },
+    });
+    const actions = useMemo(() => numberActions(target, run, chips), [target]);
+    // A placed box's drag is previewed until release: the number follows the preview
+    const previewed = usePlacedBoxPreviewStore((s) =>
+        s.held ? s.params : null,
+    );
+    const params = (
+        !target.place && previewed !== null ? previewed : target.params
+    ) as BoxParams;
+    const param = BOX_SLANT as unknown as Param;
+    return (
+        <div
+            className="flex min-h-24 shrink-0 items-center justify-between gap-8 px-4"
+            data-testid="shape-layout-slant"
+        >
+            <span>{tolgee.t("shapes.box.slant", "Slant")}</span>
+            <NumberChip
+                param={param}
+                display={BOX_SLANT.display(
+                    params,
+                    target.spots,
+                    envFor()?.stepPx ?? 1,
+                )}
+                note={null}
+                after={tolgee.t("shapes.edit.steps", "steps")}
+                canLess={false}
+                canMore={false}
+                glyph={null}
+                actions={actions}
+            />
+        </div>
+    );
+}
 
 /**
  * The Rows menu (spec #1190): the marchers of a Line, Curve or Arc split into rows alongside it,

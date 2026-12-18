@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { Tip } from "@/components/ui/Tip";
 import tolgee from "@/global/singletons/Tolgee";
@@ -44,12 +44,19 @@ type Target = Pick<ShapeEditTarget, "kind" | "params" | "spots" | "apply">;
 /** The layout menu's height, in CSS px: the five layouts, and two or three versions beside them */
 const LAYOUT_MENU_HEIGHT = 240;
 
+/** The room the Slant row takes under the layouts, in CSS px */
+const SLANT_ROW_HEIGHT = 36;
+
 interface PickerProps {
     target: Target;
     /** The field's tool environment when a version is picked; null with no field */
     envFor: () => ToolEnv | null;
     /** The look of what holds it where it sits (the floating editor's pill) */
     className?: string;
+    /** Under the layouts, after a divider: the block's Slant (owner, 2026-12-17) */
+    footer?: ReactNode;
+    /** Beside the layout's name on the button when there's one: the slant, "+1" */
+    badge?: string | null;
 }
 
 /**
@@ -219,6 +226,14 @@ export function LayoutMenu(props: PickerProps) {
                                 small
                             />
                             <span>{LAYOUT_LABELS[family]}</span>
+                            {props.badge && (
+                                <span
+                                    className="text-text/60"
+                                    data-testid="shape-layout-slant-badge"
+                                >
+                                    · {props.badge}
+                                </span>
+                            )}
                             <CaretDownIcon size={10} />
                         </button>
                     </Popover.Trigger>
@@ -231,27 +246,37 @@ export function LayoutMenu(props: PickerProps) {
                     sideOffset={6}
                     {...focus.content}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="rounded-6 border-stroke bg-bg-1 bg-modal text-sub text-text shadow-modal z-50 flex gap-8 border p-6"
+                    className="rounded-6 border-stroke bg-bg-1 bg-modal text-sub text-text shadow-modal z-50 flex flex-col border p-6"
                     // One height whatever's hovered, so it doesn't jump: every layout and two or
                     // three versions, less where the screen has no room (owner)
                     style={{
-                        height: `min(${LAYOUT_MENU_HEIGHT}px, var(--radix-popover-content-available-height))`,
+                        height: `min(${LAYOUT_MENU_HEIGHT + (props.footer ? SLANT_ROW_HEIGHT : 0)}px, var(--radix-popover-content-available-height))`,
                     }}
                     data-testid="shape-layout-menu-content"
                 >
                     {/* Built only while open: closed, the editor re-renders it for nothing (#455) */}
-                    {open && (
-                        <LayoutMenuBody
-                            rows={rows}
-                            now={now}
-                            n={n}
-                            family={family}
-                            showing={showing}
-                            setActive={setActive}
-                            choose={choose}
-                            align={(seen) => align(seenAlign(seen, flipped))}
-                            shownAlign={shownAlign}
-                        />
+                    <div className="flex min-h-0 grow gap-8">
+                        {open && (
+                            <LayoutMenuBody
+                                rows={rows}
+                                now={now}
+                                n={n}
+                                family={family}
+                                showing={showing}
+                                setActive={setActive}
+                                choose={choose}
+                                align={(seen) =>
+                                    align(seenAlign(seen, flipped))
+                                }
+                                shownAlign={shownAlign}
+                            />
+                        )}
+                    </div>
+                    {open && props.footer && (
+                        <>
+                            <div className="bg-stroke my-4 h-px shrink-0" />
+                            {props.footer}
+                        </>
                     )}
                 </Popover.Content>
             </Popover.Portal>

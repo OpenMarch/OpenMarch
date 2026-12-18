@@ -716,6 +716,7 @@ function filesSpots(
     const width = Math.max(...lines);
     const byFile = layout.byFile;
     const stagger = takesStagger(layout.family) ? d.stagger : NO_STAGGER;
+    const slant = d.slant ?? 0;
     const along = byFile ? deep : across;
     const apart = byFile ? across : deep;
     const count = lines.length;
@@ -730,12 +731,16 @@ function filesSpots(
                   ? width - inLine
                   : (width - inLine) / 2;
         // Rank r counts from the front, the stagger's own rank 0; turned, file 0 is the left one
-        const offset = rankOffset(byFile ? line : count - 1 - line, stagger);
+        const rank = byFile ? line : count - 1 - line;
+        const offset = rankOffset(rank, stagger);
+        // The slant leans every line by its place from the middle one, so the center stays put
+        const lean = slant === 0 ? 0 : (rank - (count - 1) / 2) * slant;
         const v = (line - (count - 1) / 2) * apart;
         for (let i = 0; i < inLine; i++) {
             const file = lead + i;
             // As the box always worked it out, so its spots are the same to the bit
-            const u = (file - (width - 1) / 2 + offset) * along;
+            const base = (file - (width - 1) / 2 + offset) * along;
+            const u = lean === 0 ? base : base + lean;
             spots.push(
                 byFile
                     ? { x: v, y: u, row: Math.floor(file), col: line }
