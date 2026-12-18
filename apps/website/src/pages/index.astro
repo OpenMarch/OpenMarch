@@ -5,8 +5,9 @@ import Merch from "@/components/home/Merch.astro";
 import Blogs from "@/components/home/Blogs.astro";
 import Testimonials from "@/components/home/Testimonials.astro";
 import Partners from "@/components/home/Partners.astro";
-import Desktop from "@/components/home/Desktop.astro";
+import Editor from "@/components/home/Editor.astro";
 import Mobile from "@/components/home/Mobile.astro";
+import Education from "@/components/home/Education.astro";
 ---
 
 <Layout title="Home">
@@ -17,10 +18,15 @@ import Mobile from "@/components/home/Mobile.astro";
     </script>
 
     <Landing />
-    <Partners />
+    <div class="w-full max-w-1200">
+        <Partners />
+    </div>
     <Testimonials />
-    <Desktop />
-    <Mobile />
-    <Merch />
-    <Blogs />
+    <div class="flex w-full max-w-1200 flex-col items-center gap-96">
+        <Editor />
+        <Mobile />
+        <Education />
+        <Merch />
+        <Blogs />
+    </div>
 </Layout>

@@ -1,0 +1,66 @@
+---
+import { Button } from "@openmarch/ui";
+import { Image } from "astro:assets";
+
+const guides = [
+    {
+        title: "Get started",
+        href: "/guides",
+        imgSrcLight: "/docs/media/workspace/workspace-preview.light.webp",
+        imgSrcDark: "/docs/media/workspace/workspace-preview.dark.webp",
+    },
+    {
+        title: "Shapes",
+        href: "/guides/shapes",
+        imgSrcLight: "/docs/media/shapes/shapes-pathways.light.webp",
+        imgSrcDark: "/docs/media/shapes/shapes-pathways.dark.webp",
+    },
+    {
+        title: "Timeline",
+        href: "/guides/timeline/how-the-timeline-works/",
+        imgSrcLight: "/docs/media/timeline/timeline-cross-pages.light.webp",
+        imgSrcDark: "/docs/media/timeline/timeline-cross-pages.dark.webp",
+    },
+    {
+        title: "Whats new in 0.2",
+        href: "/guides/start/whats-new/",
+        imgSrcLight: "/docs/media/3d-view/3d-lens-type.light.webp",
+        imgSrcDark: "/docs/media/3d-view/3d-lens-type.dark.webp",
+    },
+];
+---
+
+<section id="blogs" class="flex flex-col gap-16">
+    <div class="flex justify-between w-full items-center flex-wrap">
+        <h1 class="text-h2">Tutorials and documentation</h1>
+        <a href="/guides"><Button>See all guides</Button></a>
+    </div>
+    <div
+        class="grid grid-cols-4 max-[900px]:grid-cols-2 gap-8 max-[850px]:col-span-1 max-[850px]:row-span-1 max-[550px]:grid-cols-1"
+    >
+        {
+            guides.map((guide) => (
+                <a
+                    href={guide.href}
+                    class="flex flex-col p-12 gap-12 rounded-2xl border overflow-clip border-stroke bg-fg-1 duration-150 ease-out hover:border-accent"
+                >
+                    <Image
+                        src={guide.imgSrcLight}
+                        class="block dark:hidden aspect-537/290 object-cover object-bottom w-full h-auto rounded-sm border border-stroke"
+                        width={537}
+                        height={290}
+                        alt={guide.title}
+                    />
+                    <Image
+                        src={guide.imgSrcDark}
+                        class="hidden dark:block aspect-537/290 object-cover object-bottom w-full h-auto rounded-sm border border-stroke"
+                        width={537}
+                        height={290}
+                        alt={guide.title}
+                    />
+                    <h2 class="w-full text-h4">{guide.title}</h2>
+                </a>
+            ))
+        }
+    </div>
+</section>

@@ -1,0 +1,100 @@
+---
+import { Badge } from "@openmarch/ui";
+import { Image } from "astro:assets";
+
+import venueMarchersDark from "@/assets/editor/venuemarchers.dark.png";
+import venueMarchersLight from "@/assets/editor/venuemarchers.light.png";
+
+import viewDark from "@/assets/otm/viewdark.png";
+import viewLight from "@/assets/otm/viewlight.png";
+import jmuLogo from "@/assets/unis/jmu.png";
+import gwuLogo from "@/assets/unis/gwu.png";
+---
+
+<section class="flex w-full min-w-0 flex-col gap-8" id="desktop">
+    <Badge>Education</Badge>
+    <h1
+        class="text-text text-[3.5rem] leading-[115%] max-[768px]:text-h1 max-[520px]:text-h2"
+    >
+        OpenMarch being used in schools
+    </h1>
+    <section
+        class="grid grid-cols-2 gap-16 max-[850px]:grid-cols-1 max-[850px]:grid-rows-none"
+    >
+        <div
+            class="bg-fg-1 border border-stroke rounded-6 p-24 flex flex-col gap-16 h-435 overflow-clip max-[850px]:h-auto max-[520px]:p-16"
+        >
+            <h3 class="text-h3 leading-none max-[520px]:text-h4">
+                Helping band programs
+            </h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                As a product, OpenMarch editor is proven to be a massive help
+                for band programs globally. On The Move, is an affordable drill
+                viewing app for students, accelerating your band’s performance.
+            </p>
+
+            <Image
+                src={viewDark}
+                alt="App Screenshot"
+                width={1094}
+                height={535}
+                format="webp"
+                quality={80}
+                class="hidden dark:block aspect-1094/535 h-auto w-full rounded-6 object-center object-cover"
+            />
+            <Image
+                src={viewLight}
+                alt="App Screenshot"
+                width={1094}
+                height={535}
+                format="webp"
+                quality={80}
+                class="block dark:hidden aspect-1094/535 h-auto w-full rounded-6 object-center object-cover"
+            />
+        </div>
+        <div
+            class="bg-fg-1 border border-stroke rounded-6 p-24 flex flex-col gap-16 h-435 overflow-clip max-[850px]:h-auto max-[520px]:p-16"
+        >
+            <div class="flex justify-between items-center">
+                <h3 class="text-h3 leading-none max-[520px]:text-h4">
+                    Teach drill writing
+                </h3>
+                <div class="flex items-center gap-8">
+                    <Image
+                        src={jmuLogo}
+                        alt="JMU logo"
+                        class="h-20 w-auto dark:invert"
+                    /><Image
+                        src={gwuLogo}
+                        alt="GWU logo"
+                        class="h-20 w-auto dark:invert"
+                    />
+                </div>
+            </div>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Drill writing is now easier to teach in school. We are already
+                being used at JMU and GWU. Empower the next generation of band
+                leaders.
+            </p>
+
+            <Image
+                src={venueMarchersDark}
+                alt="App Screenshot"
+                width={1328}
+                height={800}
+                format="webp"
+                quality={80}
+                class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
+            />
+            <Image
+                src={venueMarchersLight}
+                alt="App Screenshot"
+                width={1328}
+                height={800}
+                format="webp"
+                quality={80}
+                class="block dark:hidden border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
+            />
+        </div>
+    </section>
+</section>

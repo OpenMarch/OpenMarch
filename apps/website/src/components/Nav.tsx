@@ -21,7 +21,7 @@ import clsx from "clsx";
 
 const primaryLinks = [
     { href: "/", label: "Home" },
-    { href: "/#desktop", label: "Desktop" },
+    { href: "/editor", label: "Editor" },
     { href: "/mobile", label: "Mobile" },
     { href: "/guides", label: "Guides" },
 ];
@@ -58,13 +58,16 @@ export default function Nav({ pathname }: { pathname: string }) {
     const [isOpen, setIsOpen] = useState<boolean>(false);
 
     const linkClassName = (href: string) =>
-        clsx("text-body text-text hover:text-accent duration-150 ease-out", {
-            "text-accent!": pathname === href,
-        });
+        clsx(
+            "text-body w-fit text-text hover:text-accent duration-150 ease-out",
+            {
+                "text-accent!": pathname === href,
+            },
+        );
 
     return (
-        <nav className="sticky top-8 z-99 flex h-56 w-full min-w-full flex-col gap-8">
-            <nav className="border-stroke bg-modal shadow-modal relative flex w-full min-w-full items-center justify-between rounded-full border px-32 py-12 pr-17 backdrop-blur-md max-[750px]:px-24 max-[520px]:px-16 max-[520px]:pr-12">
+        <nav className="sticky top-8 z-99 flex h-56 w-full max-w-1200 min-w-0 flex-col gap-8">
+            <nav className="border-stroke bg-modal shadow-modal relative flex w-full items-center justify-between rounded-full border px-32 py-12 pr-17 backdrop-blur-md max-[750px]:px-24 max-[520px]:px-16 max-[520px]:pr-12">
                 <a href="/">
                     <LogoOpenMarchText />
                 </a>
@@ -130,13 +133,13 @@ export default function Nav({ pathname }: { pathname: string }) {
                         </Dropdown.Portal>
                     </Dropdown.Root>
                     <a
-                        href="/download"
+                        href="/get-started"
                         className={getButtonClassName({
                             variant: "primary",
                             size: "compact",
                         })}
                     >
-                        Download
+                        Get started
                     </a>
                 </div>
                 <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -150,7 +153,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                         </button>
                     </DialogTrigger>
                     <DialogContent
-                        className="h-[calc(100dvh-1rem)]! max-h-[calc(100dvh-1rem)]! w-[calc(100vw-1rem)]! max-w-none gap-20 overflow-y-auto p-20"
+                        className="h-dvh! max-h-none! w-screen! max-w-none! gap-20 overflow-y-auto p-20"
                         overlayClassName="max-[850px]:block"
                     >
                         <DialogTitle>Menu</DialogTitle>
@@ -163,7 +166,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                             href={link.href}
                                             onClick={() => setIsOpen(false)}
                                             className={clsx(
-                                                "text-h3 text-text hover:text-accent leading-none duration-150 ease-out",
+                                                "text-h3 text-text hover:text-accent w-fit leading-none duration-150 ease-out",
                                                 {
                                                     "border-accent text-accent!":
                                                         pathname === link.href,
@@ -228,7 +231,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                     Donate
                                 </a>
                                 <a
-                                    href="/download"
+                                    href="/get-started"
                                     onClick={() => setIsOpen(false)}
                                     className={getButtonClassName({
                                         variant: "primary",
@@ -236,7 +239,7 @@ export default function Nav({ pathname }: { pathname: string }) {
                                     })}
                                 >
                                     <ArrowLineDownIcon size={18} />
-                                    Download
+                                    Get Started
                                 </a>
                             </div>
                         </div>
