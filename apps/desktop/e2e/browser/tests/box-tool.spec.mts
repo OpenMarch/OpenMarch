@@ -6433,3 +6433,58 @@ test.describe("a box carried onto the next page, where nobody has a move yet (#5
         expect(recipes.map((r) => r.members)).toEqual([8, 8]);
     });
 });
+
+test("change: the Layout menu's Slant leans each rank a step further along than the one in front, the block's center kept, and the Layout button says so (owner, 2026-12-17)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await drawBox(show);
+    const before = (await shapeOverlay(page))!;
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const centerOf = (spots: { x: number; y: number }[]) => ({
+        x: mean(spots.map((s) => s.x)),
+        y: mean(spots.map((s) => s.y)),
+    });
+    await page.getByTestId("shape-layout-menu").click();
+    const menu = page.getByTestId("shape-layout-menu-content");
+    const slant = menu.getByTestId("shape-layout-slant");
+    await expect(slant).toBeVisible();
+    await expect(slant.getByTestId("shape-editor-slant")).toHaveText("0");
+    await slant.getByTestId("shape-editor-slant").click();
+    await page.keyboard.type("1");
+    await page.keyboard.press("Enter");
+    await expect(slant.getByTestId("shape-editor-slant")).toHaveText("1");
+    await page.screenshot({ path: test.info().outputPath("slant-menu.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shape-layout-slant-badge")).toHaveText(
+        "· +1",
+    );
+    const after = (await shapeOverlay(page))!;
+    // The same spots, each rank moved along by its place from the middle one
+    expect(after.spots).toHaveLength(before.spots.length);
+    const ranks = [...new Set(after.spots.map((s) => Math.round(s.y * 100)))]
+        .sort((a, b) => a - b)
+        .map((y) =>
+            mean(
+                after.spots
+                    .filter((s) => Math.round(s.y * 100) === y)
+                    .map((s) => s.x),
+            ),
+        );
+    expect(ranks.length).toBeGreaterThan(1);
+    // From the back (top of the field) to the front, each rank a step less far along
+    const steps = ranks.slice(1).map((x, i) => ranks[i]! - x);
+    for (const s of steps) expect(s).toBeCloseTo(steps[0]!, 3);
+    expect(steps[0]!).toBeGreaterThan(0);
+    // Its outline leans with it: the back edge sits further along than the front one
+    const outline = after.outline!;
+    const top = Math.min(...outline.map((p) => p.y));
+    const bottom = Math.max(...outline.map((p) => p.y));
+    const atY = (y: number) =>
+        mean(outline.filter((p) => Math.abs(p.y - y) < 1e-6).map((p) => p.x));
+    expect(atY(top) - atY(bottom)).toBeGreaterThan(0);
+    const c0 = centerOf(before.spots);
+    const c1 = centerOf(after.spots);
+    expect(c1.y).toBeCloseTo(c0.y, 3);
+    await page.screenshot({ path: test.info().outputPath("slant-field.png") });
+});
