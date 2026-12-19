@@ -927,6 +927,19 @@
             "summaryDryRun": "{count, plural, one {Would change the hold style of # marcher.} other {Would change the hold style of # marchers.}}",
             "title": "Set hold style"
         },
+        "setHoldEnd": {
+            "description": "Shortens or extends existing holds for the named `performers` by moving the end of each hold that ends at `from` to `to`, as one undo step (like dragging a hold's end on the timeline). Moving `to` earlier leaves the counts after it Not defined (down to 1 count minimum); moving `to` later extends the hold up to the performer's next move or the show's end, merging touching holds. Performers without a hold ending at `from` are left alone and reported in `warnings`.",
+            "step": "Change {hold} end",
+            "summary": "{count, plural, one {Changed the end of # marcher's {hold}.} other {Changed the end of # marchers' {hold}s.}}",
+            "summaryDryRun": "{count, plural, one {Would change the end of # marcher's {hold}.} other {Would change the end of # marchers' {hold}s.}}",
+            "title": "Change hold end"
+        },
+        "splitHold": {
+            "description": "Ends existing holds for the named `performers` at `at` (strictly inside each hold, after its start and before its end), as one undo step (the timeline's Split hold here). What follows `at` becomes Not defined so a later edit can start a new move there. Performers without a hold strictly covering `at` are left alone and reported in `warnings`.",
+            "summary": "{count, plural, one {Split # marcher's {hold}.} other {Split # marchers' {hold}s.}}",
+            "summaryDryRun": "{count, plural, one {Would split # marcher's {hold}.} other {Would split # marchers' {hold}s.}}",
+            "title": "Split hold"
+        },
         "defineAsShown": {
             "description": "Gives marchers a position of their own on a page where they have none, as one undo step: each keeps exactly the spot it shows there now (the app's Define as shown). Use it to stop later edits of earlier pages from carrying into this page. Marchers that already have their own position there, are held there, or are partway through a move are left alone and named in `warnings`. Nobody moves; running it again changes nothing.",
             "summary": "{count, plural, one {Defined # marcher where it stands.} other {Defined # marchers where they stand.}}",

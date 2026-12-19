@@ -26,7 +26,9 @@ import { clearPositionsCommand, copyPositionsCommand } from "./neighborPages";
 import {
     defineAsShownCommand,
     setHoldCommand,
+    setHoldEndCommand,
     setHoldStyleCommand,
+    splitHoldCommand,
     unsetKeyframesCommand,
 } from "./holds";
 import { agentIdOverride } from "@/agents/agentIds";
@@ -65,6 +67,8 @@ export const COMMANDS: readonly AnyCommand[] = [
     ...CUE_COMMANDS,
     setHoldCommand,
     setHoldStyleCommand,
+    setHoldEndCommand,
+    splitHoldCommand,
     defineAsShownCommand,
     unsetKeyframesCommand,
     editPropsCommand,

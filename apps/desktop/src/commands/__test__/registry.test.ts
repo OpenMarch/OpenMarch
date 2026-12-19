@@ -338,6 +338,22 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { performers: [1], when: { page: 2, count: 0 }, style: "stand" },
         ],
     },
+    set_hold_end: {
+        valid: [],
+        invalid: [
+            { performers: [1], from: { beat: 9 } },
+            { performers: [1, 1], from: { beat: 9 }, to: { beat: 5 } },
+            { performers: [1], from: { beat: -1 }, to: { beat: 5 } },
+        ],
+    },
+    split_hold: {
+        valid: [],
+        invalid: [
+            { performers: [1] },
+            { performers: [1, 1], at: { beat: 5 } },
+            { performers: [1], at: { beat: -1 } },
+        ],
+    },
     define_as_shown: {
         valid: [],
         invalid: [
@@ -754,6 +770,8 @@ describe("the command registry", () => {
             "delete_cues",
             "set_hold",
             "set_hold_style",
+            "set_hold_end",
+            "split_hold",
             "define_as_shown",
             "unset_keyframes",
             "edit_props",
