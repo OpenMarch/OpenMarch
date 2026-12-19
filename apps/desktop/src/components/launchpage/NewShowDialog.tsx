@@ -50,7 +50,11 @@ import {
     wizardStateToFormState,
 } from "./newShowTypes";
 import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
-import { completeNewShow, NewShowError } from "./newShowCompletion";
+import {
+    completeNewShow,
+    ensureHistoryTriggers,
+    NewShowError,
+} from "./newShowCompletion";
 import { conToastError } from "@/utilities/utils";
 import { drillImportFailed } from "@/drillImport/DrillImportNotices";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
@@ -215,6 +219,8 @@ export default function NewShowDialog({
             if (typeof result === "number" || !result.path) {
                 throw new Error("Failed to create draft file");
             }
+            // The steps after this one write to the draft with undo history (a MusicXML import)
+            await ensureHistoryTriggers();
             setWizardState((prev) => ({
                 ...prev,
                 draftFilePath: result.path,

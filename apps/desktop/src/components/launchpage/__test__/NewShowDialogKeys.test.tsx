@@ -20,10 +20,16 @@ import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import NewShowDialog from "../NewShowDialog";
+import { ensureHistoryTriggers } from "../newShowCompletion";
 
 // The Field step draws the field; these tests are about getting there
 vi.mock("../newShow/steps/FieldStep", () => ({
     default: () => <div data-testid="field-step" />,
+}));
+// The draft's undo triggers are made in the show's database, which these tests don't open
+vi.mock("../newShowCompletion", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../newShowCompletion")>()),
+    ensureHistoryTriggers: vi.fn(async () => undefined),
 }));
 
 const Providers = ({ children }: { children: React.ReactNode }) => (
@@ -109,6 +115,8 @@ describe("New show dialog keys", () => {
         await user.keyboard("{Enter}");
         await heading("Activity and field");
         expect(electron.createNewShowDraft).toHaveBeenCalledTimes(1);
+        // The draft gets its undo history before a step can write to it (a MusicXML import)
+        expect(ensureHistoryTriggers).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("field-step")).toBeTruthy();
         // Focus came along to the new step's title, so Enter goes on from here too
         expect(
