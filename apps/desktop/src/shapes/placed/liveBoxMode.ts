@@ -7,6 +7,7 @@ import type {
     FieldModePress,
     FieldPointer,
 } from "@/field/editor/fieldEditor";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import {
     drillNumbers,
     frameDrawing,
@@ -1316,6 +1317,14 @@ export class LiveBoxMode implements FieldMode {
         const offPointer = useShapePointerStore.subscribe(listener);
         const offPick = usePickStore.subscribe(listener);
         const offPreview = useMovePreviewStore.subscribe(listener);
+        // A save landing while its move is previewed: Preview walks where playback now has them
+        const offResolver = useTimelineResolverStore.subscribe((now, was) => {
+            if (
+                now.version !== was.version &&
+                useMovePreviewStore.getState().t !== null
+            )
+                listener();
+        });
         // The Pathways toggle, and the move it draws the walks of
         const offSettings = useUiSettingsStore.subscribe(listener);
         let start = moveStart();
@@ -1332,6 +1341,7 @@ export class LiveBoxMode implements FieldMode {
             offPointer();
             offPick();
             offPreview();
+            offResolver();
             offSettings();
             offSelection();
         };

@@ -5,7 +5,7 @@ import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 import { SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
-import { originsAtStart } from "../field/previewContext";
+import { originsAtStart, positionsThroughMove } from "../field/previewContext";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
     pickOverlay,
@@ -269,23 +269,41 @@ let last: {
     value: FieldModeDrawing;
 } | null = null;
 
-/** With the move previewed part way, the marchers walking from their start to their spot */
+/**
+ * With the move previewed part way, the marchers walking from their start to their spot: where
+ * playback has them at that moment, so along a Follow trail or any other pathway (#1106)
+ */
 function finish<D extends FieldModeDrawing>(
     drawing: D,
     box: PlacedBox,
     t: number | null,
 ): D {
     if (t === null) return drawing;
-    return previewDrawing(drawing, t, () => {
+    return previewDrawing(drawing, t, (at) => {
         const ids = box.recipe.members.map((m) => m.marcherId);
         const starts = startsOf(box, ids);
-        return box.recipe.members.map((m, i) => ({
-            id: m.marcherId,
-            from: starts[i]!,
-            to: { x: m.x, y: m.y },
-        }));
+        const along = positionsThroughMove(ids, at);
+        const arrives = positionsThroughMove(ids, 1);
+        return box.recipe.members.map((m, i) => {
+            const to = { x: m.x, y: m.y };
+            // Playback's walk only where it ends on the spot shown: a change still being saved
+            // walks straight to its new spot until the timeline has it
+            const end = arrives.get(m.marcherId);
+            const saved =
+                end !== undefined &&
+                Math.hypot(end.x - to.x, end.y - to.y) <= SAVED_REACH;
+            return {
+                id: m.marcherId,
+                from: starts[i]!,
+                to,
+                at: saved ? along.get(m.marcherId) : undefined,
+            };
+        });
     });
 }
+
+/** How near, in field units, playback's end must be to a member's spot to be its saved move */
+const SAVED_REACH = 0.5;
 
 /**
  * Why picking and Preview are greyed on the selected placed shape, read again as the selection
