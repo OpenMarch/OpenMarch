@@ -4,6 +4,13 @@ import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
 import { idSchema } from "@/agents/agentIds";
 import { nearestLine } from "@/field/editor/linePull";
+import { boundsOf } from "@/field/editor/groupTransform";
+import {
+    anchorPoint,
+    rotateAbout,
+    type BoxPointKey,
+    type PivotAnchor,
+} from "@/field/editor/selectionPivot";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
@@ -16,6 +23,7 @@ import {
     type PositionRecord,
 } from "./positionEdit";
 import { refuse } from "./runCommand";
+import { N_TO_5_HINT } from "./spacing";
 import { whenSchema } from "./when";
 import type { CommandDefinition } from "./types";
 
@@ -78,8 +86,27 @@ export const ARRANGE_OPS = [
     "mirror_side_to_side",
     "mirror_front_to_back",
     "round_to_grid",
+    "rotate",
 ] as const;
 export type ArrangeOp = (typeof ARRANGE_OPS)[number];
+
+/** The pivot grid's 9 points of the box around them, as agents name them (`BoxPointKey`) */
+const BOX_POINTS = {
+    center: "c",
+    front: "s",
+    back: "n",
+    side_1: "w",
+    side_2: "e",
+    front_side_1: "sw",
+    front_side_2: "se",
+    back_side_1: "nw",
+    back_side_2: "ne",
+} as const satisfies Record<string, BoxPointKey>;
+type BoxPointName = keyof typeof BOX_POINTS;
+const BOX_POINT_NAMES = Object.keys(BOX_POINTS) as [
+    BoxPointName,
+    ...BoxPointName[],
+];
 
 const arrangeParams = z
     .object({
@@ -87,18 +114,47 @@ const arrangeParams = z
         op: z
             .enum(ARRANGE_OPS)
             .describe(
-                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically). mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings.",
+                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically), or `spacing_steps` apart. mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings. rotate: turned `degrees` about their center or `pivot` (the Rotation box).",
             ),
         pivot: z
-            .object({ x_steps: z.number(), y_steps: z.number() })
-            .strict()
+            .union([
+                z.object({ x_steps: z.number(), y_steps: z.number() }).strict(),
+                z.enum(BOX_POINT_NAMES),
+            ])
             .optional()
             .describe(
-                "For the mirror ops: the point to mirror about, in steps from the field's center front (x toward side 2, y toward the back). Their own center when left out.",
+                'For the mirror ops and rotate: the point to turn or mirror about. A spot in steps from the field\'s center front (x toward side 2, y toward the back), or one of the 9 points of the box around them (the pivot grid): "center", "front", "back", "side_1", "side_2", "front_side_1", "front_side_2", "back_side_1", "back_side_2". Their center when left out.',
+            ),
+        degrees: z
+            .number()
+            .finite()
+            .min(-360)
+            .max(360)
+            .optional()
+            .describe(
+                "For rotate only (and needed there): how far to turn, clockwise as the field is drawn with the front sideline at the bottom; negative turns counterclockwise.",
+            ),
+        spacing_steps: z
+            .number()
+            .finite()
+            .positive()
+            .optional()
+            .describe(
+                `For the space ops only: steps between neighbors (the Steps box). The one nearest side 1 (space_side_to_side) or the back (space_front_to_back) stays, the others follow toward side 2 or the front. ${N_TO_5_HINT}`,
             ),
         when,
     })
-    .strict();
+    .strict()
+    .superRefine(({ op, degrees, spacing_steps }, issues) => {
+        const misplaced = (path: string, message: string) =>
+            issues.addIssue({ code: "custom", path: [path], message });
+        if (op === "rotate" && degrees === undefined)
+            misplaced("degrees", "degrees, for rotate");
+        if (op !== "rotate" && degrees !== undefined)
+            misplaced("degrees", "degrees only with rotate");
+        if (spacing_steps !== undefined && !op.startsWith("space"))
+            misplaced("spacing_steps", "spacing_steps only with a space op");
+    });
 
 export type ArrangeParams = z.infer<typeof arrangeParams>;
 
@@ -153,13 +209,49 @@ const pixelsOf = (
     y: field.centerFrontPoint.yPixels - point.y_steps * field.pixelsPerStep,
 });
 
+/** What `op` turns or mirrors about: a spot or a point of their box, else their center */
+function anchorOf(
+    field: FieldProperties,
+    pivot: ArrangeParams["pivot"],
+): PivotAnchor {
+    if (pivot === undefined) return { kind: "box", key: "c" };
+    if (typeof pivot === "string")
+        return { kind: "box", key: BOX_POINTS[pivot] };
+    return { kind: "point", at: pixelsOf(field, pivot) };
+}
+
 /** `op`'s new positions */
 function arranged(
-    op: ArrangeOp,
+    { op, pivot, degrees, spacing_steps }: Omit<ArrangeParams, "performers">,
     records: CoordinateRecord[],
     field: FieldProperties,
-    pivot: { x: number; y: number } | undefined,
 ): NewPosition[] {
+    const anchor = anchorOf(field, pivot);
+    const box = boundsOf(records);
+    // The flips take a point: their own center unless a pivot was given
+    const around =
+        pivot === undefined || !box
+            ? undefined
+            : anchorPoint(anchor, box, () => undefined);
+    const space = (axis: "x" | "y") =>
+        positionsOf(
+            spacing_steps === undefined
+                ? axis === "x"
+                    ? CoordinateActions.evenlyDistributeHorizontally({
+                          marcherPages: records,
+                          fieldProperties: field,
+                      })
+                    : CoordinateActions.evenlyDistributeVertically({
+                          marcherPages: records,
+                          fieldProperties: field,
+                      })
+                : CoordinateActions.distributeAtInterval({
+                      marcherPages: records,
+                      axis,
+                      steps: spacing_steps,
+                      fieldProperties: field,
+                  }),
+        );
     switch (op) {
         case "line_side_to_side":
             return positionsOf(
@@ -170,27 +262,23 @@ function arranged(
                 CoordinateActions.alignHorizontally({ marcherPages: records }),
             );
         case "space_side_to_side":
-            return positionsOf(
-                CoordinateActions.evenlyDistributeHorizontally({
-                    marcherPages: records,
-                    fieldProperties: field,
-                }),
-            );
+            return space("x");
         case "space_front_to_back":
-            return positionsOf(
-                CoordinateActions.evenlyDistributeVertically({
-                    marcherPages: records,
-                    fieldProperties: field,
-                }),
-            );
+            return space("y");
         case "mirror_side_to_side":
             return positionsOf(
-                CoordinateActions.flipHorizontal(records, pivot),
+                CoordinateActions.flipHorizontal(records, around),
             );
         case "mirror_front_to_back":
-            return positionsOf(CoordinateActions.flipVertical(records, pivot));
+            return positionsOf(CoordinateActions.flipVertical(records, around));
         case "round_to_grid":
             return roundedToGrid(records, field);
+        case "rotate":
+            return rotateAbout(
+                records.map((r) => ({ id: r.marcher_id, x: r.x, y: r.y })),
+                anchor,
+                degrees ?? 0,
+            ).map(({ id, x, y }) => ({ marcher_id: id, x, y }));
     }
 }
 
@@ -208,7 +296,7 @@ export const arrangePerformersCommand: CommandDefinition<ArrangeParams> = {
     },
     fromSelection: () => ({ performers: unlockedSelection() }),
     stepPage: ({ when }) => (when && "page" in when ? when.page : null),
-    run: async ({ performers: ids, op, pivot, when }, ctx) => {
+    run: async ({ performers: ids, when, ...how }, ctx) => {
         const field = await fieldProperties();
         const count = ids.length;
         return runPositionEdit(
@@ -216,12 +304,9 @@ export const arrangePerformersCommand: CommandDefinition<ArrangeParams> = {
                 marchers: ids,
                 when,
                 compute: (records) => {
-                    // Lining up or spacing one marcher changes nothing worth a step
-                    if (
-                        records.length < 2 &&
-                        !op.startsWith("mirror") &&
-                        op !== "round_to_grid"
-                    )
+                    // Lining up or spacing one marcher changes nothing worth a step; one can still
+                    // turn or mirror about a pivot
+                    if (records.length < 2 && how.op.match(/^(line|space)/))
                         return {
                             refusal: refuse(
                                 "invalid_params",
@@ -232,12 +317,7 @@ export const arrangePerformersCommand: CommandDefinition<ArrangeParams> = {
                                 },
                             ),
                         };
-                    return arranged(
-                        op,
-                        asRecords(records),
-                        field,
-                        pivot ? pixelsOf(field, pivot) : undefined,
-                    );
+                    return arranged(how, asRecords(records), field);
                 },
                 param: "performers",
                 summary: {

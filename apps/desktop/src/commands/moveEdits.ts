@@ -32,7 +32,7 @@ import type { CommandDefinition } from "./types";
  * in it and a count (`at`), the page and the count in it as `get_context` reports the playhead.
  */
 
-const atSchema = z
+export const atSchema = z
     .object({
         page: idSchema(
             "pg",
@@ -48,7 +48,7 @@ const atSchema = z
     })
     .strict();
 
-const performerSchema = idSchema(
+export const performerSchema = idSchema(
     "m",
     "A performer in the move, like m_41: the move is the one this performer is in at `at`.",
 );
@@ -223,6 +223,29 @@ async function checked(
     const beat = beatOf(at, show);
     if ("refusal" in beat) return beat;
     return { show, beat: beat.beat };
+}
+
+/**
+ * The move `performer` is in at `at` (its own before a page's), as Merge into page finds it: for
+ * go_to's isolate, which works inside isolation too
+ */
+export async function moveAt(
+    db: DbConnection | DbTransaction,
+    performer: number,
+    at: { page: number; count: number },
+): Promise<{ id: number } | { refusal: CommandRefusal }> {
+    const missing = await performerRefusal(db, performer);
+    if (missing) return { refusal: missing };
+    const show = await readMoves(db);
+    const beat = beatOf(at, show);
+    if ("refusal" in beat) return beat;
+    const move = moveOf(
+        show,
+        performer,
+        (m) => m.start < beat.beat && beat.beat <= m.end,
+        { pagesToo: true },
+    );
+    return "refusal" in move ? move : { id: move.id };
 }
 
 const ids = (set: ReadonlySet<number>) => [...set].sort((a, b) => a - b);

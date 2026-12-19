@@ -4,6 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     getCurrentUndoGroup,
+    performRedo,
+    performUndo,
     transactionWithHistory,
 } from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
@@ -218,6 +220,155 @@ describeDbTests("neighbor page commands", (it) => {
             changed: { marchers: [] },
         });
         expect(await getCurrentUndoGroup(db)).toBe(group);
+    });
+
+    it("copy_positions from any page puts them where they were there, as one step that undoes and redoes", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await pageStarting(db, 9);
+        const page3 = await pageStarting(db, 17);
+        const page5 = await pageStarting(db, 33);
+        await place(db, page5, [
+            { performer: 8, x_steps: -6, y_steps: 30 },
+            { performer: 9, x_steps: 6, y_steps: 30 },
+        ]);
+        const onPage5 = [positionAt(8, 41), positionAt(9, 41)];
+        const before = [positionAt(8, 17), positionAt(9, 17)];
+        const group = await getCurrentUndoGroup(db);
+        const outcome = await agent(db, copyPositionsCommand, {
+            performers: [8, 9],
+            page: page2,
+            from: { page: page5 },
+        });
+        expect(isValidResult(outcome.result)).toBe(true);
+        expect(outcome.result).toMatchObject({
+            ok: true,
+            changed: { marchers: [8, 9] },
+            summary: "Moved 2 marchers to their spots on that page.",
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        await timelineResolverSettled();
+        const now = () => [positionAt(8, 17), positionAt(9, 17)];
+        expect(now()).toEqual(onPage5);
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(now()).toEqual(before);
+        await performRedo(db);
+        await timelineResolverSettled();
+        expect(now()).toEqual(onPage5);
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(now()).toEqual(before);
+
+        // The next page by id is Next page spots
+        const dryRun = (from: unknown) =>
+            runCommand(
+                copyPositionsCommand,
+                { performers: [8, 9], page: page2, from },
+                { surface: "agent", db, dryRun: true },
+            );
+        const byId = await dryRun({ page: page3 });
+        const next = await dryRun("next_page");
+        expect(byId.result).toMatchObject({
+            changed: (next.result as { changed: unknown }).changed,
+        });
+
+        // Its own page, and a page that isn't there, are refused by the parameter
+        expect(
+            await asAgentSees(db, copyPositionsCommand, {
+                performers: [8],
+                page: page2,
+                from: { page: page2 },
+            }),
+        ).toMatchObject({
+            ok: false,
+            code: "invalid_params",
+            param: "from.page",
+        });
+        expect(
+            await asAgentSees(db, copyPositionsCommand, {
+                performers: [8],
+                page: page2,
+                from: { page: 9999 },
+            }),
+        ).toMatchObject({
+            ok: false,
+            code: "not_found",
+            param: "from.page",
+            ids: ["pg_9999"],
+        });
+        expect(now()).toEqual(before);
+    });
+
+    it("copy_positions from Home, a held page or the page before copies their spots; all leaves props", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const flags = pageFlags((await readShowTiming(db)).pages);
+        const home = flags[0]!.page.id;
+        const [page1, page2, page4] = await Promise.all(
+            [1, 9, 25].map((start) => pageStarting(db, start)),
+        );
+        // Page 4 holds them: its spots are page 3's
+        expect(
+            (
+                await agent(db, clearPositionsCommand, {
+                    performers: [8, 9],
+                    page: page4,
+                })
+            ).result.ok,
+        ).toBe(true);
+        await place(db, page1, [
+            { performer: 8, x_steps: -10, y_steps: 10 },
+            { performer: 9, x_steps: 10, y_steps: 10 },
+        ]);
+        const onPage2 = () => [positionAt(8, 17), positionAt(9, 17)];
+        for (const [from, beat] of [
+            [home, 0],
+            [page4, 33],
+            [page1, 9],
+        ] as const) {
+            const spots = [positionAt(8, beat), positionAt(9, beat)];
+            const { result } = await agent(db, copyPositionsCommand, {
+                performers: [8, 9],
+                page: page2,
+                from: { page: from },
+            });
+            expect(result).toMatchObject({ ok: true });
+            await timelineResolverSettled();
+            expect(onPage2()).toEqual(spots);
+        }
+        // "all" is the performers: a prop stays where it is
+        const firstBeat = await db
+            .select({ id: schema.beats.id })
+            .from(schema.beats)
+            .orderBy(schema.beats.position)
+            .get();
+        const [prop] = await createItems({
+            db,
+            newItems: [
+                {
+                    kind: "equipment",
+                    home: [100, 100],
+                    beatId: firstBeat!.id,
+                    geometry: { outlineType: "rectangle", width: 2, depth: 1 },
+                },
+            ],
+        });
+        await timelineResolverSettled();
+        const propSpot = positionAt(prop!.marcher_id, 17);
+        const { result } = await agent(db, copyPositionsCommand, {
+            performers: "all",
+            page: page2,
+            from: { page: home },
+        });
+        expect(result).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(positionAt(prop!.marcher_id, 17)).toEqual(propSpot);
+        expect(onPage2()).toEqual([positionAt(8, 0), positionAt(9, 0)]);
     });
 
     it("refuses the first page, unknown pages and an empty list, writing nothing", async ({

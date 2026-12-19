@@ -577,7 +577,7 @@
             "invalidParams": "The “{param}” parameter isn't valid. Check the tool's input schema and try again.",
             "invalidParamsAll": "The parameters aren't valid. Check the tool's input schema and try again.",
             "locked": "A locked item can't be moved. Ask the person to unlock it, or choose another.",
-            "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Ask them to leave isolation, then try again.",
+            "moveIsolated": "The person has a move isolated, so agents can't edit positions right now. Leave isolation with go_to and isolate set to null, or ask the person to, then try again.",
             "notFound": "Some ids in “{param}” aren't in the open show. Read the show again for the current ids.",
             "playing": "The show is playing. Try again once playback stops.",
             "readOnlyView": "The show is in Preview, which changes nothing. Ask the person to leave Preview.",
@@ -742,7 +742,7 @@
             "title": "Set the time signature"
         },
         "arrangePerformers": {
-            "description": "Lines up, spaces out, mirrors or rounds marchers and props, as one undo step: the same as the app's Align, Distribute, Flip and Round tools. Say where with `when`. Locked items are refused; leave them out. Read the positions first with get_page_positions if the result depends on where they stand.",
+            "description": "Lines up, spaces out, mirrors, rotates or rounds marchers and props, as one undo step: the same as the app's Align, Distribute (with its Steps box), Flip, Rotation and Round tools. Say where with `when`. Locked items are refused; leave them out. Read the positions first with get_page_positions if the result depends on where they stand.",
             "needTwo": "Lining up or spacing out needs at least two marchers or props.",
             "summary": "{count, plural, one {Arranged # marcher or prop.} other {Arranged # marchers and props.}}",
             "summaryDryRun": "{count, plural, one {Would arrange # marcher or prop.} other {Would arrange # marchers and props.}}",
@@ -866,9 +866,11 @@
             "title": "Clear positions on a page"
         },
         "copyPositions": {
-            "description": "Gives marchers on one page the spots they have on another page, as one undo step. `from: \"next_page\"` is the app's Next page spots: each takes its spot on the page after. `changed` lists the marchers that moved; one already there isn't moved. Marchers the edit couldn't move are named in a warning.",
+            "description": "Gives marchers on one page the spots they have on another page, as one undo step. `from: \"next_page\"` is the app's Next page spots: each takes its spot on the page after. `from` with a `page` takes the spots from any other page, like pasting a set exactly where it was. `changed` lists the marchers that moved; one already there isn't moved. Marchers the edit couldn't move are named in a warning.",
             "lastPage": "The last page has no page after it to copy spots from.",
+            "samePage": "Copy the spots from a page other than the one they go on.",
             "summary": "{count, plural, =0 {Everyone already stood there.} one {Moved # marcher to its spot on the next page.} other {Moved # marchers to their spots on the next page.}}",
+            "summaryFromPage": "{count, plural, =0 {Everyone already stood there.} one {Moved # marcher to its spot on that page.} other {Moved # marchers to their spots on that page.}}",
             "title": "Copy positions from another page"
         },
         "cues": {
@@ -6821,9 +6823,10 @@
             "exportMissingField": "This show has no field configured yet, so it can't be exported.",
             "exportNoMarchers": "Add at least one marcher before exporting.",
             "exportTooFewPages": "Add at least {min} pages before exporting.",
-            "goToTargetConflict": "Provide either page or beat, not both.",
-            "goToTargetRequired": "Provide either page or beat to move the playhead.",
-            "loopIsolated": "An isolated move always loops. Exit isolation to turn loop off.",
+            "goToTargetConflict": "Provide only one of page, beat, range or isolate.",
+            "goToTargetRequired": "Provide one of page, beat, range or isolate.",
+            "goToTempoMode": "The person is editing music, which shows measures with one playhead, not moves or a time selection. Use page or beat, or ask them to finish editing music first.",
+            "loopIsolated": "An isolated move always loops over itself. Leave isolation with go_to and isolate set to null to change the loop.",
             "loopNeedsRange": "Select a page or beat range before turning loop on.",
             "loopTempoMode": "Looping in Tempo mode follows the selected measures and cannot be toggled here.",
             "mobileNotLinked": "This show is not linked to an OpenMarch Mobile production. Ask the person to link it in Mobile Export first.",
@@ -6888,7 +6891,7 @@
                 "title": "Read what the person is working on"
             },
             "controlPlayback": {
-                "description": "Controls playback through the app's transport: trigger Play in the current mode (`play`), play on from the start flag (`play_on`), pause in place (`pause`), stop and return (`stop`), turn looping on or off (`loop`), or set playback speed (`speed`), and returns the playback state before and after. Starting playback is refused while already playing. Makes no undo step; speed, loop, and starting playback are logged in the Revert drawer. Turning loop on requires Expert mode (not Tempo mode) and a selected page or beat range. Show edits are refused while playing, so stop or pause playback first before making edits.",
+                "description": "Controls playback through the app's transport: trigger Play in the current mode (`play`), play on from the start flag (`play_on`), pause in place (`pause`), stop and return (`stop`), turn looping on or off or set its ends (`loop`), or set playback speed (`speed`), and returns the playback state before and after. Starting playback is refused while already playing. Makes no undo step; speed, loop, and starting playback are logged in the Revert drawer. Turning loop on requires Expert mode (not Tempo mode) and a selected page or beat range, unless you give its ends. Show edits are refused while playing, so stop or pause playback first before making edits.",
                 "summaryPlaying": "Playback is running at {speed}× speed.",
                 "summaryStopped": "Playback is stopped ({speed}× speed).",
                 "title": "Control playback"
@@ -6918,8 +6921,10 @@
                 "waiting": "Asked the person to open video export. Call wait_for_request with this request_id."
             },
             "goTo": {
-                "description": "Moves the person's playhead and selected page to a page (by `page` id like pg_31) or a whole count (`beat`), the way page navigation does, and returns where it was before and where it is now. Makes no undo step; the move is logged in the Revert drawer. Refused while playing.",
+                "description": "Moves the person's playhead and selected page to a page (by `page` id like pg_31) or a whole count (`beat`), the way page navigation does; sets the time selection to a range of counts (`range`); or isolates a move (`isolate`), or leaves isolation (`isolate: null`). Give one of them. Returns where it was before and where it is now, and a fresh `context` token. Makes no undo step; the change is logged in the Revert drawer. Refused while playing.",
                 "summary": "Moved playhead to beat {beat}.",
+                "summaryIsolated": "Isolated the move; the playhead is on beat {beat}. Position edits are refused until you leave isolation with go_to and isolate set to null.",
+                "summaryLeftIsolation": "Left isolation; the playhead is on beat {beat}.",
                 "title": "Go to a page or beat"
             },
             "installUpdate": {
@@ -7242,6 +7247,8 @@
                 "editMusic": "Finish editing music to revert the playback loop.",
                 "expertOnly": "Switch to Expert mode to revert the playback loop.",
                 "isolated": "Exit isolation to revert the playback loop.",
+                "isolateMode": "Switch to Expert mode, and leave Preview and Edit music, to go back to the isolated move.",
+                "moveGone": "That move isn't in the show anymore, so it can't be isolated again.",
                 "otherShow": "This change was made in another show.",
                 "playing": "Stop playback first.",
                 "preview": "Exit Preview to revert the playback loop.",

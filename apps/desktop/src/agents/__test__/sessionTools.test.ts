@@ -1,8 +1,10 @@
 /* eslint-disable max-lines-per-function */
 import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
-import { describeDbTests, type DbConnection } from "@/test/base";
+import { and, eq } from "drizzle-orm";
+import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { isJsonSafe } from "@/commands/result";
+import { isolationRefusal } from "@/commands/when";
 import { createCues } from "@/db-functions/cues";
 import { getCurrentUndoGroup } from "@/db-functions/history";
 import {
@@ -31,6 +33,7 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { defaultSettings, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { readShowTiming } from "@/timeline/showTiming";
+import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import { pageFlags } from "@/timeline/timelinePlayhead";
 import { consumeEndRequest } from "@/timeline/timelineTransport";
 import {
@@ -89,6 +92,56 @@ async function sortedMarchers(db: DbConnection) {
         .sort((a, b) => a.id - b.id);
 }
 
+/**
+ * The open show, a runner for its tools, and page 2 (`[9, 17)`) with its own move loaded, which
+ * `isolate` isolates by m_1 at its count 4 as the clip menu's Edit move does
+ */
+async function moveOnPage2(db: DbConnection) {
+    const show = showOpened("Fall 2027");
+    const { pages } = await readShowTiming(db);
+    const page2 = pageFlags(pages)[2]!;
+    const run = async (tool: string, args: object) =>
+        (
+            await runAgentCall(
+                call(tool, { show: show.id, ...args }),
+                tools(),
+                signal(),
+            )
+        ).result as Record<string, unknown>;
+    const move = (await db
+        .select({ id: schema.timelines.id })
+        .from(schema.timelines)
+        .where(
+            and(
+                eq(schema.timelines.start_beat, 9),
+                eq(schema.timelines.end_beat, 17),
+            ),
+        )
+        .get())!;
+    const page2Move = {
+        id: move.id,
+        start: 9,
+        end: 17,
+        marcherIds: new Set([1, 2]),
+    };
+    useTimelineSelectionStore.getState().setStoredTimelines([page2Move]);
+    const isolate = {
+        isolate: {
+            performer: "m_1",
+            at: { page: encodeId("pg", page2.page.id), count: 4 },
+        },
+    };
+    return { show, run, pages, page2, page2Move, isolate };
+}
+
+/** Reverts the newest Revert row, as its button does; its reason when it is blocked */
+async function revertNewest(): Promise<string | null | undefined> {
+    const store = useAgentRevertStore.getState;
+    const { id } = store().entries[0]!;
+    await store().revertEntry(id);
+    return store().entries.find((e) => e.id === id)!.lastError;
+}
+
 beforeAll(async () => {
     await tolgee.run();
 });
@@ -100,6 +153,7 @@ beforeEach(() => {
     usePlaybackSpeedStore.setState({ speed: 1, held: [] });
     useTempoModeStore.setState({ on: false, loop: null });
     useTimelineSelectionStore.getState().reset();
+    useIsolationPlanStore.getState().set(null);
     useUiSettingsStore.setState({ uiSettings: { ...defaultSettings } });
     setSelectedMarchers([]);
     useSelectedPageStore.setState({ selectedPage: null });
@@ -469,6 +523,289 @@ describeDbTests("session and visibility agent tools", (it) => {
             param: "page",
             ids: ["pg_999999"],
         });
+    });
+
+    it("go_to sets a time selection, isolates a move and leaves it with fresh context tokens; isolated edits name the way out", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, page2, page2Move, isolate } = await moveOnPage2(db);
+        expect(page2.range).toEqual({ start: 9, end: 17 });
+        const groupBefore = await getCurrentUndoGroup(db);
+
+        // A range of counts: the start flag and the playhead go there
+        const ranged = await run("go_to", {
+            range: { start_beat: 9, end_beat: 13 },
+        });
+        expect(ranged).toMatchObject({
+            ok: true,
+            current: { beat: 13, start_beat: 9, isolated: false },
+        });
+        expect(useTimelineSelectionStore.getState().selection).toEqual({
+            kind: "range",
+            start: 9,
+            end: 13,
+        });
+        expect(resolveContextToken(ranged.context as string).ok).toBe(true);
+        expect(
+            await run("go_to", { range: { start_beat: 9, end_beat: 9 } }),
+        ).toMatchObject({ ok: false, param: "range.end_beat" });
+        // Counts 0 and 1 are both the show's start: that range would be Home
+        expect(
+            await run("go_to", { range: { start_beat: 0, end_beat: 1 } }),
+        ).toMatchObject({ ok: false, param: "range.end_beat" });
+
+        // The page's own move, by a performer in it and a count, as the clip menu's Edit move
+        const isolated = await run("go_to", isolate);
+        expect(isolated).toMatchObject({
+            ok: true,
+            previous: { isolated: false },
+            current: { isolated: true, beat: 17, start_beat: 9 },
+        });
+        expect(useTimelineSelectionStore.getState().isolation?.timelineId).toBe(
+            page2Move.id,
+        );
+        expect(resolveContextToken(isolated.context as string).ok).toBe(true);
+
+        // Edits are refused while isolated, saying how to leave
+        const refused = await run("move_performers", {
+            performers: ["m_1"],
+            toward: "front",
+            steps: 2,
+            when: { page: encodeId("pg", page2.page.id) },
+        });
+        expect(refused).toMatchObject({ ok: false, code: "edit_refused" });
+        expect(refused.reason).toContain("isolate set to null");
+        expect(
+            await run("control_playback", {
+                loop: { start_beat: 1, end_beat: 9 },
+            }),
+        ).toMatchObject({ ok: false, code: "edit_refused", param: "loop" });
+
+        const left = await run("go_to", { isolate: null });
+        expect(left).toMatchObject({
+            ok: true,
+            previous: { isolated: true },
+            current: { isolated: false },
+        });
+        expect(useTimelineSelectionStore.getState().isolation).toBeNull();
+
+        // Revert walks back through leaving, isolating and the range, to Home
+        await useAgentRevertStore.getState().revertAll();
+        expect(useTimelineSelectionStore.getState().isolation).toBeNull();
+        expect(useTimelineSelectionStore.getState().playheadBeat).toBe(0);
+        expect(await getCurrentUndoGroup(db)).toBe(groupBefore);
+
+        // Unknown performer, a page with no moves, two targets, and Basic
+        expect(
+            await run("go_to", {
+                isolate: { ...isolate.isolate, performer: "m_9999" },
+            }),
+        ).toMatchObject({
+            ok: false,
+            code: "not_found",
+            param: "isolate.performer",
+            ids: ["m_9999"],
+        });
+        expect(await run("go_to", { ...isolate, beat: 3 })).toMatchObject({
+            ok: false,
+            code: "invalid_params",
+        });
+        useEditorModeStore.setState({ mode: "basic" });
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: false,
+            code: "expert_only",
+        });
+        expect(
+            await run("go_to", { range: { start_beat: 1, end_beat: 4 } }),
+        ).toMatchObject({ ok: false, code: "expert_only" });
+    });
+
+    it("control_playback sets the loop's ends, moving the time selection, with a fresh context token; Revert puts the window back", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, page2 } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        const loop = { loop: { start_beat: 9, end_beat: 17 } };
+
+        // Playing never moves the window, so its ends wait, with Stop too (it ends playback later)
+        useIsPlayingStore.setState({ isPlaying: true });
+        for (const args of [loop, { ...loop, action: "stop" }])
+            expect(await run("control_playback", args)).toMatchObject({
+                ok: false,
+                code: "playing",
+                param: "loop",
+            });
+        useIsPlayingStore.setState({ isPlaying: false });
+
+        const result = await run("control_playback", loop);
+        expect(result).toMatchObject({
+            ok: true,
+            previous: { loop: null },
+            current: { loop: { start_beat: 9, end_beat: 17 } },
+        });
+        expect(store().selection).toEqual({ kind: "range", start: 9, end: 17 });
+        // The page bridge picks it once pages load
+        expect(selectedPageSync.pageToSelect?.id).toBe(page2.page.id);
+        expect(resolveContextToken(result.context as string).ok).toBe(true);
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            loop: null,
+            selection: { kind: "home" },
+            playheadBeat: 0,
+        });
+
+        // The same ends from Home still moved the window, so Revert takes it back there
+        store().setLoop({ start: 9, end: 17 });
+        store().selectHome();
+        expect(await run("control_playback", loop)).toMatchObject({ ok: true });
+        expect(store().selection).toEqual({ kind: "range", start: 9, end: 17 });
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            loop: { start: 9, end: 17 },
+            selection: { kind: "home" },
+        });
+
+        // Only in Expert, out of Preview and Edit music
+        const refusals = [
+            [
+                () => useEditorModeStore.setState({ mode: "basic" }),
+                "expert_only",
+            ],
+            [
+                () => usePreviewModeStore.setState({ isPreview: true }),
+                "read_only_view",
+            ],
+            [() => useTempoModeStore.setState({ on: true }), "edit_refused"],
+        ] as const;
+        for (const [enter, code] of refusals) {
+            enter();
+            expect(await run("control_playback", loop)).toMatchObject({
+                ok: false,
+                code,
+            });
+            useEditorModeStore.setState({ mode: "expert" });
+            usePreviewModeStore.setState({ isPreview: false });
+            useTempoModeStore.setState({ on: false });
+        }
+    });
+
+    it("go_to into a move drops the marchers it dims and its Revert goes back only where isolation shows", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, page2Move, isolate } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        const [m1, , m3] = await sortedMarchers(db);
+
+        // From nothing selected, with a loop: the dimmed marcher leaves the selection at once
+        store().setLoop({ start: 1, end: 9 });
+        store().selectNothing();
+        setSelectedMarchers([m1!, m3!]);
+        const isolated = await run("go_to", isolate);
+        expect(getSelectedMarchers().map((m) => m.id)).toEqual([1]);
+        expect(resolveContextToken(isolated.context as string).ok).toBe(true);
+        // Revert leaves the move for nothing selected, the loop kept
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            isolation: null,
+            selection: { kind: "none" },
+            loop: { start: 1, end: 9 },
+        });
+
+        // Another move over the same counts is another place to go back to
+        const other = { id: -1, start: 9, end: 17, marcherIds: new Set([3]) };
+        store().setStoredTimelines([page2Move, other]);
+        store().isolate(other.id);
+        expect(await run("go_to", isolate)).toMatchObject({ ok: true });
+        expect(store().isolation?.timelineId).toBe(page2Move.id);
+        expect(await revertNewest()).toBeNull();
+        expect(store().isolation?.timelineId).toBe(other.id);
+
+        // Leaving drops the move's plan with it, so the next edit isn't refused as isolated
+        useIsolationPlanStore.getState().set({
+            timelineId: other.id,
+            plan: {} as never,
+            members: other.marcherIds,
+        });
+        expect(await run("go_to", { isolate: null })).toMatchObject({
+            ok: true,
+            previous: { isolated: true },
+            current: { isolated: false },
+        });
+        expect(useIsolationPlanStore.getState().current).toBeNull();
+        expect(isolationRefusal()).toBeUndefined();
+
+        // Its Revert isolates again only where isolation shows, and only a move still there
+        const blocked = [
+            () => useEditorModeStore.setState({ mode: "basic" }),
+            () => usePreviewModeStore.setState({ isPreview: true }),
+            () => useTempoModeStore.setState({ on: true }),
+        ];
+        for (const enter of blocked) {
+            enter();
+            expect(await revertNewest()).toBe(
+                tolgee.t("agents.revert.blocked.isolateMode"),
+            );
+            expect(store().isolation).toBeNull();
+            useEditorModeStore.setState({ mode: "expert" });
+            usePreviewModeStore.setState({ isPreview: false });
+            useTempoModeStore.setState({ on: false });
+        }
+        store().setStoredTimelines([page2Move]);
+        expect(await revertNewest()).toBe(
+            tolgee.t("agents.revert.blocked.moveGone"),
+        );
+        store().setStoredTimelines([page2Move, other]);
+        expect(await revertNewest()).toBeNull();
+        expect(store().isolation?.timelineId).toBe(other.id);
+    });
+
+    it("go_to sets ranges and isolates only where they show, but always leaves isolation", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, page2Move, isolate } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        const range = { range: { start_beat: 9, end_beat: 13 } };
+        const modes = [
+            [
+                () => useEditorModeStore.setState({ mode: "basic" }),
+                "expert_only",
+            ],
+            [
+                () => usePreviewModeStore.setState({ isPreview: true }),
+                "read_only_view",
+            ],
+            [() => useTempoModeStore.setState({ on: true }), "edit_refused"],
+        ] as const;
+        for (const [enter, code] of modes) {
+            enter();
+            for (const args of [range, isolate])
+                expect(await run("go_to", args)).toMatchObject({
+                    ok: false,
+                    code,
+                });
+            store().isolate(page2Move.id);
+            expect(await run("go_to", { isolate: null })).toMatchObject({
+                ok: true,
+                current: { isolated: false },
+            });
+            useEditorModeStore.setState({ mode: "expert" });
+            usePreviewModeStore.setState({ isPreview: false });
+            useTempoModeStore.setState({ on: false });
+        }
+        useIsPlayingStore.setState({ isPlaying: true });
+        for (const args of [range, isolate, { isolate: null }])
+            expect(await run("go_to", args)).toMatchObject({
+                ok: false,
+                code: "playing",
+            });
     });
 
     it("show_on_field defaults to highlight without touching selection, and clears on empty list", async ({
