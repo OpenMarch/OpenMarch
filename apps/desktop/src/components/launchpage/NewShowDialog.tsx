@@ -144,6 +144,8 @@ export default function NewShowDialog({
     const [isCompleting, setIsCompleting] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const [isCreatingDraft, setIsCreatingDraft] = useState(false);
+    /** Counts closes, so a draft that finishes after the wizard closed is thrown away */
+    const closeCountRef = useRef(0);
 
     const wizardSteps = useMemo(
         () => getWizardSteps(wizardState),
@@ -175,6 +177,7 @@ export default function NewShowDialog({
     }, [open, resetWizard]);
 
     const closeAndReset = useCallback(async () => {
+        closeCountRef.current += 1;
         if (wizardState.draftFilePath) {
             await window.electron.discardNewShowDraft();
             await invalidateDatabaseReadyQueries(queryClient);
@@ -213,14 +216,27 @@ export default function NewShowDialog({
 
     const ensureDraftCreated = useCallback(async (): Promise<string | null> => {
         if (wizardState.draftFilePath) return wizardState.draftFilePath;
+        const closeCount = closeCountRef.current;
         setIsCreatingDraft(true);
         try {
             const result = await window.electron.createNewShowDraft();
             if (typeof result === "number" || !result.path) {
                 throw new Error("Failed to create draft file");
             }
-            // The steps after this one write to the draft with undo history (a MusicXML import)
-            await ensureHistoryTriggers();
+            try {
+                // The steps after this one write to the draft with undo history (a MusicXML import)
+                await ensureHistoryTriggers();
+            } catch (error) {
+                await window.electron.discardNewShowDraft();
+                await invalidateDatabaseReadyQueries(queryClient);
+                throw error;
+            }
+            if (closeCountRef.current !== closeCount) {
+                // The wizard closed while the draft was being made
+                await window.electron.discardNewShowDraft();
+                await invalidateDatabaseReadyQueries(queryClient);
+                return null;
+            }
             setWizardState((prev) => ({
                 ...prev,
                 draftFilePath: result.path,
@@ -232,7 +248,7 @@ export default function NewShowDialog({
         } finally {
             setIsCreatingDraft(false);
         }
-    }, [wizardState.draftFilePath, t]);
+    }, [wizardState.draftFilePath, t, queryClient]);
 
     const handleNext = useCallback(async (): Promise<boolean> => {
         if (!canGoNext || isCompleting || isCreatingDraft) return false;
