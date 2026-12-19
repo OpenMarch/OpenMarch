@@ -159,7 +159,10 @@ other, and it curves toward the back, 0.085 m off straight at the point.
   (beside `defaultLength`), for the Position lane to keep a flourish at
   least that long; nothing reads it yet, because the lane is not built.
   This was the smaller change: one loop pair squeezed into a count would
-  turn the blade faster than the move checks allow.
+  turn the blade faster than the move checks allow. A longer cue fills
+  (`fills`, 2026-12-19; [README.md](README.md)): the figure eights spread
+  over everything between the changes, slower, and a new one is added once
+  another fits at two counts, so the blade never parks pointing forward.
 - **Open for the flourish:** which hand has the hilt (a right-handed
   flourish needs the hilt to change hands first, and would let the right
   loop sit as far out as the left one), how big the loops are, and whether
