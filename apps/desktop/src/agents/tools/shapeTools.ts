@@ -71,6 +71,7 @@ const shapeSchema = z
         kind: z.enum(["box", "circle", "line", "arc", "group"]),
         members: z.array(z.string()),
         spots: z.number().int(),
+        member_spots: z.array(z.number().int()).optional(),
         placed_at_beat: z.number(),
         params: z.record(z.string(), z.unknown()),
     })

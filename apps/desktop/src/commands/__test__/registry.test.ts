@@ -91,6 +91,26 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
                     ends: "square",
                 },
             },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: { kind: "group" },
+                order: "by_hand",
+            },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: { kind: "group", center: { x_steps: 0, y_steps: 30 } },
+            },
+            {
+                performers: [1, 2],
+                when: { page: 2 },
+                shape: {
+                    kind: "line",
+                    points: [{ x_steps: 0, y_steps: 30 }],
+                },
+                keep_shape: "no",
+            },
         ],
     },
     edit_shape: {
@@ -108,6 +128,14 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
                 points: [{ x_steps: 0, y_steps: 10 }],
             },
             { shape: 1, when: { page: 2 }, extra: true },
+            { shape: 1, when: { page: 2 }, order: "random" },
+            { shape: 1, when: { page: 2 }, recalculate: false },
+            { shape: 1, when: { page: 2 }, seed: 0 },
+            {
+                shape: 1,
+                when: { page: 2 },
+                assignment: [{ performer: 1, spot: -1 }],
+            },
         ],
     },
     ungroup_shape: {

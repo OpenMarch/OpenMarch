@@ -182,7 +182,7 @@ export function commitBox(
 }
 
 /** `box` with its members on `slots` (by marcher id) where it gives one */
-function withSlots(
+export function withSlots(
     box: PlacedBox,
     slots: ReadonlyMap<number, number> | undefined,
 ): PlacedBox {

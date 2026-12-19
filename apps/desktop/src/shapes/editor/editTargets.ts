@@ -24,8 +24,11 @@ import {
 } from "../placed/boxSelectionStore";
 import { originsAtStart } from "../field/previewContext";
 import { commitBox } from "../placed/commitBox";
-import { recalculatedTargets } from "../placed/liveBox";
 import { placedOrderChoice } from "../placed/placedOrder";
+import {
+    placedOrderRefusal,
+    recalculatePlaced,
+} from "../placed/placedWhoGoesWhere";
 import {
     canCloseUp,
     closedUpParams,
@@ -479,8 +482,8 @@ const placedOrder = (
         // them. Keep order and Reverse fall back to the order the shape keeps.
         why: (choice) => {
             if (choice === "keep" || choice === "reverse") return null;
-            const from = sourcesOf();
-            return from ? orderRefusal(from, choice) : null;
+            const why = placedOrderRefusal(box, choice, sourcesOf());
+            return why === "notOnKind" ? null : why;
         },
         key: placedOrderChoice(box),
         pick: (choice) =>
@@ -508,15 +511,13 @@ const originsOf = (box: PlacedBox) =>
 
 const placedCanRecalculate = (box: PlacedBox) => {
     const field = currentShapeField();
+    // A group's marchers stand where they were grouped, each on their own spot (#603)
     return (
         !!field &&
-        // A group's marchers stand where they were grouped, each on their own spot (#603)
         !box.kind.asIs &&
-        recalculatedTargets(
-            box,
-            shapeContextFor(field),
-            originsOf(box),
-            placedSources(field, box),
-        ) !== null
+        recalculatePlaced(box, shapeContextFor(field), {
+            origins: originsOf(box),
+            sources: placedSources(field, box),
+        }) !== null
     );
 };
