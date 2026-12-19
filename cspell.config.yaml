@@ -84,6 +84,9 @@ words:
   - pipefail
   # The Linux password prompt the .deb updater runs installs through
   - pkexec
+  # Snap permissions (plugs) the Snap asks for
+  - gsettings
+  - pulseaudio
   - nyquist
   - respace
   - neighbours

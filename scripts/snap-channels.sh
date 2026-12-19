@@ -7,7 +7,7 @@
 # A Snap revision only reaches the channels it's released to: the store never moves a beta
 # up to stable by itself, and someone who installed from `beta` stays on whatever `beta`
 # last got. So each release goes to its own channel and every less stable one, and the
-# desktop release workflow passes this list to electron-builder (`snap.publish.channels`).
+# desktop release workflow passes this list to electron-builder (`snapcraft.core24.publish.channels`).
 #
 # - final version (v1.2.3): stable, candidate, beta, edge
 # - release candidate (v1.2.3-rc.1): candidate, beta, edge
