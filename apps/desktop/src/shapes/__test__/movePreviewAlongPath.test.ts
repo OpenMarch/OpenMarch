@@ -7,6 +7,9 @@ import { sc05 } from "@/timeline/fixtures/scenarioFixtures";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { positionsThroughMove } from "../field/previewContext";
 import { setShapeField } from "../field/shapeField";
+import type { PlacedBox } from "../placed/placedBox";
+import { placedPickDrawing } from "../placed/placedPick";
+import { useMovePreviewStore } from "../tool/movePreview";
 import { previewDrawing } from "../tool/movePreviewDrawing";
 import type { XY } from "../types";
 
@@ -49,8 +52,18 @@ afterEach(() => {
         selection: { kind: "home" },
         isolation: null,
     });
+    useMovePreviewStore.setState({ t: null, playing: false });
     setShapeField(null);
 });
+
+const onField = () =>
+    setShapeField({
+        fieldProperties: () =>
+            FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
+        zoom: () => 1,
+        marchers: () => [],
+        drawn: () => new Map(),
+    });
 
 describe("positionsThroughMove", () => {
     it("is where playback has each marcher, from the start flag to the playhead", () => {
@@ -91,13 +104,7 @@ describe("positionsThroughMove", () => {
 
 describe("previewDrawing", () => {
     it("draws a marcher where its move says it is, else straight from start to spot", () => {
-        setShapeField({
-            fieldProperties: () =>
-                FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES,
-            zoom: () => 1,
-            marchers: () => [],
-            drawn: () => new Map(),
-        });
+        onField();
         const drawing = {
             ringIds: [1, 2],
             rings: [
@@ -118,5 +125,37 @@ describe("previewDrawing", () => {
             { x: 5, y: 3.5 },
             { x: 0, y: 5 },
         ]);
+    });
+});
+
+describe("Preview on a placed shape", () => {
+    /** The squiggle the circle follows into, as a placed shape: its members on their end spots */
+    const squiggle = () =>
+        ({
+            recipe: {
+                members: IDS.map((id, slot) => ({
+                    marcherId: id,
+                    slot,
+                    ...at(id, 24),
+                })),
+            },
+        }) as unknown as PlacedBox;
+
+    it("walks each marcher where playback has it, along the Follow trail", () => {
+        onField();
+        const box = squiggle();
+        for (const t of [0.25, 0.5, 0.75]) {
+            useMovePreviewStore.setState({ t, playing: false });
+            const shown = placedPickDrawing(
+                {} as unknown as FieldModeDrawing,
+                box,
+            );
+            expect(shown.ringIds).toEqual(IDS);
+            IDS.forEach((id, i) => {
+                const want = at(id, 8 + 16 * t);
+                expect(shown.rings![i]!.x).toBeCloseTo(want.x, 9);
+                expect(shown.rings![i]!.y).toBeCloseTo(want.y, 9);
+            });
+        }
     });
 });
