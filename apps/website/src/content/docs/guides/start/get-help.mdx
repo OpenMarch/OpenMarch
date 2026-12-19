@@ -17,6 +17,9 @@ covers:
   - apps/desktop/src/drillImport/DrillImportNotices.tsx
   - i18n:drillImport.check
   - i18n:drillImport.failed
+  - apps/desktop/src/components/music/MusicXmlImportNotices.tsx
+  - i18n:music.importFailed
+  - i18n:music.importSomethingWrong
 sidebar:
   order: 9
 ---
@@ -49,11 +52,11 @@ Select <Ui k="titlebar.bugReport" /> in the title bar. The report opens in a dra
 
 You need to be signed in to your OpenMarch account, so you can follow your report and we can tell you what happens to it. Until you are, the drawer asks you to sign in. If you'd rather not, it links to GitHub and Discord instead.
 
-<Media id="start-report-drawer-form" alt="The report drawer, signed in: What's this about? with Something is broken chosen over Feature request, General feedback and A drill didn't import right, then Summary, What went wrong?, What did you expect to happen? and How can we make it happen again?" maxWidth={440} />
+<Media id="start-report-drawer-form" alt="The report drawer, signed in: What's this about? with Something is broken chosen over Feature request, General feedback, A drill didn't import right and A score didn't import right, then Summary, What went wrong?, What did you expect to happen? and How can we make it happen again?" maxWidth={440} />
 
 <Steps>
 
-1. Under <Ui k="feedback.type.label" />, choose <Ui k="feedback.type.broken" />, <Ui k="feedback.type.feature" />, <Ui k="feedback.type.feedback" /> or <Ui k="feedback.type.drill_import" /> (see [below](#report-a-drill-that-didnt-import-right)).
+1. Under <Ui k="feedback.type.label" />, choose <Ui k="feedback.type.broken" />, <Ui k="feedback.type.feature" />, <Ui k="feedback.type.feedback" />, <Ui k="feedback.type.drill_import" /> (see [below](#report-a-drill-that-didnt-import-right)) or <Ui k="feedback.type.music_import" /> (see [below](#report-a-score-that-didnt-import-right)).
 2. Write a short summary, then answer the questions. For a bug, the steps that make it happen again are the most useful part.
 3. The open show goes with your report: <Ui k="feedback.attach.showFile" /> starts on, so turn it off to leave the show out. Marcher names and notes are removed from the copy, and its music isn't sent unless you turn on <Ui k="feedback.attach.music" />. 3D models you imported aren't sent either, only their sizes and details, unless you turn on <Ui k="feedback.attach.models" />; their names and credits are removed either way.
 4. To show us the problem, select <Ui k="feedback.record.start" />. The drawer steps aside while you record, so you can use the editor. <Ui k="feedback.record.microphone" /> is on, so you can talk us through it; turn it off to record without sound. Select <Ui k="feedback.record.stopAndReturn" /> when you're done.
@@ -83,6 +86,23 @@ Either way, the drawer opens on <Ui k="feedback.type.drill_import" /> with the d
 - Under <Ui k="feedback.public.label" />, <Ui k="feedback.public.drillTest" /> lets us keep your drill as one of OpenMarch's tests, so drills like it keep importing right. The tests are part of OpenMarch's open-source code, so the drill becomes public. Leave it off and the drill stays private and is deleted after 2 months, like any file you send.
 
 The drill is sent under a plain name (drill.3dz or drill.drl), not its own file name.
+
+### Report a score that didn't import right
+
+If a MusicXML score (.mxl, .musicxml or .xml) came in wrong or wouldn't import, the score itself is the most useful thing you can send us: we use it to fix the importer for scores like yours.
+
+After you [import a score](/guides/music/musicxml/) in Edit music, the notice that says it worked has <Ui k="music.importSomethingWrong" />, and so does the list of things to check (<Ui k="music.importChecksTitle" />). If the score can't be imported at all, select <Ui k="music.importFailed.send" /> on the message that says so.
+
+While you set up a new show, a score that can't be imported brings up a message instead. <Ui k="music.importFailed.send" /> leaves the setup, so OpenMarch asks before it discards the new show; select <Ui k="music.importFailed.notNow" /> to carry on with the setup and send the score from the editor later.
+
+Either way, the drawer opens on <Ui k="feedback.type.music_import" /> with the score you picked last already attached, even one that wouldn't import. You can also choose that type yourself at any time; if the drawer doesn't know the score, select <Ui k="feedback.score.file.choose" />. To send a different one, select <Ui k="feedback.score.file.change" />.
+
+<Media id="start-report-drawer-score" alt="The report drawer with A score didn't import right chosen. Under it, The score file: Fall Show.mxl, with Choose another; What came in wrong? with seven boxes, Tempo wrong and Repeats or jumps played wrong ticked; then Summary, filled in as Fall Show.mxl didn't import right." maxWidth={440} />
+
+- Under <Ui k="feedback.score.problems.label" />, tick whatever looks wrong, then add anything else in the notes, such as the measure where it goes wrong.
+- Under <Ui k="feedback.public.label" />, <Ui k="feedback.public.scoreTest" /> lets us keep your score as one of OpenMarch's tests, so scores like it keep importing right. The tests are part of OpenMarch's open-source code, so the score becomes public. Leave it off and the score stays private and is deleted after 2 months, like any file you send.
+
+The score is sent under a plain name (score.mxl, score.musicxml or score.xml), not its own file name.
 
 ### Keep your report while you work
 
