@@ -128,6 +128,33 @@ describe("previewDrawing", () => {
     });
 });
 
+describe("previewDrawing after a save", () => {
+    it("draws the same drawing at the same moment again once the timeline changes", () => {
+        onField();
+        const drawing = {
+            ringIds: [1],
+            rings: [{ x: 0, y: 0 }],
+        } as unknown as FieldModeDrawing;
+        let y = 1;
+        const moves = () => [
+            {
+                id: 1,
+                from: { x: 0, y: 0 },
+                to: { x: 0, y: 0 },
+                at: { x: 0, y },
+            },
+        ];
+        expect(previewDrawing(drawing, 0.5, moves).rings).toEqual([
+            { x: 0, y: 1 },
+        ]);
+        y = 2;
+        useTimelineResolverStore.setState((s) => ({ version: s.version + 1 }));
+        expect(previewDrawing(drawing, 0.5, moves).rings).toEqual([
+            { x: 0, y: 2 },
+        ]);
+    });
+});
+
 describe("Preview on a placed shape", () => {
     /** The squiggle the circle follows into, as a placed shape: its members on their end spots */
     const squiggle = () =>
@@ -157,5 +184,32 @@ describe("Preview on a placed shape", () => {
                 expect(shown.rings![i]!.y).toBeCloseTo(want.y, 9);
             });
         }
+    });
+
+    it("walks a spot still being saved straight to it, then the saved walk once it lands", () => {
+        onField();
+        const saved = squiggle();
+        // T1's new spot, not yet in the timeline: playback still ends at the old one
+        const moved = {
+            recipe: {
+                members: saved.recipe.members.map((m, i) =>
+                    i === 0 ? { ...m, x: m.x + 40, y: m.y } : m,
+                ),
+            },
+        } as unknown as PlacedBox;
+        useMovePreviewStore.setState({ t: 0.5, playing: false });
+        const drawing = {} as unknown as FieldModeDrawing;
+        const shown = placedPickDrawing(drawing, moved);
+        const start = at(1, 8);
+        const spot = moved.recipe.members[0]!;
+        expect(shown.rings![0]!.x).toBeCloseTo((start.x + spot.x) / 2, 9);
+        expect(shown.rings![0]!.y).toBeCloseTo((start.y + spot.y) / 2, 9);
+        // Everyone else is saved: still on the trail
+        expect(shown.rings![1]!.x).toBeCloseTo(at(2, 16).x, 9);
+
+        // The save lands: the walk to the new spot is playback's
+        const again = placedPickDrawing(drawing, saved);
+        expect(again.rings![0]!.x).toBeCloseTo(at(1, 16).x, 9);
+        expect(again.rings![0]!.y).toBeCloseTo(at(1, 16).y, 9);
     });
 });

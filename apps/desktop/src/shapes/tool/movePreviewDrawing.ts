@@ -1,4 +1,5 @@
 import type { FieldModeDrawing } from "@/field/editor/fieldEditor";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import { drillNumbers, SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
 import { useMovePreviewStore } from "./movePreview";
@@ -47,7 +48,10 @@ export function previewDrawing<D extends FieldModeDrawing>(
     const field = currentShapeField();
     if (!field) return drawing;
     // The same object for the same drawing and moment: the field reads it as a snapshot
-    if (last?.drawing === drawing && last.t === t) return last.value as D;
+    // A save landing changes where playback has them, so the timeline's version counts too
+    const { version } = useTimelineResolverStore.getState();
+    if (last?.drawing === drawing && last.t === t && last.version === version)
+        return last.value as D;
     const byId = new Map(moves(t).map((m) => [m.id, m]));
     const ids = drawing.ringIds ?? [];
     const rings = ids.map((id, i) => {
@@ -88,11 +92,16 @@ export function previewDrawing<D extends FieldModeDrawing>(
               }
             : {}),
     };
-    last = { drawing, t, value };
+    last = { drawing, t, version, value };
     return value as D;
 }
 
-let last: { drawing: object; t: number; value: FieldModeDrawing } | null = null;
+let last: {
+    drawing: object;
+    t: number;
+    version: number;
+    value: FieldModeDrawing;
+} | null = null;
 
 /** Who goes where, worked out once per tool state while it plays */
 let cached: { tool: ToolState; targets: ReturnType<typeof targetsOf> } | null =

@@ -283,14 +283,27 @@ function finish<D extends FieldModeDrawing>(
         const ids = box.recipe.members.map((m) => m.marcherId);
         const starts = startsOf(box, ids);
         const along = positionsThroughMove(ids, at);
-        return box.recipe.members.map((m, i) => ({
-            id: m.marcherId,
-            from: starts[i]!,
-            to: { x: m.x, y: m.y },
-            at: along.get(m.marcherId),
-        }));
+        const arrives = positionsThroughMove(ids, 1);
+        return box.recipe.members.map((m, i) => {
+            const to = { x: m.x, y: m.y };
+            // Playback's walk only where it ends on the spot shown: a change still being saved
+            // walks straight to its new spot until the timeline has it
+            const end = arrives.get(m.marcherId);
+            const saved =
+                end !== undefined &&
+                Math.hypot(end.x - to.x, end.y - to.y) <= SAVED_REACH;
+            return {
+                id: m.marcherId,
+                from: starts[i]!,
+                to,
+                at: saved ? along.get(m.marcherId) : undefined,
+            };
+        });
     });
 }
+
+/** How near, in field units, playback's end must be to a member's spot to be its saved move */
+const SAVED_REACH = 0.5;
 
 /**
  * Why picking and Preview are greyed on the selected placed shape, read again as the selection
