@@ -41,8 +41,61 @@ const authStateQueryOptions = () => ({
 });
 
 /**
+ * Keeps the auth store in step with the main process: every state change
+ * and error main sends. Mount it once per window that signs in
+ * (`AuthEvents` in App), not per panel, so a sign-in that finishes while its
+ * panel is closed still lands. It asks nothing itself: the web build loads
+ * ClerkJS only once a panel asks about sign-in.
+ */
+export function useAuthEvents() {
+    const queryClient = useQueryClient();
+    const { setAuthState, setLoading, setError, endSignIn } = useAuthStore();
+
+    // Listen for auth state changes from main process
+    useEffect(() => {
+        const auth = window.electron?.auth;
+        if (!auth) return;
+        const unsubscribeStateChanged = auth.onStateChanged((state) => {
+            setAuthState(state);
+            // The browser came back (or the user signed out): done waiting.
+            endSignIn();
+            // Also update React Query cache
+            queryClient.setQueryData(authKeys.state(), state);
+
+            // Invalidate all queries that require auth
+            void queryClient.invalidateQueries({
+                queryKey: [NEEDS_AUTH_BASE_QUERY_KEY],
+            });
+            // And drop every editor API answer, errors included: one
+            // fetched under the old sign-in (a 401, say) mustn't outlive
+            // it. Open panels fetch again under the new one.
+            void queryClient.resetQueries({ predicate: isEditorApiQuery });
+        });
+
+        const unsubscribeError = auth.onError((error) => {
+            setError(error);
+            setLoading(false);
+            endSignIn(error);
+            console.error("[Auth] Error:", error.code, error.message);
+        });
+
+        return () => {
+            unsubscribeStateChanged();
+            unsubscribeError();
+        };
+    }, [queryClient, setAuthState, setError, setLoading, endSignIn]);
+}
+
+/** Mounts `useAuthEvents` once, for the editor window. */
+export function AuthEvents() {
+    useAuthEvents();
+    return null;
+}
+
+/**
  * Hook for managing authentication state.
- * Provides login/logout actions and reactive auth state.
+ * Provides login/logout actions and reactive auth state. The store is kept
+ * up to date by `AuthEvents`, mounted once in App.
  *
  * @example
  * ```tsx
@@ -67,7 +120,7 @@ const authStateQueryOptions = () => ({
 // eslint-disable-next-line max-lines-per-function
 export function useAuth() {
     const queryClient = useQueryClient();
-    const { setAuthState, setLoading, setError } = useAuthStore();
+    const { setAuthState, setError, startSignIn, endSignIn } = useAuthStore();
 
     // Get reactive state from Zustand
     const authState = useAuthStore((state) => ({
@@ -75,9 +128,12 @@ export function useAuth() {
         isLoading: state.isLoading,
         user: state.user,
         error: state.error,
+        isSigningIn: state.isSigningIn,
+        signInUrl: state.signInUrl,
+        signInError: state.signInError,
     }));
 
-    // Initial fetch of auth state
+    // Initial fetch of auth state (kept current by AuthEvents' updates)
     const {
         data,
         isLoading: queryLoading,
@@ -105,41 +161,11 @@ export function useAuth() {
         }
     }, [data, isError, queryError, setAuthState]);
 
-    // Listen for auth state changes from main process
-    useEffect(() => {
-        const unsubscribeStateChanged = window.electron.auth.onStateChanged(
-            (state) => {
-                setAuthState(state);
-                // Also update React Query cache
-                queryClient.setQueryData(authKeys.state(), state);
-
-                // Invalidate all queries that require auth
-                void queryClient.invalidateQueries({
-                    queryKey: [NEEDS_AUTH_BASE_QUERY_KEY],
-                });
-                // And drop every editor API answer, errors included: one
-                // fetched under the old sign-in (a 401, say) mustn't outlive
-                // it. Open panels fetch again under the new one.
-                void queryClient.resetQueries({ predicate: isEditorApiQuery });
-            },
-        );
-
-        const unsubscribeError = window.electron.auth.onError((error) => {
-            setError(error);
-            setLoading(false);
-            console.error("[Auth] Error:", error);
-        });
-
-        return () => {
-            unsubscribeStateChanged();
-            unsubscribeError();
-        };
-    }, [queryClient, setAuthState, setError, setLoading]);
-
     // Login mutation
     const loginMutation = useMutation({
         mutationFn: async () => {
-            setLoading(true);
+            setError(null);
+            startSignIn();
             const result = await window.electron.auth.login();
 
             if (!result.success && result.error) {
@@ -148,13 +174,19 @@ export function useAuth() {
 
             return result;
         },
+        onSuccess: (result) => {
+            // Still waiting (nothing has come back yet): offer the link.
+            if (useAuthStore.getState().isSigningIn)
+                startSignIn(result.authUrl ?? null);
+        },
         onError: (error) => {
-            setLoading(false);
-            setError({
+            const loginError = {
                 code: "LOGIN_FAILED",
                 message:
                     error instanceof Error ? error.message : "Login failed",
-            });
+            };
+            endSignIn(loginError);
+            setError(loginError);
         },
     });
 
@@ -187,6 +219,12 @@ export function useAuth() {
         },
     });
 
+    // Stops waiting for the browser; a sign-in finished there is ignored
+    const cancelSignIn = useCallback(() => {
+        endSignIn();
+        void window.electron.auth.cancelLogin();
+    }, [endSignIn]);
+
     // Destructure stable mutate functions
     const { mutate: loginMutate } = loginMutation;
     const { mutate: logoutMutate } = logoutMutation;
@@ -213,10 +251,17 @@ export function useAuth() {
         user: authState.user,
         error: authState.error,
         isSignInEnabled,
+        /** Waiting for the user to finish signing in in their browser */
+        isSigningIn: authState.isSigningIn,
+        /** The sign-in page the browser was sent to (desktop app only) */
+        signInUrl: authState.signInUrl,
+        /** Why the last sign-in ended without signing in */
+        signInError: authState.signInError,
 
         // Actions
         login,
         logout,
+        cancelSignIn,
         getAccessToken,
 
         // Mutation states for UI feedback

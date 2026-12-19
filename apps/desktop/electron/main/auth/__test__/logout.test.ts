@@ -47,7 +47,9 @@ vi.mock("../protocol-handler", () => ({
     parseCallbackUrl: vi.fn(),
 }));
 vi.mock("../oauth-flow", () => ({
-    initiateOAuthFlow: vi.fn(),
+    authorizationUrl: vi.fn(),
+    createPendingFlow: vi.fn(),
+    openInBrowser: vi.fn(),
     exchangeCodeForTokens: vi.fn(),
     refreshAccessToken: vi.fn(),
     revokeRefreshToken,

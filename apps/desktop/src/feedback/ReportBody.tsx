@@ -4,10 +4,12 @@
  * report form, then thanks once it's sent.
  */
 import { useState } from "react";
-import { T } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
 import { WarningIcon } from "@phosphor-icons/react";
 import { useAuth } from "@/auth/useAuth";
+import { SignInWaiting } from "@/auth/SignInWaiting";
+import { signInErrorKey } from "@/auth/signInErrors";
 import { version as appVersion } from "../../package.json";
 import { isWebBuild } from "@/utilities/webBuild";
 import ReportForm, { type RecordingInProgress } from "./ReportForm";
@@ -30,14 +32,14 @@ export function ReportBody({
     /** Told when a recording starts (with how to stop it) and ends (null) */
     onRecordingChange?: (recording: RecordingInProgress | null) => void;
 } = {}) {
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, isSigningIn } = useAuth();
     const [sent, setSent] = useState<SentReport | null>(null);
     // A new key starts a blank form once a report is sent
     const [formKey, setFormKey] = useState(0);
     const signedOut = !isLoading && !isAuthenticated;
     return (
         <>
-            {signedOut && <SignInGate />}
+            {signedOut && (isSigningIn ? <SignInWaiting /> : <SignInGate />)}
             {sent && !signedOut && (
                 <Sent sent={sent} onAnother={() => setSent(null)} />
             )}
@@ -58,7 +60,9 @@ export function ReportBody({
 }
 
 function SignInGate() {
-    const { login } = useAuth();
+    const { t } = useTranslate();
+    const { login, error, signInError } = useAuth();
+    const errorKey = signInErrorKey((signInError ?? error)?.code);
     return (
         <section className="mx-auto flex max-w-[28rem] flex-col gap-16 px-24 py-48">
             <h1 className="text-h4">
@@ -70,6 +74,11 @@ function SignInGate() {
             <Button className="self-start" onClick={() => void login()}>
                 <T keyName="feedback.signIn.button" />
             </Button>
+            {errorKey && (
+                <p role="alert" className="text-sub text-red">
+                    {t(errorKey)}
+                </p>
+            )}
             <p className="text-sub text-text-subtitle">
                 <T
                     keyName="feedback.signIn.alternatives"
