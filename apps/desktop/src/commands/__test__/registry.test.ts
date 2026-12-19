@@ -406,17 +406,6 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
         ],
     },
     // Structure edits need a show with pages: their valid calls are in structure.test.ts
-    delete_pages: {
-        valid: [],
-        invalid: [
-            {},
-            { pages: [2] },
-            { pages: [], moves: "keep" },
-            { pages: [2], moves: "merge" },
-            { pages: ["2"], moves: "keep" },
-            { pages: [2], moves: "keep", extra: true },
-        ],
-    },
     split_move: {
         valid: [],
         invalid: [
@@ -435,6 +424,8 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { performer: 1, at: { page: 2, count: 0 } },
             { performer: "1", at: { page: 2, count: 2 } },
             { performer: 1, at: { beat: 4 } },
+            { move: 1 },
+            { move: 1, into: 2, performer: 1 },
         ],
     },
     set_tempo: {
@@ -799,6 +790,60 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
         valid: [],
         invalid: [{}, { cues: [] }, { cues: [1, 1] }, { cues: ["1"] }],
     },
+    edit_pages: {
+        valid: [],
+        invalid: [
+            {},
+            { pages: [] },
+            { pages: [2] },
+            { pages: [2, 2], subset: true },
+            { pages: [2], subset: "yes" },
+            { pages: [2], notes: 123 },
+            { pages: [2], subset: true, extra: true },
+        ],
+    },
+    move_page_flag: {
+        valid: [],
+        invalid: [
+            {},
+            { page: 2 },
+            { page: 2, by_counts: 2, counts: 10 },
+            { page: 2, counts: 0 },
+            { page: 2, by_counts: 1.5 },
+            { page: "2", by_counts: 2 },
+        ],
+    },
+    split_marchers_out: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 1, performers: [] },
+            { move: 1, performers: [1, 1] },
+            { move: 0, performers: [1] },
+        ],
+    },
+    retime_move: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 1, by_counts: 2, start: { beat: 5 } },
+            { move: 1, by_counts: 1.5 },
+            { move: 1, end: { beat: -1 } },
+            { move: 0, by_counts: 2 },
+        ],
+    },
+    rename_move: {
+        valid: [],
+        invalid: [
+            {},
+            { move: 1 },
+            { move: 0, name: "Opener" },
+            { move: 1, name: 42 },
+            { move: 1, name: "Opener", extra: true },
+        ],
+    },
 };
 
 describe("the command registry", () => {
@@ -823,7 +868,6 @@ describe("the command registry", () => {
             "configure_field",
             "add_pages",
             "split_page",
-            "delete_pages",
             "split_move",
             "merge_move_into_page",
             "set_tempo",
@@ -863,6 +907,11 @@ describe("the command registry", () => {
             "remove_path",
             "set_follow",
             "set_marcher_order",
+            "edit_pages",
+            "move_page_flag",
+            "split_marchers_out",
+            "retime_move",
+            "rename_move",
         ]);
         // Swap says where with `when`, a page or the person's time selection as read (#1600)
         // Ids as agents give them, and `when` required for agents (council plan 2026-12-11)

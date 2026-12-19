@@ -636,6 +636,18 @@ export interface MovedPageFlag {
     to: number;
 }
 
+/** What stops a flag landing on `beat` within `limits` (`planPageFlagMoveLimits`), or null */
+export function pageFlagMoveBlockAt(
+    limits: PageFlagMoveLimits,
+    beat: number,
+): PageFlagMoveBlock | null {
+    const hole = limits.holes.find((h) => h.beat === beat);
+    if (hole) return hole.block;
+    if (beat < limits.min) return limits.minBlock;
+    if (beat > limits.max) return limits.maxBlock;
+    return null;
+}
+
 /**
  * Moves page `pageId`'s flag to `beat` (a roll edit: docs/timeline/research/move-page-flag),
  * inside a `transactionWithHistory`. Page N gains what page N+1 loses; every other flag stays.
@@ -678,11 +690,8 @@ export async function movePageFlagInTransaction({
         await readRippleRows(tx),
         pageId,
     )!;
-    const hole = limits.holes.find((h) => h.beat === beat);
-    if (beat < limits.min || beat > limits.max || hole) {
-        const block =
-            hole?.block ??
-            (beat < limits.min ? limits.minBlock : limits.maxBlock);
+    const block = pageFlagMoveBlockAt(limits, beat);
+    if (block) {
         refuse(
             `page ${pageId}'s flag can't move to beat ${beat}: ${
                 block.kind === "flag"

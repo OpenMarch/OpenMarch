@@ -1,6 +1,6 @@
 import tolgee from "@/global/singletons/Tolgee";
 import { transactionWithHistory } from "@/db-functions/history";
-import type { DbTransaction } from "@/db-functions/types";
+import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { showRevision } from "@/agents/showRevision";
 import { timelineResolverSettled } from "@/timeline/timelineStore";
 import { refuse, withDetail } from "./runCommand";
@@ -39,15 +39,24 @@ class ChangedSinceCall extends Error {
 }
 
 /**
+ * Which parameter a timeline refusal came in by: `marcherParam` when it names marchers, else
+ * `param`, so the agent sees what to change
+ */
+interface RefusalParams {
+    readonly marcherParam?: string;
+    readonly param?: string;
+}
+
+/**
  * Runs `write` as the command's one undo step. Throw `RefusedInWrite` inside it to refuse, and
- * `NothingChanged` to roll back without a step. A timeline refusal that names marchers gets
- * `marcherParam` as its parameter, so the agent sees which parameter they came in by.
+ * `NothingChanged` to roll back without a step. A timeline refusal gets its parameter from
+ * `params` (`RefusalParams`).
  */
 export async function writeStep<R>(
     ctx: CommandContext,
     name: string,
     write: (tx: DbTransaction) => Promise<R>,
-    { marcherParam }: { marcherParam?: string } = {},
+    params: RefusalParams = {},
 ): Promise<
     | { result: R; committed: true }
     | { result: R; committed: false }
@@ -81,20 +90,85 @@ export async function writeStep<R>(
                     tolgee.t("commands.refusals.changedWhilePlanning"),
                 ),
             };
-        const refusal = timelineRefusal(error);
-        if (refusal.ids && refusal.param === undefined) {
-            // Ids with no parameter can't be encoded for the agent: drop them unless we know
-            // which parameter they came in by
-            if (marcherParam)
-                return {
-                    refusal: withDetail(
-                        { ...refusal, param: marcherParam },
-                        error,
-                    ),
-                };
-            const { ids: _ids, ...rest } = refusal;
-            return { refusal: withDetail(rest, error) };
-        }
-        return { refusal };
+        return { refusal: writeRefusal(error, params) };
     }
+}
+
+/** A timeline write's error as the refusal `writeStep` returns for it */
+function writeRefusal(
+    error: unknown,
+    { marcherParam, param }: RefusalParams,
+): CommandRefusal {
+    const refusal = timelineRefusal(error);
+    if (refusal.param !== undefined) return refusal;
+    if (!refusal.ids)
+        return param ? withDetail({ ...refusal, param }, error) : refusal;
+    // Ids with no parameter can't be encoded for the agent: drop them unless we know which
+    // parameter they came in by
+    if (marcherParam)
+        return withDetail({ ...refusal, param: marcherParam }, error);
+    const { ids: _ids, ...rest } = refusal;
+    return withDetail(rest, error);
+}
+
+type Refused = { refusal: CommandRefusal };
+
+/** A command's summary: nothing changed, or `key`'s text, or on a dry run `dryKey`'s */
+export const summaryOf = (
+    ctx: CommandContext,
+    changed: boolean,
+    [key, dryKey]: readonly [string, string],
+    values?: Record<string, string | number>,
+): string =>
+    tolgee.t(
+        !changed ? "commands.results.unchanged" : ctx.dryRun ? dryKey : key,
+        values,
+    );
+
+/**
+ * A command's plan, then its write as one undo step: `plan` runs outside any write first (alone,
+ * for a dry run) and again inside the write, so a dry run refuses what the write would and the
+ * write refuses what changed while it waited for the lock. A db check `plan` calls throws as it
+ * would in the write, and becomes the same refusal. Returns the plan the write ran on (the dry
+ * run's, for a dry run) and, unless it was a dry run, what `write` returned.
+ */
+export async function planAndWrite<P extends object, R>(
+    ctx: CommandContext,
+    name: string,
+    plan: (db: DbConnection | DbTransaction) => Promise<P | Refused>,
+    write: (tx: DbTransaction, planned: P) => Promise<R>,
+    params: RefusalParams = {},
+): Promise<Refused | { planned: P; written?: R; committed?: boolean }> {
+    let planned: P | Refused;
+    try {
+        planned = await plan(ctx.db);
+    } catch (error) {
+        if (error instanceof RefusedInWrite) return { refusal: error.refusal };
+        return { refusal: writeRefusal(error, params) };
+    }
+    if ("refusal" in planned) return planned as Refused;
+    if (ctx.dryRun) return { planned };
+    const step = await writeStep(
+        ctx,
+        name,
+        async (tx) => {
+            const now = await plan(tx);
+            if ("refusal" in now)
+                throw new RefusedInWrite((now as Refused).refusal);
+            try {
+                return { now, written: await write(tx, now) };
+            } catch (error) {
+                if (error instanceof NothingChanged)
+                    throw new NothingChanged({
+                        now,
+                        written: error.result as R,
+                    });
+                throw error;
+            }
+        },
+        params,
+    );
+    if ("refusal" in step) return step;
+    const { now, written } = step.result;
+    return { planned: now, written, committed: step.committed };
 }

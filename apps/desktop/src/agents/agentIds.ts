@@ -13,7 +13,7 @@ import { z } from "zod";
  * belongs is refused, which is the mix-up this prevents. Results are encoded on the way out.
  */
 
-export const ID_KINDS = ["m", "pg", "cu", "sh", "tg"] as const;
+export const ID_KINDS = ["m", "pg", "cu", "sh", "tg", "mv"] as const;
 export type IdKind = (typeof ID_KINDS)[number];
 
 /** What each prefix names, for descriptions */
@@ -23,6 +23,7 @@ export const ID_KIND_NAMES: Record<IdKind, string> = {
     cu: "cue",
     sh: "placed shape",
     tg: "tag",
+    mv: "move",
 };
 
 const PATTERN: Record<IdKind, RegExp> = {
@@ -31,6 +32,7 @@ const PATTERN: Record<IdKind, RegExp> = {
     cu: /^cu_([1-9][0-9]*)$/,
     sh: /^sh_([1-9][0-9]*)$/,
     tg: /^tg_([1-9][0-9]*)$/,
+    mv: /^mv_([1-9][0-9]*)$/,
 };
 
 /** An id parameter of `kind`: an integer inside the app, a prefixed string for agents */

@@ -98,17 +98,20 @@ export interface ShiftTimelineResult {
  *
  * A shift left mirrors it: the start edges grow first, assignments move earliest start first, then
  * the end edges shrink. `delta` 0 writes nothing; don't make it the only write of an edit
- * (`shiftTimeline` skips it).
+ * (`shiftTimeline` skips it). `checkOnly` makes the refusals alone and writes nothing, so a dry
+ * run refuses what the shift would.
  */
 // eslint-disable-next-line max-lines-per-function
 export const shiftTimelineInTransaction = async ({
     tx,
     timelineId,
     delta,
+    checkOnly = false,
 }: {
     tx: DbTransaction;
     timelineId: number;
     delta: number;
+    checkOnly?: boolean;
 }): Promise<ShiftTimelineResult> => {
     if (!Number.isInteger(delta))
         refuse(`a timeline moves by whole beats, not ${delta}`);
@@ -160,7 +163,7 @@ export const shiftTimelineInTransaction = async ({
     )
         refuse(pageTakeoverRefusal());
     // Past the show's end, the counts it lands on are stored first (endless counts)
-    await ensureCountsInTransaction({ tx, through: e + delta });
+    if (!checkOnly) await ensureCountsInTransaction({ tx, through: e + delta });
 
     // The rows that move
     const transitionIds = (
@@ -209,6 +212,7 @@ export const shiftTimelineInTransaction = async ({
                 );
         }
     }
+    if (checkOnly) return result;
 
     const setTimelineRange = (start: number, end: number) =>
         tx
@@ -591,6 +595,28 @@ export const deleteTimeline = async ({
         return deleted;
     });
 
+/** `deleteTimelineAndCompare` inside an open `transactionWithHistory`. */
+export const deleteTimelineAndCompareInTransaction = async ({
+    tx,
+    timelineId,
+}: {
+    tx: DbTransaction;
+    timelineId: number;
+}): Promise<{ deleted: DatabaseTimeline; changedPages: NamedPage[] }> => {
+    const { value: deleted, changedPages } = await changedPagesAround(
+        tx,
+        async () =>
+            (
+                await deleteTimelinesInTransaction({
+                    tx,
+                    timelineIds: new Set([timelineId]),
+                })
+            )[0],
+    );
+    if (!deleted) refuse(`timeline ${timelineId} does not exist`);
+    return { deleted, changedPages };
+};
+
 /**
  * `deleteTimeline`, also saying which pages now look different (UI-14 with defined coordinates):
  * marchers that held after the move fall back to where they were before it, so later pages can
@@ -603,20 +629,44 @@ export const deleteTimelineAndCompare = async ({
     db: DbConnection;
     timelineId: number;
 }): Promise<{ deleted: DatabaseTimeline; changedPages: NamedPage[] }> =>
-    await transactionWithHistory(db, "deleteTimeline", async (tx) => {
-        const { value: deleted, changedPages } = await changedPagesAround(
-            tx,
-            async () =>
-                (
-                    await deleteTimelinesInTransaction({
-                        tx,
-                        timelineIds: new Set([timelineId]),
-                    })
-                )[0],
-        );
-        if (!deleted) refuse(`timeline ${timelineId} does not exist`);
-        return { deleted, changedPages };
+    await transactionWithHistory(db, "deleteTimeline", (tx) =>
+        deleteTimelineAndCompareInTransaction({ tx, timelineId }),
+    );
+
+/**
+ * Renames a move inside an open `transactionWithHistory` (`renameTimeline`). Returns `null` when
+ * the move is missing, already has that name, or clearing an automatic `"Move N"` leaves it as is.
+ */
+export const renameTimelineInTransaction = async ({
+    tx,
+    timelineId,
+    name,
+}: {
+    tx: DbTransaction;
+    timelineId: number;
+    name: string | null;
+}): Promise<DatabaseTimeline | null> => {
+    const next = normalizeMoveName(name);
+    // Read in the edit, so a rename sent twice (or after an undo) compares with what is
+    // stored now
+    const stored = await tx
+        .select({ name: schema.timelines.name })
+        .from(schema.timelines)
+        .where(eq(schema.timelines.id, timelineId))
+        .get();
+    if (!stored || stored.name === next) return null;
+    if (next === null && autoMoveNumber(stored.name) !== null) return null;
+    const [renamed] = await updateTimelinesInTransaction({
+        tx,
+        modifiedTimelines: [
+            {
+                id: timelineId,
+                name: next ?? (await nextMoveNameInTransaction(tx)),
+            },
+        ],
     });
+    return renamed!;
+};
 
 /**
  * Renames a move (UI-14) as one undoable edit; `normalizeMoveName` decides what is stored. A move
@@ -638,32 +688,12 @@ export const renameTimeline = async ({
     timelineId: number;
     name: string | null;
 }): Promise<DatabaseTimeline | null> => {
-    const next = normalizeMoveName(name);
     return await transactionWithHistoryUnlessUnchanged(
         db,
         "renameTimeline",
-        async (tx) => {
-            // Read in the edit, so a rename sent twice (or after an undo) compares with what is
-            // stored now
-            const stored = await tx
-                .select({ name: schema.timelines.name })
-                .from(schema.timelines)
-                .where(eq(schema.timelines.id, timelineId))
-                .get();
-            if (!stored || stored.name === next) return NO_EDIT;
-            if (next === null && autoMoveNumber(stored.name) !== null)
-                return NO_EDIT;
-            const [renamed] = await updateTimelinesInTransaction({
-                tx,
-                modifiedTimelines: [
-                    {
-                        id: timelineId,
-                        name: next ?? (await nextMoveNameInTransaction(tx)),
-                    },
-                ],
-            });
-            return renamed!;
-        },
+        async (tx) =>
+            (await renameTimelineInTransaction({ tx, timelineId, name })) ??
+            NO_EDIT,
     );
 };
 

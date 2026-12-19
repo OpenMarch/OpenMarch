@@ -122,7 +122,7 @@ const styleSchema = z
  * The marchers `who` names, or the refusal for ids that aren't in the show (`not_found`) or are
  * locked items (`locked`), as every agent position edit refuses them (`positionEdit.ts`)
  */
-async function performerIds(
+export async function performerIds(
     db: DbConnection,
     who: Performers,
 ): Promise<number[] | { refusal: CommandRefusal }> {

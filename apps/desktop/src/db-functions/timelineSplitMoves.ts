@@ -518,17 +518,20 @@ export const mergeFits = (
  * marcher in both (it would have two transitions in one move), a page's own timeline as the
  * source (the page box stands for it: merge the other move into the page instead), and, when
  * fitting, a marcher who joins or leaves the source partway at a count outside the target's, or
- * whose fitted row would overlap another of its moves on the same layer (E-A3).
+ * whose fitted row would overlap another of its moves on the same layer (E-A3). `checkOnly`
+ * makes those refusals alone and writes nothing, so a dry run refuses as the merge would.
  */
 // eslint-disable-next-line max-lines-per-function
 export const mergeMovesInTransaction = async ({
     tx,
     sourceId,
     targetId,
+    checkOnly = false,
 }: {
     tx: DbTransaction;
     sourceId: number;
     targetId: number;
+    checkOnly?: boolean;
 }): Promise<MergeMovesResult> => {
     if (sourceId === targetId) refuse(text.t("timeline.refusals.merge.itself"));
     const source = await readTimeline(tx, sourceId);
@@ -572,7 +575,7 @@ export const mergeMovesInTransaction = async ({
             { start: target.start_beat, end: target.end_beat },
         )
     ) {
-        const why = await fitInTransaction(
+        const why = await (checkOnly ? badFit : fitInTransaction)(
             tx,
             source,
             { start: target.start_beat, end: target.end_beat },
@@ -583,6 +586,14 @@ export const mergeMovesInTransaction = async ({
                 await mergeRefusalMessage(tx, why, sourceId, targetId, nameOf),
             );
     }
+    const result = {
+        source,
+        targetTimelineId: targetId,
+        marcherIds: [
+            ...new Set(sourceRows.map((r) => r.assignment.marcher_id)),
+        ].sort((a, b) => a - b),
+    };
+    if (checkOnly) return result;
     const transitions = await tx
         .select({ id: schema.timeline_transitions.id })
         .from(schema.timeline_transitions)
@@ -600,13 +611,7 @@ export const mergeMovesInTransaction = async ({
         tx,
         timelineIds: new Set([sourceId]),
     });
-    return {
-        source,
-        targetTimelineId: targetId,
-        marcherIds: [
-            ...new Set(sourceRows.map((r) => r.assignment.marcher_id)),
-        ].sort((a, b) => a - b),
-    };
+    return result;
 };
 
 /**

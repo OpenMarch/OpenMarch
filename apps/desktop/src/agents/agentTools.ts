@@ -17,6 +17,11 @@ import {
     removePropsTool,
 } from "./tools/marcherRequestTools";
 import { getMotionTool } from "./tools/motionTools";
+import {
+    deleteMovesTool,
+    deletePagesTool,
+    listMovesTool,
+} from "./tools/moveTools";
 import { getMusicTool } from "./tools/musicTools";
 import { listShapesTool } from "./tools/shapeTools";
 import { pagePreviewTool } from "./tools/pagePreview";
@@ -111,6 +116,7 @@ export function allAgentTools(): AgentToolSpec[] {
         getMotionTool(),
         listCuesTool(),
         listShapesTool(),
+        listMovesTool(),
         runChecksTool(),
         ...contextTools(),
         ...settingsTools(),
@@ -121,6 +127,8 @@ export function allAgentTools(): AgentToolSpec[] {
         removeMarchersTool(),
         removePropsTool(),
         applyPitPresetTool(),
+        deleteMovesTool(),
+        deletePagesTool(),
         ...exportTools(),
         pagePreviewTool(),
         ...agentCommands()

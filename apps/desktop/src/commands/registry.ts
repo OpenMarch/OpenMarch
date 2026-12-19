@@ -2,9 +2,21 @@ import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionDefinition } from "@/shortcuts/definitions";
 import { configureFieldCommand } from "./configureField";
-import { addPagesCommand, splitPageCommand } from "./pages";
+import {
+    addPagesCommand,
+    editPagesCommand,
+    movePageFlagCommand,
+    splitPageCommand,
+} from "./pages";
 import { deletePagesCommand } from "./pageDeletes";
-import { mergeMoveCommand, splitMoveCommand } from "./moveEdits";
+import {
+    deleteMovesCommand,
+    mergeMoveCommand,
+    renameMoveCommand,
+    retimeMoveCommand,
+    splitMarchersOutCommand,
+    splitMoveCommand,
+} from "./moveEdits";
 import { setTempoCommand } from "./setTempo";
 import { setTimeSignatureCommand } from "./setTimeSignature";
 import { deleteCountsCommand, insertCountsCommand } from "./countEdits";
@@ -99,6 +111,12 @@ export const COMMANDS: readonly AnyCommand[] = [
     removePathCommand,
     setFollowCommand,
     setMarcherOrderCommand,
+    editPagesCommand,
+    movePageFlagCommand,
+    splitMarchersOutCommand,
+    retimeMoveCommand,
+    renameMoveCommand,
+    deleteMovesCommand,
 ];
 
 /** The commands agents may call: only those flagged `forAgents` */

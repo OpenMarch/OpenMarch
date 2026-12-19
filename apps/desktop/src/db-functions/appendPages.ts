@@ -35,28 +35,33 @@ async function lastFlagBeat(tx: DbTransaction): Promise<number> {
 export async function appendPageOfCountsInTransaction({
     tx,
     counts,
+    subset = false,
 }: {
     tx: DbTransaction;
     counts: number;
+    subset?: boolean;
 }): Promise<AddedPageFlag> {
     if (!Number.isInteger(counts) || counts < 1)
         refuse(`can't add a page of ${counts} counts`);
     const flag = (await lastFlagBeat(tx)) + counts;
-    return await addPageFlagInTransaction({ tx, beat: flag });
+    return await addPageFlagInTransaction({ tx, beat: flag, subset });
 }
 
 /** **+ N counts** as one undoable edit. See `appendPageOfCountsInTransaction`. */
 export async function appendPageOfCounts({
     db,
     counts,
+    subset = false,
 }: {
     db: DbConnection;
     counts: number;
+    subset?: boolean;
 }): Promise<AddedPageFlag> {
     return await transactionWithHistory(
         db,
         "appendPageOfCounts",
-        async (tx) => await appendPageOfCountsInTransaction({ tx, counts }),
+        async (tx) =>
+            await appendPageOfCountsInTransaction({ tx, counts, subset }),
     );
 }
 
