@@ -5,7 +5,7 @@ import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 import { SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
-import { originsAtStart } from "../field/previewContext";
+import { originsAtStart, positionsThroughMove } from "../field/previewContext";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
     pickOverlay,
@@ -269,20 +269,25 @@ let last: {
     value: FieldModeDrawing;
 } | null = null;
 
-/** With the move previewed part way, the marchers walking from their start to their spot */
+/**
+ * With the move previewed part way, the marchers walking from their start to their spot: where
+ * playback has them at that moment, so along a Follow trail or any other pathway (#1106)
+ */
 function finish<D extends FieldModeDrawing>(
     drawing: D,
     box: PlacedBox,
     t: number | null,
 ): D {
     if (t === null) return drawing;
-    return previewDrawing(drawing, t, () => {
+    return previewDrawing(drawing, t, (at) => {
         const ids = box.recipe.members.map((m) => m.marcherId);
         const starts = startsOf(box, ids);
+        const along = positionsThroughMove(ids, at);
         return box.recipe.members.map((m, i) => ({
             id: m.marcherId,
             from: starts[i]!,
             to: { x: m.x, y: m.y },
+            at: along.get(m.marcherId),
         }));
     });
 }

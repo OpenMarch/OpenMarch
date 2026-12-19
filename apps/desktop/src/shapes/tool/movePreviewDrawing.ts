@@ -22,11 +22,16 @@ export function withMovePreview<D extends FieldModeDrawing | null>(
     return previewDrawing(drawing, t, () => targetsFor(tool, field));
 }
 
-/** A marcher's walk in the move: where it starts and where it ends */
+/**
+ * A marcher's walk in the move: where it starts and where it ends, and where playback has it at
+ * the moment previewed (`at`) when the move is saved: along its pathway, a Follow trail or an arc
+ * (#1106). Without `at` it walks straight from `from` to `to`, as a move not yet placed would.
+ */
 export interface PreviewMove {
     readonly id: number;
     readonly from: XY;
     readonly to: XY;
+    readonly at?: XY;
 }
 
 /**
@@ -37,22 +42,23 @@ export interface PreviewMove {
 export function previewDrawing<D extends FieldModeDrawing>(
     drawing: D,
     t: number,
-    moves: () => readonly PreviewMove[],
+    moves: (t: number) => readonly PreviewMove[],
 ): D {
     const field = currentShapeField();
     if (!field) return drawing;
     // The same object for the same drawing and moment: the field reads it as a snapshot
     if (last?.drawing === drawing && last.t === t) return last.value as D;
-    const byId = new Map(moves().map((m) => [m.id, m]));
+    const byId = new Map(moves(t).map((m) => [m.id, m]));
     const ids = drawing.ringIds ?? [];
     const rings = ids.map((id, i) => {
         const m = byId.get(id);
-        return m
-            ? {
-                  x: m.from.x + (m.to.x - m.from.x) * t,
-                  y: m.from.y + (m.to.y - m.from.y) * t,
-              }
-            : drawing.rings![i]!;
+        if (!m) return drawing.rings![i]!;
+        return (
+            m.at ?? {
+                x: m.from.x + (m.to.x - m.from.x) * t,
+                y: m.from.y + (m.to.y - m.from.y) * t,
+            }
+        );
     });
     const names = drillNumbers(field);
     const value = {
