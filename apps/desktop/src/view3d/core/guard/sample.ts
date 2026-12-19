@@ -994,6 +994,12 @@ interface SpinPlan {
     /** Whole loops between. */
     loops: number;
     /**
+     * Counts each of those loops plays over: the move's `loop`, or for a
+     * spin that fills its cue (`GuardMove.fills`) the room between its
+     * ends shared out among them. Absent: `loop`.
+     */
+    pace?: number;
+    /**
      * A way that is the only one and meets the loop partway
      * (`SpinWays.positions[].inAlone`, `outAlone`): the count of the loop
      * a way in joins it at, the rest of that loop playing after it; the
@@ -1033,7 +1039,9 @@ function spinPlan(
         // the handover and the first key's own position at the other end.
         if (loops === 0 && ((wayIn && toHome) || (wayOut && fromHome)))
             return null;
-        return { changeIn, changeOut, wayIn, wayOut, loops };
+        // a sustained move spreads its whole loops over all of the room
+        const pace = move.fills && loops > 0 ? room / loops : undefined;
+        return { changeIn, changeOut, wayIn, wayOut, loops, pace };
     };
     // with no room for its ways it changes in and out, which always fits
     return (move.ways && plan(move.ways)) || plan(undefined)!;
@@ -1282,7 +1290,8 @@ function blendedEnds(
  * `enters` counts from the first click, as a change of position goes, and
  * the spin turns from there; into another position after, the same over
  * the cue's last `enters` counts. Between, whole loops from the first key
- * and the first key's pose for what is left.
+ * and the first key's pose for what is left; a sustained move
+ * (`GuardMove.fills`) plays the same loops slower over all of it instead.
  *
  * Out of or into a position the spin has a way for (`GuardMove.ways`), the
  * way's keys play in place of that end's change, so the piece turns from
@@ -1300,7 +1309,7 @@ function sampleEnteredSpin(
     if (t <= 0) return spinSample(ctx.from, poseOfHold(ctx.from).on, 0, plane);
     if (t >= ctx.length)
         return spinSample(ctx.to, poseOfHold(ctx.to).on, 0, plane);
-    const { changeIn, changeOut, wayIn, wayOut, loops } = spinPlan(
+    const { changeIn, changeOut, wayIn, wayOut, loops, pace } = spinPlan(
         move,
         enters,
         ctx,
@@ -1308,7 +1317,7 @@ function sampleEnteredSpin(
     const { begins, settles } = spinTracks(move, { wayIn, wayOut, loops });
     const change = endChange(ctx, [changeIn, changeOut], begins, settles, t);
     if (change) return spinSample(change.hold, change.on, 0, plane);
-    const turn = turningAt(move, { wayIn, wayOut, loops }, t - changeIn);
+    const turn = turningAt(move, { wayIn, wayOut, loops, pace }, t - changeIn);
     return spinSample(
         holdOfPose(turn.pose, ctx.to),
         turn.pose.on,
@@ -1326,12 +1335,15 @@ function turningAt(
     move: GuardMove,
     plan: Pick<
         SpinPlan,
-        "wayIn" | "wayOut" | "loops" | "joins" | "leaves" | "waits"
+        "wayIn" | "wayOut" | "loops" | "joins" | "leaves" | "waits" | "pace"
     >,
     x: number,
 ): { pose: Pose; rate: number } {
     const { wayIn, wayOut, loops, joins, leaves, waits = 0 } = plan;
     const loop = move.loop ?? 0;
+    // counts each loop plays over, and how much faster than written that is
+    const pace = plan.pace ?? loop;
+    const speed = pace > 0 ? loop / pace : 1;
     const plane = move.plane ?? "toaster";
     const { loopKeys, begins, settles } = spinTracks(move, plan);
     /** The loop's own keys at count `at` of the loop. */
@@ -1355,17 +1367,20 @@ function turningAt(
         if (x < loop - joins) return own(joins + x);
         x -= loop - joins;
     }
-    if (x < loops * loop) {
-        const keys = loopKeys(Math.floor(x / loop));
+    if (x < loops * pace) {
+        const i = Math.floor(x / pace);
+        const keys = loopKeys(i);
+        // where in the loop's own keys, which run from 0 to `loop`
+        const at = plan.pace === undefined ? x % loop : (x - i * pace) * speed;
         return {
-            pose: trackPose(keys, x % loop),
+            pose: trackPose(keys, at),
             rate:
-                keys === move.keys
-                    ? loopRate(move, loop, plane, x)
-                    : trackRate(keys, plane, x % loop),
+                (keys === move.keys
+                    ? loopRate(move, loop, plane, at)
+                    : trackRate(keys, plane, at)) * speed,
         };
     }
-    x -= loops * loop;
+    x -= loops * pace;
     if (leaves !== undefined) {
         // the loop up to where the way out leaves it
         if (x < leaves) return own(x);

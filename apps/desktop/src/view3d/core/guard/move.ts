@@ -140,7 +140,7 @@ export interface GuardMove {
      * the move ends in the position underneath it.
      */
     ends?: string;
-    /** spin only: counts per loop. A cue spins whole loops and holds for what is left. */
+    /** spin only: counts per loop. A cue spins whole loops and holds for what is left, unless the move `fills` its cue. */
     loop?: number;
     /** spin only: the plane it turns in, for the silk. Absent: toaster. */
     plane?: Plane;
@@ -156,6 +156,18 @@ export interface GuardMove {
      * quarter count.
      */
     enters?: number;
+    /**
+     * spin only, and only with `enters`: a sustained move (the flourishes),
+     * whose loops spread over all the time between its two ends instead of
+     * stopping in the first key for what is left. It turns as many whole
+     * loops as fit at the written pace (`loop`), the same number a cue
+     * turns without this, and plays each a little slower so the last ends
+     * as the change out starts: never faster than written, and at most
+     * twice as slow (a lone loop with just under room for a second).
+     * Absent: a counted spin, which turns its loops at their own pace and
+     * stands for what is left.
+     */
+    fills?: boolean;
     /**
      * spin only, and only without `enters`: positions, by id, too far
      * from the spin's loop to leave or reach in its quarter-count blend

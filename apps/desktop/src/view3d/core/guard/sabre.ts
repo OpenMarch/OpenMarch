@@ -681,6 +681,8 @@ const FLOURISH: GuardMove = {
     // the front-to-back plane, which the format has no name for.
     plane: "toaster",
     enters: FLOURISH_ENTERS,
+    // sustained: its figure eights fill the cue, however long
+    fills: true,
     keys: flourishKeys(),
 };
 

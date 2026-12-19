@@ -249,6 +249,20 @@ and is still on the catch grips on time.
   (absent: toaster). `keys` run from 0 to `loop` and the last key is the same
   frame as the first. A cue spins whole loops and holds the first key's pose
   for what is left. A cue shorter than a loop does not spin at all.
+- `fills`: optional, only with `enters`, for a sustained move rather than a
+  counted spin (the rifle's and the sabre's flourish, 2026-12-19). Its loops
+  spread over all the time between its two changes, so the piece never
+  parks in the first key partway through the cue. The rule: it turns the
+  number of whole loops that fit at the written pace (as many as a cue
+  without `fills` turns), and plays each one slower by the same amount so
+  the last ends as the change out starts. It is never faster than written,
+  and at most twice as slow: a flourish of 3 counts is one figure eight at
+  its own two counts, 4 counts is one figure over three, 5 is two figures
+  over two counts each, 6 two over two and a half, 8 three over two and a
+  third. Once a cue has room for another whole loop at the written pace it
+  gets one. Under one loop's room it still changes in, stands and changes
+  out. The counted spins (drop spins, left spins, double times) don't fill:
+  they keep their pace and stand for what is left.
 - A spin's `plane` only labels the turn, for the silk and for
   `MoveSample.turnRate`. It does not turn anything: the keys alone turn the
   piece, so they must be in the plane they name.

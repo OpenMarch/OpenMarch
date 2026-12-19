@@ -319,7 +319,10 @@ teaches rifle says what a flourish is.
   holds while the other changes, out of every position.
 - Half a count to change into its first key and half a count back
   (`enters`), so a three-count cue is one figure eight and a shorter one
-  never turns: the cue value's `minLength` is 3, as the sabre's is.
+  never turns: the cue value's `minLength` is 3, as the sabre's is. A
+  longer cue fills (`fills`, 2026-12-19; [README.md](README.md)): its
+  figure eights spread over everything between the changes, slower, and a
+  new one is added once another fits at two counts.
 - Checked as the sabre's is (`rifle.test.ts`): while it turns the rifle,
   as its line from butt plate to muzzle, stays 0.15 m or more from the
   shoulders, the head, the hanging left arm and the legs, standing or with
