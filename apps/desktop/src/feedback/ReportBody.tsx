@@ -71,7 +71,11 @@ function SignInGate() {
             <p className="text-body text-text-subtitle">
                 <T keyName="feedback.signIn.why" />
             </p>
-            <Button className="self-start" onClick={() => void login()}>
+            <Button
+                className="self-start"
+                data-sign-in
+                onClick={() => void login()}
+            >
                 <T keyName="feedback.signIn.button" />
             </Button>
             {errorKey && (
