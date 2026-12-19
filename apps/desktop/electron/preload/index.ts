@@ -229,6 +229,18 @@ const APP_API = {
                 name: string;
                 bytes: Uint8Array;
             } | null>,
+        /** Keeps the MusicXML score just picked for importing, for a music import report */
+        rememberScoreFile: (file: { name: string; bytes: Uint8Array }) =>
+            ipcRenderer.invoke(
+                "report:remember-score-file",
+                file,
+            ) as Promise<void>,
+        /** The MusicXML score last picked for importing; null when none */
+        lastScoreFile: () =>
+            ipcRenderer.invoke("report:last-score-file") as Promise<{
+                name: string;
+                bytes: Uint8Array;
+            } | null>,
         /** Sends the report: main scrubs the show and uploads it with the rest */
         submit: (request: {
             report: Record<string, unknown>;
@@ -250,6 +262,8 @@ const APP_API = {
                 name: string;
                 bytes: ArrayBuffer;
             }[];
+            /** Music import reports: the score */
+            scoreFile?: { name: string; bytes: ArrayBuffer };
         }) =>
             ipcRenderer.invoke("report:submit", request) as Promise<
                 | { ok: true; id: number; showFileTooLarge: boolean }
@@ -267,7 +281,8 @@ const APP_API = {
                               | "diagnostics"
                               | "drill_file"
                               | "coordinate_sheets"
-                              | "drill_charts";
+                              | "drill_charts"
+                              | "score_file";
                       }
                     | { kind: "creating" },
             ) => void,

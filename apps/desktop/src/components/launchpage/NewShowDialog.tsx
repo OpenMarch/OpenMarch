@@ -198,9 +198,26 @@ export default function NewShowDialog({
         [requestClose, onOpenChange],
     );
 
+    // The report drawer can't be used under the setup, so reporting a score that didn't import
+    // leaves it first, asking (as closing does) when there's something to lose
+    const reportAfterExit = useRef<(() => void) | null>(null);
+    const leaveForReport = useCallback(
+        (report: () => void) => {
+            if (hasNewShowProgress(wizardState)) {
+                reportAfterExit.current = report;
+                setShowExitConfirm(true);
+            } else {
+                void closeAndReset().then(report);
+            }
+        },
+        [wizardState, closeAndReset],
+    );
+
     const confirmExit = useCallback(() => {
+        const report = reportAfterExit.current;
+        reportAfterExit.current = null;
         setShowExitConfirm(false);
-        void closeAndReset();
+        void closeAndReset().then(() => report?.());
     }, [closeAndReset]);
 
     const markStepComplete = useCallback(() => {
@@ -656,6 +673,7 @@ export default function NewShowDialog({
                     <TempoStep
                         tempo={wizardState.tempo}
                         onChange={handleTempoChange}
+                        leaveForReport={leaveForReport}
                     />
                 );
             default:
@@ -685,6 +703,7 @@ export default function NewShowDialog({
         handleFrontEnsembleChange,
         handleAudioChange,
         handleTempoChange,
+        leaveForReport,
     ]);
 
     const stepCopy = STEP_COPY[currentStep];
@@ -744,7 +763,11 @@ export default function NewShowDialog({
 
             <AlertDialog
                 open={showExitConfirm}
-                onOpenChange={setShowExitConfirm}
+                onOpenChange={(nextOpen) => {
+                    // Kept editing: no report after all
+                    if (!nextOpen) reportAfterExit.current = null;
+                    setShowExitConfirm(nextOpen);
+                }}
             >
                 <AlertDialogContent>
                     <AlertDialogTitle>
@@ -758,7 +781,10 @@ export default function NewShowDialog({
                             <Button
                                 variant="secondary"
                                 size="compact"
-                                onClick={() => setShowExitConfirm(false)}
+                                onClick={() => {
+                                    reportAfterExit.current = null;
+                                    setShowExitConfirm(false);
+                                }}
                             >
                                 <T keyName="launchpage.newShow.exitConfirm.cancel" />
                             </Button>

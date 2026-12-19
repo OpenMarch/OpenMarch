@@ -77,6 +77,7 @@ import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
 import HelpDialog from "./components/help/HelpDialog";
 import MusicXmlChecksDialog from "./components/music/MusicXmlChecksDialog";
+import { MusicXmlImportFailedDialog } from "./components/music/MusicXmlImportNotices";
 import WebWelcomeModal from "./components/WebWelcomeModal";
 import WebSettingsSheet from "./components/WebSettingsSheet";
 import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
@@ -365,6 +366,7 @@ function App() {
                     <DrillImportFailedDialog />
                     {databaseIsReady && <DrillImportCheckCard />}
                     <MusicXmlChecksDialog />
+                    <MusicXmlImportFailedDialog />
                     <LongPressGuard />
                     <WindowTooSmallNotice size={windowSize} />
                     {/* Always show LaunchPage when no file is selected, regardless of database state */}

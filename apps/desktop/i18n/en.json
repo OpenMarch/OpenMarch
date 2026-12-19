@@ -2189,7 +2189,12 @@
                 "delete": "Error deleting phrases",
                 "update": "Error updating phrases"
             }
-        }
+        },
+        "importFailed.send": "Send us this score",
+        "importFailed.title": "{fileName} couldn't be imported",
+        "importFailed.body": "Send us the score and we'll fix MusicXML import for scores like yours. To report it, you leave the new show's setup.",
+        "importFailed.notNow": "Not now",
+        "importSomethingWrong": "Something's wrong?"
     },
     "pages": {
         "undoDeleteUnavailable": "Can't undo the delete: something changed since. Use Undo in the toolbar to step back.",
@@ -6089,7 +6094,32 @@
         "public.drillTest.hint": "So drill import keeps working for drills like yours. The drill file becomes part of OpenMarch's open-source code.",
         "sending.drill_file": "Uploading the drill…",
         "sending.coordinate_sheets": "Uploading coordinate sheets…",
-        "sending.drill_charts": "Uploading drill charts…"
+        "sending.drill_charts": "Uploading drill charts…",
+        "type.music_import": "A score didn't import right",
+        "type.music_import.hint": "A MusicXML score (.mxl, .musicxml or .xml) came in wrong or wouldn't import",
+        "question.scoreNotes": "Anything else that came in wrong?",
+        "question.scoreNotes.placeholder": "For example: the tempo change at bar 37 is missing",
+        "score.titleDefault": "{fileName} didn't import right",
+        "score.file.label": "The score file",
+        "score.file.change": "Choose another…",
+        "score.file.loading": "Finding the score you imported…",
+        "score.file.none": "Choose the .mxl, .musicxml or .xml file you tried to import.",
+        "score.file.choose": "Choose score file…",
+        "score.file.needed": "Choose the score file to send this report.",
+        "score.problems.label": "What came in wrong?",
+        "score.problems.hint": "(tick any)",
+        "score.problem.counts_off": "Counts or beats off",
+        "score.problem.tempo_wrong": "Tempo wrong",
+        "score.problem.meter_wrong": "Time signatures wrong",
+        "score.problem.repeats_wrong": "Repeats or jumps played wrong",
+        "score.problem.measures_wrong": "Measures missing or extra",
+        "score.problem.marks_wrong": "Rehearsal marks wrong",
+        "score.problem.would_not_import": "Wouldn't import at all",
+        "score.pick.type": "That kind of file can't be sent here.",
+        "score.pick.size": "That file is too big to send.",
+        "public.scoreTest": "OpenMarch may add this score to its public tests",
+        "public.scoreTest.hint": "So MusicXML import keeps working for scores like yours. The score file becomes part of OpenMarch's open-source code.",
+        "sending.score_file": "Uploading the score…"
     },
     "fieldEdits": {
         "issues": {
