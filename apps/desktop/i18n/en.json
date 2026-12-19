@@ -507,6 +507,21 @@
         "signOutFailed": "Couldn't sign out. Check your internet connection and try again.",
         "userFallback": "User",
         "fullName": "{firstName} {lastName}",
+        "waiting": {
+            "heading": "Finish signing in in your browser",
+            "body": "Come back here when you're done. Didn't see the sign-in page, or did your browser ask to open OpenMarch and you missed it? Open it again.",
+            "openAgain": "Open sign-in page again",
+            "copyLink": "Copy link",
+            "linkCopied": "Sign-in link copied. Paste it into your browser.",
+            "copyFailed": "Couldn't copy the link.",
+            "cancel": "Cancel"
+        },
+        "errors": {
+            "timedOut": "Signing in took too long, so it stopped. Try again.",
+            "failed": "Signing in didn't work. Try again.",
+            "sessionExpired": "Your sign-in expired. Sign in again.",
+            "unavailable": "Sign-in couldn't load. Check your internet connection and try again."
+        },
         "api": {
             "requestFailed": "API request failed: {reason}",
             "requestFailedStatus": "API request failed: {status} {statusText}",

@@ -913,6 +913,12 @@ const APP_API = {
         login: () =>
             ipcRenderer.invoke(AUTH_IPC_CHANNELS.LOGIN) as Promise<LoginResult>,
 
+        /** Stops waiting for the browser sign-in started by `login` */
+        cancelLogin: () =>
+            ipcRenderer.invoke(AUTH_IPC_CHANNELS.CANCEL_LOGIN) as Promise<{
+                success: boolean;
+            }>,
+
         /** Logs out and clears all tokens */
         logout: () =>
             ipcRenderer.invoke(

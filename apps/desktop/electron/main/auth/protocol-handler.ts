@@ -122,11 +122,12 @@ function handleProtocolUrl(
 /**
  * Parses OAuth callback URL to extract code and state.
  * @param url - The callback URL
- * @returns Object with code and state, or null if parsing failed
+ * @returns The code (null when Clerk sent an error instead, e.g. the user
+ * declined) and the state, or null without a state or a valid URL
  */
 export function parseCallbackUrl(
     url: string,
-): { code: string; state: string } | null {
+): { code: string | null; state: string } | null {
     try {
         const parsedUrl = new URL(url);
         const code = parsedUrl.searchParams.get("code");
@@ -149,7 +150,8 @@ export function parseCallbackUrl(
             );
         }
 
-        return null;
+        // An error response carries the request's state (RFC 6749 §4.1.2.1).
+        return state ? { code: null, state } : null;
     } catch (error) {
         console.error("[Auth] Failed to parse callback URL:", error);
         return null;

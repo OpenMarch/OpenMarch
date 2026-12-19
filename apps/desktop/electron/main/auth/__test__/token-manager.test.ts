@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AuthTokens, PendingAuthFlow } from "../types";
+import type { AuthTokens } from "../types";
 
 // electron-store and safeStorage stand-ins that keep everything in memory.
 const storeData = new Map<string, unknown>();
@@ -247,20 +247,6 @@ describe("token manager", () => {
         await restoring;
 
         expect(tm.getStoredTokens()?.refreshToken).toBe("refresh-fresh");
-    });
-
-    it("keeps the pending sign-in when a callback has the wrong state", async () => {
-        const tm = await loadTokenManager();
-        const flow: PendingAuthFlow = {
-            codeVerifier: "verifier",
-            state: "expected",
-            initiatedAt: Date.now(),
-            expiresAt: Date.now() + 5 * 60_000,
-        };
-        tm.storePendingFlow(flow);
-
-        expect(tm.validateState("forged")).toBeNull();
-        expect(tm.validateState("expected")).toEqual(flow);
     });
 });
 

@@ -328,6 +328,12 @@ export function createWebAuth(options: WebAuthOptions) {
             }
         },
 
+        "auth:cancel-login": async () => {
+            // The sign-in tab stays open; coming back no longer checks it.
+            waitingForSignIn = false;
+            return { success: true };
+        },
+
         "auth:logout": async () => {
             try {
                 const instance = await clerk();
