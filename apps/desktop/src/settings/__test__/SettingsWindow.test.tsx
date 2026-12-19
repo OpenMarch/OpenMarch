@@ -168,4 +168,11 @@ describe("SettingsWindow", () => {
         fireEvent.keyDown(window, { key: "w", metaKey: true });
         expect(window.electron.closeWindow).toHaveBeenCalledTimes(1);
     });
+
+    it("closes the window from the back arrow", async () => {
+        renderWindow();
+        await screen.findByRole("navigation");
+        fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+        expect(window.electron.closeWindow).toHaveBeenCalledTimes(1);
+    });
 });
