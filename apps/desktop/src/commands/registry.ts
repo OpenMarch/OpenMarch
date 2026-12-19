@@ -7,6 +7,12 @@ import { deletePagesCommand } from "./pageDeletes";
 import { mergeMoveCommand, splitMoveCommand } from "./moveEdits";
 import { setTempoCommand } from "./setTempo";
 import { setTimeSignatureCommand } from "./setTimeSignature";
+import { deleteCountsCommand, insertCountsCommand } from "./countEdits";
+import {
+    editMeasureCommand,
+    setAudioOffsetCommand,
+    setHeldCountsCommand,
+} from "./musicEdits";
 import { editPropsCommand } from "./editProps";
 import {
     addPitEquipmentCommand,
@@ -59,6 +65,11 @@ export const COMMANDS: readonly AnyCommand[] = [
     mergeMoveCommand,
     setTempoCommand,
     setTimeSignatureCommand,
+    insertCountsCommand,
+    deleteCountsCommand,
+    editMeasureCommand,
+    setHeldCountsCommand,
+    setAudioOffsetCommand,
     arrangePerformersCommand,
     movePerformersCommand,
     placePerformersCommand,

@@ -66,6 +66,7 @@ const output = readResultSchema({
             .strict(),
     ),
     fermatas: z.array(countSchema.extend({ seconds: z.number() }).strict()),
+    audio_offset_seconds: z.number(),
 });
 
 const round = (value: number, places = 1) =>
@@ -170,6 +171,7 @@ async function runGetMusic(args: Record<string, unknown>) {
             measures,
             tempos,
             fermatas,
+            audio_offset_seconds: round(data.audioOffset, 3) + 0,
         },
     };
 }
