@@ -1,6 +1,11 @@
 import { useMemo } from "react";
 import type { FieldModeDrawing } from "@/field/editor/fieldEditor";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    startFlagLevelsInEffect,
+    useStartFlagKeyStore,
+} from "@/stores/StartFlagKeyStore";
+import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
@@ -203,10 +208,24 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
 }
 
 /**
+ * Whether start flag positions draw the selection's paths now: the paths level in effect (the
+ * setting, and N held or tapped) isn't Off. The shape is selected, so Selected and All both do
+ */
+export function startFlagPathsShown(): boolean {
+    const levels = startFlagLevelsInEffect(
+        useUiSettingsStore.getState().uiSettings.startFlagPositions,
+        useStartFlagKeyStore.getState(),
+    );
+    return levels.paths !== "off";
+}
+
+/**
  * The placed shape's drawing with the move into it: where its marchers start (ghosts) and their
  * walks, faintly, while it rests selected (`resting`: no gesture or dragged number has it); the
  * picking over it while picking on it; the marchers walking while its move is previewed. Unchanged
- * where nobody walks into it
+ * where nobody walks into it. At rest the walks are each marcher's previous path, so they follow
+ * start flag positions' paths level like everyone else's: Off draws only the starts, which a
+ * press begins picking from (owner, 2026-12-19)
  */
 export function placedPickDrawing<D extends FieldModeDrawing>(
     drawing: D,
@@ -219,12 +238,14 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
     if (!picking && t === null && !starts) return drawing;
     const session = usePickStore.getState().session;
     const atRest = !picking && t === null;
+    const restWalks = atRest && startFlagPathsShown();
     // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         last?.drawing === drawing &&
         last.box === box &&
         last.starts === starts &&
         last.atRest === atRest &&
+        last.restWalks === restWalks &&
         last.session === (picking ? session : null)
     )
         return finish(last.value as D, box, t);
@@ -237,7 +258,7 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         // The spots, for picking them; the members stand on them
         ...(picking ? { spots: spotsOf(box) } : {}),
         // At rest, each member's walk from where they start to where they stand in the shape
-        ...(atRest
+        ...(restWalks
             ? {
                   walks: box.recipe.members.map((m, i) => ({
                       from: rings[i]!,
@@ -254,6 +275,7 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         box,
         starts,
         atRest,
+        restWalks,
         session: picking ? session : null,
         value,
     };
@@ -265,6 +287,7 @@ let last: {
     box: PlacedBox;
     starts: XY[] | null;
     atRest: boolean;
+    restWalks: boolean;
     session: unknown;
     value: FieldModeDrawing;
 } | null = null;

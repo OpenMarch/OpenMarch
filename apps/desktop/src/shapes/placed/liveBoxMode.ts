@@ -97,6 +97,7 @@ import {
 import { stopMovePreview, useMovePreviewStore } from "../tool/movePreview";
 import { useShapeToolStore } from "../tool/shapeToolStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useStartFlagKeyStore } from "@/stores/StartFlagKeyStore";
 import { moveStart, originsAtStart } from "../field/previewContext";
 import {
     onPlacedStart,
@@ -1316,8 +1317,10 @@ export class LiveBoxMode implements FieldMode {
         const offPointer = useShapePointerStore.subscribe(listener);
         const offPick = usePickStore.subscribe(listener);
         const offPreview = useMovePreviewStore.subscribe(listener);
-        // The Pathways toggle, and the move it draws the walks of
+        // The Pathways toggle and start flag positions' paths level, and the move they draw the
+        // walks of; N held or tapped changes the level in effect
         const offSettings = useUiSettingsStore.subscribe(listener);
+        const offStartFlagKey = useStartFlagKeyStore.subscribe(listener);
         let start = moveStart();
         const offSelection = useTimelineSelectionStore.subscribe(() => {
             // Not every playhead tick: only a new move
@@ -1333,6 +1336,7 @@ export class LiveBoxMode implements FieldMode {
             offPick();
             offPreview();
             offSettings();
+            offStartFlagKey();
             offSelection();
         };
     }
