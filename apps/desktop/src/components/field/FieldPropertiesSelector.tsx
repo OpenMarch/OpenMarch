@@ -172,6 +172,65 @@ export default function FieldPropertiesSelector({
         </Select>
     );
 
+    const templateSelect = (
+        <Select
+            onValueChange={handleFieldTypeChange}
+            {...(isControlled
+                ? { value: selectValue }
+                : {
+                      defaultValue: fieldProperties?.isCustom
+                          ? "Custom"
+                          : fieldProperties?.name,
+                  })}
+            ref={selectRef}
+        >
+            <SelectTriggerButton
+                label={
+                    currentTemplate?.name ||
+                    fieldProperties?.name ||
+                    t("fieldProperties.fieldType.label")
+                }
+                // In the wizard it fills its column, as the activity beside it does
+                className={stackedLabel ? "w-full" : undefined}
+            />
+            <SelectContent>
+                <SelectGroup>
+                    <SelectLabel>
+                        {t("fieldProperties.fieldTemplate.football")}
+                    </SelectLabel>
+                    {Object.values(FootballTemplates).map((template) => (
+                        <SelectItem key={template.name} value={template.name}>
+                            {template.name}
+                        </SelectItem>
+                    ))}
+                </SelectGroup>
+                <SelectSeparator />
+                <SelectGroup>
+                    <SelectLabel>
+                        {t("fieldProperties.fieldTemplate.grid")}
+                    </SelectLabel>
+                    {Object.values(GridFieldTemplates).map((template) => (
+                        <SelectItem key={template.name} value={template.name}>
+                            {template.name}
+                        </SelectItem>
+                    ))}
+                </SelectGroup>
+                <SelectSeparator />
+                <SelectGroup>
+                    <SelectLabel>
+                        {t("fieldProperties.fieldTemplate.custom")}
+                    </SelectLabel>
+                    {(currentTemplate?.isCustom ||
+                        fieldProperties?.isCustom) && (
+                        <SelectItem key="custom" value="Custom">
+                            {t("fieldProperties.customFieldName")}
+                        </SelectItem>
+                    )}
+                </SelectGroup>
+            </SelectContent>
+        </Select>
+    );
+
     return (
         <div className="flex w-full min-w-0 flex-col gap-16">
             <div className="flex w-full min-w-0 flex-col gap-16">

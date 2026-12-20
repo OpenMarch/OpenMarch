@@ -4,20 +4,20 @@ import { LogoOpenMarchText, LogoOpenMarchMarcher } from "./Logos";
 import { getButtonClassName } from "@openmarch/ui";
 
 interface Props {
-    hideDownloadCta?: boolean;
+    hideGetStartedCta?: boolean;
 }
 
-const { hideDownloadCta } = Astro.props;
+const { hideGetStartedCta } = Astro.props;
 
 const isExternalLink = (href: string) => href.startsWith("http");
 
 const footerItems = [
     {
-        header: "Desktop",
+        header: "Editor",
         items: [
-            { name: "Features", href: "/#desktop" },
-            { name: "Download", href: "/download" },
-            { name: "Releases", href: "/download#releases" },
+            { name: "Features", href: "/editor#features" },
+            { name: "Get started", href: "/get-started" },
+            { name: "Releases", href: "/get-started#releases" },
             { name: "Guides & support", href: "/guides" },
             { name: "GitHub", href: "https://github.com/OpenMarch" },
         ],
@@ -68,33 +68,33 @@ const footerItems = [
 
 <footer class="flex flex-col gap-8 z-50 w-full">
     {
-        !hideDownloadCta && (
-            <div class="flex gap-24 items-center justify-center rounded-6 px-16 py-32 download-cta-gradient max-[768px]:gap-16 max-[640px]:flex-col max-[640px]:items-stretch max-[640px]:py-24">
+        !hideGetStartedCta && (
+            <div class="flex gap-24 items-center justify-center rounded-6 px-16 py-32 download-cta-gradient max-[875px]:gap-16 max-[875px]:flex-col max-[875px]:py-24">
                 <LogoOpenMarchMarcher
                     width="24"
                     height="64"
-                    className="text-accent max-[640px]:hidden"
+                    className="text-accent"
                 />
-                <h2 class="text-h2 text-center max-[900px]:text-h3 max-[520px]:text-h4">
-                    Download the modern drill writing app
+                <h2 class="text-h2 text-center max-[1000px]:text-h3 max-[720px]:text-h4">
+                    Get started with the modern drill writing app
                 </h2>
                 <a
-                    href="/download"
+                    href="/get-started"
                     class={getButtonClassName({
                         variant: "primary",
                         className: "max-[640px]:w-full",
                     })}
                 >
-                    Download
+                    Get started
                 </a>
             </div>
         )
     }
     <div
-        class="grid grid-cols-6 gap-0 px-8 py-12 divide-x divide-stroke max-[1400px]:grid-cols-3 max-[900px]:grid-cols-2 max-[900px]:gap-y-32 max-[900px]:divide-x-0 max-[520px]:grid-cols-1 max-[520px]:px-0"
+        class="grid grid-cols-6 gap-0 px-8 py-12 divide-x divide-stroke max-[1400px]:grid-cols-3 max-[900px]:grid-cols-2 max-[900px]:gap-y-32 max-[900px]:divide-x-0 max-[520px]:grid-cols-1 max-[520px]:px-16"
     >
         <div
-            class="flex flex-col justify-between px-16 py-12 max-[1024px]:col-span-2 max-[900px]:col-span-2 max-[520px]:col-span-1"
+            class="flex flex-col justify-between px-16 py-12 max-[1024px]:col-span-2 max-[900px]:col-span-2 max-[520px]:col-span-1 max-[520px]:px-0 max-[520px]:pb-24"
         >
             <div class="flex flex-col gap-16">
                 <a href="/">
@@ -111,7 +111,7 @@ const footerItems = [
         </div>
         {
             footerItems.map(({ header, items }) => (
-                <div class="flex flex-col gap-16 px-16 py-12 max-[520px]:border-t max-[520px]:border-stroke">
+                <div class="flex flex-col gap-12 px-16 py-12 max-[520px]:border-t max-[520px]:border-stroke max-[520px]:px-0 max-[520px]:py-20">
                     <h4 class="text-h4">{header}</h4>
                     {items.map((item) => (
                         <a
