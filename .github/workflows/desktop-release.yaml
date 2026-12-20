@@ -175,7 +175,7 @@ jobs:
           set -euo pipefail
           CHANNELS=$(../../scripts/snap-channels.sh "$TAG")
           echo "Releasing the Snap to: $CHANNELS"
-          pnpm exec electron-builder --linux snap --publish always "-c.snapcraft.core24.publish.channels=$CHANNELS"
+          pnpm exec electron-builder --linux snap --publish always "-c.snapcraft.publish.channels=$CHANNELS"
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}

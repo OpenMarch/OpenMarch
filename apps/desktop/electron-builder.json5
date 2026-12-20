@@ -154,10 +154,12 @@
                 "pulseaudio",
                 "opengl",
             ],
-            publish: {
-                provider: "snapStore",
-                channels: ["edge"],
-            },
+        },
+        // Here, not in core24: electron-builder ignores a `publish` in there and releases to
+        // edge only.
+        publish: {
+            provider: "snapStore",
+            channels: ["edge"],
         },
     },
     publish: [
