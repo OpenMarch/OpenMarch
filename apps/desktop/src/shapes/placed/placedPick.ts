@@ -1,16 +1,11 @@
 import { useMemo } from "react";
 import type { FieldModeDrawing } from "@/field/editor/fieldEditor";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import {
-    startFlagLevelsInEffect,
-    useStartFlagKeyStore,
-} from "@/stores/StartFlagKeyStore";
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import tolgee from "@/global/singletons/Tolgee";
 import { queueHistoryAction } from "@/shortcuts/handlers/historyQueue";
 import { SPOT_LABEL_LIMIT } from "../field/fieldModeBase";
-import { originsAtStart } from "../field/previewContext";
+import { originsAtStart, positionsThroughMove } from "../field/previewContext";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
 import {
     pickOverlay,
@@ -32,7 +27,7 @@ import { useBoxSelectionStore } from "./boxSelectionStore";
  * go to their spots in the shape. Each change is saved when made, one undo step each, as the
  * shape's gestures are: a marcher takes a spot and whoever stood there takes the marcher's,
  * so the shape stays full and holes stay holes. Selected on a page that moves into it, the shape
- * shows where its marchers start and their walks, faintly: a press on a start begins picking.
+ * shows where its marchers start, faintly: a press on a start begins picking.
  */
 
 /** What a placed shape's pick session reads and saves through: the selected shape's live mode */
@@ -208,24 +203,11 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
 }
 
 /**
- * Whether start flag positions draw the selection's paths now: the paths level in effect (the
- * setting, and N held or tapped) isn't Off. The shape is selected, so Selected and All both do
- */
-export function startFlagPathsShown(): boolean {
-    const levels = startFlagLevelsInEffect(
-        useUiSettingsStore.getState().uiSettings.startFlagPositions,
-        useStartFlagKeyStore.getState(),
-    );
-    return levels.paths !== "off";
-}
-
-/**
- * The placed shape's drawing with the move into it: where its marchers start (ghosts) and their
- * walks, faintly, while it rests selected (`resting`: no gesture or dragged number has it); the
- * picking over it while picking on it; the marchers walking while its move is previewed. Unchanged
- * where nobody walks into it. At rest the walks are each marcher's previous path, so they follow
- * start flag positions' paths level like everyone else's: Off draws only the starts, which a
- * press begins picking from (owner, 2026-12-19)
+ * The placed shape's drawing with the move into it: where its marchers start (ghosts) while it
+ * rests selected (`resting`: no gesture or dragged number has it); the picking over it while
+ * picking on it; the marchers walking while its move is previewed. Unchanged where nobody walks
+ * into it. At rest it adds no walks: start flag positions draw each marcher's path, and the
+ * shape's Pathways button its own (owner, 2026-12-20)
  */
 export function placedPickDrawing<D extends FieldModeDrawing>(
     drawing: D,
@@ -237,15 +219,12 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
     const starts = picking || t !== null || resting ? restingStarts(box) : null;
     if (!picking && t === null && !starts) return drawing;
     const session = usePickStore.getState().session;
-    const atRest = !picking && t === null;
-    const restWalks = atRest && startFlagPathsShown();
     // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         last?.drawing === drawing &&
         last.box === box &&
         last.starts === starts &&
-        last.atRest === atRest &&
-        last.restWalks === restWalks &&
+        last.picking === picking &&
         last.session === (picking ? session : null)
     )
         return finish(last.value as D, box, t);
@@ -257,15 +236,6 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         ringIds: ids,
         // The spots, for picking them; the members stand on them
         ...(picking ? { spots: spotsOf(box) } : {}),
-        // At rest, each member's walk from where they start to where they stand in the shape
-        ...(restWalks
-            ? {
-                  walks: box.recipe.members.map((m, i) => ({
-                      from: rings[i]!,
-                      to: { x: m.x, y: m.y },
-                  })),
-              }
-            : {}),
     };
     const value = picking
         ? pickOverlay(based, ids.length <= SPOT_LABEL_LIMIT)
@@ -274,8 +244,7 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         drawing,
         box,
         starts,
-        atRest,
-        restWalks,
+        picking,
         session: picking ? session : null,
         value,
     };
@@ -286,29 +255,46 @@ let last: {
     drawing: object;
     box: PlacedBox;
     starts: XY[] | null;
-    atRest: boolean;
-    restWalks: boolean;
+    picking: boolean;
     session: unknown;
     value: FieldModeDrawing;
 } | null = null;
 
-/** With the move previewed part way, the marchers walking from their start to their spot */
+/**
+ * With the move previewed part way, the marchers walking from their start to their spot: where
+ * playback has them at that moment, so along a Follow trail or any other pathway (#1106)
+ */
 function finish<D extends FieldModeDrawing>(
     drawing: D,
     box: PlacedBox,
     t: number | null,
 ): D {
     if (t === null) return drawing;
-    return previewDrawing(drawing, t, () => {
+    return previewDrawing(drawing, t, (at) => {
         const ids = box.recipe.members.map((m) => m.marcherId);
         const starts = startsOf(box, ids);
-        return box.recipe.members.map((m, i) => ({
-            id: m.marcherId,
-            from: starts[i]!,
-            to: { x: m.x, y: m.y },
-        }));
+        const along = positionsThroughMove(ids, at);
+        const arrives = positionsThroughMove(ids, 1);
+        return box.recipe.members.map((m, i) => {
+            const to = { x: m.x, y: m.y };
+            // Playback's walk only where it ends on the spot shown: a change still being saved
+            // walks straight to its new spot until the timeline has it
+            const end = arrives.get(m.marcherId);
+            const saved =
+                end !== undefined &&
+                Math.hypot(end.x - to.x, end.y - to.y) <= SAVED_REACH;
+            return {
+                id: m.marcherId,
+                from: starts[i]!,
+                to,
+                at: saved ? along.get(m.marcherId) : undefined,
+            };
+        });
     });
 }
+
+/** How near, in field units, playback's end must be to a member's spot to be its saved move */
+const SAVED_REACH = 0.5;
 
 /**
  * Why picking and Preview are greyed on the selected placed shape, read again as the selection
