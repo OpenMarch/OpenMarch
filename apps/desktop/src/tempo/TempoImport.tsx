@@ -27,7 +27,10 @@ import { importChecks } from "@/components/music/musicXmlImportChecks";
 import { showMusicXmlImportResult } from "@/components/music/MusicXmlSelector";
 import { useTimingObjects } from "@/hooks";
 import { touchSafeAccept } from "@/utilities/fileAccept";
-import { conToastError } from "@/utilities/utils";
+import {
+    musicXmlImportFailed,
+    rememberScoreForReport,
+} from "@/components/music/MusicXmlImportNotices";
 import tolgee from "@/global/singletons/Tolgee";
 import { importScoreTiming } from "./scoreImport";
 import { toolButton } from "./TempoToolbar";
@@ -47,6 +50,8 @@ export function TempoImport() {
         // Picking the same file again imports it again
         e.target.value = "";
         if (!file) return;
+        // As soon as it's picked, so a score that fails to import can be reported too
+        rememberScoreForReport(file);
         setBusy(true);
         try {
             const parsed = await parseMusicXmlFile(file);
@@ -60,7 +65,11 @@ export function TempoImport() {
                 checks: importChecks(parsed),
             });
         } catch (error) {
-            conToastError(tolgee.t("music.importError"), error);
+            musicXmlImportFailed({
+                error,
+                fileName: file.name,
+                source: "edit music",
+            });
         } finally {
             setBusy(false);
         }
