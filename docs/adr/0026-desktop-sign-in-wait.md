@@ -10,12 +10,18 @@ The desktop app signs in with Clerk's hosted pages in the system browser
 `openmarch://auth/callback` link; on Windows and Linux that reaches the open
 app through a second OpenMarch process and the single-instance lock.
 
-`auth:login` used to return as soon as the browser opened, and the renderer
-showed "Checking sign-in" until main sent a state change or an error. When
-the link never arrived (the browser's "Open OpenMarch?" prompt dismissed or
-blocked, the hand-off between the two processes stalled), nothing ended that:
-the panel spun forever, with no way out but restarting the app. A user on
-Windows reported exactly this from Mobile export and the report drawer.
+`auth:login` used to return as soon as the browser opened, and nothing timed
+the wait. It went wrong in two ways:
+
+- The link never arrived (the browser's "Open OpenMarch?" prompt dismissed or
+  blocked, the hand-off between the two processes stalled). The report drawer
+  went blank until a restart; Mobile export went back to Sign In and said
+  nothing.
+- The link arrived but the code exchange failed. Main had announced "loading"
+  and never took it back, so Mobile export showed "Checking sign-in" forever
+  and the drawer stayed blank.
+
+A user on Windows reported being stuck on "Checking sign-in".
 
 ## Decision
 
