@@ -88,10 +88,12 @@ const shots = [
                 .first();
             await panel.waitFor({ timeout: 10000 });
             await panel.getByText("Sign In", { exact: true }).click();
-            const waiting = panel.getByRole("status");
-            await waiting
-                .getByText("Finish signing in in your browser")
-                .waitFor({ timeout: 10000 });
+            const waiting = panel.locator("section").filter({
+                has: page.getByRole("heading", {
+                    name: "Finish signing in in your browser",
+                }),
+            });
+            await waiting.waitFor({ timeout: 10000 });
             await page.mouse.move(1596, 996);
             await wait(600);
             // The panel's title and the waiting view, without the empty panel below
