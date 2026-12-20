@@ -187,7 +187,12 @@ function withTemplateId(field: FieldProperties): FieldProperties {
         : field;
 }
 
-async function ensureHistoryTriggers(): Promise<void> {
+/**
+ * Gives the open show its undo history triggers. A new show's draft has none until something adds
+ * them (the editor does when it opens a show), and edits that keep history, such as a MusicXML
+ * import in the wizard's Tempo step, fail without them. Safe to run again.
+ */
+export async function ensureHistoryTriggers(): Promise<void> {
     try {
         await createAllUndoTriggers(db);
     } catch (error) {
