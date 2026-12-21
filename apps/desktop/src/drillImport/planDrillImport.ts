@@ -11,9 +11,14 @@
  *   its curves, and a few fitted smooth points along a curve sampled one point per count.
  *   Follow-the-leader groups become one follow-the-leader move along their trail, when every
  *   member is a marcher. Supplemental performers get no marcher and no route.
+ * - A walk a route can't reproduce is stored as an exact path (ADR 0018) instead: a hold inside
+ *   the move, a change of pace, or a curve the route strays from (see {@link planWalk}). A
+ *   follow-the-leader member whose walk the trail can't keep leaves the trail for a route or an
+ *   exact path of its own when it is at the line's tail; otherwise the whole group walks on its own.
  *
- * Routes keep a steady pace and draw curves as Catmull–Rom splines, so the plan reports where a
- * source path changes pace or where its curve and the route's differ by more than a tolerance.
+ * Routes keep a steady pace and draw curves as Catmull–Rom splines. They stay the stored form
+ * where they reproduce the walk, since a route's points can be edited and an exact path's can't.
+ * The plan reports a walk that is neither reproduced by its route nor stored exactly.
  */
 import {
     drillPathToExactPath,
@@ -28,9 +33,13 @@ import {
     type DrillTrailPoint,
 } from "@openmarch/drill-interop";
 import {
+    alongEnds,
+    alongPoint,
     arcCircle,
+    checkExactPath,
+    makeAlongTrail,
     generatePageNames,
-    exactPointAt,
+    exactPlayer,
     routePath,
     routePoint,
     routePolyline,
@@ -146,7 +155,7 @@ export interface PlannedTrail {
     points: PlannedRoutePoint[];
 }
 
-/** A drawn walk as an exact path (ADR 0018), kept for when exact paths can be stored */
+/** A drawn walk stored as an exact path (ADR 0018): one its route can't reproduce */
 export interface PlannedExactPath {
     pageIndex: number;
     key: string;
@@ -158,7 +167,6 @@ export interface DrillImportNotice {
         | "pace"
         | "curve"
         | "pause"
-        | "trail"
         | "merged"
         /** Added to an existing show: a performer it didn't have */
         | "added"
@@ -238,7 +246,7 @@ export interface DrillImportPlan {
     lastPageCounts: number;
     routes: PlannedRoute[];
     trails: PlannedTrail[];
-    /** Every drawn walk, exactly: routes and trails approximate these */
+    /** The drawn walks stored exactly: each has no route and is in no trail */
     exactPaths: PlannedExactPath[];
     /** Where performers face, when they kneel and what they hold */
     cues: PlannedCue[];
@@ -619,75 +627,67 @@ export function planDrillImport(
     const exactPaths: PlannedExactPath[] = [];
     show.sets.forEach((set, i) => {
         if (i === 0 || !set.paths || set.counts <= 0) return;
+        const paths = set.paths;
         const pageIndex = pageOfSet.get(i)!;
         const moved = movedByMerge.get(pageIndex) ?? new Set<string>();
-        for (const [key, drawn] of Object.entries(set.paths)) {
-            if (moved.has(key)) continue;
-            // The canvas keeps the source's y direction, so arcs keep their bend (no flip)
-            const exact = drillPathToExactPath(drawn, set.counts, toCanvas);
-            if (!exact) continue;
-            exactPaths.push({
-                pageIndex,
-                key,
-                path: exact,
-            });
-        }
+        const starts = show.sets[i - 1]!.coordinates;
         const inGroup = new Set<string>();
         for (const group of set.followTheLeader ?? []) {
             if (group.performerIds.some((id) => moved.has(id))) continue;
             // A member with no marcher (a supplemental performer) can't join a trail the writer
-            // draws, so the marchers in the group walk their own routes
-            const trail = group.performerIds.every((id) => planned.has(id))
-                ? trailPoints(group, show.sets[i - 1]!.coordinates, canvas)
-                : null;
-            if (!trail) {
-                pending.push({
-                    kind: "trail",
-                    pageIndex,
-                    label: labelOf.get(group.performerIds.at(-1)!) ?? "",
-                    amount: group.performerIds.length,
-                });
+            // draws, so the marchers in the group walk on their own
+            if (!group.performerIds.every((id) => planned.has(id))) continue;
+            // A member stays on the trail only where the trail puts it within the curve tolerance
+            // of its own walk at every count
+            const walks: TrailWalks = {
+                starts: (id) => toCanvas(starts[id] ?? { x: 0, y: 0 }),
+                ends: (id) => set.coordinates[id] ?? starts[id]!,
+                drawn: new Map(
+                    group.performerIds.flatMap((id) => {
+                        const path = paths[id];
+                        if (!path) return [];
+                        const at = walkPlayer(
+                            path,
+                            set.counts,
+                            canvas,
+                            usableExactPath(path, set.counts, canvas),
+                        );
+                        return [[id, { at, holds: paceDeviation(path).pause }]];
+                    }),
+                ),
+                counts: set.counts,
+            };
+            const membersOn = (points: readonly PlannedRoutePoint[]) =>
+                trailMembers(group.performerIds, (ids) =>
+                    trailKeeps(ids, points, walks, canvas),
+                );
+            const trail = trailPoints(
+                group,
+                starts,
+                canvas,
+                (points) => new Set(membersOn(points)),
+            );
+            if (!trail) continue;
+            const keys = membersOn(trail);
+            if (!keys) continue;
+            keys.forEach((id) => inGroup.add(id));
+            trails.push({ pageIndex, keys, points: trail });
+        }
+        for (const [id, path] of Object.entries(paths)) {
+            if (moved.has(id) || !planned.has(id) || inGroup.has(id)) continue;
+            const walk = planWalk(path, set.counts, stepsPerUnit, canvas);
+            const label = labelOf.get(id) ?? "";
+            if (walk.kind === "exact") {
+                exactPaths.push({ pageIndex, key: id, path: walk.path });
                 continue;
             }
-            group.performerIds.forEach((id) => inGroup.add(id));
-            trails.push({
-                pageIndex,
-                keys: group.performerIds,
-                points: trail,
-            });
-        }
-        for (const [id, path] of Object.entries(set.paths)) {
-            if (moved.has(id) || !planned.has(id)) continue;
-            const label = labelOf.get(id) ?? "";
-            // Routes and trails both walk at a steady pace, so a change of pace is reported
-            // for trail members too
-            const pace = paceNotice(path, stepsPerUnit);
-            if (pace) pending.push({ ...pace, pageIndex, label });
-            if (inGroup.has(id)) continue;
-            const exact = drillPathToExactPath(path, set.counts, toCanvas);
-            const { points, worstGap } = routePointsOf(path, stepsPerUnit, {
-                ...canvas,
-                ...(exact && {
-                    timing: {
-                        counts: set.counts,
-                        sourceAt: (c) =>
-                            exactPointAt(exact, c * TICKS_PER_BEAT) as XY,
-                    },
-                }),
-            });
-            if (worstGap > CURVE_TOLERANCE_STEPS) {
-                pending.push({
-                    kind: "curve",
-                    pageIndex,
-                    label,
-                    amount: worstGap,
-                });
-            }
-            if (points.length === 0) continue;
+            for (const notice of walk.notices)
+                pending.push({ ...notice, pageIndex, label });
+            if (walk.points.length === 0) continue;
             routes.push({
                 pageIndex,
                 key: id,
-                points: points.map((p) => ({
+                points: walk.points.map((p) => ({
                     at: toCanvas(p.at),
                     ...(p.smooth ? { tension: 1 } : {}),
                 })),
@@ -1234,26 +1234,10 @@ function fitSampledCurves(
         return out;
     };
     const drawn = (points: RouteDraft[]) =>
-        routePath(
-            xy[0]!,
-            points.map((p) => ({
-                at: canvas.toCanvas(p.at),
-                tension: p.smooth ? 1 : 0,
-            })),
-            xy[xy.length - 1]!,
-        );
+        drawnRoute(walk[0]!.at, points, walk[walk.length - 1]!.at, canvas);
     /** Steps between the steady walker and the source at the move's counts (0 with no timing) */
-    const countGap = (route: RoutePath) => {
-        const timing = canvas.timing;
-        if (!timing) return 0;
-        let worst = 0;
-        for (let c = 1; c < timing.counts; c++) {
-            const [x, y] = routePoint(route, c / timing.counts);
-            const [wx, wy] = timing.sourceAt(c);
-            worst = Math.max(worst, Math.hypot(x - wx, y - wy));
-        }
-        return worst / canvas.pixelsPerStep;
-    };
+    const countGap = (route: RoutePath) =>
+        canvas.timing ? steadyCountGap(route, canvas.timing, canvas) : 0;
     const plain = pointsWith(new Map());
     const plainGap = curveGap(path, plain, stepsPerUnit);
     const runs = fitGentleRuns(
@@ -1507,15 +1491,284 @@ function paceNotice(
 }
 
 /**
+ * The route the writer draws through `points` (source units, inner points) from `from` to `to`,
+ * on the canvas: corners, and smooth points at tension 1.
+ */
+function drawnRoute(
+    from: DrillPoint,
+    points: readonly RouteDraft[],
+    to: DrillPoint,
+    canvas: Pick<RouteCanvas, "toCanvas">,
+): RoutePath {
+    return routePath(
+        canvas.toCanvas(from),
+        points.map((p) => ({
+            at: canvas.toCanvas(p.at),
+            tension: p.smooth ? 1 : 0,
+        })),
+        canvas.toCanvas(to),
+    );
+}
+
+/**
+ * The farthest, in steps, a walker at a steady pace along `route` is from where the source walk
+ * is (`timing.sourceAt`) at the move's inner counts.
+ */
+function steadyCountGap(
+    route: RoutePath,
+    timing: NonNullable<RouteCanvas["timing"]>,
+    canvas: Pick<RouteCanvas, "pixelsPerStep">,
+): number {
+    let worst = 0;
+    for (let c = 1; c < timing.counts; c++) {
+        const [x, y] = routePoint(route, c / timing.counts);
+        const [wx, wy] = timing.sourceAt(c);
+        worst = Math.max(worst, Math.hypot(x - wx, y - wy));
+    }
+    return worst / canvas.pixelsPerStep;
+}
+
+/** A curve's point at share `u` of its length (an arc's `curveAt` already is). */
+function curvePointByLength(
+    from: DrillPoint,
+    s: CurveSegment,
+    u: number,
+): DrillPoint {
+    if (s.kind === "arc" || u <= 0 || u >= 1) return curveAt(from, s, u);
+    const N = 64;
+    const lengths = [0];
+    let prev = from;
+    for (let i = 1; i <= N; i++) {
+        const p = curveAt(from, s, i / N);
+        lengths.push(lengths[i - 1]! + Math.hypot(p.x - prev.x, p.y - prev.y));
+        prev = p;
+    }
+    const target = u * lengths[N]!;
+    let j = 1;
+    while (j < N && lengths[j]! < target) j++;
+    const span = lengths[j]! - lengths[j - 1]!;
+    const f = span > 0 ? (target - lengths[j - 1]!) / span : 0;
+    return curveAt(from, s, (j - 1 + f) / N);
+}
+
+/**
+ * Where a drawn walk is at share `f` (0 to 1) of its move's time: each segment walked at an even
+ * pace by length between its start and end times, a segment that goes nowhere a hold.
+ */
+function drillPathPointAt(path: DrillPath, f: number): DrillPoint {
+    let from = path.from;
+    let prevAt = 0;
+    for (const s of path.segments) {
+        if (f <= s.at) {
+            const u =
+                s.at > prevAt ? Math.max(0, (f - prevAt) / (s.at - prevAt)) : 1;
+            if (s.kind === "line")
+                return {
+                    x: from.x + (s.to.x - from.x) * u,
+                    y: from.y + (s.to.y - from.y) * u,
+                };
+            return curvePointByLength(from, s, u);
+        }
+        from = s.to;
+        prevAt = s.at;
+    }
+    return from;
+}
+
+/** A walk's notices about what its route doesn't keep */
+type WalkNotice = { kind: "pause" | "pace" | "curve"; amount: number };
+
+/** How one drawn walk is stored: see {@link planWalk}. */
+type PlannedWalk =
+    | {
+          kind: "route";
+          /** The route's inner points in source units, walking order; none for a straight move */
+          points: RouteDraft[];
+          /** What the route doesn't keep: only when the walk has no usable exact path */
+          notices: WalkNotice[];
+      }
+    | { kind: "exact"; path: ExactPath };
+
+/**
+ * The walk as an exact path the writer can store, or null: it goes nowhere, it breaks an
+ * exact-path rule, or the move isn't a whole number of counts (an exact path's last key must be
+ * the move's length in ticks, which only a whole move has).
+ */
+function usableExactPath(
+    path: DrillPath,
+    counts: number,
+    canvas: Pick<RouteCanvas, "toCanvas">,
+): ExactPath | null {
+    if (!Number.isInteger(counts)) return null;
+    const exact = drillPathToExactPath(path, counts, canvas.toCanvas);
+    if (!exact || checkExactPath(exact).length > 0) return null;
+    return exact.keys[exact.keys.length - 1]!.tick === counts * TICKS_PER_BEAT
+        ? exact
+        : null;
+}
+
+/**
+ * How a drawn walk over `counts` counts is stored. Its fitted route when that reproduces it: the
+ * pace stays within {@link PACE_TOLERANCE} of even and within {@link CURVE_TOLERANCE_STEPS} along
+ * the path, the route's shape stays within that tolerance of the drawn curve, and a steady walk
+ * along the route is within it of the drawn walk at every count. Otherwise its exact path (ADR
+ * 0018), which plays the walk as drawn: a hold inside the move, a change of pace, a curve the fit
+ * can't follow. A hold counts however short it is: standing still is part of the drill, and a
+ * route would have the marcher drift through it. A walk with no usable exact path ({@link usableExactPath}) keeps its route, with a
+ * notice for each way it strays, so the import is never refused over it.
+ */
+function planWalk(
+    path: DrillPath,
+    counts: number,
+    stepsPerUnit: number,
+    canvas: RouteCanvas,
+): PlannedWalk {
+    const exact = usableExactPath(path, counts, canvas);
+    const timing = {
+        counts,
+        sourceAt: walkPlayer(path, counts, canvas, exact),
+    };
+    const pace = paceNotice(path, stepsPerUnit);
+    const { points, worstGap } = routePointsOf(path, stepsPerUnit, {
+        ...canvas,
+        timing,
+    });
+    const notices: WalkNotice[] = [];
+    if (pace) notices.push(pace);
+    if (worstGap > CURVE_TOLERANCE_STEPS)
+        notices.push({ kind: "curve", amount: worstGap });
+    if (exact && notices.length > 0) return { kind: "exact", path: exact };
+    // The route as the writer draws it, from the walk's start to its end, walked steadily
+    const last = path.segments[path.segments.length - 1]?.to ?? path.from;
+    const countGap = steadyCountGap(
+        drawnRoute(path.from, points, last, canvas),
+        timing,
+        canvas,
+    );
+    if (countGap > CURVE_TOLERANCE_STEPS) {
+        if (exact) return { kind: "exact", path: exact };
+        if (!notices.some((n) => n.kind === "curve"))
+            notices.push({ kind: "curve", amount: countGap });
+    }
+    return { kind: "route", points, notices };
+}
+
+/**
+ * Where a drawn walk is, on the canvas, at each count of its move: as its exact path plays it, or
+ * as drawn when it has none. The path is made ready once, for every count asked for.
+ */
+function walkPlayer(
+    path: DrillPath,
+    counts: number,
+    canvas: Pick<RouteCanvas, "toCanvas">,
+    exact: ExactPath | null,
+): (count: number) => XY {
+    if (!exact)
+        return (c) => canvas.toCanvas(drillPathPointAt(path, c / counts));
+    const player = exactPlayer(exact);
+    return (c) => player.pointAt(c * TICKS_PER_BEAT) as XY;
+}
+
+/** The walks a follow-the-leader group's members make over one move */
+interface TrailWalks {
+    starts: (id: string) => XY;
+    ends: (id: string) => DrillPoint;
+    /** By member with a drawn walk: where it is at each count, and whether it stands still inside it */
+    drawn: ReadonlyMap<string, { at: (count: number) => XY; holds: boolean }>;
+    counts: number;
+}
+
+/**
+ * The members of a follow-the-leader group (`ids`, tail first) that the trail the writer draws
+ * walks as drawn: at every inner count of the move, where the trail puts the member (an along-way
+ * through the members' starts and the trail's `points`, R-13″) is within
+ * {@link CURVE_TOLERANCE_STEPS} of where its own walk is. One that holds inside its walk isn't,
+ * however short the hold: the trail would have it drift through it, as a route would
+ * ({@link planWalk}). A member with no drawn walk is kept.
+ */
+function trailKeeps(
+    ids: readonly string[],
+    points: readonly PlannedRoutePoint[],
+    walks: TrailWalks,
+    canvas: RouteCanvas,
+): Set<string> {
+    const origins = ids.map(walks.starts);
+    const last = points[points.length - 1];
+    const route = last
+        ? {
+              from: origins[origins.length - 1]!,
+              to: last.at,
+              points: points.map((p) => ({
+                  at: p.at,
+                  ...(p.tension ? { tension: p.tension } : {}),
+              })),
+          }
+        : null;
+    const trail = makeAlongTrail(origins, route);
+    const startDist = origins.map((_, q) => trail.cum[q]!);
+    const spots = ids.map((id) => canvas.toCanvas(walks.ends(id)));
+    const ends = alongEnds(trail, spots, startDist);
+    const kept = new Set<string>();
+    ids.forEach((id, q) => {
+        const walk = walks.drawn.get(id);
+        if (!walk) {
+            kept.add(id);
+            return;
+        }
+        if (walk.holds) return;
+        let worst = 0;
+        for (let c = 1; c < walks.counts; c++) {
+            const [x, y] = alongPoint(
+                trail,
+                startDist[q]!,
+                ends.endDist[q]!,
+                ends.turn[q]!,
+                ends.straight[q]!,
+                spots[q]!,
+                c / walks.counts,
+            );
+            const [wx, wy] = walk.at(c);
+            worst = Math.max(worst, Math.hypot(x - wx, y - wy));
+        }
+        if (worst / canvas.pixelsPerStep <= CURVE_TOLERANCE_STEPS) kept.add(id);
+    });
+    return kept;
+}
+
+/**
+ * The members of a follow-the-leader group (tail first) that stay on its trail, given which of a
+ * line of them the trail walks as drawn (`keptOf`): all of them; or, when only members at the tail
+ * aren't kept, the rest, if at least two remain. Where a member ends holds the ones ahead of it
+ * past that spot, so each time the tail is left out the rest are asked about again. The trail
+ * behind the leader is the line through the members' starts, so leaving out a member from further
+ * up the line would change the walk of those behind it: then null, and the whole group walks on
+ * its own.
+ */
+export function trailMembers(
+    ids: readonly string[],
+    keptOf: (ids: readonly string[]) => ReadonlySet<string>,
+): string[] | null {
+    for (let tail = 0; ids.length - tail >= 2; tail++) {
+        const rest = ids.slice(tail);
+        const kept = keptOf(rest);
+        if (rest.every((id) => kept.has(id))) return rest;
+        if (kept.has(rest[0]!)) return null;
+    }
+    return null;
+}
+
+/**
  * The trail's drawn part for OpenMarch, on the canvas: the points after the leader's start, in
  * walking order. A sampled curve along it becomes a few smooth points, as in a route; its ends
- * and the trail's corners stay where they are. Null when the leader's start isn't on the trail
+ * and the trail's corners stay where they are. A fit is kept only when every member the plain
+ * points keep on the trail (`keptOn`, {@link trailMembers}) stays on it. Null when the leader's start isn't on the trail
  * (the group can't be written as one trail).
  */
 function trailPoints(
     group: DrillFollowGroup,
     starts: Record<string, DrillPoint>,
     canvas: RouteCanvas,
+    keptOn: (points: readonly PlannedRoutePoint[]) => ReadonlySet<string>,
 ): PlannedRoutePoint[] | null {
     // A trail that comes back over itself (a conveyor belt, a loop) has no single place along
     // it for each spot, so it's walked as each marcher's own path instead
@@ -1546,13 +1799,16 @@ function trailPoints(
         CURVE_TOLERANCE_STEPS * canvas.pixelsPerStep,
     );
     // Each fit is kept only when every trail point stays within the tolerance of the trail as
-    // it is drawn: from the leader's start through the points to the last one
+    // it is drawn: from the leader's start through the points to the last one, and it moves no
+    // member off its own walk who the plain points keep on it
+    const plainKept = fits.length > 0 ? [...keptOn(pointsWith(new Map()))] : [];
     const fate = keepFits(fits, (trial) => {
         const points = pointsWith(trial);
         const route = routePath(xy[0]!, points.slice(0, -1), points.at(-1)!.at);
-        return (
-            shapeGap(xy, route) / canvas.pixelsPerStep <= CURVE_TOLERANCE_STEPS
-        );
+        if (shapeGap(xy, route) / canvas.pixelsPerStep > CURVE_TOLERANCE_STEPS)
+            return false;
+        const kept = keptOn(points);
+        return plainKept.every((id) => kept.has(id));
     });
     return pointsWith(fate);
 }

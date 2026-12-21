@@ -96,23 +96,33 @@ with a cubic segment (from `.drl` files) never join a group.
   steady pace along it is within 1/4 step of the source at every count (or no
   further off than the plain points leave it); otherwise the run keeps its
   plain corners. A trail's free curves are fitted the same way, checked
-  against the drawn shape only. Routes walk at a steady pace and draw
-  curves as Catmull–Rom splines, so the plan raises a notice where a path
-  pauses, where its pace changes by more than `PACE_TOLERANCE` (0.05 of the
-  move), or where the route strays from the drawn curve by more than
-  `CURVE_TOLERANCE_STEPS` (0.25 step). A change of pace under 0.05 of the move
-  still raises a notice when it puts the walker more than 0.25 step off along
-  the path. Members of a follow-the-leader group get the same pause and pace
-  notices, since the trail walks them at a steady pace too. A group with a
-  member who has no marcher (a supplemental performer) is not planned as a
-  trail: it raises a `trail` notice and its marchers walk their own routes.
-  The plan also keeps drawn paths as exact paths, for when the app can store
-  them, with these exceptions: a move whose end a merged zero-count set changed
-  keeps no path at all (it walks straight to the merged spot); a prop's path
-  becomes its item's route like a marcher's; and supplemental performers get no
-  marcher, so the app writes no route for them (their exact paths stay in the
-  plan only). The desktop canvas keeps the source's y direction: no flip,
-  `bend` unchanged.
+  against the drawn shape and, at every count, against the walk of each member
+  the plain corners keep on the trail. Routes walk at a steady pace and draw
+  curves as Catmull–Rom splines. A walk is kept as its route only when the
+  route reproduces it: the pace stays within `PACE_TOLERANCE` (0.05 of the
+  move) of even and puts the walker no more than `CURVE_TOLERANCE_STEPS`
+  (0.25 step) off along the path, the route stays within 0.25 step of the
+  drawn curve, and a steady walker along the route is within 0.25 step of the
+  source at every count. Any other walk (a hold inside the move, however short, a change of
+  pace, a curve the fit can't follow) is stored as the marcher's exact path
+  (ADR 0018) instead, which plays it as drawn; it has no route points to edit,
+  so the routes stay the stored form wherever they are close enough. A walk
+  that has no exact path the app can store (it goes nowhere, it breaks an
+  exact-path rule, or its move isn't a whole number of counts) keeps its route,
+  and raises a `pause`, `pace` or `curve` notice for what the route can't keep,
+  so the import is never refused over it.
+  A follow-the-leader trail puts each member somewhere along the trail at each
+  count; a member stays on it only when that is within 0.25 step of its own
+  walk at every count (so a member who pauses, changes pace or cuts a corner
+  can't stay on it). When such members are
+  all at the tail of the line they leave it for a route or an exact path of
+  their own, and the rest
+  still follow the leader. Otherwise, as for a group with a member who has no
+  marcher (a supplemental performer), the group is not planned as a trail and
+  each marcher walks its own route or exact path. A move whose end a merged
+  zero-count set changed keeps no path at all (it walks straight to the merged
+  spot), and a prop's walk is stored as its item's, like a marcher's. The
+  desktop canvas keeps the source's y direction: no flip, `bend` unchanged.
 - **An `.om` 0.5 show** (`src/om/writeOm.ts`, `drillShowToOm`). Each drawn path
   is written to `exactPaths`, timed so source count `k` is tick
   `(k + 1) × 480` (beat 0 is the zero-length first beat). A hold at the start
@@ -170,20 +180,19 @@ The `.om` show itself is unchanged.
   one corner per count, which is exact at the counts but has many points to
   edit. On the local corpus, 47 of the 72 importable shows get at least one
   smooth route or trail point, and no move raises a `curve` notice.
-- A trail's fitted curve is checked against the drawn shape, not against each
-  follower's position at each count; followers' timing is covered only by the
-  pause and pace notices.
-- A trail that crosses itself is not planned as one trail: it raises a `trail`
-  notice and its members walk their own routes.
+- A trail that crosses itself is not planned as one trail: its members walk
+  their own routes or exact paths.
 - A closed loop of followers is not grouped.
 - A member of a follow-the-leader group who holds or changes pace still joins
-  the group. The app walks trail members at a steady pace, so the change of
-  pace is reported as a notice, not kept.
+  the group in the reader. The app's trail can't put that member where it is at
+  every count, so it walks on its own when it is at the tail of the line, and
+  otherwise every member walks on its own (§5).
 - The desktop app leaves out supplemental performers (no marchers, no routes,
   no trails), while the `.om` writer writes them as performers.
-- Routes and trails walk at a steady pace, so a pause or a change of pace
-  inside a move is reported, not kept: on the local corpus, 2 396 `pause`
-  notices in 48 shows and 547 `pace` notices in 37.
+- Routes and trails walk at a steady pace, so a walk with a pause or a change
+  of pace inside a move is stored as an exact path. An exact path has no
+  points to edit: it can be redrawn (which makes it a route), split, retimed or
+  removed, and its ends follow its spots.
 - Where one arc runs into another in a trail, the join is marked smooth even
   when the two arcs meet at a cusp.
 - Shows move to their last frame. When someone is still moving after the last

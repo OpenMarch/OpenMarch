@@ -14,7 +14,9 @@
  * - Split at the playhead cuts it in two by EP-T (`planRouteCut`);
  * - a range edit retimes its keys to the move's new length (`retimeExactPathsInTransaction`).
  *
- * There is no editing UI yet (#1166 bakes and edits, #1165 imports); this is the one writer.
+ * This is the one writer. The drill importer stores the walks a route can't reproduce through it
+ * (`writeDrillImport`); there is no editing UI yet (#1166 bakes and edits), and importing exact
+ * paths from `.om` files is #1165.
  */
 import { and, asc, eq } from "drizzle-orm";
 import {
