@@ -2983,6 +2983,8 @@
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
             "snapLabel": "{label}: snap to the nearest half step",
+            "typedEmpty": "{label}: type a number",
+            "typedRefused": "{label}: can't use “{text}”",
             "aboutValue": "{label}: about {value}",
             "seed": {
                 "copied": "Copied",
