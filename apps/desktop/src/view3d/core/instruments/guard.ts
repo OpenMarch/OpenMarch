@@ -17,6 +17,7 @@ import {
     smoothLathe,
     smoothTube,
     PART_BLACK,
+    PART_ALUMINUM,
     PART_CHROME,
     PART_METAL,
     PART_SILK,
@@ -374,6 +375,13 @@ function curve(points: Vec3[], samples: number): Vec3[] {
  */
 function bendX(p: Piece, base: number, k: number): Piece {
     const out: Piece = { ...p, positions: [], normals: [] };
+    if (p.spine) {
+        out.spine = [...p.spine];
+        for (let i = 0; i < out.spine.length; i += 3) {
+            const d = Math.max(0, out.spine[i + 2] - base);
+            out.spine[i] -= k * d * d;
+        }
+    }
     for (let i = 0; i < p.positions.length; i += 3) {
         const [x, y, z] = [
             p.positions[i],
@@ -392,6 +400,17 @@ function bendX(p: Piece, base: number, k: number): Piece {
         out.normals.push(nx / l, ny / l, nz / l);
     }
     return out;
+}
+
+/**
+ * Marks a piece built around the Z axis as long and thin: each vertex's
+ * point of the center line is the axis at its own height (`Piece.spine`).
+ */
+function spinedZ(p: Piece): Piece {
+    const spine: number[] = [];
+    for (let i = 0; i < p.positions.length; i += 3)
+        spine.push(0, 0, p.positions[i + 2]);
+    return { ...p, spine };
 }
 
 /** A capped chrome pole along Z from `from` to `to`. */
@@ -446,6 +465,8 @@ interface SilkSize {
     cut?: SilkShapeId;
 }
 
+/** The 6 ft flag's pole: its radius, meters. */
+export const FLAG6_POLE_RADIUS = 0.012;
 /** The 6 ft flag's silk: 36 × 54 in. */
 export const FLAG6_SILK: SilkSize = { fly: 1.37, header: 0.9 };
 
@@ -489,6 +510,7 @@ function flag(
             {
                 fly: silk.fly,
                 header: silk.header,
+                bare: bottom - butt,
                 ...(silk.cut ? { cut: silk.cut } : {}),
                 basis: [...SILK_BASIS],
                 origin: [radius, 0, tip],
@@ -575,7 +597,7 @@ function flag6(
     options: ModelOptions,
 ): Omit<InstrumentModel, "id"> {
     return {
-        ...flag(-0.6, 1.23, 0.012, flag6Silk(options.silkShape), s),
+        ...flag(-0.6, 1.23, FLAG6_POLE_RADIUS, flag6Silk(options.silkShape), s),
         leftGrip: [0, 0, -0.25],
         mouthpiece: [0, 0, 0],
     };
@@ -788,7 +810,7 @@ function sabreBlade(s: SegmentCounts): Piece[] {
         profile.push([0.0125 - 0.003 * t, base + t * (length - 0.01)]);
     }
     profile.push([0, end]);
-    const blade = latheZ(profile, s.lathe, PART_CHROME, 1, 0.16);
+    const blade = latheZ(profile, s.lathe, PART_ALUMINUM, 1, 0.16);
     const tipCap = latheZ(
         [
             [0, end - 0.045],
@@ -804,7 +826,8 @@ function sabreBlade(s: SegmentCounts): Piece[] {
         1,
         0.55,
     );
-    return [bendX(blade, base, k), bendX(tipCap, base, k)];
+    // long and thin: 4 mm through its flat, so it is kept wide enough to draw
+    return [bendX(spinedZ(blade), base, k), bendX(spinedZ(tipCap), base, k)];
 }
 
 /**

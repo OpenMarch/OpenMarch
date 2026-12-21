@@ -1,0 +1,1108 @@
+// cspell:words regrip
+/**
+ * The move player: a move, a cue length and a point in counts to a `Hold`
+ * (both arms' targets and the piece's frame). A bake row is this sampled
+ * once per frame; the renderer puts the piece at `hold.instrument` wherever
+ * the hands are, so one sample drives the arms and the piece, in the hand
+ * or in the air. Pure: no three.js.
+ */
+import { FOREARM, UPPER_ARM, dot, mul, sub, unit } from "../instruments/arm";
+import type { Hold } from "../instruments/holds";
+import type { Vec3 } from "../instruments/mesh";
+import {
+    arcPoint,
+    nudgeStep,
+    riseFor,
+    tossCounts,
+    tossNumber,
+    tossSeconds,
+    type Ends,
+} from "./arc";
+import {
+    across,
+    axisAngle,
+    conj,
+    compose,
+    cross,
+    rotate,
+    slerp,
+    twist,
+    type Frame,
+    type Quat,
+} from "./frame";
+import type { GuardMove, MoveKey, Plane } from "./move";
+import {
+    READY_ARMS,
+    balancePoint,
+    changePose,
+    holdOfPose,
+    mixHead,
+    mixReach,
+    poseOfHold,
+    poseOfKey,
+    reachOfHand,
+    reachLength,
+    swingReach,
+    trackPose,
+    type Pose,
+    type Reach,
+    type Regrip,
+    type Side,
+} from "./pose";
+import { sectionOf } from "./section";
+
+export interface MoveContext {
+    /** The cue's length in counts: for a toss, from its release to its catch. */
+    length: number;
+    /**
+     * A toss's height nudge, in steps (`nudgeStep`): how far its time in
+     * the air moves its rise from its number's, -2 (a tenth less) to 2 (a
+     * tenth more). Absent: none. Ignored for a spin.
+     */
+    nudge?: number;
+    /**
+     * A toss's number, for a toss that takes it from its cue
+     * (`air.turns: "setting"`): its whole turns in the air, 1 to 10.
+     * Absent: 1.
+     */
+    turns?: number;
+    /**
+     * Counts of prep there is time for before the first click, when that
+     * is less than the move's `lead` (a move right behind another). The
+     * prep keeps its end and drops its start; at 0 the toss leaves from
+     * the position itself. Absent: the whole lead.
+     */
+    prep?: number;
+    /** The position the performer is in before the move. */
+    from: Hold;
+    /**
+     * The position after: the one a toss is caught in (the move's `ends`,
+     * or the one underneath for a move without), and the one a spin
+     * blends into.
+     */
+    to: Hold;
+}
+export interface MoveSample {
+    /** Arms, piece frame, head. Its state is the `to` position's. */
+    hold: Hold;
+    inAir: boolean;
+    /**
+     * Whether each hand is holding the piece at this instant. False in the
+     * air, for a free hand at a key or on its way to or from one, for a
+     * hand going round the piece to its other face, and for a hand that
+     * has let go in a spin's blend.
+     */
+    on: { right: boolean; left: boolean };
+    /** Turns per count in the plane at this instant, signed as a toss's `turns`. */
+    turnRate: number;
+    plane: Plane;
+}
+
+/**
+ * Each plane's axis in body space: a positive turn is a right-handed turn
+ * about it. The toaster's axis points back at the performer, so a positive
+ * turn is counterclockwise as the performer sees it: a tip on the
+ * performer's left goes down first. The parallel and 45 axes point up, so
+ * a positive turn is counterclockwise seen from above: a tip that points
+ * forward goes to the performer's left first.
+ */
+export const PLANE_AXIS: Record<Plane, Vec3> = {
+    toaster: [0, 0, -1],
+    parallel: [0, 1, 0],
+    "45": unit([0, 1, 1]),
+};
+/** The turns rotation `q` makes in `plane`, signed as a toss's `turns`, from -0.5 to 0.5. */
+export const turnsIn = (plane: Plane, q: Quat): number =>
+    twist(q, PLANE_AXIS[plane]) / (2 * Math.PI);
+
+const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
+const smooth = (u: number) => {
+    const c = clamp01(u);
+    return c * c * (3 - 2 * c);
+};
+/** How a change of `family`'s piece takes a hand round it, `at` of the way through in even time. */
+const regripOf = (family: string, at: number): Regrip | undefined => {
+    const section = sectionOf(family);
+    return section ? { section, at } : undefined;
+};
+
+/** The length a cue of `length` counts plays at: a toss is in the air for a count at least. */
+export const playedLength = (move: GuardMove, length: number) =>
+    move.kind === "toss" ? Math.max(1, length) : length;
+
+/** The counts of prep a move plays when there is time for `prep`: its lead, or less. */
+export const prepCounts = (move: GuardMove, prep?: number) =>
+    Math.min(move.lead, Math.max(0, prep ?? move.lead));
+
+/**
+ * The number `move`, a toss thrown by its number, plays for a cue's
+ * `turns` setting: a whole number from 1 (`tossNumber`), and no higher
+ * than the piece's own table goes (`air.peaks`), so a flag toss stored as
+ * a 9 is its 4. What a row's name and the scrub page's readout carry.
+ */
+export const tossNumberOf = (move: GuardMove, setting: unknown): number =>
+    Math.min(tossNumber(setting), move.air?.peaks?.length ?? Infinity);
+
+/**
+ * The signed whole turns a toss makes in the air: its own, or its number
+ * (`turns`, a cue's setting, as `tossNumberOf` caps it) the way its
+ * `turnSign` says. 0 for a spin.
+ */
+export function tossTurns(move: GuardMove, turns?: number): number {
+    if (!move.air) return 0;
+    if (move.air.turns !== "setting") return move.air.turns;
+    return (move.air.turnSign ?? 1) * tossNumberOf(move, turns);
+}
+
+/**
+ * Counts of row before the first click (the prep it has time for), and the
+ * row's whole length. A toss's row ends at its catch; a spin's has one
+ * more count, standing in the position after.
+ */
+export function moveSpan(
+    move: GuardMove,
+    length: number,
+    prep?: number,
+): { lead: number; total: number } {
+    const lead = prepCounts(move, prep);
+    return {
+        lead,
+        total:
+            lead + playedLength(move, length) + (move.kind === "spin" ? 1 : 0),
+    };
+}
+
+/** Counts from the release to the catch of a toss played at `length`; zero when it has no air. */
+export function airCounts(move: GuardMove, length: number): number {
+    return move.air ? playedLength(move, length) : 0;
+}
+
+/**
+ * A change between two positions of one family at `u` (0 to 1), and which
+ * hands hold the piece: the piece's frame eased, both hands kept on their
+ * grip points. A hand that is on top of the piece in one position and
+ * under it in the other lets go and goes round it (`changePose`), one hand
+ * at a time.
+ */
+export function changeSample(
+    from: Hold,
+    to: Hold,
+    u: number,
+): { hold: Hold; on: Pose["on"] } {
+    if (u <= 0) return { hold: from, on: poseOfHold(from).on };
+    if (u >= 1) return { hold: to, on: poseOfHold(to).on };
+    const pose = changePose(
+        poseOfHold(from),
+        poseOfHold(to),
+        smooth(u),
+        regripOf(to.family, u),
+    );
+    return { hold: holdOfPose(pose, to), on: pose.on };
+}
+/** The hold of a change between two positions at `u` (`changeSample`). */
+export const sampleChange = (from: Hold, to: Hold, u: number): Hold =>
+    changeSample(from, to, u).hold;
+
+type Air = NonNullable<GuardMove["air"]>;
+
+/** The piece `u` of the way through the air: its balance point on the arc, turning `turns` times about it. */
+function airFrame(
+    air: Air,
+    turns: number,
+    release: Frame,
+    caught: Frame,
+    rise: number,
+    u: number,
+): Frame {
+    // Whole turns, so the piece lands as the catch position has it. What
+    // the catch differs from the release by is split in two: the swing in
+    // the plane joins the turns, and the rest (a roll about the piece's
+    // own length, when it lies in the plane at both ends) is eased in
+    // beside it, so the piece stays in its plane all the way round.
+    const axis = PLANE_AXIS[air.plane];
+    const between = compose(caught.q, conj(release.q));
+    const [from, to] = [release.q, caught.q].map((q) =>
+        across(rotate(q, [0, 0, 1]), axis),
+    );
+    const swing =
+        Math.hypot(...from) > 1e-3 && Math.hypot(...to) > 1e-3
+            ? Math.atan2(dot(cross(from, to), axis), dot(from, to))
+            : twist(between, axis);
+    const rest = compose(axisAngle(axis, -swing), between);
+    const q = compose(
+        axisAngle(axis, (2 * Math.PI * turns + swing) * u),
+        compose(slerp([0, 0, 0, 1], rest, u), release.q),
+    );
+    const balance = arcPoint(
+        balancePoint(release, air.balance),
+        balancePoint(caught, air.balance),
+        rise,
+        u,
+    );
+    return { q, o: sub(balance, mul(rotate(q, [0, 0, 1]), air.balance)) };
+}
+
+/**
+ * The arms while a piece is in the air. They are on the catch position's
+ * grips, still, `HANDS_EARLY` counts before the piece lands: the arms are
+ * already down when it arrives (owner, 2026-12-12). Before that each arm
+ * leaves the release for where it waits and comes from there to the catch
+ * grips with its wrist going `ARM_SPEED` meters a count on average (never
+ * in under `ARM_COUNTS`, since a hand turns over on the way however near
+ * it is), a pace that keeps the arm's bones inside the checks' limits, and
+ * waits between.
+ * A short air has no time for both trips: the arm then goes only as far
+ * toward where it waits as the time allows, at the same pace, and is
+ * still on the catch grips on time.
+ */
+export const HANDS_EARLY = 0.25;
+const ARM_SPEED = 1.8;
+const ARM_COUNTS = 0.35;
+
+/** How an arm spends the air: counts to leave, counts to come back, when it starts back, and how far toward its wait it gets (0 to 1). */
+function armTiming(
+    [release, ready, caught]: [Reach, Reach, Reach],
+    counts: number,
+) {
+    const far = (a: Reach, b: Reach) => Math.hypot(...sub(a.wrist, b.wrist));
+    const free = Math.max(0, counts - HANDS_EARLY);
+    // a short trip still turns the hand over: it takes `ARM_COUNTS` at least
+    const [out, back] = [far(release, ready), far(ready, caught)].map((d) =>
+        Math.max(ARM_COUNTS, d / ARM_SPEED),
+    );
+    const share = out + back > free ? free / (out + back) : 1;
+    return {
+        out: out * share,
+        back: back * share,
+        returns: free - back * share,
+        share,
+    };
+}
+
+/** Counts a toss's prep takes to leave the position before for its keys: from its start to its first key. */
+function leaveCounts(move: GuardMove): number {
+    // the position before gives way by the first key after the prep starts
+    const first = move.keys.find((key) => key.at > -move.lead)?.at ?? 0;
+    return first + move.lead;
+}
+
+/**
+ * How far out of the position before a toss's prep is, `since` counts
+ * after it started (0 to 1, in even time): all the way after
+ * `leaveCounts`, whenever the prep starts.
+ */
+const goneBy = (move: GuardMove, since: number) =>
+    clamp01(since / leaveCounts(move));
+
+/**
+ * The pose a toss leaves the hands in: its release key, or with a prep too
+ * short to leave the position before, as far toward it as the prep got.
+ */
+function releasePose(move: GuardMove, ctx: MoveContext): Pose {
+    const release = poseOfKey(move.keys[move.keys.length - 1]);
+    const gone = goneBy(move, prepCounts(move, ctx.prep));
+    if (gone >= 1) return release;
+    const from = poseOfHold(ctx.from);
+    return gone > 0
+        ? changePose(from, release, smooth(gone), regripOf(move.family, gone))
+        : from;
+}
+
+/** What a toss's natural time depends on: where it leaves from and lands, its number, and its prep. */
+type TossOf = Pick<MoveContext, "from" | "to" | "turns" | "prep">;
+
+/**
+ * The heights a toss's balance point leaves from and lands at, for the
+ * performer's body: its release (as far as its prep gets it) and its catch
+ * position.
+ */
+function tossEnds(move: GuardMove, toss: TossOf): Ends {
+    const balance = move.air?.balance ?? 0;
+    const ctx = { ...toss, length: 1 };
+    return [
+        balancePoint(releasePose(move, ctx).frame, balance)[1],
+        balancePoint(poseOfHold(toss.to).frame, balance)[1],
+    ];
+}
+
+/**
+ * The natural seconds in the air of `move`, a toss, thrown as `toss` says:
+ * free fall for the rise its number's height asks of this release and
+ * catch (`tossSeconds`).
+ */
+export const naturalSeconds = (move: GuardMove, toss: TossOf): number =>
+    tossSeconds(
+        tossTurns(move, toss.turns),
+        tossEnds(move, toss),
+        move.air?.peaks,
+    );
+
+/**
+ * The counts `move`, a toss, takes at `secondsPerCount` thrown as `toss`
+ * says: its natural length, whole, a count at least (`tossCounts`). The
+ * length a toss is given when it is placed.
+ */
+export const naturalCounts = (
+    move: GuardMove,
+    toss: TossOf,
+    secondsPerCount: number,
+): number =>
+    tossCounts(
+        tossTurns(move, toss.turns),
+        secondsPerCount,
+        tossEnds(move, toss),
+        move.air?.peaks,
+    );
+
+/**
+ * The height nudge of `move`, a toss thrown as `toss` says, for `seconds`
+ * in the air: its step (`nudgeStep`) against its natural time. What a
+ * row's name and `MoveContext.nudge` carry in place of the seconds.
+ */
+export const nudgeOf = (
+    move: GuardMove,
+    toss: TossOf,
+    seconds: number,
+): number => nudgeStep(seconds, naturalSeconds(move, toss));
+
+/**
+ * The toss in the air at count `t` of `counts`: the piece on its arc into
+ * the catch position `ctx.to`; the arms leave the release, wait
+ * (`READY_ARMS`, or the move's own) and are on the catch position's grips
+ * before it lands.
+ */
+function airPose(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    t: number,
+    counts: number,
+): Pose {
+    const release = releasePose(move, ctx);
+    const caught = poseOfHold(ctx.to);
+    const turns = tossTurns(move, ctx.turns);
+    const ends: Ends = [
+        balancePoint(release.frame, air.balance)[1],
+        balancePoint(caught.frame, air.balance)[1],
+    ];
+    const frame = airFrame(
+        air,
+        turns,
+        release.frame,
+        caught.frame,
+        riseFor(turns, ctx.nudge ?? 0, ends, air.peaks),
+        t / counts,
+    );
+    const ready = air.ready ?? {};
+    /** How far through a trip of `length` counts that started at `start` the arm is, eased. */
+    const through = (start: number, length: number) =>
+        length > 0 ? smooth((t - start) / length) : t >= start ? 1 : 0;
+    const hand = (side: Side) => {
+        const waits = reachOfHand(ready[side] ?? READY_ARMS[side], frame, side);
+        const time = armTiming([release[side], waits, caught[side]], counts);
+        // each trip swings the arm about its shoulder
+        return swingReach(
+            swingReach(
+                release[side],
+                waits,
+                side,
+                through(0, time.out) * time.share,
+            ),
+            caught[side],
+            side,
+            through(time.returns, time.back),
+        );
+    };
+    // the head goes up and comes down with the slower arm, a quarter count each way at most
+    const turn = Math.min(0.25, Math.max(0, counts - HANDS_EARLY) / 2);
+    return {
+        frame,
+        right: hand("right"),
+        left: hand("left"),
+        head: mixHead(
+            mixHead(release.head, ready.head, through(0, turn)),
+            caught.head,
+            through(counts - HANDS_EARLY - turn, turn),
+        ),
+        on: { right: false, left: false },
+    };
+}
+
+/**
+ * The prep at count `t` (after -`prep`, up to 0): out of the position
+ * before and through the keys to the release. A prep shorter than the lead
+ * keeps its end and drops its start: the keys play in their own time, and
+ * the performer leaves the position for them over the same counts a whole
+ * prep takes to (`leaveCounts`), starting when the short prep does. So a
+ * toss a count behind a catch goes from the catch position straight into a
+ * quick dip and throw; with less time than it takes to leave the position,
+ * the toss is released that far out of it.
+ */
+function prepPose(
+    move: GuardMove,
+    ctx: MoveContext,
+    t: number,
+    prep: number,
+): Pose {
+    const track = trackPose(move.keys, t);
+    const gone = goneBy(move, t + prep);
+    if (gone >= 1) return track;
+    return changePose(
+        poseOfHold(ctx.from),
+        track,
+        smooth(gone),
+        regripOf(move.family, gone),
+    );
+}
+
+function sampleToss(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    t: number,
+): MoveSample {
+    const length = playedLength(move, ctx.length);
+    const prep = prepCounts(move, ctx.prep);
+    const inAir = t > 0 && t < length;
+    const sample = (hold: Hold, on: Pose["on"]): MoveSample => ({
+        hold,
+        inAir,
+        on,
+        turnRate: inAir ? tossTurns(move, ctx.turns) / length : 0,
+        plane: air.plane,
+    });
+    const posed = (pose: Pose) => sample(holdOfPose(pose, ctx.to), pose.on);
+    if (t <= -prep) return sample(ctx.from, poseOfHold(ctx.from).on);
+    // caught: exactly the catch position, and nothing after
+    if (t >= length) return sample(ctx.to, poseOfHold(ctx.to).on);
+    if (t <= 0) return posed(prepPose(move, ctx, t, prep));
+    return posed(airPose(move, air, ctx, t, length));
+}
+
+/** A blend between two poses that may both be moving: at count `x`, the two poses, how far between them, and how a hand goes round the piece on the way. */
+type Blend = (
+    x: number,
+) => [from: Pose, to: Pose, u: number, regrip: Regrip | undefined];
+/** How many points of a blend are tried to see whether a hand can stay on the piece through it. */
+const BLEND_STEPS = 16;
+
+/** Whether `side`'s hand, carried by the piece through the blend from count `start` to `end`, stays within reach. */
+function staysInReach(
+    blend: Blend,
+    [start, end]: [number, number],
+    side: Side,
+): boolean {
+    const lengthAt = (x: number) =>
+        reachLength(changePose(...blend(x))[side], side);
+    // within the arm's length, or no further than it already is at one end
+    const limit = Math.max(UPPER_ARM + FOREARM, lengthAt(start), lengthAt(end));
+    for (let i = 1; i < BLEND_STEPS; i++)
+        if (lengthAt(start + ((end - start) * i) / BLEND_STEPS) > limit + 1e-9)
+            return false;
+    return true;
+}
+
+/**
+ * The blend at count `t`, hand by hand. A hand the piece can carry all the
+ * way within reach stays on the piece. One it would take out of reach
+ * (a flag's pole dropping through the hands) lets go instead: its wrist
+ * goes straight through body space from where the one pose has it to
+ * where the other does, which never leaves reach when both ends are in
+ * it, and it holds the piece again when the blend is over.
+ */
+function blendPose(blend: Blend, span: [number, number], t: number): Pose {
+    const [from, to, u, regrip] = blend(t);
+    const pose = changePose(from, to, u, regrip);
+    for (const side of ["right", "left"] as const) {
+        if (staysInReach(blend, span, side)) continue;
+        pose[side] = mixReach(from[side], to[side], side, u);
+        pose.on = { ...pose.on, [side]: false };
+    }
+    return pose;
+}
+
+/** Counts a spin takes to leave the position before it, and to reach the one after. */
+const SPIN_BLEND = 0.25;
+/** Half the span the spin's turn rate is measured over, counts. */
+const RATE_STEP = 1 / 128;
+
+/** How fast the loop's keys turn the piece at count `t` of the loop, turns per count. */
+function loopRate(
+    move: GuardMove,
+    loop: number,
+    plane: Plane,
+    t: number,
+): number {
+    const at = (x: number) =>
+        trackPose(move.keys, ((x % loop) + loop) % loop).frame.q;
+    const step = compose(at(t + RATE_STEP), conj(at(t - RATE_STEP)));
+    return turnsIn(plane, step) / (2 * RATE_STEP);
+}
+
+/** How far apart two turns are, degrees from -180 to 180: a turn of 180 and one of -180 are the same turn. */
+const turnApart = (a: number, b: number): number =>
+    ((((a - b) % 360) + 540) % 360) - 180;
+
+/** Whether two holds pose the arms and the piece the same, to a hundredth of a millimeter and a thousandth of a degree of the hands' turn. */
+function sameHold(a: Hold, b: Hold): boolean {
+    const near = (x: Vec3, y: Vec3) => Math.hypot(...sub(x, y)) < 1e-5;
+    return (
+        near(a.instrument.origin, b.instrument.origin) &&
+        near(a.instrument.bellAxis, b.instrument.bellAxis) &&
+        near(a.instrument.capsAxis, b.instrument.capsAxis) &&
+        (["right", "left"] as const).every(
+            (side) =>
+                near(a[side].wrist, b[side].wrist) &&
+                near(a[side].elbow, b[side].elbow) &&
+                near(a[side].fingers, b[side].fingers) &&
+                // the sabre's two flats differ only in how the hands are turned
+                Math.abs(
+                    turnApart(a[side].handTurn ?? 0, b[side].handTurn ?? 0),
+                ) < 1e-3,
+        )
+    );
+}
+
+/** The counts a list of keys that runs from 0 takes. */
+const spanOf = (keys: readonly MoveKey[]) => keys[keys.length - 1].at;
+
+/** How fast `keys` turn the piece at count `x` of them, turns per count: measured inside them, so it is whole at their two ends too. */
+function trackRate(keys: readonly MoveKey[], plane: Plane, x: number): number {
+    const [from, to] = [
+        Math.max(0, x - RATE_STEP),
+        Math.min(spanOf(keys), x + RATE_STEP),
+    ];
+    if (!(to > from)) return 0;
+    const step = compose(
+        trackPose(keys, to).frame.q,
+        conj(trackPose(keys, from).frame.q),
+    );
+    return turnsIn(plane, step) / (to - from);
+}
+
+/**
+ * How a spin that enters (`GuardMove.enters`) spends a cue: a change of
+ * position at an end that needs one, a way in and a way out at an end that
+ * has one (`GuardMove.ways`), and whole loops between.
+ */
+interface SpinPlan {
+    /** Counts of each end's change of position; 0 at an end without one. */
+    changeIn: number;
+    changeOut: number;
+    /** The way in's keys and the way out's, at an end that has one. */
+    wayIn?: readonly MoveKey[];
+    wayOut?: readonly MoveKey[];
+    /** Whole loops between. */
+    loops: number;
+    /**
+     * A way that is the only one and meets the loop partway
+     * (`SpinWays.positions[].inAlone`, `outAlone`): the count of the loop
+     * a way in joins it at, the rest of that loop playing after it; the
+     * count a way out leaves it at, the loop playing from its start to
+     * there before it; and the counts the spin stands in its first key
+     * before it turns, so a way out ends on the cue's last click.
+     */
+    joins?: number;
+    leaves?: number;
+    waits?: number;
+}
+
+function spinPlan(
+    move: GuardMove,
+    enters: number,
+    { length, from, to }: Pick<MoveContext, "length" | "from" | "to">,
+): SpinPlan {
+    const loop = move.loop ?? 0;
+    const is = (hold: Hold, key: MoveKey) =>
+        sameHold(hold, holdOfPose(poseOfKey(key), to));
+    const [fromHome, toHome] = [is(from, move.keys[0]), is(to, move.keys[0])];
+    // a change at each end that needs one, each half the cue at most
+    const change = Math.min(enters, length / 2);
+    const plan = (ways: GuardMove["ways"]): SpinPlan | null => {
+        const wayIn = fromHome
+            ? undefined
+            : ways?.positions.find((way) => is(from, way.in[0]))?.in;
+        const wayOut = toHome
+            ? undefined
+            : ways?.positions.find((way) => is(to, way.out[way.out.length - 1]))
+                  ?.out;
+        const changeIn = fromHome || wayIn ? 0 : change;
+        const changeOut = toHome || wayOut ? 0 : change;
+        const room =
+            length -
+            changeIn -
+            changeOut -
+            (wayIn ? spanOf(wayIn) : 0) -
+            (wayOut ? spanOf(wayOut) : 0);
+        if (room < -1e-9) return null;
+        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        // One way and no loop beside it: nothing takes the piece between
+        // the handover and the first key's own position at the other end.
+        if (loops === 0 && ((wayIn && toHome) || (wayOut && fromHome)))
+            return null;
+        return { changeIn, changeOut, wayIn, wayOut, loops };
+    };
+    // with no room for its ways it changes in and out, which always fits
+    return (move.ways && plan(move.ways)) || plan(undefined)!;
+}
+
+/**
+ * Counts a spin without `enters` takes to change between `hold` and its
+ * first key's pose, for a position too far from its loop for the
+ * quarter-count blend (`GuardMove.entersFor`); 0 for any other.
+ */
+const farChange = (move: GuardMove, hold: Hold): number =>
+    move.entersFor?.[hold.state] ?? 0;
+
+/**
+ * How a spin without `enters` that has ways (`GuardMove.ways`) spends a
+ * cue out of or into a position one of them is for: that way at that end,
+ * and at the other end what a spin without ways has there, a plain change
+ * (`GuardMove.entersFor`, each half the cue at most) or the quarter-count
+ * blend (`changeIn`/`changeOut` 0). Null when neither end has a way, or
+ * the cue has no room for them: then it plays as a spin without ways.
+ */
+function waySpinPlan(
+    move: GuardMove,
+    { length, from, to }: Pick<MoveContext, "length" | "from" | "to">,
+): SpinPlan | null {
+    const ways = move.ways;
+    if (!ways || move.enters !== undefined) return null;
+    const loop = move.loop ?? 0;
+    const is = (hold: Hold, key: MoveKey) =>
+        sameHold(hold, holdOfPose(poseOfKey(key), to));
+    const [goesIn, goesOut] = [
+        ways.positions.find((way) => is(from, way.in[0])),
+        ways.positions.find((way) => is(to, way.out[way.out.length - 1])),
+    ];
+    if (!goesIn && !goesOut) return null;
+    const changeIn = goesIn ? 0 : Math.min(farChange(move, from), length / 2);
+    const changeOut = goesOut ? 0 : Math.min(farChange(move, to), length / 2);
+    // the only way, meeting the loop partway: the rest of that loop beside it
+    const alone = goesIn && goesOut ? undefined : (goesIn ?? goesOut);
+    if (alone === goesIn && goesIn?.inAlone) {
+        const { keys, joins } = goesIn.inAlone;
+        const room = length - changeOut - spanOf(keys) - (loop - joins);
+        if (room < -1e-9) return null;
+        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        return { changeIn, changeOut, wayIn: keys, loops, joins };
+    }
+    if (alone === goesOut && goesOut?.outAlone) {
+        const { keys, leaves } = goesOut.outAlone;
+        const room = length - changeIn - spanOf(keys) - leaves;
+        if (room < -1e-9) return null;
+        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        const waits = Math.max(0, room - loops * loop);
+        return { changeIn, changeOut, wayOut: keys, loops, leaves, waits };
+    }
+    const [wayIn, wayOut] = [goesIn?.in, goesOut?.out];
+    const room =
+        length -
+        changeIn -
+        changeOut -
+        (wayIn ? spanOf(wayIn) : 0) -
+        (wayOut ? spanOf(wayOut) : 0);
+    if (room < -1e-9) return null;
+    const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+    return { changeIn, changeOut, wayIn, wayOut, loops };
+}
+
+/**
+ * The counts a spin needs to turn one whole loop out of `from` and back
+ * into `to`. Without `enters` that is its loop, or as many of them as it
+ * takes to show from a far position (`GuardMove.wholeLoops`), and a
+ * change's counts at an end that has one (`GuardMove.entersFor`); with a way at either end
+ * (`GuardMove.ways`) the ways' own turns stand for the loop, so it is
+ * the ways' counts and the other end's change. A spin that enters adds a
+ * change of `enters` counts at each end that is not its first key's own
+ * position (`sampleEnteredSpin`): a cone out of front angle is its 4
+ * counts, out of carry 5. An end with a way (`GuardMove.ways`) takes the
+ * way's counts instead, and the way's own turn then stands for the loop,
+ * unless the other end is the first key's own position: the rifle's left
+ * spin is 2 counts over right flat (in and out), and 2 from right flat
+ * into left flat (in and one loop). Not whole: the editor rounds it up to
+ * the counts a cue takes. 0 for a toss.
+ */
+export function wholeLoopCounts(
+    move: GuardMove,
+    { from, to }: Pick<MoveContext, "from" | "to">,
+): number {
+    if (move.kind !== "spin") return 0;
+    const loop = move.loop ?? 0;
+    if (move.enters === undefined) {
+        // long enough for any way, so the plan says which ends have one
+        const ways = waySpinPlan(move, { length: 1e6, from, to });
+        if (!ways) {
+            const loops = Math.max(
+                1,
+                ...[from, to].map((h) => move.wholeLoops?.[h.state] ?? 1),
+            );
+            return loops * loop + farChange(move, from) + farChange(move, to);
+        }
+        return (
+            (ways.wayIn ? spanOf(ways.wayIn) : farChange(move, from)) +
+            (ways.wayOut ? spanOf(ways.wayOut) : farChange(move, to)) +
+            // the part of a loop beside a way that meets it partway
+            (ways.joins === undefined ? 0 : loop - ways.joins) +
+            (ways.leaves ?? 0)
+        );
+    }
+    const enters = move.enters;
+    // long enough for any way, so the plan says which ends have one
+    const { changeIn, changeOut, wayIn, wayOut } = spinPlan(move, enters, {
+        length: 1e6,
+        from,
+        to,
+    });
+    const ends =
+        (wayIn ? spanOf(wayIn) : changeIn > 0 ? enters : 0) +
+        (wayOut ? spanOf(wayOut) : changeOut > 0 ? enters : 0);
+    const turnsInWays =
+        (wayIn || wayOut) && (wayIn ? changeOut > 0 || wayOut : changeIn > 0);
+    return ends + (turnsInWays ? 0 : loop);
+}
+
+/** What a planned spin plays: each loop's keys, and the poses its turning starts from and ends in. */
+function spinTracks(
+    move: GuardMove,
+    {
+        wayIn,
+        wayOut,
+        loops,
+        joins,
+        leaves,
+    }: Pick<SpinPlan, "wayIn" | "wayOut" | "loops" | "joins" | "leaves">,
+) {
+    const first = poseOfKey(move.keys[0]);
+    // a way that meets the loop partway: the loops beside it are the loop's own, from its first key and to it
+    if (joins !== undefined || leaves !== undefined)
+        return {
+            loopKeys: () => move.keys,
+            begins: wayIn ? poseOfKey(wayIn[0]) : first,
+            settles: wayOut ? poseOfKey(wayOut[wayOut.length - 1]) : first,
+        };
+    const ways = move.ways;
+    /** The keys of loop `i` of the cue's: its own, or beside a way the ones that start or end at the handover. */
+    const loopKeys = (i: number) => {
+        const [starts, ends] = [wayIn && i === 0, wayOut && i === loops - 1];
+        if (!ways || !(starts || ends)) return move.keys;
+        return starts && ends
+            ? ways.betweenHandovers
+            : starts
+              ? ways.fromHandover
+              : ways.toHandover;
+    };
+    // the poses the turning starts from and ends in
+    const begins = wayIn
+        ? poseOfKey(wayIn[0])
+        : loops > 0
+          ? poseOfKey(loopKeys(0)[0])
+          : wayOut
+            ? poseOfKey(wayOut[0])
+            : first;
+    const lastKey = (keys: readonly MoveKey[]) => keys[keys.length - 1];
+    const settles = wayOut
+        ? poseOfKey(lastKey(wayOut))
+        : loops > 0 && loopKeys(loops - 1) !== move.keys
+          ? poseOfKey(lastKey(loopKeys(loops - 1)))
+          : loops === 0 && wayIn
+            ? poseOfKey(lastKey(wayIn))
+            : first;
+    return { loopKeys, begins, settles };
+}
+
+/**
+ * A spin that enters (`GuardMove.enters`): its first key is a position's
+ * own grips. Out of another position the performer changes into them over
+ * `enters` counts from the first click, as a change of position goes, and
+ * the spin turns from there; into another position after, the same over
+ * the cue's last `enters` counts. Between, whole loops from the first key
+ * and the first key's pose for what is left.
+ *
+ * Out of or into a position the spin has a way for (`GuardMove.ways`), the
+ * way's keys play in place of that end's change, so the piece turns from
+ * the first click or to the last, and the loop beside a way is the one
+ * that starts or ends at the handover. What is left of the cue after its
+ * whole loops it stands in the pose the turning ended in.
+ */
+function sampleEnteredSpin(
+    move: GuardMove,
+    enters: number,
+    ctx: MoveContext,
+    t: number,
+): MoveSample {
+    const { length } = ctx;
+    const plane = move.plane ?? "toaster";
+    const sample = (hold: Hold, on: Pose["on"], turnRate = 0): MoveSample => ({
+        hold,
+        inAir: false,
+        on,
+        turnRate,
+        plane,
+    });
+    const posed = (pose: Pose, turnRate = 0) =>
+        sample(holdOfPose(pose, ctx.to), pose.on, turnRate);
+    if (t <= 0) return sample(ctx.from, poseOfHold(ctx.from).on);
+    if (t >= length) return sample(ctx.to, poseOfHold(ctx.to).on);
+    const { changeIn, changeOut, wayIn, wayOut, loops } = spinPlan(
+        move,
+        enters,
+        ctx,
+    );
+    const { begins, settles } = spinTracks(move, { wayIn, wayOut, loops });
+    const [starts, ends] = [changeIn, length - changeOut];
+    if (t < starts) {
+        const { hold, on } = changeSample(
+            ctx.from,
+            holdOfPose(begins, ctx.to),
+            t / changeIn,
+        );
+        return sample(hold, on);
+    }
+    if (t > ends) {
+        const { hold, on } = changeSample(
+            holdOfPose(settles, ctx.to),
+            ctx.to,
+            (t - ends) / changeOut,
+        );
+        return sample(hold, on);
+    }
+    const turn = turningAt(move, { wayIn, wayOut, loops }, t - starts);
+    return posed(turn.pose, turn.rate);
+}
+
+/**
+ * A planned spin's pose and turn rate `x` counts after its turning starts:
+ * its way in, its whole loops, its way out, then the pose the turning
+ * ended in.
+ */
+function turningAt(
+    move: GuardMove,
+    plan: Pick<
+        SpinPlan,
+        "wayIn" | "wayOut" | "loops" | "joins" | "leaves" | "waits"
+    >,
+    x: number,
+): { pose: Pose; rate: number } {
+    const { wayIn, wayOut, loops, joins, leaves, waits = 0 } = plan;
+    const loop = move.loop ?? 0;
+    const plane = move.plane ?? "toaster";
+    const { loopKeys, begins, settles } = spinTracks(move, plan);
+    /** The loop's own keys at count `at` of the loop. */
+    const own = (at: number) => ({
+        pose: trackPose(move.keys, at),
+        rate: loopRate(move, loop, plane, at),
+    });
+    // standing in the first key until the turning has just the time it needs
+    x -= waits;
+    if (!(x > 0)) return { pose: begins, rate: 0 };
+    if (wayIn) {
+        if (x < spanOf(wayIn))
+            return {
+                pose: trackPose(wayIn, x),
+                rate: trackRate(wayIn, plane, x),
+            };
+        x -= spanOf(wayIn);
+    }
+    if (joins !== undefined) {
+        // the rest of the loop the way in joined
+        if (x < loop - joins) return own(joins + x);
+        x -= loop - joins;
+    }
+    if (x < loops * loop) {
+        const keys = loopKeys(Math.floor(x / loop));
+        return {
+            pose: trackPose(keys, x % loop),
+            rate:
+                keys === move.keys
+                    ? loopRate(move, loop, plane, x)
+                    : trackRate(keys, plane, x % loop),
+        };
+    }
+    x -= loops * loop;
+    if (leaves !== undefined) {
+        // the loop up to where the way out leaves it
+        if (x < leaves) return own(x);
+        x -= leaves;
+    }
+    if (wayOut && x < spanOf(wayOut))
+        return {
+            pose: trackPose(wayOut, x),
+            rate: trackRate(wayOut, plane, x),
+        };
+    return { pose: settles, rate: 0 };
+}
+
+/**
+ * A spin without `enters`, out of or into a position it has a way for
+ * (`waySpinPlan`). The way's keys play at that end, so the piece turns
+ * from the first click or to the last; whole loops follow or come before
+ * it, the one beside a way starting or ending at the handover; and the
+ * other end is what the spin has there without ways: a plain change over
+ * its `entersFor` counts, or the quarter-count blend, which here goes
+ * between the position and whatever the turning is playing.
+ */
+function sampleWaySpin(
+    move: GuardMove,
+    plan: SpinPlan,
+    ctx: MoveContext,
+    t: number,
+): MoveSample {
+    const { length } = ctx;
+    const plane = move.plane ?? "toaster";
+    const sample = (hold: Hold, on: Pose["on"], turnRate = 0): MoveSample => ({
+        hold,
+        inAir: false,
+        on,
+        turnRate,
+        plane,
+    });
+    const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
+    if (t <= 0) return sample(ctx.from, from.on);
+    if (t >= length) return sample(ctx.to, to.on);
+    const { changeIn, changeOut, wayIn, wayOut } = plan;
+    const { begins, settles } = spinTracks(move, plan);
+    const [starts, ends] = [changeIn, length - changeOut];
+    if (t < starts) {
+        const { hold, on } = changeSample(
+            ctx.from,
+            holdOfPose(begins, ctx.to),
+            t / changeIn,
+        );
+        return sample(hold, on);
+    }
+    if (t > ends) {
+        const { hold, on } = changeSample(
+            holdOfPose(settles, ctx.to),
+            ctx.to,
+            (t - ends) / changeOut,
+        );
+        return sample(hold, on);
+    }
+    const turning = (x: number) => turningAt(move, plan, x - starts);
+    const blend = Math.min(SPIN_BLEND, (ends - starts) / 2);
+    let { pose } = turning(t);
+    if (!wayIn && changeIn === 0 && t < blend)
+        pose = blendPose(
+            (x) => [
+                from,
+                turning(x).pose,
+                smooth(x / blend),
+                regripOf(move.family, clamp01(x / blend)),
+            ],
+            [0, blend],
+            t,
+        );
+    else if (!wayOut && changeOut === 0 && t > length - blend)
+        pose = blendPose(
+            (x) => [
+                turning(x).pose,
+                to,
+                smooth((x - (length - blend)) / blend),
+                regripOf(move.family, clamp01((x - (length - blend)) / blend)),
+            ],
+            [length - blend, length],
+            t,
+        );
+    return sample(holdOfPose(pose, ctx.to), pose.on, turning(t).rate);
+}
+
+function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
+    if (move.enters !== undefined)
+        return sampleEnteredSpin(move, move.enters, ctx, t);
+    const ways = waySpinPlan(move, ctx);
+    if (ways) return sampleWaySpin(move, ways, ctx, t);
+    const { length } = ctx;
+    const loop = move.loop ?? 0;
+    const plane = move.plane ?? "toaster";
+    // a change at an end that is too far for the blend (`GuardMove.entersFor`); none anywhere else
+    const [changeIn, changeOut] = [ctx.from, ctx.to].map((hold) =>
+        Math.min(farChange(move, hold), length / 2),
+    );
+    const [starts, ends] = [changeIn, length - changeOut];
+    const room = ends - starts;
+    // whole loops only, so it stops as it started; what is left of the cue it holds
+    const spun = loop > 0 ? Math.floor(room / loop + 1e-9) * loop : 0;
+    const spinning = t > starts && t < starts + spun;
+    const sample = (hold: Hold, on: Pose["on"]): MoveSample => ({
+        hold,
+        inAir: false,
+        on,
+        turnRate: spinning ? loopRate(move, loop, plane, t - starts) : 0,
+        plane,
+    });
+    const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
+    if (t <= 0) return sample(ctx.from, from.on);
+    if (t >= length) return sample(ctx.to, to.on);
+    // the loop's pose at count `x` of the cue: standing in its first key once the whole loops are done
+    const track = (x: number) =>
+        trackPose(
+            move.keys,
+            x > starts && x < starts + spun ? (x - starts) % loop : 0,
+        );
+    if (t < starts) {
+        const { hold, on } = changeSample(
+            ctx.from,
+            holdOfPose(track(0), ctx.to),
+            t / changeIn,
+        );
+        return sample(hold, on);
+    }
+    if (t > ends) {
+        const { hold, on } = changeSample(
+            holdOfPose(track(0), ctx.to),
+            ctx.to,
+            (t - ends) / changeOut,
+        );
+        return sample(hold, on);
+    }
+    const blend = Math.min(SPIN_BLEND, room / 2);
+    let pose = track(t);
+    if (changeIn === 0 && t < blend)
+        pose = blendPose(
+            (x) => [
+                from,
+                track(x),
+                smooth(x / blend),
+                regripOf(move.family, clamp01(x / blend)),
+            ],
+            [0, blend],
+            t,
+        );
+    else if (changeOut === 0 && t > length - blend)
+        pose = blendPose(
+            (x) => [
+                track(x),
+                to,
+                smooth((x - (length - blend)) / blend),
+                regripOf(move.family, clamp01((x - (length - blend)) / blend)),
+            ],
+            [length - blend, length],
+            t,
+        );
+    return sample(holdOfPose(pose, ctx.to), pose.on);
+}
+
+/**
+ * `t` in counts from the first click, from -lead on.
+ *
+ * A toss of length L: from -lead (or the shorter prep `ctx.prep` leaves
+ * time for) to 0 it leaves `ctx.from` through the prep keys to the release
+ * key; it is in the air for L counts, turning its number of times; at L it
+ * is caught, exactly in `ctx.to`, and stays there. A cue shorter than a
+ * count plays at a count.
+ *
+ * A spin of length L loops its keys from 0 for as many whole loops as fit
+ * in L, leaving `ctx.from` over the first quarter count and reaching
+ * `ctx.to` over the last. In those two blends a hand the piece would carry
+ * out of reach lets go and takes the piece again at the blend's end.
+ */
+export function sampleMove(
+    move: GuardMove,
+    ctx: MoveContext,
+    t: number,
+): MoveSample {
+    return move.kind === "toss" && move.air
+        ? sampleToss(move, move.air, ctx, t)
+        : sampleSpin(move, ctx, t);
+}

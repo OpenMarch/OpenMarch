@@ -46,7 +46,7 @@ import {
     type StepOffFoot,
 } from "./marcherBodies";
 import type { FlagTiles } from "./flagDesigns";
-import { hornRowSpec } from "./hornRows";
+import { hornRowSpec, isSampledRow } from "./hornRows";
 import { holdClip, poseArms, type ArmPose } from "./armPose";
 import { PIT_PLAYING } from "@/view3d/core/instruments/holds";
 import { playingSource } from "@/view3d/core/pit/pitPlayers";
@@ -335,7 +335,7 @@ const NO_BAKE_OPTIONS: WindowBakeOptions = {};
  */
 export function bakeOptionsFor(
     gl: Pick<WebGLRenderer, "capabilities" | "extensions">,
-): Required<Omit<ChannelBakeOptions, "pool">> {
+): Required<Omit<ChannelBakeOptions, "pool" | "keep">> {
     return {
         limits: bakeLimits(
             gl.capabilities.maxTextureSize,
@@ -367,9 +367,10 @@ export function useContextRestores(
 
 /**
  * Bakes `names` (clip names with their class suffix) as Feet rows and
- * `hornRows` (hold and transition rows, `hornRows.ts`) as Horn/Equipment
- * rows, and builds the meshes. Rebuilt when the assets, rows, looks or
- * quality change; the previous set and its bake texture are disposed.
+ * `hornRows` (hold, transition, change and work rows, `hornRows.ts`) as
+ * Horn/Equipment rows, and builds the meshes. Rebuilt when the assets,
+ * rows, looks or quality change; the previous set and its bake texture are
+ * disposed.
  */
 export function useMarcherBodies(
     assets: MarcherAssets | null,
@@ -431,7 +432,8 @@ export function useMarcherBodies(
         // eslint-disable-next-line no-console -- the bake size and time are the main cost to watch
         console.info(
             `3D View: baked ${Object.keys(baked.rows).length} rows ` +
-                `(Feet ${feet.rows} texture rows, Horn ${hornCh.rows}), ` +
+                `(Feet ${feet.rows} texture rows, Horn ${hornCh.rows}, ` +
+                `${horn.filter((r) => isSampledRow(r.name)).length} of its rows sampled), ` +
                 `${baked.layout.width} texels wide, ` +
                 `${(baked.bytes / 1e6).toFixed(1)} MB, in ` +
                 `${(performance.now() - t0).toFixed(0)} ms; ` +

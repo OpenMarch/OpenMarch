@@ -695,26 +695,175 @@ rounded to the page. Printing behavior cues stays out of scope.
 
 ### Motion [02, 10]
 
-- A **stateless vertex-shader wave** driven by the show clock (`uCount`), a
-  per-instance phase seed, and the marcher's ground speed and turn rate, with
-  analytic normals, inserted before `skinning_vertex` in the existing
-  `onBeforeCompile` chain. Deterministic, so scrubbing and seeking stay exact.
-  No cloth simulation (WebGL2 has no GPU cloth path; CPU simulation is
-  stateful and breaks seeking). Baked caches (VAT) only later, for named flag
-  work such as tosses and spins [02].
-- Motion variant: **B, hang and billow**, from the silk prototype
-  (`prototype/silk-look`, `a7c7974f`): the silk hangs at rest and billows when
-  the performer moves [10].
-- **Global defaults, not editable in the UI** [10]:
-  - Motion: amplitude 0.055 m, wavelength 0.9 m, wave speed 0.2 m/s, speed
-    coupling 0.25, turn coupling 0.05, droop at rest 0.5.
-  - Look: sheen 0, back-side print 1 (a single-sided silk shows the mirrored
-    print at full strength), grid 24 × 16, swing silk at real size
-    44 × 66 in.
+The owner's rulings (2026-12-15; also in [technique.md](technique.md), "Color guard and
+props"):
+
+- A silk has momentum: it "needs some movement and should have some physics", and "spring
+  is good".
+- It isn't to look "a bit stiff".
+- "If it ever hits the body it adjusts appropriately to it (it shouldn't but if it does)."
+- It must not flip over the pole when a toss is let go.
+- "The flag can't go into the ground." Some silk lying on the ground in a flat is fine.
+- Standing still in carry it hangs as it does here, 55 degrees below level.
+
+How it is built:
+
+- **Springs (`silkSprings.ts`).** The cloth is 4 strips down the hoist of 5 segments
+  each (3 of 4 at `low`). Each segment has a direction and a speed. Gravity less the
+  pole's own acceleration, the air on its strip, the sleeve, the segment before it and
+  the strips beside it pull on the direction, and it swings on past where they would
+  have it. A direction turns on a ball and may not come within a cone of its pole, so a
+  silk goes around a pole that turns over, the sleeve first and the fly edge last. A
+  swing also dies faster the faster it goes (`drag`), which holds back a snap and
+  leaves a slow swing alone.
+- **At rest.** In still air the sleeve lets the cloth fall down its pole: in carry it
+  hangs 55 degrees below level in soft folds. Air across the sleeve opens it, as the
+  square of its speed, so a walk lifts it (42 degrees at 1.3 ft/s, 31 at 2.6, 22 marching
+  8 to 5 at 120) and a move fills it. How far it falls is one constant,
+  `SILK_SPRINGS.limp`.
+- **The air they march through.** Two pulls are made up: to the fly's own side of the
+  pole (none where the pole leans, so the cloth falls to the low side; and it lets go
+  where that side is through the performer) and away from the performer. Neither holds
+  cloth up into the air the performer travels through: cloth ahead of them is laid back,
+  and goes past on the side it is on. With the pole straight ahead and the fly toward the
+  front, the silk is 2 ft ahead of its pole standing, level with it at 1 ft/s, and back
+  along the performer and a raised arm at 8 to 5, 4 ft past their right side. Where the
+  pole sweeps faster than they walk, the sweep is the wind and the walk has only its
+  share (`ahead`, `back`, `sweep`, `calm`, `gust`), so in a carve, a drop spin, double
+  time or a flutter the silk still flies ahead of its pole as it turns, a little less the
+  faster they march. One set of rules covers standing, traveling, spins, wags and stops.
+- **The same at every count.** Nothing is kept from one drawn frame to the next that the
+  count doesn't give. The springs are replayed over the last 2 to 3 seconds of the show,
+  through its tempo, in 1/40 s steps at fixed moments of show time, from a start that
+  stays put for a second at a time; a frame blends the replays from two starts. The past
+  is read from the plan (the Feet, the Horn/Equipment channel, the heading, the travel),
+  never from what was last drawn. Played, each frame goes on from the last step; scrubbed
+  back, from the last of the states kept every quarter second; jumped to, the window is
+  replayed. The numbers are the same to the last bit, so playing, scrubbing, seeking and
+  a 3D video export draw the same silk for the same count. Before a show's first count the
+  pole is taken as held where it is at that count, and a piece just picked up as held all
+  along. A performer who stands closed for a paused show keeps the silk they march with.
+- **Direction changes built while the show plays** (section 8.3 of
+  `performer-behavior.md`). A change plays as its swap until it is built, and the silk
+  swings on from a change for about 3 seconds, so its replay reads each change of those
+  seconds as it was last chosen to play. When one is built or let go, the silk forgets
+  only what it replayed from that change on (`MarcherMotion.switches`). A change a flag
+  marches through counts as near the playhead for those 3 seconds after it ends
+  (`silkMemory`): it isn't let go or exchanged while the silk still shows it, and a
+  paused show and an export build it too. So the silk is the same at a count once the
+  changes of the 3 seconds before it are built: always in an export, its first frame
+  included, and in a paused show once it has caught up. It isn't in the first 3 seconds of
+  play after a jump to just past a change, since a playing show builds only what is ahead,
+  nor past a change that had no room or couldn't be built. There the silk follows the
+  swap the performer was given, and it differs only in how it swings.
+- **The performer.** Each segment is stopped at a body about the performer's upright,
+  given as shares of their height: a column from the feet to the shoulders (0.82), wider
+  across than from chest to back (0.095 by 0.07 at the legs, 0.13 by 0.075 at the trunk,
+  the one becoming the other between 0.42 and 0.52), and a round head; and at both arms
+  (upper arm, forearm and hand, round along the bones they are posed with). It loses the
+  speed it came in with and goes around on the side it comes from. An arm is thin, so
+  each remembers which side of it the cloth is on. A hand that holds the pole is no
+  obstacle: the cloth starts there. The surface is then kept out vertex by vertex. A
+  hoist the pole carries through the performer stays on its pole.
+- **The ground.** The cloth lies out along the ground at its whole length, the way it
+  was going, loses its speed there and drags. The surface bends up from it and stays
+  0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
+  at flat right and flat left, and its fly is 4 ft 6 in, so 7 in of it lie on the turf.
+- **Surface (`silkNet.ts`).** A smooth sheet through the segments' ends, with folds where
+  the strips come together and a traveling ripple that grows with the air. It is worked
+  out in the vertex shader before skinning, in the silk's own frame, on a grid of 24 × 16
+  (12 × 8 far away and at `low` [18]); its normals are the slopes of the surface itself. A
+  Cut shapes the grid first (`silkSheet.ts`).
+- **What the GPU is given.** 33 texels a silk (25 at `low`) of one small float texture:
+  a texel for each segment's end, three for the body, the ground, the air and the
+  ripple's phase, and five an arm. Not vertex attributes: the silk program uses 14 of the
+  16 WebGL2 guarantees. On the CPU each new step reads five bones of the bake (the
+  pole's, and the upper arm and hand of each arm), composed together: about two reads a
+  frame in play, and up to 121 after a jump. A bake keeps those bones on the CPU for a show
+  with a flag (`SILK_BONES`).
+- No cloth simulation that carries on from frame to frame (it breaks seeking) and none on
+  the GPU (WebGL2 has no path for it). Baked caches (VAT) only later, for named flag
+  work [02]. No wind. It does not collide with itself.
+- **Global defaults, not editable in the UI** [10]. All are first takes, tuned by eye
+  against real guard work, but the hang at rest, which the owner approved:
+  - Motion: `SILK_SPRINGS` (`silkSprings.ts`), and the arms and head the cloth goes
+    around, `SILK_LIMBS`.
+  - Cloth: `SILK_CLOTH` (`silkNet.ts`): the folds, and how much of the ripple shows (12%
+    at rest to 40% in full air) of `SILK_WAVE` (`silkSheet.ts`: amplitude 0.055 m,
+    wavelength 0.9 m, wave speed 0.2 m/s, speed coupling 0.25).
+  - Look: sheen 0, back-side print 1 (a single-sided silk shows the mirrored print at
+    full strength), swing silk at real size 44 × 66 in.
   - Silk swap: cut on the downbeat, 1 count, stagger 0 (the whole group
     changes at once; ripples remain available through cues). Under cues, a
     swap is a Silk cue at the start of its beat: a **hard cut**.
-- Grid 12 × 8 at `low` [18].
+- **How fast it turns**, the free end's direction in the performer's space at 120 bpm and
+  60 frames a second. The bars: 15 degrees a frame through a stop (the end of a toss's
+  prep, a catch, a change of position), and 20 anywhere in a move. Double time has 22.5,
+  since its pole alone turns 20.1 at its most, and the cone 20.5. `silkMotion.test.ts`
+  holds every move to them, out of carry at twenty ways of marching, stepping off and
+  halting on each count, and out of nine other positions standing and marching. Where the
+  pole itself turns faster than a bar right over its own silk the test names the case and
+  what it takes there (four of them, out of a slam or the overhead flat). Standing, out of
+  carry:
+
+  | Move                 | Most turn (degrees a frame) |
+  | -------------------- | --------------------------- |
+  | Into flat right      | 4.5                         |
+  | Into flat left       | 10.5                        |
+  | Into a slam          | 8.1                         |
+  | Drop spin            | 9.1                         |
+  | Double time          | 14.9                        |
+  | Cone                 | 15.1                        |
+  | Carve                | 9.3                         |
+  | Flutter              | 12.1                        |
+  | Pop                  | 10.5                        |
+  | Toss, a 1 to a 4     | 7.4 to 10.6                 |
+  | 45 and parallel toss | 15.6 and 12.2               |
+
+  Over moves and flats out of ten positions, marching twelve ways, 5,733 preps, works and
+  catches in all, 19 are over. In ten the pole itself turns over the silk or drops it on
+  the turf: out of a slam, a drop spin (34, its pole 33), a flutter (21, its pole 31) and
+  the prep of a pop (20, its pole 15). The others are a 45 toss marching sideways, as its
+  silk comes off the raised hand (21), and five single cases. No point is in the body, and
+  no silk is drawn out more than 11%. From the front a flutter always shows at least 38%
+  of its silk out of carry. At 160 bpm 64 are over, mostly the 45 toss and the pop out of
+  a slam.
+
+  As a drop spin stops, the cloth is carried about 30 degrees above its rest, the
+  sleeve first and the fly last, and falls back into it in three quarters of a second.
+
+- **Cost**, CPU on an M1 Pro, a 60th of a second of play: 1.13 ms for 40 flags (0.74
+  at `low`) and 1.65 ms for 60 (1.12). A jump to a far count replays every silk once: 28
+  ms on average for 40 flags and 42 for 60, at most 49 and 74. Scrubbing back costs 3.6
+  ms for 40 and 5.4 for 60, and a long show (1,600 counts) no more than a short one by
+  more than a tenth.
+- **Known gaps:**
+  - At flat right the swing dies in the turf: no swing past shows.
+  - A 45 toss comes down over the hand raised to catch it, and its fingers show through
+    the cloth for up to 9 frames. Its performer stepping off under it, on the count
+    halfway, it is drawn out 13% for a moment.
+  - A flutter out of the front angle narrows to 26% from the front for a moment.
+  - The cloth is pushed away from the performer well before it reaches them, so it
+    seldom drapes over them unless the pole brings it there.
+  - In double time out of the back angle, cloth that has folded over lies across the
+    bare pole below the sleeve.
+  - On double swing flags the second pole passes through the performer in a drop spin and in
+    double time, and up to 1 in of its sleeve with it. That is the poles' path.
+  - At `low`, with fewer strips, a move into a slam or a pop passes its bar by up to 7
+    degrees.
+  - Cloth over the edge of a platform lies at the deck's height past the edge.
+
+### On the 2D field
+
+The 2D field's figures draw a silk as a symbol, not to scale (`silkFigure.ts`,
+`FIGURE_VERSION` 9): still, level, square to its pole on the side away from the performer,
+its strips fanned 80 degrees about the pole, its fly drawn 0.42 m long (it is 1.37), and
+nothing of it farther than 0.71 m (1.25 steps) from the performer's upright. A row of flags
+at a 2-step interval shows every performer, and no silk covers a neighbor. A level pole is
+drawn whole, with its silk along all of it, so a swing flag still crosses its neighbor, as
+it does on a field. A pair of swing flags are each other's mirror image. The 3D View never
+draws the symbol. A sabre's figure draws its thin pale parts (the blade) as dark steel, in
+the bake only.
 
 ### Rendering [02, 15, 18]
 

@@ -16,7 +16,7 @@ import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
 import { STAND_Y } from "../performerData";
 import { composedGeometry, writeInstance } from "@/view3d/render/composer";
 import { instrumentModel, type Detail } from "@/view3d/core/instruments";
-import { hold as holdFor } from "@/view3d/core/instruments/holds";
+import { holdOf } from "@/view3d/core/guard";
 import {
     uniformKey,
     type BodyType,
@@ -101,7 +101,7 @@ export class HornSet {
             quality === "high" ? ["high", "low"] : ["low"];
         for (const { look, slots, held } of byLook.values()) {
             const carry = look.options.carry!;
-            const h = holdFor(carry.family, look.options.hold);
+            const h = holdOf(carry.family, look.options.hold);
             const pose = poseArms(skeleton, h);
             const tiers: Tier[] = [];
             for (const detail of details) {

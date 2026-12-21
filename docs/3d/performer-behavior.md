@@ -1,6 +1,6 @@
 # Performer behavior: cues
 
-<!-- cspell:words rebakes playhead lerp lerps texel texels -->
+<!-- cspell:words rebakes playhead lerp lerps texel texels gpos -->
 
 - Status: describes [ADR 0015](../adr/0015-cue-model.md) (accepted
   2026-11-15), the source of truth. Where this file and the ADR disagree,
@@ -29,7 +29,8 @@
 
 **Not built yet:** editors for Position, Facing, Silk, Look and Posture
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
-animations for battery and guard positions, tosses and kneel.
+animations for battery positions and kneel, and guard moves beyond the first
+two (section 4).
 
 The show tells performers what to do, not only where to stand. A designer
 places **cues** on counts for the selected performers; a pure **compile** step
@@ -111,7 +112,12 @@ facing"):
   counts" moves from the click of 5 to the click of 7. Length 1 is a snap
   that ends on the click.
 - A momentary cue "on 1, 3 counts" covers counts 1, 2 and 3, and the lasting
-  value shows again from count 4.
+  value shows again from count 4. A guard toss is the exception (owner,
+  2026-12-12; guard/README.md): a 3-count toss on 1 releases on the click of
+  1 and is caught on the click of 4, three counts in the air, directly in its
+  catch position (the rifle's right flat). The performer stays in that
+  position, and the 2D figures show it from the catch, until their next
+  lasting Position cue; the value underneath does not come back.
 - All timing between clicks follows the tempo map, so a 3-count transition at
   a slow tempo takes longer in seconds. Snaps are the exception: fixed time.
 
@@ -183,14 +189,14 @@ Each type controls one parameter and is one lane on the timeline (section
 7.3). Cues of different types never touch each other: a Position cue leaves
 Facing alone.
 
-| Group     | Cue type  | Parameter                 | Values                                                                     | Default                  | Built                                     |
-| --------- | --------- | ------------------------- | -------------------------------------------------------------------------- | ------------------------ | ----------------------------------------- |
-| Equipment | Equipment | What the performer holds  | A catalog item (guard, brass, woodwinds, drums), their own, nothing        | The section's usual      | End to end (fork #992)                    |
-| Equipment | Position  | How it is held            | Horn up, down, trail; sticks playing, in, down; set, port, present; tosses | Up, playing or set       | Compile; 3D horn holds. No editor         |
-| Equipment | Silk      | A held flag's design      | Plain color; artwork later                                                 | The section's color      | Compile only                              |
-| Looks     | Look      | Which uniform look        | A look from #972                                                           | The band or guard look   | Compile only; waits on #972               |
-| Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point | Front; bass drums side 2 | Compile; 3D headings. No editor           |
-| Body      | Posture   | The body's posture        | Neutral, kneel; body visuals later                                         | Neutral                  | Compile; the 3D feet stand. No kneel pose |
+| Group     | Cue type  | Parameter                 | Values                                                                             | Default                  | Built                                     |
+| --------- | --------- | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------- |
+| Equipment | Equipment | What the performer holds  | A catalog item (guard, brass, woodwinds, drums), their own, nothing                | The section's usual      | End to end (fork #992)                    |
+| Equipment | Position  | How it is held            | Horn up, down, trail; sticks playing, in, down; set, port, flats, vertical; tosses | Up, playing or set       | Compile; 3D horn holds. No editor         |
+| Equipment | Silk      | A held flag's design      | Plain color; artwork later                                                         | The section's color      | Compile only                              |
+| Looks     | Look      | Which uniform look        | A look from #972                                                                   | The band or guard look   | Compile only; waits on #972               |
+| Facing    | Facing    | Where the performer faces | Front, back, side 1, side 2, direction of travel, an angle, toward a point         | Front; bass drums side 2 | Compile; 3D headings. No editor           |
+| Body      | Posture   | The body's posture        | Neutral, kneel; body visuals later                                                 | Neutral                  | Compile; the 3D feet stand. No kneel pose |
 
 - Equipment, Look and Facing are naturally lasting; a toss is momentary only.
   The choice stays open wherever it makes sense.
@@ -275,20 +281,46 @@ can add values of its own, such as a section's equipment.
   trail ("Trail"). Snap by default.
 - **Position, battery:** playing ("Play"), sticks in ("In"), sticks down
   ("Down").
-- **Position, guard:** flag set ("Set"), port ("Port"); rifle port arms
-  ("Port"), present ("Pres"); sabre set ("Set"). Tosses, momentary only and 2
-  counts by default: flag drop spin and single toss; rifle drop spin, single
-  and double toss; sabre single toss.
+- **Position, guard:** flag carry ("Carry", the default; it was set), right
+  shoulder ("R shoulder"; it was port), left shoulder ("L shoulder"), front,
+  back, right and left angle ("Front", "Back", "R angle", "L angle"), flat
+  right and flat left ("Flat R", "Flat L"), slam ("Slam"), overhead flat
+  ("Overhead"); rifle right flat
+  ("R flat"), left flat ("L flat"), vertical ("Vert") and the rest of the
+  rifle's in [guard/rifle.md](guard/rifle.md); sabre right flat ("R flat",
+  the default; it was set), left flat ("L flat"), vertical ("Vert"). Spins
+  and work, momentary only, 2 counts by default: the flag's, the rifle's
+  and the sabre's drop spin ("Drop"); the rifle's and the sabre's left spin
+  ("L spin", "Left"); the flag's and the rifle's double time ("Double") and
+  the rifle's left double time ("L double"); the flag's flutter
+  ("Flutter"). Longer by default: the flag's
+  cone ("Cone") and carve ("Carve"), 4 counts, and the sabre's flourish
+  ("Flourish"), a figure eight, 3 counts, which is also the fewest it plays
+  whole in. Tosses, momentary only, 1 count by default, thrown by their
+  number (the cue's `turns` setting): the flag's toss and 45 toss ("45"; 1
+  to 4) and its parallel toss ("Parallel"; 1 to 3), the rifle's toss and the sabre's hilt toss ("Hilt"; 1 to 10), the
+  sabre's blade toss ("Blade"; 1 to 3); and the flag's pop ("Pop"), which
+  has no number. The
+  families' own pages are in [guard/](guard/README.md).
 - **Silk:** plain ("Plain"), in the section's 2D color by default.
 - **Look:** band ("Band"), guard ("Guard").
 - **Facing:** front, back, side 1 ("S1"), side 2 ("S2"), direction of travel,
   an angle, toward a point. 2 counts by default.
 - **Posture:** neutral ("—"), kneel (3 counts by default; shows only on holds).
 
-In the 3D View only the horn holds animate so far. Battery and guard positions
-and tosses keep the hold underneath (`hornChannel.ts`). Guard positions are in
-technique.md; flag port, spin and toss and rifle present and toss are first
-takes to check against video.
+In the 3D View the horn holds animate, and so do the guard positions that
+have a pose (`rifle.rightFlat`, `rifle.leftFlat`, `rifle.vertical`) and two guard moves: the
+rifle toss (`rifle.toss`) and the flag drop spin (`flag.dropSpin`).
+Changing between holds where one is a guard position plays a blended
+change. A toss plays out of the position the performer is in and is caught
+in its own, where the performer stays; a spin plays over the position
+underneath it, or into the one that arrives as it ends. Battery
+positions, the flag and sabre positions (none yet), and every toss or
+spin without a move (rifle drop spin, flag single toss, sabre toss) keep
+the hold underneath (`hornChannel.ts`). How moves
+are written and checked is in [guard/README.md](guard/README.md); the rules
+are in technique.md. Rifle vertical and the rifle single are first takes to
+check against video.
 
 Later additions (out of scope here): sit, lie down, horn flourishes, swing
 flag work, exchanges, battery motion from percussion files.
@@ -517,9 +549,23 @@ from the planner.
   segment changes. Vertex attribute slots (14 of 16 used) stay free.
 - **Transitions are baked rows**, not matrix lerps, so a horn snap doesn't
   shrink bones.
+- **Guard rows are sampled.** A change between two holds where either is a
+  guard position (`gpos:rifle:up>rifle.vertical`) and a guard move
+  (`work:rifle:rifle.toss:up>up:L4:h0:n6`: family, move, the position the
+  performer is in when it starts and the one it is caught in or settles
+  into, the length it plays at, its height's nudge step (-2 to 2), and for a
+  toss its number; `:p` and a count of prep follow for a move right behind
+  another) are baked pose by pose from `sampleChange`
+  and `sampleMove`, at `SAMPLES_PER_COUNT` samples a count. A work row plays once, a count a
+  count, from its prep before the release (`hornRows.ts`). Performers who
+  toss alike share a row. The planner (`hornChannel.ts`) emits a move as an
+  event with `work`; `equipmentSpans.ts` keeps it only on a piece of its
+  family.
 - **Props as virtual bones** on the Horn/Equipment channel: held, a prop bone
-  is the hand times a grip offset. A toss, once animated, can move it in body
-  space. No per-frame CPU work.
+  is the hand times a grip offset. A sampled row gives each sample's own
+  grip, which puts the piece where the move has it wherever the right hand
+  is, so a tossed piece moves with the chest in body space and no per-frame
+  CPU work is needed.
 - **Equipment swaps** cut on the cue's count: the piece in the hands changes,
   and Position returns to the new piece's default hold.
 - **Row format** (`render/bakeFormat.ts`, tag `rgba32f-4x4`): one row per pose
@@ -543,8 +589,9 @@ from the planner.
   unless the CPU composes (no float render targets), which needs them all.
   CPU readers otherwise read an excerpt of 4 bones (`excerptBones`: the neck
   and head, the chest and the leg turn's data), enough for the
-  performer's-eye camera and the upper body's sway, float for float. A
-  restored WebGL context bakes again from the clips.
+  performer's-eye camera and the upper body's sway, float for float. A show
+  with a flag keeps 5 more for its silks (`SILK_BONES`: the prop, and each
+  upper arm and hand). A restored WebGL context bakes again from the clips.
 - **The bake is a per-session cache.** It is never saved: it is rebuilt from
   the GLB clips each time the 3D View opens, so changing the format needs no
   file migration.
@@ -610,7 +657,8 @@ ADR 0015's build order, with where it stands:
 
 The 3D runtime work in section 8 (window positions, planner inputs, the
 renderer in the repo, the per-channel bake and the compose pass) is built.
-Animations for battery and guard positions, tosses and kneel are not.
+Animations for battery positions and kneel are not; guard moves have begun
+(`rifle.toss`, `flag.dropSpin`, guard/README.md).
 
 Owner verdicts on looks go in findings.md, and new technique rules in
 technique.md, as each lands.

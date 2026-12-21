@@ -1,11 +1,11 @@
 /**
  * A silk Cut's mask (fork #973): which of the silk's points lie inside its
  * outline, as a small signed distance field the silk shader samples to
- * discard what is outside. The grid the wave bends (`silkWave.ts`) only
- * spans each column of the fly from the outline's top to its bottom, so a
- * Cut whose outline a column crosses more than twice (the C-swing's hollow,
- * the curved tail's hook, the distressed zigzag, a notched pole edge) needs
- * the mask to show its true shape.
+ * discard what is outside. The grid (`silkSheet.ts`) only spans each
+ * column of the fly from the outline's top to its bottom, so a Cut whose
+ * outline a column crosses more than twice (the C-swing's hollow, the curved
+ * tail's hook, the distressed zigzag, a notched pole edge) needs the mask to
+ * show its true shape.
  *
  * The field is planar, as an Artwork template is: x from the pole (0) to
  * the fly's farthest point (1), y from the top of the pole edge (0) down to

@@ -518,10 +518,144 @@ per height class, loaded only for a show with percussion.
 
 - Equipment basics: 6 ft flag, swing flag, double swing flag, weapon (rifle),
   sabre.
-- A drill rifle is held parallel to the ground: level across the front of the
-  body at the waist, butt at the right hip, muzzle to the performer's left,
-  right hand at the wrist of the stock and left hand on the fore-end. It is
-  painted solid white, so it must never read as chrome (owner, 2026-10-09).
+- **Color guard names and poses come from modern color guard** (WGI and
+  DCI choreography), never from military drill (owner, 2026-12-11 and
+  2026-12-12). Port arms and present were military terms; the 3D View
+  dropped them on 2026-12-12 (shows that stored them play right flat and
+  vertical).
+- A drill rifle is painted solid white, so it must never read as chrome
+  (owner, 2026-10-09).
+- **Right flat** is the rifle's resting position and every rifle
+  performer's with no Position cue (owner, 2026-12-12; replaces the
+  2026-10-09 carry's grips): level across the front of the body at the
+  waist, butt out past the right hip, tip to the performer's left. The
+  right hand is under the rifle at the neck (where the butt meets the
+  middle), palm up; the left hand on top of the edge of the tip, palm
+  down; the wrists below the elbows. Label "R flat".
+- **Left flat** (owner, 2026-12-12): the same line, the hands traded. The
+  left hand is under the rifle a third of its length back from the tip,
+  palm up; the right hand on top of the butt, palm down. Label "L flat".
+- **Vertical** (first take, 2026-12-11, named 2026-12-12; it was
+  "present"): the rifle stands on the body's center line, muzzle up, its
+  top toward the performer, a hand's width in front of the chest. The
+  right hand holds the wrist of the stock near the belly button and the
+  left the fore-end at chest height, each wrapping the rifle from its own
+  side. Not yet checked by the owner. Label "Vert".
+- **The flag's flats are at elbow height** (owner, 2026-12-15): "the flat
+  should always sit at elbow height." The pole of flat right and flat left
+  crosses the body's center at the height of the elbow with the upper arm
+  hanging (`ELBOW_HEIGHT` in `core/instruments/arm.ts`), for every body and
+  height of performer, and every toss that starts or is caught in a flat
+  does so there. The same day the owner confirmed that the pole is 6 ft in
+  total and that some silk lying on the ground in a flat is fine. This is
+  the flag's rule only: "leave rifle and sabre flats where they are" (owner,
+  2026-12-15), at the waist.
+- **A flag's silk has momentum** (owner, 2026-12-15): it "needs some
+  movement and should have some physics". It carries on past a stop, swings
+  back and settles, and it isn't to look "a bit stiff". "If it ever hits the
+  body it adjusts appropriately to it (it shouldn't but if it does)." It
+  must not flip over the pole when a toss is let go: it goes around. "The
+  flag can't go into the ground", though some silk lying on it in a flat is
+  fine, as above. Standing still in carry it falls most of the way down its
+  pole, 55 degrees below level. How it is done:
+  [props-spec.md](props-spec.md) section 7.
+- A rifle toss trades the hands over and under (owner, 2026-12-11). It
+  leaves the hands in left flat's grips and is caught in right flat's
+  (`RIFLE_GRIPS` in `core/guard/rifle.ts`, one definition for both the
+  positions and the toss). The prep takes the hands from the position the
+  performer is in to the release grips.
+- **A toss is thrown by its number** (owner, 2026-12-12). On rifle and
+  sabre a toss is chosen by its number, and the number is its rotations: a
+  1 turns once in the air, a 6 six times. Up to a 10 for now.
+- **The number sets the height** (owner, 2026-12-12): "the height needs to
+  be dynamic; it changes based on the height of the toss." And on how high:
+  "think about if a human could actually throw it 40 ft high. no, i'd guess
+  max is more like 25-30 ft." So each number has a height, whatever the
+  count it is caught on: the peak of the rifle's balance point above the
+  floor, in feet, 1: 5, 2: 6, 3: 7.5, 4: 9.5, 5: 12, 6: 15, 7: 18, 8: 21,
+  9: 24, 10: 27 (`TOSS_PEAK` in `core/guard/arc.ts`, the one place a toss's
+  height is written). The 10's cap of 25 to 30 ft is the owner's; the lower
+  numbers are a first take he will tune. The time in the air does not set
+  the height: a toss cued a little long goes a little higher, a tenth of
+  its rise at the very most, and one cued short a little lower. A 6 peaks
+  at about 15 ft whether it is caught on 3 counts or 4.
+  _Superseded the same day:_ a first table of times in the air per number,
+  from which the height followed; it put a 10 at 40 ft.
+- **Every catch is on a beat, never on an "and"** (owner, 2026-12-12). The
+  time in the air follows from the height, so the count a toss is caught on
+  depends on the tempo: the performer "could just rotate the rifle faster",
+  and a 6 at 120 bpm "would not take the full 6 counts". At fast tempos the
+  counts usually match the number. A cue's length is the counts from the
+  release to the catch. A number's natural time in the air is free fall for
+  its height, and the length it takes at a tempo is that time in whole
+  counts, a count at least, an exact tie going to the fewer (`tossCounts`:
+  at 120 bpm a 1 is 1 count, a 4 is 2, a 6 is 3 and a 10 is 5). A cue
+  dragged shorter or longer keeps its number's height and falls faster or
+  slower than a real toss; the scrub page says when that is far off.
+- **The dip** (owner, 2026-12-12): "one thing we are missing is the count
+  before the toss there is a 'dip'. the left tip of the rifle and hand go
+  down, to a 45 degree angle to the ground. then the butt of the rifle and
+  the right hand go up 45 degrees to 'prep the toss'." So on the count
+  before a rifle toss is released the rifle is tilted 45 degrees to the
+  ground in the plane facing the audience, the tip (on the performer's
+  left) and the left hand down, the butt and the right hand up, the hands
+  on the release grips. It gets there from the position the performer is
+  in over the half count before, and from the dip the right hand drives the
+  butt down and the left lifts the tip: the rifle swings up through level,
+  gathering speed, and leaves the hands a count later, turning on the same
+  way in the air. Every numbered rifle toss has the dip, a 1 included. Its
+  prep is a count and a half.
+- **A toss is caught into a position, and the performer stays there**
+  (owner, 2026-12-12). When a piece is caught the arms are already down in
+  the catch position: the hands are on its grips, at its height, a quarter
+  count before the piece arrives. There is no catch and then a settle, and
+  the hands do not go back to an earlier grip: "it should stay in the catch
+  grip after a catch." A rifle toss is caught in right flat. The performer
+  holds the catch position until their next lasting Position cue.
+- **A hand that trades faces goes round the rifle** (owner, 2026-12-12). A
+  hand that is on top of the rifle in one grip and under it in the next
+  lets go, goes round the outside of the wood and takes it again; it never
+  passes through. Two hands do not let go together while the rifle is held:
+  the hand on top goes first, and one hand always has it.
+- **Two moves back to back never pop** (owner, 2026-12-12). A move starts
+  from wherever the performer is: the catch position of the move before
+  it, with as much of its prep as there is time for.
+- First takes (2026-12-11 and 2026-12-12), to check against video before
+  they are rules: the rifle toss turns clockwise as the performer sees it
+  (the right hand pushes the butt down, the muzzle comes up on the
+  performer's left and goes over the top); vertical as above; the elbows'
+  hang in right flat and left flat (down by the sides and a little back);
+  each number's time in the air and height; where the dip sits in front of
+  the body; the flag drop spin's hands work at the tape where
+  the silk starts and the pole turns about it. Each move's comment in
+  `core/guard/` says what it follows.
+- While a rifle or any other piece is in the air (owner, 2026-12-11): the
+  left arm is straight up and the right arm straight down by the right leg,
+  on the outside of the leg, with blade hands (all fingers touching and
+  together). This is the rule for every toss of every piece unless a toss
+  has free-hand work of its own (`READY_ARMS` in `core/guard/pose.ts`). The
+  palms face in toward the body. The hand mesh can't move its fingers, so
+  the 3D View shows a blade hand only as a flat hand in line with the
+  forearm until the mesh has fingers ("What the models can't do yet").
+- **In a drop spin the free arm is by the performer's side** (owner,
+  2026-12-12): "the drop spin for flag and rifle, the free arm should be by
+  their side". Whenever a hand is off the piece in `flag.dropSpin` or
+  `rifle.dropSpin`, its arm hangs straight down from the shoulder outside
+  the leg, a relaxed blade hand with the palm to the thigh (`SIDE_ARMS` in
+  `core/guard/pose.ts`). It goes there as the hand lets go and comes back
+  only to take the piece again. `rifle.leftSpin` does the same with the
+  other arm; that is the builder's reading, not the owner's words.
+- **The same is applied beyond the two spins the owner named** (first
+  take, 2026-12-14; not owner-ruled, pending the owner): the pushing hand
+  of `sabre.dropSpin` and `sabre.leftSpin`, the free arm of the rifle's
+  double times between counts, and the right arm all through
+  `sabre.flourish` are by the side in the same way. The flag's double time
+  does the same since 2026-12-14: the right hand keeps the pole and the
+  left arm is by the side between counts ([guard/flag.md](guard/flag.md)).
+- While a piece is in the air the arms keep their full thickness: no part
+  of an arm may wring about its length or flip half a turn on the way from
+  one grip to the next (owner, 2026-12-11; checked for every move in
+  `marchers/__test__/guardArms.test.ts`).
 - A swing flag is held in one hand. Two swing flags are one in each hand. At
   rest both wait at down 45, arms straight out and down at 45 degrees with
   the pole along the arm, ready to start swinging; swings and other guard
@@ -540,6 +674,9 @@ per height class, loaded only for a show with percussion.
 
 - The hand mesh can't curl its fingers, so holds place the wrist about a
   hand's length from the tube and let the fingertips reach over it.
+- The hand mesh can't close its fingers together either, so a blade hand
+  (the guard's waiting arms during a toss) shows as a flat hand in line with
+  the forearm.
 - The bass drum arms are one pose for every drum size.
 
 ## Counting and facing
@@ -553,8 +690,17 @@ their channels.
   on 7. A change can be given as its start count or as its length.
 - **A state lands on its count.** "Horns up on 7" means in position on 7; the
   motion comes before it.
-- **Moves count the same way.** A 3-count toss on 1 releases on 1 and catches
-  on 3, and the hold resumes on 4.
+- **Moves count the same way.** A spin turns whole loops from its first
+  click, holds its first pose for what is left of the cue, and blends from
+  and to the position underneath in a quarter count at each end.
+- **A toss counts from its release to its catch** (owner, 2026-12-12). A
+  toss of length L on count c is released on the click of c and caught on
+  the click of c + L: L whole counts in the air, the catch always on a
+  beat. The prep comes before the release. See "A toss is thrown by its
+  number" under "Color guard and props".
+  _Superseded 2026-12-12:_ the 2026-10-10 rule that "a 3-count toss on 1
+  releases on 1 and catches on 3, and the hold resumes on 4", with a catch
+  half a count early if the move said so.
 - **Facing is the whole performer.** At rest the feet point where the facing
   says. Moving, the upper body holds the facing and the legs do the most
   logical thing: facing the backfield and moving back is a forward march;

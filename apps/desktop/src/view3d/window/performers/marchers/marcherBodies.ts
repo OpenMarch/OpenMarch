@@ -364,7 +364,9 @@ export class MarcherBodies {
     /** The instruments, one group per look, near and far detail (`hornSet.ts`). */
     private readonly horns: HornSet | null;
     /** The flags' silks, one cloth mesh per tier (`silkSet.ts`). */
-    private readonly silks: SilkSet | null;
+    private silks: SilkSet | null;
+    /** Builds the silks, as the 3D View's or as 2D figures' (`setFigureSilks`). */
+    private readonly silksOf: (figure: boolean) => SilkSet;
     /** The shakos' plumes, one mesh for the band (`plumeSet.ts`). */
     private readonly plumes: PlumeSet | null = null;
     /** The pit's mallets and sticks, in the hands of the slots playing what they play (`setPlaying`, `setGear`). */
@@ -507,12 +509,16 @@ export class MarcherBodies {
             this.group.add(mesh);
         }
         this.plumes = this.buildPlumes(bodies, looks, quality);
-        [this.horns, this.silks] = this.buildCarried(
-            bodies,
-            looks,
-            quality,
-            flagTiles,
-        );
+        this.silksOf = (figure) =>
+            new SilkSet(
+                anyBody.mesh.skeleton,
+                looks,
+                quality,
+                silkMaterial(this.composer, quality, figure),
+                flagTiles,
+                figure,
+            );
+        [this.horns, this.silks] = this.buildCarried(bodies, looks, quality);
         this.playingOf = new Uint8Array(looks.length);
         this.gearOf = new Uint8Array(looks.length);
         this.malletsShown = new Uint8Array(looks.length);
@@ -587,7 +593,6 @@ export class MarcherBodies {
         bodies: ReadonlyMap<BodyType, LoadedBody>,
         looks: readonly MarcherSlotLook[],
         quality: MarcherQuality,
-        flagTiles: FlagTiles,
     ): [HornSet | null, SilkSet | null] {
         if (!looks.some((l) => heldLooks(l).some((u) => u.options.carry)))
             return [null, null];
@@ -596,14 +601,11 @@ export class MarcherBodies {
         this.materials.push(material);
         const horns = new HornSet(bodies, looks, quality, material);
         for (const m of horns.meshes) this.group.add(m);
-        const skeleton = bodies.values().next().value!.mesh.skeleton;
-        const cloth = silkMaterial(this.composer);
-        const silks = new SilkSet(skeleton, looks, quality, cloth, flagTiles);
+        const silks = this.silksOf(false);
         if (silks.count === 0) {
-            cloth.dispose();
+            silks.dispose();
             return [horns, null];
         }
-        this.materials.push(cloth);
         for (const m of silks.meshes) this.group.add(m);
         return [horns, silks];
     }
@@ -703,6 +705,23 @@ export class MarcherBodies {
     /** The slots that carry a silk: the ones `writeFrame`'s silk motion needs. */
     get silkSlots(): readonly number[] {
         return this.silks?.slots ?? [];
+    }
+
+    /**
+     * Draws the silks as 2D figures show them (`silkFigure.ts`), or as the
+     * 3D View does, from the next `writeFrame` with silk motion.
+     */
+    setFigureSilks(on: boolean): void {
+        if (!this.silks || (this.silks.figures !== null) === on) return;
+        for (const m of this.silks.meshes) this.group.remove(m);
+        this.silks.dispose();
+        this.silks = this.silksOf(on);
+        for (const m of this.silks.meshes) this.group.add(m);
+    }
+
+    /** The flags' silks, for whoever measures them; null when nobody carries one. */
+    get silkSet(): SilkSet | null {
+        return this.silks;
     }
 
     /** Sets what slot `slot`'s Feet play; call when its clip changes. */
@@ -821,8 +840,10 @@ export class MarcherBodies {
      * Places every slot: at (x, z) facing `heading` when placed, collapsed
      * (not drawn) otherwise. `count` is the show's count clock. `camera`
      * picks each instrument's detail; null draws them all at full detail.
-     * `silk` is each slot's motion for the silks' wave; without it they
-     * keep the last motion written, as when only the camera moved. `lift`
+     * `silk` is each slot's motion for the silks, which read their bones
+     * from the composer as the channels are set now, so set the slots'
+     * channels for `count` first; without it they keep the last motion
+     * written, as when only the camera moved. `lift`
      * raises each slot (m) onto the platform under it; null stands them all
      * on the ground.
      */
@@ -884,7 +905,16 @@ export class MarcherBodies {
             lift,
             this.heldOf,
         );
-        if (silk) this.silks?.writeMotion(silk);
+        if (silk)
+            this.silks?.writeMotion(
+                silk,
+                this.composer,
+                count,
+                heading,
+                this.scaleOf,
+                this.heldOf,
+                placed,
+            );
         this.silks?.writeFrame(
             xz,
             heading,

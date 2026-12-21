@@ -11,6 +11,7 @@ import {
     type ArmTargets,
 } from "@/view3d/core/instruments/holds";
 import { BODY_TYPES } from "@/view3d/core/marchers/looks";
+import { palmOf } from "@/view3d/core/guard/pose";
 import { ARM_BONES, holdClip, poseArms } from "../marchers/armPose";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
 
@@ -285,6 +286,72 @@ describe("the arms' turn about their length (#980)", () => {
         for (const upperArm of [undefined, "out"] as const) {
             const out = poseArms(sk, { ...h, left: { ...h.left, upperArm } });
             expect(upperZ(out, "L").x).toBeGreaterThan(0.8);
+        }
+    });
+
+    it("turns the hand by a hold's hand turn, the forearm half as far and the upper arm not at all", async () => {
+        const sk = await skeleton();
+        // the rifle's up with no turn of its own, so "no turn" is the bend plane's rule
+        const up = hold("rifle", "up");
+        const { handTurn: _r, ...right } = up.right;
+        const { handTurn: _l, ...left } = up.left;
+        const h = { ...up, right, left };
+        const turned = (handTurn: number) =>
+            poseArms(sk, {
+                ...h,
+                right: { ...h.right, handTurn },
+                left: { ...h.left, handTurn },
+            });
+        const DEG = 180 / Math.PI;
+        const rest = poseArms(sk, h);
+        // no turn is the bend plane's rule
+        for (const bone of ARM_BONES)
+            expect(
+                turned(0).local.get(bone)!.angleTo(rest.local.get(bone)!) * DEG,
+                bone,
+            ).toBeLessThan(0.1);
+        for (const turn of [-170, -90, 60, 120, 170]) {
+            const pose = turned(turn);
+            for (const side of ["L", "R"]) {
+                const of = (bone: string) =>
+                    pose.local
+                        .get(`DEF-${bone}${side}`)!
+                        .angleTo(rest.local.get(`DEF-${bone}${side}`)!) * DEG;
+                expect(of("upper_arm")).toBeLessThan(0.1);
+                // the fingers lie nearly along the forearm, so the turns add up
+                expect(of("forearm")).toBeCloseTo(Math.abs(turn) / 2, 0);
+            }
+            // the thumb side is that far round from the bend plane's normal
+            expect(
+                Math.acos(alongBend(sk, "R", pose.handR, h.right)) * DEG,
+            ).toBeCloseTo(Math.abs(turn), 0);
+            expect(
+                Math.acos(alongBend(sk, "L", pose.handL, h.left)) * DEG,
+            ).toBeCloseTo(Math.abs(turn), 0);
+        }
+    });
+
+    it("turns a hand the same way round as the sampler reckons its palm", async () => {
+        const sk = await skeleton();
+        const h = hold("rifle", "up");
+        // one signed turn on each hand, not the same and not mirrored
+        const turns = { right: 50, left: 110 } as const;
+        const pose = poseArms(sk, {
+            ...h,
+            right: { ...h.right, handTurn: turns.right },
+            left: { ...h.left, handTurn: turns.left },
+        });
+        const drawn = palms(pose);
+        for (const side of ["right", "left"] as const) {
+            const reckoned = (handTurn: number) =>
+                new THREE.Vector3(
+                    ...palmOf(side, { ...h[side], handTurn }),
+                ).normalize();
+            expect(drawn[side].dot(reckoned(turns[side]))).toBeGreaterThan(
+                0.98,
+            );
+            // the other way round is somewhere else entirely
+            expect(drawn[side].dot(reckoned(-turns[side]))).toBeLessThan(0.5);
         }
     });
 

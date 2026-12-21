@@ -113,6 +113,10 @@ jobs:
       - name: Build workspace packages
         run: pnpm turbo run build --filter=@openmarch/desktop^...
 
+      # The silk's shader test compiles the real GLSL in headless Chromium and skips without it
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
       - name: Test desktop
         working-directory: apps/desktop
         run: pnpm exec vitest run --silent --shard=${{ matrix.shard }}/4

@@ -10,6 +10,12 @@ import type {
     CueValue,
     PerformerCarry,
 } from "./types";
+import { lasting, position } from "./library/define";
+import { values as flagValues } from "./library/guardFlag";
+import { values as rifleValues } from "./library/guardRifle";
+import { values as sabreValues } from "./library/guardSabre";
+
+export { TOSS_TURNS, cueSettingNumber } from "./library/define";
 
 const choice = (
     key: string,
@@ -38,47 +44,6 @@ export const GUARD_CARRIES: readonly PerformerCarry[] = [
     "rifle",
     "sabre",
 ];
-const FLAG: readonly PerformerCarry[] = ["flag"];
-const RIFLE: readonly PerformerCarry[] = ["rifle"];
-const SABRE: readonly PerformerCarry[] = ["sabre"];
-
-/** A value that is lasting unless its cue says otherwise. */
-const lasting = (
-    id: string,
-    type: CueType,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    extra: Partial<CueValue> = {},
-): CueValue => ({ id: `builtin:${id}`, type, name, label, fits, ...extra });
-
-/** A Position value that changes over `transition` counts (1 is a snap). */
-const position = (
-    id: string,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    extra: Partial<CueValue> = {},
-): CueValue =>
-    lasting(id, "position", name, label, fits, {
-        defaultTransition: 1,
-        ...extra,
-    });
-
-/** A toss or spin: momentary only, for `length` counts unless its cue says. */
-const toss = (
-    id: string,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    length: number,
-): CueValue =>
-    lasting(id, "position", name, label, fits, {
-        natural: "momentary",
-        locked: true,
-        defaultLength: length,
-    });
-
 /**
  * A Facing value: lasting only, and instant (a snap) unless its cue gives a transition (fork
  * #993). Its turn leads into the cue's count, as every transition does (`transitionSegment`).
@@ -191,18 +156,10 @@ export const CUE_LIBRARY: readonly CueValue[] = [
     position("battery.playing", "Playing", "Play", ["battery"]),
     position("battery.sticksIn", "Sticks in", "In", ["battery"]),
     position("battery.sticksDown", "Sticks down", "Down", ["battery"]),
-    position("flag.set", "Flag set", "Set", FLAG),
-    position("flag.port", "Flag port", "Port", FLAG),
-    toss("flag.dropSpin", "Flag drop spin", "Drop", FLAG, 2),
-    toss("flag.toss1", "Flag single toss", "1x", FLAG, 2),
-    position("rifle.portArms", "Port arms", "Port", RIFLE),
-    position("rifle.present", "Present", "Pres", RIFLE),
-    toss("rifle.dropSpin", "Rifle drop spin", "Drop", RIFLE, 2),
-    toss("rifle.toss1", "Rifle single toss", "1x", RIFLE, 2),
-    toss("rifle.toss2", "Rifle double toss", "2x", RIFLE, 2),
-    position("sabre.set", "Sabre set", "Set", SABRE),
-    toss("sabre.toss1", "Sabre single toss", "1x", SABRE, 2),
-    lasting("silk.plain", "silk", "Plain silk", "Plain", FLAG),
+    ...flagValues,
+    ...rifleValues,
+    ...sabreValues,
+    lasting("silk.plain", "silk", "Plain silk", "Plain", ["flag"]),
     lasting("look.band", "look", "Band look", "Band", ALL_CARRIES),
     lasting("look.guard", "look", "Guard look", "Guard", ALL_CARRIES),
     facing("front", "Front", "Front"),
@@ -233,10 +190,77 @@ export const VISIBLE_OFF = "builtin:visible.off";
 /** The Visible value that puts a marcher or prop on the field, everyone's default. */
 export const VISIBLE_ON = "builtin:visible.on";
 
+/**
+ * Built-in ids a show may have stored that the library has since renamed,
+ * to the id each is now. Looking a value up goes through this, so compile
+ * and every reader of its segments see the new id; no picker offers an
+ * old one, since `CUE_LIBRARY` doesn't list it. Never remove an entry:
+ * shows keep the ids they stored.
+ */
+export const CUE_VALUE_ALIASES: Readonly<Record<string, string>> = {
+    // modern color guard names, not military ones (owner, 2026-12-12)
+    "builtin:rifle.portArms": "builtin:rifle.rightFlat",
+    "builtin:rifle.present": "builtin:rifle.vertical",
+    // one toss per weapon, thrown by its number (owner, 2026-12-12)
+    "builtin:rifle.toss1": "builtin:rifle.toss",
+    "builtin:rifle.toss2": "builtin:rifle.toss",
+    "builtin:sabre.toss1": "builtin:sabre.toss",
+    // the flag's modern names: carry is the default "set" was, and "port" is right shoulder (2026-12-12)
+    "builtin:flag.set": "builtin:flag.carry",
+    "builtin:flag.port": "builtin:flag.rightShoulder",
+    "builtin:flag.toss1": "builtin:flag.toss",
+    // the sabre's resting position by its modern name
+    "builtin:sabre.set": "builtin:sabre.rightFlat",
+};
+
+/**
+ * What an old id meant that its new value says with a setting: the
+ * settings' defaults for a cue stored under that id. The double toss is
+ * the toss as a 2. A cue's own settings still win.
+ */
+export const CUE_ALIAS_SETTINGS: Readonly<
+    Record<string, Readonly<Record<string, string | number>>>
+> = {
+    "builtin:rifle.toss2": { turns: 2 },
+};
+
+/** The id a stored value id names today: its alias's, or itself. */
+export function currentCueValueId(id: string): string {
+    return Object.hasOwn(CUE_VALUE_ALIASES, id) ? CUE_VALUE_ALIASES[id]! : id;
+}
+
 const BY_ID = new Map(CUE_LIBRARY.map((v) => [v.id, v]));
 
+/** `value` with the settings' defaults an old id stood for. */
+function withDefaults(
+    value: CueValue,
+    defaults: Readonly<Record<string, string | number>>,
+): CueValue {
+    return {
+        ...value,
+        settings: (value.settings ?? []).map((field) =>
+            Object.hasOwn(defaults, field.key)
+                ? ({ ...field, default: defaults[field.key] } as typeof field)
+                : field,
+        ),
+    };
+}
+
+/** The values old ids give, each with the defaults that id stood for (`CUE_ALIAS_SETTINGS`). */
+const BY_OLD_ID = new Map(
+    Object.entries(CUE_ALIAS_SETTINGS).flatMap(([old, defaults]) => {
+        const value = BY_ID.get(currentCueValueId(old));
+        return value ? [[old, withDefaults(value, defaults)] as const] : [];
+    }),
+);
+
+/**
+ * A built-in value by its id, or by an old id it was renamed from. An old
+ * id that meant a setting's value (`CUE_ALIAS_SETTINGS`) gives the value
+ * with that as the setting's default, under its new id.
+ */
 export function cueLibraryValue(id: string): CueValue | undefined {
-    return BY_ID.get(id);
+    return BY_OLD_ID.get(id) ?? BY_ID.get(currentCueValueId(id));
 }
 
 /** Looks a cue value up in the built-in library or the values the show adds. */
@@ -256,7 +280,9 @@ export function equipmentValue(item: CueEquipment): CueValue {
 
 /**
  * A lookup over the built-ins plus the values the show adds. A built-in wins
- * over an added value of the same id, and of two added values the first.
+ * over an added value of the same id, and of two added values the first. A
+ * renamed built-in's old id gives the value under its new id
+ * (`CUE_VALUE_ALIASES`).
  */
 export function cueValueLookup(
     added: readonly CueValue[] = [],
@@ -264,7 +290,7 @@ export function cueValueLookup(
     const shown = new Map<string, CueValue>();
     for (const value of added)
         if (!shown.has(value.id)) shown.set(value.id, value);
-    return (id) => BY_ID.get(id) ?? shown.get(id);
+    return (id) => cueLibraryValue(id) ?? shown.get(id);
 }
 
 /** A value's settings: its defaults, overridden by the cue's own. */
@@ -280,9 +306,9 @@ export function cueSettings(
 const DEFAULT_POSITION: Record<PerformerCarry, string | null> = {
     winds: "builtin:horn.up",
     battery: "builtin:battery.playing",
-    flag: "builtin:flag.set",
-    rifle: "builtin:rifle.portArms",
-    sabre: "builtin:sabre.set",
+    flag: "builtin:flag.carry",
+    rifle: "builtin:rifle.rightFlat",
+    sabre: "builtin:sabre.rightFlat",
     none: null,
 };
 

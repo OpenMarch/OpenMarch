@@ -24,6 +24,13 @@ export interface Piece {
      * piece is given in the body's frame at bind, not the instrument's.
      */
     bone?: "handR" | "handL" | "chest" | "head";
+    /**
+     * For a long thin piece (a sabre's blade): the point of its center line
+     * each vertex stands off from, 3 numbers a vertex like `positions`. The
+     * renderer keeps such a piece from drawing narrower than a floor of
+     * pixels (`thinFloor.ts`); a piece without one draws as modeled.
+     */
+    spine?: number[];
 }
 
 /** Part ids for instruments: the metal in the look's finish, chrome, and black hardware. */
