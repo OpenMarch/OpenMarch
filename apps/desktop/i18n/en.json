@@ -2264,7 +2264,8 @@
             "delete": "Couldn't delete the prop",
             "outline": "Couldn't change the prop's outline",
             "update": "Couldn't change the prop",
-            "preset": "Couldn't apply the preset"
+            "preset": "Couldn't apply the preset",
+            "changeModel": "Couldn't change the prop's model"
         },
         "height": "Height",
         "lengthUnreadable": "Couldn't read “{text}” as a length. Type it like 4 ft 6 in, 4.5 ft or 1.4 m.",
@@ -2473,6 +2474,26 @@
             "give": "Hand {name} to the selected performers",
             "empty": "Add a flag for each silk design the show uses.",
             "hint": "Select performers, then pick a flag to hand it to them from the playhead. It's also in the field's right-click menu: Equipment › Guard equipment."
+        },
+        "model": {
+            "label": "Model",
+            "none": "Plain block",
+            "missing": "Missing model",
+            "change": "Change model…"
+        },
+        "changeModel": {
+            "title": "Change model",
+            "introOne": "Pick a model for {name}. It wears it on every count, as tall as the prop is now, or at the model's real size if the prop has no height.",
+            "introMany": "Pick a model for the {count, plural, one {# selected prop} other {# selected props}}. Each wears it on every count, as tall as it is now, or at the model's real size if it has no height.",
+            "skipped": "{count, plural, one {# selected prop already wears it and stays as it is.} other {# selected props already wear it and stay as they are.}}",
+            "imported": "This show's models",
+            "empty": "This show has no models yet. Import one to use it here.",
+            "current": "Current",
+            "pick": "Use {name}",
+            "pickFirst": "Pick a model first.",
+            "allWear": "{count, plural, one {The prop already wears this model.} other {Every selected prop already wears this model.}} Pick another.",
+            "cancel": "Cancel",
+            "confirm": "Change model"
         }
     },
     "frontEnsemble": {
