@@ -364,9 +364,9 @@ test("the Field panel's tabs hold the field's settings, each change one undo ste
         await expect(panel.getByText(inside).first()).toBeVisible();
     }
 
-    // Width and depth are read, not typed (owner, #824: a later issue)
+    // Width and depth are typed (#904)
     await page.getByTestId("field-tab-setup").click();
-    await expect(page.getByTestId("field-width")).toContainText("160 steps");
+    await expect(page.getByTestId("field-width")).toHaveValue("160");
 
     // The yard numbers' placement can be typed (B9)
     await page.getByTestId("field-tab-appearance").click();

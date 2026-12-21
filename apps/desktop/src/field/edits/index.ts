@@ -28,6 +28,7 @@ import {
     updateCheckpoints,
 } from "./checkpointEdits";
 import { applyTemplate, setFieldSettings } from "./settingsEdits";
+import { setFieldSize } from "./sizeEdits";
 import { diffFieldProperties, fieldResized } from "./diff";
 import type {
     FieldEditArgsMap,
@@ -73,6 +74,7 @@ export {
     type AutoCheckpointNames,
     type CheckpointNamer,
 } from "./naming";
+export { setFieldSize } from "./sizeEdits";
 export { diffFieldProperties } from "./diff";
 
 type FieldEditFn<K extends FieldEditName> = (
@@ -89,6 +91,7 @@ export const FIELD_EDITS: { readonly [K in FieldEditName]: FieldEditFn<K> } = {
     moveCheckpoints,
     updateCheckpoints,
     setFieldSettings,
+    setFieldSize,
     applyTemplate,
 };
 

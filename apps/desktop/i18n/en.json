@@ -6148,6 +6148,7 @@
             "notFound": "That checkpoint no longer exists",
             "skippedExisting": "Skipped spots that already have a checkpoint",
             "tooMany": "That would add too many checkpoints. Use a larger spacing.",
+            "sizeInsideLines": "That size would put an outer line at or inside another line. Use a larger size, or move the inner lines first.",
             "yInFront": "Y-checkpoints can't be in front of the front of the field. Use 0 or a negative number of steps.",
             "mirrorTwinSkipped": "The other side already has a checkpoint there, so only this one was added",
             "outsideField": "Left out spots past the field's outermost checkpoints, so the field keeps its size",
@@ -6253,8 +6254,7 @@
             "width": "Width",
             "depth": "Depth",
             "steps": "steps",
-            "stepsTo5": "{steps} to 5",
-            "extent": "{steps} steps · {length}"
+            "stepsTo5": "{steps} to 5"
         },
         "names": {
             "fieldNameHint": "The 3D View picks its venue from this name"

@@ -21,7 +21,7 @@ import { fieldLengthText } from "@/components/field/customizer/fieldSizeText";
 import { shapeIcons, shapeOptions } from "@/components/field/customizer/utils";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
 import ActionButton from "@/shortcuts/ActionButton";
-import type { FieldSettingsPatch } from "@/field/edits";
+import type { FieldSettingsPatch, SetFieldSizeArgs } from "@/field/edits";
 import { useApplyFieldEdits } from "../useApplyFieldEdits";
 import { fieldSizeSteps } from "../lines";
 import {
@@ -80,9 +80,13 @@ function useSettings() {
 
 const fmt = (n: number) => String(Number(n.toFixed(2)));
 
-function SizeSection({ fp }: { fp: FieldProperties }) {
+export function SizeSection({ fp }: { fp: FieldProperties }) {
     const { t, i18n } = useTranslateWithLanguage();
     const set = useSettings();
+    const apply = useApplyFieldEdits();
+    // False when the size was refused, so the box shows the field's size again
+    const resize = async (args: SetFieldSizeArgs) =>
+        (await apply({ edit: "setFieldSize", args }))?.diff.ok === true;
     const size = fieldSizeSteps(fp);
     const metric = fp.measurementSystem === "metric";
     const unit = t(
@@ -100,27 +104,24 @@ function SizeSection({ fp }: { fp: FieldProperties }) {
             i18n,
         );
     const threshold = fp.stepSizeWarningThresholdInches;
-    // Width and depth follow the outer lines; they're read here, not typed (changing them is
-    // a later issue: moving the outer lines renamed them and left the drill behind)
-    const extent = (steps: number, testId: string) => (
-        <span
-            className="text-text-subtitle text-right tabular-nums"
-            data-testid={testId}
-        >
-            {t("fieldEditMode.size.extent", {
-                steps: fmt(steps),
-                length: length(steps),
-            })}
-        </span>
+    // Typing a width or depth moves the outer lines, keeping their names (#904)
+    const extent = (key: "width" | "depth", steps: number, testId: string) => (
+        <CommitInput
+            label={t(`fieldEditMode.size.${key}`)}
+            unit={t("fieldEditMode.size.steps")}
+            stored={fmt(steps)}
+            current={steps}
+            parse={(text) => parseNumber(text, { min: 0, exclusive: true })}
+            onCommit={(value) => resize({ [key]: value })}
+            readout={length(steps)}
+            numeric
+            testId={testId}
+        />
     );
     return (
         <>
-            <Row label={t("fieldEditMode.size.width")}>
-                {extent(size.width, "field-width")}
-            </Row>
-            <Row label={t("fieldEditMode.size.depth")}>
-                {extent(size.depth, "field-depth")}
-            </Row>
+            {extent("width", size.width, "field-width")}
+            {extent("depth", size.depth, "field-depth")}
             <CommitInput
                 label={t("fieldProperties.labels.stepSize")}
                 title={t("fieldProperties.tooltips.stepSize")}
