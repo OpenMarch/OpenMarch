@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { db } from "@/global/database/db";
 import { readAllShapeRecipes } from "@/db-functions/shapeRecipes";
 import { readTimelineEndBeats } from "@/db-functions/timelines";
+import { readTrails } from "@/db-functions/timelineTrails";
+import type { DbConnection } from "@/db-functions/types";
 import { subscribeHistoryChanges } from "@/db-functions/history";
 import {
     displayedBeat,
@@ -10,6 +12,7 @@ import {
 import { editingPositionAt } from "@/timeline/timelineIsolationPlan";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { boxesAt, type PlacedBox, type PlacedRecipe } from "./placedBox";
+import { trailEndRecipeIds } from "./trailEnds";
 
 /**
  * The show's shape recipes, read back for placed boxes
@@ -21,11 +24,15 @@ import { boxesAt, type PlacedBox, type PlacedRecipe } from "./placedBox";
  * both. `storedTimelines` has them too, but it's reloaded on its own after an edit: a copy saved
  * on a new move could be read back before its move, show nowhere for a moment, and be copied
  * again by the next save (#514).
+ *
+ * `trailEnds` is the ids of the recipes a follow-the-leader trail's line stands in at its end
+ * (`trailEndRecipeIds`): a click on one of their members picks the marcher (#1101).
  */
 export const usePlacedBoxStore = create<{
     readonly recipes: readonly PlacedRecipe[];
     readonly ends: ReadonlyMap<number, number>;
-}>(() => ({ recipes: [], ends: new Map() }));
+    readonly trailEnds: ReadonlySet<number>;
+}>(() => ({ recipes: [], ends: new Map(), trailEnds: new Set() }));
 
 let reading: Promise<void> | null = null;
 let again = false;
@@ -40,14 +47,21 @@ const sameEnds = (
     b: ReadonlyMap<number, number>,
 ) => a.size === b.size && [...a].every(([id, end]) => b.get(id) === end);
 
-/** The recipes, and the end beats of their moves */
-async function readPlacedRecipes() {
-    const recipes = await readAllShapeRecipes(db);
-    const ends = await readTimelineEndBeats(
-        db,
-        recipes.flatMap((r) => (r.timelineId === null ? [] : [r.timelineId])),
+const sameIds = (a: ReadonlySet<number>, b: ReadonlySet<number>) =>
+    a.size === b.size && [...a].every((id) => b.has(id));
+
+/** The recipes, the end beats of their moves, and which of them are trail ends */
+export async function readPlacedRecipes(database: DbConnection = db) {
+    const recipes = await readAllShapeRecipes(database);
+    const moves = recipes.flatMap((r) =>
+        r.timelineId === null ? [] : [r.timelineId],
     );
-    return { recipes, ends };
+    const ends = await readTimelineEndBeats(database, moves);
+    const trailEnds = trailEndRecipeIds(
+        recipes,
+        await readTrails(database, moves),
+    );
+    return { recipes, ends, trailEnds };
 }
 
 /** Reads the recipes again; calls while a read runs fold into one more read after it */
@@ -57,13 +71,15 @@ export function invalidatePlacedBoxes(): void {
         return;
     }
     reading = readPlacedRecipes()
-        .then(({ recipes, ends }) => {
+        .then(({ recipes, ends, trailEnds }) => {
             const now = usePlacedBoxStore.getState();
             const next = {
                 ...(sameRecipes(now.recipes, recipes) ? {} : { recipes }),
                 ...(sameEnds(now.ends, ends) ? {} : { ends }),
+                ...(sameIds(now.trailEnds, trailEnds) ? {} : { trailEnds }),
             };
-            if (next.recipes || next.ends) usePlacedBoxStore.setState(next);
+            if (next.recipes || next.ends || next.trailEnds)
+                usePlacedBoxStore.setState(next);
         })
         .catch((e: unknown) => console.error("Couldn't read shapes", e))
         .finally(() => {

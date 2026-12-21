@@ -32,10 +32,19 @@ export function selectOnField(ids: readonly number[]): void {
 const boxesNow = (): PlacedBox[] =>
     placedBoxesAt(displayedBeat(useTimelineSelectionStore.getState()));
 
-const boxOf = (marcherId: number): PlacedBox | undefined =>
-    boxesNow().find((b) =>
-        b.recipe.members.some((m) => m.marcherId === marcherId),
+/**
+ * The placed box a press on `marcherId` takes whole, if any. A shape a follow-the-leader trail's
+ * line stands in at its end is left out: a click there picks the marcher (#1101), and Select shape
+ * in the inspector selects the shape.
+ */
+const boxOf = (marcherId: number): PlacedBox | undefined => {
+    const { trailEnds } = usePlacedBoxStore.getState();
+    return boxesNow().find(
+        (b) =>
+            !trailEnds.has(b.recipe.id) &&
+            b.recipe.members.some((m) => m.marcherId === marcherId),
     );
+};
 
 /**
  * The selection a press on marcher `hit` makes when placed boxes are on the field
