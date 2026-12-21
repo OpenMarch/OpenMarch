@@ -10,6 +10,7 @@ import { PIXELS_PER_METER } from "@/items/itemOutlines";
 import { playingSpotOf } from "@/view3d/core/pit/playingSpot";
 import {
     applyPitPreset,
+    planPitPresetImpact,
     performersToAdd,
     reseatPlayers,
     type PitPresetEquipmentArgs,
@@ -385,6 +386,83 @@ describeDbTests("applyPitPreset", (it) => {
         // One undo brings them back where they were
         await performUndo(db);
         expect(await performerRows(db)).toHaveLength(3);
+    });
+
+    it("does exactly what planPitPresetImpact planned, and one undo restores it", async ({
+        db,
+        beats,
+    }) => {
+        expect(beats).toBeDefined();
+        const beatId = await firstBeatId(db);
+        const reach = 0.3048 * PIXELS_PER_METER;
+        const spotOf = (x: number): [number, number] => {
+            const spot = playingSpotOf(
+                marimba.modelId,
+                {
+                    center: { x, y: 300 },
+                    depth: marimba.footprint.depth,
+                    rotation: 0,
+                },
+                PIXELS_PER_METER,
+            )!;
+            return [spot.x, spot.y];
+        };
+        const layout = (xs: number[]) => ({
+            equipment: xs.map(
+                (x): PitPresetEquipmentArgs => ({
+                    variant: marimba,
+                    baseName: "Marimba",
+                    home: [x, 300],
+                    rotation: 0,
+                }),
+            ),
+            performers: xs.map(
+                (x): PitPresetPerformerArgs => ({
+                    section: "Marimba",
+                    home: spotOf(x),
+                }),
+            ),
+            performerReach: reach,
+        });
+        await applyPitPreset({ db, beatId, ...layout([100, 160, 220]) });
+        const before = await performerRows(db);
+        const itemsBefore = await getItems({ db });
+
+        // Two players move onto the new spots, one has no instrument left
+        const next = layout([400, 470]);
+        const plan = await planPitPresetImpact(db, next);
+        expect(plan.removedItems).toHaveLength(3);
+        expect(plan.movedPerformers).toHaveLength(2);
+        expect(plan.removedPerformers).toHaveLength(1);
+
+        const applied = await applyPitPreset({ db, beatId, ...next });
+        const ids = (list: readonly { id: number }[]) =>
+            list.map((x) => x.id).sort((a, b) => a - b);
+        expect([...applied.removedMarcherIds].sort((a, b) => a - b)).toEqual(
+            ids(plan.removedItems),
+        );
+        expect([...applied.removedPerformerIds].sort((a, b) => a - b)).toEqual(
+            ids(plan.removedPerformers),
+        );
+        expect([...applied.movedPerformerIds].sort((a, b) => a - b)).toEqual(
+            ids(plan.movedPerformers),
+        );
+        const after = await performerRows(db);
+        expect(ids(after)).toEqual(
+            ids(
+                before.filter(
+                    (p) => !ids(plan.removedPerformers).includes(p.id),
+                ),
+            ),
+        );
+        for (const move of plan.moves) {
+            const row = after.find((p) => p.id === move.id)!;
+            expect([row.home_x, row.home_y]).toEqual(move.home);
+        }
+
+        await performUndo(db);
+        expect(await performerRows(db)).toEqual(before);
+        expect(await getItems({ db })).toEqual(itemsBefore);
     });
 
     it("leaves a player who isn't at the previous preset's instruments where they are", async ({

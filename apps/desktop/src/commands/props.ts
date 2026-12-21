@@ -18,6 +18,7 @@ import {
 import { removeMarchersInTransaction } from "@/db-functions/marcher";
 import {
     applyPitPresetInTransaction,
+    hasPitPresetImpact,
     planPitPresetImpact,
     type PitPresetPlannedImpact,
 } from "@/db-functions/pitPreset";
@@ -824,14 +825,7 @@ export const propSnapshotSchema = z
 export type ListedPropSnapshot = z.infer<typeof propSnapshotSchema>;
 
 const samePropSnapshot = (
-    row: {
-        drill_prefix: string;
-        drill_order: number;
-        name: string | null;
-        kind: "prop" | "equipment";
-        surface_type: "floor" | "platform" | "obstacle" | null;
-        model: string | null;
-    },
+    row: Omit<ListedPropSnapshot, "id">,
     snapshot: ListedPropSnapshot,
 ): boolean =>
     row.drill_prefix === snapshot.drill_prefix &&
@@ -1010,6 +1004,7 @@ export async function planPitPresetForCommand(
         target: ready.target,
         args,
         impact: {
+            ...raw,
             removedItems: [...raw.removedItems].sort(compareDrill),
             removedPerformers: [...raw.removedPerformers].sort(
                 compareSectionOrder,
@@ -1068,12 +1063,8 @@ function presetDryRunResult(
         changed.removed_marchers = removedPerformers.map((m) => m.id);
     if (movedPerformers.length > 0)
         changed.marchers = movedPerformers.map((m) => m.id);
-    const hasImpact =
-        removedItems.length > 0 ||
-        removedPerformers.length > 0 ||
-        movedPerformers.length > 0;
     return succeed(
-        hasImpact
+        hasPitPresetImpact(planned.impact)
             ? tolgee.t("commands.applyPitPreset.summaryDryRunReplace", {
                   equipment: planned.args.equipment.length,
                   removedItems: removedItems.length,
@@ -1109,12 +1100,12 @@ function presetAppliedResult(
     if (applied.removedPerformerIds.length > 0)
         changed.removed_marchers = applied.removedPerformerIds;
 
-    const replaced =
-        applied.removedMarcherIds.length > 0 ||
-        applied.removedPerformerIds.length > 0 ||
-        applied.movedPerformerIds.length > 0;
     return succeed(
-        replaced
+        hasPitPresetImpact({
+            removedItems: applied.removedMarcherIds,
+            removedPerformers: applied.removedPerformerIds,
+            movedPerformers: applied.movedPerformerIds,
+        })
             ? tolgee.t("commands.applyPitPreset.summaryReplaced", {
                   equipment: summaries.length,
                   performers: applied.performers.length,
@@ -1170,6 +1161,7 @@ export const applyPitPresetCommand: CommandDefinition<ApplyPitPresetParams> = {
             const applied = await applyPitPresetInTransaction({
                 tx,
                 ...now.args,
+                plan: now.impact,
             });
             const summaries = await readCreatedProps(
                 tx,

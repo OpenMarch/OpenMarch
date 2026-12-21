@@ -505,12 +505,7 @@ export function verifyListedSnapshots<
 }
 
 export const sameMarcherSnapshot = (
-    row: {
-        drill_prefix: string;
-        drill_order: number;
-        name: string | null;
-        section: string;
-    },
+    row: Omit<ListedMarcherSnapshot, "id">,
     snapshot: ListedMarcherSnapshot,
 ): boolean =>
     row.drill_prefix === snapshot.drill_prefix &&
