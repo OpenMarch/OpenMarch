@@ -24,7 +24,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>In the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, select <Ui k="exportCoordinates.exportButton" />, choose the <Ui k="exportCoordinates.coordinateSheets" plain /> or <Ui k="exportCoordinates.drillCharts" plain /> tab, then select <Ui k="exportCoordinates.export" />.</InShort>
 
-Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff. They need the desktop app; the web editor can't make PDFs.
+Coordinate sheets (dot sheets) list where each marcher stands on every page, measured from the yard lines and hashes. Drill charts draw the field on every page with every marcher on it. Both are PDFs to print or send to your marchers and staff. The web editor makes drill charts; coordinate sheets need the desktop app.
 
 Both show each marcher's <Term id="set">set</Term>: where they stand at the end of each page. A spot partway through a page isn't on them, so if you want one on paper, add a page there ([Add and change pages](/guides/timeline/pages/)).
 
@@ -90,6 +90,10 @@ The preview draws a page of your show as it will print: the first marcher's char
 The charts draw your show's field, with its markings and field image, and the <Ui k="settings.field.gridLines" plain /> and <Ui k="settings.field.halfLines" plain /> you have turned on for the field in the editor.
 
 Marchers who are off the field at the end of a page aren't drawn on that page's charts ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)). Their own individual chart still has every page, with their coordinates.
+
+### Drill charts in the web editor
+
+In the web editor, drill charts are made in your browser, and nothing is uploaded. <Ui k="web.fileMenu" plain /> › <Ui k="actions.file.exportDrillCharts" /> in the title bar opens the same tab. When they're done, the dialog shows <Ui k="exportCoordinates.drillChartsWebSave" />: select it to save them. The overview is one PDF. Individual charts come as one zip file with a PDF for each marcher. On an iPad, Save opens the share sheet: choose Save to Files to keep them, or send them with AirDrop or Mail.
 
 ## Moves past the end of the show
 
