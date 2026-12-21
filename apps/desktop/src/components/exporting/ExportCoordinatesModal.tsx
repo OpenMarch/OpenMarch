@@ -819,7 +819,10 @@ function DrillChartExport() {
                     }),
                 onAttempted: (marcher) => {
                     attempted += 1;
-                    setProgress(50 + (50 * attempted) / svgPages.length);
+                    // Never move the bar back
+                    setProgress((prev) =>
+                        Math.max(prev, 50 + (50 * attempted) / svgPages.length),
+                    );
                     setCurrentStep(
                         t("exportCoordinates.generatingPDF", {
                             drillNumber:
@@ -943,8 +946,11 @@ function DrillChartExport() {
                 exportDir,
             );
 
-            // Simulate smooth progress during final export phase
+            // Simulate smooth progress while the one overview PDF is made. Individual
+            // charts report real progress as each one finishes, and creeping ahead of
+            // that made the bar jump back
             const finalProgressInterval = setInterval(() => {
+                if (individualCharts) return;
                 setProgress((prev) => {
                     if (prev < 95) {
                         return prev + 0.5;
