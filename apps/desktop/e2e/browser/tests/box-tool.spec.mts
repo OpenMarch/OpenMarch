@@ -1813,7 +1813,7 @@ test("change: two marchers in a placed box swap with a click, a second click and
     await expect
         .poll(async () => (await readField(page)).selection)
         .toEqual([3, 5]);
-    await page.keyboard.press("Control+s");
+    await page.keyboard.press("ControlOrMeta+Shift+s");
     await expect
         .poll(async () => swapped(await savedPositions(show, 0), 3, 5))
         .toBe(true);
@@ -1840,7 +1840,7 @@ test("change: two marchers in a placed box swap with a click, a second click and
     await expect
         .poll(async () => (await readField(page)).selection)
         .toEqual([3, 5]);
-    await page.keyboard.press("Control+s");
+    await page.keyboard.press("ControlOrMeta+Shift+s");
     await expect
         .poll(async () => {
             const now = await savedPositions(show, 0);
