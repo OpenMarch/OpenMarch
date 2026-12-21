@@ -75,6 +75,7 @@ import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
 import { checkAudioBytes } from "./audioBytes";
+import { registerShortcutsFileHandlers } from "./shortcutsFile";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
     createDiscordPresence,
@@ -977,6 +978,8 @@ function initIpcHandlers() {
     initWorkingCopyIpcHandlers();
     initLeftoverJournalIpcHandlers();
     initRecentFilesIpcHandlers();
+    // Settings › Keyboard shortcuts: Export… and Import… (ADR 0024)
+    registerShortcutsFileHandlers();
 }
 
 const startup = app.whenReady().then(async () => {
