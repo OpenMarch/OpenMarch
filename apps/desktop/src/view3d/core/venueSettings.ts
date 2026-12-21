@@ -165,6 +165,16 @@ export type FieldLines = NonNullable<VenueSettings["fieldLines"]>;
  */
 export const KITS_WITH_OWN_FIELD: readonly VenueKitId[] = ["markDiesel"];
 
+/** Indoor floors: no end zones, so the 3D View settings offer no end-zone text or color. */
+export const KITS_WITHOUT_END_ZONES: readonly VenueKitId[] = [
+    "gym",
+    "arena",
+    "nightpound",
+];
+
+/** End-zone lettering longer than this doesn't fit at a readable size. */
+export const END_ZONE_TEXT_MAX = 24;
+
 /** The lines a venue paints: the stadium's only where it has its own. */
 export function fieldLinesFor(
     kit: VenueKitId,

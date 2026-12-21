@@ -844,6 +844,22 @@ const EXAMPLES: Record<string, { valid: unknown[]; invalid: unknown[] }> = {
             { move: 1, name: "Opener", extra: true },
         ],
     },
+    set_venue: {
+        valid: [
+            { crowd: false },
+            { venue: "college", lighting: "night", tuba: "sousaphone" },
+        ],
+        invalid: [
+            {},
+            { venue: "moon" },
+            { venue: "gym", lighting: "night" },
+            { venue: "hs", field_lines: "stadium" },
+            { venue: "arena", end_zones: { text: "HOME" } },
+            { crowd_colors: { home: "red" } },
+            { band_uniform: "not a uniform" },
+            { uniform_mode: "jackets-off" },
+        ],
+    },
 };
 
 describe("the command registry", () => {
@@ -912,6 +928,7 @@ describe("the command registry", () => {
             "split_marchers_out",
             "retime_move",
             "rename_move",
+            "set_venue",
         ]);
         // Swap says where with `when`, a page or the person's time selection as read (#1600)
         // Ids as agents give them, and `when` required for agents (council plan 2026-12-11)

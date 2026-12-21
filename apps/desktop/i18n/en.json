@@ -1091,6 +1091,17 @@
                 "notJoined": "These marchers' moves on either side of the count couldn't be joined, so only the move ending there was removed.",
                 "partlyHeld": "These marchers are already {heldLower} over part of this page, so the whole-page hold left them as they were."
             }
+        },
+        "setVenue": {
+            "description": "Sets the show's 3D look, as the 3D View's settings do: the venue, its lighting, the field lines on a venue with a field of its own, the crowd and its colors, the end zones' lettering and color, the band's uniform and the mode it wears (Band wears), the guard's uniform, the brass finish and what the Tuba section carries. Give only what changes; the rest stays. get_3d_setup reads the current look and the choices offered here. Switching venue keeps the lighting when the new venue has it, otherwise takes its default. A uniform has to be in the show already: an agent can't import or download one. One undo step; running it again changes nothing.",
+            "noModes": "There's no mode to pick: the band doesn't wear an imported uniform with modes.",
+            "notHere": "This venue has no “{param}”. Venues that have it: {choices}.",
+            "notInShow": "That uniform isn't in the show, and an agent can't import or download one: the person imports uniforms in the 3D View's settings. Choose one of: {choices}.",
+            "notOffered": "“{param}” can't be that here. Choose one of: {choices}.",
+            "summary": "Set the show's 3D look.",
+            "summaryDryRun": "Would set the show's 3D look.",
+            "title": "Set the 3D look",
+            "tooBig": "The show's field doesn't fit that venue's floor. Venues that fit: {choices}."
         }
     },
     "convertShow": {
@@ -7206,6 +7217,11 @@
                 "summaryFailed": "The request could not run.",
                 "summaryWaiting": "Still waiting for the person to answer. Call wait_for_request again, or cancel_request to withdraw it.",
                 "title": "Wait for the person's answer"
+            },
+            "view3dSetup": {
+                "description": "Reads the show's 3D look as the 3D View's settings show it, in set_venue's parameter names: venue, lighting, field lines, crowd and its colors, end zones, the band's uniform and the mode it wears, the guard's uniform, brass finish and tuba. Also lists the choices set_venue takes here: the venues the show's field fits, the venue's lighting presets, the show's imported uniforms and the modes of the one the band wears. Cameras aren't included.",
+                "summary": "Read the show's 3D look.",
+                "title": "Get the 3D look"
             }
         },
         "you": "You",

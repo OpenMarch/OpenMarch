@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultVenueForField } from "@/view3d/core/venueSettings";
 import FootballTemplates from "@/global/classes/fieldTemplates/Football";
-import { applyVenueChange } from "@/view3d/window/overlay/venueChange";
+import { applyVenueChange } from "@/view3d/core/venueChange";
 import {
     parseVenuePickBase,
     pickOnStoredUniform,

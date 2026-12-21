@@ -65,7 +65,7 @@ import {
     applyVenueChange,
     venueChanged,
     type VenueChange,
-} from "./venueChange";
+} from "@/view3d/core/venueChange";
 
 /**
  * The show's venue settings and a function that asks the editor to change

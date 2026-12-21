@@ -31,6 +31,7 @@ import { sessionTools } from "./tools/sessionTools";
 import { settingsTools } from "./tools/settingsTools";
 import { configureShowSettingsTool } from "./tools/showSettingsTools";
 import { undoTool } from "./tools/undoTool";
+import { get3dSetupTool } from "./tools/view3dTools";
 
 /**
  * Every tool agents see (ADR 0022 §3), the same for the whole run of the app whatever the mode, the
@@ -118,6 +119,7 @@ export function allAgentTools(): AgentToolSpec[] {
         listShapesTool(),
         listMovesTool(),
         runChecksTool(),
+        get3dSetupTool(),
         ...contextTools(),
         ...settingsTools(),
         configureShowSettingsTool(),

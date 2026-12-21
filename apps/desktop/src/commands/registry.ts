@@ -60,6 +60,7 @@ import { ungroupShapeCommand } from "./ungroupShape";
 import { removePathCommand, setPathCommand } from "./paths";
 import { setFollowCommand } from "./follow";
 import { setMarcherOrderCommand } from "./marcherOrder";
+import { setVenueCommand } from "./setVenue";
 import type { AnyCommand } from "./types";
 
 /**
@@ -117,6 +118,7 @@ export const COMMANDS: readonly AnyCommand[] = [
     retimeMoveCommand,
     renameMoveCommand,
     deleteMovesCommand,
+    setVenueCommand,
 ];
 
 /** The commands agents may call: only those flagged `forAgents` */
