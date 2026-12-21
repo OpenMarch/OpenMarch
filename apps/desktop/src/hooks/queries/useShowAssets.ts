@@ -4,6 +4,7 @@ import {
     type QueryClient,
 } from "@tanstack/react-query";
 import { db } from "@/global/database/db";
+import { getReportAssetBytes } from "@/db-functions/reportAssetBytes";
 import {
     getShowAssetBlobSizes,
     getShowAssetReferences,
@@ -90,6 +91,17 @@ export const showAssetSizesQueryOptions = () =>
         queryKey: showAssetKeys.sizes(),
         queryFn: async () => await getShowAssetBlobSizes({ db }),
         staleTime: DEFAULT_STALE_TIME,
+    });
+
+/**
+ * What a bug report's "Include models and images" switch would add, by kind (fork
+ * #1112). Always read fresh: the artwork, field image and figures change outside the asset keys.
+ */
+export const reportAssetBytesQueryOptions = () =>
+    queryOptions({
+        queryKey: [KEY_BASE, "reportBytes"] as const,
+        queryFn: async () => await getReportAssetBytes({ db }),
+        staleTime: 0,
     });
 
 /**

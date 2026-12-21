@@ -21,10 +21,8 @@ import {
     ShieldCheckIcon,
 } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import {
-    showAssetSizesQueryOptions,
-    showAssetsQueryOptions,
-} from "@/hooks/queries/useShowAssets";
+import { reportAssetBytesQueryOptions } from "@/hooks/queries/useShowAssets";
+import { reportAssetTotal } from "@/db-functions/reportAssetBytes";
 import { useSizeText } from "@/components/assets/AssetsView";
 import {
     buildPayload,
@@ -650,23 +648,18 @@ function ShowFileCard({
     includeModels: boolean;
     onIncludeModels: (include: boolean) => void;
 }) {
-    const { data: assets } = useQuery({
-        ...showAssetsQueryOptions(),
+    const { data: assetBytes } = useQuery({
+        ...reportAssetBytesQueryOptions(),
         enabled: send,
     });
-    const { data: sizes } = useQuery({
-        ...showAssetSizesQueryOptions(),
-        enabled: send && (assets?.length ?? 0) > 0,
-    });
     const sizeText = useSizeText();
-    // A show without models never sends any: the switch, hidden, can't stay on from another show
-    const hasModels = (assets?.length ?? 0) > 0;
+    // A show with no models, artwork, field image or figures never sends any: the switch,
+    // hidden, can't stay on from another show
+    const totalBytes = assetBytes ? reportAssetTotal(assetBytes) : null;
+    const hasAssets = (totalBytes ?? 0) > 0;
     useEffect(() => {
-        if (assets && !hasModels && includeModels) onIncludeModels(false);
-    }, [assets, hasModels, includeModels, onIncludeModels]);
-    const modelBytes = sizes
-        ? [...sizes.values()].reduce((n, bytes) => n + bytes, 0)
-        : null;
+        if (totalBytes === 0 && includeModels) onIncludeModels(false);
+    }, [totalBytes, includeModels, onIncludeModels]);
     return (
         <div
             className={clsx(
@@ -732,41 +725,40 @@ function ShowFileCard({
                             onCheckedChange={onIncludeMusic}
                         />
                     </div>
-                    {(assets?.length ?? 0) > 0 && (
+                    {hasAssets && (
                         <div
-                            className="flex items-center gap-6"
+                            className="flex flex-col gap-4"
                             data-testid="report-models"
                         >
-                            <CubeIcon
-                                size={16}
-                                className="text-text-subtitle shrink-0"
-                            />
-                            <span className="flex-1">
+                            <div className="flex items-center gap-6">
+                                <CubeIcon
+                                    size={16}
+                                    className="text-text-subtitle shrink-0"
+                                />
+                                <label
+                                    htmlFor="report-models"
+                                    className="text-text-subtitle flex-1 cursor-pointer"
+                                >
+                                    <T keyName="feedback.attach.models" />
+                                </label>
+                                <Switch
+                                    id="report-models"
+                                    checked={includeModels}
+                                    onCheckedChange={onIncludeModels}
+                                />
+                            </div>
+                            <span className="pl-22">
                                 {includeModels ? (
                                     <T
                                         keyName="feedback.attach.models.on"
                                         params={{
-                                            size:
-                                                modelBytes === null
-                                                    ? "…"
-                                                    : sizeText(modelBytes),
+                                            size: sizeText(totalBytes ?? 0),
                                         }}
                                     />
                                 ) : (
                                     <T keyName="feedback.attach.models.off" />
                                 )}
                             </span>
-                            <label
-                                htmlFor="report-models"
-                                className="text-text-subtitle cursor-pointer"
-                            >
-                                <T keyName="feedback.attach.models" />
-                            </label>
-                            <Switch
-                                id="report-models"
-                                checked={includeModels}
-                                onCheckedChange={onIncludeModels}
-                            />
                         </div>
                     )}
                 </div>
