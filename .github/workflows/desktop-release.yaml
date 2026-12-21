@@ -158,6 +158,13 @@ jobs:
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
 
+      # Snapcraft builds the core24 Snap inside an LXD container
+      - name: Set up LXD
+        if: matrix.os == 'ubuntu-latest' && github.repository == 'OpenMarch/OpenMarch'
+        uses: canonical/setup-lxd@v1
+        with:
+          channel: 5.21/stable
+
       # The tag picks the channels: a beta goes to beta and edge, a final version to stable and
       # everything below it (scripts/snap-channels.sh). The store never moves a revision to a
       # more stable channel by itself.
@@ -168,11 +175,10 @@ jobs:
           set -euo pipefail
           CHANNELS=$(../../scripts/snap-channels.sh "$TAG")
           echo "Releasing the Snap to: $CHANNELS"
-          pnpm exec electron-builder --linux snap --publish always "-c.snap.publish.channels=$CHANNELS"
+          pnpm exec electron-builder --linux snap --publish always "-c.snapcraft.publish.channels=$CHANNELS"
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-          SNAPCRAFT_BUILD_ENVIRONMENT: lxd
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
