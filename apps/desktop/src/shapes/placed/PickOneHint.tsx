@@ -13,8 +13,10 @@ export function PickOneHint() {
     const touch = useIsTouchMode();
     return (
         <div
-            // At the editor's end, where a paste's notice sits under an open shape
-            className={`${EDITOR_BAR} text-sub text-text-subtitle self-end px-8`}
+            // At the editor's end, on the side away from the shape. Out of the editor's box, so it
+            // doesn't grow and push the tablet's drag pill onto the field's own controls (the split
+            // scissors), and taps go through it
+            className={`${EDITOR_BAR} text-sub text-text-subtitle pointer-events-none! absolute top-full right-0 mt-4 px-8 [[data-placement=above]_&]:top-auto [[data-placement=above]_&]:bottom-full [[data-placement=above]_&]:mt-0 [[data-placement=above]_&]:mb-4`}
             data-testid="placed-shape-pick-hint"
         >
             {touch ? (
