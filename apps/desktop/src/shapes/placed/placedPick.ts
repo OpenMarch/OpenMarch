@@ -27,7 +27,7 @@ import { useBoxSelectionStore } from "./boxSelectionStore";
  * go to their spots in the shape. Each change is saved when made, one undo step each, as the
  * shape's gestures are: a marcher takes a spot and whoever stood there takes the marcher's,
  * so the shape stays full and holes stay holes. Selected on a page that moves into it, the shape
- * shows where its marchers start and their walks, faintly: a press on a start begins picking.
+ * shows where its marchers start, faintly: a press on a start begins picking.
  */
 
 /** What a placed shape's pick session reads and saves through: the selected shape's live mode */
@@ -203,10 +203,11 @@ export function placedPickSubject(host: PlacedPickHost): PickSubject | null {
 }
 
 /**
- * The placed shape's drawing with the move into it: where its marchers start (ghosts) and their
- * walks, faintly, while it rests selected (`resting`: no gesture or dragged number has it); the
- * picking over it while picking on it; the marchers walking while its move is previewed. Unchanged
- * where nobody walks into it
+ * The placed shape's drawing with the move into it: where its marchers start (ghosts) while it
+ * rests selected (`resting`: no gesture or dragged number has it); the picking over it while
+ * picking on it; the marchers walking while its move is previewed. Unchanged where nobody walks
+ * into it. At rest it adds no walks: start flag positions draw each marcher's path, and the
+ * shape's Pathways button its own (owner, 2026-12-20)
  */
 export function placedPickDrawing<D extends FieldModeDrawing>(
     drawing: D,
@@ -218,13 +219,12 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
     const starts = picking || t !== null || resting ? restingStarts(box) : null;
     if (!picking && t === null && !starts) return drawing;
     const session = usePickStore.getState().session;
-    const atRest = !picking && t === null;
     // The same object for the same drawing, shape and session: the field reads it as a snapshot
     if (
         last?.drawing === drawing &&
         last.box === box &&
         last.starts === starts &&
-        last.atRest === atRest &&
+        last.picking === picking &&
         last.session === (picking ? session : null)
     )
         return finish(last.value as D, box, t);
@@ -236,15 +236,6 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         ringIds: ids,
         // The spots, for picking them; the members stand on them
         ...(picking ? { spots: spotsOf(box) } : {}),
-        // At rest, each member's walk from where they start to where they stand in the shape
-        ...(atRest
-            ? {
-                  walks: box.recipe.members.map((m, i) => ({
-                      from: rings[i]!,
-                      to: { x: m.x, y: m.y },
-                  })),
-              }
-            : {}),
     };
     const value = picking
         ? pickOverlay(based, ids.length <= SPOT_LABEL_LIMIT)
@@ -253,7 +244,7 @@ export function placedPickDrawing<D extends FieldModeDrawing>(
         drawing,
         box,
         starts,
-        atRest,
+        picking,
         session: picking ? session : null,
         value,
     };
@@ -264,7 +255,7 @@ let last: {
     drawing: object;
     box: PlacedBox;
     starts: XY[] | null;
-    atRest: boolean;
+    picking: boolean;
     session: unknown;
     value: FieldModeDrawing;
 } | null = null;

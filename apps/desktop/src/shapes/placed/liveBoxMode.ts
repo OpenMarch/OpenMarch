@@ -1303,7 +1303,7 @@ export class LiveBoxMode implements FieldMode {
             ? placedPickDrawing(
                   drawing,
                   this.live.box,
-                  // At rest, selected whole: where its marchers start and their walks, faintly
+                  // At rest, selected whole: where its marchers start, faintly
                   this.live.gesture === null &&
                       preview === null &&
                       useBoxSelectionStore.getState().inside === null,
