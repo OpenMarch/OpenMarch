@@ -4,21 +4,26 @@
  * holds it, +Z toward the muzzle (0.61 m), the butt 0.3 m behind, +Y the
  * rifle's top. Frame and landmarks as in `holds.ts`. Pure: no three.js.
  */
-import {
-    SHOULDER_L,
-    SHOULDER_R,
-    add,
-    armTo,
-    elbowFor,
-    mul,
-    sub,
-    unit,
-} from "../instruments/arm";
+import { add, armTo, elbowFor, mul, sub, unit } from "../instruments/arm";
 import type { Hold, HoldState } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import type { GuardFamily, HoldRef } from "./index";
 import type { GuardMove, MoveKey } from "./move";
-import { PALM, SIDE_ARMS, holdOfPose, palmOf, poseOfKey } from "./pose";
+import { FOOT } from "./arc";
+import {
+    PALM,
+    SHOULDER,
+    SIDE_ARMS,
+    eased,
+    freeBetween,
+    freeEvenly,
+    holdOfPose,
+    palmOf,
+    palmTurned,
+    poseOfKey,
+    type FreeHand as Free,
+    type Side,
+} from "./pose";
 
 /**
  * Where a hand goes on the rifle, meters up its +Z from the wrist of the
@@ -514,7 +519,6 @@ function windAndPush(): MoveKey[] {
     });
 }
 
-const FOOT = 0.3048;
 /**
  * The parallel toss, a first take (2026-12-14): the rifle thrown flat and
  * turning level over the head, a helicopter, by its number. It leaves the
@@ -598,18 +602,6 @@ function rifleSpun(
         capsAxis: [Math.sin(a), Math.cos(a), 0],
     };
 }
-const eased = (u: number) => {
-    const c = Math.min(1, Math.max(0, u));
-    return c * c * (3 - 2 * c);
-};
-/**
- * How far the spinning hand's palm has turned with the rifle `t` of the
- * way through a turn, in quarter turns: flat at the start (horizontal),
- * on its edge by a quarter of the way round (vertical), there until
- * halfway, and flat again by the end, where it has the rifle as it began.
- */
-const palmTurned = (t: number) =>
-    t <= 0.25 ? eased(t / 0.25) : t <= 0.5 ? 1 : 1 - eased((t - 0.5) / 0.4);
 /**
  * Where the spinning hand's middle is, off the rifle's line toward its
  * top, half a turn on, when the rifle is the other way up: just inside
@@ -622,10 +614,8 @@ const palmTurned = (t: number) =>
  */
 const SPIN_SUNK = { neck: 0, thirdFromTip: 0.015 } as const;
 
-type Side = "right" | "left";
 type Face = "over" | "under";
 type OnHand = Extract<MoveKey["right"], { on: number }>;
-type Free = Extract<MoveKey["right"], { wrist: Vec3 }>;
 /** Each hand's grip on each face of the rifle: under it in its own flat, over it in the other. */
 const GRIP: Record<Side, Record<Face, OnHand>> = {
     right: { under: RIGHT_FLAT.right, over: LEFT_FLAT.right },
@@ -650,31 +640,6 @@ const gripWrist = (grip: OnHand): Vec3 =>
         add(onFlat(grip.on), [0, grip.lift ?? 0, 0]),
         mul(unit(grip.fingers ?? [0, 0, 1]), PALM),
     );
-/** A free hand `u` of the way from `a` to `b`, eased. */
-function between(a: Free, b: Free, u: number): Free {
-    const e = eased(u);
-    const mix = (x: Vec3 | undefined, y: Vec3 | undefined): Vec3 =>
-        add(mul(x ?? [0, 0, 0], 1 - e), mul(y ?? [0, 0, 0], e));
-    return {
-        wrist: mix(a.wrist, b.wrist),
-        fingers: mix(a.fingers, b.fingers),
-        palm: mix(a.palm, b.palm),
-        out: mix(a.out, b.out),
-    };
-}
-
-/** A free hand `u` of the way from `a` to `b`, at an even pace. */
-function evenly(a: Free, b: Free, u: number): Free {
-    const mix = (x: Vec3 | undefined, y: Vec3 | undefined): Vec3 =>
-        add(mul(x ?? [0, 0, 0], 1 - u), mul(y ?? [0, 0, 0], u));
-    return {
-        wrist: mix(a.wrist, b.wrist),
-        fingers: mix(a.fingers, b.fingers),
-        palm: mix(a.palm, b.palm),
-        out: mix(a.out, b.out),
-    };
-}
-
 /** A spin: the way it turns as the performer sees it (1 counterclockwise, -1 clockwise), the hand it turns in, and its turns a count. */
 interface Spin {
     sign: 1 | -1;
@@ -705,7 +670,6 @@ function turningHand(side: Side, sign: 1 | -1, t: number): OnHand {
     };
 }
 
-const SHOULDER: Record<Side, Vec3> = { right: SHOULDER_R, left: SHOULDER_L };
 /** How far a hand key's hand is turned from its arm's bend plane, degrees (`ArmTargets.handTurn`), with the rifle at `piece`. */
 const turnOf = (
     side: Side,
@@ -735,6 +699,84 @@ function turned(side: Side, free: Free, handTurn: number): Free {
         fingers,
         palm: palmOf(side, { elbow, wrist: free.wrist, fingers, handTurn }),
     };
+}
+
+/**
+ * How the hand that does not hold the rifle in a turn (`turnKeys`) lets go
+ * of it and takes it again: where it is just after the count (`lets`),
+ * where its trip to the side sets out from (`away`), and its last free keys
+ * before it has the rifle again (`closing`, by key). Also whether its keys
+ * are written as turns of the hand (`steady`), and whether it rides an end
+ * down from above (`rides`).
+ */
+function letGoAndTake(
+    { sign, turns }: Spin,
+    holds: Side,
+    from: Face,
+    to: Face,
+) {
+    const other = otherOf(holds);
+    const held = GRIP[holds].under;
+    const [starts, ends] = [GRIP[other][from], GRIP[other][to]];
+    // toward the performer's own side of the other hand
+    const outward = other === "left" ? 1 : -1;
+    /** The other hand off the rifle, its wrist `[out, up, forward]` from where `grip` has it. */
+    const free = (grip: OnHand, by: Vec3): Free => ({
+        wrist: add(gripWrist(grip), [by[0] * outward, by[1], by[2]]),
+        fingers: grip.fingers ?? [0, 0, 1],
+        palm: grip.palm ?? PALM_DOWN,
+        out: FLAT_ELBOW[other],
+    });
+    /** Up for a hand over the rifle, down for one under it: the way off its face. */
+    const off = (face: Face) => (face === "over" ? 1 : -1);
+    /** Whether the part of the rifle `grip` is on rises as a turn starts and as it ends. */
+    const rises = (grip: OnHand) => -sign * Math.sign(grip.on - held.on) > 0;
+    // the rifle comes at the hand as the turn starts
+    const pressed = rises(starts) === (from === "over");
+    // and comes to meet it as the turn ends
+    const met = rises(ends) === (to === "over");
+    // the hand's keys are written as turns of the hand (`turned`)
+    const steady = from === "under" || to === "under";
+    // just off its grip: stepping back from a part that comes at it, after a part that leaves it
+    const lets = pressed
+        ? free(starts, [0, 0.008 * off(from), -0.016])
+        : free(starts, [0, -0.008 * off(from), 0]);
+    // Where its trip to the side sets out from: a hand that steps back
+    // keeps going back, so its first step is not its fastest.
+    const away = pressed ? free(starts, [0, 0.03 * off(from), -0.06]) : lets;
+    const KEYS = SPIN_KEYS * turns;
+    // Riding an end down from above: the spin's own pushing hand, on
+    // top of the rifle at both ends, at one turn a count.
+    const rides = !met && !steady && turns === 1;
+    /**
+     * Riding an end down, it is lifted beside the end's circle an eighth
+     * of a turn before the count, as the end comes over, and comes in on
+     * top of it from there.
+     *
+     * Not riding, it waits just off its grip for a part that comes to
+     * meet it, or above and behind it for an end too fast to ride, and has
+     * the rifle only on the count. A hand that was under the rifle may
+     * not cut in round the muzzle or wait where the end comes down through
+     * it: it comes down onto the end from further up and back, one steady
+     * reach that is still beside the end until the end is there.
+     */
+    const closing: readonly (readonly [number, Free])[] = rides
+        ? [[KEYS - 2, free(ends, [0.005, 0.26, 0])]]
+        : steady && !met
+          ? [
+                [KEYS - 2, free(ends, [0, 0.1 * off(to), -0.1])],
+                [KEYS - 0.25, free(ends, [0, 0.004 * off(to), -0.025])],
+            ]
+          : [
+                [
+                    KEYS - 1,
+                    met
+                        ? free(ends, [0, 0.03 * off(to), 0])
+                        : free(ends, [0, 0.03 * off(to), -0.03]),
+                ],
+                [KEYS - 0.25, free(ends, [0, 0.004 * off(to), 0])],
+            ];
+    return { steady, rides, lets, away, closing };
 }
 
 /**
@@ -773,89 +815,32 @@ function turned(side: Side, free: Free, handTurn: number): Free {
  * outside the end's circle as the spin's own pushing hand does: a hand
  * that was under the rifle may not come through it.
  */
-function turnKeys(
-    { sign, turns }: Spin,
-    holds: Side,
-    from: Face,
-    to: Face,
-): MoveKey[] {
+function turnKeys(spin: Spin, holds: Side, from: Face, to: Face): MoveKey[] {
+    const { sign, turns } = spin;
     const other = otherOf(holds);
     const held = GRIP[holds].under;
     const [starts, ends] = [GRIP[other][from], GRIP[other][to]];
     // the grip point of the holding hand in the flat: the rifle turns about it
     const pivot = onFlat(held.on);
-    // toward the performer's own side of the other hand
-    const outward = other === "left" ? 1 : -1;
     const holding = (grip: OnHand): OnHand => ({
         ...grip,
         out: FLAT_ELBOW[other],
     });
-    /** The other hand off the rifle, its wrist `[out, up, forward]` from where `grip` has it. */
-    const free = (grip: OnHand, by: Vec3): Free => ({
-        wrist: add(gripWrist(grip), [by[0] * outward, by[1], by[2]]),
-        fingers: grip.fingers ?? [0, 0, 1],
-        palm: grip.palm ?? PALM_DOWN,
-        out: FLAT_ELBOW[other],
-    });
-    /** Up for a hand over the rifle, down for one under it: the way off its face. */
-    const off = (face: Face) => (face === "over" ? 1 : -1);
-    /** Whether the part of the rifle `grip` is on rises as a turn starts and as it ends. */
-    const rises = (grip: OnHand) => -sign * Math.sign(grip.on - held.on) > 0;
-    // the rifle comes at the hand as the turn starts
-    const pressed = rises(starts) === (from === "over");
-    // and comes to meet it as the turn ends
-    const met = rises(ends) === (to === "over");
-    // the hand's keys are written as turns of the hand (`turned`)
-    const steady = from === "under" || to === "under";
+    const { steady, rides, lets, away, closing } = letGoAndTake(
+        spin,
+        holds,
+        from,
+        to,
+    );
     // By the performer's side while it is off the rifle (owner,
     // 2026-12-12): straight down outside the leg, a relaxed blade hand.
     const side = SIDE_ARMS[other] as Free;
-    // just off its grip: stepping back from a part that comes at it, after a part that leaves it
-    const lets = pressed
-        ? free(starts, [0, 0.008 * off(from), -0.016])
-        : free(starts, [0, -0.008 * off(from), 0]);
-    // Where its trip to the side sets out from: a hand that steps back
-    // keeps going back, so its first step is not its fastest.
-    const away = pressed ? free(starts, [0, 0.03 * off(from), -0.06]) : lets;
     // a key every sixteenth of a turn, through the count's `turns`
     const KEYS = SPIN_KEYS * turns;
     const pieceAt = (k: number) =>
         rifleSpun(pivot, held.on, (sign * turns * k) / KEYS);
     /** Keys by which the arm is down at the side (five sixteenths of the count), and from which it comes back up (nine). */
     const [DOWN_BY, UP_FROM] = [(5 * KEYS) / 16, (9 * KEYS) / 16];
-    // Riding an end down from above: the spin's own pushing hand, on
-    // top of the rifle at both ends, at one turn a count.
-    const rides = !met && !steady && turns === 1;
-    /**
-     * The hand's last free keys before it has the rifle again, by key.
-     *
-     * Riding an end down, it is lifted beside the end's circle an eighth
-     * of a turn before the count, as the end comes over, and comes in on
-     * top of it from there.
-     *
-     * Not riding, it waits just off its grip for a part that comes to
-     * meet it, or above and behind it for an end too fast to ride, and has
-     * the rifle only on the count. A hand that was under the rifle may
-     * not cut in round the muzzle or wait where the end comes down through
-     * it: it comes down onto the end from further up and back, one steady
-     * reach that is still beside the end until the end is there.
-     */
-    const closing: readonly (readonly [number, Free])[] = rides
-        ? [[KEYS - 2, free(ends, [0.005, 0.26, 0])]]
-        : steady && !met
-          ? [
-                [KEYS - 2, free(ends, [0, 0.1 * off(to), -0.1])],
-                [KEYS - 0.25, free(ends, [0, 0.004 * off(to), -0.025])],
-            ]
-          : [
-                [
-                    KEYS - 1,
-                    met
-                        ? free(ends, [0, 0.03 * off(to), 0])
-                        : free(ends, [0, 0.03 * off(to), -0.03]),
-                ],
-                [KEYS - 0.25, free(ends, [0, 0.004 * off(to), 0])],
-            ];
     const [turnsFrom, turnsTo] = [
         turnOf(other, holding(starts)),
         turnOf(other, holding(ends)),
@@ -874,12 +859,12 @@ function turnKeys(
     const otherAt = (k: number): MoveKey["right"] => {
         if (k === 0) return holding(starts);
         if (k === KEYS) return holding(ends);
-        if (k < DOWN_BY) return paced(k, between(away, side, k / DOWN_BY));
+        if (k < DOWN_BY) return paced(k, freeBetween(away, side, k / DOWN_BY));
         if (k <= UP_FROM) return paced(k, side);
         if (k < closesAt)
             return paced(
                 k,
-                between(side, closes, (k - UP_FROM) / (closesAt - UP_FROM)),
+                freeBetween(side, closes, (k - UP_FROM) / (closesAt - UP_FROM)),
             );
         if (rides && k === KEYS - 1) return holding(ends);
         const at = closing.findLastIndex(([key]) => key <= k);
@@ -889,7 +874,7 @@ function turnKeys(
             k,
             before[0] === k || !after
                 ? before[1]
-                : evenly(
+                : freeEvenly(
                       before[1],
                       after[1],
                       (k - before[0]) / (after[0] - before[0]),
@@ -945,30 +930,15 @@ const REACHES: readonly (readonly [number, number, number, number])[] = [
 ];
 
 /**
- * A spin's way in from the other flat, a count at one turn a count
- * (`SpinWays`): the rifle turns the spin's own way from the first click.
- *
- * In the other flat the hand that will spin the rifle lies on top of its
- * end, and the other is under it. The rifle starts turning about that
- * other hand, which stays where the flat has it (`turningHand`). The end
- * comes up at the hand on top of it, so that hand steps back toward the
- * body as it lets go and the rifle passes in front of it. A quarter turn
- * on, the rifle is upright and its under face is toward that hand's own
- * side: the hand follows it up, turning over as it goes, and takes it
- * there from its own side, on the grip it spins the rifle by. The first
- * hand lets go and drops to the side. Over the next quarter turn the
- * spinning hand brings its grip down to where its own flat has it, the
- * rifle laying over onto it, and from the half turn on this is the spin's
- * own turn. The first hand comes back under the rifle, where the other
- * flat had it, as the rifle comes level: the handover, both hands under.
+ * A way in's rifle (`wayInKeys`): the hand that spins it and the one that
+ * brought it, their grips, and the rifle and a hand's wrist at key `k`.
  */
-function wayInKeys({ sign, spins }: Pick<Spin, "sign" | "spins">): MoveKey[] {
+function wayInRifle({ sign, spins }: Pick<Spin, "sign" | "spins">) {
     const brings = otherOf(spins);
     const [taken, lifted] = [GRIP[spins].under, GRIP[spins].over];
     const carried = GRIP[brings].under;
     const [pivot, home] = [onFlat(carried.on), onFlat(taken.on)];
     const KEYS = SPIN_KEYS;
-    const [DOWN_BY, UP_FROM] = [HOME_BY, (9 * KEYS) / 16];
     /** The way the rifle's muzzle points and its top faces at key `k`. */
     const axes = (k: number) => rifleSpun([0, 0, 0], 0, (sign * k) / KEYS);
     /** Where the spinning hand's grip point is: on its circle about the other hand, then brought to its own place. */
@@ -986,9 +956,25 @@ function wayInKeys({ sign, spins }: Pick<Spin, "sign" | "spins">): MoveKey[] {
     const wristOf = (side: Side, k: number, hand: MoveKey["right"]): Vec3 =>
         poseOfKey({ at: 0, piece: pieceAt(k), right: hand, left: hand })[side]
             .wrist;
+    return {
+        sign,
+        spins,
+        brings,
+        taken,
+        lifted,
+        carried,
+        pivot,
+        home,
+        pieceAt,
+        wristOf,
+    };
+}
+type WayIn = ReturnType<typeof wayInRifle>;
 
-    // The spinning hand: on top of its end, stepped back off it, up after
-    // its grip, and on it from `TAKES`.
+/** The spinning hand on a way in (`wayInKeys`): on top of its end, stepped back off it, up after its grip, and on it from `TAKES`. */
+function spinningHand(way: WayIn) {
+    const { sign, spins, taken, lifted, pivot, home, wristOf } = way;
+    const KEYS = SPIN_KEYS;
     const [liftedTurn, settledTurn] = [
         turnOf(spins, { ...lifted, out: FLAT_ELBOW[spins] }),
         turnOf(
@@ -1053,10 +1039,18 @@ function wayInKeys({ sign, spins }: Pick<Spin, "sign" | "spins">): MoveKey[] {
             hand,
             liftedTurn + ((takenTurn - liftedTurn) * k) / TAKES,
         );
+    return { spinning, reaching, lets, turning };
+}
 
-    // The hand that brought the rifle: under it, the rifle turning on it,
-    // until the other has it; down to the side; and back under as the
-    // rifle comes level, where it waits for it.
+/**
+ * The hand that brought the rifle on a way in (`wayInKeys`): under it, the
+ * rifle turning on it, until the other has it; down to the side; and back
+ * under as the rifle comes level, where it waits for it.
+ */
+function bringingHand(way: WayIn) {
+    const { sign, brings, carried, pieceAt, wristOf } = way;
+    const KEYS = SPIN_KEYS;
+    const [DOWN_BY, UP_FROM] = [HOME_BY, (9 * KEYS) / 16];
     const bringing = (k: number) => turningHand(brings, sign, k / KEYS);
     const side = SIDE_ARMS[brings] as Free;
     const under: Free = {
@@ -1088,15 +1082,41 @@ function wayInKeys({ sign, spins }: Pick<Spin, "sign" | "spins">): MoveKey[] {
     /** Where the hand that brought the rifle is at key `k`, once it has let go. */
     const waitingAt = (k: number): Free =>
         k < DOWN_BY
-            ? between(leaves, side, (k - TAKES) / (DOWN_BY - TAKES))
+            ? freeBetween(leaves, side, (k - TAKES) / (DOWN_BY - TAKES))
             : k <= UP_FROM
               ? side
-              : between(
+              : freeBetween(
                     side,
                     lower(0.03),
                     (k - UP_FROM) / (KEYS - 1 - UP_FROM),
                 );
+    return { bringing, waiting, waitingAt, leaves, lower };
+}
 
+/**
+ * A spin's way in from the other flat, a count at one turn a count
+ * (`SpinWays`): the rifle turns the spin's own way from the first click.
+ *
+ * In the other flat the hand that will spin the rifle lies on top of its
+ * end, and the other is under it. The rifle starts turning about that
+ * other hand, which stays where the flat has it (`turningHand`). The end
+ * comes up at the hand on top of it, so that hand steps back toward the
+ * body as it lets go and the rifle passes in front of it. A quarter turn
+ * on, the rifle is upright and its under face is toward that hand's own
+ * side: the hand follows it up, turning over as it goes, and takes it
+ * there from its own side, on the grip it spins the rifle by. The first
+ * hand lets go and drops to the side. Over the next quarter turn the
+ * spinning hand brings its grip down to where its own flat has it, the
+ * rifle laying over onto it, and from the half turn on this is the spin's
+ * own turn. The first hand comes back under the rifle, where the other
+ * flat had it, as the rifle comes level: the handover, both hands under.
+ */
+function wayInKeys(spin: Pick<Spin, "sign" | "spins">): MoveKey[] {
+    const way = wayInRifle(spin);
+    const { spins, brings, lifted, carried, pieceAt } = way;
+    const KEYS = SPIN_KEYS;
+    const { spinning, reaching, lets, turning } = spinningHand(way);
+    const { bringing, waiting, waitingAt, leaves, lower } = bringingHand(way);
     const key = (
         k: number,
         spinningHand: MoveKey["right"],
@@ -1128,7 +1148,7 @@ function wayInKeys({ sign, spins }: Pick<Spin, "sign" | "spins">): MoveKey[] {
         const hand =
             after[0] === k
                 ? after[1]
-                : evenly(
+                : freeEvenly(
                       before[1],
                       after[1],
                       (k - before[0]) / (after[0] - before[0]),
@@ -1291,6 +1311,59 @@ const FLOURISH_LIFT = -0.033;
 /** Sixteenths of a count the left hand takes from the fore-end down to the side, and back up to it. */
 const FLOURISH_LEAVES = 5;
 
+/** Sixteenths of a count in a flourish's figure eight: two loops. */
+const FLOURISH_FIGURE = 2 * FLOURISH_KEYS;
+/** The rifle and the right hand `i` sixteenths of a count into a flourish's figure (`flourishKeys`). */
+function flourishTurning(i: number): Omit<MoveKey, "left"> {
+    const n = FLOURISH_FIGURE;
+    const [middle, half] = [
+        (FLOURISH_RIGHT + FLOURISH_LEFT) / 2,
+        (FLOURISH_RIGHT - FLOURISH_LEFT) / 2,
+    ];
+    // Round the eight: the first half is the right loop, the second
+    // the left. The cue starts a quarter of the way round the right
+    // loop, the muzzle pointing forward and across, so the rifle is
+    // in front of the body, near level, when the performer changes
+    // into the move and when they change back.
+    const around = (2 * Math.PI * ((i + n / 8) % n)) / n;
+    const swing = Math.sin(around);
+    const side = swing >= 0 ? 1 : -1;
+    // out to the loop's side for most of it, crossing over quickly while the rifle is upright
+    const across = side * (1 - (1 - Math.abs(swing)) ** 3);
+    // how far round its loop the muzzle is: up at 0, forward a quarter on, down at half
+    const phase = 2 * around;
+    // The plane turns out to the loop's side sooner than the hand
+    // gets there: the rifle is upright as the hand crosses, and by
+    // the time its butt comes back and down it must already point
+    // out past the hanging left arm, not at it.
+    const leaned = side * (1 - (1 - Math.abs(swing)) ** 10);
+    const turn = (FLOURISH_TURN * leaned * Math.PI) / 180;
+    // the way the muzzle points when it points forward: across the body, toward the other side
+    const forward: Vec3 = [Math.sin(turn), 0, Math.cos(turn)];
+    // The fingers reach across the rifle, square to the loop's plane
+    // on each side and straight forward as the hand crosses over.
+    const reach = (((90 - FLOURISH_TURN) * across) / 180) * Math.PI;
+    const [up, along] = [Math.cos(phase), Math.sin(phase)];
+    const point: Vec3 = [along * forward[0], up, along * forward[2]];
+    const at: Vec3 = [middle + half * across, FLOURISH_HEIGHT, FLOURISH_FRONT];
+    return {
+        at: (2 * i) / n,
+        piece: {
+            origin: sub(at, mul(point, ON.bolt)),
+            bellAxis: point,
+            // in the loop's plane: the rifle's top up when the muzzle points forward
+            capsAxis: [-up * forward[0], along, -up * forward[2]],
+        },
+        right: {
+            on: ON.bolt,
+            lift: FLOURISH_LIFT,
+            fingers: [-Math.sin(reach), 0.1, Math.cos(reach)],
+            palm: PALM_UP,
+            out: FLAT_ELBOW_RIGHT,
+        },
+    };
+}
+
 /**
  * A flourish's two counts: a figure eight in the right hand, which has
  * the rifle at its balance point. One loop a count, the first on the
@@ -1310,64 +1383,10 @@ const FLOURISH_LEAVES = 5;
  * changes its grip.
  */
 function flourishKeys(): MoveKey[] {
-    const n = 2 * FLOURISH_KEYS;
-    const [middle, half] = [
-        (FLOURISH_RIGHT + FLOURISH_LEFT) / 2,
-        (FLOURISH_RIGHT - FLOURISH_LEFT) / 2,
-    ];
-    /** The rifle and the right hand `i` sixteenths of a count into the figure. */
-    const turning = (i: number): Omit<MoveKey, "left"> => {
-        // Round the eight: the first half is the right loop, the second
-        // the left. The cue starts a quarter of the way round the right
-        // loop, the muzzle pointing forward and across, so the rifle is
-        // in front of the body, near level, when the performer changes
-        // into the move and when they change back.
-        const around = (2 * Math.PI * ((i + n / 8) % n)) / n;
-        const swing = Math.sin(around);
-        const side = swing >= 0 ? 1 : -1;
-        // out to the loop's side for most of it, crossing over quickly while the rifle is upright
-        const across = side * (1 - (1 - Math.abs(swing)) ** 3);
-        // how far round its loop the muzzle is: up at 0, forward a quarter on, down at half
-        const phase = 2 * around;
-        // The plane turns out to the loop's side sooner than the hand
-        // gets there: the rifle is upright as the hand crosses, and by
-        // the time its butt comes back and down it must already point
-        // out past the hanging left arm, not at it.
-        const leaned = side * (1 - (1 - Math.abs(swing)) ** 10);
-        const turn = (FLOURISH_TURN * leaned * Math.PI) / 180;
-        // the way the muzzle points when it points forward: across the body, toward the other side
-        const forward: Vec3 = [Math.sin(turn), 0, Math.cos(turn)];
-        // The fingers reach across the rifle, square to the loop's plane
-        // on each side and straight forward as the hand crosses over.
-        const reach = (((90 - FLOURISH_TURN) * across) / 180) * Math.PI;
-        const [up, along] = [Math.cos(phase), Math.sin(phase)];
-        const point: Vec3 = [along * forward[0], up, along * forward[2]];
-        const at: Vec3 = [
-            middle + half * across,
-            FLOURISH_HEIGHT,
-            FLOURISH_FRONT,
-        ];
-        return {
-            at: (2 * i) / n,
-            piece: {
-                origin: sub(at, mul(point, ON.bolt)),
-                bellAxis: point,
-                // in the loop's plane: the rifle's top up when the muzzle points forward
-                capsAxis: [-up * forward[0], along, -up * forward[2]],
-            },
-            right: {
-                on: ON.bolt,
-                lift: FLOURISH_LIFT,
-                fingers: [-Math.sin(reach), 0.1, Math.cos(reach)],
-                palm: PALM_UP,
-                out: FLAT_ELBOW_RIGHT,
-            },
-        };
-    };
-
+    const n = FLOURISH_FIGURE;
     // The left hand: under the fore-end on the figure's first and last
     // click, by the side between.
-    const start = turning(0);
+    const start = flourishTurning(0);
     const holds: OnHand = { ...LEFT_FLAT.left, out: FLAT_ELBOW_LEFT };
     const held = poseOfKey({ ...start, left: holds }).left;
     const holdsTurn = turnOf("left", holds, start.piece);
@@ -1399,13 +1418,13 @@ function flourishKeys(): MoveKey[] {
             i <= 0.25
                 ? steps
                 : i <= 1
-                  ? evenly(steps, clear, (i - 0.25) / 0.75)
+                  ? freeEvenly(steps, clear, (i - 0.25) / 0.75)
                   : i <= FLOURISH_LEAVES
-                    ? between(clear, side, (i - 1) / (FLOURISH_LEAVES - 1))
+                    ? freeBetween(clear, side, (i - 1) / (FLOURISH_LEAVES - 1))
                     : i < n - FLOURISH_LEAVES
                       ? side
                       : i <= n - 1
-                        ? between(
+                        ? freeBetween(
                               side,
                               lower(0.03),
                               (i - (n - FLOURISH_LEAVES)) /
@@ -1422,7 +1441,7 @@ function flourishKeys(): MoveKey[] {
         n - 0.25,
         n,
     ];
-    return stops.map((i) => ({ ...turning(i), left: left(i) }));
+    return stops.map((i) => ({ ...flourishTurning(i), left: left(i) }));
 }
 
 /**

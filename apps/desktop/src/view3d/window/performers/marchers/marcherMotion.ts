@@ -423,6 +423,7 @@ const ON_PODIUM_ATTENTION = -5;
 
 /** Which of a performer's held looks an event plays on. */
 const heldBy = (e: HornEvent | HeldHornEvent) => ("held" in e ? e.held : 0);
+
 /** Where a show's built direction changes are (`MarcherMotion`'s `live`). */
 export interface MotionLive {
     /** Every performer's changes (`LiveSiteIndex`). */
@@ -587,7 +588,7 @@ export class MarcherMotion {
     /** Switches the changes the pool holds to built, and the rest to their swaps, as {@link pickChanges} says. */
     private choose(live: MotionLive, planC: number, free: boolean): void {
         const version = live.version();
-        // (nothing to switch, wherever it may)
+        // nothing has changed since the last pass, and nothing waits to switch
         if (!this.pending && version === this.seenVersion) return;
         this.seenVersion = version;
         this.pending = false;

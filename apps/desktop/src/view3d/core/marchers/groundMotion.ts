@@ -1,17 +1,15 @@
 /**
- * How fast a performer covers the ground and turns at a count, read from
- * the drill sampled at count boundaries and the plan's headings: what a
- * silk's wave follows (props-spec.md section 7). Every value is a function
- * of the count alone, never of the frames before it, so a scrub or a seek
- * gives the same answer as playing there. Pure: no three.js.
+ * How far and which way a performer covers the ground at a count, read
+ * from the drill sampled at count boundaries: what a silk's wave follows
+ * (props-spec.md section 7). Every value is a function of the count alone,
+ * never of the frames before it, so a scrub or a seek gives the same answer
+ * as playing there. Pure: no three.js.
  */
 
 /** One performer's ground track over the show. */
 export interface GroundTrack {
     /** Distance covered by each count boundary, m (K + 1). */
     distance: Float64Array;
-    /** Speed over each count, m/s (K). */
-    speed: Float64Array;
     /** Velocity over each count, m/s: x, z interleaved (2 K). */
     velocity: Float64Array;
 }
@@ -27,7 +25,6 @@ export function groundTrack(
 ): GroundTrack {
     const K = Math.max(0, positions.length / 2 - 1);
     const distance = new Float64Array(K + 1);
-    const speed = new Float64Array(K);
     const velocity = new Float64Array(K * 2);
     for (let k = 0; k < K; k++) {
         const dx = positions[k * 2 + 2] - positions[k * 2];
@@ -35,11 +32,10 @@ export function groundTrack(
         const d = Math.hypot(dx, dz);
         distance[k + 1] = distance[k] + d;
         const s = secondsPerCount(k);
-        speed[k] = s > 0 ? d / s : 0;
         velocity[k * 2] = s > 0 ? dx / s : 0;
         velocity[k * 2 + 1] = s > 0 ? dz / s : 0;
     }
-    return { distance, speed, velocity };
+    return { distance, velocity };
 }
 
 /** The distance covered by count clock `c`: linear within each count. */
@@ -55,7 +51,8 @@ export function groundDistanceAt(track: GroundTrack, c: number): number {
 /**
  * The ground velocity at count clock `c`, (x, z) in m/s into `out`: each
  * count's at its middle, linear between, so a silk eases into a move instead
- * of jumping at the count boundary. Through a corner it passes below either leg's speed.
+ * of jumping at the count boundary. Through a corner it passes below
+ * either leg's speed.
  */
 export function groundVelocityAt(
     track: GroundTrack,

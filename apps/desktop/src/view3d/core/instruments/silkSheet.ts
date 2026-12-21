@@ -43,7 +43,8 @@ export const SILK_WAVE = {
  * The performer a silk goes around, not through, as shares of their height:
  * a column about their upright from the ground to the shoulders, wider
  * across the shoulders than from chest to back, with a rounded top, and a
- * round head over it. No arms: they hold the pole.
+ * round head over it. The head is the 2D figure's; the 3D silk's head and
+ * arms are `SILK_LIMBS` (`silkSprings.ts`).
  */
 export const SILK_BODY = {
     /** The top of the column's upright: the shoulders. */

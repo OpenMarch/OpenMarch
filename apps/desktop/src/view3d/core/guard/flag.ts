@@ -7,8 +7,6 @@
  */
 import {
     ELBOW_HEIGHT,
-    SHOULDER_L,
-    SHOULDER_R,
     add,
     dot,
     mul,
@@ -20,8 +18,17 @@ import type { ArmTargets, Hold, HoldState } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import type { GuardFamily, HoldRef } from "./index";
 import type { GuardMove, MoveKey } from "./move";
+import { FOOT } from "./arc";
 import { frameOf, instrumentOf } from "./frame";
-import { SIDE_ARMS, holdOfPose, poseOfKey } from "./pose";
+import {
+    KEY_ELBOW,
+    SHOULDER,
+    SIDE_ARMS,
+    eased,
+    holdOfPose,
+    poseOfKey,
+    type Side,
+} from "./pose";
 
 /**
  * Where a hand goes on the 6 ft flag's pole, meters up its +Z from the
@@ -461,41 +468,45 @@ const dropSpinKey = (
  */
 const RIGHT_WAITS: MoveKey["right"] = SIDE_ARMS.right;
 const LEFT_WAITS: MoveKey["left"] = SIDE_ARMS.left;
+const mixVec = (a: Vec3, b: Vec3, u: number): Vec3 => [
+    a[0] + (b[0] - a[0]) * u,
+    a[1] + (b[1] - a[1]) * u,
+    a[2] + (b[2] - a[2]) * u,
+];
 /**
- * A hand `share` of its way down to the side after it let go at count `at`,
- * two thirds a quarter count after: that much of its
- * way down to the side, its elbow still out where the choke had it, and
- * its hand not yet turned to the thigh. The trip takes three eighths of a
- * count and the hand turns over the last eighth. All the way down in a
- * quarter count, turning as it went, failed out of left shoulder, whose
- * left hand starts at mouth height: the wrist went 0.088 m in a sample
- * (the checks allow 0.085) and the left hand turned 44 to 49 degrees in
- * one, or the upper arm 58 to 70 (the arms' limit is 40).
+ * `side`'s hand `share` of its way from where `choke` has it down to the
+ * performer's side (`SIDE_ARMS`), its elbow still out where the choke had
+ * it and its hand not yet turned to the thigh.
  */
-const lowering = (
-    side: "right" | "left",
-    at: number,
-    share = 2 / 3,
+const loweredFrom = (
+    choke: MoveKey,
+    side: Side,
+    share: number,
 ): MoveKey["right"] => {
     const waits = side === "right" ? RIGHT_WAITS : LEFT_WAITS;
     // the hand at the choke as it lets go
-    const choke = holdOfPose(
-        poseOfKey(dropSpinKey(at, RIGHT_HOLDS, LEFT_HOLDS)),
-        { family: "flag", state: "up" },
-    )[side];
-    if ("on" in waits) return waits;
-    const mix = (a: Vec3, b: Vec3): Vec3 => [
-        a[0] + (b[0] - a[0]) * share,
-        a[1] + (b[1] - a[1]) * share,
-        a[2] + (b[2] - a[2]) * share,
+    const held = holdOfPose(poseOfKey(choke), { family: "flag", state: "up" })[
+        side
     ];
+    if ("on" in waits) return waits;
     return {
-        wrist: mix(choke.wrist, waits.wrist),
-        fingers: mix(choke.fingers, waits.fingers),
+        wrist: mixVec(held.wrist, waits.wrist, share),
+        fingers: mixVec(held.fingers, waits.fingers, share),
         // out to the hand's own side and down, as a hand on the pole bends
-        out: [side === "left" ? 1 : -1, -0.5, 0],
+        out: KEY_ELBOW[side],
     };
 };
+/**
+ * A drop spin's hand `share` of its way down to the side after it lets go
+ * at count `at`: two thirds of the way a quarter count after. The trip
+ * takes three eighths of a count and the hand turns over the last eighth.
+ * All the way down in a quarter count, turning as it went, failed out of
+ * left shoulder, whose left hand starts at mouth height: the wrist went
+ * 0.088 m in a sample (the checks allow 0.085) and the left hand turned 44
+ * to 49 degrees in one, or the upper arm 58 to 70 (the arms' limit is 40).
+ */
+const lowering = (side: Side, at: number, share = 2 / 3): MoveKey["right"] =>
+    loweredFrom(dropSpinKey(at, RIGHT_HOLDS, LEFT_HOLDS), side, share);
 
 /**
  * How far forward of the straight line a way out of the overhead flat or
@@ -526,7 +537,7 @@ interface FlagWay {
     /** The way's length, counts: the last of the loop for a way in, the first of it for a way out (alone: the other way round). Both ends on a key of the loop's. */
     counts: number;
     /** The hand that keeps the pole all the way, and that the pole turns about. On the pole in the position and in every loop key the way covers. */
-    pivot: "right" | "left";
+    pivot: Side;
     /** Counts from the position over which the pole's line comes round from the position's to the loop's. */
     turnOver: number;
     /** Counts from the position over which the pivot hand goes from where the position has it, in body space and along the pole, to where the loop does. */
@@ -558,33 +569,19 @@ interface FlagWay {
     otherHolds?: MoveKey["right"];
 }
 
-/** The side a key's elbow bends to when the key does not say (`pose.ts`). */
-const KEY_ELBOW = {
-    right: [-1, -0.5, 0],
-    left: [1, -0.5, 0],
-} as const satisfies Record<string, Vec3>;
-const smoothstep = (u: number) => {
-    const x = Math.min(1, Math.max(0, u));
-    return x * x * (3 - 2 * x);
-};
 /** How far round from upright a pole's line is in the plane across the body, radians counterclockwise as the performer sees it, and how far forward of that plane it leans. */
 const lineOf = (toTip: Vec3): [number, number] => {
     const [x, y, z] = unit(toTip);
     return [Math.atan2(x, y), Math.asin(z)];
 };
-const mixVec = (a: Vec3, b: Vec3, u: number): Vec3 => [
-    a[0] + (b[0] - a[0]) * u,
-    a[1] + (b[1] - a[1]) * u,
-    a[2] + (b[2] - a[2]) * u,
-];
 /**
  * A free wrist `u` of the way from `a` to `b`, going round its shoulder:
  * its direction from the shoulder turns evenly and its distance changes
  * evenly. Straight from over the head to the side or the belly it would
  * pass through the shoulder and fold the arm over.
  */
-const swung = (side: "right" | "left", a: Vec3, b: Vec3, u: number): Vec3 => {
-    const shoulder = side === "right" ? SHOULDER_R : SHOULDER_L;
+const swung = (side: Side, a: Vec3, b: Vec3, u: number): Vec3 => {
+    const shoulder = SHOULDER[side];
     const [p, q] = [sub(a, shoulder), sub(b, shoulder)];
     const [lp, lq] = [Math.hypot(...p), Math.hypot(...q)];
     const [dp, dq] = [unit(p), unit(q)];
@@ -617,10 +614,8 @@ const stationOf = (hand: MoveKey["right"]): number => {
  */
 function wayKeys(plan: FlagWay): MoveKey[] {
     const { keys, loop, position, way, counts, pivot } = plan;
-    const other = pivot === "right" ? "left" : "right";
     const posed = POSITION_KEYS.get(position);
     if (!posed) throw new Error("flag way: not a flag position");
-    const elbowAt = (side: "right" | "left") => posed[side].out ?? ELBOW[side];
     const starts = (way === "in") === !plan.alone ? loop - counts : 0;
     const covered = keys.filter(
         (k) => k.at >= starts - 1e-9 && k.at <= starts + counts + 1e-9,
@@ -631,149 +626,231 @@ function wayKeys(plan: FlagWay): MoveKey[] {
     const atPosition = covered.find((k) => Math.abs(fromPosition(k)) < 1e-9);
     if (!atPosition) throw new Error("flag way: no loop key at its end");
     const [turnP, leanP] = lineOf(posed.piece.bellAxis);
-    const [turnEnd] = lineOf(atPosition.piece.bellAxis);
     // the short way round from the loop's line to the position's
-    const off =
-        ((((turnP - turnEnd) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) -
-        Math.PI;
+    const off = shortWay(turnP - lineOf(atPosition.piece.bellAxis)[0]);
     const onP = stationOf(posed[pivot]);
-    const pointP = add(
-        posed.piece.origin,
-        mul(unit(posed.piece.bellAxis), onP),
-    );
     // how far the loop's own keys turn the pole over the way, the short way from each key to the next
-    const loopTurn = covered.slice(1).reduce((sum, k, i) => {
-        const step =
-            lineOf(k.piece.bellAxis)[0] - lineOf(covered[i].piece.bellAxis)[0];
-        return (
-            sum +
-            ((((step % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI)
+    const loopTurn = covered
+        .slice(1)
+        .reduce(
+            (sum, k, i) =>
+                sum +
+                shortWay(
+                    lineOf(k.piece.bellAxis)[0] -
+                        lineOf(covered[i].piece.bellAxis)[0],
+                ),
+            0,
         );
-    }, 0);
-    // from the position's line to the loop's at the handover (in), or back (out)
-    const wayTurn = way === "in" ? loopTurn - off : loopTurn + off;
-    /** A way from rest: how far round the pole is from the position's line, `u` of the way from the position. Slow at 0, the loop's rate at 1. */
-    const gathered = (u: number) => {
-        // half the way's own mean rate at the position, not none: from none it peaks too fast between
-        const [first, rate] = [0.5, loopTurn / wayTurn];
-        return (
-            first * u +
-            (3 - 2 * first - rate) * u * u +
-            (first + rate - 2) * u * u * u
-        );
+    const ends: WayEnds = {
+        posed,
+        other: pivot === "right" ? "left" : "right",
+        starts,
+        turnP,
+        leanP,
+        off,
+        loopTurn,
+        // from the position's line to the loop's at the handover (in), or back (out)
+        wayTurn: way === "in" ? loopTurn - off : loopTurn + off,
+        onP,
+        pointP: add(posed.piece.origin, mul(unit(posed.piece.bellAxis), onP)),
     };
-    return covered.map((own): MoveKey => {
-        const k: MoveKey = plan.otherHolds
-            ? { ...own, [other]: plan.otherHolds }
-            : own;
-        const at = k.at - starts;
-        const gone = fromPosition(k);
-        if (Math.abs(gone) < 1e-9)
-            // The position's own pose, the other hand given by where it
-            // is and not by its grip: a hand keyed on the pole is carried
-            // round with it until the next key, and it lets go here.
-            return {
-                ...posed,
-                at,
-                [other]: {
-                    wrist: position[other].wrist,
-                    fingers: position[other].fingers,
-                    out: elbowAt(other),
-                },
-            };
-        const [wTurn, wMove, wHand] = [
-            plan.turnOver,
-            plan.moveOver,
-            plan.handOver,
-        ].map((over) => 1 - smoothstep(gone / over));
-        if (
-            wTurn === 0 &&
-            wMove === 0 &&
-            wHand === 0 &&
-            gone >= (plan.slideOver ?? 0) &&
-            !plan.fromRest
-        )
-            return { ...k, at, [other]: plan.otherHolds ?? k[other] };
-        const [turnS, leanS] = lineOf(k.piece.bellAxis);
-        const turn = plan.fromRest
-            ? turnP +
-              (way === "in" ? 1 : -1) * wayTurn * gathered(gone / counts)
-            : turnS + wTurn * off;
-        // the lean goes with the pivot hand: it is what takes the pole clear of the body
-        const lean = leanS + wMove * (leanP - leanS);
-        const toTip: Vec3 = [
-            Math.sin(turn) * Math.cos(lean),
-            Math.cos(turn) * Math.cos(lean),
-            Math.sin(lean),
-        ];
-        const onS = stationOf(k[pivot]);
-        // the hand slides along the pole after it has carried it clear
-        const wSlide = 1 - smoothstep(gone / (plan.slideOver ?? plan.moveOver));
-        const on = onS + wSlide * (onP - onS);
-        const pointS = add(k.piece.origin, mul(unit(k.piece.bellAxis), onS));
-        // round the front of the head: quick to get there, since the pole passes the face in the first of the way
-        const round =
-            (plan.clear ?? 0) *
-            Math.sin(Math.PI * Math.min(1, gone / plan.moveOver));
-        const carried = add(mixVec(pointS, pointP, wMove), [0, 0, round]);
-        const piece: Hold["instrument"] = {
+    return covered.map((own) => wayKey(plan, ends, own, fromPosition(own)));
+}
+
+/** What each key of a way is worked out from (`wayKeys`). */
+interface WayEnds {
+    /** The position's own key (`POSITION_KEYS`). */
+    posed: MoveKey;
+    /** The hand that is not the pivot. */
+    other: Side;
+    /** The loop's count the way's first key is at. */
+    starts: number;
+    /** The pole's line in the position (`lineOf`). */
+    turnP: number;
+    leanP: number;
+    /** The short way round from the loop's line to the position's, at the position's end of the way. */
+    off: number;
+    /** How far the loop's own keys turn the pole over the way, and how far the way turns it. */
+    loopTurn: number;
+    wayTurn: number;
+    /** The pivot hand's station in the position, and its grip point there. */
+    onP: number;
+    pointP: Vec3;
+}
+
+/** `angle` taken the short way round, radians from -π to π. */
+const shortWay = (angle: number) =>
+    (((angle % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+
+/**
+ * A way from rest (`FlagWay.fromRest`): how far round the pole is from the
+ * position's line, as a share of the way's turn, `u` of the way from the
+ * position. Slow at 0, and at 1 `rate`, the loop's rate against the way's
+ * mean.
+ */
+function gathered(u: number, rate: number): number {
+    // half the way's own mean rate at the position, not none: from none it peaks too fast between
+    const first = 0.5;
+    return (
+        first * u +
+        (3 - 2 * first - rate) * u * u +
+        (first + rate - 2) * u * u * u
+    );
+}
+
+/**
+ * A way's key at the position's end, at count `at` of the way: the
+ * position's own pose, the other hand given by where it is and not by its
+ * grip. A hand keyed on the pole is carried round with it until the next
+ * key, and it lets go here.
+ */
+function positionKey(
+    plan: FlagWay,
+    { posed, other }: WayEnds,
+    at: number,
+): MoveKey {
+    const hand = plan.position[other];
+    return {
+        ...posed,
+        at,
+        [other]: {
+            wrist: hand.wrist,
+            fingers: hand.fingers,
+            out: posed[other].out ?? ELBOW[other],
+        },
+    };
+}
+
+/** The key the loop's key `own` becomes in a way, `gone` counts from the position's end (`wayKeys`). */
+function wayKey(
+    plan: FlagWay,
+    ends: WayEnds,
+    own: MoveKey,
+    gone: number,
+): MoveKey {
+    const { position, pivot } = plan;
+    const { posed, other } = ends;
+    const elbowAt = (side: Side) => posed[side].out ?? ELBOW[side];
+    const k: MoveKey = plan.otherHolds
+        ? { ...own, [other]: plan.otherHolds }
+        : own;
+    const at = k.at - ends.starts;
+    if (Math.abs(gone) < 1e-9) return positionKey(plan, ends, at);
+    const [wTurn, wMove, wHand] = [
+        plan.turnOver,
+        plan.moveOver,
+        plan.handOver,
+    ].map((over) => 1 - eased(gone / over));
+    if (
+        wTurn === 0 &&
+        wMove === 0 &&
+        wHand === 0 &&
+        gone >= (plan.slideOver ?? 0) &&
+        !plan.fromRest
+    )
+        return { ...k, at, [other]: plan.otherHolds ?? k[other] };
+    const { piece, on, wSlide } = wayPiece(plan, ends, k, gone, wTurn, wMove);
+    // each hand as the loop has it, the pole where it is here
+    const loops = holdOfPose(
+        poseOfKey({
+            at,
+            piece,
+            right: pivot === "right" ? { ...k.right, on } : k.right,
+            left: pivot === "left" ? { ...k.left, on } : k.left,
+        }),
+        { family: "flag", state: "up" },
+    );
+    const elbow = (side: Side, w: number): Vec3 =>
+        mixVec(k[side].out ?? KEY_ELBOW[side], elbowAt(side), w);
+    const keeps: MoveKey["right"] =
+        wMove === 0 && wSlide === 0
+            ? k[pivot]
+            : {
+                  on,
+                  // a position's fingers lie across the pole toward the silk's face; the loop's may not
+                  fingers: unit(
+                      mixVec(
+                          loops[pivot].fingers,
+                          instrumentOf(frameOf(piece)).capsAxis,
+                          wMove,
+                      ),
+                  ),
+                  out: elbow(pivot, wMove),
+              };
+    const free: MoveKey["right"] =
+        wHand === 0
+            ? k[other]
+            : {
+                  wrist: swung(
+                      other,
+                      loops[other].wrist,
+                      position[other].wrist,
+                      wHand,
+                  ),
+                  fingers: unit(
+                      mixVec(
+                          loops[other].fingers,
+                          position[other].fingers,
+                          wHand,
+                      ),
+                  ),
+                  out: elbow(other, wHand),
+              };
+    return {
+        at,
+        piece,
+        right: pivot === "right" ? keeps : free,
+        left: pivot === "left" ? keeps : free,
+    };
+}
+
+/**
+ * The pole at a way's key `k`, `gone` counts from the position's end
+ * (`wayKey`): its line `wTurn` of the way back to the position's and its
+ * grip point `wMove` of the way, and the station the pivot hand holds it
+ * at, `wSlide` of the way back to the position's.
+ */
+function wayPiece(
+    plan: FlagWay,
+    ends: WayEnds,
+    k: MoveKey,
+    gone: number,
+    wTurn: number,
+    wMove: number,
+): { piece: Hold["instrument"]; on: number; wSlide: number } {
+    const [turnS, leanS] = lineOf(k.piece.bellAxis);
+    const turn = plan.fromRest
+        ? ends.turnP +
+          (plan.way === "in" ? 1 : -1) *
+              ends.wayTurn *
+              gathered(gone / plan.counts, ends.loopTurn / ends.wayTurn)
+        : turnS + wTurn * ends.off;
+    // the lean goes with the pivot hand: it is what takes the pole clear of the body
+    const lean = leanS + wMove * (ends.leanP - leanS);
+    const toTip: Vec3 = [
+        Math.sin(turn) * Math.cos(lean),
+        Math.cos(turn) * Math.cos(lean),
+        Math.sin(lean),
+    ];
+    const onS = stationOf(k[plan.pivot]);
+    // the hand slides along the pole after it has carried it clear
+    const wSlide = 1 - eased(gone / (plan.slideOver ?? plan.moveOver));
+    const on = onS + wSlide * (ends.onP - onS);
+    const pointS = add(k.piece.origin, mul(unit(k.piece.bellAxis), onS));
+    // round the front of the head: quick to get there, since the pole passes the face in the first of the way
+    const round =
+        (plan.clear ?? 0) *
+        Math.sin(Math.PI * Math.min(1, gone / plan.moveOver));
+    const carried = add(mixVec(pointS, ends.pointP, wMove), [0, 0, round]);
+    return {
+        piece: {
             origin: sub(carried, mul(toTip, on)),
             bellAxis: toTip,
             capsAxis: SILK_FACE,
-        };
-        // each hand as the loop has it, the pole where it is here
-        const loops = holdOfPose(
-            poseOfKey({
-                at,
-                piece,
-                right: pivot === "right" ? { ...k.right, on } : k.right,
-                left: pivot === "left" ? { ...k.left, on } : k.left,
-            }),
-            { family: "flag", state: "up" },
-        );
-        const elbow = (side: "right" | "left", w: number): Vec3 =>
-            mixVec(k[side].out ?? KEY_ELBOW[side], elbowAt(side), w);
-        const keeps: MoveKey["right"] =
-            wMove === 0 && wSlide === 0
-                ? k[pivot]
-                : {
-                      on,
-                      // a position's fingers lie across the pole toward the silk's face; the loop's may not
-                      fingers: unit(
-                          mixVec(
-                              loops[pivot].fingers,
-                              instrumentOf(frameOf(piece)).capsAxis,
-                              wMove,
-                          ),
-                      ),
-                      out: elbow(pivot, wMove),
-                  };
-        const free: MoveKey["right"] =
-            wHand === 0
-                ? k[other]
-                : {
-                      wrist: swung(
-                          other,
-                          loops[other].wrist,
-                          position[other].wrist,
-                          wHand,
-                      ),
-                      fingers: unit(
-                          mixVec(
-                              loops[other].fingers,
-                              position[other].fingers,
-                              wHand,
-                          ),
-                      ),
-                      out: elbow(other, wHand),
-                  };
-        return {
-            at,
-            piece,
-            right: pivot === "right" ? keeps : free,
-            left: pivot === "left" ? keeps : free,
-        };
-    });
+        },
+        on,
+        wSlide,
+    };
 }
 
 /**
@@ -965,58 +1042,10 @@ const doubleTimeKey = (
     left,
 });
 
-/**
- * A hand off the pole in double time, `share` of its way from the choke
- * down to the performer's side (`SIDE_ARMS`), its elbow still out where
- * the choke had it, as the drop spin's is on its way (`lowering`).
- */
-const doubleLowering = (
-    side: "right" | "left",
-    share: number,
-): MoveKey["right"] => {
-    const waits = side === "right" ? RIGHT_WAITS : LEFT_WAITS;
-    const choke = holdOfPose(
-        poseOfKey(doubleTimeKey(0, DOUBLE_RIGHT, DOUBLE_LEFT)),
-        { family: "flag", state: "up" },
-    )[side];
-    if ("on" in waits) return waits;
-    const mix = (a: Vec3, b: Vec3): Vec3 => [
-        a[0] + (b[0] - a[0]) * share,
-        a[1] + (b[1] - a[1]) * share,
-        a[2] + (b[2] - a[2]) * share,
-    ];
-    return {
-        wrist: mix(choke.wrist, waits.wrist),
-        fingers: mix(choke.fingers, waits.fingers),
-        out: [side === "left" ? 1 : -1, -0.5, 0],
-    };
-};
+/** A hand off the pole in double time, `share` of its way from the choke down to the performer's side, as the drop spin's is on its way (`lowering`). */
+const doubleLowering = (side: Side, share: number): MoveKey["right"] =>
+    loweredFrom(doubleTimeKey(0, DOUBLE_RIGHT, DOUBLE_LEFT), side, share);
 
-/**
- * Double time, a first take (2026-12-14): the drop spin at twice the rate,
- * a whole turn a count in the plane across the body, upright on every
- * count and silk-down on every "and".
- *
- * The right hand keeps the pole, which turns in it, and the left pushes
- * it round on each count and is by the performer's side between (the
- * owner's drop spin rule, 2026-12-12, applied here on 2026-12-14: the
- * builder's reading, and how the rifle's double time has it). The left
- * hand is down three eighths of a count after it lets go, hangs for a
- * quarter, and takes three eighths to be back on the pole, on the count
- * (back in a quarter count, the left forearm turned 40 to 52 degrees in
- * a sample as the pole went back to its position at a cue's end).
- * Passing the pole every half turn, as the drop spin does, leaves a hand
- * off it for half a count at most, and the trip to the side and back
- * takes six eighths. Trading hands every whole turn instead makes a loop
- * of two counts, and a cue plays whole loops: a 2-count cue would not
- * turn at all.
- *
- * It turns from its first click: the pole comes out of the position
- * underneath over the first quarter count as it turns, as the drop spin
- * does, and a 2-count cue is two whole turns. (Until 2026-12-14 it
- * changed into the choke over half a count first, and back: in the app a
- * 2-count cue stood for half of it and turned once.)
- */
 /** Double time's loop, one count: a key every eighth. */
 const DOUBLE_TIME_KEYS: readonly MoveKey[] = [
     // the left hand lets go on the count, is by the side for three eighths of a count, and is back on the next
@@ -1042,10 +1071,11 @@ const DOUBLE_WAYS = [
 /**
  * The positions double time can't leave or reach in a quarter count while
  * it turns: it has a way in and a way out for each (`DOUBLE_WAYS`), and
- * in a cue too short for one, half a count to the choke first. At 240 bpm, turning from the click, the pole turned 17 degrees
- * in a sample out of flat right, the left wrist went 0.087 to 0.101 m in
- * one out of flat left and the overhead flat, and no hand could keep the
- * pole out of front angle, left angle and a slam.
+ * in a cue too short for one, half a count to the choke first. At 240
+ * bpm, turning from the click, the pole turned 17 degrees in a sample out
+ * of flat right, the left wrist went 0.087 to 0.101 m in one out of flat
+ * left and the overhead flat, and no hand could keep the pole out of
+ * front angle, left angle and a slam.
  */
 const DOUBLE_FAR = {
     "flag.frontAngle": 0.5,
@@ -1055,6 +1085,31 @@ const DOUBLE_FAR = {
     "flag.slam": 0.5,
     "flag.overheadFlat": 0.5,
 };
+/**
+ * Double time, a first take (2026-12-14): the drop spin at twice the rate,
+ * a whole turn a count in the plane across the body, upright on every
+ * count and silk-down on every "and".
+ *
+ * The right hand keeps the pole, which turns in it, and the left pushes
+ * it round on each count and is by the performer's side between (the
+ * owner's drop spin rule, 2026-12-12, applied here on 2026-12-14: the
+ * builder's reading, and how the rifle's double time has it). The left
+ * hand is down three eighths of a count after it lets go, hangs for a
+ * quarter, and takes three eighths to be back on the pole, on the count
+ * (back in a quarter count, the left forearm turned 40 to 52 degrees in
+ * a sample as the pole went back to its position at a cue's end).
+ * Passing the pole every half turn, as the drop spin does, leaves a hand
+ * off it for half a count at most, and the trip to the side and back
+ * takes six eighths. Trading hands every whole turn instead makes a loop
+ * of two counts, and a cue plays whole loops: a 2-count cue would not
+ * turn at all.
+ *
+ * It turns from its first click: the pole comes out of the position
+ * underneath over the first quarter count as it turns, as the drop spin
+ * does, and a 2-count cue is two whole turns. (Until 2026-12-14 it
+ * changed into the choke over half a count first, and back: in the app a
+ * 2-count cue stood for half of it and turned once.)
+ */
 const DOUBLE_TIME: GuardMove = {
     id: "flag.doubleTime",
     family: "flag",
@@ -1367,7 +1422,6 @@ const FLUTTER: GuardMove = {
     ),
 };
 
-const FOOT = 0.3048;
 /** How far in front of the body a toss turns: the flats' plane, clear of the face. */
 const TOSS_PLANE = FLAT_PLANE;
 /**

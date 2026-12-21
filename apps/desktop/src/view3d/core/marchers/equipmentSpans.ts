@@ -36,9 +36,15 @@ import { carryForModel, type Carry } from "../instruments/catalog";
 import { modelOfValue } from "@/cues/equipmentItems";
 import { hold, HOLD_STATES, type HoldFamily } from "../instruments/holds";
 import { guardMoveById, holdOf, isHoldState, type HoldRef } from "../guard";
-import { airCounts, moveSpan, nudgeOf } from "../guard/sample";
+import { moveSpan } from "../guard/sample";
 import { DEFAULT_SILK_SHAPE, type SilkShapeId } from "../sizes/silkShapes";
-import { performerCarryOf, type HornEvent } from "./hornChannel";
+import {
+    performerCarryOf,
+    quarterCountsIn,
+    tossNudge,
+    type HornEvent,
+    type HornWork,
+} from "./hornChannel";
 
 /**
  * The piece a performer draws for the Equipment value `value` (fork #992's catalog), given
@@ -162,7 +168,7 @@ export interface HeldHornEvent extends HornEvent {
  * (the rifle's right flat is its "up"; another family's position is the
  * family's "up", as `holdOf` plays it), else `ref`.
  */
-function familyRef(family: HoldFamily, ref: HoldRef): HoldRef {
+export function familyRef(family: HoldFamily, ref: HoldRef): HoldRef {
     if (isHoldState(ref)) return ref;
     const h = holdOf(family, ref);
     return HOLD_STATES.find((s) => hold(family, s) === h) ?? ref;
@@ -198,7 +204,7 @@ function inFamily<E extends HornEvent>(
 }
 
 /** Count clock where a move's row ends: a toss's catch, the end of a spin's settle count. */
-function workEnd(work: NonNullable<HornEvent["work"]>): number {
+function workEnd(work: HornWork): number {
     const move = guardMoveById(work.move);
     if (!move) return work.release + work.length;
     const { lead, total } = moveSpan(move, work.length, work.prep);
@@ -259,6 +265,89 @@ export function familyHornEvents(
 }
 
 /**
+ * Move event `e`, whose piece comes into the hands on count clock `from`
+ * inside its prep, tagged with that piece (`family`, `held`) and cut at
+ * `to`: it has the prep there is left, out of the new piece's default hold
+ * `defaultState`, as a move right behind another has (`HornWork.prep`).
+ * Null when that is less than its least prep: it can't be thrown, and the
+ * swap's hold stays.
+ */
+function fromSwap(
+    e: HornEvent,
+    work: HornWork,
+    from: number,
+    to: number,
+    family: HoldFamily | null,
+    held: number,
+    defaultState: HoldRef,
+    secondsPerCount?: (k: number) => number,
+): HeldHornEvent | null {
+    // in quarter counts, rounded down, as the planner gives a prep
+    const prep = quarterCountsIn(Math.max(0, work.release - from));
+    // The height nudge is the planner's, for the prep and the position it
+    // planned: with this prep, out of the default hold, the toss leaves
+    // from another height, so its natural time and its step may be others
+    // (`workOf` in hornChannel.ts).
+    const move = moveOf(e);
+    if (move && prep < (move.minPrep ?? 0)) return null;
+    const nudge =
+        move?.air && secondsPerCount
+            ? tossNudge(
+                  move,
+                  defaultState,
+                  work.turns,
+                  prep,
+                  work.length,
+                  secondsPerCount(work.release),
+              )
+            : work.nudge;
+    return inFamily(
+        {
+            ...e,
+            from: work.release - prep,
+            to,
+            family,
+            held,
+            fromState: defaultState,
+            work: { ...work, prep, nudge },
+        },
+        family,
+    );
+}
+
+/**
+ * `e` on span `k` of `equipment`: in the family of the piece held there,
+ * from no sooner than the piece is in hand, and for a move ending where the
+ * piece is taken away (`heldHornEvents`). Null for what plays nothing.
+ */
+function onSpan(
+    e: HornEvent,
+    k: number,
+    { carries, spans }: SlotEquipment,
+    defaultState: HoldRef,
+    secondsPerCount?: (k: number) => number,
+): HeldHornEvent | null {
+    const { held } = spans[k];
+    const family = carries[held]?.family ?? null;
+    const from = Math.max(e.from, spans[k].from);
+    // a move ends where its piece is taken away
+    const end = e.work ? (spans[k + 1]?.from ?? Infinity) : Infinity;
+    const to = Math.max(Math.min(e.to, end), from);
+    if (e.work && from > e.from)
+        return fromSwap(
+            e,
+            e.work,
+            from,
+            to,
+            family,
+            held,
+            defaultState,
+            secondsPerCount,
+        );
+    return inFamily({ ...e, from, to, family, held }, family);
+}
+
+/**
  * The channel's `events` (from `planHornChannel`) over the performer's
  * pieces: each event plays in the family of the piece held when it lands
  * (a move, when it releases), and each change of piece starts on
@@ -266,13 +355,13 @@ export function familyHornEvents(
  * transition or move that would start before its piece is in hand starts
  * on the swap (a move with the prep there is left before its release, out
  * of the default hold, however long its lead is; one left with less than
- * its least prep, `GuardMove.minPrep`, plays nothing), and a move ends at the
- * next one. A move of another family
- * than the piece's plays nothing, and a move plays through a hold that
- * changes nothing (`throughSameHold`). The position a move settles into,
- * when it arrives on the count the move's piece is taken away, holds on
- * the new piece from that count: the planner starts its hold at the move's
- * end, which the swap cuts off.
+ * its least prep, `GuardMove.minPrep`, plays nothing), and a move ends at
+ * the next one. A move of another family than the piece's plays nothing,
+ * and a move plays through a hold that changes nothing
+ * (`throughSameHold`). The position a move settles into, when it arrives
+ * on the count the move's piece is taken away, holds on the new piece from
+ * that count: the planner starts its hold at the move's end, which the
+ * swap cuts off.
  *
  * `secondsPerCount` is the count clock's tempo, as the planner has it
  * (`HornPlanOptions`). A toss whose prep a swap cuts leaves from another
@@ -285,65 +374,14 @@ export function heldHornEvents(
     defaultState: HoldRef,
     secondsPerCount?: (k: number) => number,
 ): HeldHornEvent[] {
-    const { carries, spans } = equipment;
+    const { spans } = equipment;
     const spanAt = (c: number) => {
         let k = 0;
         while (k + 1 < spans.length && spans[k + 1].from <= c) k++;
         return k;
     };
-    const tag = (e: HornEvent, k: number): HeldHornEvent | null => {
-        const { held } = spans[k];
-        const family = carries[held]?.family ?? null;
-        const from = Math.max(e.from, spans[k].from);
-        // a move ends where its piece is taken away
-        const end = e.work ? (spans[k + 1]?.from ?? Infinity) : Infinity;
-        const to = Math.max(Math.min(e.to, end), from);
-        // A move whose piece comes into the hands inside its prep has the
-        // prep there is left, out of the new piece's default hold: as a
-        // move right behind another has (`HornWork.prep`).
-        if (e.work && from > e.from) {
-            // in quarter counts, rounded down, as the planner gives a prep
-            const prep =
-                Math.floor(Math.max(0, e.work.release - from) * 4 + 1e-9) / 4;
-            // The height nudge is the planner's, for the prep and the
-            // position it planned: with this prep, out of the default
-            // hold, the toss leaves from another height, so its natural
-            // time and its step may be others (`workOf` in hornChannel.ts).
-            const move = moveOf(e);
-            // less than its least prep: it can't be thrown, the swap's hold stays
-            if (move && prep < (move.minPrep ?? 0)) return null;
-            const nudge =
-                move?.air && secondsPerCount
-                    ? nudgeOf(
-                          move,
-                          {
-                              from: holdOf(move.family, defaultState),
-                              to: holdOf(
-                                  move.family,
-                                  (move.ends ?? defaultState) as HoldRef,
-                              ),
-                              turns: e.work.turns,
-                              prep,
-                          },
-                          airCounts(move, e.work.length) *
-                              secondsPerCount(e.work.release),
-                      )
-                    : e.work.nudge;
-            return inFamily(
-                {
-                    ...e,
-                    from: e.work.release - prep,
-                    to,
-                    family,
-                    held,
-                    fromState: defaultState,
-                    work: { ...e.work, prep, nudge },
-                },
-                family,
-            );
-        }
-        return inFamily({ ...e, from, to, family, held }, family);
-    };
+    const tag = (e: HornEvent, k: number) =>
+        onSpan(e, k, equipment, defaultState, secondsPerCount);
     /** Where `e` lands: a move's release, a transition's click. */
     const landsAt = (e: HornEvent) => e.work?.release ?? e.to;
     // each swap first, so an event of its own on the same count wins

@@ -32,14 +32,21 @@ import {
     PauseIcon,
     PlayIcon,
 } from "@phosphor-icons/react";
-import type { GuardFamilyId, HoldRef } from "@/view3d/core/guard";
+import {
+    isHoldState,
+    type GuardFamilyId,
+    type HoldRef,
+} from "@/view3d/core/guard";
 import { MAX_TOSS } from "@/view3d/core/guard/arc";
 import { SKIN_TONES, sectionUniform } from "@/view3d/core/marchers/looks";
 import {
     hornPlay,
     hornRowsOf,
 } from "@/view3d/window/performers/marchers/hornRows";
-import type { MarcherSlotLook } from "@/view3d/window/performers/marchers/marcherBodies";
+import type {
+    MarcherBodies,
+    MarcherSlotLook,
+} from "@/view3d/window/performers/marchers/marcherBodies";
 import {
     useMarcherAssets,
     useMarcherBodies,
@@ -134,9 +141,7 @@ const STEP_OPTIONS = [
 
 /** A position's name in a picker: the horn states are the piece's default holds. */
 const positionLabel = (ref: HoldRef) =>
-    ref === "up" || ref === "carry" || ref === "trail"
-        ? `${ref} (default hold)`
-        : ref;
+    isHoldState(ref) ? `${ref} (default hold)` : ref;
 
 /** The "Position after" picker's choice for the position underneath: no `to`. */
 const SAME = "same";
@@ -187,6 +192,10 @@ function frameAt(plan: ScrubPlan, s: ScrubState, t: number): StageFrame {
         secondsPerCount: 60 / s.bpm,
     };
 }
+
+/** What the Horn/Equipment channel plays at count `at` of `plan`, as `MarcherMotion` sets it from a show's events. */
+const playOf = (plan: ScrubPlan, bodies: MarcherBodies, at: number) =>
+    hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows);
 
 const viewsOf = (view: View): StageView[] =>
     view === "both" ? ["front", "side"] : [view];
@@ -332,10 +341,7 @@ export function ScrubPage() {
     /** Sets the Horn/Equipment channel to the event the plan plays at count `at`, as `MarcherMotion` does over a show. */
     const playAt = useCallback((at: number) => {
         const { plan, bodies } = latest.current;
-        bodies?.setHorn(
-            0,
-            hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows),
-        );
+        bodies?.setHorn(0, playOf(plan, bodies, at));
     }, []);
 
     /** The stage's frame at count `at`, with what the channel played before it. */
@@ -344,12 +350,7 @@ export function ScrubPage() {
         return {
             ...frameAt(plan, state, at),
             hornAt: bodies
-                ? (count) =>
-                      hornPlay(
-                          eventAt(plan, count - BASE_COUNT),
-                          plan.piece,
-                          bodies.bake.rows,
-                      )
+                ? (count) => playOf(plan, bodies, count - BASE_COUNT)
                 : undefined,
         };
     }, []);

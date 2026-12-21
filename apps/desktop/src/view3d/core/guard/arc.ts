@@ -13,7 +13,8 @@ import type { Vec3 } from "../instruments/mesh";
 export const G = 9.81;
 /** The highest number a toss takes, for now (owner, 2026-12-12): the cue library's (`TOSS_TURNS`). */
 export const MAX_TOSS = TOSS_TURNS.max ?? 10;
-const FOOT = 0.3048;
+/** A foot, meters: the guard's heights are written in feet. */
+export const FOOT = 0.3048;
 /**
  * How high each number's toss peaks: its balance point above the floor,
  * meters, a single first and a 10 last. In feet: 5, 6, 7.5, 9.5, 12, 15,

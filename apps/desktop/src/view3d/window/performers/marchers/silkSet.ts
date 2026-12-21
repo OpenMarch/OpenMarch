@@ -35,9 +35,8 @@ import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
 import { STAND_Y } from "../performerData";
 import { COMPOSED_BONE_SHADER, type Composer } from "@/view3d/render/composer";
 import { instrumentModel, type Detail } from "@/view3d/core/instruments";
-import type { ModelId } from "@/view3d/core/instruments/model";
+import type { ModelId, SilkSpec } from "@/view3d/core/instruments/model";
 import { holdOf } from "@/view3d/core/guard";
-import type { SilkSpec } from "@/view3d/core/instruments/model";
 import {
     SILK_GRID,
     SILK_SHEET_SHADER,
@@ -764,10 +763,11 @@ export class SilkSet {
 
     /**
      * Places every placed slot's silks in its tier's mesh, packed by
-     * distance as the instruments are (`hornSet.ts`). `camera` null draws everything at full detail. `lift` raises
-     * each slot (m), as onto a platform; null stands them all on the ground.
-     * `held` is which of each slot's held looks it holds
-     * (`MarcherBodies.setHeld`); null holds each slot's own.
+     * distance as the instruments are (`hornSet.ts`). `camera` null draws
+     * everything at full detail. `lift` raises each slot (m), as onto a
+     * platform; null stands them all on the ground. `held` is which of each
+     * slot's held looks it holds (`MarcherBodies.setHeld`); null holds each
+     * slot's own.
      */
     writeFrame(
         xz: Float32Array,

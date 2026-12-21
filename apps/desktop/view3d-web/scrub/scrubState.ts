@@ -13,7 +13,6 @@ import {
     GUARD_FAMILIES,
     guardMoveById,
     holdOf,
-    isHoldState,
     type GuardFamilyId,
     type HoldRef,
 } from "@/view3d/core/guard";
@@ -30,8 +29,11 @@ import {
     type MoveContext,
     type MoveSample,
 } from "@/view3d/core/guard/sample";
-import { HOLD_STATES, hold, type Hold } from "@/view3d/core/instruments/holds";
-import { familyHornEvents } from "@/view3d/core/marchers/equipmentSpans";
+import { HOLD_STATES, type Hold } from "@/view3d/core/instruments/holds";
+import {
+    familyHornEvents,
+    familyRef,
+} from "@/view3d/core/marchers/equipmentSpans";
 import {
     hornEventAt,
     planHornChannel,
@@ -94,17 +96,6 @@ export const FT = 0.3048;
 
 export const PIECES = Object.keys(GUARD_FAMILIES) as GuardFamilyId[];
 
-/**
- * `ref` by the horn state that is the same hold, if one is: the rifle's
- * right flat is its "up". As `familyRef` in `equipmentSpans.ts` names a
- * show's events, so the page's rows have the names a show's do.
- */
-export function showRef(piece: GuardFamilyId, ref: HoldRef): HoldRef {
-    if (isHoldState(ref)) return ref;
-    const h = holdOf(piece, ref);
-    return HOLD_STATES.find((s) => hold(piece, s) === h) ?? ref;
-}
-
 /** The moves of `piece`, from the registry. */
 export const movesOf = (piece: GuardFamilyId): string[] =>
     Object.keys(GUARD_FAMILIES[piece].moves);
@@ -115,7 +106,8 @@ export const movesOf = (piece: GuardFamilyId): string[] =>
  */
 export function positionsOf(piece: GuardFamilyId): HoldRef[] {
     const ids = Object.keys(GUARD_FAMILIES[piece].positions) as HoldRef[];
-    const named = new Set(ids.map((id) => showRef(piece, id)));
+    // named as a show's events name them (`familyRef`), so the page's rows have the names a show's do
+    const named = new Set(ids.map((id) => familyRef(piece, id)));
     return [...ids, ...HOLD_STATES.filter((s) => !named.has(s))];
 }
 
@@ -349,22 +341,19 @@ function tossFacts(
 }
 
 /**
- * The plan of `move` out of position `from`: its events as the planner
- * makes them of a Position cue on count `BASE_COUNT` (`planHornChannel`),
- * so the page shows what a show would. With `again`, the same cue a second
- * time that many counts after the first ends. A move without an end
- * position settles into `to`, arriving on the click its cue ends.
+ * The Position segments of a move's cue (its value `value`, played `length`
+ * counts) out of position `from`, as the compile gives them for that cue on
+ * count `BASE_COUNT`: the position underneath, the move, the same move
+ * again with `again`, then `then` or the position `to`.
  */
-function movePlan(
+function moveSegments(
     s: PlanInput,
-    move: GuardMove,
+    value: string,
+    length: number,
     from: HoldRef,
     to: HoldRef,
-): ScrubPlan {
-    const length = playedLength(move, s.length);
-    const secondsPerCount = 60 / s.bpm;
+): CueSegment[] {
     const settings = { turns: s.turns };
-    const value = BUILTIN + move.id;
     const segment = (
         at: number,
         until: number,
@@ -384,7 +373,7 @@ function movePlan(
     const second = s.again === null ? null : first + s.again;
     const last = second === null ? first : second + length;
     const under = valueOf(from);
-    const segments = [
+    return [
         segment(0, BASE_COUNT, "lasting", under, 1),
         segment(BASE_COUNT, first, "momentary", value, 2),
         ...(second !== null && second > first
@@ -424,6 +413,24 @@ function movePlan(
               ? [segment(last, last + 64, "lasting", under, 1)]
               : [segment(last, last + 64, "lasting", valueOf(to), 4)]),
     ];
+}
+
+/**
+ * The plan of `move` out of position `from`: its events as the planner
+ * makes them of a Position cue on count `BASE_COUNT` (`planHornChannel`),
+ * so the page shows what a show would. With `again`, the same cue a second
+ * time that many counts after the first ends. A move without an end
+ * position settles into `to`, arriving on the click its cue ends.
+ */
+function movePlan(
+    s: PlanInput,
+    move: GuardMove,
+    from: HoldRef,
+    to: HoldRef,
+): ScrubPlan {
+    const length = playedLength(move, s.length);
+    const secondsPerCount = 60 / s.bpm;
+    const segments = moveSegments(s, BUILTIN + move.id, length, from, to);
     const events = familyHornEvents(
         planHornChannel(segments, {
             defaultState: from,
@@ -477,7 +484,7 @@ export const eventAt = (plan: ScrubPlan, t: number): HornEvent =>
 
 /** The events and scrub range of `s`. */
 export function planOf(s: PlanInput): ScrubPlan {
-    const from = showRef(s.piece, s.from);
+    const from = familyRef(s.piece, s.from);
     const move = guardMoveById(s.move);
     if (move && move.family === s.piece)
         return movePlan(
@@ -486,7 +493,7 @@ export function planOf(s: PlanInput): ScrubPlan {
             s.from,
             s.to === null || move.ends !== undefined ? s.from : s.to,
         );
-    const to = showRef(s.piece, s.move as HoldRef);
+    const to = familyRef(s.piece, s.move as HoldRef);
     const tops = [
         ...endsOf(s.piece, holdOf(s.piece, from).instrument),
         ...endsOf(s.piece, holdOf(s.piece, to).instrument),

@@ -35,12 +35,12 @@
  *   end position (a spin) settles that much sooner, its length shorter by
  *   it, as long as it still turns one whole loop (`wholeLoopCounts`: a
  *   spin that changes into and out of its first key needs those counts
- *   too, so a cue exactly one loop long has nothing to give). Behind a catch, a position that arrived from a catch, a momentary
- *   position's way back, a spin a position arrives in, a spin with no
- *   loop to spare, or the start of the show there is nothing to take: the
- *   move before plays whole, the move with the least prep is left out,
- *   the hold underneath stays, and the plan lists it
- *   (`HornPlan.unplayed`);
+ *   too, so a cue exactly one loop long has nothing to give). Behind a
+ *   catch, a position that arrived from a catch, a momentary position's
+ *   way back, a spin a position arrives in, a spin with no loop to spare,
+ *   or the start of the show there is nothing to take: the move before
+ *   plays whole, the move with the least prep is left out, the hold
+ *   underneath stays, and the plan lists it (`HornPlan.unplayed`);
  * - a spin that plays for less than one whole loop, whatever the reason
  *   (its cue is shorter than that, or an event cuts it), stands in its
  *   first key without turning, or turns too little to show from a far
@@ -312,6 +312,38 @@ function settleInto(
 }
 
 /**
+ * `time` counts in whole quarter counts, rounded down: a prep shorter than
+ * a move's lead, so the tempo doesn't make a row of its own.
+ */
+export const quarterCountsIn = (time: number): number =>
+    Math.floor(time * 4 + 1e-9) / 4;
+
+/**
+ * The height nudge (`nudgeOf`) of toss `move` thrown out of position `from`
+ * at its number `turns` with `prep` counts of prep, `length` counts long at
+ * `secondsPerCount`.
+ */
+export function tossNudge(
+    move: GuardMove,
+    from: HoldRef,
+    turns: number | undefined,
+    prep: number | undefined,
+    length: number,
+    secondsPerCount: number,
+): number {
+    return nudgeOf(
+        move,
+        {
+            from: holdOf(move.family, from),
+            to: holdOf(move.family, (move.ends ?? from) as HoldRef),
+            turns,
+            prep,
+        },
+        airCounts(move, length) * secondsPerCount,
+    );
+}
+
+/**
  * What momentary segment `seg` plays of `move`, with `time` counts since
  * the performer came to rest and `secondsPerCount` at its first click: its
  * length, a toss's number and height nudge out of position `from`, and
@@ -328,31 +360,427 @@ function workOf(
     const numbered = move.air?.turns === "setting";
     // as it plays: no higher than the piece's own table goes, so two numbers that play the same name one row
     const turns = numbered ? tossNumberOf(move, seg.settings.turns) : undefined;
-    // in quarter counts, rounded down, so the tempo doesn't make a row of its own
     const prep =
         time < move.lead
-            ? Math.max(Math.floor(time * 4 + 1e-9) / 4, move.minPrep ?? 0)
+            ? Math.max(quarterCountsIn(time), move.minPrep ?? 0)
             : undefined;
     const work: HornWork = {
         move: move.id,
         release: seg.from,
         length,
         nudge: move.air
-            ? nudgeOf(
-                  move,
-                  {
-                      from: holdOf(move.family, from),
-                      to: holdOf(move.family, (move.ends ?? from) as HoldRef),
-                      turns,
-                      prep,
-                  },
-                  airCounts(move, length) * secondsPerCount,
-              )
+            ? tossNudge(move, from, turns, prep, length, secondsPerCount)
             : 0,
     };
     if (turns !== undefined) work.turns = turns;
     if (prep !== undefined) work.prep = prep;
     return work;
+}
+
+/** The counts `move` needs to turn one whole loop between `event`'s two positions (`wholeLoopCounts`). */
+const wholeOf = (move: GuardMove, event: HornEvent) =>
+    wholeLoopCounts(move, {
+        from: holdOf(move.family, event.fromState ?? event.state),
+        to: holdOf(move.family, event.state),
+    });
+
+/** What the performer was in before a position segment: the position, the cue underneath, and whether a catch position was held. */
+interface Before {
+    current: HoldRef;
+    under: number | null;
+    staying: boolean;
+}
+
+/** A change of position: its cue, how many counts it took, and what was before it. */
+interface Lead {
+    cueId: number | null;
+    took: number;
+    before: Before;
+}
+
+/** A momentary position the performer is in: its cue, where they were before it, how long its change in took, and the count it ends on. */
+interface Visit {
+    cueId: number | null;
+    before: HoldRef;
+    took: number;
+    end: number;
+}
+
+/**
+ * `planHorn`'s state as it reads the segments one by one: the events so
+ * far, and what the performer is in and since when.
+ */
+class HornPlanner {
+    readonly out: HornEvent[];
+    readonly unplayed: UnplayedMove[] = [];
+    /** Each spin's event, with its move and cue, for `short`. */
+    private readonly spins: {
+        event: HornEvent;
+        move: GuardMove;
+        cueId: number | null;
+    }[] = [];
+    /** Whether the last event is the hold a move settles into, at the move's end. */
+    private settling = false;
+    /**
+     * The move without an end position before that hold, while nothing
+     * has come after it: its event, and the count clock where it has
+     * settled into its `state`.
+     */
+    private open: {
+        event: HornEvent;
+        settled: number;
+        move: GuardMove;
+    } | null = null;
+    /**
+     * The change of position before the last hold, while nothing has come
+     * after it: its event, and the count clock it could not have started
+     * before (where the performer came to rest before it).
+     */
+    private changed: { event: HornEvent; floor: number } | null = null;
+    /** Count clock from which the performer is at rest in `current`: the last catch, settle or change's click. */
+    private rest = 0;
+    /** Count clock of the catch the performer has done nothing since, or null. */
+    private caught: number | null = null;
+    /** The cue of the last position segment (null: the default), and whether a catch position has replaced what it set. */
+    private under: number | null = null;
+    private staying = false;
+    private current: HoldRef;
+    /** The last change of position. */
+    private lead: Lead | null = null;
+    private visit: Visit | null = null;
+    private readonly defaultState: HoldRef;
+    private readonly secondsPerCount: (k: number) => number;
+    private readonly snapSeconds: number;
+    private readonly moveOf: (value: string | null) => GuardMove | null;
+
+    constructor({
+        defaultState,
+        secondsPerCount,
+        snapSeconds = SNAP_SECONDS,
+        moveOf = guardMoveOf,
+    }: HornPlanOptions) {
+        this.defaultState = defaultState;
+        this.secondsPerCount = secondsPerCount;
+        this.snapSeconds = snapSeconds;
+        this.moveOf = moveOf;
+        this.out = [{ from: 0, to: 0, state: defaultState, fromState: null }];
+        this.current = defaultState;
+    }
+
+    /** Plays segment `seg`: a move, or the position it sets. */
+    add(seg: CueSegment): void {
+        const move = seg.kind === "momentary" ? this.moveOf(seg.value) : null;
+        if (move) this.addMove(seg, move);
+        else this.addPosition(seg);
+    }
+
+    /** The plan: the events, the moves left out, and the spins too short to turn. */
+    plan(): HornPlan {
+        const { out } = this;
+        const short = this.spins.flatMap(
+            ({ event, move, cueId }): ShortMove[] => {
+                const work = event.work;
+                if (!work) return [];
+                const needs = wholeOf(move, event);
+                // an event that starts where it does replaced it: nothing of it plays
+                const has = out.includes(event)
+                    ? Math.min(work.length, event.to - work.release)
+                    : 0;
+                return has < needs - 1e-9
+                    ? [
+                          {
+                              cueId,
+                              move: move.id,
+                              release: work.release,
+                              needs,
+                              has,
+                          },
+                      ]
+                    : [];
+            },
+        );
+        return { events: out, unplayed: this.unplayed, short };
+    }
+
+    /** Appends `e`; an event starting where the last one does replaces it. */
+    private push(e: HornEvent): void {
+        const { out } = this;
+        // an event inside a move's settle comes before the hold it ends in
+        if (this.settling && e.from < out[out.length - 1].from) out.pop();
+        this.settling = false;
+        this.open = null;
+        this.changed = null;
+        this.caught = null;
+        const last = out[out.length - 1];
+        const from = Math.max(e.from, last.from);
+        if (from === last.from) out.pop();
+        else if (last.work && from < last.to) last.to = from;
+        out.push({ ...e, from, to: Math.max(e.to, from) });
+    }
+
+    private hold(at: number, state: HoldRef): void {
+        this.push({ from: at, to: at, state, fromState: null });
+    }
+
+    /** The hold segment `seg`'s value plays; null keeps the hold underneath. */
+    private targetOf(seg: CueSegment): HoldRef | null {
+        return seg.kind === "default"
+            ? this.defaultState
+            : hornHoldOf(seg.value);
+    }
+
+    /** A snap's length in counts at the tempo of count index `k`. */
+    private snapCounts(k: number): number {
+        return Math.min(
+            this.snapSeconds / this.secondsPerCount(Math.max(k, 0)),
+            1,
+        );
+    }
+
+    /**
+     * Momentary position segment `seg` has taken effect: it doesn't
+     * replace what is underneath (`was`, or what was before its own
+     * lead-in), which comes back when it ends.
+     */
+    private visitFrom(seg: CueSegment, was: Before): void {
+        const { lead } = this;
+        const cameIn = lead !== null && lead.cueId === seg.cueId ? lead : null;
+        const before = cameIn?.before ?? was;
+        this.visit = {
+            cueId: seg.cueId,
+            before: before.current,
+            took: cameIn?.took ?? 0,
+            end: seg.to,
+        };
+        this.under = before.under;
+        this.staying = before.staying;
+    }
+
+    /**
+     * The momentary position `v` is over and nothing new replaces it: back
+     * to the position before it. Between guard positions that is a change
+     * from its last click, as long as its own change in took (a snap's
+     * length when it came in at once); between two horn states it is the
+     * cut on that click it has always been.
+     */
+    private comeBack(v: Visit): void {
+        const { current } = this;
+        if (v.before === current) return;
+        if (isHoldState(v.before) && isHoldState(current)) {
+            this.hold(v.end, v.before);
+            this.rest = Math.max(this.rest, v.end);
+        } else {
+            const from = Math.max(v.end, this.rest);
+            const to =
+                from +
+                (v.took > 0 ? v.took : this.snapCounts(Math.floor(from)));
+            this.push({ from, to, state: v.before, fromState: current });
+            this.hold(to, v.before);
+            this.rest = to;
+        }
+        this.current = v.before;
+    }
+
+    /**
+     * Makes the performer come to rest by count clock `by`, out of what
+     * is before (the header has what gives way): whether there was room.
+     */
+    private restBy(by: number): boolean {
+        if (this.rest <= by) return true;
+        const { out } = this;
+        const after = out[out.length - 1];
+        const spin = this.open;
+        if (spin && spin.settled === this.rest) {
+            const { event, move } = spin;
+            const length = event.work!.length - (this.rest - by);
+            // It gives way only while it still turns a whole loop: below
+            // that it would change in, stand, and change out. Then it
+            // plays whole and the move behind it is the one left out.
+            if (length < wholeOf(move, event) - 1e-9) return false;
+            event.work = { ...event.work!, length };
+            event.to =
+                event.from + moveSpan(move, length, event.work.prep).total;
+            after.from = after.to = event.to;
+            spin.settled = this.rest = by;
+            return true;
+        }
+        const change = this.changed;
+        if (!change || by < 0) return false;
+        const { event, floor } = change;
+        // as long as it was, or a snap: no change is quicker than that
+        const least = Math.min(
+            event.to - event.from,
+            this.snapCounts(Math.ceil(by) - 1),
+        );
+        const from = Math.min(event.from, by - least);
+        if (from < floor - 1e-9) return false;
+        event.from = from;
+        event.to = by;
+        after.from = after.to = by;
+        // a hold the change now starts on gives way to it
+        const before = out[out.length - 3];
+        if (before && before.from >= from) out.splice(out.length - 3, 1);
+        if (this.lead) this.lead.took = by - from;
+        this.rest = by;
+        return true;
+    }
+
+    /** Plays momentary segment `seg`, a guard move, from where the performer is. */
+    private addMove(seg: CueSegment, move: GuardMove): void {
+        if (!(seg.to > seg.from)) return;
+        const needs = move.minPrep ?? 0;
+        if (needs > 0 && !this.restBy(seg.from - needs)) {
+            // no room for its prep: the hold underneath stays
+            this.unplayed.push({
+                cueId: seg.cueId,
+                move: move.id,
+                release: seg.from,
+                reason: "prep",
+                needs,
+                has: Math.max(0, seg.from - this.rest),
+            });
+            return;
+        }
+        // a move out of a momentary position leaves it for good
+        this.visit = null;
+        const { current } = this;
+        // the prep there is time for since the performer came to rest
+        const work = workOf(
+            move,
+            seg,
+            Math.max(0, seg.from - this.rest),
+            this.secondsPerCount(seg.from),
+            current,
+        );
+        const { length } = work;
+        const { lead, total } = moveSpan(move, length, work.prep);
+        const from = seg.from - lead;
+        const ends = (move.ends ?? current) as HoldRef;
+        this.push({
+            from,
+            to: from + total,
+            state: ends,
+            fromState: current,
+            work,
+        });
+        const event = this.out[this.out.length - 1];
+        if (move.kind === "spin")
+            this.spins.push({ event, move, cueId: seg.cueId });
+        this.rest = seg.from + length;
+        if (move.ends !== undefined) {
+            // caught in its own position, where the performer stays
+            this.hold(from + total, ends);
+            this.caught = from + total;
+            this.current = ends;
+            this.staying = true;
+            return;
+        }
+        // the position it holds from its end, unless another arrives first
+        this.hold(from + total, current);
+        this.settling = true;
+        // a move another event clipped to nothing settles into nothing
+        if (event.work && event.to === from + total)
+            this.open = { event, settled: this.rest, move };
+    }
+
+    /** Plays segment `seg`, a position (or the default), as the header says. */
+    private addPosition(seg: CueSegment): void {
+        // The default is the look's hold: the first event, and what comes
+        // back after a momentary value. A value with no animation yet keeps
+        // the hold underneath.
+        const target = this.targetOf(seg);
+        if (target === null) return;
+        // a momentary position is over: back to where the performer was before it
+        const back = this.visit;
+        if (back && seg.cueId !== back.cueId) {
+            this.visit = null;
+            if (seg.cueId === this.under) {
+                this.comeBack(back);
+                return;
+            }
+        }
+        // in a catch position, the segment that was underneath going on is no change back
+        if (this.staying && seg.cueId === this.under) return;
+        // What the performer was in, and under, before this segment. A
+        // position that takes over from a momentary one inherits what that
+        // one was covering: a second momentary position comes back to the
+        // place the first would have, not to the first.
+        const before = {
+            current: back?.before ?? this.current,
+            under: this.under,
+            staying: this.staying,
+        };
+        this.staying = false;
+        this.under = seg.cueId;
+        if (target === this.current) {
+            if (seg.kind === "momentary") this.visitFrom(seg, before);
+            return;
+        }
+        /** The click where the value takes effect. */
+        const at = seg.kind === "transition" ? seg.to : seg.from;
+        const moving = this.open;
+        if (moving && at <= moving.settled && at > moving.event.from) {
+            settleInto(moving.event, this.out[this.out.length - 1], target, at);
+            this.open = null;
+            this.current = target;
+            return;
+        }
+        const took = this.changeTo(seg, target, at);
+        this.current = target;
+        // how this change came in, for a momentary position's way back
+        this.lead = { cueId: seg.cueId, took, before };
+        if (seg.kind === "momentary") this.visitFrom(seg, before);
+    }
+
+    /**
+     * The change to `target`, which segment `seg` sets on click `at`: a
+     * snap from a catch or from a guard position's click, a cut, or the
+     * segment's own transition. The counts it took.
+     */
+    private changeTo(seg: CueSegment, target: HoldRef, at: number): number {
+        const { current, caught } = this;
+        // On the count of a catch there is no time before it: a snap from
+        // the catch. And a guard position a cue brings in never cuts in:
+        // one the compile gives no lead-in (it takes over on the count
+        // another cue ends) changes over a snap from its click. The
+        // default is not a cue's position: the compile brings it back where
+        // Equipment changes, and a change of piece cuts on its count, also
+        // on the count of a catch.
+        const guard = !(isHoldState(target) && isHoldState(current));
+        const cued = seg.kind !== "default";
+        const late = !cued
+            ? null
+            : caught !== null && at <= caught
+              ? caught
+              : seg.kind !== "transition" && guard
+                ? Math.max(seg.from, this.rest)
+                : null;
+        if (late !== null) {
+            const to = late + this.snapCounts(Math.floor(late));
+            this.push({ from: late, to, state: target, fromState: current });
+            this.hold(to, target);
+            this.rest = to;
+            return to - late;
+        }
+        if (seg.kind !== "transition") {
+            this.hold(seg.from, target);
+            this.rest = Math.max(this.rest, seg.from);
+            return 0;
+        }
+        let from = seg.from;
+        if (seg.snap || !(seg.to > seg.from))
+            from = seg.to - this.snapCounts(Math.ceil(seg.to) - 1);
+        // a change doesn't start until the move before it is caught or has settled
+        const floor = this.rest;
+        from = Math.min(Math.max(from, this.rest), seg.to);
+        this.push({ from, to: seg.to, state: target, fromState: current });
+        const event = this.out[this.out.length - 1];
+        this.hold(seg.to, target);
+        if (seg.to > from && this.out[this.out.length - 2] === event)
+            this.changed = { event, floor };
+        this.rest = seg.to;
+        return seg.to - from;
+    }
 }
 
 /**
@@ -372,331 +800,17 @@ export function planHornChannel(
 }
 
 /**
- * `planHornChannel`'s events with the moves it left out: those with a
- * least prep (`GuardMove.minPrep`) and no room for it.
+ * `planHornChannel`'s events with the moves it left out (those with a
+ * least prep, `GuardMove.minPrep`, and no room for it) and the spins too
+ * short to turn.
  */
 export function planHorn(
     segments: readonly CueSegment[],
-    {
-        defaultState,
-        secondsPerCount,
-        snapSeconds = SNAP_SECONDS,
-        moveOf = guardMoveOf,
-    }: HornPlanOptions,
+    options: HornPlanOptions,
 ): HornPlan {
-    const out: HornEvent[] = [
-        { from: 0, to: 0, state: defaultState, fromState: null },
-    ];
-    const unplayed: UnplayedMove[] = [];
-    /** Each spin's event, with its move and cue, for `short`. */
-    const spins: { event: HornEvent; move: GuardMove; cueId: number | null }[] =
-        [];
-    /** Whether the last event is the hold a move settles into, at the move's end. */
-    let settling = false;
-    /**
-     * The move without an end position before that hold, while nothing
-     * has come after it: its event, and the count clock where it has
-     * settled into its `state`.
-     */
-    let open: { event: HornEvent; settled: number; move: GuardMove } | null =
-        null;
-    /**
-     * The change of position before the last hold, while nothing has come
-     * after it: its event, and the count clock it could not have started
-     * before (where the performer came to rest before it).
-     */
-    let changed: { event: HornEvent; floor: number } | null = null;
-    /** Count clock from which the performer is at rest in `current`: the last catch, settle or change's click. */
-    let rest = 0;
-    /** Count clock of the catch the performer has done nothing since, or null. */
-    let caught: number | null = null;
-    /** The cue of the last position segment (null: the default), and whether a catch position has replaced what it set. */
-    let under: number | null = null;
-    let staying = false;
-    /** Appends `e`; an event starting where the last one does replaces it. */
-    const push = (e: HornEvent) => {
-        // an event inside a move's settle comes before the hold it ends in
-        if (settling && e.from < out[out.length - 1].from) out.pop();
-        settling = false;
-        open = null;
-        changed = null;
-        caught = null;
-        const last = out[out.length - 1];
-        const from = Math.max(e.from, last.from);
-        if (from === last.from) out.pop();
-        else if (last.work && from < last.to) last.to = from;
-        out.push({ ...e, from, to: Math.max(e.to, from) });
-    };
-    const hold = (at: number, state: HoldRef) =>
-        push({ from: at, to: at, state, fromState: null });
-    /** The hold segment `seg`'s value plays; null keeps the hold underneath. */
-    const targetOf = (seg: CueSegment) =>
-        seg.kind === "default" ? defaultState : hornHoldOf(seg.value);
-    /** A snap's length in counts at the tempo of count index `k`. */
-    const snapCounts = (k: number) =>
-        Math.min(snapSeconds / secondsPerCount(Math.max(k, 0)), 1);
-    let current = defaultState;
-    /** What the performer was in before a position segment: the position, the cue underneath, and whether a catch position was held. */
-    interface Before {
-        current: HoldRef;
-        under: number | null;
-        staying: boolean;
-    }
-    /** A change of position: its cue, how many counts it took, and what was before it. */
-    interface Lead {
-        cueId: number | null;
-        took: number;
-        before: Before;
-    }
-    /** A momentary position the performer is in: its cue, where they were before it, how long its change in took, and the count it ends on. */
-    interface Visit {
-        cueId: number | null;
-        before: HoldRef;
-        took: number;
-        end: number;
-    }
-    /** The last change of position. */
-    let lead = null as Lead | null;
-    let visit = null as Visit | null;
-    /**
-     * Momentary position segment `seg` has taken effect: it doesn't
-     * replace what is underneath (`was`, or what was before its own
-     * lead-in), which comes back when it ends.
-     */
-    const visitFrom = (seg: CueSegment, was: Before) => {
-        const cameIn = lead !== null && lead.cueId === seg.cueId ? lead : null;
-        const before = cameIn?.before ?? was;
-        visit = {
-            cueId: seg.cueId,
-            before: before.current,
-            took: cameIn?.took ?? 0,
-            end: seg.to,
-        };
-        ({ under, staying } = before);
-    };
-    /**
-     * The momentary position `v` is over and nothing new replaces it: back
-     * to the position before it. Between guard positions that is a change
-     * from its last click, as long as its own change in took (a snap's
-     * length when it came in at once); between two horn states it is the
-     * cut on that click it has always been.
-     */
-    const comeBack = (v: Visit) => {
-        if (v.before === current) return;
-        if (isHoldState(v.before) && isHoldState(current)) {
-            hold(v.end, v.before);
-            rest = Math.max(rest, v.end);
-        } else {
-            const from = Math.max(v.end, rest);
-            const to =
-                from + (v.took > 0 ? v.took : snapCounts(Math.floor(from)));
-            push({ from, to, state: v.before, fromState: current });
-            hold(to, v.before);
-            rest = to;
-        }
-        current = v.before;
-    };
-    /** The counts `move` needs to turn one whole loop between `event`'s two positions (`wholeLoopCounts`). */
-    const wholeOf = (move: GuardMove, event: HornEvent) =>
-        wholeLoopCounts(move, {
-            from: holdOf(move.family, event.fromState ?? event.state),
-            to: holdOf(move.family, event.state),
-        });
-    /**
-     * Makes the performer come to rest by count clock `by`, out of what
-     * is before (the header has what gives way): whether there was room.
-     */
-    const restBy = (by: number): boolean => {
-        if (rest <= by) return true;
-        const after = out[out.length - 1];
-        const spin: typeof open = open;
-        if (spin && spin.settled === rest) {
-            const { event, move } = spin;
-            const length = event.work!.length - (rest - by);
-            // It gives way only while it still turns a whole loop: below
-            // that it would change in, stand, and change out. Then it
-            // plays whole and the move behind it is the one left out.
-            if (length < wholeOf(move, event) - 1e-9) return false;
-            event.work = { ...event.work!, length };
-            event.to =
-                event.from + moveSpan(move, length, event.work.prep).total;
-            after.from = after.to = event.to;
-            spin.settled = rest = by;
-            return true;
-        }
-        const change: typeof changed = changed;
-        if (!change || by < 0) return false;
-        const { event, floor } = change;
-        // as long as it was, or a snap: no change is quicker than that
-        const least = Math.min(
-            event.to - event.from,
-            snapCounts(Math.ceil(by) - 1),
-        );
-        const from = Math.min(event.from, by - least);
-        if (from < floor - 1e-9) return false;
-        event.from = from;
-        event.to = by;
-        after.from = after.to = by;
-        // a hold the change now starts on gives way to it
-        const before = out[out.length - 3];
-        if (before && before.from >= from) out.splice(out.length - 3, 1);
-        if (lead) lead.took = by - from;
-        rest = by;
-        return true;
-    };
-    for (const seg of segments) {
-        const move = seg.kind === "momentary" ? moveOf(seg.value) : null;
-        if (move) {
-            if (!(seg.to > seg.from)) continue;
-            const needs = move.minPrep ?? 0;
-            if (needs > 0 && !restBy(seg.from - needs)) {
-                // no room for its prep: the hold underneath stays
-                unplayed.push({
-                    cueId: seg.cueId,
-                    move: move.id,
-                    release: seg.from,
-                    reason: "prep",
-                    needs,
-                    has: Math.max(0, seg.from - rest),
-                });
-                continue;
-            }
-            // a move out of a momentary position leaves it for good
-            visit = null;
-            // the prep there is time for since the performer came to rest
-            const work = workOf(
-                move,
-                seg,
-                Math.max(0, seg.from - rest),
-                secondsPerCount(seg.from),
-                current,
-            );
-            const { length } = work;
-            const { lead, total } = moveSpan(move, length, work.prep);
-            const from = seg.from - lead;
-            const ends = (move.ends ?? current) as HoldRef;
-            push({
-                from,
-                to: from + total,
-                state: ends,
-                fromState: current,
-                work,
-            });
-            const event = out[out.length - 1];
-            if (move.kind === "spin")
-                spins.push({ event, move, cueId: seg.cueId });
-            rest = seg.from + length;
-            if (move.ends !== undefined) {
-                // caught in its own position, where the performer stays
-                hold(from + total, ends);
-                caught = from + total;
-                current = ends;
-                staying = true;
-                continue;
-            }
-            // the position it holds from its end, unless another arrives first
-            hold(from + total, current);
-            settling = true;
-            // a move another event clipped to nothing settles into nothing
-            if (event.work && event.to === from + total)
-                open = { event, settled: rest, move };
-            continue;
-        }
-        // The default is the look's hold: the first event, and what comes
-        // back after a momentary value. A value with no animation yet keeps
-        // the hold underneath.
-        const target = targetOf(seg);
-        if (target === null) continue;
-        // a momentary position is over: back to where the performer was before it
-        const back = visit;
-        if (back && seg.cueId !== back.cueId) {
-            visit = null;
-            if (seg.cueId === under) {
-                comeBack(back);
-                continue;
-            }
-        }
-        // in a catch position, the segment that was underneath going on is no change back
-        if (staying && seg.cueId === under) continue;
-        // What the performer was in, and under, before this segment. A
-        // position that takes over from a momentary one inherits what that
-        // one was covering: a second momentary position comes back to the
-        // place the first would have, not to the first.
-        const before = { current: back?.before ?? current, under, staying };
-        staying = false;
-        under = seg.cueId;
-        if (target === current) {
-            if (seg.kind === "momentary") visitFrom(seg, before);
-            continue;
-        }
-        /** The click where the value takes effect. */
-        const at = seg.kind === "transition" ? seg.to : seg.from;
-        const moving: typeof open = open;
-        if (moving && at <= moving.settled && at > moving.event.from) {
-            settleInto(moving.event, out[out.length - 1], target, at);
-            open = null;
-            current = target;
-            continue;
-        }
-        // On the count of a catch there is no time before it: a snap from
-        // the catch. And a guard position a cue brings in never cuts in:
-        // one the compile gives no lead-in (it takes over on the count
-        // another cue ends) changes over a snap from its click. The
-        // default is not a cue's position: the compile brings it back where
-        // Equipment changes, and a change of piece cuts on its count, also
-        // on the count of a catch.
-        const guard = !(isHoldState(target) && isHoldState(current));
-        const cued = seg.kind !== "default";
-        const late = !cued
-            ? null
-            : caught !== null && at <= caught
-              ? caught
-              : seg.kind !== "transition" && guard
-                ? Math.max(seg.from, rest)
-                : null;
-        let took = 0;
-        if (late !== null) {
-            const to = late + snapCounts(Math.floor(late));
-            push({ from: late, to, state: target, fromState: current });
-            hold(to, target);
-            rest = to;
-            took = to - late;
-        } else if (seg.kind !== "transition") {
-            hold(seg.from, target);
-            rest = Math.max(rest, seg.from);
-        } else {
-            let from = seg.from;
-            if (seg.snap || !(seg.to > seg.from))
-                from = seg.to - snapCounts(Math.ceil(seg.to) - 1);
-            // a change doesn't start until the move before it is caught or has settled
-            const floor = rest;
-            from = Math.min(Math.max(from, rest), seg.to);
-            push({ from, to: seg.to, state: target, fromState: current });
-            const event = out[out.length - 1];
-            hold(seg.to, target);
-            if (seg.to > from && out[out.length - 2] === event)
-                changed = { event, floor };
-            rest = seg.to;
-            took = seg.to - from;
-        }
-        current = target;
-        // how this change came in, for a momentary position's way back
-        lead = { cueId: seg.cueId, took, before };
-        if (seg.kind === "momentary") visitFrom(seg, before);
-    }
-    const short = spins.flatMap(({ event, move, cueId }): ShortMove[] => {
-        const work = event.work;
-        if (!work) return [];
-        const needs = wholeOf(move, event);
-        // an event that starts where it does replaced it: nothing of it plays
-        const has = out.includes(event)
-            ? Math.min(work.length, event.to - work.release)
-            : 0;
-        return has < needs - 1e-9
-            ? [{ cueId, move: move.id, release: work.release, needs, has }]
-            : [];
-    });
-    return { events: out, unplayed, short };
+    const planner = new HornPlanner(options);
+    for (const seg of segments) planner.add(seg);
+    return planner.plan();
 }
 
 /**

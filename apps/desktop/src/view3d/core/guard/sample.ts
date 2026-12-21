@@ -8,8 +8,6 @@
  */
 import {
     FOREARM,
-    SHOULDER_L,
-    SHOULDER_R,
     UPPER_ARM,
     add,
     dot,
@@ -44,8 +42,11 @@ import {
 import type { GuardMove, MoveKey, Plane } from "./move";
 import {
     READY_ARMS,
+    SHOULDER,
     balancePoint,
     changePose,
+    clamped,
+    eased,
     holdOfPose,
     mixHead,
     mixReach,
@@ -126,11 +127,10 @@ export const PLANE_AXIS: Record<Plane, Vec3> = {
 export const turnsIn = (plane: Plane, q: Quat): number =>
     twist(q, PLANE_AXIS[plane]) / (2 * Math.PI);
 
-const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
-const smooth = (u: number) => {
-    const c = clamp01(u);
-    return c * c * (3 - 2 * c);
-};
+/** An arm's full length, shoulder to wrist, meters. */
+const ARM_LENGTH = UPPER_ARM + FOREARM;
+const SIDES: readonly Side[] = ["right", "left"];
+
 /** How a change of `family`'s piece takes a hand round it, `at` of the way through in even time. */
 const regripOf = (family: string, at: number): Regrip | undefined => {
     const section = sectionOf(family);
@@ -205,7 +205,7 @@ export function changeSample(
     const pose = changePose(
         poseOfHold(from),
         poseOfHold(to),
-        smooth(u),
+        eased(u),
         regripOf(to.family, u),
     );
     return { hold: holdOfPose(pose, to), on: pose.on };
@@ -303,7 +303,7 @@ function leaveCounts(move: GuardMove): number {
  * `leaveCounts`, whenever the prep starts.
  */
 const goneBy = (move: GuardMove, since: number) =>
-    clamp01(since / leaveCounts(move));
+    clamped(since / leaveCounts(move));
 
 /**
  * The pose a toss leaves the hands in: its release key, or with a prep too
@@ -315,7 +315,7 @@ function releasePose(move: GuardMove, ctx: MoveContext): Pose {
     if (gone >= 1) return release;
     const from = poseOfHold(ctx.from);
     return gone > 0
-        ? changePose(from, release, smooth(gone), regripOf(move.family, gone))
+        ? changePose(from, release, eased(gone), regripOf(move.family, gone))
         : from;
 }
 
@@ -408,7 +408,7 @@ function airPose(
     const ready = air.ready ?? {};
     /** How far through a trip of `length` counts that started at `start` the arm is, eased. */
     const through = (start: number, length: number) =>
-        length > 0 ? smooth((t - start) / length) : t >= start ? 1 : 0;
+        length > 0 ? eased((t - start) / length) : t >= start ? 1 : 0;
     const hand = (side: Side) => {
         const waits = reachOfHand(ready[side] ?? READY_ARMS[side], frame, side);
         const time = armTiming([release[side], waits, caught[side]], counts);
@@ -466,7 +466,7 @@ function keyedPrepPose(
     return changePose(
         poseOfHold(ctx.from),
         track,
-        smooth(gone),
+        eased(gone),
         regripOf(move.family, gone),
     );
 }
@@ -484,7 +484,7 @@ function keyedPrepPose(
  * its drive is harder: the throw says how big it is before it leaves the
  * hands. Neither changes the release pose, the air or the catch.
  */
-export const DRIVE = 0.5;
+const DRIVE = 0.5;
 /**
  * The share of the air's turn and rise the piece leaves the hands with.
  * Under 1: a whole match would need a wrist to snap round faster than a
@@ -513,11 +513,10 @@ const FOLLOW = 0.25;
 const follow = (t: number) => (t >= FOLLOW ? 0 : t * (1 - t / FOLLOW) ** 2);
 /** `wrist`, or as far toward it as `side`'s arm reaches. */
 function inReach(wrist: Vec3, side: Side): Vec3 {
-    const shoulder = SHOULDERS[side];
+    const shoulder = SHOULDER[side];
     const d = sub(wrist, shoulder);
     const far = Math.hypot(...d);
-    const reach = UPPER_ARM + FOREARM;
-    return far > reach ? add(shoulder, mul(d, reach / far)) : wrist;
+    return far > ARM_LENGTH ? add(shoulder, mul(d, ARM_LENGTH / far)) : wrist;
 }
 /** A sample's length for the speeds below, counts. */
 const STEP = 1 / 120;
@@ -557,23 +556,20 @@ const DEGREES = 180 / Math.PI;
  */
 const SWING_STEP = 12;
 /** How near straight the follow-through may take an arm, meters from its shoulder: a centimeter short. */
-const STRAIGHT = UPPER_ARM + FOREARM - 0.01;
+const STRAIGHT = ARM_LENGTH - 0.01;
 /** The angle between `a` and `b`, radians. */
 function angleApart(a: Vec3, b: Vec3): number {
     const [la, lb] = [Math.hypot(...a), Math.hypot(...b)];
     if (la < 1e-9 || lb < 1e-9) return 0;
     return Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb))));
 }
-const SHOULDERS: Record<Side, Vec3> = { right: SHOULDER_R, left: SHOULDER_L };
-const SIDES: readonly Side[] = ["right", "left"];
 /** Where through the drive the sink is checked against the arms' reach. */
 const SINK_CHECKS = [0.3, 0.45, 0.6, 0.67, 0.75, 0.85, 0.95];
 
 /** How far a wrist at `wrist` can go straight down and stay in reach of `shoulder`, meters. */
 function roomBelow(wrist: Vec3, shoulder: Vec3): number {
-    const reach = UPPER_ARM + FOREARM;
     const [x, y, z] = sub(wrist, shoulder);
-    const across = reach * reach - x * x - z * z;
+    const across = ARM_LENGTH * ARM_LENGTH - x * x - z * z;
     return across <= 0 ? 0 : Math.max(0, y + Math.sqrt(across));
 }
 
@@ -647,7 +643,7 @@ function fullDrive(
         for (const side of SIDES)
             lift = Math.min(
                 lift,
-                roomBelow(pose[side].wrist, SHOULDERS[side]) / depth,
+                roomBelow(pose[side].wrist, SHOULDER[side]) / depth,
             );
     }
     lift = Math.min(lift, MAX_SINK / (SHAPE_LOW * counts));
@@ -696,7 +692,7 @@ const STEEPEST = [
 /** A sample's steps from `a` to `b`, as `FASTEST` lists them; the piece's count only in the hand. */
 function stepsBetween(a: Pose, b: Pose, inHand: boolean): number[] {
     const fromShoulder = (p: Pose, side: Side) =>
-        sub(p[side].wrist, SHOULDERS[side]);
+        sub(p[side].wrist, SHOULDER[side]);
     return [
         ...SIDES.map((side) =>
             Math.hypot(...sub(b[side].wrist, a[side].wrist)),
@@ -749,7 +745,7 @@ function armsCanGive(
     const bent = inAir.every((pose, i) =>
         SIDES.every(
             (side) =>
-                Math.hypot(...sub(pose[side].wrist, SHOULDERS[side])) <=
+                Math.hypot(...sub(pose[side].wrist, SHOULDER[side])) <=
                 Math.max(ownReach[i][side], STRAIGHT),
         ),
     );
@@ -784,8 +780,8 @@ function workOutDrive(
                 null,
             );
             return {
-                right: Math.hypot(...sub(own.right.wrist, SHOULDERS.right)),
-                left: Math.hypot(...sub(own.left.wrist, SHOULDERS.left)),
+                right: Math.hypot(...sub(own.right.wrist, SHOULDER.right)),
+                left: Math.hypot(...sub(own.left.wrist, SHOULDER.left)),
             };
         },
     );
@@ -876,7 +872,7 @@ function staysInReach(
     const lengthAt = (x: number) =>
         reachLength(changePose(...blend(x))[side], side);
     // within the arm's length, or no further than it already is at one end
-    const limit = Math.max(UPPER_ARM + FOREARM, lengthAt(start), lengthAt(end));
+    const limit = Math.max(ARM_LENGTH, lengthAt(start), lengthAt(end));
     for (let i = 1; i < BLEND_STEPS; i++)
         if (lengthAt(start + ((end - start) * i) / BLEND_STEPS) > limit + 1e-9)
             return false;
@@ -894,7 +890,7 @@ function staysInReach(
 function blendPose(blend: Blend, span: [number, number], t: number): Pose {
     const [from, to, u, regrip] = blend(t);
     const pose = changePose(from, to, u, regrip);
-    for (const side of ["right", "left"] as const) {
+    for (const side of SIDES) {
         if (staysInReach(blend, span, side)) continue;
         pose[side] = mixReach(from[side], to[side], side, u);
         pose.on = { ...pose.on, [side]: false };
@@ -931,7 +927,7 @@ function sameHold(a: Hold, b: Hold): boolean {
         near(a.instrument.origin, b.instrument.origin) &&
         near(a.instrument.bellAxis, b.instrument.bellAxis) &&
         near(a.instrument.capsAxis, b.instrument.capsAxis) &&
-        (["right", "left"] as const).every(
+        SIDES.every(
             (side) =>
                 near(a[side].wrist, b[side].wrist) &&
                 near(a[side].elbow, b[side].elbow) &&
@@ -960,6 +956,28 @@ function trackRate(keys: readonly MoveKey[], plane: Plane, x: number): number {
     );
     return turnsIn(plane, step) / (to - from);
 }
+
+/** Whether `hold` poses the arms and the piece as `key` does (`sameHold`), `key` taken as a hold like `like`. */
+const isKeyPose = (hold: Hold, key: MoveKey, like: Hold) =>
+    sameHold(hold, holdOfPose(poseOfKey(key), like));
+
+/** What is left of a cue of `length` after the changes and ways at its ends, counts. */
+const roomBetween = (
+    length: number,
+    changeIn: number,
+    changeOut: number,
+    wayIn?: readonly MoveKey[],
+    wayOut?: readonly MoveKey[],
+) =>
+    length -
+    changeIn -
+    changeOut -
+    (wayIn ? spanOf(wayIn) : 0) -
+    (wayOut ? spanOf(wayOut) : 0);
+
+/** Whole loops of `loop` counts that fit in `room`; none for a spin without a loop. */
+const loopsIn = (room: number, loop: number) =>
+    loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
 
 /**
  * How a spin that enters (`GuardMove.enters`) spends a cue: a change of
@@ -994,8 +1012,7 @@ function spinPlan(
     { length, from, to }: Pick<MoveContext, "length" | "from" | "to">,
 ): SpinPlan {
     const loop = move.loop ?? 0;
-    const is = (hold: Hold, key: MoveKey) =>
-        sameHold(hold, holdOfPose(poseOfKey(key), to));
+    const is = (hold: Hold, key: MoveKey) => isKeyPose(hold, key, to);
     const [fromHome, toHome] = [is(from, move.keys[0]), is(to, move.keys[0])];
     // a change at each end that needs one, each half the cue at most
     const change = Math.min(enters, length / 2);
@@ -1009,14 +1026,9 @@ function spinPlan(
                   ?.out;
         const changeIn = fromHome || wayIn ? 0 : change;
         const changeOut = toHome || wayOut ? 0 : change;
-        const room =
-            length -
-            changeIn -
-            changeOut -
-            (wayIn ? spanOf(wayIn) : 0) -
-            (wayOut ? spanOf(wayOut) : 0);
+        const room = roomBetween(length, changeIn, changeOut, wayIn, wayOut);
         if (room < -1e-9) return null;
-        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        const loops = loopsIn(room, loop);
         // One way and no loop beside it: nothing takes the piece between
         // the handover and the first key's own position at the other end.
         if (loops === 0 && ((wayIn && toHome) || (wayOut && fromHome)))
@@ -1050,8 +1062,7 @@ function waySpinPlan(
     const ways = move.ways;
     if (!ways || move.enters !== undefined) return null;
     const loop = move.loop ?? 0;
-    const is = (hold: Hold, key: MoveKey) =>
-        sameHold(hold, holdOfPose(poseOfKey(key), to));
+    const is = (hold: Hold, key: MoveKey) => isKeyPose(hold, key, to);
     const [goesIn, goesOut] = [
         ways.positions.find((way) => is(from, way.in[0])),
         ways.positions.find((way) => is(to, way.out[way.out.length - 1])),
@@ -1065,36 +1076,30 @@ function waySpinPlan(
         const { keys, joins } = goesIn.inAlone;
         const room = length - changeOut - spanOf(keys) - (loop - joins);
         if (room < -1e-9) return null;
-        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        const loops = loopsIn(room, loop);
         return { changeIn, changeOut, wayIn: keys, loops, joins };
     }
     if (alone === goesOut && goesOut?.outAlone) {
         const { keys, leaves } = goesOut.outAlone;
         const room = length - changeIn - spanOf(keys) - leaves;
         if (room < -1e-9) return null;
-        const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
+        const loops = loopsIn(room, loop);
         const waits = Math.max(0, room - loops * loop);
         return { changeIn, changeOut, wayOut: keys, loops, leaves, waits };
     }
     const [wayIn, wayOut] = [goesIn?.in, goesOut?.out];
-    const room =
-        length -
-        changeIn -
-        changeOut -
-        (wayIn ? spanOf(wayIn) : 0) -
-        (wayOut ? spanOf(wayOut) : 0);
+    const room = roomBetween(length, changeIn, changeOut, wayIn, wayOut);
     if (room < -1e-9) return null;
-    const loops = loop > 0 ? Math.floor(room / loop + 1e-9) : 0;
-    return { changeIn, changeOut, wayIn, wayOut, loops };
+    return { changeIn, changeOut, wayIn, wayOut, loops: loopsIn(room, loop) };
 }
 
 /**
  * The counts a spin needs to turn one whole loop out of `from` and back
  * into `to`. Without `enters` that is its loop, or as many of them as it
  * takes to show from a far position (`GuardMove.wholeLoops`), and a
- * change's counts at an end that has one (`GuardMove.entersFor`); with a way at either end
- * (`GuardMove.ways`) the ways' own turns stand for the loop, so it is
- * the ways' counts and the other end's change. A spin that enters adds a
+ * change's counts at an end that has one (`GuardMove.entersFor`); with a
+ * way at either end (`GuardMove.ways`) the ways' own turns stand for the
+ * loop, so it is the ways' counts and the other end's change. A spin that enters adds a
  * change of `enters` counts at each end that is not its first key's own
  * position (`sampleEnteredSpin`): a cone out of front angle is its 4
  * counts, out of carry 5. An end with a way (`GuardMove.ways`) takes the
@@ -1192,6 +1197,85 @@ function spinTracks(
     return { loopKeys, begins, settles };
 }
 
+/** A spin's sample: never in the air. */
+const spinSample = (
+    hold: Hold,
+    on: Pose["on"],
+    turnRate: number,
+    plane: Plane,
+): MoveSample => ({ hold, inAir: false, on, turnRate, plane });
+
+/**
+ * A spin's change of position at an end that has one: out of `ctx.from`
+ * into `begins` over its first `changeIn` counts, or out of `settles` into
+ * `ctx.to` over its last `changeOut`. Null between the two.
+ */
+function endChange(
+    ctx: MoveContext,
+    [changeIn, changeOut]: [number, number],
+    begins: Pose,
+    settles: Pose,
+    t: number,
+): { hold: Hold; on: Pose["on"] } | null {
+    const ends = ctx.length - changeOut;
+    if (t < changeIn)
+        return changeSample(ctx.from, holdOfPose(begins, ctx.to), t / changeIn);
+    if (t > ends)
+        return changeSample(
+            holdOfPose(settles, ctx.to),
+            ctx.to,
+            (t - ends) / changeOut,
+        );
+    return null;
+}
+
+/**
+ * A spin's pose at count `t` of a cue of `length`: what `turning` plays,
+ * blended out of `from` over the first `blend` counts when `blendIn`, and
+ * into `to` over the last when `blendOut` (`blendPose`).
+ */
+function blendedEnds(
+    family: string,
+    [from, to]: [Pose, Pose],
+    turning: (x: number) => Pose,
+    {
+        blend,
+        length,
+        blendIn,
+        blendOut,
+    }: {
+        blend: number;
+        length: number;
+        blendIn: boolean;
+        blendOut: boolean;
+    },
+    t: number,
+): Pose {
+    if (blendIn && t < blend)
+        return blendPose(
+            (x) => [
+                from,
+                turning(x),
+                eased(x / blend),
+                regripOf(family, clamped(x / blend)),
+            ],
+            [0, blend],
+            t,
+        );
+    if (blendOut && t > length - blend)
+        return blendPose(
+            (x) => [
+                turning(x),
+                to,
+                eased((x - (length - blend)) / blend),
+                regripOf(family, clamped((x - (length - blend)) / blend)),
+            ],
+            [length - blend, length],
+            t,
+        );
+    return turning(t);
+}
+
 /**
  * A spin that enters (`GuardMove.enters`): its first key is a position's
  * own grips. Out of another position the performer changes into them over
@@ -1212,44 +1296,25 @@ function sampleEnteredSpin(
     ctx: MoveContext,
     t: number,
 ): MoveSample {
-    const { length } = ctx;
     const plane = move.plane ?? "toaster";
-    const sample = (hold: Hold, on: Pose["on"], turnRate = 0): MoveSample => ({
-        hold,
-        inAir: false,
-        on,
-        turnRate,
-        plane,
-    });
-    const posed = (pose: Pose, turnRate = 0) =>
-        sample(holdOfPose(pose, ctx.to), pose.on, turnRate);
-    if (t <= 0) return sample(ctx.from, poseOfHold(ctx.from).on);
-    if (t >= length) return sample(ctx.to, poseOfHold(ctx.to).on);
+    if (t <= 0) return spinSample(ctx.from, poseOfHold(ctx.from).on, 0, plane);
+    if (t >= ctx.length)
+        return spinSample(ctx.to, poseOfHold(ctx.to).on, 0, plane);
     const { changeIn, changeOut, wayIn, wayOut, loops } = spinPlan(
         move,
         enters,
         ctx,
     );
     const { begins, settles } = spinTracks(move, { wayIn, wayOut, loops });
-    const [starts, ends] = [changeIn, length - changeOut];
-    if (t < starts) {
-        const { hold, on } = changeSample(
-            ctx.from,
-            holdOfPose(begins, ctx.to),
-            t / changeIn,
-        );
-        return sample(hold, on);
-    }
-    if (t > ends) {
-        const { hold, on } = changeSample(
-            holdOfPose(settles, ctx.to),
-            ctx.to,
-            (t - ends) / changeOut,
-        );
-        return sample(hold, on);
-    }
-    const turn = turningAt(move, { wayIn, wayOut, loops }, t - starts);
-    return posed(turn.pose, turn.rate);
+    const change = endChange(ctx, [changeIn, changeOut], begins, settles, t);
+    if (change) return spinSample(change.hold, change.on, 0, plane);
+    const turn = turningAt(move, { wayIn, wayOut, loops }, t - changeIn);
+    return spinSample(
+        holdOfPose(turn.pose, ctx.to),
+        turn.pose.on,
+        turn.rate,
+        plane,
+    );
 }
 
 /**
@@ -1331,61 +1396,32 @@ function sampleWaySpin(
 ): MoveSample {
     const { length } = ctx;
     const plane = move.plane ?? "toaster";
-    const sample = (hold: Hold, on: Pose["on"], turnRate = 0): MoveSample => ({
-        hold,
-        inAir: false,
-        on,
-        turnRate,
-        plane,
-    });
     const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
-    if (t <= 0) return sample(ctx.from, from.on);
-    if (t >= length) return sample(ctx.to, to.on);
+    if (t <= 0) return spinSample(ctx.from, from.on, 0, plane);
+    if (t >= length) return spinSample(ctx.to, to.on, 0, plane);
     const { changeIn, changeOut, wayIn, wayOut } = plan;
     const { begins, settles } = spinTracks(move, plan);
-    const [starts, ends] = [changeIn, length - changeOut];
-    if (t < starts) {
-        const { hold, on } = changeSample(
-            ctx.from,
-            holdOfPose(begins, ctx.to),
-            t / changeIn,
-        );
-        return sample(hold, on);
-    }
-    if (t > ends) {
-        const { hold, on } = changeSample(
-            holdOfPose(settles, ctx.to),
-            ctx.to,
-            (t - ends) / changeOut,
-        );
-        return sample(hold, on);
-    }
-    const turning = (x: number) => turningAt(move, plan, x - starts);
-    const blend = Math.min(SPIN_BLEND, (ends - starts) / 2);
-    let { pose } = turning(t);
-    if (!wayIn && changeIn === 0 && t < blend)
-        pose = blendPose(
-            (x) => [
-                from,
-                turning(x).pose,
-                smooth(x / blend),
-                regripOf(move.family, clamp01(x / blend)),
-            ],
-            [0, blend],
-            t,
-        );
-    else if (!wayOut && changeOut === 0 && t > length - blend)
-        pose = blendPose(
-            (x) => [
-                turning(x).pose,
-                to,
-                smooth((x - (length - blend)) / blend),
-                regripOf(move.family, clamp01((x - (length - blend)) / blend)),
-            ],
-            [length - blend, length],
-            t,
-        );
-    return sample(holdOfPose(pose, ctx.to), pose.on, turning(t).rate);
+    const change = endChange(ctx, [changeIn, changeOut], begins, settles, t);
+    if (change) return spinSample(change.hold, change.on, 0, plane);
+    const turning = (x: number) => turningAt(move, plan, x - changeIn);
+    const pose = blendedEnds(
+        move.family,
+        [from, to],
+        (x) => turning(x).pose,
+        {
+            blend: Math.min(SPIN_BLEND, (length - changeOut - changeIn) / 2),
+            length,
+            blendIn: !wayIn && changeIn === 0,
+            blendOut: !wayOut && changeOut === 0,
+        },
+        t,
+    );
+    return spinSample(
+        holdOfPose(pose, ctx.to),
+        pose.on,
+        turning(t).rate,
+        plane,
+    );
 }
 
 function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
@@ -1403,15 +1439,15 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     const [starts, ends] = [changeIn, length - changeOut];
     const room = ends - starts;
     // whole loops only, so it stops as it started; what is left of the cue it holds
-    const spun = loop > 0 ? Math.floor(room / loop + 1e-9) * loop : 0;
+    const spun = loopsIn(room, loop) * loop;
     const spinning = t > starts && t < starts + spun;
-    const sample = (hold: Hold, on: Pose["on"]): MoveSample => ({
-        hold,
-        inAir: false,
-        on,
-        turnRate: spinning ? loopRate(move, loop, plane, t - starts) : 0,
-        plane,
-    });
+    const sample = (hold: Hold, on: Pose["on"]): MoveSample =>
+        spinSample(
+            hold,
+            on,
+            spinning ? loopRate(move, loop, plane, t - starts) : 0,
+            plane,
+        );
     const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
     if (t <= 0) return sample(ctx.from, from.on);
     if (t >= length) return sample(ctx.to, to.on);
@@ -1421,46 +1457,21 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
             move.keys,
             x > starts && x < starts + spun ? (x - starts) % loop : 0,
         );
-    if (t < starts) {
-        const { hold, on } = changeSample(
-            ctx.from,
-            holdOfPose(track(0), ctx.to),
-            t / changeIn,
-        );
-        return sample(hold, on);
-    }
-    if (t > ends) {
-        const { hold, on } = changeSample(
-            holdOfPose(track(0), ctx.to),
-            ctx.to,
-            (t - ends) / changeOut,
-        );
-        return sample(hold, on);
-    }
-    const blend = Math.min(SPIN_BLEND, room / 2);
-    let pose = track(t);
-    if (changeIn === 0 && t < blend)
-        pose = blendPose(
-            (x) => [
-                from,
-                track(x),
-                smooth(x / blend),
-                regripOf(move.family, clamp01(x / blend)),
-            ],
-            [0, blend],
-            t,
-        );
-    else if (changeOut === 0 && t > length - blend)
-        pose = blendPose(
-            (x) => [
-                track(x),
-                to,
-                smooth((x - (length - blend)) / blend),
-                regripOf(move.family, clamp01((x - (length - blend)) / blend)),
-            ],
-            [length - blend, length],
-            t,
-        );
+    const first = track(0);
+    const change = endChange(ctx, [changeIn, changeOut], first, first, t);
+    if (change) return sample(change.hold, change.on);
+    const pose = blendedEnds(
+        move.family,
+        [from, to],
+        track,
+        {
+            blend: Math.min(SPIN_BLEND, room / 2),
+            length,
+            blendIn: changeIn === 0,
+            blendOut: changeOut === 0,
+        },
+        t,
+    );
     return sample(holdOfPose(pose, ctx.to), pose.on);
 }
 

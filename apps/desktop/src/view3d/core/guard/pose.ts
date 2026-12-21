@@ -40,9 +40,15 @@ import type { SectionAt } from "./section";
 export const PALM = 0.075;
 
 export type Side = "right" | "left";
-const SHOULDER: Record<Side, Vec3> = { right: SHOULDER_R, left: SHOULDER_L };
-/** The elbow's default side: straight out to the hand's own side, and down. */
-const OUT: Record<Side, Vec3> = { right: [-1, -0.5, 0], left: [1, -0.5, 0] };
+export const SHOULDER: Record<Side, Vec3> = {
+    right: SHOULDER_R,
+    left: SHOULDER_L,
+};
+/** The side a key's elbow bends to when the key does not say: straight out to the hand's own side, and down. */
+export const KEY_ELBOW: Record<Side, Vec3> = {
+    right: [-1, -0.5, 0],
+    left: [1, -0.5, 0],
+};
 
 type Head = Hold["head"];
 /** The arm's targets that only the roll of its bones reads. */
@@ -127,6 +133,17 @@ export function mixHead(a: Head, b: Head, u: number): Head {
         yaw: mix(p.yaw ?? 0, q.yaw ?? 0),
     };
 }
+/** Where the arm's bend plane leaves the thumb side of a hand at `wrist` pointing along `fingers`, the elbow bending to `out`. */
+function bendSide(side: Side, wrist: Vec3, fingers: Vec3, out: Vec3): Vec3 {
+    const shoulder = SHOULDER[side];
+    const elbow = elbowFor(shoulder, wrist, out);
+    return across(cross(sub(elbow, shoulder), sub(wrist, elbow)), fingers);
+}
+/** Degrees from direction `a` round to `b` about unit `axis`; 0 when either has no length. */
+function turnBetween(a: Vec3, b: Vec3, axis: Vec3): number {
+    if (Math.hypot(...a) < 1e-9 || Math.hypot(...b) < 1e-9) return 0;
+    return (Math.atan2(dot(cross(a, b), axis), dot(a, b)) * 180) / Math.PI;
+}
 /**
  * How far a hand with its palm facing `palm` is turned about its fingers
  * from where the arm's bend plane leaves it, degrees
@@ -139,21 +156,10 @@ function handTurnOf(
     out: Vec3,
     palm: Vec3,
 ): number {
-    const shoulder = SHOULDER[side];
-    const elbow = elbowFor(shoulder, wrist, out);
-    // where the thumb side is left by the bend plane, and where the palm puts it
-    const rest = across(
-        cross(sub(elbow, shoulder), sub(wrist, elbow)),
-        fingers,
-    );
     // the thumb lies along fingers × palm on the right hand, palm × fingers on the left
     const thumb =
         side === "right" ? cross(fingers, palm) : cross(palm, fingers);
-    if (Math.hypot(...rest) < 1e-9 || Math.hypot(...thumb) < 1e-9) return 0;
-    return (
-        (Math.atan2(dot(cross(rest, thumb), fingers), dot(rest, thumb)) * 180) /
-        Math.PI
-    );
+    return turnBetween(bendSide(side, wrist, fingers, out), thumb, fingers);
 }
 /**
  * The way the palm of an arm with a `handTurn` faces: what `handTurnOf`
@@ -271,18 +277,6 @@ function carriedReach(
     };
 }
 
-/** Where the arm's bend plane leaves the thumb side of a hand at `wrist` pointing along `fingers`, the elbow bending to `out`. */
-function bendSide(side: Side, wrist: Vec3, fingers: Vec3, out: Vec3): Vec3 {
-    const shoulder = SHOULDER[side];
-    const elbow = elbowFor(shoulder, wrist, out);
-    return across(cross(sub(elbow, shoulder), sub(wrist, elbow)), fingers);
-}
-/** Degrees from direction `a` round to `b` about unit `axis`; 0 when either has no length. */
-function turnBetween(a: Vec3, b: Vec3, axis: Vec3): number {
-    if (Math.hypot(...a) < 1e-9 || Math.hypot(...b) < 1e-9) return 0;
-    return (Math.atan2(dot(cross(a, b), axis), dot(a, b)) * 180) / Math.PI;
-}
-
 /**
  * How a change takes a hand round the piece (`changePose`): the piece's
  * cross-section, and how far through the change is in even time (0 to 1),
@@ -305,8 +299,9 @@ const FACE_REACH = 0.08;
 const REGRIP_CLEAR = 0.03;
 /** How square the path round the piece is: 2 an ellipse, higher nearer the section's own box. */
 const REGRIP_SQUARE = 4;
-const clamped = (u: number) => Math.min(1, Math.max(0, u));
-const eased = (u: number) => {
+export const clamped = (u: number) => Math.min(1, Math.max(0, u));
+/** `u` clamped to 0 to 1 and eased in and out (smoothstep). */
+export const eased = (u: number) => {
     const c = clamped(u);
     return c * c * (3 - 2 * c);
 };
@@ -590,7 +585,7 @@ function fingersAcross(side: Side, grip: Vec3, frame: Frame): Vec3 {
 }
 /** Where a key's hand reaches with the piece at `frame`. */
 export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
-    const out = hand.out ?? OUT[side];
+    const out = hand.out ?? KEY_ELBOW[side];
     if (!("on" in hand)) {
         const fingers = unit(hand.fingers);
         return {
@@ -632,7 +627,7 @@ export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
  * bends where `out` says.
  */
 const READY_SHORT = 0.0002;
-const READY_REACH = UPPER_ARM + FOREARM - READY_SHORT;
+export const READY_REACH = UPPER_ARM + FOREARM - READY_SHORT;
 /**
  * Where the arms wait while a piece is in the air (owner, 2026-12-11;
  * docs/3d/technique.md): the left arm straight up from the shoulder, the
@@ -746,3 +741,28 @@ export function trackPose(keys: readonly MoveKey[], t: number): Pose {
 /** The balance point of a piece at `frame`, `balance` meters up its +Z. */
 export const balancePoint = (frame: Frame, balance: number): Vec3 =>
     add(frame.o, mul(rotate(frame.q, Z), balance));
+
+/** A hand key's hand off the piece. */
+export type FreeHand = Extract<HandKey, { wrist: Vec3 }>;
+/** A free hand `u` of the way from `a` to `b`, at an even pace. */
+export function freeEvenly(a: FreeHand, b: FreeHand, u: number): FreeHand {
+    const mix = (x: Vec3 | undefined, y: Vec3 | undefined): Vec3 =>
+        add(mul(x ?? [0, 0, 0], 1 - u), mul(y ?? [0, 0, 0], u));
+    return {
+        wrist: mix(a.wrist, b.wrist),
+        fingers: mix(a.fingers, b.fingers),
+        palm: mix(a.palm, b.palm),
+        out: mix(a.out, b.out),
+    };
+}
+/** A free hand `u` of the way from `a` to `b`, eased. */
+export const freeBetween = (a: FreeHand, b: FreeHand, u: number): FreeHand =>
+    freeEvenly(a, b, eased(u));
+/**
+ * How far a spinning hand's palm has turned with the piece `t` of the way
+ * through a turn, in quarter turns: flat at the start (horizontal), on its
+ * edge by a quarter of the way round (vertical), there until halfway, and
+ * flat again by the end, where it has the piece as it began.
+ */
+export const palmTurned = (t: number) =>
+    t <= 0.25 ? eased(t / 0.25) : t <= 0.5 ? 1 : 1 - eased((t - 0.5) / 0.4);

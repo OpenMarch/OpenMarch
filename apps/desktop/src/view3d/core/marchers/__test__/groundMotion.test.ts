@@ -15,7 +15,6 @@ const track = groundTrack(positions, half);
 describe("ground motion", () => {
     it("adds up the distance covered by each count boundary", () => {
         expect([...track.distance]).toEqual([0, 0, 0, 0.5, 1, 1.5, 2, 2, 2]);
-        expect([...track.speed]).toEqual([0, 0, 1, 1, 1, 1, 0, 0]);
     });
 
     it("reads the distance between boundaries linearly", () => {

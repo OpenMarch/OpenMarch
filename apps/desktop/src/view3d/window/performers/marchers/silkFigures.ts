@@ -45,11 +45,12 @@ export class SilkFigures {
     write(bones: SilkBones, count: number): void {
         const bone = new Float32Array(16);
         const frame = new Float32Array(16);
-        const { feet, side, down, ...rest } = silkSpace();
+        const space = silkSpace();
+        const { feet, side, down } = space;
         this.silks.forEach((s, i) => {
             bones.boneInto(s.slot, count, s.values.aSilk[3], bone);
             silkFrameAt(bone, s.values, frame);
-            silkSpaceAt(frame, { feet, side, down, ...rest });
+            silkSpaceAt(frame, space);
             writeSilkFigure(
                 this.data,
                 i * SILK_FIGURE_TEXELS * 4,

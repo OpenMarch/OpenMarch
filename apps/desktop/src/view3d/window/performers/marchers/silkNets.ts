@@ -15,6 +15,7 @@ import {
     SILK_NET,
     SILK_NET_LOW,
     SILK_LIMBS,
+    SILK_READ_ARMS,
     SILK_READ_FLOATS,
     SILK_SPRINGS,
     SilkSprings,
@@ -240,20 +241,7 @@ export class SilkNets {
         const read = (t: number, out: Float64Array, o: number) => {
             const here = t === seconds;
             const c = here ? count : (history?.countAt(t) ?? count);
-            const horn = history?.hornAt?.(slot, c);
-            const feet = history?.feetAt?.(slot, c);
-            if (bones.bonesInto)
-                bones.bonesInto(slot, c, this.wanted, this.bone, horn, feet);
-            else
-                for (let b = 0; b < this.wanted.length; b++)
-                    bones.boneInto(
-                        slot,
-                        c,
-                        this.wanted[b],
-                        this.bone.subarray(b * 16, b * 16 + 16),
-                        horn,
-                        feet,
-                    );
+            this.bonesAt(bones, slot, c);
             silkFrameAt(this.bone, values, frame);
             if (here) now.set(frame);
             motion[0] = heading;
@@ -268,9 +256,10 @@ export class SilkNets {
             out[o + 10] = Math.sin(motion[0]);
             out[o + 11] = motion[1] / scale;
             out[o + 12] = motion[2] / scale;
-            if (this.arms) this.armsInto(this.arms, out, o + 13);
-            else out.fill(0, o + 13, o + SILK_READ_FLOATS);
-            if (here) more.arms.set(out.subarray(o + 13, o + SILK_READ_FLOATS));
+            const arms = o + SILK_READ_ARMS;
+            if (this.arms) this.armsInto(this.arms, out, arms);
+            else out.fill(0, arms, o + SILK_READ_FLOATS);
+            if (here) more.arms.set(out.subarray(arms, o + SILK_READ_FLOATS));
         };
         this.springs.solve(
             k.cloth,
@@ -290,6 +279,24 @@ export class SilkNets {
             this.ends,
             more,
         );
+    }
+
+    /** Reads {@link wanted}'s bones of slot `slot` at count clock `c` into {@link bone}, as the show's past has it played then. */
+    private bonesAt(bones: SilkBones, slot: number, c: number): void {
+        const { history, wanted, bone } = this;
+        const horn = history?.hornAt?.(slot, c);
+        const feet = history?.feetAt?.(slot, c);
+        if (bones.bonesInto) bones.bonesInto(slot, c, wanted, bone, horn, feet);
+        else
+            for (let b = 0; b < wanted.length; b++)
+                bones.boneInto(
+                    slot,
+                    c,
+                    wanted[b],
+                    bone.subarray(b * 16, b * 16 + 16),
+                    horn,
+                    feet,
+                );
     }
 
     /** Writes the arms' joints as {@link bone} has their bones into `out` from `o`. */

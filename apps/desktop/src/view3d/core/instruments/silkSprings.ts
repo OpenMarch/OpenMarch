@@ -1,6 +1,6 @@
 /**
  * How a flag's silk moves (props-spec.md section 7): how it lies at a
- * moment, worked out from where its pole has been over the last 2 to 4
+ * moment, worked out from where its pole has been over the last 2 to 3
  * seconds. Nothing is kept from one drawn frame to the next, so a count
  * gives the same silk played, scrubbed, jumped to or exported.
  *
@@ -146,6 +146,10 @@ export const SILK_NET: SilkNet = { rows: 4, segments: 5 };
 /** The low tier's: a little over half the work. */
 export const SILK_NET_LOW: SilkNet = { rows: 3, segments: 4 };
 
+/** Where the arms start in a read ({@link SILK_READ_FLOATS}), and how many floats an arm is. */
+export const SILK_READ_ARMS = 13;
+const ARMS = SILK_READ_ARMS;
+const ARM = 12;
 /**
  * Floats in one read of the pole: the top of the hoist (3), the way up the
  * pole (3) and out to the fly's side (3) as the frame has them, not unit
@@ -153,10 +157,7 @@ export const SILK_NET_LOW: SilkNet = { rows: 3, segments: 4 };
  * ground (x, z), m/s; then each arm's shoulder, elbow, wrist and hand (3
  * each), the left's first. All in the performer's space as they faced then.
  */
-export const SILK_READ_FLOATS = 13 + 24;
-/** Where the arms start in a read, and how many floats an arm is. */
-const ARMS = 13;
-const ARM = 12;
+export const SILK_READ_FLOATS = ARMS + 2 * ARM;
 
 /** Writes the pole as it was at show time `seconds` into `out` from `o` ({@link SILK_READ_FLOATS}). */
 export type SilkReader = (
@@ -256,7 +257,20 @@ function offBody(
         }
         if (A > 1e-4) pushOut(ax, az, wx, wz, t, A, D);
     }
-    // the head, a ball as high up it as the segment passes it
+    offHead(ax, ay, az, wx, wy, wz, h, skin);
+}
+
+/** {@link offBody}'s push off the head, a ball as high up it as the segment passes it. */
+function offHead(
+    ax: number,
+    ay: number,
+    az: number,
+    wx: number,
+    wy: number,
+    wz: number,
+    h: number,
+    skin: number,
+): void {
     const r = SILK_LIMBS.headSize * h + skin;
     // (from its own upright, a little behind the body's)
     const back = SILK_LIMBS.headBack * h;
@@ -560,7 +574,10 @@ const STARTS = 4;
 /** The marks of one replay: at its start, and every {@link KEEP} steps of the most it runs. */
 const MARKS = (SILK_SPRINGS.steps + SILK_SPRINGS.stay) / KEEP + 1;
 
+/** Reads of the pole a replay keeps: the most steps it runs, and the few before it the air is taken over. */
 const READS = SILK_SPRINGS.steps + SILK_SPRINGS.stay + 4;
+/** Steps of the cloth falling still into its hang before a window starts. */
+const SETTLE = 12;
 
 /** Where the marks of the replay that starts at step `from` are kept. */
 const startSlot = (from: number): number => {
@@ -585,6 +602,8 @@ function mark(
 /** Replays silks on one net. Its scratch is shared: one silk at a time. */
 export class SilkSprings {
     readonly nodes: number;
+    /** Floats of one replay's state ({@link SilkReplay.older}). */
+    private readonly floats: number;
     private readonly segs: Segment[];
     private readonly frame: Float64Array;
     private readonly ends: Float64Array;
@@ -618,7 +637,8 @@ export class SilkSprings {
             narrow: along(P.narrow, k, segments),
             clear: along(P.clear, k, segments),
         }));
-        this.frame = new Float64Array(this.nodes * 9 + 7);
+        this.floats = this.nodes * 9 + 7;
+        this.frame = new Float64Array(this.floats);
         this.ends = new Float64Array(this.nodes * 3);
         this.before = new Float64Array(this.nodes * 3);
         this.pulls = new Float64Array(rows * 3);
@@ -628,11 +648,11 @@ export class SilkSprings {
     replay(): SilkReplay {
         return {
             at: NaN,
-            older: new Float64Array(this.nodes * 9 + 7),
-            newer: new Float64Array(this.nodes * 9 + 7),
+            older: new Float64Array(this.floats),
+            newer: new Float64Array(this.floats),
             reads: new Float64Array(READS * SILK_READ_FLOATS),
             readAt: new Float64Array(READS).fill(NaN),
-            marks: new Float64Array(STARTS * MARKS * (this.nodes * 9 + 7)),
+            marks: new Float64Array(STARTS * MARKS * this.floats),
             marked: new Int32Array(STARTS),
             starts: new Float64Array(STARTS).fill(NaN),
         };
@@ -1590,6 +1610,3 @@ export class SilkSprings {
         state[i + 5] -= into * nz;
     }
 }
-
-/** Steps of the cloth falling still into its hang before a window starts. */
-const SETTLE = 12;

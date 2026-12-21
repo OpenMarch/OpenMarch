@@ -10,23 +10,24 @@
  * source exists for most sabre work. docs/3d/guard/sabre.md lists them for
  * the owner or a guard instructor to check.
  */
-import {
-    FOREARM,
-    SHOULDER_L,
-    UPPER_ARM,
-    add,
-    dot,
-    mul,
-    sub,
-    unit,
-} from "../instruments/arm";
+import { SHOULDER_L, add, mul, sub, unit } from "../instruments/arm";
 import type { Hold, HoldState } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import type { GuardFamily, HoldRef } from "./index";
 import type { GuardMove, HandKey, MoveKey } from "./move";
 import { TOSS_PEAK } from "./arc";
-import { cross } from "./frame";
-import { PALM, READY_ARMS, SIDE_ARMS, holdOfPose, poseOfKey } from "./pose";
+import { across, cross } from "./frame";
+import {
+    PALM,
+    READY_ARMS,
+    READY_REACH,
+    SIDE_ARMS,
+    freeBetween,
+    holdOfPose,
+    palmTurned,
+    poseOfKey,
+    type FreeHand as Free,
+} from "./pose";
 
 /** Where a hand goes on the sabre, meters up its +Z from the guard. */
 const ON = {
@@ -112,7 +113,7 @@ const leftFlatGrips = (tipDeg: number): Pick<MoveKey, "right" | "left"> => ({
 });
 
 /** The grips of the sabre's two flats, as hand keys on the sabre. */
-export const SABRE_GRIPS = {
+const SABRE_GRIPS = {
     rightFlat: rightFlatGrips(0),
     leftFlat: leftFlatGrips(0),
 } as const satisfies Record<string, Pick<MoveKey, "right" | "left">>;
@@ -221,10 +222,11 @@ const tossGrips = (tipDeg: number): Pick<MoveKey, "right" | "left"> => ({
  * release. On that count the sabre is on the shoulder-to-hip angle: tilted
  * `dip` degrees about its balance point, the hilt and the left hand down
  * at the left hip, the blade and the right hand up at the right shoulder,
- * the right hand turned over on top of the blade (`tossGrips`). From there the right hand pushes the blade down
- * and the left arm lifts the hilt: the sabre swings through level and
- * leaves the hands a count later, on the click, the hilt `RELEASE_TILT`
- * above level at shoulder height. The swing is the throw, so it gathers
+ * the right hand turned over on top of the blade (`tossGrips`). From
+ * there the right hand pushes the blade down and the left arm lifts the
+ * hilt: the sabre swings through level and leaves the hands a count
+ * later, on the click, the hilt `RELEASE_TILT` above level at shoulder
+ * height. The swing is the throw, so it gathers
  * speed: the keys follow the square of the time since the prep.
  */
 function prepAndThrow(dip: number): MoveKey[] {
@@ -256,8 +258,9 @@ function prepAndThrow(dip: number): MoveKey[] {
  * wrapping the blade, where the performer stays.
  *
  * The prep is a count and a half. Over the first half count the right hand
- * turns over where it is, onto the top of the blade, as the sabre goes to the shoulder-to-hip angle, which is hit on the
- * count before the release (`prepAndThrow`). Over the last count the right
+ * turns over where it is, onto the top of the blade, as the sabre goes to
+ * the shoulder-to-hip angle, which is hit on the count before the release
+ * (`prepAndThrow`). Over the last count the right
  * hand pushes the blade down and the left arm lifts the hilt, so the hilt
  * comes up on the performer's left and, in the air, goes over the top:
  * clockwise as the performer sees it, so `turnSign` is -1. The left arm
@@ -297,8 +300,6 @@ const BLADE_DIP = 20;
 const BLADE_RELEASE_TILT = 30;
 /** The right elbow under the hand on the track: lower than the hand all the way up. */
 const TRACK_ELBOW: Vec3 = [-0.4, -1, -0.3];
-/** How far short of straight the left arm is when it gets overhead, meters (as `READY_ARMS`). */
-const ARM_SHORT = 0.0002;
 
 /**
  * How far up its way the left arm is when a blade toss leaves the right
@@ -326,13 +327,14 @@ function leftArmUp(u: number): HandKey {
         Math.sin(lift),
         -0.15 * Math.cos(lift),
     ]);
-    const reach = 0.42 + (UPPER_ARM + FOREARM - ARM_SHORT - 0.42) * u;
+    // as far as the waiting arm reaches by the top (`READY_ARMS`)
+    const reach = 0.42 + (READY_REACH - 0.42) * u;
     // the elbow's bend is back and out at the bottom, as a flat's, and out to the side at the top, as the waiting arm's
     const out: Vec3 = [0.5 + 0.5 * u, -0.3 * (1 - u), -0.8 * (1 - u)];
     // The hand is turned from where the bend plane leaves it, half a turn
     // by the top (palm in), by one steady turn that never changes side.
     const forward = cross(out, direction);
-    const rest = unit(sub(forward, mul(direction, dot(forward, direction))));
+    const rest = unit(across(forward, direction));
     const turn = 180 * u * DEG;
     const thumb = add(
         mul(rest, Math.cos(turn)),
@@ -377,6 +379,8 @@ function trackAndThrow(dip: number): MoveKey[] {
     return [-1, -0.75, -0.5, -0.375, -0.25, -0.125, 0].map(lift);
 }
 
+/** The highest number a blade toss takes (the cue library's `sabre.bladeToss` field says the same). */
+const BLADE_TOSS_MOST = 3;
 /**
  * The blade toss, thrown by its number (1 to 3; its cue's field holds the
  * range). The right hand has the blade at mid-arc, flat to the front, and
@@ -389,8 +393,6 @@ function trackAndThrow(dip: number): MoveKey[] {
  * written source. The thumb on the back edge can't be shown: the hand has
  * no fingers.
  */
-/** The highest number a blade toss takes (the cue library's `sabre.bladeToss` field says the same). */
-const BLADE_TOSS_MOST = 3;
 const BLADE_TOSS: GuardMove = {
     id: "sabre.bladeToss",
     family: "sabre",
@@ -424,32 +426,6 @@ const spun = (t: number) =>
     t - (SPIN_PULSE * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
 /** A spin's keys in each turn: a sixteenth of a turn apart, so the guard keeps to its circle. */
 const SPIN_KEYS = 16;
-const eased = (u: number) => {
-    const c = Math.min(1, Math.max(0, u));
-    return c * c * (3 - 2 * c);
-};
-/**
- * How far the spinning hand's palm has turned with the sabre `t` of the
- * way through a turn, in quarter turns (as the rifle's): flat on the
- * count, on its edge by a quarter of the way round, there until halfway,
- * and flat again by the end.
- */
-const palmTurned = (t: number) =>
-    t <= 0.25 ? eased(t / 0.25) : t <= 0.5 ? 1 : 1 - eased((t - 0.5) / 0.4);
-
-type Free = Extract<HandKey, { wrist: Vec3 }>;
-/** A free hand `u` of the way from `a` to `b`, eased. */
-function freeBetween(a: Free, b: Free, u: number): Free {
-    const e = eased(u);
-    const mix = (x: Vec3 | undefined, y: Vec3 | undefined): Vec3 =>
-        add(mul(x ?? [0, 0, 0], 1 - e), mul(y ?? [0, 0, 0], e));
-    return {
-        wrist: mix(a.wrist, b.wrist),
-        fingers: mix(a.fingers, b.fingers),
-        palm: mix(a.palm, b.palm),
-        out: mix(a.out, b.out),
-    };
-}
 
 /**
  * One turn of a spin in one hand, a count long, out of right flat's own
