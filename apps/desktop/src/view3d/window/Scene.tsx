@@ -17,15 +17,17 @@
  *    surface to full resolution (up to 8192 px + turf normal/sheen + grain) in
  *    a single paint, and builds the PMREM environment map for glossy metals.
  *
- * Quality follows the viewer's choice (`qualityPreference.ts`). In `auto`
- * it starts `high`, and after 3 seconds below 30 fps the scene switches to
- * `low` once and logs it (`qualityFallback.ts`, P5.1).
+ * Quality follows the viewer's choice (`qualityPreference.ts`). The tier's
+ * shadows, bloom, glare and pixel ratio apply live (`qualityTiers.ts`);
+ * only the build quality, which Medium and High share, rebuilds. In `auto`
+ * the scene steps along the ladder while it draws and logs each step
+ * (`qualityLadder.ts`); a step never rebuilds.
  */
 // cspell:ignore frameloop
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import DrawWhenNeeded from "./DrawWhenNeeded";
-import { requestDraw, requestLitDraw } from "./drawWake";
+import { followsChained, requestDraw, requestLitDraw } from "./drawWake";
 import { frameCapped } from "./drawPolicy";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -64,7 +66,9 @@ import {
     GROUND_LAYER,
     lightingValues,
     includePoints,
+    setGlareBloom,
     setGroundLayer,
+    setKitShadows,
     shadowRegionForField,
     type Environment,
     type LightingValues,
@@ -120,17 +124,22 @@ import {
 } from "./sceneStore";
 import { useFieldImage } from "./useFieldImage";
 import {
-    FALLBACK_LOG_MESSAGE,
-    createQualityFallbackState,
-    fallbackStep,
     LIGHTEN_LOG_MESSAGE,
-    stepQualityFallback,
-} from "./qualityFallback";
+    createLadderState,
+    fallbackStep,
+    ladderLogMessage,
+    resetLadderSampling,
+    stepLadder,
+    type LadderState,
+} from "./qualityLadder";
+import { saveLearnedRung } from "./qualityPreference";
+import { TIER_SETTINGS, drawsShadows, pixelRatioFor } from "./qualityTiers";
 import Performers from "./performers/Performers";
 import PropBlocks from "./props/PropBlocks";
 import PitModels from "./props/PitModels";
-import { warmLightingPresets } from "./warmLighting";
+import { warmLightingPresets, warmVariants } from "./warmLighting";
 import PostFx, { postSceneTarget } from "./PostFx";
+import DebugGpuLoad, { gpuLoadFromUrl } from "./DebugGpuLoad";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries/useMarchers";
 import { hidesVenuePodium } from "@/view3d/core/pit/pitModels";
@@ -283,9 +292,20 @@ export default function Scene() {
     const fieldImage = useFieldImage();
     const kitId = useView3dSceneStore((s) => s.kitId);
     const lighting = useView3dSceneStore((s) => s.lighting);
-    const quality = useView3dSceneStore((s) => s.quality);
+    const tier = useView3dSceneStore((s) => s.tier);
+    const buildQuality = useView3dSceneStore((s) => s.buildQuality);
+    const renderScale = useView3dSceneStore((s) => s.renderScale);
     const onBattery = useView3dSceneStore((s) => s.onBattery);
     const resolution = useView3dSceneStore((s) => s.resolution);
+    // Live: a new ratio resizes the canvas and rebuilds nothing.
+    const dpr = pixelRatioFor({
+        devicePixelRatio:
+            typeof window === "undefined" ? 1 : window.devicePixelRatio,
+        tier,
+        renderScale,
+        resolutionCap: maxPixelRatio(resolution),
+        onBattery,
+    });
     const loading = useView3dSceneStore((s) => s.loading);
     const sceneSettled = isSceneSettled(loading);
 
@@ -312,7 +332,10 @@ export default function Scene() {
             data-testid="view3d-scene"
             data-kit={kitId ?? ""}
             data-lighting={lighting ?? ""}
-            data-quality={quality}
+            data-quality={tier}
+            data-tier={tier}
+            data-build={buildQuality}
+            data-render-scale={renderScale}
             data-field-ready={loading.fieldReady ? "true" : "false"}
             data-venue-ready={loading.venueReady ? "true" : "false"}
             data-crowd-ready={loading.crowdReady ? "true" : "false"}
@@ -325,14 +348,10 @@ export default function Scene() {
                 shadows
                 // Draw only when something changes (`DrawWhenNeeded`).
                 frameloop="demand"
-                // `low` renders at 1x so HiDPI screens on integrated GPUs keep
-                // up; so does battery power. Otherwise
-                // the Resolution setting caps it (`renderPrefs.ts`).
-                dpr={
-                    quality === "low" || onBattery
-                        ? 1
-                        : [1, maxPixelRatio(resolution)]
-                }
+                // The tier caps the pixel ratio (Low 1x, Medium 1.5x, High
+                // 2x), as do battery power and the Resolution setting
+                // (`renderPrefs.ts`); Automatic scales it (`qualityTiers.ts`).
+                dpr={dpr}
                 camera={{
                     fov: DEFAULT_FOV_DEG,
                     near: CAMERA_NEAR,
@@ -394,7 +413,8 @@ export function SceneContents({
     // Effects below rebuild parts of the scene outside React's props: draw
     // the result after any render (one frame window, not a 1 s spin).
     useEffect(() => requestDraw(60));
-    const quality = useView3dSceneStore((s) => s.quality);
+    const buildQuality = useView3dSceneStore((s) => s.buildQuality);
+    const tier = useView3dSceneStore((s) => s.tier);
     const kit = useView3dSceneStore((s) => s.kit);
     const [env, setEnv] = useState<Environment | null>(null);
     const envRef = useRef(env);
@@ -431,18 +451,19 @@ export function SceneContents({
     );
     const { homeColor, awayColor } = params;
 
-    // Renderer settings that follow quality. Kits and the crowd rebuild on a
-    // quality change, so their materials pick the new shadow setting up.
+    // The shadow map is available wherever the build casts; whether any
+    // light uses it follows the tier, live (below). A low build casts
+    // nothing.
     useEffect(() => {
-        gl.shadowMap.enabled = quality === "high";
+        gl.shadowMap.enabled = buildQuality === "high";
         gl.shadowMap.type = PCFShadowMap;
         gl.shadowMap.needsUpdate = true;
-    }, [gl, quality]);
+    }, [gl, buildQuality]);
 
     // Environment: sky, hemisphere light, sun and fog. Built immediately so
     // the preview field has proper sky and light on Frame 0.
     useEffect(() => {
-        const environment = createEnvironment({ quality });
+        const environment = createEnvironment({ quality: buildQuality });
         scene.add(environment.root);
         scene.fog = environment.fog;
         setEnv(environment);
@@ -452,7 +473,7 @@ export function SceneContents({
             environment.dispose();
             setEnv(null);
         };
-    }, [scene, quality]);
+    }, [scene, buildQuality]);
 
     // Tasteful temporary ground apron while the venue kit is loading/building,
     // so the field sits grounded in a serene world instead of floating over a
@@ -607,7 +628,7 @@ export function SceneContents({
                     {
                         footprint,
                         params,
-                        quality,
+                        quality: buildQuality,
                         venuePodium,
                         fieldStyle,
                     },
@@ -656,7 +677,9 @@ export function SceneContents({
                                     post &&
                                     (focusingNow ||
                                         eyeLensNow ||
-                                        (quality === "high" &&
+                                        (TIER_SETTINGS[
+                                            useView3dSceneStore.getState().tier
+                                        ].bloom &&
                                             !!lightingValues(
                                                 targetPreset,
                                                 result.lightingVenue,
@@ -781,7 +804,7 @@ export function SceneContents({
         kitId,
         footprintKey,
         params,
-        quality,
+        buildQuality,
         venuePodium,
         fieldStyle,
         itemsSettled,
@@ -803,7 +826,7 @@ export function SceneContents({
     const venueReady = useView3dSceneStore((s) => s.loading.venueReady);
     const crowdReady = useView3dSceneStore((s) => s.loading.crowdReady);
     const fullFieldLongSide =
-        quality === "low" ? LOW_QUALITY_FIELD_LONG_SIDE : undefined;
+        buildQuality === "low" ? LOW_QUALITY_FIELD_LONG_SIDE : undefined;
     const fieldRenderKey = useMemo(
         () =>
             JSON.stringify({
@@ -1061,7 +1084,7 @@ export function SceneContents({
                     builtCrowd = buildCrowd(kit.seatRows, {
                         density: kit.crowdDensity ?? DEFAULT_CROWD_DENSITY,
                         palette: defaultCrowdPalette({ homeColor, awayColor }),
-                        quality,
+                        quality: buildQuality,
                         ...kit.crowd,
                     });
                 } catch (error: unknown) {
@@ -1085,7 +1108,8 @@ export function SceneContents({
                         post &&
                         (focusingNow ||
                             eyeLensNow ||
-                            (quality === "high" &&
+                            (TIER_SETTINGS[useView3dSceneStore.getState().tier]
+                                .bloom &&
                                 !!currentLighting &&
                                 !!lightingValues(
                                     currentLighting,
@@ -1163,8 +1187,34 @@ export function SceneContents({
         settings.crowd,
         homeColor,
         awayColor,
-        quality,
+        buildQuality,
     ]);
+
+    // Shadows, live: the sun and the kit's own shadowed lights cast while
+    // the tier has shadows, the sun's map capped at the tier's size
+    // (`qualityTiers.ts`). The blobs under the performers keep their sun
+    // streak wherever the sun doesn't cast. Before the lighting below, so a
+    // new environment or kit is lit with the tier's shadows.
+    const shadows = drawsShadows(tier, buildQuality);
+    const shadowMapMax = TIER_SETTINGS[tier].shadowMapMax;
+    const litValuesRef = useRef<LightingValues | null>(null);
+    useEffect(() => {
+        if (!env || !kit) return;
+        env.setShadows({ on: shadows, maxMapSize: shadowMapMax });
+        setKitShadows(kit.root, shadows);
+        gl.shadowMap.needsUpdate = true;
+        if (litValuesRef.current)
+            useView3dSceneStore
+                .getState()
+                ._setBlobLight(
+                    blobLightOf(
+                        litValuesRef.current,
+                        collectBlobLamps(kit.root),
+                        env.sun.castShadow,
+                    ),
+                );
+        requestDraw(1000);
+    }, [gl, env, kit, shadows, shadowMapMax]);
 
     // Lighting: drives the environment immediately (even before the kit
     // arrives so Frame 0 already matches day/dusk/night/show), and drives the
@@ -1198,6 +1248,7 @@ export function SceneContents({
         env.setSurroundings(kit.surroundings !== false);
         env.setLandRoads(kit.landRoads ?? []);
         const values = env.setLighting(preset, kit.focus, kit.lightingVenue);
+        litValuesRef.current = values;
         gl.toneMappingExposure = env.exposure;
         gl.toneMapping = TONE_MAPPING[values.toneMapping ?? "aces"];
         kit.setLighting(preset);
@@ -1264,27 +1315,52 @@ export function SceneContents({
             const focusing = cameras.focus !== null;
             // As `useSeatView` decides it; a lane cut to a Human eye camera draws it too.
             const eyeLens = cameras.eyeLens && cameras.eyeLensDrawable;
-            const quality = useView3dSceneStore.getState().quality;
+            const { tier, buildQuality } = useView3dSceneStore.getState();
+            const bindTarget = (toTarget: boolean) => {
+                if (!toTarget) return gl.setRenderTarget(null);
+                // Any target compiles the same; a 1 px one stands in
+                // while the post pass isn't mounted.
+                stand.target ??=
+                    postSceneTarget() ?? new WebGLRenderTarget(1, 1);
+                gl.setRenderTarget(stand.target);
+            };
+            const presetBlooms = (preset: typeof lighting, t: typeof tier) =>
+                TIER_SETTINGS[t].bloom &&
+                !!lightingValues(preset, kit.lightingVenue).bloom;
             void warmLightingPresets(gl, scene, camera, {
                 env: environment,
                 kit,
                 current: lighting,
                 bindTargetFor(preset) {
-                    const drawsToTarget =
+                    bindTarget(
                         post &&
-                        (focusing ||
-                            eyeLens ||
-                            (quality === "high" &&
-                                !!lightingValues(preset, kit.lightingVenue)
-                                    .bloom));
-                    if (!drawsToTarget) return gl.setRenderTarget(null);
-                    // Any target compiles the same; a 1 px one stands in
-                    // while the post pass isn't mounted.
-                    stand.target ??=
-                        postSceneTarget() ?? new WebGLRenderTarget(1, 1);
-                    gl.setRenderTarget(stand.target);
+                            (focusing || eyeLens || presetBlooms(preset, tier)),
+                    );
                 },
             });
+            // The other tiers' shaders for this preset (shadows on or off,
+            // drawn to the canvas or the post pass), so a tier change, by
+            // hand or by Automatic, compiles nothing (`qualityTiers.ts`).
+            const setShadows = (on: boolean) => {
+                environment.setShadows({
+                    on,
+                    maxMapSize: TIER_SETTINGS[tier].shadowMapMax,
+                });
+                setKitShadows(kit.root, on);
+            };
+            void warmVariants(
+                gl,
+                scene,
+                camera,
+                TIERS_TO_WARM.filter((t) => t !== tier).map((t) => () => {
+                    setShadows(drawsShadows(t, buildQuality));
+                    bindTarget(
+                        post &&
+                            (focusing || eyeLens || presetBlooms(lighting, t)),
+                    );
+                }),
+                () => setShadows(drawsShadows(tier, buildQuality)),
+            );
             gl.setRenderTarget(drawingTo);
             if (stand.target && stand.target !== postSceneTarget())
                 stand.target.dispose();
@@ -1316,17 +1392,25 @@ export function SceneContents({
     }, [gl, scene, effectiveLighting, lightingVenue]);
 
     // Bloom and lens ghosts, for a venue whose lighting asks for them and
-    // only at high quality (`PostFx.tsx`), and depth of field while the view
-    // focuses, at any quality: the viewer asked for it. The same pipeline
-    // draws the Human eye lens (`SeatView.tsx`) at any venue. Everything else
-    // draws straight to the canvas as before.
+    // only on a tier with bloom (High, `PostFx.tsx`), and depth of field
+    // while the view focuses, at any quality: the viewer asked for it. The
+    // same pipeline draws the Human eye lens (`SeatView.tsx`) at any venue.
+    // Everything else draws straight to the canvas as before.
+    const tierBlooms = TIER_SETTINGS[tier].bloom;
     const bloom = useMemo(
         () =>
-            quality === "high" && appliedLighting && supportsPostPipeline(gl)
+            tierBlooms && appliedLighting && supportsPostPipeline(gl)
                 ? lightingValues(appliedLighting, lightingVenue).bloom
                 : undefined,
-        [gl, quality, appliedLighting, lightingVenue],
+        [gl, tierBlooms, appliedLighting, lightingVenue],
     );
+    // Without bloom the lamps' glare draws its own halo, live.
+    const blooming = !!bloom;
+    useEffect(() => {
+        if (!kit) return;
+        setGlareBloom(kit.root, blooming);
+        requestDraw(300);
+    }, [kit, blooming]);
     const focusing =
         useCameraStore((s) => s.focus !== null) && supportsPostPipeline(gl);
 
@@ -1336,24 +1420,36 @@ export function SceneContents({
         [],
     );
 
-    // Automatic fallback (design.md §9): 3 s below 30 fps switches to low
-    // quality once. It never switches back on its own.
-    // Only in `auto`. Choosing a mode in the settings panel, which also
-    // clears `autoLowered`, measures afresh. Not while the battery frame cap
-    // holds the rate down on purpose; it measures afresh when the cap lifts.
-    const fallbackRef = useRef(createQualityFallbackState());
+    // Automatic quality (fidelity.md §4): steps along the ladder of tiers and
+    // render scales while frames are slow or fast, and saves the rung it
+    // settles on. Only in `auto`, never while the battery frame cap holds the
+    // rate down on purpose, never while exporting or loading, and only for
+    // frames that follow straight on from the last (`followsChained`): a
+    // paused, still view samples nothing. Choosing a mode, a new rung or the
+    // cap lifting measures afresh. A step is live: it never rebuilds the
+    // scene.
+    const ladderRef = useRef<LadderState | null>(null);
     const qualityMode = useView3dSceneStore((s) => s.qualityMode);
-    const autoLowered = useView3dSceneStore((s) => s.autoLowered);
+    const softwareGl = useView3dSceneStore((s) => s.softwareGl);
     const onBattery = useView3dSceneStore((s) => s.onBattery);
     const playing = useView3dSyncStore((s) => !!s.clock?.playing);
     const capped = frameCapped(onBattery, playing);
     useEffect(() => {
-        fallbackRef.current = createQualityFallbackState();
-    }, [qualityMode, autoLowered, capped]);
-    useFrame((_, dt) => {
+        const { rung } = useView3dSceneStore.getState();
+        // Not when WebGL draws in software: a step only resizes the canvas,
+        // and there a resize stalls playback for about half a second, so
+        // Automatic stays on the rung it starts on (Low).
+        ladderRef.current =
+            qualityMode === "auto" && rung !== null && !softwareGl
+                ? createLadderState(rung)
+                : null;
+    }, [qualityMode, softwareGl, capped]);
+    useFrame(({ clock }, dt) => {
+        const ladder = ladderRef.current;
+        if (!ladder) return;
         const store = useView3dSceneStore.getState();
         if (store.exporting) return;
-        if (store.qualityMode !== "auto" || store.quality !== "high") return;
+        if (store.qualityMode !== "auto" || store.rung === null) return;
         const { loading } = store;
         if (
             !loading.venueReady ||
@@ -1361,24 +1457,38 @@ export function SceneContents({
             !loading.performersReady ||
             !loading.fieldDetailReady
         ) {
-            fallbackRef.current = createQualityFallbackState();
+            resetLadderSampling(ladder);
             return;
         }
-        const clock = useView3dSyncStore.getState().clock;
-        if (frameCapped(store.onBattery, !!clock?.playing)) return;
-        if (stepQualityFallback(fallbackRef.current, dt)) {
-            // Heavy imported models first (#1091): their Light copies, then measure again
-            if (fallbackStep(store) === "lightenHeavyModels") {
-                // eslint-disable-next-line no-console -- like the fallback's own line
+        const syncClock = useView3dSyncStore.getState().clock;
+        if (frameCapped(store.onBattery, !!syncClock?.playing)) return;
+        if (!followsChained(clock.elapsedTime)) return;
+        const event = stepLadder(ladder, dt, {
+            // Heavy imported models first (#1091): their Light copies, then
+            // measure again.
+            beforeStepDown: () => {
+                if (fallbackStep(store) !== "lightenHeavyModels") return false;
+                // eslint-disable-next-line no-console -- like the ladder's own line
                 console.info(LIGHTEN_LOG_MESSAGE);
                 store._lightenHeavyModels();
-                fallbackRef.current = createQualityFallbackState();
-                return;
-            }
-            // eslint-disable-next-line no-console -- design.md §9 asks for a log line
-            console.info(FALLBACK_LOG_MESSAGE);
-            store._autoLower();
+                return true;
+            },
+        });
+        if (!event) return;
+        if (event.kind === "learn") {
+            saveLearnedRung(event.rung);
+            return;
         }
+        // eslint-disable-next-line no-console -- design.md §9 asks for a log line
+        console.info(ladderLogMessage(event));
+        store._setRung(event.to);
+    });
+
+    // `?view3dGpuLoad=<n>`: an artificial GPU cost, to watch the ladder.
+    const [debugGpuLoad] = useState(() => {
+        const n = gpuLoadFromUrl(window.location.search);
+        if (n > 0) window.__view3dGpuLoad ??= n;
+        return n > 0;
     });
 
     const cameraTuple = useRef<Vector3Tuple>([0, 0, 0]);
@@ -1405,6 +1515,7 @@ export function SceneContents({
     return (
         <>
             <PostFx bloom={bloom} focusing={focusing} />
+            {debugGpuLoad && <DebugGpuLoad />}
             <Performers fieldProperties={fieldProperties} />
             <PropBlocks fieldProperties={fieldProperties} />
             <PitModels fieldProperties={fieldProperties} />
@@ -1413,6 +1524,9 @@ export function SceneContents({
 }
 
 const scratch = new Vector3();
+
+/** Every tier, for the background compile of the others' shaders. */
+const TIERS_TO_WARM = ["low", "medium", "high"] as const;
 
 /** Hides the people nearest the camera, in the crowd's (kit-root) frame. */
 function clearAroundCamera(

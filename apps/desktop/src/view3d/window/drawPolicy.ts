@@ -146,6 +146,10 @@ const UNLIT_SCENE_FIELDS: ReadonlySet<string> = new Set([
     "controlScheme",
     "qualityMode",
     "autoLowered",
+    // Automatic's rung and render scale: the tier, which changes shadows,
+    // changes with them when it changes.
+    "rung",
+    "renderScale",
     "loading",
 ]);
 

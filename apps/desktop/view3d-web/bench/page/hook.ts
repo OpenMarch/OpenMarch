@@ -393,7 +393,9 @@ export function installBench(host: Host) {
                 mounted: !!r,
                 kitId: scene.kitId,
                 lighting: scene.lighting,
-                quality: scene.quality,
+                quality: scene.tier,
+                buildQuality: scene.buildQuality,
+                renderScale: scene.renderScale,
                 softwareGl: scene.softwareGl,
                 onBattery: scene.onBattery,
                 marchers,
@@ -435,6 +437,11 @@ export function installBench(host: Host) {
                 target: c.target,
                 fovDeg: c.fovDeg,
             }));
+        },
+
+        /** Automatic quality's rung (`qualityLadder.ts`), as a step makes it. */
+        setRung(rung: number) {
+            useView3dSceneStore.getState()._setRung(rung);
         },
 
         setPose(pose: ViewPose) {

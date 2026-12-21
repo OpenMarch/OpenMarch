@@ -113,7 +113,7 @@ function focusFrame(camera: unknown, lens: PostLens | null): FocusFrame | null {
         focalMm: lens ? lens.focalMm : focalLengthFromFov(camera.fov),
         // Low quality keeps the blur narrower, so cheaper
         maxRadiusPx:
-            useView3dSceneStore.getState().quality === "high"
+            useView3dSceneStore.getState().tier === "high"
                 ? undefined
                 : LOW_QUALITY_MAX_BLUR_PX,
     };
@@ -174,8 +174,7 @@ function PostDraw({
             focus,
             lens: l,
             // Low quality draws the lens's big source without multisampling.
-            samples:
-                l && useView3dSceneStore.getState().quality === "low" ? 0 : 4,
+            samples: l && useView3dSceneStore.getState().tier === "low" ? 0 : 4,
         });
     }, 1);
     return null;

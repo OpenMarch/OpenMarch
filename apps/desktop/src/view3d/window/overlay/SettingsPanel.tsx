@@ -428,11 +428,16 @@ function QualityRow() {
     const setMode = useView3dSceneStore((s) => s.setQualityMode);
     const autoLowered = useView3dSceneStore((s) => s.autoLowered);
     const softwareGl = useView3dSceneStore((s) => s.softwareGl);
+    const tier = useView3dSceneStore((s) => s.tier);
     const hint = softwareGl
         ? t("view3d.quality.softwareHint")
         : mode === "auto" && autoLowered
           ? t("view3d.quality.autoLoweredHint")
-          : t(`settings.view3d.quality.${mode}.description`);
+          : mode === "auto"
+            ? t("settings.view3d.quality.auto.now", {
+                  tier: t(`settings.view3d.quality.${tier}`),
+              })
+            : t(`settings.view3d.quality.${mode}.description`);
     return (
         <Row label={t("settings.view3d.quality")} stacked>
             <Segmented
@@ -448,6 +453,7 @@ function QualityRow() {
             <p
                 className="text-sub text-text/60"
                 data-testid="view3d-quality-hint"
+                data-tier={tier}
             >
                 {hint}
             </p>

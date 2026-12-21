@@ -277,6 +277,21 @@ onBattery, photo })`, `isCustom()`, and `classifyChange(prev, next)` that
 
 ### Automatic mode
 
+> **Built 2026-11-29 (fork #1267 item 7, `3d/quality-tiers`):** Medium,
+> live tier changes and this ladder, in `window/qualityTiers.ts`,
+> `window/qualityLadder.ts` and `window/qualityPreference.ts`, not a
+> `core/fidelity` module. What differs from the plan below: the learned rung
+> is a versioned record in the window's local storage
+> (`view3d.quality.learned`); the software check is the window's existing
+> WebGL probe; times are seconds of counted frames, so a paused window runs
+> out no ceiling; a step down right after a step down skips the 10 s gap;
+> and only Medium/High/Low's build (kits, crowd, performers) rebuilds, on a
+> tier picked by hand or at open. Battery keeps today's 1x and 30 fps cap
+> (no Medium ceiling yet). On a software renderer the ladder does not run at
+> all: there a step only resizes the canvas, and each resize stalled playback
+> for about half a second in CI, so Automatic stays on Low. Measurements:
+> findings.md, 2026-11-29.
+
 Initial tier, decided before the first frame in `onCreated`:
 
 1. Renderer string (`WEBGL_debug_renderer_info`) matches

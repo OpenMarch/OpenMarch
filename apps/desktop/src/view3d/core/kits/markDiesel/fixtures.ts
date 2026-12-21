@@ -17,6 +17,7 @@ import {
     type Vector3Tuple,
 } from "three";
 import { createRng } from "../../environment";
+import { markGlareHalo } from "../../environment/liveQuality";
 import type { DieselCtx, DieselFrame } from "./frame";
 
 /**
@@ -488,6 +489,11 @@ function buildCores(layout: DieselFixture[], bloom: boolean) {
         transparent: true,
         depthWrite: false,
         fog: false,
+    });
+    // The tier's bloom switches the halo live (`liveQuality.ts`).
+    markGlareHalo(material, {
+        bloom: { uHalo: 0.3, uTight: 2.2 },
+        noBloom: { uHalo: 1, uTight: 3 },
     });
     const power = geometry.getAttribute("aPower") as InstancedBufferAttribute;
     const powers = Float32Array.from(power.array);

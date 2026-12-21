@@ -97,7 +97,7 @@ export async function openScene(
     page.on("pageerror", (e) => logs.push(`pageerror: ${e.message}`));
     const url = `${tree.url}bench/page/bench.html?show=${encodeURIComponent(
         show.url,
-    )}&venue=${encodeURIComponent(JSON.stringify(venueSettings(venue)))}`;
+    )}&venue=${encodeURIComponent(JSON.stringify(venueSettings(venue)))}${opts.urlExtra ?? ""}`;
     const t0 = Date.now();
     await page.goto(url);
     const ev = (f, a) => page.evaluate(f, a);
@@ -167,6 +167,10 @@ export async function openScene(
     return { ctx, page, renderer, load, logs, status: finalStatus };
 }
 
+export async function placeCameraOn(page, camera) {
+    return placeCamera(page, camera);
+}
+
 async function placeCamera(page, camera) {
     const spec = CAMERAS[camera];
     if (!spec) throw new Error(`unknown camera ${camera}`);
@@ -193,7 +197,7 @@ async function placeCamera(page, camera) {
 
 /**
  * The timings per camera: [name, redraw the shadow map, read after every
- * frame]. "playing" ones only at high quality (low has no shadows).
+ * frame]. "playing" ones only above low quality (low has no shadows).
  */
 export const KINDS = [
     ["still", false, false],
@@ -268,10 +272,11 @@ export async function measureContext(browser, tree, show, combo, opts, round) {
         const out = [];
         for (const camera of opts.cameras) {
             await placeCamera(page, camera);
+            // Low draws no shadow map, so "playing" only above it.
             const timings = await timeCamera(
                 page,
                 opts,
-                combo.quality === "high",
+                combo.quality !== "low",
             );
             const info = await page.evaluate(() => window.__bench.info());
             const s = { ...combo, camera };

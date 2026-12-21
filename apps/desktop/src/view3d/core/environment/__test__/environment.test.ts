@@ -24,6 +24,7 @@ import {
     HORIZON_NEAR_RADIUS,
     installHaze,
     landGeometry,
+    includePoints,
     shadowRegionForField,
     SKY_RADIUS,
     LIGHTING_PRESET_IDS,
@@ -238,6 +239,52 @@ describe("createEnvironment", () => {
         const env = createEnvironment({ quality: "low" });
         env.setLighting("day");
         expect(env.sun.castShadow).toBe(false);
+        env.dispose();
+    });
+
+    it("turns sun shadows on and off live, across presets", () => {
+        const env = createEnvironment();
+        env.setLighting("day");
+        env.setShadows({ on: false, maxMapSize: 0 });
+        expect(env.sun.castShadow).toBe(false);
+        env.setLighting("dusk");
+        expect(env.sun.castShadow).toBe(false);
+        env.setShadows({ on: true, maxMapSize: 4096 });
+        expect(env.sun.castShadow).toBe(true);
+        // The moon stays too faint to cast whatever the tier says.
+        env.setLighting("night");
+        expect(env.sun.castShadow).toBe(false);
+        env.dispose();
+    });
+
+    it("caps the fitted map at the tier's size, with a texel-sized bias", () => {
+        const env = createEnvironment();
+        env.setLighting("day");
+        env.setShadowRegion(
+            includePoints(
+                shadowRegionForField({
+                    minX: -60,
+                    maxX: 60,
+                    minZ: -30,
+                    maxZ: 30,
+                }),
+                [
+                    [-80, 25, 60],
+                    [80, 25, -60],
+                ],
+            ),
+        );
+        const high = env.shadowFit!;
+        expect(Math.max(high.mapWidth, high.mapHeight)).toBeGreaterThan(2048);
+        const highBias = env.sun.shadow.normalBias;
+        env.setShadows({ on: true, maxMapSize: 2048 });
+        const medium = env.shadowFit!;
+        expect(Math.max(medium.mapWidth, medium.mapHeight)).toBe(2048);
+        expect(medium.texel).toBeGreaterThan(high.texel);
+        expect(env.sun.shadow.mapSize.x).toBe(medium.mapWidth);
+        expect(env.sun.shadow.normalBias).toBeGreaterThan(highBias);
+        env.setShadows({ on: true, maxMapSize: 4096 });
+        expect(env.shadowFit!.mapWidth).toBe(high.mapWidth);
         env.dispose();
     });
 
