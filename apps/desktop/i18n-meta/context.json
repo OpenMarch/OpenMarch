@@ -5069,6 +5069,7 @@
     "cues.facing.back": "A facing: toward the back of the field, away from the audience. Short.",
     "cues.facing.side1": "A facing: toward side 1 of the field (the audience's left). Only shown when the field has no side names of its own. Short.",
     "cues.facing.side2": "A facing: toward side 2 of the field (the audience's right). Only shown when the field has no side names of its own. Short.",
+    "cues.facing.travel": "Facing menu option and timeline label. Each performer faces along their path and keeps the last direction when stopped.",
     "cues.facing.turnLeft": "Menu entry in the field's Facing submenu: each selected performer turns 45 degrees to their own left.",
     "cues.facing.turnRight": "Menu entry in the field's Facing submenu: each selected performer turns 45 degrees to their own right.",
     "cues.facing.angle": "Menu entry in the field's Facing submenu: asks for a number of degrees to face. The ellipsis means it asks something first.",

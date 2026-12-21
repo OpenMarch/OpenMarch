@@ -497,6 +497,7 @@ const STATIC_ACTIONS = {
         category: "playback",
         scope: "canvas",
         defaultBindings: ["Space"],
+        ignoreRepeat: true,
     },
     // Shift+Space plays on from the playhead (timeline mode); Space plays from the start flag
     playPage: {
@@ -871,6 +872,14 @@ const STATIC_ACTIONS = {
         category: "batchEdit",
         scope: "canvas",
         defaultBindings: ["Alt+2"],
+    },
+    facingTravel: {
+        labelKey: "actions.cues.setFacing",
+        labelItemKey: "cues.facing.travel",
+        keywordsKey: "actions.cues.facingKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
     },
     facingTurnLeft: {
         labelKey: "actions.cues.facingTurnLeft",

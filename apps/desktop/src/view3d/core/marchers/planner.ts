@@ -641,6 +641,7 @@ function headingFrom(
     const k = Math.floor(c);
     const h0 = headings[k];
     const span = turnSpan?.[k + 1] ?? 1;
+    if (span <= 0) return h0;
     const u = c - k;
     if (span >= 1) return h0 + (headings[k + 1] - h0) * u;
     const x = Math.min(Math.max((u - (1 - span)) / span, 0), 1);

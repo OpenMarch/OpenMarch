@@ -787,6 +787,11 @@
             }
         ]
     },
+    "facingTravel": {
+        "label": "Facing: Direction of travel",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "facingTurnLeft": {
         "label": "Facing: Turn left 45°",
         "category": "batchEdit",

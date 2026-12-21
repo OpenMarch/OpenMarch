@@ -20,6 +20,7 @@ covers:
   - action:facingBack
   - action:facingSide1
   - action:facingSide2
+  - action:facingTravel
   - action:facingTurnLeft
   - action:facingTurnRight
   - action:facingAngle
@@ -62,7 +63,7 @@ Every marcher faces the front until you turn them, except bass drums and flub dr
 
 <Media
   id="marchers-facing-menu"
-  alt="The field's right-click menu with G6 to G10 selected, its Facing submenu open: Front, which is checked because they face the front already, Back, Side 1 and Side 2, then Turn left 45°, Turn right 45° and Angle…, each with its shortcut."
+  alt="The field's right-click menu with G6 to G10 selected, its Facing submenu open: Front, which is checked because they face the front already, Back, Side 1, Side 2 and Direction of travel, then Turn left 45°, Turn right 45° and Angle…, each with its shortcut."
 />
 
 Props turn the same way: select a prop, or a prop with marchers, and its facing changes show in the Facing lane like a marcher's ([Props](/guides/3d-view/props/#grow-shrink-or-turn-a-prop-during-the-show)).
@@ -70,6 +71,7 @@ Props turn the same way: select a prop, or a prop with marchers, and its facing 
 The <Ui k="field.menu.facing" plain /> submenu has:
 
 - <Ui k="cues.facing.front" plain /> (<Kbd action="facingFront" />), <Ui k="cues.facing.back" plain /> (<Kbd action="facingBack" />), <Ui k="cues.facing.side1" plain /> (<Kbd action="facingSide1" />) and <Ui k="cues.facing.side2" plain /> (<Kbd action="facingSide2" />). The sides use the field's side names, so a stage reads "Stage left" and "Stage right" ([Name the field and its sides](/guides/field/edit-the-field/#name-the-field-and-its-sides)). A direction everyone selected already faces is checked.
+- <Ui k="cues.facing.travel" plain /> follows each marcher’s own path until their next facing change. On a hold they keep their last direction. If the cue starts on a hold, they face their first step under that cue. If they hold for the whole cue, they keep their previous facing.
 - <Ui k="cues.facing.turnLeft" plain /> (<Kbd action="facingTurnLeft" />) and <Ui k="cues.facing.turnRight" plain /> (<Kbd action="facingTurnRight" />): each marcher turns 45° to their own left or right from where they face.
 - <Ui k="cues.facing.angle" plain />: type an angle in the command bar, then press Enter.
 
@@ -133,14 +135,14 @@ Select the marchers so their row shows, then double-click their turn's bar in th
 
 <Media
   id="marchers-facing-popover"
-  alt="The turn panel for G6–G10's turn into the end of Page 1: a dial with Front at the bottom, Back at the top and S1 and S2 at the sides, its arc from the front to side 2, then From 0°, To 90° and Counts 2, and the chips Front, Back, Side 1 and Side 2 with Side 2 chosen."
+  alt="The turn panel for G6–G10's turn into the end of Page 1: a dial with Front at the bottom, Back at the top and S1 and S2 at the sides, its arc from the front to side 2, then From 0°, To 90° and Counts 2, and the choices Front, Back, Side 1, Side 2 and Direction of travel, with Side 2 chosen."
 />
 
 - Drag the dot on the dial to where they end up. Keep going past a full circle to add a spin.
 - **From** is where they face when the turn starts. You can't change it here: it comes from their facing before.
 - Type the angle they end at in **To**. It's on the facing change's count.
 - <Ui k="cues.turn.counts" plain /> is how many counts the turn takes before that count (0 is instant). Changing it moves where the turn starts, not where it ends. This is also the way to set a turn's length without dragging.
-- The chips turn them to a direction, the shorter way round for each marcher, as the menu does.
+- Choose a field direction to turn each marcher the shorter way round, or choose <Ui k="cues.facing.travel" plain /> to follow their path.
 
 ## Move, change or delete a facing change
 

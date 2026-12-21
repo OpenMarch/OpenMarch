@@ -30,8 +30,7 @@
  * turn takes, and the planner takes it the short way, so an instant spin
  * doesn't whirl round.
  *
- * Two library values aren't offered yet, and the compile can't give their
- * angle, which needs the drill: toward a point faces field point (`x`, `y`)
+ * Two values depend on the drill: toward a point faces field point (`x`, `y`)
  * from where the marcher stands (the stored settings are field coordinates,
  * the dots' space, ADR 0004 amendment of 2026-10-15; the window passes
  * `pointToWorld`, else they're world meters, `x` toward side 2 and `y`
@@ -44,6 +43,8 @@
  */
 import {
     facingDegreesAt,
+    withFacingDegrees,
+    travelHeadings,
     holdStyleAt,
     type CompiledCues,
     type CueSegment,
@@ -133,9 +134,6 @@ function angleDelta(a: number, b: number): number {
     return d;
 }
 
-/** Values whose angle needs the drill, which the compile can't give. */
-const FROM_DRILL = new Set(["builtin:facing.point", "builtin:facing.travel"]);
-
 /**
  * Turns one marcher's compiled cues into per-count planner inputs.
  * `positions` are the planner's drill positions (x, z at each count
@@ -149,28 +147,23 @@ export function marcherCueInputs(
 ): MarcherCueInputs {
     const K = positions.length / 2 - 1;
     const feet = feetPerCount(compiled, marcherId, K, options.stepOffFoot);
-    const facing = compiled.segments(marcherId, "facing");
+    const segments = compiled.segments(marcherId, "facing");
     const pointToWorld =
         options.pointToWorld ??
         ((x: number, y: number) => [x, y] as [number, number]);
 
-    // The travel heading landing at each boundary (the step of count b - 1),
-    // carried over holds, and back-filled before the first travel.
-    const travel = new Float64Array(K + 1).fill(Number.NaN);
-    let last = Number.NaN;
-    for (let b = 1; b <= K; b++) {
-        const dx = positions[b * 2] - positions[(b - 1) * 2];
-        const dz = positions[b * 2 + 1] - positions[(b - 1) * 2 + 1];
-        if (Math.hypot(dx, dz) > TRAVEL_EPS) last = Math.atan2(dx, dz);
-        travel[b] = last;
-    }
-    const first = travel.find((h) => !Number.isNaN(h));
-    for (let b = 0; b <= K; b++)
-        if (Number.isNaN(travel[b])) travel[b] = first ?? FRONT_HEADING;
-
-    /** A drill-made value's heading at boundary b: toward a point, or the travel. */
+    const facing = segments.some((s) => s.value === "builtin:facing.travel")
+        ? withFacingDegrees(
+              segments,
+              segments[0]?.fromDegrees ?? 0,
+              travelHeadings(
+                  K,
+                  (b) => [positions[b * 2], positions[b * 2 + 1]],
+                  TRAVEL_EPS,
+              ),
+          )
+        : segments;
     const drillHeading = (seg: CueSegment, b: number): number => {
-        if (seg.value === "builtin:facing.travel") return travel[b];
         const s = seg.settings ?? {};
         const [px, pz] = pointToWorld(Number(s.x ?? 0), Number(s.y ?? 0));
         const dx = px - positions[b * 2];
@@ -194,7 +187,9 @@ export function marcherCueInputs(
     for (let b = 0; b <= K; b++) {
         const c = Math.max(b - CUE_LEAD, 0);
         const seg = segmentAt(facing, c);
-        if (!seg || !FROM_DRILL.has(seg.value ?? "")) {
+        // Within a travel cue each new step faces its direction as it starts.
+        if (seg?.travelDegrees && c > seg.from) turnSpan[b] = 0;
+        if (seg?.value !== "builtin:facing.point") {
             // the compile's angle, unwrapped: a turn steps evenly from count to count
             heading[b] = facingDegreesAt(facing, c) * DEG;
             continue;

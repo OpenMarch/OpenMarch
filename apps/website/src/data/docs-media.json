@@ -448,8 +448,8 @@
     "marchers-facing-menu": {
         "chapter": "marchers",
         "kind": "still",
-        "width": 1104,
-        "height": 1608
+        "width": 1056,
+        "height": 1616
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -468,7 +468,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1600,
-        "height": 396
+        "height": 426
     },
     "marchers-facing-setting": {
         "chapter": "marchers",

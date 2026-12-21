@@ -45,8 +45,8 @@ export function nearestEquivalentDegrees(target: number, from: number): number {
 
 /**
  * Where a Facing value turns a performer facing `from`: Front, Back and the sides to the nearest
- * equivalent angle, the 45° turns from it, Angle to its `degrees`. Values not offered yet
- * (direction of travel, toward a point) need the drill, so here they keep `from`.
+ * equivalent angle, the 45° turns from it, Angle to its `degrees`. Values that depend on the drill
+ * (direction of travel, toward a point) are resolved separately, so here they keep `from`.
  */
 export function facingTargetDegrees(
     value: string | null,
@@ -78,6 +78,15 @@ export function facingDegreesAt(
     let at = segments[0]?.fromDegrees ?? segments[0]?.degrees ?? 0;
     for (const seg of segments) {
         if (seg.from > count) break;
+        if (seg.travelDegrees?.length) {
+            const offset = Math.min(
+                count - seg.from,
+                seg.travelDegrees.length - 1,
+            );
+            at = seg.travelDegrees[Math.floor(offset)]!;
+            if (count < seg.to) return at;
+            continue;
+        }
         const to = seg.degrees ?? at;
         if (seg.kind === "transition" && count < seg.to) {
             const from = seg.fromDegrees ?? at;
@@ -87,4 +96,68 @@ export function facingDegreesAt(
         at = to;
     }
     return at;
+}
+
+/** Each count's step direction in degrees, or null when the performer holds. */
+export function travelHeadings(
+    counts: number,
+    point: (boundary: number) => readonly [number, number],
+    epsilon: number,
+): (number | null)[] {
+    const headings: (number | null)[] = [];
+    let previous = point(0);
+    for (let c = 0; c < counts; c++) {
+        const next = point(c + 1);
+        const dx = next[0] - previous[0];
+        const dy = next[1] - previous[1];
+        headings.push(
+            Math.hypot(dx, dy) > epsilon
+                ? (Math.atan2(dx, dy) * 180) / Math.PI
+                : null,
+        );
+        previous = next;
+    }
+    return headings;
+}
+
+/** Resolve each turn from the heading the preceding cue actually reached. */
+export function withFacingDegrees(
+    segments: readonly CueSegment[],
+    start: number,
+    travel?: readonly (number | null)[],
+): CueSegment[] {
+    let current = start;
+    return segments.map((seg, i) => {
+        const from = current;
+        if (seg.kind === "transition") {
+            if (travel && seg.value === "builtin:facing.travel") {
+                // During an opening hold look ahead only as far as this cue lasts.
+                const lasting = segments[i + 1];
+                const end =
+                    lasting?.cueId === seg.cueId ? lasting.to : seg.to + 1;
+                for (let c = seg.to; c < Math.min(end, travel.length); c++) {
+                    const step = travel[c];
+                    if (step != null) {
+                        current = nearestEquivalentDegrees(step, from);
+                        break;
+                    }
+                }
+            } else current = facingTargetDegrees(seg.value, seg.settings, from);
+        } else if (travel && seg.value === "builtin:facing.travel") {
+            const travelDegrees = [];
+            for (let c = seg.from; c < seg.to; c++) {
+                const step = travel[c];
+                if (step != null)
+                    current = nearestEquivalentDegrees(step, current);
+                travelDegrees.push(current);
+            }
+            return {
+                ...seg,
+                fromDegrees: from,
+                degrees: travelDegrees[0] ?? current,
+                travelDegrees,
+            };
+        }
+        return { ...seg, fromDegrees: from, degrees: current };
+    });
 }

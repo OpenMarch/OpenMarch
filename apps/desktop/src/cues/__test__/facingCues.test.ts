@@ -128,6 +128,7 @@ describe("setting a facing (#993)", () => {
                 settings: { degrees: 360 },
             }),
             stored(2, "builtin:facing.side2", [2]),
+            stored(2, "builtin:facing.travel", [3]),
         ];
         const show = compileShowCues(MARCHERS, BEATS, cues);
         const at = (
@@ -147,6 +148,9 @@ describe("setting a facing (#993)", () => {
         expect(at({ kind: "angle", degrees: 360 }, [1])).toBe(true);
         expect(at({ kind: "angle", degrees: 0 }, [1])).toBe(false);
         expect(at({ kind: "front" }, [])).toBe(false);
+        expect(at({ kind: "travel" }, [3])).toBe(true);
+        expect(at({ kind: "travel" }, [2, 3])).toBe(false);
+        expect(at({ kind: "front" }, [3])).toBe(false);
     });
 
     it("starts bass drums on side 2 in the editor's compile, so the menu checks Side 2", () => {

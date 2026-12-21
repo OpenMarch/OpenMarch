@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { DatabaseCue } from "@/db-functions/cues";
+import { headingAt, type MarcherPlan } from "@/view3d/core/marchers/planner";
 import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
 import { compileShowCues } from "../showCues";
-import { facingAt } from "@openmarch/core";
+import { facingAt, travelHeadings } from "@openmarch/core";
 import {
     cueClockAtBeat,
     facingVector,
@@ -136,4 +137,76 @@ describe("drawing it", () => {
         expect(out[4]).toBeCloseTo(0);
         expect(out[5]).toBeCloseTo(1);
     });
+});
+
+it("2D and 3D follow the same path across 180°, hold, and turn 45° from the last heading", () => {
+    const point: [number, number] = [0, 0];
+    const positions = [0, 0];
+    for (const heading of [null, 170, -170, null, null, null, null, null]) {
+        if (heading !== null) {
+            point[0] += Math.sin((heading * Math.PI) / 180);
+            point[1] += Math.cos((heading * Math.PI) / 180);
+        }
+        positions.push(...point);
+    }
+    const cues = [
+        facing(0, "builtin:facing.travel", [1]),
+        facing(6, "builtin:facing.turnLeft", [1], { transition: 3 }),
+    ];
+    const sample = (i: number): [number, number] => [
+        positions[i * 2]!,
+        positions[i * 2 + 1]!,
+    ];
+    const beats = BEATS.slice(0, 9);
+    const editor = compileShowCues(MARCHERS, beats, cues, [], undefined, () =>
+        travelHeadings(8, sample, 0.01),
+    );
+    const window = compileShowCues(MARCHERS, beats, cues);
+    const plan = marcherCueInputs(
+        window.compiled,
+        1,
+        Float64Array.from(positions),
+    );
+    const expected = [170, 170, 190, 190, 190, 212.5, 235, 235];
+    expected.forEach((angle, c) => {
+        expect(facingAt(editor.compiled, 1, c)).toBeCloseTo(angle);
+        expect((plan.heading[c + 1]! * 180) / Math.PI).toBeCloseTo(angle);
+    });
+    const playback = {
+        headings: plan.heading,
+        turnSpan: plan.turnSpan,
+    } as MarcherPlan;
+    for (const [clock, angle] of [
+        [1.99, 170],
+        [2.01, 190],
+        [4.5, 201.25],
+    ]) {
+        expect(facingAt(editor.compiled, 1, clock)).toBeCloseTo(angle);
+        expect((headingAt(playback, clock + 1) * 180) / Math.PI).toBeCloseTo(
+            angle,
+        );
+    }
+});
+
+it("starting travel during a hold looks ahead within the cue, and keeps the previous facing if there is no step", () => {
+    const cues = [
+        facing(0, "builtin:facing.back", [1, 2]),
+        facing(3, "builtin:facing.travel", [1, 2]),
+        facing(8, "builtin:facing.front", [1, 2]),
+    ];
+    const show = compileShowCues(MARCHERS, BEATS, cues, [], undefined, (id) => [
+        90,
+        null,
+        null,
+        null,
+        null,
+        id === 1 ? -90 : null,
+        null,
+        null,
+        45,
+    ]);
+    expect(facingAt(show.compiled, 1, 3)).toBe(270);
+    expect(facingAt(show.compiled, 1, 7)).toBe(270);
+    expect(facingAt(show.compiled, 2, 3)).toBe(180);
+    expect(facingAt(show.compiled, 2, 7)).toBe(180);
 });

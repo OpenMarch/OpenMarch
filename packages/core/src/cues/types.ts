@@ -169,6 +169,10 @@ export interface CueHoldStyle {
 }
 
 export interface CompileInput {
+    /** Each step's direction in degrees, or null for a hold. Without drill data a travel cue keeps the preceding facing. */
+    travelHeadings?: (
+        marcherId: number,
+    ) => readonly (number | null)[] | undefined;
     /** The show's timed beats in order. */
     beats: readonly { id: number; duration: number }[];
     marchers: readonly CueMarcher[];
@@ -276,6 +280,8 @@ export interface CueSegment {
      * that this performer holds over the segment, or turns to by its end.
      */
     degrees?: number;
+    /** Unwrapped facing at each boundary of a direction-of-travel segment. */
+    travelDegrees?: readonly number[];
     /** Facing: the angle a turn (a `transition` segment) starts from. */
     fromDegrees?: number;
 }
