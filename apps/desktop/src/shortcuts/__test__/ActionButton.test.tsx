@@ -152,6 +152,48 @@ describe("ActionButton", () => {
         off();
     });
 
+    it("explains another action's refused key when it's what stopped it (a lock and an arrow)", () => {
+        vi.useFakeTimers();
+        const offLock = registerActionHandler("lockX", {
+            run: vi.fn(),
+            isEnabled: () => true,
+        });
+        render(
+            <ActionButton
+                action="lockX"
+                explainsRefusal={(id) =>
+                    id === "moveSelectedMarchersRight"
+                        ? "Lock X is on"
+                        : undefined
+                }
+            >
+                Lock X
+            </ActionButton>,
+            { wrapper: Providers },
+        );
+        const button = screen.getByRole("button", { name: "Lock X" });
+        const shown = () => screen.queryAllByText("Lock X is on").length;
+        let showedIt = true;
+        act(() => {
+            showedIt = notifyRefusedPress("moveSelectedMarchersUp");
+        });
+        expect(showedIt).toBe(false);
+        expect(shown()).toBe(0);
+        act(() => {
+            showedIt = notifyRefusedPress("moveSelectedMarchersRight");
+        });
+        expect(showedIt).toBe(true);
+        expect(shown()).toBeGreaterThan(0);
+        expect(button.className).toMatch(/ring-2/);
+        act(() => {
+            vi.advanceTimersByTime(2100);
+        });
+        expect(shown()).toBe(0);
+        expect(button.className).not.toMatch(/ring-2/);
+        vi.useRealTimers();
+        offLock();
+    });
+
     it("Escape after a refused key closes the reason and still reaches the app", () => {
         const off = registerActionHandler("swapMarchers", {
             run: vi.fn(),

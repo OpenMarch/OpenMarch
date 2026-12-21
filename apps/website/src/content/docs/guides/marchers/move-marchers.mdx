@@ -101,7 +101,7 @@ With rounding on, one marcher snaps onto the grid as you drag it. When you drag 
 
 When you drag a placed shape by its frame, it snaps in half steps, and shapes such as boxes and lines also catch nearby field lines. See [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/).
 
-To put marchers that are off the grid onto it, select them and select <Ui k="toolbar.alignment.snapCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab, or press <Kbd action="snapToNearestCustomFraction" />. Each one moves to the nearest grid point, or with <Ui k="coordinateRoundingSettings.lines" /> to the nearest line.
+To put marchers that are off the grid onto it, select them and select <Ui k="toolbar.alignment.snapCaption" /> in the <Ui k="inspector.shape.alignmentTab" /> tab, or press <Kbd action="snapToNearestCustomFraction" />. Each one moves to the nearest grid point, offset included, or with <Ui k="coordinateRoundingSettings.lines" /> to the nearest line. An axis set to <Ui k="coordinateRoundingSettings.none" /> snaps to whole steps.
 
 ## Turn snapping off
 
@@ -115,7 +115,7 @@ The two lock buttons in the <Ui k="inspector.shape.alignmentTab" /> tab, next to
 - <Ui k="toolbar.alignment.lockXCaption" /> (the up-and-down arrows, <Kbd action="lockX" />) keeps every marcher's side-to-side position, so drags move them only front to back.
 - <Ui k="toolbar.alignment.lockYCaption" /> (the side-to-side arrows, <Kbd action="lockY" />) keeps their front-to-back position, so drags move them only across the field.
 
-Each key is the letter of the axis the marchers can still move along. A lock button is highlighted while it's on. The locks apply to dragging marchers and to <Ui k="toolbar.alignment.snapCaption" />, not to the handles that turn and resize a selection. For a single straight drag, holding <Kbd keys="Mod" gesture="drag" /> is quicker than a lock.
+Each key is the letter of the axis the marchers can still move along. A lock button is highlighted while it's on. The locks apply to dragging marchers, to the arrow keys and to <Ui k="toolbar.alignment.snapCaption" />, not to the handles that turn and resize a selection. An arrow key along a locked axis does nothing, and the lock's button lights up to say why. For a single straight drag, holding <Kbd keys="Mod" gesture="drag" /> is quicker than a lock.
 
 ## Related
 
