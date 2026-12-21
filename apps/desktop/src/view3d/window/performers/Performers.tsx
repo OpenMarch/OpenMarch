@@ -589,6 +589,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             marcherAssets.live.request,
             !marcherAssets.hasTurns,
             sampledDrill,
+            marcherAssets.live.landingReach,
         );
         previousPlans.current = planned;
         // eslint-disable-next-line no-console -- planning time is a cost to watch at 2,000 marchers

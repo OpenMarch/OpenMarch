@@ -2096,3 +2096,75 @@ describe("lazy turns pack detection", () => {
         );
     });
 });
+
+describe("facing cues during travel", () => {
+    const heading = [...repeat(5, 0), ...repeat(4, Math.PI / 2)];
+    const straight = repeat<Count>(8, [STEP, 0]);
+
+    it("keeps the stride through a slide into forward on the same line", () => {
+        const plan = planMarcher(
+            input(straight, { heading, x0: -10, m: withTurns }),
+        );
+        expect(clipPerCount(plan).slice(3, 6)).toEqual([
+            "slideL8to5",
+            "8to5",
+            "8to5",
+        ]);
+    });
+
+    it("blends the clamped slide into a long stride over the facing count", () => {
+        const plan = planMarcher(
+            input(repeat<Count>(8, [1.143, 0]), {
+                heading,
+                x0: -20,
+                m: withTurns,
+            }),
+        );
+        expect(plan.events[eventIndexAt(plan, 4.5)]).toMatchObject({
+            clip: "5to5",
+            clip2: "4to5",
+            fadeStart: 4,
+            fadeEnd: 5,
+            kind: "crossfade",
+        });
+    });
+
+    it("pins both cue landings to the ankle only in foot mode", () => {
+        for (const dotMode of ["foot", "body"] as const) {
+            const inp = input(repeat<Count>(8, [-1.143, 0]), {
+                heading: heading.map((h) => Math.PI / 2 - h),
+                x0: -10,
+                dotMode,
+            });
+            const plan = planMarcher({ ...inp, landingReach: () => 0.381 });
+            for (const c of [4, 4.5, 5]) {
+                const { x, drillX } = body(plan, inp, c);
+                expect(x - drillX).toBeCloseTo(
+                    dotMode === "foot" ? 0.381 : 0,
+                    6,
+                );
+            }
+        }
+    });
+
+    it("still places and cuts at a real corner", () => {
+        const counts = [
+            ...repeat<Count>(4, [0, STEP]),
+            ...repeat<Count>(4, [STEP, 0]),
+        ];
+        const plan = planMarcher(input(counts, { x0: -10, m: withTurns }));
+        expect(clipPerCount(plan).slice(3, 5)).toEqual([
+            "place_8to5__slideL8to5",
+            "cut2_8to5__slideL8to5",
+        ]);
+    });
+
+    it("keeps percussion on its crab change", () => {
+        const plan = planMarcher({
+            ...input(straight, { heading, x0: -10, m: withCrab }),
+            crab: true,
+        });
+        expect(clipPerCount(plan)[3]).toMatch(/^crabL090/);
+        expect(plan.events[eventIndexAt(plan, 4.5)].kind).toBe("crossfade");
+    });
+});

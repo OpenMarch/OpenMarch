@@ -557,7 +557,27 @@ export const KEEP_BUILT = 512;
  * first; every result's name, leg turn and manifest entry stay.
  */
 export class LiveChanges {
+    private readonly reaches = new Map<string, number>();
+
+    /** Landing ankle along the loop's travel, in field meters. */
+    landingReach = (name: string): number | undefined => {
+        const cached = this.reaches.get(name);
+        if (cached !== undefined) return cached;
+        const entry = this.entryOf(name);
+        const clip = this.clips.get(name);
+        if (!clip || !entry) return undefined;
+        const rig = (this.rig ??= new LiveRig(this.scene));
+        const { joints } = rig.sample(clip, 0, 0);
+        const [dx, dz] = entry.dir ?? [0, 1];
+        const ankle = J.l_ankle * 3;
+        const reach =
+            (dx * joints[ankle] + dz * joints[ankle + 2]) * (entry.height ?? 1);
+        this.reaches.set(name, reach);
+        return reach;
+    };
+
     private rig: LiveRig | null = null;
+    private calibrated = false;
     /** Every change built so far: its result, or null when it didn't hold up. */
     private readonly made = new Map<string, LiveChange | null>();
     /** The changes whose clips are kept, oldest first. */
@@ -705,13 +725,13 @@ export class LiveChanges {
             (r.b2 && (!cb2 || !entry(r.b2)))
         )
             return null;
-        if (!this.rig) {
-            this.rig = new LiveRig(this.scene);
+        const rig = (this.rig ??= new LiveRig(this.scene));
+        if (!this.calibrated) {
             const loop =
                 this.clips.get(`8to5${r.a.match(/-h\d+$/)?.[0] ?? ""}`) ?? ca;
-            this.rig.calibrate(loop);
+            rig.calibrate(loop);
+            this.calibrated = true;
         }
-        const rig = this.rig;
         const h = ea.height ?? 1;
         const qa = Math.round(r.yawA / LIVE_YAW_STEP) * LIVE_YAW_STEP;
         const qb = Math.round(r.yawB / LIVE_YAW_STEP) * LIVE_YAW_STEP;
