@@ -120,6 +120,7 @@ import {
 import { useShapeHidden, useShapeToolStore } from "../tool/shapeToolStore";
 import { ShapeAwayChip } from "./ShapeAwayChip";
 import { PasteFitNotice } from "../clipboard/PasteFitNotice";
+import { PickOneHint } from "../placed/PickOneHint";
 import { GlyphText } from "./GlyphText";
 import { useShapePointerOver } from "../tool/shapeToolMode";
 import "./ShapeEditorSurface.css";
@@ -897,6 +898,8 @@ function ShapeEditorBar({
             {picking && <PickBar target={target} />}
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
+            {/* A placed shape selected whole says how to get to one marcher (#1442) */}
+            {testId === "placed-box-readout" && !picking && <PickOneHint />}
         </animated.div>
     );
 }

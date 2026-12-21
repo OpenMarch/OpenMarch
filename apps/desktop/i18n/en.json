@@ -3084,6 +3084,8 @@
                 "one": "{name} left the {shape, select, block {box} circle {circle} other {shape}}"
             },
             "selectWholeShape": "Select {shape, select, block {box} circle {circle} other {shape}}",
+            "pickOneHint": "To pick one marcher, click it again or <keys></keys>",
+            "pickOneHintTouch": "To pick one marcher, tap it again",
             "splitFilled": "A filled closed line can't be split yet",
             "splitRows": "A line with rows can't be split yet",
             "splitGroup": "A group can't be split",
