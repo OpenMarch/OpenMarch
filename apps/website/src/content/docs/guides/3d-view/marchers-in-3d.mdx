@@ -5,7 +5,7 @@ type: concept
 covers:
   - apps/desktop/src/view3d/core/guard/eyes.ts
   - apps/desktop/src/view3d/core/marchers
-  - apps/desktop/src/view3d/core/guard/swing.ts
+  - apps/desktop/src/view3d/core/guard
   - apps/desktop/src/view3d/window/performers/marchers/liveSites.ts
   - apps/desktop/src/view3d/window/overlay/DirectionChangeProgress.tsx
   - i18n:view3d.directionChanges
@@ -49,7 +49,7 @@ The marchers march the drill as written: every <Term id="move">move</Term>, at t
 - When a wind player changes direction, the last step of the old move lands on the ball of the foot, turned partway to the new direction, and the first step of the new move goes straight into the new path. A full turn around re-steps on the first count instead.
 - Drummers and every other change of direction, step size or pace keep a step on every count too: the planted foot stays where it is and the other foot steps the new way.
 - The 3D View makes those steps only for the counts around the playhead, and lets go of the ones far from it to save memory. Each takes a moment to make, so right after you open the show or jump the playhead, a performer whose step isn't ready yet snaps into the new direction on the count. A step that can't be made, or that has no room left on your computer, snaps too. While steps near the playhead are being made, a ring fills next to <Ui k="view3d.settings.panelTitle" plain />: hover it to see how far along it is, or select it to open the <Ui k="view3d.settings.tabs.performers" plain /> tab, which counts the steps near the playhead that are made, still being made, can't be made and didn't fit. A 3D video export waits for each frame's steps, so the video never snaps where a step can be made.
-- Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard starts in the usual position for each piece of equipment. During a toss, the guard follows the flag, rifle or sabre with a tilt of the head. The higher the toss, the farther they look up. They watch it all the way down into their hands.
+- Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard does the [positions, spins and tosses](/guides/timeline/position-cues/) you set. Until their first one, they hold the usual position for each piece of equipment. During a toss, the guard follows the flag, rifle or sabre with a tilt of the head. The higher the toss, the farther they look up. They watch it all the way down into their hands.
 - While a marcher holds still, they stand, unless the show or the hold says to mark time (below).
 - When the show is paused, everyone stands in the closed position on their dot, unless you've chosen to see the actual step ([Open the 3D View](/guides/3d-view/open-the-3d-view/#see-the-marchers-mid-step-when-paused)).
 
@@ -64,14 +64,19 @@ Two places change how marchers move:
 
 A performer with a <Ui k="cues.item.swingFlag" plain /> holds it in the right hand, pointing down and out at 45 degrees. With <Ui k="cues.item.doubleSwingFlag" plain />, they hold one in each hand.
 
-If the show includes swing flag cues, the performer can hold the flag up at 45 degrees, out to the side or straight up. They can also circle it either way, sweep it low from side to side, carry it over the top and back, or toss it for one or two turns. A cue for any of these except the toss can also keep the move going until the performer's next position. The flag stays flat to the front sideline, so the audience sees the whole silk. Each move gathers speed, falls quickly through the bottom and slows to a stop, and the silk swings on past the pole before it follows.
+With [position cues](/guides/timeline/position-cues/), the performer can hold the flag up at 45 degrees, out to the side or straight up. They can also circle it either way, sweep it low from side to side, carry it over the top and back, or toss it for one or two turns. A cue for any of these except the toss can also keep the move going until the performer's next position. The flag stays flat to the front sideline, so the audience sees the whole silk. Each move gathers speed, falls quickly through the bottom and slows to a stop, and the silk swings on past the pole before it follows.
 
 With one flag, the free arm reaches out to the side while the flag moves. With a pair, both flags go the same way, one following a quarter turn behind the other. In a low sweep they swing side by side. Only the right flag goes up in a toss. The performer catches it at the starting angle.
 
-A move written for a 6-foot flag gets skipped while the performer holds swing flags. You can [change what performers hold](/guides/marchers/equipment/) on the timeline. This version has no controls for writing the moves themselves.
+A position set for a 6-foot flag gets skipped while the performer holds swing flags.
+
+## Change what marchers do
+
+What each marcher holds, how they hold it and which way they face can change from a count on: see [Change what performers hold](/guides/marchers/equipment/), [Set guard positions, spins and tosses](/guides/timeline/position-cues/) and [Set where marchers face](/guides/marchers/facing/). The 3D View has no dance or body work in this version.
 
 ## Related
 
+- [Set guard positions, spins and tosses](/guides/timeline/position-cues/): the guard's work with flags, rifles and sabres.
 - [Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/): what the band wears and where it plays.
 - [Make marchers stand still](/guides/timeline/holds/): holds, and whether marchers stand or mark time in one.
 - [Show settings](/guides/field/show-settings/): the show's defaults for how marchers move.

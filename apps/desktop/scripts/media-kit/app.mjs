@@ -128,12 +128,7 @@ export async function launch({
         });
     }, preload);
     const page = await app.firstWindow();
-    await app.evaluate(({ BrowserWindow }, s) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        win.setContentBounds({ x: 0, y: 0, ...s });
-        win.show();
-        win.focus();
-    }, size);
+    await sizeWindow(app, size);
     // A show from before timelines asks to convert first. Under load the question can come
     // late, so keep watching for it until the show's marchers are on the field.
     const convert = page.getByRole("button", { name: "Confirm" });
@@ -146,6 +141,9 @@ export async function launch({
         if (loaded) break;
         await wait(500);
     }
+    // A new profile's window opens maximized, which can land after the first sizing
+    for (let i = 0; i < 20 && !(await sizeWindow(app, size)); i++)
+        await wait(250);
     if (uiSettings)
         await page.evaluate((patch) => {
             const key = "openmarch:uiSettings";
@@ -176,6 +174,20 @@ export async function launch({
     await wait(1500);
     await fitField(page, log);
     return { app, page, show };
+}
+
+/** Gives the editor's window its content size; returns whether it already had it. */
+function sizeWindow(app, size) {
+    return app.evaluate(({ BrowserWindow }, s) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        const now = win.getContentBounds();
+        if (now.width === s.width && now.height === s.height) return true;
+        if (win.isMaximized()) win.unmaximize();
+        win.setContentBounds({ x: 0, y: 0, ...s });
+        win.show();
+        win.focus();
+        return false;
+    }, size);
 }
 
 /**

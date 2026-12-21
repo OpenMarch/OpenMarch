@@ -140,7 +140,7 @@ Flags you add in the Props panel ([Add your guard's flags](/guides/3d-view/props
 
   The choice is kept on your computer, for every show. The same choices are in the command palette (<Kbd action="openCommandPalette" />), such as <Ui k="actions.cues.equipmentIconsEveryone" />.
 
-- **In the [3D View](/guides/3d-view/open-the-3d-view/)**, performers hold the item from the count it changes, each drawn as its own instrument or piece of equipment, and hold it the usual way for that item.
+- **In the [3D View](/guides/3d-view/open-the-3d-view/)**, performers hold the item from the count it changes, each drawn as its own instrument or piece of equipment, and hold it the usual way for that item until you [set a position, spin or toss](/guides/timeline/position-cues/).
 - **On the timeline**, the Equipment lane shows each change (below).
 
 To select everyone who holds something at the playhead, whatever their section, right-click the field and open <Ui k="field.menu.select" /> › <Ui k="field.menu.holding" />. Each family's submenu selects everyone holding anything from that family, such as <Ui k="actions.cues.selectHoldingFamily.brass" />, or one item, such as Select <Ui k="cues.plural.rifle" />. <Ui k="actions.cues.selectHoldingNone" /> is at the end. They're in the command palette too. To select everyone holding the same as one performer, right-click them and choose <Ui k="field.menu.select" plain /> › <Ui k="actions.select.sameEquipment" />. Before the count where the guard takes rifles, Select <Ui k="cues.plural.rifle" plain /> doesn't pick them.
@@ -194,9 +194,11 @@ Each drag is one step of undo (<Kbd action="performUndo" />). None of them works
 
 Performers you add hold the cue's item from its count, and leave their own cue of the same kind on that count (one left with nobody is deleted). Performers you take out go back to what they held before. The lane's rows change to match, and the cue is renamed for its new performers. Taking out everyone deletes the cue.
 
-The bar's menu also has <Ui k="cues.lane.selectPerformers" />, <Ui k="actions.cues.moveToPlayhead" />, <Ui k="actions.cues.endAtPlayhead" />, <Ui k="actions.cues.makeLasting" />, <Ui k="actions.cues.makeMomentary" /> for a number of counts, after which the performers go back to what they held, and <Ui k="actions.cues.delete" />.
+The bar's menu says which page and count the change is on, and also has <Ui k="cues.lane.selectPerformers" />, <Ui k="actions.cues.moveToPlayhead" />, <Ui k="actions.cues.endAtPlayhead" />, <Ui k="actions.cues.makeLasting" />, <Ui k="actions.cues.makeMomentary" /> for a number of counts, after which the performers go back to what they held, and <Ui k="actions.cues.delete" />.
 
 Every change is one step of undo (<Kbd action="performUndo" />).
+
+A change of equipment can leave position cues that no longer fit: a rifle toss after the marchers have switched to flags. The Position lane marks them ([Fix a bar that's marked](/guides/timeline/position-cues/#fix-a-bar-thats-marked)).
 
 ## When you delete counts
 
@@ -208,4 +210,5 @@ Deleting counts that have equipment changes on them moves those changes to the n
 - [Change how marchers look](/guides/marchers/appearance/): colors and shapes on the field, which don't follow equipment.
 - [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): what performers carry, and how they hold it.
 - [How the timeline works](/guides/timeline/how-the-timeline-works/): the playhead and the rows under it.
+- [Set guard positions, spins and tosses](/guides/timeline/position-cues/): what they do with what they hold.
 - [Set where marchers face](/guides/marchers/facing/): facing changes, with their own lane that works like the Equipment lane.

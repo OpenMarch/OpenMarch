@@ -96,6 +96,7 @@ export function MenuItemWithReason({
     onHighlight,
     className = MENU_ITEM_CLASS,
     checked,
+    checkRole = "menuitemradio",
     children,
 }: {
     testId: string;
@@ -106,6 +107,8 @@ export function MenuItemWithReason({
     onHighlight?: (on: boolean) => void;
     className?: string;
     checked?: boolean;
+    /** With `checked`: one of a set (the default), or a tick of its own */
+    checkRole?: "menuitemradio" | "menuitemcheckbox";
     children: ReactNode;
 }) {
     const reasonId = useId();
@@ -121,7 +124,7 @@ export function MenuItemWithReason({
                 data-testid={testId}
                 {...(checked === undefined
                     ? {}
-                    : { role: "menuitemradio", "aria-checked": checked })}
+                    : { role: checkRole, "aria-checked": checked })}
                 aria-disabled={unavailable ? "true" : undefined}
                 aria-describedby={unavailable ? reasonId : undefined}
                 // A finger's long press on it shows the reason too (LongPressGuard, #928)
