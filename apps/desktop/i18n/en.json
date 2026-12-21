@@ -449,6 +449,24 @@
             "orderKeywords": "order sequence leader tail first last line follow reverse numbers",
             "recenter": "Re-center group path",
             "recenterLoose": "Re-center path"
+        },
+        "view3d": {
+            "fullscreen": "Fullscreen",
+            "crowd": "Show or hide the crowd",
+            "pausedPose": "Paused: show the actual step or the closed position",
+            "followPerformer": "Pick a performer to follow",
+            "pointOfView": "Following: switch to their point of view and back",
+            "backToCameras": "Back to the cameras",
+            "back": "Cancel a pick, close a panel, stop following, leave fullscreen",
+            "camera1": "Camera 1",
+            "camera2": "Camera 2",
+            "camera3": "Camera 3",
+            "camera4": "Camera 4",
+            "camera5": "Camera 5",
+            "camera6": "Camera 6",
+            "camera7": "Camera 7",
+            "camera8": "Camera 8",
+            "camera9": "Camera 9"
         }
     },
     "analyticsOptIn": {
@@ -2713,6 +2731,7 @@
         "shortcuts.category.shape": "Shapes",
         "shortcuts.category.timeline": "Timeline",
         "shortcuts.category.ui": "Interface",
+        "shortcuts.category.view3d": "3D View",
         "shortcuts.description": "Change the keys for any action. Changes apply right away.",
         "shortcuts.family.nudgeSizes": "More nudge sizes ({count})",
         "shortcuts.family.selectHolding": "Select by equipment ({count})",
@@ -2736,6 +2755,7 @@
         "shortcuts.search": "Search shortcuts",
         "shortcuts.where.cueLane": "in a cue lane",
         "shortcuts.where.tempo": "while editing music",
+        "shortcuts.where.view3d": "in the 3D View",
         "timeline": "Timeline",
         "timeline.description": "How the timeline looks.",
         "timeline.waveformStyle": "Waveform",
@@ -4495,6 +4515,9 @@
             "previousNext": "Previous or next page",
             "firstLast": "First or last page",
             "cameras": "Cameras, in menu order",
+            "undoRedo": "Undo or redo in the editor",
+            "save": "Save the show",
+            "metronome": "Metronome on or off",
             "fullscreen": "Fullscreen",
             "crowd": "Show or hide the crowd",
             "escape": "Cancel a pick, close settings, stop following, leave fullscreen",
@@ -5276,7 +5299,8 @@
             "timeline": "Timeline",
             "ui": "View",
             "field": "Field",
-            "path": "Paths"
+            "path": "Paths",
+            "view3d": "3D View"
         },
         "settingsHint": "Change and add shortcuts:",
         "settingsLink": "Settings › Keyboard shortcuts"

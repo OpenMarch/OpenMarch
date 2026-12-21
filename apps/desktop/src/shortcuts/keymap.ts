@@ -18,6 +18,7 @@ import {
 } from "./definitions";
 import { isMacPlatform } from "./platform";
 import { keyTypesText } from "@/global/menuActions";
+import { VIEW3D_PLAYBACK_ACTIONS } from "@/view3d/sync/protocol";
 
 export type ShortcutOverrides = Partial<Record<ActionId, string[]>>;
 
@@ -155,7 +156,27 @@ export function buildKeymap(
  */
 function scopesOverlap(a: ActionScope, b: ActionScope): boolean {
     if (a === "cueLane" || b === "cueLane") return a === b;
+    if (a === "view3d" || b === "view3d") return a === b;
     return a === b || a === "global" || b === "global";
+}
+
+/** The editor's actions the 3D View window runs on their keys (#1499) */
+const RUN_IN_VIEW3D: ReadonlySet<string> = new Set(VIEW3D_PLAYBACK_ACTIONS);
+
+/** Whether the action's key works in the 3D View window: its own keys, and the editor's it sends on */
+export function runsInView3d(id: ActionId, scope: ActionScope): boolean {
+    return scope === "view3d" || RUN_IN_VIEW3D.has(id);
+}
+
+/** Whether two actions' keys can collide: in the editor (`scopesOverlap`), or in the 3D View */
+function actionsOverlap(
+    a: { id: ActionId; scope: ActionScope },
+    b: { id: ActionId; scope: ActionScope },
+): boolean {
+    return (
+        scopesOverlap(a.scope, b.scope) ||
+        (runsInView3d(a.id, a.scope) && runsInView3d(b.id, b.scope))
+    );
 }
 
 /**
@@ -168,6 +189,9 @@ const SCOPE_RANK: Record<ActionScope, number> = {
     tempo: 1,
     canvas: 2,
     global: 3,
+    // Only the 3D View window has their handlers, and there only the editor's actions it sends on
+    // could share a key (a conflict Settings shows): those win
+    view3d: 4,
 };
 
 export function findConflicts(
@@ -188,7 +212,7 @@ export function findConflicts(
         for (let i = 0; i < entries.length; i++) {
             for (let j = i + 1; j < entries.length; j++) {
                 if (entries[i].id === entries[j].id) continue;
-                if (scopesOverlap(entries[i].scope, entries[j].scope)) {
+                if (actionsOverlap(entries[i], entries[j])) {
                     involved.add(entries[i].id);
                     involved.add(entries[j].id);
                 }
@@ -324,7 +348,7 @@ export function findBindingOwners(
             (entry) =>
                 entry.id !== id &&
                 entry.binding === target &&
-                scopesOverlap(entry.scope, actions[id].scope),
+                actionsOverlap(entry, { id, scope: actions[id].scope }),
         )
         .map((entry) => entry.id);
     return [...new Set(owners)];

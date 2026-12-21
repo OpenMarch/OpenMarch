@@ -23,6 +23,7 @@ import { probeWebGL, type GlKind } from "@/field/fieldQuality";
 import tolgee from "@/global/singletons/Tolgee";
 import { startView3dSync } from "@/view3d/sync/view3dSyncStore";
 import View3dOverlay from "./overlay/View3dOverlay";
+import View3dShortcuts from "./View3dShortcuts";
 import { startPrefsSync, useView3dSceneStore } from "./sceneStore";
 import Scene from "./Scene";
 import { useKitShowCredits } from "./useKitShowCredits";
@@ -150,6 +151,7 @@ function View3dWindow() {
                     </ViewportErrorBoundary>
                 )}
                 <View3dOverlay />
+                <View3dShortcuts />
             </div>
         </main>
     );

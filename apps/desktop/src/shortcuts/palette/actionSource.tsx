@@ -4,6 +4,7 @@ import {
     ArrowsLeftRightIcon,
     ArrowsOutCardinalIcon,
     ArrowUUpLeftIcon,
+    CubeIcon,
     CursorIcon,
     FileIcon,
     GridFourIcon,
@@ -53,6 +54,7 @@ const CATEGORY_ICONS: Record<ActionCategory, Icon> = {
     ui: SidebarSimpleIcon,
     timeline: WaveformIcon,
     field: GridFourIcon,
+    view3d: CubeIcon,
 };
 
 /** Drill-writing tools first; file, playback and app settings after. */
@@ -71,6 +73,7 @@ const PALETTE_CATEGORY_ORDER: readonly ActionCategory[] = [
     "field",
     "movement",
     "ui",
+    "view3d",
 ];
 
 /** The most common drill-writing actions, shown in "Suggested" until usage history takes over. */

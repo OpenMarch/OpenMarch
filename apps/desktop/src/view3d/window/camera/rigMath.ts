@@ -334,11 +334,6 @@ export function openingCamera(
     return seat ? { seat, listed: pool === cameras } : null;
 }
 
-/** The camera index for a 1–9 key in bar order, or null. */
-export function cameraIndexForKey(key: string): number | null {
-    return /^[1-9]$/.test(key) ? Number(key) - 1 : null;
-}
-
 /**
  * Seat view (ui.md UI-3): at a person's seat, a drag turns the head about
  * the eye instead of moving the camera. The yaw is measured from the way

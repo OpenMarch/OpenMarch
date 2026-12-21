@@ -32,8 +32,8 @@ export const VIEW3D_HELLO_CHANNEL = "view3d:hello";
 export const VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL =
     "view3d:venue-change-request";
 /**
- * Window → main → editor: `{ action }`, a playback action for the editor to
- * run as if its own button or shortcut were used. The editor stays the only
+ * Window → main → editor: `{ action }`, one of `VIEW3D_PLAYBACK_ACTIONS` for
+ * the editor to run as if its own button or shortcut were used. The editor stays the only
  * owner of the clock; the window sees the result in the next `clock`.
  */
 export const VIEW3D_PLAYBACK_REQUEST_CHANNEL = "view3d:playback-request";
@@ -229,12 +229,16 @@ export const VIEW3D_AUTO_OPEN_CHANNELS = {
 } as const;
 
 /**
- * The playback actions the window may ask for. Each is the name of the
- * editor's registered action (`RegisteredActionsEnum`) with the same effect.
+ * The editor actions the window may ask for: playback, pages, undo and redo,
+ * save and the metronome (ADR 0010 D-4, extended for #1499). Each is the name
+ * of the editor's registered action with the same effect. The window runs them
+ * on their keys as the user bound them (`View3dShortcuts.tsx`); no other editor
+ * action runs there.
  */
 export const VIEW3D_PLAYBACK_ACTIONS = [
     "playPause",
     "playPage",
+    "playOn",
     "previousPage",
     "nextPage",
     "firstPage",
@@ -246,6 +250,10 @@ export const VIEW3D_PLAYBACK_ACTIONS = [
     "nextPlaybackSpeed",
     "previousPlaybackSpeed",
     "resetPlaybackSpeed",
+    "performUndo",
+    "performRedo",
+    "saveNow",
+    "toggleMetronome",
 ] as const;
 export type View3dPlaybackAction = (typeof VIEW3D_PLAYBACK_ACTIONS)[number];
 

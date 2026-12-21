@@ -2298,6 +2298,299 @@
                     ]
                 }
             ]
+        },
+        {
+            "title": "3D View",
+            "rows": [
+                {
+                    "label": "Fullscreen",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "F"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "F"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show or hide the crowd",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "C"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "C"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Paused: show the actual step or the closed position",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "S"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "S"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Pick a performer to follow",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "P"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "P"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Following: switch to their point of view and back",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "V"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "V"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Back to the cameras",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Cancel a pick, close a panel, stop following, leave fullscreen",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "Esc"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "Esc"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 1",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "1"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "1"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 2",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "2"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "2"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 3",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "3"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "3"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 4",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "4"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "4"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 5",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "5"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "5"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 6",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "6"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "6"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 7",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "7"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "7"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 8",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "8"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "8"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 9",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "9"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "9"
+                            ]
+                        }
+                    ]
+                }
+            ]
         }
     ],
     "basic": [
@@ -4522,6 +4815,299 @@
                             "keys": [
                                 "⌘",
                                 "N"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "title": "3D View",
+            "rows": [
+                {
+                    "label": "Fullscreen",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "F"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "F"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Show or hide the crowd",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "C"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "C"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Paused: show the actual step or the closed position",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "S"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "S"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Pick a performer to follow",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "P"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "P"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Following: switch to their point of view and back",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "V"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "V"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Back to the cameras",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "D"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "D"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Cancel a pick, close a panel, stop following, leave fullscreen",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "Esc"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "Esc"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 1",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "1"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "1"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 2",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "2"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "2"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 3",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "3"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "3"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 4",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "4"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "4"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 5",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "5"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "5"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 6",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "6"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "6"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 7",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "7"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "7"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 8",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "8"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "8"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Camera 9",
+                    "note": "in the 3D View",
+                    "other": [
+                        {
+                            "keys": [
+                                "9"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "9"
                             ]
                         }
                     ]

@@ -7,6 +7,7 @@ import {
     isView3dCameraWanted,
     isView3dClock,
     isView3dHiddenProps,
+    isView3dPlaybackAction,
     isView3dInvalidate,
     isView3dSelection,
     newerClock,
@@ -203,4 +204,26 @@ describe("the preloads' copies of the publish channels", () => {
                 expect(source).toContain(`"${channel}"`);
         },
     );
+});
+
+describe("isView3dPlaybackAction (#1499)", () => {
+    it.each([
+        "playPause",
+        "nextPage",
+        "performUndo",
+        "performRedo",
+        "saveNow",
+        "toggleMetronome",
+    ])("lets the window ask for %s", (action) => {
+        expect(isView3dPlaybackAction(action)).toBe(true);
+    });
+
+    it.each([
+        "moveSelectedMarchersUp",
+        "toggleLoop",
+        "timelineCreatePageAtPlayhead",
+        3,
+    ])("refuses %s", (action) => {
+        expect(isView3dPlaybackAction(action)).toBe(false);
+    });
 });

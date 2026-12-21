@@ -96,7 +96,6 @@ import {
 import { requestDraw } from "../drawWake";
 import { pickAlong } from "../scenePick";
 import {
-    cameraIndexForKey,
     easeInOutCubic,
     FLY_IN_OFFSET,
     MIN_EYE_Y,
@@ -119,7 +118,6 @@ import {
     laneCutAt,
     laneTransitionAt,
     previewTransitionAt,
-    backToCameras,
     useDirectorStore,
     whileLaneCuts,
     wideShotPose,
@@ -127,7 +125,7 @@ import {
 import { blendPoses, transitionPose } from "../cinema/transitionPose";
 import { setPictureTransition } from "../cinema/pictureTransition";
 import { useCinemaContext } from "../cinema/subjectPoints";
-import { FOLLOW_KEY, framingOf, POV_KEY, useFollowStore } from "./followStore";
+import { framingOf, useFollowStore } from "./followStore";
 import { FollowController } from "./followController";
 import { followTarget, type PerformerPose } from "./followMath";
 import { installFollowTestApi } from "./followTestApi";
@@ -164,14 +162,6 @@ function prefersReducedMotion(): boolean {
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    return (
-        target.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
     );
 }
 
@@ -1263,49 +1253,10 @@ export default function CameraRig({
             manualMove();
         };
         const onContextMenu = (e: Event) => e.preventDefault();
-        const onKeyDown = (e: KeyboardEvent) => {
+        // A key press ends reusing the zoom point (the camera's keys are the window's
+        // shortcuts, View3dShortcuts.tsx, #1499)
+        const onKeyDown = () => {
             lastZoom = null;
-            if (e.defaultPrevented || isTypingTarget(e.target)) return;
-            if (e.ctrlKey || e.metaKey || e.altKey) return;
-            const store = useCameraStore.getState();
-            const followStore = useFollowStore.getState();
-            if (e.key === "Escape") {
-                if (store.pickMode) {
-                    store.setPickMode(false);
-                    e.preventDefault();
-                } else if (followStore.picking) {
-                    followStore.setPicking(false);
-                    e.preventDefault();
-                }
-                // Backing out of following is the overlay's, after its panels.
-                return;
-            }
-            if (e.key.toUpperCase() === FOLLOW_KEY) {
-                if (e.repeat || e.shiftKey) return;
-                e.preventDefault();
-                followStore.setPicking(!followStore.picking);
-                return;
-            }
-            if (e.key.toUpperCase() === POV_KEY) {
-                if (e.repeat || e.shiftKey || !followStore.follow) return;
-                e.preventDefault();
-                followStore.toggleMode();
-                return;
-            }
-            // Director Mode's Free view: back to the cameras
-            if (e.key === "d" || e.key === "D") {
-                if (e.repeat || e.shiftKey) return;
-                if (!useDirectorStore.getState().free) return;
-                e.preventDefault();
-                backToCameras();
-                return;
-            }
-            const index = cameraIndexForKey(e.key);
-            const { cameras } = useView3dSceneStore.getState();
-            const seat = index === null ? undefined : cameras[index];
-            if (!seat) return;
-            e.preventDefault();
-            store.selectCamera(seat.id);
         };
 
         el.addEventListener("pointerdown", onPointerDown);

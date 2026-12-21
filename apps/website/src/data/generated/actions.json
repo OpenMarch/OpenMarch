@@ -3905,5 +3905,293 @@
         "label": "Select all drums",
         "category": "select",
         "bindings": []
+    },
+    "view3dFullscreen": {
+        "label": "Fullscreen",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "F"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "F"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCrowd": {
+        "label": "Show or hide the crowd",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "C"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "C"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dPausedPose": {
+        "label": "Paused: show the actual step or the closed position",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "S"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "S"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dFollowPerformer": {
+        "label": "Pick a performer to follow",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "P"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dPointOfView": {
+        "label": "Following: switch to their point of view and back",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dBackToCameras": {
+        "label": "Back to the cameras",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "D"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "D"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dBack": {
+        "label": "Cancel a pick, close a panel, stop following, leave fullscreen",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Esc"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Esc"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera1": {
+        "label": "Camera 1",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "1"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "1"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera2": {
+        "label": "Camera 2",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "2"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "2"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera3": {
+        "label": "Camera 3",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "3"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "3"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera4": {
+        "label": "Camera 4",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "4"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "4"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera5": {
+        "label": "Camera 5",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "5"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "5"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera6": {
+        "label": "Camera 6",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "6"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "6"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera7": {
+        "label": "Camera 7",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "7"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "7"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera8": {
+        "label": "Camera 8",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "8"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "8"
+                    ]
+                }
+            }
+        ]
+    },
+    "view3dCamera9": {
+        "label": "Camera 9",
+        "category": "view3d",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "9"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "9"
+                    ]
+                }
+            }
+        ]
     }
 }

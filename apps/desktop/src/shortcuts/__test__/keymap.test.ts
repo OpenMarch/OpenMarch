@@ -673,3 +673,33 @@ describe("page navigation shortcuts", () => {
         expect(findConflicts()).toEqual([]);
     });
 });
+
+describe("3D View keys (#1499)", () => {
+    it("share keys with editor actions that don't run in the 3D View", () => {
+        // F makes a page in the editor and goes fullscreen in the 3D View; C loops and shows the crowd
+        expect(findBindingOwners("view3dFullscreen", "F", {}, false)).toEqual(
+            [],
+        );
+        expect(findBindingOwners("toggleLoop", "C", {}, false)).toEqual([]);
+        expect(
+            findBindingOwners("timelineCreatePageAtPlayhead", "F", {}, false),
+        ).toEqual([]);
+    });
+
+    it("conflict with the editor's actions the 3D View runs", () => {
+        expect(findBindingOwners("view3dCamera1", "E", {}, false)).toEqual([
+            "nextPage",
+        ]);
+        expect(findBindingOwners("playPause", "D", {}, false)).toEqual([
+            "view3dBackToCameras",
+        ]);
+        expect(
+            findConflicts({ view3dCrowd: ["$mod+Z"] }, undefined, false),
+        ).toEqual([
+            {
+                binding: "Control+Z",
+                actionIds: ["performUndo", "view3dCrowd"],
+            },
+        ]);
+    });
+});
