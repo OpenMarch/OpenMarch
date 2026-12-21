@@ -1392,6 +1392,8 @@
                 "HIGH_SCHOOL_FOOTBALL_FIELD_WITH_END_ZONES": "High school football field (with end zones)",
                 "COLLEGE_FOOTBALL_FIELD_WITH_END_ZONES": "College football field (with end zones)",
                 "PRO_FOOTBALL_FIELD_WITH_END_ZONES": "Pro football field (with end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_NO_END_ZONES": "Six-man football field (no end zones)",
+                "SIX_MAN_FOOTBALL_FIELD_WITH_END_ZONES": "Six-man football field (with end zones)",
                 "INDOOR_40x60_8to5": "Indoor 40x60 - 24-inch steps",
                 "INDOOR_45x90_8to5": "Indoor 45x90 - 24-inch steps",
                 "INDOOR_50x70_8to5": "Indoor 50x70 - 24-inch steps",
