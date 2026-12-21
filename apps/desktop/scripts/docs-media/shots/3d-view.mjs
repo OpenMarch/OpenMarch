@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { addDemoFlags, giveFlag } from "../flags.mjs";
+import { giveWork, stepCounts } from "../positions.mjs";
 import { ensureSelected } from "../select.mjs";
 
 /** The nth page box on the timeline ruler, in order. */
@@ -102,6 +103,13 @@ async function open3d({ app, page, window: size, wait, log }) {
     await wait(800);
     return { view, baked };
 }
+
+/**
+ * How much bigger the 3D View's window is than 1280 × 800, its size in a new profile. On some
+ * machines it keeps that size, on others `open3d` gets it to 1600 × 1000; the scene fills either
+ * the same way, so a place in the scene is a place at 1280 × 800 times this.
+ */
+const viewScale = (view) => view.evaluate(() => window.innerWidth / 1280);
 
 /** Opens the Cameras panel and the nth camera's settings; returns the settings. */
 async function openCameraSettings(view, wait, n) {
@@ -863,7 +871,8 @@ const shots = [
             // A seat near the top of the visitors' stands, across the field from the press box
             // (seen with the Camera lens, its default), so the view from it looks over the
             // field, not the track
-            const seat = { x: 700, y: 445 };
+            const k = await viewScale(view);
+            const seat = { x: 700 * k, y: 445 * k };
             await view.mouse.move(at.x + 160, at.y + 140);
             await film.hold(0.3);
             await film.moveTo(view, { x: at.x + 160, y: at.y + 140 }, at, 0.6);
@@ -1089,8 +1098,13 @@ const shots = [
             await ctx.wait(3000);
             return {
                 // The band, the stands and the whole scoreboard, without the judges' table in
-                // front or the dark guard members at the front left
-                box: { x: 360, y: 40, width: 1120, height: 560 },
+                // front, the dark guard members at the front left, or the settings button
+                box: {
+                    x: 360,
+                    y: 40,
+                    width: (await viewScale(view)) * 1280 - 580,
+                    height: 560,
+                },
                 target: view,
             };
         },
@@ -1209,9 +1223,10 @@ const shots = [
             await view.keyboard.press("Digit2");
             await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
             await ctx.wait(3000);
+            const k = await viewScale(view);
             return {
                 // The band from the stands' edge down to the front sideline
-                box: { x: 0, y: 300, width: ctx.window.width, height: 270 },
+                box: { x: 0, y: 320 * k, width: 1280 * k, height: 216 * k },
                 target: view,
             };
         },
@@ -1225,6 +1240,7 @@ const shots = [
             const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
+            await view.getByTestId("view3d-settings-tab-performers").click();
             await view
                 .getByTestId("view3d-uniform-picker")
                 .locator('[data-value="military"]')
@@ -1265,6 +1281,38 @@ const shots = [
                     width: 680,
                     height: 250,
                 },
+                target: view,
+            };
+        },
+    },
+    {
+        id: "3d-guard-toss",
+        kind: "still",
+        // G6 to G10's rifles at the top of a 5, a count into it, from the front row
+        async setup(ctx) {
+            const { page, wait } = ctx;
+            await pageBox(page, 2).click();
+            await wait(600);
+            await tidy(page);
+            await giveWork(
+                page,
+                ["G6", "G7", "G8", "G9", "G10"],
+                [
+                    [0, "Equipment: Rifle"],
+                    [4, "Position: Rifle toss", 5],
+                ],
+            );
+            await stepCounts(page, 1);
+            await page.keyboard.press("Escape");
+            await wait(400);
+            const { view } = await open3d(ctx);
+            // The Front row camera: close to the sideline, at the band's height
+            await view.keyboard.press("Digit2");
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await wait(3000);
+            const k = await viewScale(view);
+            return {
+                box: { x: 0, y: 328 * k, width: 768 * k, height: 208 * k },
                 target: view,
             };
         },

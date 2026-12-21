@@ -34,7 +34,8 @@ import {
 
 import { isBasicMode } from "@/stores/EditorModeStore";
 import tolgee from "@/global/singletons/Tolgee";
-import { dockCommand, paramsCommand } from "./commandBar";
+import { dockCommand, paramsCommand, type CommandParam } from "./commandBar";
+import type { ActionParam } from "../definitions";
 
 import type { PaletteContext, PaletteItem } from "./sources";
 
@@ -131,10 +132,7 @@ export function getActionPaletteItems(
                         ? {
                               command: paramsCommand(
                                   [label],
-                                  def.params.map(({ labelKey, ...param }) => ({
-                                      ...param,
-                                      label: t(labelKey),
-                                  })),
+                                  askedParams(id, def.params, t),
                                   (values) => runAction(id, values, "palette"),
                               ),
                           }
@@ -152,6 +150,34 @@ export function getActionPaletteItems(
     );
 }
 
+/** What a handler says of its action's params for now: by param key, the default and the range */
+type ParamNow = Readonly<
+    Record<string, Pick<ActionParam, "default" | "range">>
+>;
+const PARAMS_NOW = new Map<ActionId, ParamNow>();
+
+/**
+ * Sets what an action's params start from and accept for now, over its definition's: a param
+ * whose range follows what the action acts on (a toss's number, 1 to 4 on a flag and 1 to 10 on
+ * a rifle). The bar then refuses an answer outside it. Null goes back to the definition's.
+ */
+export function setActionParamsNow(id: ActionId, now: ParamNow | null) {
+    if (now) PARAMS_NOW.set(id, now);
+    else PARAMS_NOW.delete(id);
+}
+
+/** An action's params as the bar asks them: named, with what its handler says of them for now */
+const askedParams = (
+    id: ActionId,
+    params: readonly ActionParam[],
+    t: (key: string) => string,
+): CommandParam[] =>
+    params.map(({ labelKey, ...param }) => ({
+        ...param,
+        ...PARAMS_NOW.get(id)?.[param.key],
+        label: t(labelKey),
+    }));
+
 /**
  * Asks an action's typed params in the docked command bar, then runs it with the answers, as
  * choosing it in the palette does. For a menu entry or key of an action that asks (Angle…).
@@ -160,14 +186,13 @@ export function getActionPaletteItems(
 export function askActionParams(id: ActionId): boolean {
     const def = getActionDefinition(id);
     if (!def.params) return false;
-    const t = (key: string) => tolgee.t(key);
+    // With its params: a label that names an item ("Position: {item}") is filled in
+    const t = (key: string, params?: Record<string, string | number>) =>
+        tolgee.t(key, params);
     const label = actionLabelNow(id) ?? getActionLabel(id, t);
     const run = paramsCommand(
         [label],
-        def.params.map(({ labelKey, ...param }) => ({
-            ...param,
-            label: t(labelKey),
-        })),
+        askedParams(id, def.params, t),
         (values) => runAction(id, values, "palette"),
     ).begin();
     if (!run) return false;

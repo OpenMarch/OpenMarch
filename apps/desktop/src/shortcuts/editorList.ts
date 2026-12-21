@@ -8,8 +8,10 @@ import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
     NUDGE_ACTION_IDS,
+    POSITION_KEYS,
     equipmentActionOf,
     getActionDefinition,
+    positionActionOf,
     selectFamilyActionOf,
     selectHoldingActionOf,
     type ActionId,
@@ -46,7 +48,11 @@ export function rowsOnKey<R extends EditorRow>(
     );
 }
 
-export type RowFamilyId = "nudgeSizes" | "setEquipment" | "selectHolding";
+export type RowFamilyId =
+    | "nudgeSizes"
+    | "setEquipment"
+    | "setPosition"
+    | "selectHolding";
 
 /** A family of generated, near-copy rows that the list folds into one row */
 export interface RowFamily {
@@ -84,6 +90,13 @@ export const ROW_FAMILIES: readonly RowFamily[] = [
             "equipmentShowFlag",
             ...EQUIPMENT_ITEM_KEYS.map(equipmentActionOf),
         ],
+        foldsDefaultKeys: false,
+    },
+    {
+        id: "setPosition",
+        labelKey: "settings.shortcuts.family.setPosition",
+        // The field menu's Position submenu: "Position: Rifle toss" and every other value
+        members: POSITION_KEYS.map(positionActionOf),
         foldsDefaultKeys: false,
     },
     {

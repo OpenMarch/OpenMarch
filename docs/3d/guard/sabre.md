@@ -156,8 +156,9 @@ other, and it curves toward the back, 0.085 m off straight at the point.
   its first key, two counts of figure eight, half a count to change back.
   A shorter cue changes in, stands in the first key and changes back,
   without turning. The cue value says so with a new `minLength` of 3
-  (beside `defaultLength`), for the Position lane to keep a flourish at
-  least that long; nothing reads it yet, because the lane is not built.
+  (beside `defaultLength`), and the Position lane keeps a flourish at
+  least that long (`minLengthOf` in `src/cues/position.ts`): placing it,
+  dragging its edges, its menu's lengths and Add selected.
   This was the smaller change: one loop pair squeezed into a count would
   turn the blade faster than the move checks allow.
 - **Open for the flourish:** which hand has the hilt (a right-handed

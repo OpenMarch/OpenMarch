@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, expect } from "vitest";
 import { inArray } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
-import { getCues } from "@/db-functions/cues";
+import {
+    createCuesInTransaction,
+    getCues,
+    type NewCueArgs,
+} from "@/db-functions/cues";
+import { transactionWithHistory } from "@/db-functions/history";
 import { createItems } from "@/db-functions/items";
 import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
@@ -77,6 +82,35 @@ async function addProp(db: DbConnection, kind: "prop" | "equipment") {
         ],
     });
     return item!.marcher_id;
+}
+
+/** Calls tools as an agent does: prefixed ids in, prefixed ids out */
+function agentCalls() {
+    const opened = showOpened("Show");
+    const tools = new Map(
+        allAgentTools().map((tool) => [tool.listing.name, tool]),
+    );
+    let calls = 0;
+    const signal = new AbortController().signal;
+    return async (
+        tool: string,
+        args: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> =>
+        (
+            await runAgentCall(
+                {
+                    callId: `c${++calls}`,
+                    tool,
+                    args:
+                        tool === "list_cues"
+                            ? args
+                            : { show: opened.id, ...args },
+                    client: "Test Agent",
+                },
+                tools,
+                signal,
+            )
+        ).result as Record<string, unknown>;
 }
 
 describeDbTests("cue commands", (it) => {
@@ -750,35 +784,6 @@ describeDbTests("cue commands", (it) => {
 describeDbTests("cue tools over the agent boundary", (it) => {
     beforeEach(() => resetHistorySteps());
 
-    /** Calls tools as an agent does: prefixed ids in, prefixed ids out */
-    function agentCalls() {
-        const opened = showOpened("Show");
-        const tools = new Map(
-            allAgentTools().map((tool) => [tool.listing.name, tool]),
-        );
-        let calls = 0;
-        const signal = new AbortController().signal;
-        return async (
-            tool: string,
-            args: Record<string, unknown>,
-        ): Promise<Record<string, unknown>> =>
-            (
-                await runAgentCall(
-                    {
-                        callId: `c${++calls}`,
-                        tool,
-                        args:
-                            tool === "list_cues"
-                                ? args
-                                : { show: opened.id, ...args },
-                        client: "Test Agent",
-                    },
-                    tools,
-                    signal,
-                )
-            ).result as Record<string, unknown>;
-    }
-
     const cueIdOf = (result: Record<string, unknown>) =>
         (result as { changed: { cues: string[] } }).changed.cues[0]!;
 
@@ -1039,5 +1044,247 @@ describeDbTests("cue tools over the agent boundary", (it) => {
                 },
             ],
         });
+    });
+});
+
+describeDbTests("the cue tools on Position cues", (it) => {
+    beforeEach(() => resetHistorySteps());
+
+    /** Marchers 8 and 9 on rifles and 10 on a flag from beat 2, then `position` cues */
+    async function guardShow(
+        db: DbConnection,
+        position: (
+            beatAt: (index: number) => number,
+        ) => Omit<NewCueArgs, "type">[],
+    ) {
+        const show = await showOf(db);
+        const held = (key: string, marcherIds: number[]): NewCueArgs => ({
+            type: "equipment",
+            beatId: show.beatAt(2),
+            value: `builtin:equipment.${key}`,
+            marcherIds,
+        });
+        await transactionWithHistory(db, "test", (tx) =>
+            createCuesInTransaction({
+                tx,
+                newCues: [
+                    held("rifle", [8, 9]),
+                    held("flag", [10]),
+                    ...position(show.beatAt).map((cue) => ({
+                        type: "position",
+                        ...cue,
+                    })),
+                ],
+            }),
+        );
+        const cues = (await getCues({ db })).filter(
+            (c) => c.type === "position",
+        );
+        return { show, cues };
+    }
+
+    it("list_cues reads a position by its key and a toss with its number", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(4),
+                value: "builtin:rifle.rightFlat",
+                marcherIds: [8],
+            },
+            {
+                beatId: beatAt(10),
+                value: "builtin:rifle.toss",
+                settings: { turns: 5 },
+                length: 3,
+                marcherIds: [8],
+            },
+            // as a show saved before tosses had numbers stored a double
+            {
+                beatId: beatAt(18),
+                value: "builtin:rifle.toss2",
+                length: 2,
+                marcherIds: [9],
+            },
+        ]);
+        expect(
+            (await agentCalls()("list_cues", { type: "position" })).cues,
+        ).toMatchObject([
+            {
+                value: "rifle.rightFlat",
+                lasting: true,
+                length: null,
+                toss_number: null,
+            },
+            {
+                value: "rifle.toss",
+                lasting: false,
+                length: 3,
+                toss_number: 5,
+            },
+            { value: "rifle.toss", length: 2, toss_number: 2 },
+        ]);
+    });
+
+    it("edit_cue changes a toss's length, but never makes it lasting or longer than its room", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { cues } = await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(10),
+                value: "builtin:rifle.toss",
+                settings: { turns: 5 },
+                length: 3,
+                marcherIds: [8],
+            },
+            {
+                beatId: beatAt(15),
+                value: "builtin:rifle.vertical",
+                marcherIds: [8],
+            },
+        ]);
+        const toss = cues[0]!;
+        const edit = (length: number | null) =>
+            agent(db, editCueCommand, { cue: toss.id, length });
+        expect((await edit(null)).result).toMatchObject({
+            ok: false,
+            code: "invalid_params",
+            param: "length",
+        });
+        expect((await edit(6)).result).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "length",
+            expected: "at most 5",
+        });
+        expect((await getCues({ db })).find((c) => c.id === toss.id)).toEqual(
+            toss,
+        );
+        expect((await edit(4)).result).toMatchObject({ ok: true });
+        expect(
+            (await getCues({ db })).find((c) => c.id === toss.id),
+        ).toMatchObject({ length: 4, settings: { turns: 5 } });
+    });
+
+    it("edit_cue keeps a figure long enough to play once", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { cues } = await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(10),
+                value: "builtin:flag.cone",
+                length: 4,
+                marcherIds: [10],
+            },
+        ]);
+        expect(
+            (
+                await agent(db, editCueCommand, {
+                    cue: cues[0]!.id,
+                    length: 2,
+                })
+            ).result,
+        ).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "length",
+            expected: "at least 4",
+        });
+    });
+
+    it("edit_cue adds only performers who hold what the cue needs, and moves it only where they do", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { cues } = await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(10),
+                value: "builtin:rifle.toss",
+                settings: { turns: 3 },
+                length: 2,
+                marcherIds: [8],
+            },
+        ]);
+        const cue = cues[0]!.id;
+        const before = await getCues({ db });
+        expect(
+            (await agent(db, editCueCommand, { cue, add_performers: [9, 10] }))
+                .result,
+        ).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "add_performers",
+            ids: [10],
+        });
+        // Before beat 2 they don't have their rifles yet
+        expect(
+            (await agent(db, editCueCommand, { cue, at: { beat: 1 } })).result,
+        ).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            param: "at",
+            ids: [8],
+        });
+        expect(await getCues({ db })).toEqual(before);
+        expect(
+            (await agent(db, editCueCommand, { cue, add_performers: [9] }))
+                .result,
+        ).toMatchObject({ ok: true });
+        expect(
+            (await getCues({ db })).find((c) => c.id === cue)!.marcherIds,
+        ).toEqual([8, 9]);
+    });
+
+    it("edit_cue refuses to move a toss where there's no time to prepare it", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { cues } = await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(10),
+                value: "builtin:rifle.toss",
+                settings: { turns: 2 },
+                length: 2,
+                marcherIds: [8],
+            },
+            {
+                beatId: beatAt(18),
+                value: "builtin:rifle.parallelToss",
+                length: 2,
+                marcherIds: [8],
+            },
+        ]);
+        expect(
+            (
+                await agent(db, editCueCommand, {
+                    cue: cues[1]!.id,
+                    at: { beat: 12 },
+                })
+            ).result,
+        ).toMatchObject({ ok: false, code: "edit_refused", param: "at" });
+    });
+
+    it("delete_cues deletes a Position cue", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { cues } = await guardShow(db, (beatAt) => [
+            {
+                beatId: beatAt(10),
+                value: "builtin:rifle.spin",
+                length: 2,
+                marcherIds: [8],
+            },
+        ]);
+        const gone = await agent(db, deleteCuesCommand, {
+            cues: [cues[0]!.id],
+        });
+        expect(gone.result).toMatchObject({ ok: true });
+        expect(
+            (await getCues({ db })).filter((c) => c.type === "position"),
+        ).toEqual([]);
     });
 });

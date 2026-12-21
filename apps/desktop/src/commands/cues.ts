@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { equipmentCatalog, VISIBLE_OFF, VISIBLE_ON } from "@openmarch/core";
+import {
+    equipmentCatalog,
+    VISIBLE_OFF,
+    VISIBLE_ON,
+    type CueValue,
+} from "@openmarch/core";
 import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
 import { schema } from "@/global/database/db";
@@ -35,13 +40,18 @@ import {
 import { itemKeyOf } from "@/cues/equipmentItems";
 import { facingValueOf, planFacingSet, type FacingChoice } from "@/cues/facing";
 import { planVisibleSet } from "@/cues/visible";
-import { showFlags } from "@/showAssets/flags";
+import { flagCueValues, showFlags } from "@/showAssets/flags";
 import { SHOW_ASSET_REF_PREFIX } from "@/showAssets/ref";
 import { endlessBeatOfId } from "@/timeline/endlessTimeline";
 import { readShowTiming } from "@/timeline/showTiming";
 import { pageFlags, type PageFlag } from "@/timeline/timelinePlayhead";
 import type Page from "@/global/classes/Page";
 import { atSchema, momentOfIndex, resolveAt, type CueMoment } from "./cueAt";
+import {
+    positionChange,
+    positionEditRefusal,
+    positionLengthRefusal,
+} from "./positionCueEdit";
 import { refuse, succeed } from "./runCommand";
 import type { CommandRefusal, CommandResult } from "./result";
 import type { CommandContext, CommandDefinition } from "./types";
@@ -146,6 +156,8 @@ interface CueShow {
     readonly propIds: ReadonlySet<number>;
     /** The show's flags' Equipment values */
     readonly flagValues: ReadonlySet<string>;
+    /** The same flags as the values they add to the cue library, for a compile */
+    readonly values: readonly CueValue[];
 }
 
 async function readCueShow(db: DbConnection | DbTransaction): Promise<CueShow> {
@@ -161,6 +173,7 @@ async function readCueShow(db: DbConnection | DbTransaction): Promise<CueShow> {
         .from(schema.marchers)
         .all();
     const items = await getItems({ db });
+    const flags = showFlags(await getShowAssets({ db }));
     return {
         cues: await getCues({ db }),
         beats,
@@ -169,9 +182,8 @@ async function readCueShow(db: DbConnection | DbTransaction): Promise<CueShow> {
         propIds: new Set(
             items.filter((i) => i.kind === "prop").map((i) => i.marcher_id),
         ),
-        flagValues: new Set(
-            showFlags(await getShowAssets({ db })).map((f) => f.value),
-        ),
+        flagValues: new Set(flags.map((f) => f.value)),
+        values: flagCueValues(flags),
     };
 }
 
@@ -646,7 +658,7 @@ const editCueParams = z
             .nullable()
             .optional()
             .describe(
-                "Equipment and other non-Facing, non-Visible cues: a number of counts makes it momentary for that long; null makes it lasting. Facing and Visible cues are always lasting.",
+                "Equipment and other non-Facing, non-Visible cues: a number of counts makes it momentary for that long; null makes it lasting. Facing and Visible cues are always lasting. A Position cue's spin or toss always has a length: a toss is caught this many counts after it.",
             ),
         turn_counts: turnCountsParam
             .optional()
@@ -671,7 +683,7 @@ const editCueParams = z
             ),
         add_performers: idList(
             "m",
-            "Marchers (and, for Facing and Visible, props) to add to the cue, by id like m_41. They leave their own cue that this one replaces.",
+            "Marchers (and, for Facing and Visible, props) to add to the cue, by id like m_41. They leave their own cue that this one replaces. A Position cue takes only marchers holding what it needs there (a rifle for rifle.toss).",
         ).optional(),
         remove_performers: idList(
             "m",
@@ -756,7 +768,7 @@ function editFieldsRefusal(
         return refuse("not_found", tolgee.t("commands.cues.unknownFlag"), {
             param: "equipment",
         });
-    return undefined;
+    return positionLengthRefusal(cue, params.length);
 }
 
 /** Why `edit_cue`'s added or removed performers can't be, or undefined */
@@ -876,7 +888,12 @@ function planCueEdit(
             });
     }
     // Then where, how long and what it sets: the cue's performers win where it lands
-    const change = cueChangeOf(params, resolvedAt?.beatId);
+    const change = positionChange(
+        show,
+        now,
+        now.find((c) => c.id === cue.id)!,
+        cueChangeOf(params, resolvedAt?.beatId),
+    );
     if (Object.keys(change).length > 0)
         now = withEquipmentSet(
             now,
@@ -900,6 +917,17 @@ function planCueEdit(
                 relabelFor: relabel,
             }),
         );
+    const refusal =
+        cue.type === "position"
+            ? positionEditRefusal(show, {
+                  before: show.cues,
+                  after: now,
+                  cueId: cue.id,
+                  length: params.length,
+                  added: add,
+              })
+            : undefined;
+    if (refusal) return { refusal };
     return {
         plan: planFromDiff(show.cues, now),
         // Where the cue is: where it moved, or its own moment

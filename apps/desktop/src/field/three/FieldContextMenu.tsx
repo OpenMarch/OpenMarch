@@ -35,7 +35,9 @@ import type { FieldEditor } from "@/field/editor/fieldEditor";
 import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
+    POSITION_KEYS,
     equipmentActionOf,
+    positionActionOf,
     selectFamilyActionOf,
     selectHoldingActionOf,
     type ActionId,
@@ -43,6 +45,7 @@ import {
 } from "@/shortcuts/definitions";
 import { equipmentCatalog } from "@openmarch/core";
 import { itemKeyOf } from "@/cues/equipmentItems";
+import { isMomentaryOnly, positionValueId } from "@/cues/position";
 import { latestCueCommands } from "@/cues/latestCueCommands";
 import type { ShowFlag } from "@/showAssets/flags";
 import { FlagPicture } from "@/components/assets/FlagPicture";
@@ -306,11 +309,33 @@ const VISIBLE_ACTIONS: readonly ActionId[] = [
     "showFromPlayhead",
 ];
 
-/** The Equipment and Facing actions: set what the selection holds or faces. */
+/**
+ * Position (fork #1297): how the selection holds what it holds from the playhead. Each value's
+ * action, in the library's order; only those that fit what someone selected holds have a handler,
+ * so only those are listed. A spin or toss (`momentary`) goes under the positions.
+ */
+const POSITION_ENTRIES = POSITION_KEYS.map((key) => ({
+    key,
+    id: positionActionOf(key),
+    piece: key.slice(0, key.indexOf(".")),
+    momentary: isMomentaryOnly(positionValueId(key)),
+}));
+
+/**
+ * The entries that say why they're ticked when their handler gives a reason (a position a toss was
+ * caught in, which no cue set). The other ticked entries only show the tick: their handlers'
+ * reasons say no more than that (a hold style in effect)
+ */
+const TICK_EXPLAINED: ReadonlySet<ActionId> = new Set(
+    POSITION_ENTRIES.map((e) => e.id),
+);
+
+/** The Equipment, Position and Facing actions: set what the selection holds, how, or faces. */
 const EQUIPMENT_ACTIONS: readonly ActionId[] = [
     USUAL,
     ...FAMILY_MENUS.flatMap((m) => m.set),
     NOTHING,
+    ...POSITION_ENTRIES.map((e) => e.id),
     ...FACING_DIRECTIONS,
     ...FACING_TURNS,
     ...VISIBLE_ACTIONS,
@@ -392,6 +417,7 @@ const CHECKABLE: ReadonlySet<ActionId> = new Set([
     USUAL,
     NOTHING,
     ...FAMILY_MENUS.flatMap((m) => m.set),
+    ...POSITION_ENTRIES.map((e) => e.id),
 ]);
 
 /** A mode's menu: no wider than its words */
@@ -553,6 +579,20 @@ export default function FieldContextMenu({
                         : "cues.facing.front",
                 );
     const cueEdits = equipment ? CUE_EDITS.filter((id) => enabled(id)) : [];
+    // Position: the values that fit what someone selected holds at the playhead (the others have
+    // no handler). With one kind of equipment selected they go by their short names ("Right
+    // flat"); with several, by their full ones ("Rifle right flat")
+    const positions = equipment
+        ? POSITION_ENTRIES.filter((e) => explained(e.id))
+        : [];
+    const positionNames =
+        new Set(positions.map((e) => e.piece)).size > 1
+            ? "cues.positionFull"
+            : "cues.position";
+    const positionEntries = (momentary: boolean) =>
+        positions
+            .filter((e) => e.momentary === momentary)
+            .map((e) => entry(e.id, "", t(`${positionNames}.${e.key}`)));
     const recent = recentEquipment
         .filter((key): key is EquipmentItemKey =>
             (EQUIPMENT_ITEM_KEYS as readonly string[]).includes(key),
@@ -579,7 +619,31 @@ export default function FieldContextMenu({
         const ModeIcon = actions ? MODE_ICONS[id] : null;
         const note = NOTES[id];
         const testId = `field-menu-${keyPrefix}${id}`;
-        if (isActionChecked(id))
+        const checked = isActionChecked(id);
+        const tickReason =
+            checked && TICK_EXPLAINED.has(id)
+                ? actionDisabledReason(id)
+                : undefined;
+        // In effect, and worth a word on why: ticked, with the reason behind a ?
+        if (tickReason)
+            return (
+                <MenuItemWithReason
+                    key={keyPrefix + id}
+                    testId={testId}
+                    reason={tickReason}
+                    reasonTestId={`${testId}-reason`}
+                    checked
+                    checkRole="menuitemcheckbox"
+                    onSelect={() => {}}
+                    className={MENU_ITEM_CLASS}
+                >
+                    <span className={CHECK_SLOT_CLASS}>
+                        <CheckIcon size={14} />
+                    </span>
+                    {label}
+                </MenuItemWithReason>
+            );
+        if (checked)
             return (
                 <DropdownMenu.CheckboxItem
                     key={keyPrefix + id}
@@ -911,6 +975,25 @@ export default function FieldContextMenu({
                                     />
                                     {entry(NOTHING, "", t("cues.value.none"))}
                                 </SubMenu>
+                                {positions.length > 0 && (
+                                    <SubMenu
+                                        testId="field-menu-position"
+                                        label={t("field.menu.position")}
+                                    >
+                                        {positionEntries(false)}
+                                        {positions.some((e) => e.momentary) &&
+                                            positions.some(
+                                                (e) => !e.momentary,
+                                            ) && (
+                                                <DropdownMenu.Separator
+                                                    className={
+                                                        MENU_SEPARATOR_CLASS
+                                                    }
+                                                />
+                                            )}
+                                        {positionEntries(true)}
+                                    </SubMenu>
+                                )}
                                 <SubMenu
                                     testId="field-menu-facing"
                                     label={t("field.menu.facing")}

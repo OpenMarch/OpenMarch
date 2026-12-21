@@ -59,6 +59,12 @@
         "width": 996,
         "height": 280
     },
+    "3d-guard-toss": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 434
+    },
     "3d-lens-type": {
         "chapter": "3d-view",
         "kind": "clip",
@@ -178,7 +184,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 1280,
-        "height": 640
+        "height": 702
     },
     "3d-venue-mark-diesel": {
         "chapter": "3d-view",
@@ -418,7 +424,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1468,
-        "height": 1668
+        "height": 1856
     },
     "marchers-equipment-show-flags": {
         "chapter": "marchers",
@@ -449,7 +455,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1104,
-        "height": 1608
+        "height": 1792
     },
     "marchers-facing-move-count": {
         "chapter": "marchers",
@@ -493,7 +499,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 744,
-        "height": 292
+        "height": 356
     },
     "marchers-inspector": {
         "chapter": "marchers",
@@ -546,7 +552,7 @@
         "chapter": "marchers",
         "kind": "still",
         "width": 1100,
-        "height": 1328
+        "height": 1516
     },
     "marchers-select-tab": {
         "chapter": "marchers",
@@ -1112,7 +1118,7 @@
         "chapter": "timeline",
         "kind": "still",
         "width": 1600,
-        "height": 306
+        "height": 346
     },
     "timeline-later-pages": {
         "chapter": "timeline",
@@ -1214,6 +1220,37 @@
         "kind": "still",
         "width": 868,
         "height": 276
+    },
+    "timeline-position-cue-menu": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 504,
+        "height": 1228
+    },
+    "timeline-position-lane": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1600,
+        "height": 380
+    },
+    "timeline-position-marks": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1600,
+        "height": 436
+    },
+    "timeline-position-menu": {
+        "chapter": "timeline",
+        "kind": "still",
+        "width": 1100,
+        "height": 1856
+    },
+    "timeline-position-toss": {
+        "chapter": "timeline",
+        "kind": "clip",
+        "width": 1280,
+        "height": 886,
+        "seconds": 7.1
     },
     "timeline-record-mode": {
         "chapter": "timeline",

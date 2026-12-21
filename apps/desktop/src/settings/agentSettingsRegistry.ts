@@ -863,6 +863,19 @@ export const AGENT_SETTINGS: readonly AgentSettingDefinition[] = [
         write: (value) => writeCueLaneMode("equipment", value as CueLaneMode),
     },
     {
+        id: "timeline_lane_position",
+        section: "timeline",
+        storage: "ui_settings",
+        affectsPlayback: false,
+        description:
+            "Position cue lane visibility on the timeline: show, hide, or auto (shown when position cues exist).",
+        labelKey: "agents.settingNames.timeline_lane_position",
+        allowedValues: { kind: "enum", values: CUE_LANE_MODES },
+        schema: z.enum(["auto", "show", "hide"]),
+        read: () => readCueLaneMode("position"),
+        write: (value) => writeCueLaneMode("position", value as CueLaneMode),
+    },
+    {
         id: "timeline_lane_facing",
         section: "timeline",
         storage: "ui_settings",
