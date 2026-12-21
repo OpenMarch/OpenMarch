@@ -1,4 +1,7 @@
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import {
+    setCoordinateRoundingStep,
+    useUiSettingsStore,
+} from "@/stores/UiSettingsStore";
 import { useShallow } from "zustand/react/shallow";
 import { Input } from "@openmarch/ui";
 import { useEffect, useState, useCallback } from "react";
@@ -214,17 +217,8 @@ export default function CoordinateRoundingSettings() {
     const { t } = useTranslate();
     const isTouch = useIsTouchMode();
 
-    const handleStepChange = (axis: "X" | "Y", value: number) => {
-        setUiSettings({
-            ...useUiSettingsStore.getState().uiSettings,
-            coordinateRounding: {
-                ...uiSettings.coordinateRounding,
-                [`nearest${axis}Steps`]: value,
-                // Left out rather than false: a step size is the stored default
-                [`toLines${axis}`]: undefined,
-            },
-        });
-    };
+    // The rounding step commands set it the same way (#1500)
+    const handleStepChange = setCoordinateRoundingStep;
 
     /** Rounds `axis` onto the field's lines; the step size goes to None */
     const handleLinesChange = (axis: "X" | "Y") => {

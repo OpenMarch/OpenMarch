@@ -15,7 +15,16 @@ import {
 import type { FieldEditor } from "@/field/editor/fieldEditor";
 import { PivotGrid } from "@/shapes/editor/PivotGrid";
 import { keepFocus } from "@/shapes/editor/keepFocus";
-import { ArrangeButtons } from "./MarcherEditor";
+import { ArrangeButtons, distributeAtInterval } from "./MarcherEditor";
+import { useQuery } from "@tanstack/react-query";
+import {
+    fieldPropertiesQueryOptions,
+    useUpdateSelectedMarchersOnSelectedPage,
+} from "@/hooks/queries";
+import type { ActionArgs, ActionId } from "@/shortcuts/definitions";
+import { askActionParams } from "@/shortcuts/palette/actionSource";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
+import { useRecordModeLock } from "@/pathways/recordModeLock";
 import MarcherRotationInput from "./marcher/MarcherRotationInput";
 
 /**
@@ -28,7 +37,14 @@ export function ArrangeSection() {
     const { selectedMarchers } = useSelectedMarchers()!;
     const { isPlaying } = useIsPlaying()!;
     const editable = useUnlockedOnly(selectedMarchers);
-    if (editable.length < 2 || isPlaying) return null;
+    const shown = editable.length >= 2 && !isPlaying;
+    useArrangeCommands(
+        shown,
+        isPlaying,
+        selectedMarchers.length,
+        editable.length,
+    );
+    if (!shown) return null;
     return (
         <InspectorCollapsible
             defaultOpen
@@ -39,6 +55,109 @@ export function ArrangeSection() {
                 <ArrangeButtons rotate={<RotateRow />} />
             </div>
         </InspectorCollapsible>
+    );
+}
+
+/** The number a command was given under `key`, or undefined when it has yet to ask for it */
+const given = (args: ActionArgs | undefined, key: string) => {
+    const value = Number(args?.[key]);
+    return args?.[key] !== undefined && Number.isFinite(value)
+        ? value
+        : undefined;
+};
+
+/**
+ * The section's controls that take a number, as commands (#1500): the palette, and a key of the
+ * user's own. **Rotate by angle…** turns the selection about its pivot and saves it, as typing in
+ * the rotation box and leaving it does; **Distribute … at an interval…** does what a Distribute
+ * button does with steps typed beside it (`distributeAtInterval`). Run with no number (the
+ * palette, a key), each asks for it in the command bar. The box and the buttons keep their own
+ * paths: a command run puts a held preview frame back on the playhead, and they never did.
+ *
+ * They're listed whether or not the section shows (`shown`), and are off, saying why, where it
+ * doesn't: fewer than two unlocked marchers selected, or the show playing. Record mode makes the
+ * Inspector inert, so they're off there too.
+ */
+function useArrangeCommands(
+    shown: boolean,
+    isPlaying: boolean,
+    selectedCount: number,
+    editableCount: number,
+) {
+    const { t } = useTranslate();
+    const editor = useActiveEditor();
+    const subscribe = useCallback(
+        (listener: () => void) => editor?.subscribe(listener) ?? (() => {}),
+        [editor],
+    );
+    // An open shape or a selected placed box keeps the selection from turning
+    const locked = useSyncExternalStore(
+        subscribe,
+        () => editor?.selectionLocked() ?? false,
+    );
+    const { mutate: updateSelectedMarchers } =
+        useUpdateSelectedMarchersOnSelectedPage();
+    const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
+    const recordLock = useRecordModeLock();
+    const reason =
+        recordLock ??
+        (isPlaying
+            ? t("inspector.marcher.playing")
+            : !shown
+              ? // Locked items stay put: only locked ones, or too few of the others
+                selectedCount > 0 && editableCount === 0
+                  ? t("actions.alignment.lockedOnly")
+                  : selectedCount >= 2
+                    ? t("inspector.arrange.needsTwoUnlocked")
+                    : t("inspector.arrange.needsTwo")
+              : undefined);
+    const on = shown && recordLock === undefined;
+
+    useActionHandler(
+        "rotateSelectionByAngle",
+        (args) => {
+            const degrees = given(args, "degrees");
+            if (degrees === undefined) {
+                askActionParams("rotateSelectionByAngle");
+                return;
+            }
+            if (!editor) return;
+            editor.rotateSelection(degrees);
+            editor.endRotation();
+        },
+        {
+            enabled: on && !!editor && selectedCount >= 2 && !locked,
+            disabledReason:
+                reason ??
+                (locked ? t("inspector.arrange.rotateLocked") : undefined),
+        },
+    );
+    const distribute =
+        (id: ActionId, axis: "x" | "y") => (args: ActionArgs | undefined) => {
+            const steps = given(args, "steps");
+            if (steps === undefined) {
+                askActionParams(id);
+                return;
+            }
+            if (!fieldProperties || steps <= 0) return;
+            const interval = steps * fieldProperties.pixelsPerStep;
+            updateSelectedMarchers(({ currentCoordinates }) =>
+                distributeAtInterval(currentCoordinates, axis, interval),
+            );
+        };
+    const distributeOptions = {
+        enabled: on && !!fieldProperties,
+        disabledReason: reason,
+    };
+    useActionHandler(
+        "distributeHorizontallyAtInterval",
+        distribute("distributeHorizontallyAtInterval", "x"),
+        distributeOptions,
+    );
+    useActionHandler(
+        "distributeVerticallyAtInterval",
+        distribute("distributeVerticallyAtInterval", "y"),
+        distributeOptions,
     );
 }
 

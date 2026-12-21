@@ -162,6 +162,25 @@ const evenlyDistributeVertically = ({
     });
 };
 
+/**
+ * The marchers at `coordinates` spaced `interval` pixels apart along `axis`, in their order along
+ * it, from the first one's spot: what a Distribute button does with steps typed beside it, and
+ * what its command does with the steps it asked for (#1500).
+ */
+export const distributeAtInterval = (
+    coordinates: MarcherCoordinate[],
+    axis: "x" | "y",
+    interval: number,
+): MarcherCoordinate[] => {
+    const inOrder = coordinates.sort((a, b) => a[axis] - b[axis]);
+    if (inOrder.length === 0) return coordinates;
+    const start = Number(inOrder[0][axis]);
+    return inOrder.map((coordinate, index) => ({
+        ...coordinate,
+        [axis]: start + index * interval,
+    }));
+};
+
 /** In touch mode the caption stacks under the icon and the button grows to fit. */
 const alignButtonClassName =
     "flex flex-1 items-center justify-center touch:h-auto touch:min-h-44 touch:flex-col touch:gap-2 touch:py-4";
@@ -187,31 +206,25 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
         return parsed;
     }, []);
 
+    // With steps typed beside it, a button spaces the marchers that far apart, as its "at an
+    // interval" command does (#1500, `distributeAtInterval`); with none, evenly. Either way it
+    // writes the positions itself, as before, so a held preview frame stays where it is: a
+    // command run would put it back on the playhead (`useTimelineActionEffects`)
     const handleHorizontalDistribute = useCallback(() => {
         updateSelectedMarchers(({ currentCoordinates }) => {
             if (currentCoordinates.length === 0) return currentCoordinates;
             const stepValue = parseStepInterval(horizontalStepInterval);
-
             if (!fieldProperties) return currentCoordinates;
-
-            if (!stepValue) {
+            if (!stepValue)
                 return evenlyDistributeHorizontally({
                     coordinates: currentCoordinates,
                     fieldProperties,
                 });
-            }
-
-            const interval = stepValue * fieldProperties.pixelsPerStep;
-            const leftToRightMarchers = currentCoordinates.sort(
-                (a, b) => a.x - b.x,
+            return distributeAtInterval(
+                currentCoordinates,
+                "x",
+                stepValue * fieldProperties.pixelsPerStep,
             );
-            if (leftToRightMarchers.length === 0) return currentCoordinates;
-
-            const startingX = Number(leftToRightMarchers[0].x);
-            return leftToRightMarchers.map((coordinate, index) => ({
-                ...coordinate,
-                x: startingX + index * interval,
-            }));
         });
     }, [
         fieldProperties,
@@ -224,27 +237,17 @@ export function ArrangeButtons({ rotate }: { rotate: ReactNode }) {
         updateSelectedMarchers(({ currentCoordinates }) => {
             if (currentCoordinates.length === 0) return currentCoordinates;
             const stepValue = parseStepInterval(verticalStepInterval);
-
             if (!fieldProperties) return currentCoordinates;
-
-            if (!stepValue) {
+            if (!stepValue)
                 return evenlyDistributeVertically({
                     coordinates: currentCoordinates,
                     fieldProperties,
                 });
-            }
-
-            const interval = stepValue * fieldProperties.pixelsPerStep;
-            const topToBottomMarchers = currentCoordinates.sort(
-                (a, b) => a.y - b.y,
+            return distributeAtInterval(
+                currentCoordinates,
+                "y",
+                stepValue * fieldProperties.pixelsPerStep,
             );
-            if (topToBottomMarchers.length === 0) return currentCoordinates;
-
-            const startingY = Number(topToBottomMarchers[0].y);
-            return topToBottomMarchers.map((coordinate, index) => ({
-                ...coordinate,
-                y: startingY + index * interval,
-            }));
         });
     }, [
         fieldProperties,

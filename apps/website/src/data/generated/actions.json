@@ -1131,6 +1131,31 @@
             }
         ]
     },
+    "rotateSelectionByAngle": {
+        "label": "Rotate by angle…",
+        "category": "alignment",
+        "bindings": []
+    },
+    "distributeHorizontallyAtInterval": {
+        "label": "Distribute horizontally at an interval…",
+        "category": "alignment",
+        "bindings": []
+    },
+    "distributeVerticallyAtInterval": {
+        "label": "Distribute vertically at an interval…",
+        "category": "alignment",
+        "bindings": []
+    },
+    "setRoundingStepX": {
+        "label": "Coordinate rounding: X step…",
+        "category": "alignment",
+        "bindings": []
+    },
+    "setRoundingStepY": {
+        "label": "Coordinate rounding: Y step…",
+        "category": "alignment",
+        "bindings": []
+    },
     "swapMarchers": {
         "label": "Swap two marchers",
         "category": "alignment",
@@ -1234,13 +1259,13 @@
         "category": "ui",
         "bindings": []
     },
-    "fieldZoomIn": {
-        "label": "Zoom the field in",
+    "fieldZoomOut": {
+        "label": "Zoom the field out",
         "category": "ui",
         "bindings": []
     },
-    "fieldZoomOut": {
-        "label": "Zoom the field out",
+    "fieldZoomIn": {
+        "label": "Zoom the field in",
         "category": "ui",
         "bindings": []
     },
@@ -2462,6 +2487,26 @@
     },
     "mergeMoveIntoPage": {
         "label": "Merge this move into its page",
+        "category": "timeline",
+        "bindings": []
+    },
+    "pageSplit": {
+        "label": "Split page",
+        "category": "timeline",
+        "bindings": []
+    },
+    "pageToggleSubset": {
+        "label": "Mark page as subset",
+        "category": "timeline",
+        "bindings": []
+    },
+    "pageDelete": {
+        "label": "Delete page",
+        "category": "timeline",
+        "bindings": []
+    },
+    "pageDeleteWithMoves": {
+        "label": "Delete page and its moves",
         "category": "timeline",
         "bindings": []
     },

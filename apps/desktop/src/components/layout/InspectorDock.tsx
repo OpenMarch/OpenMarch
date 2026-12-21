@@ -57,20 +57,17 @@ export default function InspectorDock({
     const hint = useSelectionHint(layout);
     const { t } = useTranslate();
     // #1500: the tab is a command too (the palette, and a key of the user's own), and runs it.
-    // The desktop layout has no tab (the Inspector is always shown), so it has no command there
+    // On while the tab can be pressed: the desktop layout has no tab, and says so
     const fixed = presentation === "fixed";
     // Record mode makes the Inspector inert, and the command says so
     const recordLock = useRecordModeLock();
-    useActionHandler(
-        "toggleInspector",
-        () => onOpenChange(!open),
-        {
-            enabled: !inert && recordLock === undefined,
-            disabledReason: recordLock,
-            label: t(open ? "layout.hideInspector" : "layout.showInspector"),
-        },
-        !fixed,
-    );
+    useActionHandler("toggleInspector", () => onOpenChange(!open), {
+        enabled: !fixed && !inert && recordLock === undefined,
+        disabledReason: fixed ? t("layout.inspectorAlwaysShown") : recordLock,
+        label: fixed
+            ? undefined
+            : t(open ? "layout.hideInspector" : "layout.showInspector"),
+    });
 
     useEffect(() => {
         if (!drawer || !open) return;

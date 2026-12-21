@@ -609,6 +609,24 @@ syncFromStorage(UI_SETTINGS_STORAGE_KEY, parseSettings, (uiSettings) =>
     })),
 );
 
+/**
+ * Sets the step size Coordinate Rounding rounds `axis` to, in steps (0 is None), and saves it. A
+ * step size turns the axis's rounding onto the field's lines off. What the popover's step buttons
+ * and the rounding step commands (#1500) both run.
+ */
+export function setCoordinateRoundingStep(axis: "X" | "Y", steps: number) {
+    const { uiSettings, setUiSettings } = useUiSettingsStore.getState();
+    setUiSettings({
+        ...uiSettings,
+        coordinateRounding: {
+            ...uiSettings.coordinateRounding,
+            [`nearest${axis}Steps`]: steps,
+            // Left out rather than false: a step size is the stored default
+            [`toLines${axis}`]: undefined,
+        },
+    });
+}
+
 /** The Snap toggle as it is now (`UiSettings.snap`), for code that reads it at event time */
 export const isSnapOn = (): boolean =>
     useUiSettingsStore.getState().uiSettings.snap;

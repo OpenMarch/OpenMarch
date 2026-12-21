@@ -6,7 +6,8 @@ import { useTranslate } from "@tolgee/react";
 import { MAX_ZOOM, MIN_ZOOM } from "@/field/editor/view";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import RotateViewButton from "./RotateViewButton";
-import ActionButton from "@/shortcuts/ActionButton";
+import { RichTips, Tip } from "@/components/ui/Tip";
+import { runAction } from "@/shortcuts/registry";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
     fieldLayersIn,
@@ -287,44 +288,101 @@ export default function CanvasZoomControls({
                     className="border-stroke touch:min-h-48 touch:min-w-48 flex items-center justify-center border-l px-6 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 />
             </div>
-            {/* Each button runs its command: its tooltip is the palette's name and the key the user gave it */}
-            <div className="flex items-stretch justify-between">
-                {/* Zoom Out Button */}
-                <ActionButton
-                    action="fieldZoomOut"
-                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center p-2 transition-colors duration-150 hover:bg-white/10"
-                    data-testid="field-zoom-out"
-                >
-                    <MinusIcon
-                        size={18}
-                        weight="bold"
-                        className="touch:size-24"
-                    />
-                </ActionButton>
+            {/* Each tooltip names its button and shows the key the user gave its command */}
+            <RichTips>
+                <div className="flex items-stretch justify-between">
+                    {/* Zoom Out Button */}
+                    {/* On a wrapper: a disabled button gets no hover, and at the limit the tooltip says why */}
+                    <Tip
+                        label={t("canvas.zoom.out")}
+                        action="fieldZoomOut"
+                        hint={
+                            !canZoomOut && canvas
+                                ? t("canvas.zoom.atMin")
+                                : undefined
+                        }
+                    >
+                        <span className="flex w-full">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    runAction(
+                                        "fieldZoomOut",
+                                        undefined,
+                                        "button",
+                                    )
+                                }
+                                className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center p-2 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                disabled={!canZoomOut}
+                                aria-label={t("canvas.zoom.out")}
+                                data-testid="field-zoom-out"
+                            >
+                                <MinusIcon
+                                    size={18}
+                                    weight="bold"
+                                    className="touch:size-24"
+                                />
+                            </button>
+                        </span>
+                    </Tip>
 
-                {/* Zoom Percentage Display and Reset Button */}
-                <ActionButton
-                    action="fieldZoomReset"
-                    className="border-stroke bg-fg-2 text-text touch:min-h-48 touch:min-w-72 text-body flex h-full w-full items-center justify-center border-r border-l px-3 py-4 font-mono transition-colors duration-150 hover:bg-white/20"
-                    aria-label={t("canvas.zoom.reset", { zoom: currentZoom })}
-                    data-testid="field-zoom-reset"
-                >
-                    {currentZoom}%
-                </ActionButton>
+                    {/* Zoom Percentage Display and Reset Button */}
+                    <Tip
+                        label={t("canvas.zoom.resetAndCenter")}
+                        action="fieldZoomReset"
+                    >
+                        <button
+                            type="button"
+                            onClick={() =>
+                                runAction("fieldZoomReset", undefined, "button")
+                            }
+                            className="border-stroke bg-fg-2 text-text touch:min-h-48 touch:min-w-72 text-body flex h-full w-full items-center justify-center border-r border-l px-3 py-4 font-mono transition-colors duration-150 hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={!canvas}
+                            aria-label={t("canvas.zoom.reset", {
+                                zoom: currentZoom,
+                            })}
+                            data-testid="field-zoom-reset"
+                        >
+                            {currentZoom}%
+                        </button>
+                    </Tip>
 
-                {/* Zoom In Button */}
-                <ActionButton
-                    action="fieldZoomIn"
-                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center border-l p-2 transition-colors duration-150 hover:bg-white/10"
-                    data-testid="field-zoom-in"
-                >
-                    <PlusIcon
-                        size={18}
-                        weight="bold"
-                        className="touch:size-24"
-                    />
-                </ActionButton>
-            </div>
+                    {/* Zoom In Button */}
+                    {/* On a wrapper: a disabled button gets no hover, and at the limit the tooltip says why */}
+                    <Tip
+                        label={t("canvas.zoom.in")}
+                        action="fieldZoomIn"
+                        hint={
+                            !canZoomIn && canvas
+                                ? t("canvas.zoom.atMax")
+                                : undefined
+                        }
+                    >
+                        <span className="flex w-full">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    runAction(
+                                        "fieldZoomIn",
+                                        undefined,
+                                        "button",
+                                    )
+                                }
+                                className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex w-full items-center justify-center border-l p-2 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                disabled={!canZoomIn}
+                                aria-label={t("canvas.zoom.in")}
+                                data-testid="field-zoom-in"
+                            >
+                                <PlusIcon
+                                    size={18}
+                                    weight="bold"
+                                    className="touch:size-24"
+                                />
+                            </button>
+                        </span>
+                    </Tip>
+                </div>
+            </RichTips>
         </div>
     );
 }

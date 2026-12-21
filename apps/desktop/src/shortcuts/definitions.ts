@@ -1021,6 +1021,92 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["Alt+Shift+F"],
     },
+    // #1500, part 2: the Inspector's Arrange buttons that take a number, and the Alignment tab's
+    // Coordinate Rounding step sizes. Each asks its number in the command bar. Unbound
+    rotateSelectionByAngle: {
+        labelKey: "actions.alignment.rotateByAngle",
+        keywordsKey: "actions.alignment.rotateKeywords",
+        category: "alignment",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "degrees",
+                labelKey: "actions.alignment.params.degreesClockwise",
+                unit: "degrees",
+                default: 90,
+            },
+        ],
+    },
+    distributeHorizontallyAtInterval: {
+        labelKey: "actions.alignment.distributeHorizontallyAtInterval",
+        keywordsKey: "actions.alignment.distributeAtIntervalKeywords",
+        category: "alignment",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "steps",
+                labelKey: "actions.alignment.params.interval",
+                unit: "steps",
+                default: 2,
+                range: { min: 0.25 },
+            },
+        ],
+    },
+    distributeVerticallyAtInterval: {
+        labelKey: "actions.alignment.distributeVerticallyAtInterval",
+        keywordsKey: "actions.alignment.distributeAtIntervalKeywords",
+        category: "alignment",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "steps",
+                labelKey: "actions.alignment.params.interval",
+                unit: "steps",
+                default: 2,
+                range: { min: 0.25 },
+            },
+        ],
+    },
+    // 0 is the popover's None. Rounding onto the field's lines isn't a step size, so it stays in
+    // the popover. A setting, not an edit: a held preview frame stays where it is, as it does
+    // for the popover's own buttons
+    setRoundingStepX: {
+        labelKey: "actions.alignment.roundingStepX",
+        keywordsKey: "actions.alignment.roundingStepKeywords",
+        category: "alignment",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        params: [
+            {
+                key: "steps",
+                labelKey: "actions.alignment.params.roundingStepX",
+                unit: "steps",
+                default: 1,
+                range: { min: 0 },
+            },
+        ],
+    },
+    setRoundingStepY: {
+        labelKey: "actions.alignment.roundingStepY",
+        keywordsKey: "actions.alignment.roundingStepKeywords",
+        category: "alignment",
+        scope: "global",
+        defaultBindings: [],
+        leavesPreviewFrame: true,
+        params: [
+            {
+                key: "steps",
+                labelKey: "actions.alignment.params.roundingStepY",
+                unit: "steps",
+                default: 1,
+                range: { min: 0 },
+            },
+        ],
+    },
     swapMarchers: {
         labelKey: "actions.swap.swap",
         category: "alignment",
@@ -1141,16 +1227,16 @@ const STATIC_ACTIONS = {
     },
     // #1500: the zoom box's −, + and percentage buttons as commands. No default key (#1490 turned
     // field zoom keys down); Mod+scroll and a pinch zoom too
-    fieldZoomIn: {
-        labelKey: "actions.ui.fieldZoomIn",
+    fieldZoomOut: {
+        labelKey: "actions.ui.fieldZoomOut",
         keywordsKey: "actions.ui.fieldZoomKeywords",
         category: "ui",
         scope: "canvas",
         defaultBindings: [],
         leavesPreviewFrame: true,
     },
-    fieldZoomOut: {
-        labelKey: "actions.ui.fieldZoomOut",
+    fieldZoomIn: {
+        labelKey: "actions.ui.fieldZoomIn",
         keywordsKey: "actions.ui.fieldZoomKeywords",
         category: "ui",
         scope: "canvas",
@@ -2252,6 +2338,44 @@ const STATIC_ACTIONS = {
         category: "timeline",
         scope: "global",
         defaultBindings: [],
+    },
+
+    // #1500, part 2: the page Inspector's Split page button and Subset switch, and the page box
+    // menu's two deletes, on the selected page (the one the field shows, as Define as shown
+    // takes it). Unbound
+    pageSplit: {
+        labelKey: "actions.timeline.splitPage",
+        keywordsKey: "actions.timeline.pageKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    pageToggleSubset: {
+        labelKey: "actions.timeline.markPageAsSubset",
+        keywordsKey: "actions.timeline.pageKeywords",
+        toggleOnKey: "actions.timeline.markPageAsSubset",
+        toggleOffKey: "actions.timeline.unmarkPageAsSubset",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    pageDelete: {
+        labelKey: "actions.timeline.deletePage",
+        keywordsKey: "actions.timeline.pageKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+    pageDeleteWithMoves: {
+        labelKey: "actions.timeline.deletePageWithMoves",
+        keywordsKey: "actions.timeline.pageKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+        ignoreRepeat: true,
     },
 
     // Tablet 3.2 (#885): one step of the timeline's zoom, about the playhead when it's in view.
