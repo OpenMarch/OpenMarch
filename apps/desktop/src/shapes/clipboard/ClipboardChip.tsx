@@ -117,6 +117,17 @@ function ChipOrCard({
     );
     const toggle = useRef<HTMLButtonElement>(null);
     const fold = useRef<HTMLButtonElement>(null);
+    // Folding the card takes what was under the pointer away, and the browser then may not say the
+    // pointer left: without this the chip counted as pointed at for good, and never rested
+    useEffect(() => {
+        if (!hovered) return;
+        const onMove = (e: PointerEvent) => {
+            if (!box.current?.contains(e.target as Node | null))
+                setHovered(false);
+        };
+        window.addEventListener("pointermove", onMove, true);
+        return () => window.removeEventListener("pointermove", onMove, true);
+    }, [hovered]);
     const shapeShown = useShapeShown();
     const faded = useFadeWhileDraggingNear(box);
     const touch = useIsTouchMode();
