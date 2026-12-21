@@ -15,11 +15,11 @@ import {
     circleRegionOf,
     dragRadius,
     drawCircle,
-    grownFromPivot,
     keepingRadius,
     insideCircle,
     moveCircle,
     RADIUS_HANDLE,
+    steppedCircle,
     radiusHandlePoint,
     withCircleFrame,
     withInterval,
@@ -70,12 +70,11 @@ const INTERVAL: ToolParam<CircleParams> = {
         );
         // A drag that ends where it started changes nothing; it doesn't round the value
         if (steps === was) return base;
-        return withInterval(base, n, steps * env.stepPx, env);
+        return steppedCircle(base, n, (steps - was) * env.stepPx, env);
     },
     widen(p, n, by, env) {
-        const steps = p.interval / env.stepPx + by;
-        if (steps < 0.5 - 1e-9) return null;
-        const next = withInterval(p, n, steps * env.stepPx, env);
+        if (p.interval / env.stepPx + by < 0.5 - 1e-9) return null;
+        const next = steppedCircle(p, n, by * env.stepPx, env);
         return next === p ? null : next;
     },
 };
