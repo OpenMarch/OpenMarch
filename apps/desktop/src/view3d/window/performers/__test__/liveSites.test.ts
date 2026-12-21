@@ -224,6 +224,47 @@ describe("a full pool", () => {
     });
 });
 
+describe("the rest of the show, with nothing left near the playhead", () => {
+    const plans = [
+        planWith([
+            ["near", 5],
+            ["later", 60],
+            ["last", 200],
+        ]),
+    ];
+
+    it("builds it nearest first, so a jump finds its changes built", () => {
+        const { s, pool, order, run } = scheduler(plans, 8);
+        run(0, false);
+        expect(order).toEqual(["near"]);
+        while (s.stepRest(0));
+        expect(order).toEqual(["near", "later", "last"]);
+        expect(pool.has("last")).toBe(true);
+        expect(s.stepRest(0)).toBe(false);
+    });
+
+    it("never drops a change the show plays to make room", () => {
+        const { s, pool, run } = scheduler(plans, 2);
+        run(0, false);
+        while (s.stepRest(0));
+        expect([...pool.resident()]).toEqual(["near", "later"]);
+        expect(s.dropped).toBe(0);
+    });
+
+    it("makes room from a change an edit took out of the show", () => {
+        const { s, pool } = scheduler(plans, 1);
+        pool.put("gone");
+        expect(s.stepRest(0)).toBe(true);
+        expect([...pool.resident()]).toEqual(["near"]);
+    });
+
+    it("leaves the pool to a video export", () => {
+        const { s } = scheduler(plans, 8);
+        s.ensure(0, 10, 0);
+        expect(s.stepRest(0)).toBe(false);
+    });
+});
+
 describe("an export frame", () => {
     it("builds every change it and the next counts play, and never drops one of them", () => {
         const { s, pool } = scheduler(

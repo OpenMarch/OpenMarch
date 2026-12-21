@@ -56,6 +56,7 @@ import {
     DynamicDrawUsage,
     InstancedBufferAttribute,
     InstancedMesh,
+    Matrix4,
     MeshBasicMaterial,
     RingGeometry,
     SRGBColorSpace,
@@ -194,6 +195,8 @@ import {
 const LIVE_PROGRESS_MS = 250;
 /** How soon to look again for changes to build when there were none (ms). */
 const LIVE_IDLE_MS = 100;
+/** Changes far from the playhead wait until the camera has been still this long (ms): a build costs it a frame or two. */
+const CAMERA_SETTLE_MS = 300;
 /** An export frame builds this long at most before letting the page breathe (ms). */
 const LIVE_EXPORT_SLICE_MS = 50;
 /** Pool sizes are rounded up to these, so a small edit doesn't bake the show again. */
@@ -734,6 +737,9 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         [bake, gl],
     );
     useEffect(() => () => livePool?.pool.dispose(), [livePool]);
+    // where the camera last was and when it moved (`performance.now`), for the building's pace
+    const cameraMovedAt = useRef(0);
+    const cameraMatrixRef = useRef(new Matrix4());
     // what plays the rows: the scheduler lets go of a row only when it says so
     const motionRef = useRef<MarcherMotion | null>(null);
     // A bake with no room left for a pool still gets a scheduler: it refuses every change
@@ -750,13 +756,16 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                 motionRef.current?.release(row, planC) ?? true,
         });
     }, [marcherAssets, liveIndex, livePool, bake]);
-    // Builds the changes nearest the playhead between frames, one at a time (about 25 ms)
+    // Builds the changes nearest the playhead between frames, one at a time (about 25 ms),
+    // then, paused, the rest of the show's
     useEffect(() => {
         if (!liveScheduler) return;
         let timer = 0;
         let shown = 0;
         let first = true;
         const started = performance.now();
+        const cameraStill = () =>
+            performance.now() - cameraMovedAt.current > CAMERA_SETTLE_MS;
         const work = () => {
             // a video export builds its frames' changes itself (`ensure`, below): left to
             // this loop too, which changes go for room would depend on timing
@@ -768,8 +777,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             const playing = !!sync.clock?.playing;
             const planC = countAt(clock, sync.showMs(), 0) + STEP_AHEAD;
             let did = false;
+            let rest = false;
             try {
                 did = liveScheduler.step(planC, playing);
+                // nothing to draw for these: no performer near the playhead plays them
+                if (!did && !playing && cameraStill())
+                    rest = liveScheduler.stepRest(planC);
             } catch (e) {
                 // the scheduler marks a change that won't build; anything else, try again later
                 // eslint-disable-next-line no-console -- say why building paused
@@ -786,7 +799,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                     );
                 }
             }
-            if (!did || performance.now() - shown > LIVE_PROGRESS_MS) {
+            if (
+                !(did || rest) ||
+                performance.now() - shown > LIVE_PROGRESS_MS
+            ) {
                 shown = performance.now();
                 try {
                     publishLiveProgress(liveScheduler.progress(planC, playing));
@@ -795,7 +811,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
                     console.warn("3D View: direction change progress", error);
                 }
             }
-            timer = window.setTimeout(work, did ? 0 : LIVE_IDLE_MS);
+            timer = window.setTimeout(work, did || rest ? 0 : LIVE_IDLE_MS);
         };
         timer = window.setTimeout(work, 0);
         return () => window.clearTimeout(timer);
@@ -1237,6 +1253,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const lodCameraRef = useRef<[number, number, number]>([NaN, NaN, NaN]);
     useFrame((state) => {
         const frameStart = performance.now();
+        if (!cameraMatrixRef.current.equals(state.camera.matrixWorld)) {
+            cameraMatrixRef.current.copy(state.camera.matrixWorld);
+            cameraMovedAt.current = frameStart;
+        }
         if (!meshes) return;
         const p = state.camera.position;
         const cam = cameraRef.current;
