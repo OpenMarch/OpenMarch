@@ -16,6 +16,16 @@ describe("web build shortcuts", () => {
         vi.resetModules();
     });
 
+    it("leaves Open where the web had it (fork #1494)", async () => {
+        const { ACTIONS } = await loadWebKeymap();
+        expect(ACTIONS.launchLoadFileDialogue).toEqual({
+            labelKey: "actions.file.loadDialogue",
+            category: "file",
+            scope: "global",
+            defaultBindings: ["$mod+O"],
+        });
+    });
+
     it("shipped defaults have no conflicts", async () => {
         const { findConflicts } = await loadWebKeymap();
         expect(findConflicts()).toEqual([]);
@@ -32,5 +42,7 @@ describe("web build shortcuts", () => {
         expect(getEffectiveBindings("swapMarchers")).toEqual(["$mod+Shift+S"]);
         // No working copies on the web: Save now has no key to fight the download's
         expect(getEffectiveBindings("saveNow")).toEqual([]);
+        // A browser keeps Cmd/Ctrl+N for a new window (fork #1494)
+        expect(getEffectiveBindings("launchNewFileDialogue")).toEqual([]);
     });
 });

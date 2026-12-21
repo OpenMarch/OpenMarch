@@ -46,8 +46,13 @@ describe("labels", () => {
         expect(getActionShortcutLabel("performRedo", { isMac: false })).toBe(
             "Ctrl+Shift+Z",
         );
+        // Open is a registry key on desktop too (fork #1494)
         expect(
             getActionShortcutLabel("launchLoadFileDialogue", { isMac: false }),
+        ).toBe("Ctrl+O");
+        // An action with no key has no label
+        expect(
+            getActionShortcutLabel("importDrillIntoShow", { isMac: false }),
         ).toBeUndefined();
     });
 });

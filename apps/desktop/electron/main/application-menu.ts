@@ -11,11 +11,17 @@ import {
     FILE_MENU_ACTIONS,
     ROTATE_VIEW_MENU_ACTIONS,
     HELP_MENU_ACTIONS,
+    NEW_MENU_ACTION,
+    OPEN_MENU_ACTION,
     PLAYBACK_MENU_ACTIONS,
-    SAVE_NOW_ACCELERATOR,
+    SAVE_NOW_MENU_ACTION,
     SHOW_ON_FIELD_MENU_ACTIONS,
     VIEW_MENU_ACTIONS,
+    canRegisterAccelerator,
+    macShortcutText,
+    menuItemAccelerator,
     type MenuAction,
+    type MenuShortcuts,
 } from "../../src/global/menuActions";
 import { SITE_URL, siteUrl } from "../../src/global/siteUrl";
 
@@ -28,38 +34,64 @@ import { SITE_URL, siteUrl } from "../../src/global/siteUrl";
 const shownShortcut = (
     isMacOS: boolean,
     label: string,
-    accelerator: string,
+    accelerator: string | undefined,
 ): MenuItemConstructorOptions =>
-    isMacOS
-        ? {
-              label: t("menu.withShortcut", {
-                  label,
-                  shortcut: accelerator
-                      .replace("Shift+/", "?")
-                      .replace("CmdOrCtrl+Shift+", "⇧⌘")
-                      .replace("CmdOrCtrl+", "⌘"),
-              }),
-          }
-        : { label, accelerator, registerAccelerator: false };
+    !accelerator
+        ? { label }
+        : isMacOS
+          ? {
+                label: t("menu.withShortcut", {
+                    label,
+                    shortcut: macShortcutText(accelerator),
+                }),
+            }
+          : { label, accelerator, registerAccelerator: false };
+
+/** What builds a menu item's key: the user's keys, as the editor last sent them */
+interface ItemKeys {
+    isMacOS: boolean;
+    /** Each action's key as the user has it (`MENU_SHORTCUTS_CHANNEL`); defaults until then */
+    shortcuts: MenuShortcuts;
+}
 
 /** A menu item that runs a renderer action (docs/adr/0003-menu-actions-ipc.md). */
 const rendererActionItem =
-    (isMacOS: boolean) =>
-    ({
-        action,
-        labelKey,
-        accelerator,
-        label: named,
-    }: MenuAction & {
-        /** The item's text when it names state (Undo's step); its label key's otherwise */
-        label?: string;
-    }): MenuItemConstructorOptions => {
-        const label = named ?? t(labelKey);
+    ({ isMacOS, shortcuts }: ItemKeys) =>
+    (
+        item: MenuAction & {
+            /** The item's text when it names state (Undo's step); its label key's otherwise */
+            label?: string;
+        },
+    ): MenuItemConstructorOptions => ({
+        // The docs generator finds the action back by it
+        id: item.action,
+        ...shownShortcut(
+            isMacOS,
+            item.label ?? t(item.labelKey),
+            menuItemAccelerator(item, shortcuts),
+        ),
+        click: () => mainProcess.sendMenuAction(item.action),
+    });
+
+/**
+ * Open or New (fork #1494): main runs it, so it works with no editor. Its key is the registry's,
+ * which the editor dispatches, so while the editor window is focused the menu only shows it, like a
+ * renderer action's. Otherwise nothing else would run the key (the Settings and 3D View windows,
+ * or no window on macOS), so the menu registers it, if it's a key text fields can't type.
+ */
+const mainFileItem =
+    ({ isMacOS, shortcuts }: ItemKeys, registerKeys: boolean) =>
+    (item: MenuAction, run: () => void): MenuItemConstructorOptions => {
+        const label = t(item.labelKey);
+        const accelerator = menuItemAccelerator(item, shortcuts);
         return {
-            ...(accelerator
-                ? shownShortcut(isMacOS, label, accelerator)
-                : { label }),
-            click: () => mainProcess.sendMenuAction(action),
+            id: item.action,
+            ...(registerKeys &&
+            accelerator &&
+            canRegisterAccelerator(accelerator, isMacOS)
+                ? { label, accelerator }
+                : shownShortcut(isMacOS, label, accelerator)),
+            click: run,
         };
     };
 
@@ -92,6 +124,8 @@ export function buildApplicationMenu({
     saveNow = false,
     checked = {},
     history = { undo: null, redo: null },
+    shortcuts = {},
+    editorHasKeys,
     recentFiles = [],
     closeEnabled,
 }: {
@@ -99,16 +133,21 @@ export function buildApplicationMenu({
     saveNow?: boolean;
     checked?: Readonly<Record<string, boolean>>;
     history?: MenuHistoryLabels;
+    shortcuts?: MenuShortcuts;
+    /** The focused editor runs Open's and New's keys (`applicationMenuTemplate`) */
+    editorHasKeys: boolean;
     recentFiles?: readonly MenuRecentFile[];
     /** Whether File ▸ Close would close anything in the window in front, asked each time */
     closeEnabled?: () => boolean;
-} = {}): Menu {
+}): Menu {
     const menu = Menu.buildFromTemplate(
         applicationMenuTemplate({
             basic,
             saveNow,
             checked,
             history,
+            shortcuts,
+            editorHasKeys,
             recentFiles,
             developer: !app.isPackaged,
             isMacOS: process.platform === "darwin",
@@ -166,12 +205,17 @@ const settingsItem = (): MenuItemConstructorOptions => ({
  * state, which rebuilds the menu.
  */
 const checkedActionItem =
-    (checked: Readonly<Record<string, boolean>>) =>
-    ({ action, labelKey }: MenuAction): MenuItemConstructorOptions => ({
+    (checked: Readonly<Record<string, boolean>>, keys: ItemKeys) =>
+    (item: MenuAction): MenuItemConstructorOptions => ({
+        id: item.action,
         type: "checkbox",
-        label: t(labelKey),
-        checked: checked[action] === true,
-        click: () => mainProcess.sendMenuAction(action),
+        ...shownShortcut(
+            keys.isMacOS,
+            t(item.labelKey),
+            menuItemAccelerator(item, keys.shortcuts),
+        ),
+        checked: checked[item.action] === true,
+        click: () => mainProcess.sendMenuAction(item.action),
     });
 
 /**
@@ -184,6 +228,8 @@ export function applicationMenuTemplate({
     saveNow = false,
     checked = {},
     history = { undo: null, redo: null },
+    shortcuts = {},
+    editorHasKeys,
     recentFiles = [],
     developer = false,
     isMacOS,
@@ -200,12 +246,22 @@ export function applicationMenuTemplate({
     saveNow?: boolean;
     /** Which ticked items are on, by action (`MENU_CHECKED_CHANNEL`) */
     checked?: Readonly<Record<string, boolean>>;
+    /** Each action's key as the user has it (`MENU_SHORTCUTS_CHANNEL`); defaults until then */
+    shortcuts?: MenuShortcuts;
+    /**
+     * The editor window is focused, so its registry runs Open's and New's keys and the menu only
+     * shows them; otherwise the menu registers them (docs/adr/0003-menu-actions-ipc.md)
+     */
+    editorHasKeys: boolean;
     isMacOS: boolean;
     /** Windows says Exit, with no key of its own (Alt+F4); Linux says Quit, with Ctrl+Q */
     isWindows?: boolean;
 }): MenuItemConstructorOptions[] {
     const appName = app.name;
     const template: MenuItemConstructorOptions[] = [];
+    const keys: ItemKeys = { isMacOS, shortcuts };
+    const actionItem = rendererActionItem(keys);
+    const fileItem = mainFileItem(keys, !editorHasKeys);
 
     if (isMacOS) {
         template.push({
@@ -231,33 +287,29 @@ export function applicationMenuTemplate({
         {
             label: t("menu.file.title"),
             submenu: [
-                {
-                    label: t("menu.file.open"),
-                    accelerator: "CommandOrControl+O",
-                    click() {
-                        void mainProcess.loadDatabaseFile();
-                    },
-                },
+                fileItem(OPEN_MENU_ACTION, () => {
+                    void mainProcess.loadDatabaseFile();
+                }),
                 openRecentItem(recentFiles),
                 { type: "separator" },
-                {
-                    label: t("menu.file.createNew"),
-                    accelerator: "CommandOrControl+N",
-                    click() {
-                        void mainProcess.requestNewShowFromMenu();
-                    },
-                },
-                ...FILE_MENU_ACTIONS.map(rendererActionItem(isMacOS)),
+                fileItem(NEW_MENU_ACTION, () => {
+                    void mainProcess.requestNewShowFromMenu();
+                }),
+                ...FILE_MENU_ACTIONS.map(actionItem),
                 // Working-copy saves publish a few seconds after editing stops; this publishes
                 // now (ADR 0018). Without them every edit is already in the file.
                 ...(saveNow
                     ? ([
                           {
-                              // Save now's default key (`saveNow`, shortcuts/definitions.ts)
+                              id: SAVE_NOW_MENU_ACTION.action,
+                              // Save now's key as the user has it; the registry runs it
                               ...shownShortcut(
                                   isMacOS,
-                                  t("menu.file.saveNow"),
-                                  SAVE_NOW_ACCELERATOR,
+                                  t(SAVE_NOW_MENU_ACTION.labelKey),
+                                  menuItemAccelerator(
+                                      SAVE_NOW_MENU_ACTION,
+                                      shortcuts,
+                                  ),
                               ),
                               click() {
                                   void mainProcess.publishNow();
@@ -314,7 +366,7 @@ export function applicationMenuTemplate({
             label: t("menu.edit.title"),
             submenu: [
                 ...EDIT_MENU_ACTIONS.map((item) =>
-                    rendererActionItem(isMacOS)({
+                    actionItem({
                         ...item,
                         label:
                             (item.action === "performUndo"
@@ -376,16 +428,20 @@ export function applicationMenuTemplate({
                 { type: "separator" },
                 // What the field draws (fork #1332), as Show on field's switches set it
                 { label: t("menu.view.showOnField"), enabled: false },
-                ...SHOW_ON_FIELD_MENU_ACTIONS.map(checkedActionItem(checked)),
+                ...SHOW_ON_FIELD_MENU_ACTIONS.map(
+                    checkedActionItem(checked, keys),
+                ),
                 { type: "separator" },
                 // Which side the field is seen from: the audience's, or turned for the performers'
-                ...FIELD_VIEW_MENU_ACTIONS.map(checkedActionItem(checked)),
-                ...ROTATE_VIEW_MENU_ACTIONS.map(rendererActionItem(isMacOS)),
+                ...FIELD_VIEW_MENU_ACTIONS.map(
+                    checkedActionItem(checked, keys),
+                ),
+                ...ROTATE_VIEW_MENU_ACTIONS.map(actionItem),
                 { type: "separator" },
                 // The timeline's lanes (fork #992), as the Lanes menu shows and hides them
                 ...VIEW_MENU_ACTIONS.filter(
                     (item) => !(basic && item.expertOnly),
-                ).map(rendererActionItem(isMacOS)),
+                ).map(actionItem),
                 // Developer items stay out of release builds: Reload restarts the editor
                 ...(developer
                     ? ([
@@ -416,7 +472,7 @@ export function applicationMenuTemplate({
             label: t("menu.playback.title"),
             submenu: PLAYBACK_MENU_ACTIONS.filter(
                 (item) => !(basic && item.expertOnly),
-            ).map(rendererActionItem(isMacOS)),
+            ).map(actionItem),
         },
         isMacOS
             ? {
@@ -451,7 +507,7 @@ export function applicationMenuTemplate({
             role: "help",
             label: t("menu.help.title"),
             submenu: [
-                ...HELP_MENU_ACTIONS.map(rendererActionItem(isMacOS)),
+                ...HELP_MENU_ACTIONS.map(actionItem),
                 { type: "separator" },
                 linkItem(t("menu.help.website"), SITE_URL),
                 linkItem(t("menu.help.guides"), siteUrl("/guides")),

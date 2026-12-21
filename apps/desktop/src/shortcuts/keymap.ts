@@ -17,6 +17,7 @@ import {
     type ActionScope,
 } from "./definitions";
 import { isMacPlatform } from "./platform";
+import { keyTypesText } from "@/global/menuActions";
 
 export type ShortcutOverrides = Partial<Record<ActionId, string[]>>;
 
@@ -426,6 +427,27 @@ export function compileKeymap(entries: KeymapEntry[]): CompiledEntry[] {
     return compiled;
 }
 
+/**
+ * Whether a keymap entry's key (its `$mod` already resolved) can type text, so it must leave a
+ * text field and a dialog alone whatever its action allows (`keyTypesText`, fork #1494): Open
+ * moved onto plain O must not open a file each time someone types an "o".
+ */
+export function bindingTypesText(binding: string): boolean {
+    try {
+        const { modifiers, key } = parseBinding(binding);
+        return keyTypesText(
+            {
+                control: modifiers.includes("Control"),
+                meta: modifiers.includes("Meta"),
+                alt: modifiers.includes("Alt"),
+            },
+            key,
+        );
+    } catch {
+        return true;
+    }
+}
+
 export function pickAction(
     candidates: KeymapEntry[],
     context: ShortcutContext,
@@ -433,8 +455,10 @@ export function pickAction(
 ): KeymapEntry | undefined {
     const allowed = candidates.filter(
         (c) =>
-            (!context.inTextInput || c.allowInInputs) &&
-            (!context.modalOpen || c.allowInModals) &&
+            (!context.inTextInput ||
+                (c.allowInInputs && !bindingTypesText(c.binding))) &&
+            (!context.modalOpen ||
+                (c.allowInModals && !bindingTypesText(c.binding))) &&
             isRunnable(c.id),
     );
     return [...allowed].sort(

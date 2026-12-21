@@ -2241,6 +2241,25 @@
             "title": "File",
             "rows": [
                 {
+                    "label": "Open file…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "O"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Save now",
                     "other": [
                         {
@@ -2255,6 +2274,25 @@
                             "keys": [
                                 "⌘",
                                 "S"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "New file…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "N"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "N"
                             ]
                         }
                     ]
@@ -4432,6 +4470,25 @@
             "title": "File",
             "rows": [
                 {
+                    "label": "Open file…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "O"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "O"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Save now",
                     "other": [
                         {
@@ -4446,6 +4503,25 @@
                             "keys": [
                                 "⌘",
                                 "S"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "New file…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Ctrl",
+                                "N"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌘",
+                                "N"
                             ]
                         }
                     ]

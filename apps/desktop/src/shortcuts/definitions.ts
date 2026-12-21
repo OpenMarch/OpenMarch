@@ -334,14 +334,24 @@ function buildFieldLineNudgeActions(): Record<
     return result;
 }
 
+/**
+ * On desktop, Open's and New's keys work in a text field and over a dialog, as their native menu
+ * items' registered keys did before the registry ran them (fork #1494). The web keeps its own.
+ */
+const MENU_FILE_KEY_CONTEXT = isWebBuild
+    ? {}
+    : ({ allowInInputs: true, allowInModals: true } as const);
+
 const STATIC_ACTIONS = {
     // File
+    // Open and New are registry keys on desktop too (fork #1494): the native menu only shows them
+    // while the editor has the keys (docs/adr/0003-menu-actions-ipc.md)
     launchLoadFileDialogue: {
         labelKey: "actions.file.loadDialogue",
         category: "file",
         scope: "global",
-        // Electron binds this in the native menu; the web build has none.
-        defaultBindings: isWebBuild ? ["$mod+O"] : [],
+        defaultBindings: ["$mod+O"],
+        ...MENU_FILE_KEY_CONTEXT,
     },
     launchSaveFileDialogue: {
         labelKey: "actions.file.saveDialogue",
@@ -362,7 +372,9 @@ const STATIC_ACTIONS = {
         labelKey: "actions.file.newDialogue",
         category: "file",
         scope: "global",
-        defaultBindings: [],
+        // A browser keeps Cmd/Ctrl+N for a new window
+        defaultBindings: isWebBuild ? [] : ["$mod+N"],
+        ...MENU_FILE_KEY_CONTEXT,
     },
     // Adds a drill from another app after the open show's last page (drillImport/AddDrillDialog)
     importDrillIntoShow: {

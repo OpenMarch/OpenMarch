@@ -3,7 +3,10 @@ import { useRecordPathActions } from "@/pathways/RecordPath";
 import { useAppActionHandlers } from "./handlers/useAppActionHandlers";
 import { useBatchEditActionHandlers } from "./handlers/useBatchEditActionHandlers";
 import { useCursorActionHandlers } from "./handlers/useCursorActionHandlers";
-import { useFileActionHandlers } from "./handlers/useFileActionHandlers";
+import {
+    useFileActionHandlers,
+    useShowFileActionHandlers,
+} from "./handlers/useFileActionHandlers";
 import { useHistoryActionHandlers } from "./handlers/useHistoryActionHandlers";
 import { useNavigationActionHandlers } from "./handlers/useNavigationActionHandlers";
 import { useNudgeActionHandlers } from "./handlers/useNudgeActionHandlers";
@@ -41,6 +44,12 @@ import {
     useFieldPanelActions,
 } from "@/field/editMode/useFieldEditModeActions";
 import { useFieldEditModeStore } from "@/field/editMode/fieldEditModeStore";
+
+/** Open and New: mount once, for the whole editor window (fork #1494). */
+export function ShowFileActionHandlers() {
+    useShowFileActionHandlers();
+    return null;
+}
 
 /** Handlers available before a show is open (launch page). */
 export function FileActionHandlers() {

@@ -32,7 +32,9 @@ import { appModelImportDeps } from "@/showAssets/modelImport/review/modelImportS
 import {
     EditorActionHandlers,
     FileActionHandlers,
+    ShowFileActionHandlers,
 } from "@/shortcuts/ActionHandlers";
+import { startMenuShortcutsSync } from "@/shortcuts/menuShortcuts";
 import TimelineContainer from "@/components/timeline/TimelineContainer";
 import { TimelineSplitter } from "@/components/timeline/TimelineSplitter";
 import clsx from "clsx";
@@ -286,6 +288,15 @@ function App() {
         [showStateKnown],
     );
 
+    // The app menu shows each item's key as the user has it (ADR 0003, fork #1494)
+    useEffect(
+        () =>
+            isWebBuild
+                ? undefined
+                : startMenuShortcutsSync(window.electron?.setMenuShortcuts),
+        [],
+    );
+
     useEffect(() => {
         // A file was just opened (the window reloads on every open): drop change-log rows left by
         // writes outside the wrapper, such as migrations or repair, and have listeners cold-build
@@ -361,6 +372,7 @@ function App() {
                     {isWebBuild && <WebHomeScreenPrompt />}
                     {isWebBuild && <WebVersionsDialog />}
                     <ShortcutDispatcher />
+                    <ShowFileActionHandlers />
                     {!isWebBuild && <CheckForUpdatesHandler />}
                     <CommandPalette />
                     <ShortcutsDialog />
