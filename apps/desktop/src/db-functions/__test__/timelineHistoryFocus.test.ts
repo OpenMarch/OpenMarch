@@ -20,6 +20,8 @@ import {
     transactionWithHistory,
 } from "../history";
 import { deletePages } from "../page";
+import { deletePagesWithMoves } from "../pageDelete";
+import { deletePageFlags } from "../pageFlags";
 import { createMarchers, deleteMarchers } from "../marcher";
 import { moveMarchersInTarget, moveMarchersOnPage } from "../timelineMoves";
 import { pageForEndBeat, timelineHistoryFocus } from "../timelineHistoryFocus";
@@ -483,33 +485,102 @@ describeDbTests("undo and redo in timeline mode", (it) => {
         );
     });
 
-    it("a page delete (ripple): undo goes to the earliest changed page, redo to the page before it", async ({
+    // #1551 (owner decision 2026-12-12): an undo that brings back exactly one deleted page goes to
+    // that page; one that brings back several keeps the rule, the earliest changed page
+    for (const from of ["page 1", "the page before it", "no page"] as const)
+        it(`a single page delete with its moves: undo from ${from} goes to the restored page; redo to the page before it (#1551)`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const pages = await setUp(db);
+            const deleted = pages[3]!;
+            const before = pages[2]!;
+            await deletePagesWithMoves({ db, pageIds: new Set([deleted.id]) });
+            await timelineResolverSettled();
+            const currentPageId = {
+                "page 1": pages[1]!.id,
+                "the page before it": before.id,
+                "no page": undefined,
+            }[from];
+
+            // The page before shrinks back and the deleted page and its move return; the
+            // restored page wins over the earliest changed page and over the current page
+            const undo = await performHistoryAction("undo", db, {
+                currentPageId,
+            });
+            expect(undo.pageIdToGoTo).toBe(deleted.id);
+            const restoredMove = (
+                await db.select().from(schema.timeline_assignments).all()
+            )
+                .filter((r) => r.end_beat === pageEndBeat(deleted))
+                .map((r) => r.marcher_id);
+            expect(restoredMove.length).toBeGreaterThan(0);
+            expect(undo.marcherIdsToSelect).toEqual(new Set(restoredMove));
+            await expectStoreMatchesColdBuild(db, pages);
+
+            // Redo deletes it again: the page before, which took its beats
+            const redo = await performHistoryAction("redo", db, {
+                currentPageId: deleted.id,
+            });
+            expect(redo.pageIdToGoTo).toBe(before.id);
+            const { pages: after } = await readShowTiming(db);
+            await expectStoreMatchesColdBuild(
+                db,
+                [...after].sort((a, b) => a.order - b.order),
+            );
+        });
+
+    it("a single page delete through deletePages: undo goes to the restored page (#1551)", async ({
         db,
         marchersAndPages: _,
     }) => {
         const pages = await setUp(db);
         const deleted = pages[3]!;
-        const before = pages[2]!;
         await deletePages({ db, pageIds: new Set([deleted.id]) });
         await timelineResolverSettled();
-
-        // The page before shrinks back and the deleted page's move returns
-        const undo = await performHistoryAction("undo", db);
-        expect(undo.pageIdToGoTo).toBe(before.id);
-        expect(undo.marcherIdsToSelect?.size).toBeGreaterThan(0);
-        await expectStoreMatchesColdBuild(db, pages);
-
-        const onDeleted = await performHistoryAction("redo", db, {
-            currentPageId: deleted.id,
+        const undo = await performHistoryAction("undo", db, {
+            currentPageId: pages[1]!.id,
         });
-        // The deleted page is gone, so the page before it, which took its beats
-        expect(onDeleted.pageIdToGoTo).toBe(before.id);
-        const { pages: after } = await readShowTiming(db);
-        await expectStoreMatchesColdBuild(
-            db,
-            [...after].sort((a, b) => a.order - b.order),
-        );
+        expect(undo.pageIdToGoTo).toBe(deleted.id);
+        expect(undo.marcherIdsToSelect?.size).toBeGreaterThan(0);
     });
+
+    it("a single flag delete (page rows only): undo goes to the restored page and leaves the selection alone (#1551)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await setUp(db);
+        const deleted = pages[3]!;
+        await deletePageFlags({ db, pageIds: new Set([deleted.id]) });
+        await timelineResolverSettled();
+        const undo = await performHistoryAction("undo", db, {
+            currentPageId: pages[1]!.id,
+        });
+        expect(undo.pageIdToGoTo).toBe(deleted.id);
+        expect(undo.marcherIdsToSelect).toBeUndefined();
+    });
+
+    for (const [label, picks] of [
+        ["next to each other", [3, 4]],
+        ["apart", [3, 5]],
+    ] as const)
+        it(`a bulk page delete (${label}): undo goes to the earliest changed page, not a restored one (#1551)`, async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            const pages = await setUp(db);
+            const ids = picks.map((i) => pages[i]!.id);
+            await deletePagesWithMoves({ db, pageIds: new Set(ids) });
+            await timelineResolverSettled();
+
+            const undo = await performHistoryAction("undo", db, {
+                currentPageId: pages[1]!.id,
+            });
+            // The page before the first deleted page shrinks back: the ripple begins there
+            expect(undo.pageIdToGoTo).toBe(pages[2]!.id);
+            expect(undo.marcherIdsToSelect?.size).toBeGreaterThan(0);
+            await expectStoreMatchesColdBuild(db, pages);
+        });
 
     it("an empty undo stack changes nothing", async ({
         db,
