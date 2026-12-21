@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import clsx from "clsx";
-import { PlusIcon, MinusIcon } from "@phosphor-icons/react";
+import { PlusIcon, MinusIcon, FrameCornersIcon } from "@phosphor-icons/react";
 import { Slider } from "@openmarch/ui";
 import { useTranslate } from "@tolgee/react";
 import { MAX_ZOOM, MIN_ZOOM } from "@/field/editor/view";
 import { useIsTouchMode } from "@/stores/InputModeStore";
+import ActionButton from "@/shortcuts/ActionButton";
 import RotateViewButton from "./RotateViewButton";
 import {
     fieldLayersIn,
@@ -268,6 +269,19 @@ export default function CanvasZoomControls({
                     disabled={!canvas}
                     className="border-stroke touch:min-h-48 touch:min-w-48 flex items-center justify-center border-l px-6 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 />
+                {/* #443: frame the selected marchers and props, or fit the field with none. A cell
+                    after Rotate, built the same way, so the row keeps the slider's height */}
+                <ActionButton
+                    action="fieldZoomToSelection"
+                    data-testid="canvas-zoom-to-selection"
+                    className="border-stroke text-text touch:min-h-48 touch:min-w-48 flex items-center justify-center border-l px-6 transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <FrameCornersIcon
+                        size={14}
+                        weight="bold"
+                        className="touch:size-24"
+                    />
+                </ActionButton>
             </div>
             <div className="flex items-stretch justify-between">
                 {/* Zoom Out Button */}

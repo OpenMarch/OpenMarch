@@ -6,6 +6,7 @@ import {
     isGliding,
     leaveFieldEditView,
     setView,
+    setViewTurn,
 } from "../fieldNavigation";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { useFieldViewStore } from "../fieldView";
@@ -197,5 +198,32 @@ describe("over the floating shape editor", () => {
         m.label.dispatchEvent(mouse("pointerdown", { x: 100, button: 0 }));
         expect(isGliding(id)).toBe(false);
         m.done();
+    });
+});
+
+describe("glideTo during a turn (#443 review)", () => {
+    it("glides from where the turn lands, not from part of the way round", async () => {
+        setViewTurn(1, { animate: true });
+        await frame();
+        await frame();
+        await frame();
+        const midway = { ...useFieldViewStore.getState() };
+        expect(midway.angle).toBeGreaterThan(0);
+        expect(midway.angle).toBeLessThan(Math.PI / 2);
+        const id = glideTo({ ...START, zoom: 1, panX: 40, panY: -30 });
+        // The turn landed at once, before the glide began
+        const landed = { ...useFieldViewStore.getState() };
+        expect(landed.angle).toBeCloseTo(Math.PI / 2);
+        await frame();
+        const first = useFieldViewStore.getState();
+        const off = (a: typeof first, b: typeof first) =>
+            Math.hypot(
+                a.panX - b.panX,
+                a.panY - b.panY,
+                (a.zoom - b.zoom) * 100,
+            );
+        expect(off(first, landed)).toBeLessThan(off(first, midway));
+        await settle(id);
+        setViewTurn(0);
     });
 });
