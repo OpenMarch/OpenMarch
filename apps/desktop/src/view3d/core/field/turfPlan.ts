@@ -21,9 +21,9 @@ import { OPENMARCH_LOGO } from "./brandMark";
 export const TURF = {
     /** Darker turf painted under the midfield logo as its shadow. */
     shadow: "rgba(12, 38, 10, 0.35)",
-    base: "#3d7a33",
-    stripeDark: "#3a7330",
-    stripeLight: "#44853a",
+    base: "#3a6238",
+    stripeDark: "#375d35",
+    stripeLight: "#3e693b",
     paint: "#f4f6f1",
 } as const;
 

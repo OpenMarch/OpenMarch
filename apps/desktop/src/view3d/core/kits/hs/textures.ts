@@ -1105,7 +1105,7 @@ export function siteTexture(s: SitePaint): CanvasTexture {
 
             if (s.infield) {
                 const f = s.infield;
-                g.fillStyle = "#3d6e31";
+                g.fillStyle = "#3a5c38";
                 g.beginPath();
                 g.arc(
                     X(f.cx - f.straight),

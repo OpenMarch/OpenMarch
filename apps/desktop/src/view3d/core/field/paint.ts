@@ -211,7 +211,7 @@ const GRAIN_LAYERS: Record<
 > = {
     grass: [
         { cellsX: GRAIN_TILE, cellsY: GRAIN_TILE, meters: 3, alpha: 0.16 },
-        { cellsX: 12, cellsY: 12, meters: 40, alpha: 0.22 },
+        { cellsX: 12, cellsY: 12, meters: 40, alpha: 0.07 },
     ],
     synthetic: [
         { cellsX: 96, cellsY: 96, meters: 1.2, alpha: 0.14 },

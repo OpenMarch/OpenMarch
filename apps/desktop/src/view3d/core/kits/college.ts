@@ -415,7 +415,7 @@ export const buildCollege: KitBuilder = ({ footprint, params, quality }) => {
     plane(
         2 * halfX,
         2 * halfZ,
-        0x2f6a2b,
+        0x34593a,
         [f.cx, 0.004, f.cz],
         "apron",
         GROUND_LAYER.track,
