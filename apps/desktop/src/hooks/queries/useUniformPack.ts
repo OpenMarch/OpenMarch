@@ -22,7 +22,6 @@ import type { ShowAsset } from "@/db-functions/showAssets";
 import { parseShowAssetRef, showAssetRefValue } from "@/showAssets/ref";
 import {
     UNIFORM_ASSET_KIND,
-    UNIFORM_PACK_PART,
     type UniformPackManifest,
 } from "@/view3d/core/uniformPack/format";
 import { runUniformPackJob } from "@/view3d/uniformPack/runUniformPackJob";

@@ -2,10 +2,12 @@ import { z } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
 import {
+    customUniformsOn,
     modesOf,
     readVenue,
     showUniforms,
     venuesFor,
+    wornMode,
 } from "@/commands/setVenue";
 import {
     brassFinishOf,
@@ -18,7 +20,10 @@ import {
     guardUniformPresetOf,
     uniformPresetOf,
 } from "@/view3d/core/marchers/uniformPresets";
-import { flatsArtworkOf } from "@/view3d/core/marchers/uniformArtwork";
+import {
+    flatsArtworkOf,
+    isUniformPackValue,
+} from "@/view3d/core/marchers/uniformArtwork";
 import {
     checkAgentParams,
     jsonSchemaOf,
@@ -69,11 +74,15 @@ async function runGet3dSetup(args: Record<string, unknown>) {
     const parsed = checkAgentParams(params, args);
     if ("refusal" in parsed) return { result: parsed.refusal };
     const { field, venue } = await readVenue(db);
-    const worn = flatsArtworkOf(venue.uniformArtwork);
-    const [uniforms, modes] = await Promise.all([
-        showUniforms(db, worn),
-        modesOf(worn),
-    ]);
+    const stored = flatsArtworkOf(venue.uniformArtwork);
+    const uniforms = await showUniforms(db, stored);
+    // a uniform gone from the show: the band wears its preset, as the uniform picker says
+    const worn =
+        stored && isUniformPackValue(stored)
+            ? (uniforms.find((u) => u.value === stored)?.value ?? null)
+            : stored;
+    const modes = await modesOf(worn);
+    const on = customUniformsOn();
     const { params: p } = venue;
     return {
         result: {
@@ -87,10 +96,7 @@ async function runGet3dSetup(args: Record<string, unknown>) {
                 crowd_colors: { home: p.homeColor, away: p.awayColor },
                 end_zones: { text: p.endZoneText, color: p.endZoneColor },
                 band_uniform: worn ?? uniformPresetOf(venue.uniforms),
-                // a mode the uniform lacks wears its first
-                uniform_mode: modes.includes(venue.uniformMode ?? "")
-                    ? venue.uniformMode!
-                    : (modes[0] ?? null),
+                uniform_mode: wornMode(modes, venue.uniformMode),
                 guard_uniform: guardUniformPresetOf(venue.guardUniforms),
                 brass: brassFinishOf(venue.brassFinish),
                 tuba: tubaModelOf(venue.tuba),
@@ -98,8 +104,11 @@ async function runGet3dSetup(args: Record<string, unknown>) {
             choices: {
                 venues: venuesFor(field),
                 lighting: [...KIT_LIGHTING[venue.kit].presets],
-                uniforms: uniforms.map(({ name, value }) => ({ name, value })),
-                uniform_modes: modes,
+                // as the picker offers them: only with custom uniforms on
+                uniforms: on
+                    ? uniforms.map(({ name, value }) => ({ name, value }))
+                    : [],
+                uniform_modes: on ? modes : [],
             },
         },
     };

@@ -4,6 +4,7 @@ import type { FieldFootprint } from "../../types";
 import {
     DEFAULT_VENUE_PARAMS,
     KIT_LIGHTING,
+    KITS_WITHOUT_STANDS,
     VENUE_KIT_IDS,
 } from "../../venueSettings";
 import { KIT_BUILDERS, KIT_FIELD_STYLE } from "..";
@@ -56,6 +57,10 @@ describe("kit registry", () => {
                 );
                 expect(kit.defaultLighting).toBe(
                     KIT_LIGHTING[id].defaultLighting,
+                );
+                // the settings offer a crowd only where there are stands
+                expect(kit.seatRows.length === 0).toBe(
+                    KITS_WITHOUT_STANDS.includes(id),
                 );
             } finally {
                 kit.dispose();

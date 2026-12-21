@@ -15,14 +15,18 @@ import {
 } from "@/db-functions/history";
 import { addShowAssetInTransaction } from "@/db-functions/showAssets";
 import { getStoredVenueSettings } from "@/db-functions/view3dVenue";
+import { uniformPackModes } from "@/hooks/queries/useUniformPack";
 import { venuePickMutationOptions } from "@/hooks/queries/useVenueSettings";
 import { showAssetRefValue } from "@/showAssets/ref";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { usePreviewModeStore } from "@/stores/PreviewModeStore";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 import type { VenueChange } from "@/view3d/core/venueChange";
 import { venueSettingsSchema } from "@/view3d/core/venueSettings";
 import { UNIFORM_PACK_PART } from "@/view3d/core/uniformPack/format";
 import { parseVenuePickBase } from "@/view3d/sync/venuePick";
 import { useVenueRequest } from "@/view3d/window/overlay/VenueControls";
+import { useCustomUniformsStore } from "@/view3d/window/uniformArtworkPreview";
 import { runCommand } from "../runCommand";
 import { setVenueCommand } from "../setVenue";
 
@@ -60,7 +64,12 @@ beforeEach(() => {
     });
 });
 
-afterEach(() => stopTimelineResolver());
+afterEach(() => {
+    stopTimelineResolver();
+    useCustomUniformsStore.setState({ enabled: true });
+    useIsPlayingStore.setState({ isPlaying: false });
+    usePreviewModeStore.setState({ isPreview: false });
+});
 
 /** The person's picks in the 3D View's settings, each its own undo step */
 async function personPicks(changes: VenueChange[]) {
@@ -141,7 +150,8 @@ async function expectSameLook(
     return call;
 }
 
-/** An imported uniform in the show; its modes come from the mock above */
+/** An imported uniform in the show, each a new file; its modes come from the mock above */
+let packs = 0;
 async function importUniform(db: DbConnection, name: string) {
     const { ref } = await db.transaction(
         async (tx) =>
@@ -150,7 +160,7 @@ async function importUniform(db: DbConnection, name: string) {
                 asset: {
                     kind: "uniform",
                     name,
-                    parts: { [UNIFORM_PACK_PART]: new Uint8Array([1, 2, 3]) },
+                    parts: { [UNIFORM_PACK_PART]: new Uint8Array([++packs]) },
                 },
             }),
     );
@@ -165,10 +175,10 @@ describeDbTests("set_venue", (it) => {
         await expectSameLook(
             db,
             [
-                { kind: "kit", kit: "college" },
-                { kind: "lighting", lighting: "dusk" },
-                { kind: "crowd", crowd: false },
-                { kind: "params", params: { homeColor: "#112233" } },
+                { kind: "kit", kit: "markDiesel" },
+                { kind: "lighting", lighting: "night" },
+                { kind: "fieldLines", fieldLines: "stadium" },
+                { kind: "params", params: { homeColor: "#11aa33" } },
                 { kind: "params", params: { endZoneText: "TIGERS" } },
                 { kind: "uniforms", uniforms: "fade" },
                 { kind: "guardUniforms", guardUniforms: "prism" },
@@ -176,10 +186,11 @@ describeDbTests("set_venue", (it) => {
                 { kind: "tuba", tuba: "sousaphone" },
             ],
             {
-                venue: "college",
-                lighting: "dusk",
-                crowd: false,
-                crowd_colors: { home: "#112233" },
+                venue: "markDiesel",
+                lighting: "night",
+                field_lines: "stadium",
+                // lowercased, as the color field commits it
+                crowd_colors: { home: "#11AA33" },
                 end_zones: { text: " TIGERS " },
                 band_uniform: "fade",
                 guard_uniform: "prism",
@@ -225,6 +236,37 @@ describeDbTests("set_venue", (it) => {
             param: "uniform_mode",
             expected: "on, off",
         });
+        // Asking for the mode it wears, or a new uniform's first, adds no step
+        await call("set_venue", { band_uniform: "fade" });
+        const group = await getCurrentUndoGroup(db);
+        const back = { band_uniform: value, uniform_mode: "on" };
+        expect(await call("set_venue", back)).toMatchObject({ ok: true });
+        expect((await look(db))!.uniformMode).toBeUndefined();
+        expect(await call("set_venue", { uniform_mode: "on" })).toMatchObject({
+            summary: "Nothing changed: it was already that way.",
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        // Two uniforms by one name: the agent gives a value instead
+        const twin = await importUniform(db, "Home uniform");
+        expect(
+            await call("set_venue", { band_uniform: "Home uniform" }),
+        ).toMatchObject({ ok: false, expected: `${value}, ${twin}` });
+        // "Band wears" shows only for two modes or more
+        vi.mocked(uniformPackModes).mockResolvedValueOnce(["only"]);
+        expect(await call("set_venue", { uniform_mode: "only" })).toMatchObject(
+            { ok: false, param: "uniform_mode" },
+        );
+    });
+
+    it("dresses the band in the sample uniform", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await expectSameLook(
+            db,
+            [{ kind: "uniformArtwork", uniformArtwork: "sample" }],
+            { band_uniform: "sample" },
+        );
     });
 
     it("refuses what the 3D View doesn't offer here, naming what it does, dry run or not", async ({
@@ -260,6 +302,13 @@ describeDbTests("set_venue", (it) => {
                 },
             ],
             [{ uniform_mode: "off" }, { param: "uniform_mode" }],
+            // blank has no stands, and the colors show only with the crowd on
+            [{ venue: "blank", crowd: true }, { param: "crowd" }],
+            [
+                { crowd: false, crowd_colors: { home: "#ffffff" } },
+                { param: "crowd_colors" },
+            ],
+            [{ end_zones: {} }, { param: "end_zones" }],
         ];
         for (const [args, expected] of cases)
             await expectSameRefusal(
@@ -274,6 +323,40 @@ describeDbTests("set_venue", (it) => {
         })) as ToolResult & { expected: string };
         expect(tooBig.expected.split(", ")).toContain("college");
         expect(tooBig.expected.split(", ")).not.toContain("nightpound");
+
+        // Custom uniforms off: the picker offers the built-in ones only
+        await importUniform(db, "Home uniform");
+        useCustomUniformsStore.setState({ enabled: false });
+        for (const args of [
+            { band_uniform: "sample" },
+            { band_uniform: "Home uniform" },
+            { uniform_mode: "on" },
+        ])
+            await expectSameRefusal(
+                db,
+                setVenueCommand,
+                args,
+                () => call("set_venue", args),
+                { reason: expect.stringContaining("Custom uniforms") },
+            );
+        expect(await callAgentTool("get_3d_setup", {})).toMatchObject({
+            choices: { uniforms: [], uniform_modes: [] },
+        });
+
+        // As every write: not while playing or in Preview, nor on a stale revision
+        const write = { crowd: false };
+        expect(
+            await call("set_venue", { ...write, expect_revision: -1 }),
+        ).toMatchObject({ code: "stale_revision" });
+        useIsPlayingStore.setState({ isPlaying: true });
+        expect(await call("set_venue", write)).toMatchObject({
+            code: "playing",
+        });
+        useIsPlayingStore.setState({ isPlaying: false });
+        usePreviewModeStore.setState({ isPreview: true });
+        expect(await call("set_venue", write)).toMatchObject({
+            code: "read_only_view",
+        });
         expect(await look(db)).toEqual(before);
     });
 });

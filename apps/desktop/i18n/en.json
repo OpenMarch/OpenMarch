@@ -1093,11 +1093,14 @@
             }
         },
         "setVenue": {
+            "crowdOff": "The crowd is off, so its colors can't be set. Turn it on in the same call with crowd: true.",
+            "customOff": "Custom uniforms aren't on in the 3D View's settings, so only the built-in uniforms can be picked, with no modes: {choices}.",
             "description": "Sets the show's 3D look, as the 3D View's settings do: the venue, its lighting, the field lines on a venue with a field of its own, the crowd and its colors, the end zones' lettering and color, the band's uniform and the mode it wears (Band wears), the guard's uniform, the brass finish and what the Tuba section carries. Give only what changes; the rest stays. get_3d_setup reads the current look and the choices offered here. Switching venue keeps the lighting when the new venue has it, otherwise takes its default. A uniform has to be in the show already: an agent can't import or download one. One undo step; running it again changes nothing.",
-            "noModes": "There's no mode to pick: the band doesn't wear an imported uniform with modes.",
+            "noModes": "There's no mode to pick: the band doesn't wear an imported uniform with two or more modes.",
             "notHere": "This venue has no “{param}”. Venues that have it: {choices}.",
-            "notInShow": "That uniform isn't in the show, and an agent can't import or download one: the person imports uniforms in the 3D View's settings. Choose one of: {choices}.",
+            "notInShow": "That uniform isn't in the show, and an agent can't import or download one: the person imports uniforms in the 3D View's settings. get_3d_setup lists the show's uniforms; the built-in ones are: {choices}.",
             "notOffered": "“{param}” can't be that here. Choose one of: {choices}.",
+            "sameName": "More than one of the show's uniforms has that name. Give the uniform's value from get_3d_setup instead.",
             "summary": "Set the show's 3D look.",
             "summaryDryRun": "Would set the show's 3D look.",
             "title": "Set the 3D look",

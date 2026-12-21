@@ -40,6 +40,7 @@ import { DirectionChangeStatus } from "./DirectionChangeProgress";
 import {
     END_ZONE_TEXT_MAX,
     KITS_WITHOUT_END_ZONES,
+    KITS_WITHOUT_STANDS,
     KITS_WITH_OWN_FIELD,
 } from "@/view3d/core/venueSettings";
 import { UniformTemplateControls } from "./UniformTemplateControls";
@@ -97,9 +98,8 @@ export function SettingsPanel({
     initialTab?: SettingsTab;
 }) {
     const { t } = useTranslate();
-    const kit = useView3dSceneStore((s) => s.kit);
     const kitId = useView3dSceneStore((s) => s.kitId);
-    const hasStands = !!kit && kit.seatRows.length > 0;
+    const hasStands = !!kitId && !KITS_WITHOUT_STANDS.includes(kitId);
     const [tab, setTab] = useState<SettingsTab>(
         () => initialTab ?? loadSettingsTab(),
     );

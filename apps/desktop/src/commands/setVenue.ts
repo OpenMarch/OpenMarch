@@ -14,7 +14,7 @@ import {
     uniformPackEntries,
     uniformPackModes,
 } from "@/hooks/queries/useUniformPack";
-import { parseShowAssetRef } from "@/showAssets/ref";
+import { parseShowAssetRef, showAssetRefValue } from "@/showAssets/ref";
 import {
     applyVenueChange,
     venueChanged,
@@ -25,8 +25,10 @@ import {
     KIT_LIGHTING,
     KITS_WITH_OWN_FIELD,
     KITS_WITHOUT_END_ZONES,
+    KITS_WITHOUT_STANDS,
     LIGHTING_PRESETS,
     VENUE_KIT_IDS,
+    hexColorSchema,
     kitFitsField,
     type VenueSettings,
 } from "@/view3d/core/venueSettings";
@@ -41,7 +43,8 @@ import {
     type FlatsArtworkKey,
 } from "@/view3d/core/marchers/uniformArtwork";
 import { FINISHES, TUBA_MODELS } from "@/view3d/core/instruments/catalog";
-import { CUSTOM_UNIFORMS_AVAILABLE } from "@/view3d/window/uniformArtworkPreview";
+import type { VenueKitId } from "@/view3d/core/types";
+import { useCustomUniformsStore } from "@/view3d/window/uniformArtworkPreview";
 import { refused, succeed } from "./runCommand";
 import { NothingChanged, planAndWrite, summaryOf } from "./writeStep";
 import type { CommandRefusal } from "./result";
@@ -55,9 +58,16 @@ import type { CommandDefinition } from "./types";
  * the show already. `get_3d_setup` (`agents/tools/view3dTools.ts`) reads the same fields.
  */
 
-const color = z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/, 'Expected a "#rrggbb" color');
+// lowercase, as the color fields commit it
+const color = hexColorSchema.toLowerCase();
+
+/** A nested choice that names at least one thing */
+const someOf = <T extends z.ZodRawShape>(shape: T) =>
+    z
+        .object(shape)
+        .strict()
+        .refine((o) => Object.keys(o).length > 0, "give at least one")
+        .optional();
 
 const params = z
     .object({
@@ -73,25 +83,21 @@ const params = z
                 `Venues with a field of their own (${KITS_WITH_OWN_FIELD.join(", ")}): paint the show's lines, or the stadium's.`,
             ),
         crowd: z.boolean().optional().describe("Whether the stands are full."),
-        crowd_colors: z
-            .object({ home: color.optional(), away: color.optional() })
-            .strict()
-            .optional(),
-        end_zones: z
-            .object({
-                text: z.string().trim().max(END_ZONE_TEXT_MAX).optional(),
-                color: color.optional(),
-            })
-            .strict()
-            .optional()
-            .describe("The end zones' lettering and color; outdoor venues."),
+        crowd_colors: someOf({
+            home: color.optional(),
+            away: color.optional(),
+        }).describe("While the crowd is on."),
+        end_zones: someOf({
+            text: z.string().trim().max(END_ZONE_TEXT_MAX).optional(),
+            color: color.optional(),
+        }).describe("The end zones' lettering and color; outdoor venues."),
         band_uniform: z
             .string()
             .min(1)
             .max(200)
             .optional()
             .describe(
-                `A built-in uniform (${UNIFORM_PRESET_IDS.join(", ")}), "sample" for the sample flats uniform, or one of the show's imported uniforms by the name or value get_3d_setup lists.`,
+                `A built-in uniform (${UNIFORM_PRESET_IDS.join(", ")}), "sample" for the sample flats uniform, or one of the show's imported uniforms by the name or value get_3d_setup lists. Custom uniforms only while the person has them on.`,
             ),
         uniform_mode: z
             .string()
@@ -99,7 +105,7 @@ const params = z
             .max(32)
             .optional()
             .describe(
-                "Band wears: a mode of the imported uniform the band wears, by id; get_3d_setup lists them.",
+                "Band wears: a mode of the imported uniform the band wears, by id, when it has two or more; get_3d_setup lists them.",
             ),
         guard_uniform: z.enum(GUARD_UNIFORM_PRESET_IDS).optional(),
         brass: z.enum(FINISHES).optional().describe("The brass line's finish."),
@@ -114,18 +120,43 @@ export type SetVenueParams = z.infer<typeof params>;
 
 type Refused = { refusal: CommandRefusal };
 
-/** The one refusal for a choice the 3D View doesn't offer here: it names the ones it does */
+/**
+ * The one refusal for a choice the 3D View doesn't offer here. `choices` go in the reason, so only
+ * the app's own ids; `expected` may add the show's uniform names (text people wrote)
+ */
 const notOffered = (
-    key: "notOffered" | "tooBig" | "notHere" | "notInShow" | "noModes",
+    key:
+        | "notOffered"
+        | "tooBig"
+        | "notHere"
+        | "notInShow"
+        | "sameName"
+        | "noModes"
+        | "customOff"
+        | "crowdOff",
     param: string,
     choices: readonly string[] = [],
+    expected: readonly string[] = choices,
 ): Refused =>
     refused(
         "invalid_params",
         `commands.setVenue.${key}`,
-        { param, ...(choices.length ? { expected: choices.join(", ") } : {}) },
+        {
+            param,
+            ...(expected.length ? { expected: expected.join(", ") } : {}),
+        },
         { choices: choices.join(", ") },
     );
+
+/** The venues that have something, for a refusal on one that doesn't */
+const venuesWithout = (without: readonly VenueKitId[]) =>
+    VENUE_KIT_IDS.filter((k) => !without.includes(k));
+
+/** Whether the uniform picker offers custom uniforms: the build has them and the person has them on */
+export function customUniformsOn(): boolean {
+    const { available, enabled } = useCustomUniformsStore.getState();
+    return available && enabled;
+}
 
 /** The show's field and the venue it has now (stored, or the field's default) */
 export async function readVenue(db: DbConnection | DbTransaction) {
@@ -139,13 +170,12 @@ export const venuesFor = (field: FieldProperties) =>
 
 /**
  * The show's imported uniforms as the uniform picker lists them: the version the band wears, else
- * each one's newest. None in a build without custom uniforms.
+ * each one's newest
  */
 export async function showUniforms(
     db: DbConnection | DbTransaction,
     worn: FlatsArtworkKey | null,
 ) {
-    if (!CUSTOM_UNIFORMS_AVAILABLE) return [];
     const packs = uniformPackEntries(await getShowAssets({ db }));
     const wornEntry = worn ? uniformEntryOf(packs, worn) : undefined;
     return packs.map((entry) => ({
@@ -155,51 +185,74 @@ export async function showUniforms(
     }));
 }
 
-/** The mode ids of the imported uniform `worn` names; none for a preset or the sample */
-export const modesOf = async (worn: FlatsArtworkKey | null) =>
-    (CUSTOM_UNIFORMS_AVAILABLE &&
-        worn &&
-        isUniformPackValue(worn) &&
-        (await uniformPackModes(worn))) ||
-    [];
+/**
+ * The modes "Band wears" offers for the uniform `worn` names: none for a preset, the sample, or
+ * an imported uniform with fewer than two
+ */
+export async function modesOf(worn: FlatsArtworkKey | null) {
+    const modes =
+        (worn && isUniformPackValue(worn) && (await uniformPackModes(worn))) ||
+        [];
+    return modes.length >= 2 ? modes : [];
+}
+
+/** The mode the band wears in `modes`: the stored one, else the first */
+export const wornMode = (modes: readonly string[], stored?: string) =>
+    stored !== undefined && modes.includes(stored)
+        ? stored
+        : (modes[0] ?? null);
 
 /**
  * The band's uniform and mode as venue changes, worked out before the write: an imported
- * uniform's modes are read in a worker. The uniform the band already wears is no change.
+ * uniform's modes are read in a worker. What the band already wears is no change.
  */
 async function uniformChanges(
     { band_uniform: wanted, uniform_mode: mode }: SetVenueParams,
     db: DbConnection,
 ): Promise<VenueChange[] | Refused> {
-    const worn = flatsArtworkOf((await readVenue(db)).venue.uniformArtwork);
+    const { venue } = await readVenue(db);
+    const worn = flatsArtworkOf(venue.uniformArtwork);
+    const on = customUniformsOn();
+    const builtIn = [...UNIFORM_PRESET_IDS, ...(on ? ["sample"] : [])];
     let wears = worn;
     const changes: VenueChange[] = [];
     if (wanted !== undefined) {
         const uniforms = await showUniforms(db, worn);
         const id = parseShowAssetRef(wanted)?.id;
-        const flats =
-            wanted === "sample" && CUSTOM_UNIFORMS_AVAILABLE
-                ? "sample"
-                : uniforms.find((u) => u.name === wanted || u.id === id)?.value;
+        const matches = uniforms.filter((u) =>
+            id ? u.id === id : u.name === wanted,
+        );
+        const flats = wanted === "sample" ? "sample" : matches[0]?.value;
         if (UNIFORM_PRESET_IDS.includes(wanted as UniformPresetId)) {
             wears = null;
             changes.push({
                 kind: "uniforms",
                 uniforms: wanted as UniformPresetId,
             });
-        } else if (!flats)
-            return notOffered("notInShow", "band_uniform", [
-                ...UNIFORM_PRESET_IDS,
-                ...(CUSTOM_UNIFORMS_AVAILABLE ? ["sample"] : []),
+        } else if (on && matches.length > 1)
+            return notOffered(
+                "sameName",
+                "band_uniform",
+                [],
+                matches.map((u) => u.value),
+            );
+        else if (flats !== undefined && flats === worn) {
+            // already worn: keeps its mode
+        } else if (!on)
+            return notOffered("customOff", "band_uniform", UNIFORM_PRESET_IDS);
+        else if (!flats)
+            return notOffered("notInShow", "band_uniform", builtIn, [
+                ...builtIn,
                 ...uniforms.map((u) => u.name),
             ]);
-        // the uniform it already wears keeps its mode
-        else if (flats !== worn) {
+        else {
             wears = flats;
             changes.push({ kind: "uniformArtwork", uniformArtwork: flats });
         }
     }
     if (mode !== undefined) {
+        if (!on)
+            return notOffered("customOff", "uniform_mode", UNIFORM_PRESET_IDS);
         const modes = await modesOf(wears);
         if (!modes.includes(mode))
             return notOffered(
@@ -207,9 +260,28 @@ async function uniformChanges(
                 "uniform_mode",
                 modes,
             );
-        changes.push({ kind: "uniformMode", uniformMode: mode });
+        // the mode it wears already (a new uniform starts in its first) is no change
+        const now = wornMode(
+            modes,
+            wears === worn ? venue.uniformMode : undefined,
+        );
+        if (mode !== now)
+            changes.push({ kind: "uniformMode", uniformMode: mode });
     }
     return changes;
+}
+
+/** A picked imported uniform that left the show while the call waited (Remove unused assets) */
+async function uniformGone(
+    uniform: VenueChange[],
+    db: DbConnection | DbTransaction,
+) {
+    const picked = uniform.find((c) => c.kind === "uniformArtwork");
+    if (!picked || !isUniformPackValue(picked.uniformArtwork)) return undefined;
+    const assets = await getShowAssets({ db });
+    return assets.some((a) => showAssetRefValue(a) === picked.uniformArtwork)
+        ? undefined
+        : notOffered("notInShow", "band_uniform", UNIFORM_PRESET_IDS);
 }
 
 /** Every change the call asks for, checked against the venue it lands on, then the new venue */
@@ -236,12 +308,22 @@ function planVenue(
             return notOffered("notHere", "field_lines", KITS_WITH_OWN_FIELD);
         changes.push({ kind: "fieldLines", fieldLines: p.field_lines });
     }
+    for (const param of ["crowd", "crowd_colors"] as const)
+        if (p[param] !== undefined && KITS_WITHOUT_STANDS.includes(kit))
+            return notOffered(
+                "notHere",
+                param,
+                venuesWithout(KITS_WITHOUT_STANDS),
+            );
     if (p.crowd !== undefined) changes.push({ kind: "crowd", crowd: p.crowd });
+    // the colors show only while the crowd is on
+    if (p.crowd_colors && !(p.crowd ?? venue.crowd))
+        return notOffered("crowdOff", "crowd_colors");
     if (p.end_zones && KITS_WITHOUT_END_ZONES.includes(kit))
         return notOffered(
             "notHere",
             "end_zones",
-            VENUE_KIT_IDS.filter((k) => !KITS_WITHOUT_END_ZONES.includes(k)),
+            venuesWithout(KITS_WITHOUT_END_ZONES),
         );
     const venueParams = {
         homeColor: p.crowd_colors?.home,
@@ -287,7 +369,9 @@ export const setVenueCommand: CommandDefinition<SetVenueParams> = {
             ctx,
             // the person's venue change's step name (`updateVenueSettings`)
             "updateVenueSettings",
-            async (db) => planVenue(p, uniform, await readVenue(db)),
+            async (db) =>
+                (await uniformGone(uniform, db)) ??
+                planVenue(p, uniform, await readVenue(db)),
             async (tx, { next, changed }) => {
                 if (!changed) throw new NothingChanged(undefined);
                 await updateVenueSettingsInTransaction({ tx, settings: next });

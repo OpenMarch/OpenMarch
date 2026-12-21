@@ -58,7 +58,7 @@ export const LIGHTING_PRESETS = [
 ] as const satisfies readonly LightingPreset[];
 
 /** "#rrggbb" */
-const hexColorSchema = z
+export const hexColorSchema = z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, 'Expected a "#rrggbb" color');
 
@@ -171,6 +171,9 @@ export const KITS_WITHOUT_END_ZONES: readonly VenueKitId[] = [
     "arena",
     "nightpound",
 ];
+
+/** Venues without stands, so the 3D View settings offer no crowd. */
+export const KITS_WITHOUT_STANDS: readonly VenueKitId[] = ["blank"];
 
 /** End-zone lettering longer than this doesn't fit at a readable size. */
 export const END_ZONE_TEXT_MAX = 24;
