@@ -51,6 +51,8 @@ import DrillReportFields, {
     type PickProblem,
 } from "./DrillReportFields";
 import { drillFileProblem, type ReportDrillFile } from "./drillReportFiles";
+import ScoreReportFields from "./ScoreReportFields";
+import { scoreFileProblem } from "./scoreReportFiles";
 
 export interface RecordingInProgress {
     readonly startedAt: number;
@@ -91,6 +93,16 @@ export default function ReportForm({
     const [pickProblem, setPickProblem] = useState<PickProblem | null>(null);
     const drillImport = draft.type === "drill_import";
     const needsDrillFile = drillImport && drillFile === null;
+
+    // A music import report: the score
+    const [scoreFile, setScoreFile] = useState<PickedFile | null>(null);
+    const [loadingScoreFile, setLoadingScoreFile] = useState(false);
+    const [scorePickProblem, setScorePickProblem] = useState<
+        "type" | "size" | null
+    >(null);
+    const musicImport = draft.type === "music_import";
+    const needsScoreFile = musicImport && scoreFile === null;
+    const needsImportFile = needsDrillFile || needsScoreFile;
 
     // Whatever opened the drawer may ask for a kind of report ("Report this drill")
     const requested = useReportDrawerStore((s) => s.requested);
@@ -152,6 +164,45 @@ export default function ReportForm({
         setPickProblem(reason ? { slot: "drill_file", reason } : null);
         if (!reason) takeDrill(file);
     };
+
+    // A music import report starts with the score last picked for importing, named in the title
+    const takeScore = (file: PickedFile) => {
+        setScoreFile(file);
+        setScorePickProblem(null);
+        setDraft((d) =>
+            d.title.trim()
+                ? d
+                : {
+                      ...d,
+                      title: t("feedback.score.titleDefault", {
+                          fileName: file.name,
+                      }),
+                  },
+        );
+    };
+    // Once when the form turns to a music import, and again on each "Send us this score"
+    const lastScoreAsk = useRef<number | null>(null);
+    const scoreAsk = requested?.type === "music_import" ? requested.nonce : 0;
+    useEffect(() => {
+        if (!musicImport || lastScoreAsk.current === scoreAsk) return;
+        lastScoreAsk.current = scoreAsk;
+        setLoadingScoreFile(true);
+        void window.electron.report
+            .lastScoreFile()
+            .then((file) => {
+                if (file && !scoreFileProblem(file.name, file.bytes.byteLength))
+                    takeScore({
+                        name: file.name,
+                        bytes: toArrayBuffer(file.bytes),
+                    });
+            })
+            .catch(() => {
+                // Nothing remembered: the form asks for it
+            })
+            .finally(() => setLoadingScoreFile(false));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [musicImport, scoreAsk]);
+
     const drillFilesToSend = (): ReportDrillFile[] =>
         drillImport && drillFile
             ? [
@@ -168,6 +219,7 @@ export default function ReportForm({
         recording.state.status === "done" ||
         draft.title.trim() !== "" ||
         draft.drillProblems.length > 0 ||
+        draft.musicProblems.length > 0 ||
         Object.keys(charts).length > 0 ||
         Object.values(draft.answers).some((a) => a?.trim());
     useEffect(() => setDirty(dirty), [dirty, setDirty]);
@@ -233,10 +285,13 @@ export default function ReportForm({
         setError(null);
         try {
             const drillFiles = drillFilesToSend();
+            const scoreFileToSend =
+                musicImport && scoreFile ? scoreFile : undefined;
             const payload = buildPayload(draft, context, {
                 hasVideo,
                 hasShowFile: sendsShowFile,
                 hasDrillFile: drillFiles.length > 0,
+                hasScoreFile: scoreFileToSend !== undefined,
             });
             const { url, showFileTooLarge } = await submitReport(payload, {
                 sendShowFile: sendsShowFile,
@@ -251,6 +306,7 @@ export default function ReportForm({
                           }
                         : undefined,
                 drillFiles,
+                scoreFile: scoreFileToSend,
             });
             onSent({ url, showFileTooLarge });
         } catch (error) {
@@ -272,7 +328,7 @@ export default function ReportForm({
             className="mx-auto flex max-w-[36rem] flex-col gap-24 px-24 py-24"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (problems.length === 0 && !needsDrillFile && !sending)
+                if (problems.length === 0 && !needsImportFile && !sending)
                     void send();
             }}
         >
@@ -325,6 +381,18 @@ export default function ReportForm({
                     }
                     pickProblem={pickProblem}
                     onPickProblem={setPickProblem}
+                />
+            )}
+
+            {musicImport && (
+                <ScoreReportFields
+                    scoreFile={scoreFile}
+                    loadingScoreFile={loadingScoreFile}
+                    onScoreFile={takeScore}
+                    problems={draft.musicProblems}
+                    onProblems={(musicProblems) => update({ musicProblems })}
+                    pickProblem={scorePickProblem}
+                    onPickProblem={setScorePickProblem}
                 />
             )}
 
@@ -449,6 +517,21 @@ export default function ReportForm({
                                     }
                                 />
                             )}
+                            {musicImport && scoreFile && (
+                                <CheckRow
+                                    id="report-score-test-public"
+                                    checked={draft.consent.scoreTestPublic}
+                                    onChange={(v) =>
+                                        setConsent("scoreTestPublic", v)
+                                    }
+                                    label={
+                                        <T keyName="feedback.public.scoreTest" />
+                                    }
+                                    hint={
+                                        <T keyName="feedback.public.scoreTest.hint" />
+                                    }
+                                />
+                            )}
                             <CheckRow
                                 id="report-credit"
                                 checked={draft.consent.creditByName}
@@ -464,7 +547,7 @@ export default function ReportForm({
                             className="self-start"
                             disabled={
                                 problems.length > 0 ||
-                                needsDrillFile ||
+                                needsImportFile ||
                                 sending ||
                                 recording.state.status === "recording"
                             }
@@ -480,6 +563,11 @@ export default function ReportForm({
                         {needsDrillFile && !loadingDrillFile && (
                             <p className="text-sub text-text-subtitle">
                                 <T keyName="feedback.drill.file.needed" />
+                            </p>
+                        )}
+                        {needsScoreFile && !loadingScoreFile && (
+                            <p className="text-sub text-text-subtitle">
+                                <T keyName="feedback.score.file.needed" />
                             </p>
                         )}
                         {error && (

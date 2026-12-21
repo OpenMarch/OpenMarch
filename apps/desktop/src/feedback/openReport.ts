@@ -123,3 +123,6 @@ export const openReport = (type?: ReportType) =>
 
 /** "Report a drill import problem": the drawer on a drill import report */
 export const openDrillImportReport = () => openReport("drill_import");
+
+/** "Send us this score" / "Something's wrong?" after a MusicXML import: the drawer on a music import report */
+export const openMusicImportReport = () => openReport("music_import");

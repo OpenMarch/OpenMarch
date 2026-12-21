@@ -50,7 +50,11 @@ import {
     wizardStateToFormState,
 } from "./newShowTypes";
 import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
-import { completeNewShow, NewShowError } from "./newShowCompletion";
+import {
+    completeNewShow,
+    ensureHistoryTriggers,
+    NewShowError,
+} from "./newShowCompletion";
 import { conToastError } from "@/utilities/utils";
 import { drillImportFailed } from "@/drillImport/DrillImportNotices";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
@@ -140,6 +144,8 @@ export default function NewShowDialog({
     const [isCompleting, setIsCompleting] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const [isCreatingDraft, setIsCreatingDraft] = useState(false);
+    /** Counts closes, so a draft that finishes after the wizard closed is thrown away */
+    const closeCountRef = useRef(0);
 
     const wizardSteps = useMemo(
         () => getWizardSteps(wizardState),
@@ -171,6 +177,7 @@ export default function NewShowDialog({
     }, [open, resetWizard]);
 
     const closeAndReset = useCallback(async () => {
+        closeCountRef.current += 1;
         if (wizardState.draftFilePath) {
             await window.electron.discardNewShowDraft();
             await invalidateDatabaseReadyQueries(queryClient);
@@ -198,9 +205,26 @@ export default function NewShowDialog({
         [requestClose, onOpenChange],
     );
 
+    // The report drawer can't be used under the setup, so reporting a score that didn't import
+    // leaves it first, asking (as closing does) when there's something to lose
+    const reportAfterExit = useRef<(() => void) | null>(null);
+    const leaveForReport = useCallback(
+        (report: () => void) => {
+            if (hasNewShowProgress(wizardState)) {
+                reportAfterExit.current = report;
+                setShowExitConfirm(true);
+            } else {
+                void closeAndReset().then(report);
+            }
+        },
+        [wizardState, closeAndReset],
+    );
+
     const confirmExit = useCallback(() => {
+        const report = reportAfterExit.current;
+        reportAfterExit.current = null;
         setShowExitConfirm(false);
-        void closeAndReset();
+        void closeAndReset().then(() => report?.());
     }, [closeAndReset]);
 
     const markStepComplete = useCallback(() => {
@@ -209,11 +233,26 @@ export default function NewShowDialog({
 
     const ensureDraftCreated = useCallback(async (): Promise<string | null> => {
         if (wizardState.draftFilePath) return wizardState.draftFilePath;
+        const closeCount = closeCountRef.current;
         setIsCreatingDraft(true);
         try {
             const result = await window.electron.createNewShowDraft();
             if (typeof result === "number" || !result.path) {
                 throw new Error("Failed to create draft file");
+            }
+            try {
+                // The steps after this one write to the draft with undo history (a MusicXML import)
+                await ensureHistoryTriggers();
+            } catch (error) {
+                await window.electron.discardNewShowDraft();
+                await invalidateDatabaseReadyQueries(queryClient);
+                throw error;
+            }
+            if (closeCountRef.current !== closeCount) {
+                // The wizard closed while the draft was being made
+                await window.electron.discardNewShowDraft();
+                await invalidateDatabaseReadyQueries(queryClient);
+                return null;
             }
             setWizardState((prev) => ({
                 ...prev,
@@ -226,7 +265,7 @@ export default function NewShowDialog({
         } finally {
             setIsCreatingDraft(false);
         }
-    }, [wizardState.draftFilePath, t]);
+    }, [wizardState.draftFilePath, t, queryClient]);
 
     const handleNext = useCallback(async (): Promise<boolean> => {
         if (!canGoNext || isCompleting || isCreatingDraft) return false;
@@ -656,6 +695,7 @@ export default function NewShowDialog({
                     <TempoStep
                         tempo={wizardState.tempo}
                         onChange={handleTempoChange}
+                        leaveForReport={leaveForReport}
                     />
                 );
             default:
@@ -685,6 +725,7 @@ export default function NewShowDialog({
         handleFrontEnsembleChange,
         handleAudioChange,
         handleTempoChange,
+        leaveForReport,
     ]);
 
     const stepCopy = STEP_COPY[currentStep];
@@ -744,7 +785,11 @@ export default function NewShowDialog({
 
             <AlertDialog
                 open={showExitConfirm}
-                onOpenChange={setShowExitConfirm}
+                onOpenChange={(nextOpen) => {
+                    // Kept editing: no report after all
+                    if (!nextOpen) reportAfterExit.current = null;
+                    setShowExitConfirm(nextOpen);
+                }}
             >
                 <AlertDialogContent>
                     <AlertDialogTitle>
@@ -758,7 +803,10 @@ export default function NewShowDialog({
                             <Button
                                 variant="secondary"
                                 size="compact"
-                                onClick={() => setShowExitConfirm(false)}
+                                onClick={() => {
+                                    reportAfterExit.current = null;
+                                    setShowExitConfirm(false);
+                                }}
                             >
                                 <T keyName="launchpage.newShow.exitConfirm.cancel" />
                             </Button>

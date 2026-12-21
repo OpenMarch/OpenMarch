@@ -67,6 +67,7 @@ describe("buildPayload", () => {
                 showFilePublic: true,
                 creditByName: true,
                 drillTestPublic: true,
+                scoreTestPublic: true,
             },
         };
         const payload = buildPayload(draft, context, {
@@ -115,6 +116,73 @@ describe("buildPayload", () => {
         );
         expect(payload).not.toHaveProperty("drill_problems");
         expect(payload.consent).not.toHaveProperty("drill_test_public");
+    });
+
+    it("sends a music import report's boxes in checkbox order, its notes, and its test consent only with the score", () => {
+        const score: ReportDraft = {
+            ...EMPTY_DRAFT,
+            type: "music_import",
+            title: "Fall Show.mxl didn't import right",
+            answers: {
+                scoreNotes: "  Bar 37 tempo change missing  ",
+                drillNotes: "stale",
+                whatWentWrong: "stale",
+            },
+            musicProblems: ["would_not_import", "tempo_wrong", "counts_off"],
+            drillProblems: ["spots_off"],
+            consent: {
+                ...EMPTY_DRAFT.consent,
+                scoreTestPublic: true,
+                drillTestPublic: true,
+            },
+        };
+        expect(draftProblems(score)).toEqual([]);
+        const payload = buildPayload(score, context, {
+            hasVideo: false,
+            hasShowFile: false,
+            hasScoreFile: true,
+        });
+        expect(payload.kind).toBe("music_import");
+        expect(payload.answers).toEqual({
+            what_went_wrong: "Bar 37 tempo change missing",
+        });
+        expect(payload.music_problems).toEqual([
+            "counts_off",
+            "tempo_wrong",
+            "would_not_import",
+        ]);
+        expect(payload).not.toHaveProperty("drill_problems");
+        expect(payload.consent.score_test_public).toBe(true);
+        expect(payload.consent).not.toHaveProperty("drill_test_public");
+
+        const noFile = buildPayload(score, context, {
+            hasVideo: false,
+            hasShowFile: false,
+        });
+        expect(noFile.consent.score_test_public).toBe(false);
+    });
+
+    it("asks only for a title on a music import report; the notes are optional", () => {
+        expect(draftProblems({ ...EMPTY_DRAFT, type: "music_import" })).toEqual(
+            ["title"],
+        );
+    });
+
+    it("sends no music fields on other kinds of report", () => {
+        for (const type of ["broken", "drill_import"] as const) {
+            const payload = buildPayload(
+                {
+                    ...broken,
+                    type,
+                    musicProblems: ["tempo_wrong"],
+                    consent: { ...broken.consent, scoreTestPublic: true },
+                },
+                context,
+                { hasVideo: false, hasShowFile: false, hasScoreFile: true },
+            );
+            expect(payload).not.toHaveProperty("music_problems");
+            expect(payload.consent).not.toHaveProperty("score_test_public");
+        }
     });
 
     it("refuses a draft that isn't ready", () => {

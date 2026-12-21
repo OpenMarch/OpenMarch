@@ -1013,6 +1013,12 @@
         "width": 912,
         "height": 1904
     },
+    "start-report-drawer-score": {
+        "chapter": "start",
+        "kind": "still",
+        "width": 912,
+        "height": 1904
+    },
     "start-select-first-page": {
         "chapter": "start",
         "kind": "clip",
