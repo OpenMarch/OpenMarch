@@ -20,7 +20,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
 import { cueKeys } from "@/hooks/queries/useCues";
 import { cameraCutKeys } from "@/hooks/queries/useCameraCuts";
-import { conToastError } from "@/utilities/utils";
+import {
+    musicXmlImportFailed,
+    type LeaveForReport,
+} from "./MusicXmlImportNotices";
 import tolgee from "@/global/singletons/Tolgee";
 import {
     Measure as ParserMeasure,
@@ -241,12 +244,12 @@ export const _importMusicXmlFile = async ({
 // React Query mutation hooks
 /**
  * @param mutationFn - The mutation function to run
- * @param errorKey - The tolgee key to display on error (create one if it doesn't exist)
+ * @param onError - Says the import failed
  * @param successKey - Optional, the tolgee key to display on success
  */
 const useMusicXmlMutation = <TArgs>(
     mutationFn: (args: TArgs) => Promise<ImportResult>,
-    errorKey: string,
+    onError: (error: unknown, args: TArgs) => void,
     successKey?: string,
 ) => {
     const { fetchTimingObjects } = useTimingObjects();
@@ -269,14 +272,18 @@ const useMusicXmlMutation = <TArgs>(
                 tolgee.t(successKey);
             }
         },
-        onError: (error) => {
-            conToastError(tolgee.t(errorKey), error);
-        },
+        onError,
     });
 };
 
 // Public mutation hooks
-export const useImportMusicXml = () => {
+/**
+ * Imports a MusicXML score in the New show setup. `leaveForReport` leaves the setup, so a failed
+ * import's "Send us this score" can open the report drawer.
+ */
+export const useImportMusicXml = ({
+    leaveForReport,
+}: { leaveForReport?: LeaveForReport } = {}) => {
     return useMusicXmlMutation(
         async ({ file, ...rest }: MusicXmlImportData) =>
             _importMusicXmlFile({
@@ -286,6 +293,12 @@ export const useImportMusicXml = () => {
                     parsed: await parseMusicXmlFile(file),
                 },
             }),
-        "music.importError",
+        (error, { file }) =>
+            musicXmlImportFailed({
+                error,
+                fileName: file.name,
+                source: "new show",
+                leaveForReport,
+            }),
     );
 };

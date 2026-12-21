@@ -1,10 +1,12 @@
 import { T, useTranslate } from "@tolgee/react";
 import {
+    Button,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogTitle,
 } from "@openmarch/ui";
+import { canSendReports, openMusicImportReport } from "@/feedback/openReport";
 import { useMusicXmlChecksStore } from "@/stores/MusicXmlChecksStore";
 import { formatList } from "@/utilities/formatList";
 
@@ -14,6 +16,7 @@ const SHOWN_MEASURES = 6;
 /**
  * What to check in the score after a MusicXML import: what the importer guessed, couldn't read,
  * or found contradicting itself, with the measures to look at. Opened from the import's toast.
+ * "Something's wrong?" opens a music import report with the score.
  */
 export default function MusicXmlChecksDialog() {
     const { t } = useTranslate();
@@ -63,6 +66,20 @@ export default function MusicXmlChecksDialog() {
                         </li>
                     ))}
                 </ul>
+                {canSendReports && (
+                    <div className="flex justify-end">
+                        <Button
+                            variant="secondary"
+                            size="compact"
+                            onClick={() => {
+                                setOpen(false);
+                                openMusicImportReport();
+                            }}
+                        >
+                            <T keyName="music.importSomethingWrong" />
+                        </Button>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );
