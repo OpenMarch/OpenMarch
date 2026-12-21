@@ -241,6 +241,43 @@ describe("useAuth", () => {
             expect(result.current.signInUrl).toBeNull();
         });
 
+        it("shows no error from a sign-in cancelled before it failed", async () => {
+            const result = await renderAuth();
+            act(() => result.current.login());
+            await waitFor(() => expect(result.current.isSigningIn).toBe(true));
+
+            act(() => result.current.cancelSignIn());
+            await act(async () =>
+                finishLogin({
+                    success: false,
+                    error: { code: "OAUTH_INIT_FAILED", message: "nope" },
+                }),
+            );
+
+            expect(result.current.signInError).toBeNull();
+            expect(result.current.error).toBeNull();
+        });
+
+        it("keeps the new sign-in's link when a cancelled one answers late", async () => {
+            const result = await renderAuth();
+            act(() => result.current.login());
+            await waitFor(() => expect(result.current.isSigningIn).toBe(true));
+            const finishOld = finishLogin;
+            act(() => result.current.cancelSignIn());
+
+            act(() => result.current.login());
+            await waitFor(() => expect(result.current.isSigningIn).toBe(true));
+            await act(async () =>
+                finishLogin({ success: true, authUrl: "https://sign.in/new" }),
+            );
+            await act(async () =>
+                finishOld({ success: true, authUrl: "https://sign.in/old" }),
+            );
+
+            expect(result.current.isSigningIn).toBe(true);
+            expect(result.current.signInUrl).toBe("https://sign.in/new");
+        });
+
         it("stops waiting when the sign-in can't start", async () => {
             const result = await renderAuth();
             act(() => result.current.login());

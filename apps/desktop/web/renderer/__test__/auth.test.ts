@@ -181,6 +181,76 @@ describe("web sign-in", () => {
         expect(clerk.setActive).toHaveBeenCalledWith({ session: "session_1" });
     });
 
+    it("ignores a sign-in auth-done.html reports after Cancel", async () => {
+        openSpy.mockReturnValue({
+            opener: null,
+            location: { href: "" },
+        } as unknown as Window);
+        const namespace = `cancel-done-test-${Math.random()}`;
+        const clerk = fakeClerk();
+        const emit = vi.fn();
+        const handlers = createWebAuth({
+            publishableKey: PUBLISHABLE_KEY,
+            namespace,
+            emit,
+            doneUrl: DONE_URL,
+            confirmLeave: async () => true,
+            leave: vi.fn(),
+            loadClerk: async () => clerk as unknown as ClerkJs,
+        });
+        await handlers["auth:login"]();
+        await handlers["auth:cancel-login"]();
+
+        clerk.signInElsewhere();
+        const done = new BroadcastChannel(
+            `${AUTH_DONE_CHANNEL_PREFIX}${namespace}`,
+        );
+        done.postMessage("signed-in");
+        done.close();
+        window.dispatchEvent(new Event("focus"));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(clerk.client.reload).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalled();
+    });
+
+    it("stops a sign-in cancelled while ClerkJS loads", async () => {
+        const tab = {
+            opener: window,
+            location: { href: "about:blank" },
+            close: vi.fn(),
+        };
+        openSpy.mockReturnValue(tab as unknown as Window);
+        const clerk = fakeClerk();
+        let finishLoad = () => {};
+        const loaded = new Promise<void>((resolve) => (finishLoad = resolve));
+        const emit = vi.fn();
+        const handlers = createWebAuth({
+            publishableKey: PUBLISHABLE_KEY,
+            namespace: `test-${Math.random()}`,
+            emit,
+            doneUrl: DONE_URL,
+            confirmLeave: async () => true,
+            leave: vi.fn(),
+            loadClerk: async () => {
+                await loaded;
+                return clerk as unknown as ClerkJs;
+            },
+        });
+
+        const login = handlers["auth:login"]();
+        await handlers["auth:cancel-login"]();
+        finishLoad();
+
+        expect(await login).toEqual({ success: true });
+        expect(tab.close).toHaveBeenCalled();
+        expect(tab.location.href).toBe("about:blank");
+        // Not waiting: coming back checks nothing.
+        window.dispatchEvent(new Event("focus"));
+        await flush();
+        expect(emit).not.toHaveBeenCalled();
+    });
+
     it("ends 'Signing in…' when the user comes back without signing in", async () => {
         openSpy.mockReturnValue({
             opener: null,

@@ -21,6 +21,12 @@ export function isEditorApiQuery(query: { queryKey: readonly unknown[] }) {
 }
 
 /**
+ * Counts sign-ins started and cancelled, across every `useAuth`: the answer
+ * to an older one (cancelled, or started over) changes nothing.
+ */
+let signInAttempt = 0;
+
+/**
  * Query key factory for auth queries.
  */
 export const authKeys = {
@@ -164,29 +170,30 @@ export function useAuth() {
     // Login mutation
     const loginMutation = useMutation({
         mutationFn: async () => {
+            const attempt = ++signInAttempt;
             setError(null);
             startSignIn();
-            const result = await window.electron.auth.login();
-
-            if (!result.success && result.error) {
-                throw new Error(result.error.message);
+            let failure: string | null = null;
+            let authUrl: string | null = null;
+            try {
+                const result = await window.electron.auth.login();
+                if (!result.success && result.error)
+                    failure = result.error.message;
+                authUrl = result.authUrl ?? null;
+            } catch (error) {
+                failure =
+                    error instanceof Error ? error.message : "Login failed";
             }
-
-            return result;
-        },
-        onSuccess: (result) => {
-            // Still waiting (nothing has come back yet): offer the link.
-            if (useAuthStore.getState().isSigningIn)
-                startSignIn(result.authUrl ?? null);
-        },
-        onError: (error) => {
-            const loginError = {
-                code: "LOGIN_FAILED",
-                message:
-                    error instanceof Error ? error.message : "Login failed",
-            };
-            endSignIn(loginError);
-            setError(loginError);
+            // Cancelled (or started over) meanwhile: not this one's to end.
+            if (attempt !== signInAttempt) return;
+            if (failure !== null) {
+                const loginError = { code: "LOGIN_FAILED", message: failure };
+                endSignIn(loginError);
+                setError(loginError);
+            } else if (useAuthStore.getState().isSigningIn) {
+                // Still waiting (nothing has come back yet): offer the link.
+                startSignIn(authUrl);
+            }
         },
     });
 
@@ -221,6 +228,7 @@ export function useAuth() {
 
     // Stops waiting for the browser; a sign-in finished there is ignored
     const cancelSignIn = useCallback(() => {
+        signInAttempt++;
         endSignIn();
         void window.electron.auth.cancelLogin();
     }, [endSignIn]);

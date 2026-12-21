@@ -4,7 +4,7 @@
  * Initializes authentication and registers IPC handlers.
  */
 
-import { ipcMain, BrowserWindow } from "electron";
+import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import {
     AUTH_IPC_CHANNELS,
     isSignInEnabled,
@@ -257,6 +257,36 @@ async function startSignIn(): Promise<LoginResult> {
 const STATE_REFRESH_WAIT_MS = 5000;
 
 /**
+ * Only the editor window signs in or gets the token; any other page
+ * (Settings, the 3D View, anything loaded by mistake) gets `refused`.
+ */
+function editorOnly<T>(
+    getWindow: () => BrowserWindow | null,
+    refused: T,
+    handler: () => Promise<T>,
+) {
+    return (event: IpcMainInvokeEvent): Promise<T> => {
+        const editor = getWindow();
+        if (
+            editor &&
+            !editor.isDestroyed() &&
+            event.sender === editor.webContents
+        )
+            return handler();
+        console.warn("[Auth] Ignored a request from outside the editor");
+        return Promise.resolve(refused);
+    };
+}
+
+const NOT_EDITOR = {
+    success: false,
+    error: {
+        code: "NOT_EDITOR",
+        message: "Only the editor window can sign in.",
+    },
+};
+
+/**
  * Initializes the auth module before app is ready.
  * Must be called before app.whenReady() for protocol registration.
  */
@@ -287,78 +317,103 @@ export function initAuthAfterReady(
     // Start reading the saved sign-in now; the handlers below wait for it.
     void restoreStoredTokens();
 
-    // Register IPC handlers
+    // Register IPC handlers (editor window only, see `editorOnly`).
+    const fromEditor = <T>(refused: T, handler: () => Promise<T>) =>
+        editorOnly(getWindow, refused, handler);
 
     /**
      * Login handler - initiates OAuth flow.
      * Opens the system browser to Clerk's authorization endpoint.
      */
-    ipcMain.handle(AUTH_IPC_CHANNELS.LOGIN, startSignIn);
+    ipcMain.handle(
+        AUTH_IPC_CHANNELS.LOGIN,
+        fromEditor<LoginResult>(NOT_EDITOR, startSignIn),
+    );
 
     /**
      * Cancel handler - stops waiting for the browser. A sign-in finished
      * there afterwards is ignored.
      */
-    ipcMain.handle(AUTH_IPC_CHANNELS.CANCEL_LOGIN, async () => {
-        console.log("[Auth] Sign-in cancelled");
-        endSignInWait();
-        return { success: true };
-    });
+    ipcMain.handle(
+        AUTH_IPC_CHANNELS.CANCEL_LOGIN,
+        fromEditor({ success: false }, async () => {
+            console.log("[Auth] Sign-in cancelled");
+            endSignInWait();
+            return { success: true };
+        }),
+    );
 
     /**
      * Logout handler - clears tokens and session, and revokes the refresh
      * token at Clerk.
      */
-    ipcMain.handle(AUTH_IPC_CHANNELS.LOGOUT, async () => {
-        console.log("[Auth] Logout requested");
+    ipcMain.handle(
+        AUTH_IPC_CHANNELS.LOGOUT,
+        fromEditor<{ success: boolean }>(NOT_EDITOR, async () => {
+            console.log("[Auth] Logout requested");
 
-        await restoreStoredTokens();
-        const refreshToken = getStoredTokens()?.refreshToken;
-        endSignInWait();
-        clearTokens();
-        // Signed out here at once; Clerk hears about it in the background
-        // (offline, the token just runs out at Clerk instead).
-        if (refreshToken) void revokeRefreshToken(refreshToken);
+            await restoreStoredTokens();
+            const refreshToken = getStoredTokens()?.refreshToken;
+            endSignInWait();
+            clearTokens();
+            // Signed out here at once; Clerk hears about it in the background
+            // (offline, the token just runs out at Clerk instead).
+            if (refreshToken) void revokeRefreshToken(refreshToken);
 
-        notifyAuthStateChanged({
-            isAuthenticated: false,
-            isLoading: false,
-            user: null,
-            error: null,
-        });
+            notifyAuthStateChanged({
+                isAuthenticated: false,
+                isLoading: false,
+                user: null,
+                error: null,
+            });
 
-        return { success: true };
-    });
+            return { success: true };
+        }),
+    );
 
     /**
      * Get current auth state handler.
      */
-    ipcMain.handle(AUTH_IPC_CHANNELS.GET_STATE, async () => {
-        // Refresh first if the token is due, so a session Clerk has ended
-        // shows as signed out rather than failing on the first upload. A
-        // slow network doesn't hold the answer up: a later rejection still
-        // reaches the renderer as a state change.
-        // Reading the saved tokens isn't the slow part, so it isn't raced.
-        await restoreStoredTokens();
-        let timer: NodeJS.Timeout | undefined;
-        await Promise.race([
-            getValidAccessToken(),
-            new Promise((resolve) => {
-                timer = setTimeout(resolve, STATE_REFRESH_WAIT_MS);
-            }),
-        ]);
-        clearTimeout(timer);
-        return getAuthState();
-    });
+    ipcMain.handle(
+        AUTH_IPC_CHANNELS.GET_STATE,
+        fromEditor<AuthState>(
+            {
+                isAuthenticated: false,
+                isLoading: false,
+                user: null,
+                error: null,
+            },
+            async () => {
+                // Refresh first if the token is due, so a session Clerk has ended
+                // shows as signed out rather than failing on the first upload. A
+                // slow network doesn't hold the answer up: a later rejection still
+                // reaches the renderer as a state change.
+                // Reading the saved tokens isn't the slow part, so it isn't raced.
+                await restoreStoredTokens();
+                let timer: NodeJS.Timeout | undefined;
+                await Promise.race([
+                    getValidAccessToken(),
+                    new Promise((resolve) => {
+                        timer = setTimeout(resolve, STATE_REFRESH_WAIT_MS);
+                    }),
+                ]);
+                clearTimeout(timer);
+                return getAuthState();
+            },
+        ),
+    );
 
     /**
      * Get valid access token handler.
      * Returns a valid (potentially refreshed) access token for API calls.
      */
-    ipcMain.handle(AUTH_IPC_CHANNELS.GET_ACCESS_TOKEN, async () => {
-        const token = await getValidAccessToken();
-        return { token };
-    });
+    ipcMain.handle(
+        AUTH_IPC_CHANNELS.GET_ACCESS_TOKEN,
+        fromEditor<{ token: string | null }>({ token: null }, async () => {
+            const token = await getValidAccessToken();
+            return { token };
+        }),
+    );
 
     console.log("[Auth] Auth module initialized");
 }

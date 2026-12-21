@@ -17,7 +17,7 @@ const {
     exchangeCodeForTokens,
     setupProtocolListeners,
 } = vi.hoisted(() => ({
-    handlers: new Map<string, () => Promise<unknown>>(),
+    handlers: new Map<string, (event: unknown) => Promise<unknown>>(),
     storeData: new Map<string, unknown>(),
     sent: [] as { channel: string; payload: unknown }[],
     openInBrowser: vi.fn(),
@@ -42,8 +42,10 @@ vi.mock("electron-store", () => ({
 }));
 vi.mock("electron", () => ({
     ipcMain: {
-        handle: (channel: string, handler: () => Promise<unknown>) =>
-            handlers.set(channel, handler),
+        handle: (
+            channel: string,
+            handler: (event: unknown) => Promise<unknown>,
+        ) => handlers.set(channel, handler),
     },
     BrowserWindow: class {},
     safeStorage: {
@@ -95,14 +97,19 @@ const fakeWindow = {
     },
 } as unknown as BrowserWindow;
 
+/** What Electron hands a handler for a call from the editor window. */
+const FROM_EDITOR = { sender: fakeWindow.webContents };
+
 type LoginResult = { success: boolean; authUrl?: string };
 
 function login() {
-    return handlers.get(AUTH_IPC_CHANNELS.LOGIN)!() as Promise<LoginResult>;
+    return handlers.get(AUTH_IPC_CHANNELS.LOGIN)!(
+        FROM_EDITOR,
+    ) as Promise<LoginResult>;
 }
 
 function cancel() {
-    return handlers.get(AUTH_IPC_CHANNELS.CANCEL_LOGIN)!();
+    return handlers.get(AUTH_IPC_CHANNELS.CANCEL_LOGIN)!(FROM_EDITOR);
 }
 
 /** The callback main hands the protocol listeners. */
@@ -297,8 +304,22 @@ describe("signing in through the browser", () => {
             expiresAt: Date.now() + 60 * 1000,
         });
 
-        await handlers.get(AUTH_IPC_CHANNELS.LOGOUT)!();
+        await handlers.get(AUTH_IPC_CHANNELS.LOGOUT)!(FROM_EDITOR);
 
+        expect(getPendingFlow()).toBeNull();
+    });
+
+    it("answers only the editor window", async () => {
+        const fromElsewhere = { sender: { send: () => {} } };
+
+        await expect(
+            handlers.get(AUTH_IPC_CHANNELS.LOGIN)!(fromElsewhere),
+        ).resolves.toMatchObject({ success: false });
+        await expect(
+            handlers.get(AUTH_IPC_CHANNELS.GET_ACCESS_TOKEN)!(fromElsewhere),
+        ).resolves.toEqual({ token: null });
+
+        expect(openInBrowser).not.toHaveBeenCalled();
         expect(getPendingFlow()).toBeNull();
     });
 });
