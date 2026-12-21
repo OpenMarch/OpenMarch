@@ -12,6 +12,8 @@ export const AUTH_IPC_CHANNELS = {
     // Renderer -> Main
     LOGIN: "auth:login",
     LOGOUT: "auth:logout",
+    /** Stops waiting for the browser sign-in the user started */
+    CANCEL_LOGIN: "auth:cancel-login",
     GET_STATE: "auth:get-state",
     GET_ACCESS_TOKEN: "auth:get-access-token",
 

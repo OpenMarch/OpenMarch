@@ -80,6 +80,7 @@ import MusicXmlChecksDialog from "./components/music/MusicXmlChecksDialog";
 import { MusicXmlImportFailedDialog } from "./components/music/MusicXmlImportNotices";
 import WebWelcomeModal from "./components/WebWelcomeModal";
 import WebSettingsSheet from "./components/WebSettingsSheet";
+import { AuthEvents } from "./auth/useAuth";
 import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
 import { canSendReports } from "./feedback/openReport";
 import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
@@ -335,6 +336,8 @@ function App() {
     return (
         <ErrorBoundary>
             <QueryClientProvider client={queryClient}>
+                {/* Sign-in results land even while no sign-in panel is open */}
+                <AuthEvents />
                 {process.env.NODE_ENV !== "production" && (
                     <ReactQueryDevtools initialIsOpen={false} />
                 )}

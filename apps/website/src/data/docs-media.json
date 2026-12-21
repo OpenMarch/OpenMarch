@@ -320,6 +320,12 @@
         "width": 1436,
         "height": 660
     },
+    "files-mobile-signing-in": {
+        "chapter": "files",
+        "kind": "still",
+        "width": 992,
+        "height": 604
+    },
     "files-video-overlay": {
         "chapter": "files",
         "kind": "clip",
@@ -1266,12 +1272,26 @@
         "width": 1600,
         "height": 924
     },
+    "whats-new-copy": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 6.98
+    },
     "whats-new-follow": {
         "chapter": "start",
         "kind": "clip",
         "width": 1280,
         "height": 800,
         "seconds": 10.45
+    },
+    "whats-new-mirror": {
+        "chapter": "start",
+        "kind": "clip",
+        "width": 1280,
+        "height": 800,
+        "seconds": 10.3
     },
     "window-command-palette": {
         "chapter": "workspace",
@@ -1353,19 +1373,5 @@
         "kind": "still",
         "width": 360,
         "height": 136
-    },
-    "whats-new-copy": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 6.98
-    },
-    "whats-new-mirror": {
-        "chapter": "start",
-        "kind": "clip",
-        "width": 1280,
-        "height": 800,
-        "seconds": 10.3
     }
 }
