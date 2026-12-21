@@ -250,7 +250,7 @@ export function MobileExportModalContents() {
                             message={t("mobileExport.loading.checkingSignIn")}
                         />
                     ) : !isAuthenticated && isSigningIn ? (
-                        <SignInWaiting />
+                        <SignInWaiting className="gap-12 pt-8 pb-16" />
                     ) : !isAuthenticated ? (
                         <SignedOutMobileExportContent />
                     ) : currentProduction ? (
