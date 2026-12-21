@@ -84,6 +84,7 @@ import { useShapeFocus } from "@/shapes/field/useShapeFocus";
 import { useFollowFocus } from "@/pathways/useFollowFocus";
 import { useOrderSweepFocus } from "@/pathways/marcherOrderStore";
 import MarcherOrderOverlay from "@/pathways/MarcherOrderOverlay";
+import { createLabelAnchors } from "./labelAnchors";
 import { useFieldItemWrites } from "@/field/fieldItemWrites";
 import {
     snapToRounding,
@@ -388,7 +389,7 @@ function ThreeFieldView() {
     const equipmentIcons = useEquipmentIcons(showCues);
     const flagPictures = useFlagPictures(equipmentIcons !== null);
     // Where the labels layer anchors each label as drawn, for the field test API
-    const labelAnchors = useRef<Float64Array | null>(null);
+    const labelAnchors = useMemo(createLabelAnchors, []);
     const equipmentIconPlace = useUiSettingsStore(
         (s) => s.uiSettings.equipmentIconPlace ?? "beside",
     );
@@ -490,8 +491,9 @@ function ThreeFieldView() {
             style: labelStyle,
             atlas: atlases.label,
             fadeFrom: labelFadeFrom,
+            anchors: labelAnchors,
         }),
-        [labels, labelStyle, atlases, labelFadeFrom],
+        [labels, labelStyle, atlases, labelFadeFrom, labelAnchors],
     );
 
     const selectedIds = useMemo(
@@ -816,7 +818,7 @@ function ThreeFieldView() {
             }),
         );
         return () => installFieldTestApi(undefined);
-    }, [marchers, items, editor, dimming, look]);
+    }, [marchers, items, editor, dimming, look, labelAnchors]);
 
     // Navigation (#194): wheel, pan drags and touch anywhere on the field
     useEffect(() => {
