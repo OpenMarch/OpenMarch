@@ -20,6 +20,7 @@ import {
 } from "@/shortcuts/registry";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useFieldLayerRef } from "@/components/canvas/fieldLayers";
 import { useShapeShown } from "../tool/shapeToolStore";
 import {
@@ -121,6 +122,7 @@ function ChipOrCard({
     const faded = useFadeWhileDraggingNear(box);
     const touch = useIsTouchMode();
     const pasteReason = useActionReason("pasteFormation");
+    const isPlaying = useIsPlaying()?.isPlaying ?? false;
     // An open paste: the chip shows which way it pastes, to switch it (owner 2026-11-25)
     const pasteMode = useOpenPasteMode();
 
@@ -187,12 +189,14 @@ function ChipOrCard({
         wakeFocus.current = false;
     }, [rested]);
 
+    // While the show plays, a paste opened before waits out of sight (#416) and Paste is off
+    // (#1550): the line says to pause, not what Enter would do
     const status = chipStatus(
         t,
         view.fit,
         pasteReason,
         copiedNow,
-        shapeShown,
+        shapeShown && !isPlaying,
         pasteMode !== null,
     );
     const countText = t("shapes.clipboard.marchers", {

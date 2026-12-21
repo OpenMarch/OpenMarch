@@ -141,6 +141,7 @@
             "moveLeft": "Nudge left",
             "moveRight": "Nudge right",
             "moveUp": "Nudge up",
+            "paused": "Pause to nudge marchers",
             "variants": {
                 "coarse": "4 steps",
                 "coarseFree": "4 steps, no snap",
@@ -3454,6 +3455,7 @@
             "reasonNotAShape": "Copy a whole shape first",
             "reasonNothingCopied": "Copy marchers first",
             "reasonOpenShape": "Place or discard the open shape first",
+            "reasonPlaying": "Pause to paste",
             "reasonSelectToCopy": "Select marchers to copy them",
             "reasonSelectToPaste": "Select the marchers to paste onto",
             "restedTip": "Clipboard: {name}, {count} · Show details",
