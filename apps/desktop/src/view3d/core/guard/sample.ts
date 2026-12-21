@@ -6,7 +6,17 @@
  * the hands are, so one sample drives the arms and the piece, in the hand
  * or in the air. Pure: no three.js.
  */
-import { FOREARM, UPPER_ARM, dot, mul, sub, unit } from "../instruments/arm";
+import {
+    FOREARM,
+    SHOULDER_L,
+    SHOULDER_R,
+    UPPER_ARM,
+    add,
+    dot,
+    mul,
+    sub,
+    unit,
+} from "../instruments/arm";
 import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import {
@@ -20,6 +30,7 @@ import {
 } from "./arc";
 import {
     across,
+    angleBetween,
     axisAngle,
     conj,
     compose,
@@ -377,6 +388,7 @@ function airPose(
     ctx: MoveContext,
     t: number,
     counts: number,
+    drive: Drive | null,
 ): Pose {
     const release = releasePose(move, ctx);
     const caught = poseOfHold(ctx.to);
@@ -401,7 +413,7 @@ function airPose(
         const waits = reachOfHand(ready[side] ?? READY_ARMS[side], frame, side);
         const time = armTiming([release[side], waits, caught[side]], counts);
         // each trip swings the arm about its shoulder
-        return swingReach(
+        const swung = swingReach(
             swingReach(
                 release[side],
                 waits,
@@ -412,6 +424,10 @@ function airPose(
             side,
             through(time.returns, time.back),
         );
+        if (!drive) return swung;
+        // carrying on from the drive, slowing to a stop
+        const on = mul(drive.extra[side], follow(t));
+        return { ...swung, wrist: inReach(add(swung.wrist, on), side) };
     };
     // the head goes up and comes down with the slower arm, a quarter count each way at most
     const turn = Math.min(0.25, Math.max(0, counts - HANDS_EARLY) / 2);
@@ -429,7 +445,7 @@ function airPose(
 }
 
 /**
- * The prep at count `t` (after -`prep`, up to 0): out of the position
+ * The prep as its keys have it at count `t` (after -`prep`, up to 0): out of the position
  * before and through the keys to the release. A prep shorter than the lead
  * keeps its end and drops its start: the keys play in their own time, and
  * the performer leaves the position for them over the same counts a whole
@@ -438,7 +454,7 @@ function airPose(
  * quick dip and throw; with less time than it takes to leave the position,
  * the toss is released that far out of it.
  */
-function prepPose(
+function keyedPrepPose(
     move: GuardMove,
     ctx: MoveContext,
     t: number,
@@ -453,6 +469,366 @@ function prepPose(
         smooth(gone),
         regripOf(move.family, gone),
     );
+}
+
+/**
+ * The drive: the last `DRIVE` counts of a toss's prep (or all of a shorter
+ * one), where the hands put into the piece the speed it flies off with.
+ * The keys alone leave the hands at the even pace they are written at, and
+ * the air starts at its own (a rifle 4 turns five times faster and rises
+ * twenty times faster a sample after the release than a sample before it),
+ * so the piece looked pushed in midair. Over the drive the keys' time
+ * first gathers, then runs ahead (`warp`), so the piece turns faster up to
+ * the release; and the hands and piece sink a little and lift through it
+ * (`lift`), so the piece leaves rising. A bigger number flies faster, so
+ * its drive is harder: the throw says how big it is before it leaves the
+ * hands. Neither changes the release pose, the air or the catch.
+ */
+export const DRIVE = 0.5;
+/**
+ * The share of the air's turn and rise the piece leaves the hands with.
+ * Under 1: a whole match would need a wrist to snap round faster than a
+ * performer's does; the rest reads as the release itself.
+ */
+const DRIVE_SHARE = 0.6;
+/**
+ * The most the drive speeds the keys' time up at the release: so much and
+ * the slowest part of the gather still runs at a third of their pace (the
+ * warp below stays in order up to 3).
+ */
+const MAX_WARP = 2;
+/** The deepest the hands sink before they lift, meters (about 5 inches). */
+const MAX_SINK = 0.12;
+/** How far below 0 the drive's shape goes, at two thirds of the way through: `shape(2 / 3)`. */
+const SHAPE_LOW = 4 / 27;
+/** 0 and level at the start, 0 at the end with a slope of 1: under 0 between. */
+const shape = (u: number) => u * u * (u - 1);
+/**
+ * Counts the wrists carry on for after the release with the speed they
+ * left it with (`Drive.extra`), slowing to a stop: the follow-through.
+ * Without it a driven hand would stop dead on the release.
+ */
+const FOLLOW = 0.25;
+/** How far along the follow-through has taken a wrist at count `t` of the air, in counts of its release speed: rising with a slope of 1, back to 0 at `FOLLOW`. */
+const follow = (t: number) => (t >= FOLLOW ? 0 : t * (1 - t / FOLLOW) ** 2);
+/** `wrist`, or as far toward it as `side`'s arm reaches. */
+function inReach(wrist: Vec3, side: Side): Vec3 {
+    const shoulder = SHOULDERS[side];
+    const d = sub(wrist, shoulder);
+    const far = Math.hypot(...d);
+    const reach = UPPER_ARM + FOREARM;
+    return far > reach ? add(shoulder, mul(d, reach / far)) : wrist;
+}
+/** A sample's length for the speeds below, counts. */
+const STEP = 1 / 120;
+
+interface Drive {
+    /** Counts of drive, ending at the release. */
+    counts: number;
+    /** How much the keys' time runs ahead at the release, beyond their own pace. */
+    warp: number;
+    /** The hands' and piece's upward speed through the release, meters a count, beyond the keys'. */
+    lift: number;
+    /**
+     * Each wrist's speed at the release, meters a count: what it carries
+     * on with into the air (`FOLLOW`).
+     */
+    extra: Record<Side, Vec3>;
+}
+
+/**
+ * The most the drive may move a wrist or the piece, or turn the piece, in
+ * a sixtieth of a count, and speed any of those up from one sixtieth to the
+ * next: a margin under the move checks' limits (0.085 m, 0.13 m, 17
+ * degrees; 0.01 m and 1.5 degrees), whatever the number.
+ */
+const WRIST_STEP = 0.075;
+const PIECE_STEP = 0.11;
+const TURN_STEP = 15;
+const STEP_JUMP = 0.008;
+const TURN_JUMP = 1.2;
+const DEGREES = 180 / Math.PI;
+/**
+ * The most the drive may swing a wrist round its shoulder in a sixtieth of
+ * a count, degrees. A wrist going past close to its shoulder swings fast,
+ * and the upper arm turns faster still: the baked arms are held to 40
+ * degrees a thirtieth of a count (`guardArms.test.ts`), and a drive at 16
+ * here turned one 44.
+ */
+const SWING_STEP = 12;
+/** How near straight the follow-through may take an arm, meters from its shoulder: a centimeter short. */
+const STRAIGHT = UPPER_ARM + FOREARM - 0.01;
+/** The angle between `a` and `b`, radians. */
+function angleApart(a: Vec3, b: Vec3): number {
+    const [la, lb] = [Math.hypot(...a), Math.hypot(...b)];
+    if (la < 1e-9 || lb < 1e-9) return 0;
+    return Math.acos(Math.min(1, Math.max(-1, dot(a, b) / (la * lb))));
+}
+const SHOULDERS: Record<Side, Vec3> = { right: SHOULDER_R, left: SHOULDER_L };
+const SIDES: readonly Side[] = ["right", "left"];
+/** Where through the drive the sink is checked against the arms' reach. */
+const SINK_CHECKS = [0.3, 0.45, 0.6, 0.67, 0.75, 0.85, 0.95];
+
+/** How far a wrist at `wrist` can go straight down and stay in reach of `shoulder`, meters. */
+function roomBelow(wrist: Vec3, shoulder: Vec3): number {
+    const reach = UPPER_ARM + FOREARM;
+    const [x, y, z] = sub(wrist, shoulder);
+    const across = reach * reach - x * x - z * z;
+    return across <= 0 ? 0 : Math.max(0, y + Math.sqrt(across));
+}
+
+/** The steps the drive is checked at, counts: the move checks' sample. */
+const CHECK_STEP = 1 / 60;
+
+const drives = new WeakMap<MoveContext, Map<string, Drive | null>>();
+
+/** The drive of a toss thrown as `ctx` says, with `prep` counts of prep (`DRIVE`). */
+function driveOf(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    prep: number,
+): Drive | null {
+    const key = `${move.id} ${prep}`;
+    let known = drives.get(ctx);
+    if (!known) drives.set(ctx, (known = new Map()));
+    if (!known.has(key)) known.set(key, workOutDrive(move, air, ctx, prep));
+    return known.get(key)!;
+}
+
+/** A drive at full strength, before the arms' limits cut it (`workOutDrive`). */
+interface FullDrive {
+    counts: number;
+    warp: number;
+    lift: number;
+    /** Each wrist's speed coming into the release on the keys alone, meters a count. */
+    keyed: Record<Side, Vec3>;
+}
+
+/**
+ * The drive the throw asks for: the keys' time warped toward `DRIVE_SHARE`
+ * of the air's turn, never rising faster than the piece flies off, and the
+ * rest of that share of its rise lifted, no deeper than the arms reach
+ * down to and `MAX_SINK`.
+ */
+function fullDrive(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    prep: number,
+    counts: number,
+): FullDrive {
+    const keyed = (t: number) => keyedPrepPose(move, ctx, t, prep);
+    const [before, release] = [keyed(-STEP), keyed(0)];
+    const length = playedLength(move, ctx.length);
+    const turns = tossTurns(move, ctx.turns);
+    // the keys' turn and rise per count, coming into the release
+    const keyedTurn = angleBetween(before.frame.q, release.frame.q) / STEP;
+    const height = (p: Pose) => balancePoint(p.frame, air.balance)[1];
+    const keyedRise = (height(release) - height(before)) / STEP;
+    // the air's, leaving it
+    const ends: Ends = [height(release), height(poseOfHold(ctx.to))];
+    const rise = riseFor(turns, ctx.nudge ?? 0, ends, air.peaks);
+    const airTurn = (2 * Math.PI * Math.abs(turns)) / length;
+    const airRise = (ends[1] - ends[0] + 4 * rise) / length;
+    let warp =
+        keyedTurn > 1e-6
+            ? Math.min(
+                  MAX_WARP,
+                  Math.max(0, (DRIVE_SHARE * airTurn) / keyedTurn - 1),
+              )
+            : 0;
+    if (keyedRise > 1e-6)
+        warp = Math.min(warp, Math.max(0, airRise / keyedRise - 1));
+    let lift = Math.max(0, DRIVE_SHARE * airRise - (1 + warp) * keyedRise);
+    for (const u of SINK_CHECKS) {
+        const pose = keyed(-counts * (1 - u) + warp * counts * shape(u));
+        const depth = -shape(u) * counts;
+        for (const side of SIDES)
+            lift = Math.min(
+                lift,
+                roomBelow(pose[side].wrist, SHOULDERS[side]) / depth,
+            );
+    }
+    lift = Math.min(lift, MAX_SINK / (SHAPE_LOW * counts));
+    const wristSpeed = (side: Side) =>
+        mul(sub(release[side].wrist, before[side].wrist), 1 / STEP);
+    return {
+        counts,
+        warp,
+        lift,
+        keyed: { right: wristSpeed("right"), left: wristSpeed("left") },
+    };
+}
+
+/** `share` (0 to 1) of a full drive. */
+function shareOf(full: FullDrive, share: number): Drive {
+    const [warp, lift] = [full.warp * share, full.lift * share];
+    // each wrist's speed at the release: the keys', run faster by the warp, and the lift
+    const extra = (side: Side): Vec3 =>
+        add(mul(full.keyed[side], 1 + warp), [0, lift, 0]);
+    return {
+        counts: full.counts,
+        warp,
+        lift,
+        extra: { right: extra("right"), left: extra("left") },
+    };
+}
+
+/** The most each sample's step may be, and grow by from the one before: both wrists, the piece, its turn, both arms' swing. */
+const FASTEST = [
+    WRIST_STEP,
+    WRIST_STEP,
+    PIECE_STEP,
+    TURN_STEP,
+    SWING_STEP,
+    SWING_STEP,
+];
+const STEEPEST = [
+    STEP_JUMP,
+    STEP_JUMP,
+    STEP_JUMP,
+    TURN_JUMP,
+    Infinity,
+    Infinity,
+];
+
+/** A sample's steps from `a` to `b`, as `FASTEST` lists them; the piece's count only in the hand. */
+function stepsBetween(a: Pose, b: Pose, inHand: boolean): number[] {
+    const fromShoulder = (p: Pose, side: Side) =>
+        sub(p[side].wrist, SHOULDERS[side]);
+    return [
+        ...SIDES.map((side) =>
+            Math.hypot(...sub(b[side].wrist, a[side].wrist)),
+        ),
+        inHand ? Math.hypot(...sub(b.frame.o, a.frame.o)) : 0,
+        inHand ? angleBetween(a.frame.q, b.frame.q) * DEGREES : 0,
+        // how far each wrist swings round its shoulder: the upper arm turns with it
+        ...SIDES.map(
+            (side) =>
+                angleApart(fromShoulder(a, side), fromShoulder(b, side)) *
+                DEGREES,
+        ),
+    ];
+}
+
+/**
+ * Whether the arms can give `drive`: through the drive and the
+ * follow-through no step over `FASTEST` or growing by more than
+ * `STEEPEST`, and no arm straighter than `STRAIGHT` that `ownReach` (the
+ * follow-through's arms without a drive) doesn't have.
+ */
+function armsCanGive(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    prep: number,
+    drive: Drive,
+    ownReach: readonly Record<Side, number>[],
+): boolean {
+    const length = playedLength(move, ctx.length);
+    const steps = Math.ceil(drive.counts / CHECK_STEP);
+    const inHand = Array.from({ length: steps + 2 }, (_, i) =>
+        prepPose(move, ctx, (i - steps - 1) * CHECK_STEP, prep, drive),
+    );
+    const inAir = ownReach.map((_, i) =>
+        airPose(move, air, ctx, (i + 1) * CHECK_STEP, length, drive),
+    );
+    const poses = [...inHand, ...inAir];
+    const all = poses
+        .slice(1)
+        .map((pose, i) => stepsBetween(poses[i], pose, i + 1 < inHand.length));
+    const smooth = all.every((step, i) =>
+        step.every(
+            (v, k) =>
+                v <= FASTEST[k] &&
+                (i === 0 || v - all[i - 1][k] <= STEEPEST[k]),
+        ),
+    );
+    // a straight arm has no elbow to bend
+    const bent = inAir.every((pose, i) =>
+        SIDES.every(
+            (side) =>
+                Math.hypot(...sub(pose[side].wrist, SHOULDERS[side])) <=
+                Math.max(ownReach[i][side], STRAIGHT),
+        ),
+    );
+    return smooth && bent;
+}
+
+/**
+ * The drive of a toss thrown as `ctx` says, with `prep` counts of prep:
+ * the full drive the throw asks for (`fullDrive`), or as much of it as the
+ * arms can give (`armsCanGive`). Null with no prep, for a toss without
+ * one (`air.drive`), or when the arms can give none of it.
+ */
+function workOutDrive(
+    move: GuardMove,
+    air: Air,
+    ctx: MoveContext,
+    prep: number,
+): Drive | null {
+    const counts = Math.min(DRIVE, prep);
+    if (counts <= 0 || air.drive === false) return null;
+    const full = fullDrive(move, air, ctx, prep, counts);
+    const length = playedLength(move, ctx.length);
+    const ownReach = Array.from(
+        { length: Math.ceil(FOLLOW / CHECK_STEP) + 1 },
+        (_, i): Record<Side, number> => {
+            const own = airPose(
+                move,
+                air,
+                ctx,
+                (i + 1) * CHECK_STEP,
+                length,
+                null,
+            );
+            return {
+                right: Math.hypot(...sub(own.right.wrist, SHOULDERS.right)),
+                left: Math.hypot(...sub(own.left.wrist, SHOULDERS.left)),
+            };
+        },
+    );
+    const gives = (share: number) =>
+        armsCanGive(move, air, ctx, prep, shareOf(full, share), ownReach);
+    if (gives(1)) return shareOf(full, 1);
+    let [low, high] = [0, 1];
+    for (let i = 0; i < 8; i++) {
+        const mid = (low + high) / 2;
+        if (gives(mid)) low = mid;
+        else high = mid;
+    }
+    return low > 0 ? shareOf(full, low) : null;
+}
+
+/**
+ * The prep at count `t` (after -`prep`, up to 0), driven: its keys'
+ * (`keyedPrepPose`), and over the drive their time warped and the whole
+ * pose lifted (`driveOf`).
+ */
+function prepPose(
+    move: GuardMove,
+    ctx: MoveContext,
+    t: number,
+    prep: number,
+    drive: Drive | null,
+): Pose {
+    if (!drive || t <= -drive.counts) return keyedPrepPose(move, ctx, t, prep);
+    const u = 1 + t / drive.counts;
+    const pose = keyedPrepPose(
+        move,
+        ctx,
+        t + drive.warp * drive.counts * shape(u),
+        prep,
+    );
+    const up: Vec3 = [0, drive.lift * drive.counts * shape(u), 0];
+    const lifted = (r: Reach): Reach => ({ ...r, wrist: add(r.wrist, up) });
+    return {
+        ...pose,
+        frame: { ...pose.frame, o: add(pose.frame.o, up) },
+        right: lifted(pose.right),
+        left: lifted(pose.left),
+    };
 }
 
 function sampleToss(
@@ -475,8 +851,13 @@ function sampleToss(
     if (t <= -prep) return sample(ctx.from, poseOfHold(ctx.from).on);
     // caught: exactly the catch position, and nothing after
     if (t >= length) return sample(ctx.to, poseOfHold(ctx.to).on);
-    if (t <= 0) return posed(prepPose(move, ctx, t, prep));
-    return posed(airPose(move, air, ctx, t, length));
+    if (t <= 0)
+        return posed(
+            prepPose(move, ctx, t, prep, driveOf(move, air, ctx, prep)),
+        );
+    return posed(
+        airPose(move, air, ctx, t, length, driveOf(move, air, ctx, prep)),
+    );
 }
 
 /** A blend between two poses that may both be moving: at count `x`, the two poses, how far between them, and how a hand goes round the piece on the way. */

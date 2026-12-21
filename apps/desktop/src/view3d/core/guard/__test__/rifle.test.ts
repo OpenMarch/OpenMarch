@@ -13,7 +13,7 @@ import {
 import type { Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { peakOf } from "../arc";
-import { frameOf, toFrame } from "../frame";
+import { angleBetween, frameOf, toFrame } from "../frame";
 import { GUARD_FAMILIES, guardMoveOf, holdOf } from "../index";
 import type { GuardMove } from "../move";
 import { faceOf, palmOf } from "../pose";
@@ -1545,5 +1545,54 @@ describe("the parallel toss (first take, 2026-12-14)", () => {
             expect(h.right.wrist[1]).toBeGreaterThan(1.6);
             expect(h.left.wrist[1]).toBeGreaterThan(1.6);
         }
+    });
+});
+
+describe("the throw's drive (the last half count of the prep)", () => {
+    /** The rifle's turn, degrees, and its balance point's rise, meters, over the sixtieth of a count ending at `t`. */
+    const stepAt = (ctx: MoveContext, t: number) => {
+        const [a, b] = [t - 1 / 60, t].map((at) =>
+            frameOf(sampleMove(TOSS, ctx, at).hold.instrument),
+        );
+        return {
+            turn: (angleBetween(a.q, b.q) * 180) / Math.PI,
+            rise: b.o[1] - a.o[1],
+        };
+    };
+    const thrown = (turns: number): MoveContext => {
+        const toss = { from: RIGHT_FLAT, to: RIGHT_FLAT, turns };
+        return { ...toss, length: naturalCounts(TOSS, toss, 0.5) };
+    };
+
+    it("leaves the hands turning at least half as fast as it turns in the air, where the keys alone left it at a fifth", () => {
+        const ctx = thrown(4);
+        const before = stepAt(ctx, 0);
+        const after = stepAt(ctx, 1 / 60);
+        expect(before.turn / after.turn).toBeGreaterThan(0.5);
+    });
+
+    it("rises faster into the release the bigger the number, so the throw shows its size before it leaves the hands", () => {
+        const rises = [1, 4, 6].map((n) => stepAt(thrown(n), 0).rise);
+        expect(rises[1]).toBeGreaterThan(rises[0] * 3);
+        expect(rises[2]).toBeGreaterThan(rises[1]);
+    });
+
+    it("still leaves from the release key's pose, exactly", () => {
+        const last = TOSS.keys[TOSS.keys.length - 1].piece;
+        const released = frameOf(
+            sampleMove(TOSS, thrown(4), 0).hold.instrument,
+        );
+        const key = frameOf(last);
+        released.o.forEach((v, i) => expect(v).toBeCloseTo(key.o[i], 9));
+        expect(angleBetween(released.q, key.q)).toBeCloseTo(0, 6);
+    });
+
+    it("plays the same at every count however it is reached: a seek equals playback", () => {
+        const ctx = thrown(6);
+        const fresh = () => ({ ...ctx });
+        for (const t of [-0.4, -0.2, -0.05, 0, 0.1])
+            expect(sampleMove(TOSS, fresh(), t).hold).toEqual(
+                sampleMove(TOSS, ctx, t).hold,
+            );
     });
 });

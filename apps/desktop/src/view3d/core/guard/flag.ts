@@ -1684,6 +1684,8 @@ const POP: GuardMove = {
         plane: "toaster",
         balance: BALANCE,
         peaks: [POP_PEAK],
+        // the hands stay where they are: no drive into the release, no follow-through
+        drive: false,
         ready: {
             right: {
                 wrist: FLAT_RIGHT.right.wrist,

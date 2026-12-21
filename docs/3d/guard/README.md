@@ -500,6 +500,29 @@ turning, or, from a position in `wholeLoops`, turns too little to show. `checkMo
 such a toss with its preps no shorter than its least (`shortPreps`). A
 swap that leaves a toss less than its least prep plays nothing of it.
 
+**The drive.** A toss's keys end at an even pace, and the air starts at
+its own: a rifle 4 turned five times faster and rose twenty times faster a
+sixtieth of a count after its release than one before, so it looked pushed
+in midair. Over the last half count of the prep (`DRIVE` in `sample.ts`,
+or all of a shorter prep) the sampler adds the push the keys leave out:
+the keys' time gathers, then runs ahead into the release, so the piece
+turns faster up to it, and the hands and piece sink a little and lift
+through it, so it leaves rising. It aims for `DRIVE_SHARE` (60 percent)
+of the air's turn and rise, never rising faster than the piece flies off,
+so a bigger number drives harder and shows its size before it leaves the
+hands. After the release the wrists carry on with the speed they left
+with, slowing to a stop over a quarter count (`FOLLOW`): the
+follow-through. The drive never changes the keys, the release pose, the
+air or the catch, and it is worked out once per row. The arms set its
+limits: the most of it they can give (`armsCanGive`) keeps each wrist,
+the piece and the arms' swing round the shoulders inside the move
+checks' and the arms test's limits, with a margin, and no arm straighter
+in the follow-through than the toss itself makes it. Where they can give
+none, as in today's blade toss, the toss plays as its keys have it. A toss
+whose hands stay where they are sets `air.drive: false` (the flag pop).
+Authors don't key the drive: keying the push into a prep as well would
+drive it twice.
+
 **A spin settles into the position that arrives as it ends.** A move
 without `ends` blends back into the position underneath, or into a position
 that takes effect no later than the spin has settled (`length` counts after

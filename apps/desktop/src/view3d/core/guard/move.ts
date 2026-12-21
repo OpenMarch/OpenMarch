@@ -240,5 +240,12 @@ export interface GuardMove {
          * only for a toss with free-hand work of its own.
          */
         ready?: { right?: HandKey; left?: HandKey; head?: Hold["head"] };
+        /**
+         * Whether the last of the prep drives the throw (`DRIVE` in
+         * `sample.ts`): the hands speed the piece up into the release and
+         * follow through after it. Absent: true. False for a toss whose
+         * hands stay where they are.
+         */
+        drive?: boolean;
     };
 }
