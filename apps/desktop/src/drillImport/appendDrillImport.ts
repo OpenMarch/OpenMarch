@@ -44,6 +44,9 @@ import {
     planDrillImport,
     withPropModels,
     sizeInferredNotices,
+    propTurnNotices,
+    shapeNotMadeNotices,
+    standInNotices,
     type DrillImportNotice,
     type DrillImportPlan,
     type PlannedPage,
@@ -65,6 +68,8 @@ export interface DrillAppendOptions {
      * the drill adds; a prop matched to the show's own keeps its model
      */
     propModels?: ReadonlyMap<string, string>;
+    /** The props in `propModels` whose picture couldn't be put on their model */
+    withoutPicture?: ReadonlySet<string>;
 }
 
 export interface DrillAppendPlan {
@@ -85,7 +90,7 @@ const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
 export async function planDrillAppendInTransaction(
     tx: DbConnection | DbTransaction,
     show: DrillShow,
-    { leadInCounts, propModels }: DrillAppendOptions,
+    { leadInCounts, propModels, withoutPicture }: DrillAppendOptions,
 ): Promise<DrillAppendPlan> {
     if (!Number.isInteger(leadInCounts) || leadInCounts < 1)
         throw new Error("The drill needs at least one count to walk in");
@@ -127,21 +132,37 @@ export async function planDrillAppendInTransaction(
         show,
         propModels ?? new Map(),
         firstPropNumber,
+        withoutPicture,
     );
     const plan = landAfter(drill, end, leadInCounts);
 
     const match = await matchByDrillNumber(t, drill, pageName);
     const { matched, refusals } = match;
     // A prop the show already has keeps its own size and look: only the props it adds count
+    const adds = show.props.filter((p) => !matched.has(p.id));
     const notices = [
         ...match.notices.filter(
-            (n) => n.kind !== "sizeInferred" && !n.kind.startsWith("picture"),
+            (n) =>
+                n.kind !== "sizeInferred" &&
+                n.kind !== "propsStandIn" &&
+                n.kind !== "propTurnNotApplied" &&
+                n.kind !== "shapeNotMade" &&
+                !n.kind.startsWith("picture"),
         ),
-        ...sizeInferredNotices(show.props.filter((p) => !matched.has(p.id))),
+        ...sizeInferredNotices(adds),
+        ...standInNotices(adds),
+        ...propTurnNotices(adds),
+        // Made only once the drill is really added, so the dialog's plan can't say yet
+        ...(propModels ? shapeNotMadeNotices(adds, propModels) : []),
         ...pictureNotices(
             show,
             firstPropNumber,
-            new Set([...matched.keys(), ...(propModels?.keys() ?? [])]),
+            new Set([
+                ...matched.keys(),
+                ...[...(propModels?.keys() ?? [])].filter(
+                    (id) => !withoutPicture?.has(id),
+                ),
+            ]),
         ),
     ];
     const late = await t
@@ -374,11 +395,15 @@ export async function addDrillToShow(
     });
     if (planned.refusals.length > 0)
         throw new Error(planned.refusals.join("\n"));
-    const propModels = await makePropPictureModels(show, {
+    const { models, withoutPicture } = await makePropPictureModels(show, {
         skip: new Set(planned.matched.keys()),
         deps: pictureDeps,
     });
     return transactionWithHistory(db, "importDrill", (tx) =>
-        appendDrillInTransaction(tx, show, { leadInCounts, propModels }),
+        appendDrillInTransaction(tx, show, {
+            leadInCounts,
+            propModels: models,
+            withoutPicture,
+        }),
     );
 }

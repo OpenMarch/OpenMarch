@@ -91,6 +91,7 @@ export type DrillCarry =
  * Generic names, as OpenMarch's sections name them, lower case.
  */
 export type DrillInstrument =
+    | "piccolo"
     | "flute"
     | "clarinet"
     | "bass clarinet"
@@ -105,9 +106,12 @@ export type DrillInstrument =
     | "snare"
     | "tenors"
     | "bass drum"
+    | "cymbals"
     | "flag"
     | "rifle"
-    | "sabre";
+    | "sabre"
+    | "baton"
+    | "drum major baton";
 
 /**
  * Something a performer does from a count on, besides walking. `count` is a
@@ -151,6 +155,17 @@ export type DrillPerformerChange =
           count: number;
           /** The source's own id for the march style (such as single or double time); names are not in the file. */
           source: string;
+      }
+    | {
+          /**
+           * The performer changes the picture they wear ({@link DrillPerformer.wornImage}). Only
+           * changes after the start: the picture worn at the start is `wornImage`, not a change.
+           */
+          kind: "picture";
+          performerId: string;
+          count: number;
+          /** The name of the {@link DrillShow.images} entry worn from here on */
+          image: string;
       };
 
 /**
@@ -228,10 +243,21 @@ export interface DrillPerformer {
      * file sizes takes it from its starting facing, when that isn't toward the audience.
      */
     propAngle?: number;
+    /**
+     * For a prop the file sizes itself: the file turns it to another facing after the start. Only
+     * that it does is kept, not when or how far.
+     */
+    propTurnsLater?: true;
     /** For a prop the file sizes itself: the source's built-in shape id. */
     propModel?: number;
     /** For a prop: the name of the {@link DrillShow.images} entry drawn on it. */
     propImage?: string;
+    /**
+     * For a performer: the name of the {@link DrillShow.images} entry they wear at the start, by
+     * inference a uniform or costume picture (`FORMAT.md` §2.7). Later changes are `"picture"`
+     * {@link DrillShow.changes}.
+     */
+    wornImage?: string;
 }
 
 /** A formation the performers move between. */

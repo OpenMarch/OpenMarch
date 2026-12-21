@@ -366,6 +366,21 @@ async function cuesByBeat(db: DbConnection, ids: Map<string, number>) {
         .map((c) => c.row);
 }
 
+/** Each prop's outline rows (its first and every turn) by its marcher id: type, width, depth */
+async function outlinesOf(db: DbConnection) {
+    const items = await db.select().from(schema.items).all();
+    const marcherOf = new Map(items.map((i) => [i.id, i.marcher_id]));
+    const out = new Map<number, [string, number, number][]>();
+    for (const g of await db.select().from(schema.item_geometry).all()) {
+        const id = marcherOf.get(g.item_id)!;
+        out.set(id, [
+            ...(out.get(id) ?? []),
+            [g.outline_type, g.width, g.depth],
+        ]);
+    }
+    return out;
+}
+
 /** Each prop's turn at beat `position`, by its marcher id, as the field draws it. */
 async function turnsAt(db: DbConnection, position: number) {
     const beats = await db
@@ -511,6 +526,23 @@ describeDbTests("drill import", (it) => {
         expect(
             (await turnsAt(db, 0)).get(result.marcherIds.get("201")!),
         ).toBeCloseTo(-90, 6);
+    });
+
+    it("draws a round .3dz prop as a circle as deep as it is wide, the others as rectangles", async ({
+        db,
+    }) => {
+        // Marker 201 is shape 12006, a cylinder; the cast prop 5 is a flat panel
+        const { result } = await importShow(
+            db,
+            await generatedShow(fileSizedPropsShow()),
+        );
+        const outlines = await outlinesOf(db);
+        const [round] = outlines.get(result.marcherIds.get("201")!)!;
+        expect(round![0]).toBe("circle");
+        expect(round![2]).toBe(round![1]);
+        expect(
+            outlines.get(result.marcherIds.get("5")!)!.map((o) => o[0]),
+        ).toEqual(["rectangle"]);
     });
 
     it("imports marchers, a prop, pages with subsets and notes, and every set's spots", async ({
@@ -673,7 +705,7 @@ describeDbTests("drill import", (it) => {
                         {
                             markerId: "1",
                             model: 1000,
-                            equipment: { category: 3, id: 1 },
+                            equipment: { category: 3, id: 3000 },
                         },
                     ],
                 },
@@ -682,7 +714,10 @@ describeDbTests("drill import", (it) => {
                 {
                     count: 5,
                     records: [
-                        { markerId: "1", equipment: { category: 4, id: 1 } },
+                        {
+                            markerId: "1",
+                            equipment: { category: 4, id: 4000 },
+                        },
                     ],
                 },
             ],
@@ -1425,6 +1460,85 @@ describeDbTests("drill import into an existing show", (it) => {
         ).toEqual(sections);
     });
 
+    it("dresses a pit prop as its built-in model, in a new show and an added drill", async ({
+        db,
+    }) => {
+        const modelOf = async (marcherId: number) =>
+            (await db.select().from(schema.items).all()).find(
+                (i) => i.marcher_id === marcherId,
+            )?.model;
+        const first = await generatedShow(fileSizedPropsShow());
+        first.props.find((p) => p.id === "201")!.propModel = 12204;
+        const made = await importShow(db, first);
+        expect(await modelOf(made.result.marcherIds.get("201")!)).toBe(
+            "pit/marimba-4.3",
+        );
+        // The cast prop the file sizes as a flat panel stays a block
+        expect(await modelOf(made.result.marcherIds.get("5")!)).toBeNull();
+        const added = await generatedShow(rigidPropShow());
+        added.props[0]!.propModel = 12211;
+        // A name the show's props don't have, so it is added, not matched to one
+        added.props[0]!.label = "Small keyboard";
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, added, { leadInCounts: 8 }),
+        );
+        expect(await modelOf(result.marcherIds.get("101")!)).toBe(
+            "pit/xylophone-3.5",
+        );
+    });
+
+    it("counts only the stand-in props an added drill adds, not one matched to the show's own", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const base = syntheticShow();
+        const [p1] = base.props;
+        const drill: DrillShow = {
+            ...base,
+            props: [
+                // Matched by name to the show's prop, which keeps its look
+                { ...p1!, propModel: 12207 },
+                { ...p1!, id: "p2", label: "Riser", propModel: 12410 },
+            ],
+        };
+        const { notices, matched } = await planDrillAppendInTransaction(
+            db,
+            drill,
+            { leadInCounts: 4 },
+        );
+        expect(matched.has("p1")).toBe(true);
+        expect(notices.filter((n) => n.kind === "propsStandIn")).toEqual([
+            {
+                kind: "propsStandIn",
+                page: "",
+                label: "podium2Tier",
+                amount: 1,
+            },
+        ]);
+    });
+
+    it("adds a round prop as a circle, its turns too, as a new show does", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const turning = await generatedShow(rigidPropShow());
+        turning.props[0]!.propModel = 12006;
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, turning, { leadInCounts: 8 }),
+        );
+        const prop = result.marcherIds.get("101")!;
+        const rows = (await outlinesOf(db)).get(prop)!;
+        // One Outline, a circle as deep as it is wide; its turn is its Facing cue
+        expect(rows).toHaveLength(1);
+        const [type, width, depth] = rows[0]!;
+        expect(type).toBe("circle");
+        expect(depth).toBe(width);
+        const beats = await db.select().from(schema.beats).all();
+        expect(
+            Math.abs((await turnsAt(db, beats.length - 1)).get(prop) ?? 0),
+        ).toBeGreaterThan(1);
+    });
+
     it("matches a .3dz cast member that is a prop to the show's prop of its name, never to a marcher", async ({
         db,
     }) => {
@@ -1541,6 +1655,10 @@ describeDbTests("drill import into an existing show", (it) => {
         });
         expect(deps.imported).toEqual(["tree.glb"]);
         expect(pictureNotices(result.notices)).toEqual([]);
+        // Only the prop the drill added counts, not the one matched to the show's own
+        expect(result.notices.filter((n) => n.kind === "propsModeled")).toEqual(
+            [{ kind: "propsModeled", page: "", label: "props", amount: 1 }],
+        );
         const models = new Map(
             (await db.select().from(schema.items).all()).map((i) => [
                 i.marcher_id,

@@ -64,7 +64,8 @@ export function settingsAtStart(
  * that way ({@link facingDegrees}, so {@link FACING_SIGN} decides which way it turns), and its
  * width runs a quarter turn clockwise from it, seen from above with the audience below, as at
  * facing 0 (front +y, width +x). A facing that follows travel (a marcher's mode) is left out.
- * Only the facing at the start is kept; a later change of facing turns nothing.
+ * Only the facing at the start is kept; a later change of facing turns nothing
+ * ({@link markersTurningLater} says which props have one).
  */
 export function propFacts(
     record: SettingsRecord,
@@ -91,6 +92,56 @@ export function propFacts(
         ...(image === undefined ? {} : { propImage: image }),
         ...(angle === undefined ? {} : { propAngle: angle }),
     };
+}
+
+/** A later facing within this many degrees of the starting one is no turn. */
+const TURNS_LATER_DEGREES = 1;
+
+/**
+ * The markers a later record turns to another facing than the one they start with. A facing that
+ * follows travel is left out, as {@link propFacts} leaves it out at the start; a record that gives
+ * no mode keeps the marker's last one.
+ */
+export function markersTurningLater(
+    settings: DrillDocument["settings"],
+): Set<string> {
+    const modes = new Map<string, string>();
+    const absolute = (
+        { facing, facingMode }: SettingsRecord,
+        mode = facingMode?.join(","),
+    ) =>
+        facing === undefined || followTravelTurn(mode) !== undefined
+            ? undefined
+            : facingDegrees(facing);
+    const start = settingsAtStart(settings);
+    const turning = new Set<string>();
+    for (const chunk of settings ?? []) {
+        for (const record of chunk.records) {
+            if (record.facingMode)
+                modes.set(record.markerId, record.facingMode.join(","));
+            const first = start.get(record.markerId);
+            if (!first || record === first) continue;
+            const to = absolute(record, modes.get(record.markerId));
+            if (to === undefined) continue;
+            const apart = Math.abs(to - (absolute(first) ?? 0));
+            if (Math.min(apart, 360 - apart) > TURNS_LATER_DEGREES)
+                turning.add(record.markerId);
+        }
+    }
+    return turning;
+}
+
+/**
+ * The base name of the picture a performer's record names (its slot in the slot list), as
+ * {@link propFacts} names a prop's; undefined without a record, a slot, or that slot in the list.
+ * Whether the package holds the picture is checked where its images are known.
+ */
+export function wornImageOf(
+    record: SettingsRecord | undefined,
+    slots: PictureSlot[],
+): string | undefined {
+    if (record?.pictureSlot === undefined) return undefined;
+    return slots.find((s) => s.slot === record.pictureSlot)?.name;
 }
 
 /**
@@ -139,55 +190,136 @@ const FOLLOW_TRAVEL_TURN: ReadonlyMap<string, number> = new Map([
 ]);
 
 /**
- * What an equipment category holds (Answer B, from label prefixes; inferred). Category 1 holds
- * nothing only with id 1. Category 5 is guard equipment: which piece goes by the id's thousands
- * ({@link GUARD_BANDS}).
+ * One equipment id (`VIS2` c7 category, c8 id; `FORMAT.md` §2.10, Answer F), from the source
+ * application's asset index: its category, a generic name of our own, and what OpenMarch makes of
+ * it. `carry` is the kind of thing held, which an Equipment cue can carry; `instrument` is set
+ * where an OpenMarch section draws it. A piece with neither (an air blade, a small sphere) has no
+ * section or cue yet, and the import names it by `name`.
  */
-const EQUIPMENT_CARRY: Readonly<Record<number, DrillCarry | undefined>> = {
-    2: "winds",
-    3: "winds",
-    4: "battery",
-};
+export interface DrillEquipment {
+    id: number;
+    category: number;
+    name: string;
+    carry?: DrillCarry;
+    instrument?: DrillInstrument;
+}
+
+/** `n` ids from `first` with one name and meaning */
+const run = (
+    first: number,
+    n: number,
+    entry: Omit<DrillEquipment, "id">,
+): DrillEquipment[] =>
+    Array.from({ length: n }, (_, i) => ({ id: first + i, ...entry }));
+
+const wind = (id: number, name: string, instrument?: DrillInstrument) => ({
+    id,
+    category: id < 3000 ? 2 : 3,
+    name,
+    carry: "winds" as const,
+    ...(instrument ? { instrument } : {}),
+});
+
+const drum = (id: number, name: string, instrument?: DrillInstrument) => ({
+    id,
+    category: 4,
+    name,
+    carry: "battery" as const,
+    ...(instrument ? { instrument } : {}),
+});
+
+const flag = {
+    category: 5,
+    name: "flag",
+    carry: "flag",
+    instrument: "flag",
+} as const;
 
 /**
- * Category 5's thousands: 5000s (and 5500s) flags, 6000s rifles, 7000s sabres. Inferred from the
- * catalog's order and how often each is held, not read (`FORMAT.md` §2.10, Answer E): the
- * 5000s are by far the commonest, and guard performers switch between 5000 and 6000.
+ * Every equipment id in the source application's asset index (61 ids). Category 1 holds only id
+ * 1, nothing; 2 woodwinds, 3 brass, 4 percussion, 5 guard equipment. The contra and the
+ * sousaphone are both the Tuba section; the French horn and the marching xylophone have no section,
+ * so they are a horn and a drum held in the performer's own section. Ids the index doesn't list
+ * are unknown.
  */
-const GUARD_BANDS: Readonly<Record<number, "flag" | "rifle" | "sabre">> = {
-    5: "flag",
-    6: "rifle",
-    7: "sabre",
-};
-
-/**
- * The instrument each wind and battery id is (`FORMAT.md` §2.10, Answer E). Inferred from the
- * label prefixes of the performers holding each id at count 0 over the corpus, not read: the
- * `TxD1` catalog holds the ids alone, no names. Ids not listed (2001, a 4000s id past 4006, ...)
- * have no instrument.
- */
-const EQUIPMENT_INSTRUMENT: Readonly<Record<number, DrillInstrument>> = {
-    2000: "flute",
-    2002: "clarinet",
-    2003: "bass clarinet",
-    2004: "alto sax",
-    2005: "tenor sax",
-    2006: "bari sax",
-    3000: "trumpet",
-    3001: "baritone",
-    3002: "tuba",
-    3003: "mellophone",
-    3004: "tuba",
-    3005: "trombone",
-    4000: "snare",
-    4001: "tenors",
+export const DRILL_EQUIPMENT: readonly DrillEquipment[] = [
+    { id: 1, category: 1, name: "nothing", carry: "none" },
+    wind(2000, "flute", "flute"),
+    wind(2001, "piccolo", "piccolo"),
+    wind(2002, "clarinet", "clarinet"),
+    wind(2003, "bass clarinet", "bass clarinet"),
+    wind(2004, "alto saxophone", "alto sax"),
+    wind(2005, "tenor saxophone", "tenor sax"),
+    wind(2006, "baritone saxophone", "bari sax"),
+    wind(3000, "trumpet", "trumpet"),
+    wind(3001, "baritone", "baritone"),
+    wind(3002, "contra", "tuba"),
+    wind(3003, "mellophone", "mellophone"),
+    wind(3004, "sousaphone", "tuba"),
+    wind(3005, "trombone", "trombone"),
+    wind(3006, "French horn"),
+    drum(4000, "snare drum", "snare"),
+    drum(4001, "tenor drums", "tenors"),
     // the bass drums, one id per size
-    4002: "bass drum",
-    4003: "bass drum",
-    4004: "bass drum",
-    4005: "bass drum",
-    4006: "bass drum",
-};
+    ...run(4002, 5, {
+        category: 4,
+        name: "bass drum",
+        carry: "battery",
+        instrument: "bass drum",
+    }),
+    drum(4007, "cymbals", "cymbals"),
+    drum(4008, "marching xylophone"),
+    drum(4009, "sling snare drum", "snare"),
+    // flags, single and double sided, 5000 to 5023 but the two batons
+    ...run(5000, 14, flag),
+    ...run(5014, 2, { category: 5, name: "baton", instrument: "baton" }),
+    ...run(5016, 8, flag),
+    { id: 5024, category: 5, name: "small sphere" },
+    { id: 5025, category: 5, name: "small prism" },
+    { id: 5026, ...flag },
+    { id: 5027, category: 5, name: "small box" },
+    ...run(6000, 2, {
+        category: 5,
+        name: "rifle",
+        carry: "rifle",
+        instrument: "rifle",
+    }),
+    // a spinning blade, the guard's
+    ...run(6002, 2, { category: 5, name: "air blade" }),
+    ...run(7000, 2, {
+        category: 5,
+        name: "sabre",
+        carry: "sabre",
+        instrument: "sabre",
+    }),
+    ...run(7002, 2, {
+        category: 5,
+        name: "drum major baton",
+        instrument: "drum major baton",
+    }),
+];
+
+const EQUIPMENT_BY_ID: ReadonlyMap<number, DrillEquipment> = new Map(
+    DRILL_EQUIPMENT.map((e) => [e.id, e]),
+);
+
+/** The index's entry for a source id (`"<category>:<id>"`), or undefined for an id it doesn't list */
+function equipmentEntry(category: number, id: number) {
+    const entry = EQUIPMENT_BY_ID.get(id);
+    return entry && (category === 0 || category === entry.category)
+        ? entry
+        : undefined;
+}
+
+/**
+ * The generic name of the equipment an equipment change's `source` (`"<category>:<id>"`) names,
+ * from the source application's asset index; undefined for an id it doesn't list.
+ */
+export function equipmentNameOf(source: string): string | undefined {
+    const match = /^(\d+):(\d+)$/.exec(source);
+    if (!match) return undefined;
+    return equipmentEntry(Number(match[1]), Number(match[2]))?.name;
+}
 
 /** Facings closer than this many degrees are the same facing. */
 const FACING_ROUND = 0.1;
@@ -260,10 +392,11 @@ class Timeline<V> {
 }
 
 /**
- * A record's equipment as a change's `carry`, `instrument` and `source`. A delta may leave the
- * category 0 and give only the id; the id's thousands band follows the category (1 for ids under
- * 1000, 2 to 4 for their thousands, 5 for the 5000s to 7000s). An id of 8000 or above has no
- * known band: its category stays 0 and its carry unknown.
+ * A record's equipment as a change's `carry`, `instrument` and `source`, by
+ * {@link DRILL_EQUIPMENT}. A delta may leave the category 0 and give only the id; the category is
+ * then the id's (for an id the index doesn't list, its thousands band: 1 under 1000, 2 to 4 for
+ * their thousands, 5 for the 5000s to 7000s, else 0). An id the index doesn't list, or lists under
+ * another category, has no carry or instrument.
  */
 export function equipmentOf({
     category,
@@ -272,26 +405,16 @@ export function equipmentOf({
     category: number;
     id: number;
 }): { carry?: DrillCarry; instrument?: DrillInstrument; source: string } {
+    const entry = equipmentEntry(category, id);
     if (category === 0) {
         const band = Math.floor(id / 1000);
-        category = band === 0 ? 1 : band < 8 ? Math.min(band, 5) : 0;
+        category =
+            entry?.category ??
+            (band === 0 ? 1 : band < 8 ? Math.min(band, 5) : 0);
     }
-    const guard =
-        category === 5 ? GUARD_BANDS[Math.floor(id / 1000)] : undefined;
-    const carry =
-        category === 1
-            ? id === 1
-                ? "none"
-                : undefined
-            : (guard ?? EQUIPMENT_CARRY[category]);
-    const instrument =
-        guard ??
-        (category === 2 || category === 3 || category === 4
-            ? EQUIPMENT_INSTRUMENT[id]
-            : undefined);
     return {
-        ...(carry ? { carry } : {}),
-        ...(instrument ? { instrument } : {}),
+        ...(entry?.carry ? { carry: entry.carry } : {}),
+        ...(entry?.instrument ? { instrument: entry.instrument } : {}),
         source: `${category}:${id}`,
     };
 }
@@ -327,7 +450,8 @@ function commonest(values: number[]): number | undefined {
  *   `travelDegrees` at the count the change lands on, and skipped when that is null. A facing
  *   equal to the one in force emits nothing.
  * - Equipment: `carry`, `instrument` and `source` from {@link equipmentOf}. A change to another id
- *   of the same instrument (or, for an id with no instrument, the same known carry) emits nothing.
+ *   of the same instrument (or, for an id with no instrument, of the same name, then the same
+ *   known carry) emits nothing.
  * - Visuals (c2): the file holds ids, not names, so a visual is the animation `"visual <id>"`,
  *   lasting until the performer's next visual change or the end of the move it is in. A change to
  *   visual 0 only ends the one before; one restating the visual in force changes nothing.
@@ -335,6 +459,10 @@ function commonest(values: number[]): number | undefined {
  *   performer (at count 0 or appearing later) emits a style only where it differs from that, then
  *   on each change. A later delta's style 0 is read as unchanged unless some performer's count-0
  *   record holds style 0.
+ * - Picture (c31, with `pictures`): the slot's base name ({@link wornImageOf}), landing as
+ *   equipment does. The picture worn at the start (`pictures.atStart`) is not a change, so only
+ *   later changes to another picture are emitted. A slot 0 is read as unchanged, so no change
+ *   takes a picture off.
  */
 export function settingsChanges(
     settings: NonNullable<DrillDocument["settings"]>,
@@ -345,9 +473,14 @@ export function settingsChanges(
         travelDegrees(markerId: string, count: number): number | null;
         /** Each set's startCount. */
         setCounts: number[];
+        /** The slot list, and the picture each performer wears at the start, by id */
+        pictures?: {
+            slots: PictureSlot[];
+            atStart: ReadonlyMap<string, string>;
+        };
     },
 ): DrillPerformerChange[] {
-    const { performerIds, travelDegrees, setCounts } = opts;
+    const { performerIds, travelDegrees, setCounts, pictures } = opts;
     const startStyles = settings
         .filter((chunk) => chunk.count === 0)
         .flatMap((chunk) => chunk.records)
@@ -364,11 +497,14 @@ export function settingsChanges(
             equipment: Timeline<Equipment>;
             style: Timeline<number>;
             visual: Timeline<number>;
+            picture: Timeline<string>;
         }
     >();
     const same = (a: number, b: number) => a === b;
-    // Two ids of one instrument (or, without one, of one carry) are the same equipment
-    const held = (e: Equipment) => e.instrument ?? e.carry;
+    // Two ids of one instrument (or, without one, of one name, then of one carry) are the same
+    // equipment
+    const held = (e: Equipment) =>
+        e.instrument ?? equipmentNameOf(e.source) ?? e.carry;
     const sameEquipment = (a: Equipment, b: Equipment) =>
         a.source === b.source || (held(a) !== undefined && held(a) === held(b));
 
@@ -383,6 +519,10 @@ export function settingsChanges(
                     equipment: new Timeline(sameEquipment),
                     style: new Timeline(same, startStyle),
                     visual: new Timeline(same),
+                    picture: new Timeline<string>(
+                        (a, b) => a === b,
+                        pictures?.atStart.get(performerId),
+                    ),
                 };
                 state.set(performerId, s);
             }
@@ -425,6 +565,11 @@ export function settingsChanges(
                     record.visual,
                 );
             }
+
+            const image = pictures && wornImageOf(record, pictures.slots);
+            if (image !== undefined) {
+                s.picture.set(landing(count, undefined, s.picture.last), image);
+            }
         }
     }
 
@@ -443,6 +588,9 @@ export function settingsChanges(
                 count,
                 source: String(value),
             });
+        }
+        for (const { count, value } of s.picture.entries) {
+            out.push({ kind: "picture", performerId, count, image: value });
         }
         const visuals = s.visual.entries;
         visuals.forEach(({ count, value }, k) => {

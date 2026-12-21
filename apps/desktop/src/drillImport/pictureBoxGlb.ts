@@ -32,8 +32,24 @@ export interface PictureBoxInput {
     };
 }
 
-type Vec3 = [number, number, number];
-type Vec2 = [number, number];
+/** A color as a picture stores it: sRGB, each 0–255 */
+export interface RgbColor {
+    r: number;
+    g: number;
+    b: number;
+}
+
+export type Vec3 = [number, number, number];
+export type Vec2 = [number, number];
+
+/** Triangles with a normal and a picture position per corner, counter-clockwise from outside */
+export interface TriangleMesh {
+    positions: Vec3[];
+    normals: Vec3[];
+    uvs: Vec2[];
+    /** Three corners per triangle, indices into the lists above */
+    indices: number[];
+}
 
 /** One quad's corners, clockwise seen from outside (top left first on a pictured face) */
 interface Quad {
@@ -44,6 +60,26 @@ interface Quad {
 
 /** The sides' color, linear RGBA */
 const PLAIN_GRAY = [0.5, 0.5, 0.5, 1];
+
+/** An sRGB channel (0–1) as glTF's linear color factors take it */
+const toLinear = (c: number) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+
+/** A linear channel (0–1) as sRGB */
+const toSrgb = (c: number) =>
+    c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+
+/** The sides' gray as a picture stores it, to fill a picture's see-through parts with */
+export const PLAIN_GRAY_SRGB: RgbColor = (() => {
+    const v = Math.round(toSrgb(PLAIN_GRAY[0]!) * 255);
+    return { r: v, g: v, b: v };
+})();
+
+/** `color` as glTF's linear RGBA color factor, opaque */
+const linearFactor = ({ r, g, b }: RgbColor) => [
+    ...[r, g, b].map((c) => toLinear(c / 255)),
+    1,
+];
 
 /** The picture stretched over a face: top left, top right, bottom right, bottom left */
 const PICTURE_UVS: Vec2[] = [
@@ -144,6 +180,18 @@ function boxFaces(x: number, y: number, z: number) {
     return { top, front, back, sides, bottom };
 }
 
+/** Quads as triangles: each quad's corners take its normal */
+const meshOfQuads = (quads: Quad[]): TriangleMesh => ({
+    positions: quads.flatMap((q) => q.corners),
+    normals: quads.flatMap((q) => q.corners.map(() => q.normal)),
+    uvs: quads.flatMap((q) => q.uvs),
+    indices: quads.flatMap((_, i) => {
+        // Counter-clockwise seen from outside, as glTF's front faces are
+        const o = i * 4;
+        return [o, o + 2, o + 1, o, o + 3, o + 2];
+    }),
+});
+
 function quadsOf({ width, depth, height, floor, picture }: PictureBoxInput): {
     pictured: Quad[];
     plain: Quad[];
@@ -223,9 +271,9 @@ class GlbParts {
         return this.accessors.length - 1;
     }
 
-    /** One primitive drawing `quads` with `material` */
-    primitive(quads: Quad[], material: number) {
-        const corners = quads.flatMap((q) => q.corners);
+    /** One primitive drawing `mesh` with `material` */
+    primitive(mesh: TriangleMesh, material: number) {
+        const corners = mesh.positions;
         const positions = new Float32Array(corners.flat());
         const axis = (pick: (...v: number[]) => number) =>
             [0, 1, 2].map((a) => pick(...corners.map((c) => c[a]!)));
@@ -237,26 +285,15 @@ class GlbParts {
                     max: [...new Float32Array(axis(Math.max))],
                 }),
                 NORMAL: this.accessor(
-                    new Float32Array(
-                        quads.flatMap((q) => q.corners.flatMap(() => q.normal)),
-                    ),
+                    new Float32Array(mesh.normals.flat()),
                     "VEC3",
                 ),
                 TEXCOORD_0: this.accessor(
-                    new Float32Array(quads.flatMap((q) => q.uvs.flat())),
+                    new Float32Array(mesh.uvs.flat()),
                     "VEC2",
                 ),
             },
-            indices: this.accessor(
-                new Uint16Array(
-                    quads.flatMap((_, i) => {
-                        // Counter-clockwise seen from outside, as glTF's front faces are
-                        const o = i * 4;
-                        return [o, o + 2, o + 1, o, o + 3, o + 2];
-                    }),
-                ),
-                "SCALAR",
-            ),
+            indices: this.accessor(new Uint16Array(mesh.indices), "SCALAR"),
             material,
         };
     }
@@ -306,20 +343,48 @@ const material = (
 /** The GLB of the box `input` describes (see the module comment). */
 export function pictureBoxGlb(input: PictureBoxInput): Uint8Array {
     const { pictured, plain } = quadsOf(input);
+    return pictureModelGlb(
+        meshOfQuads(pictured),
+        meshOfQuads(plain),
+        input.picture,
+    );
+}
+
+/**
+ * A GLB of one mesh in two parts: `pictured` wearing `picture` (cut out when it says so) and
+ * `plain` in `plainColor`, gray when left out. The picture is embedded once. `seenFromInside`
+ * makes the pictured part double-sided, so its inside shows through a cut-out (three.js lights
+ * it with the normal turned round); without it the file is as it always was.
+ */
+export function pictureModelGlb(
+    pictured: TriangleMesh,
+    plain: TriangleMesh,
+    picture: PictureBoxInput["picture"],
+    {
+        plainColor,
+        seenFromInside = false,
+    }: { plainColor?: RgbColor; seenFromInside?: boolean } = {},
+): Uint8Array {
     const parts = new GlbParts();
+    // A shape with no plain part (a sphere) has no plain primitive: glTF has no empty one
     const primitives = [
         parts.primitive(pictured, 0),
-        parts.primitive(plain, 1),
+        ...(plain.indices.length > 0 ? [parts.primitive(plain, 1)] : []),
     ];
     const materials = [
         material(
             { baseColorTexture: { index: 0 } },
-            // glTF's default cutoff, 0.5
-            input.picture.cutout ? { alphaMode: "MASK" } : {},
+            {
+                // glTF's default cutoff, 0.5
+                ...(picture.cutout ? { alphaMode: "MASK" } : {}),
+                ...(seenFromInside ? { doubleSided: true } : {}),
+            },
         ),
-        material({ baseColorFactor: PLAIN_GRAY }),
+        material({
+            baseColorFactor: plainColor ? linearFactor(plainColor) : PLAIN_GRAY,
+        }),
     ];
-    const image = parts.view(input.picture.bytes);
+    const image = parts.view(picture.bytes);
     const CLAMP_TO_EDGE = 33071;
     return parts.glb({
         asset: { version: "2.0", generator: "OpenMarch drill import" },
@@ -330,6 +395,27 @@ export function pictureBoxGlb(input: PictureBoxInput): Uint8Array {
         materials,
         textures: [{ source: 0, sampler: 0 }],
         samplers: [{ wrapS: CLAMP_TO_EDGE, wrapT: CLAMP_TO_EDGE }],
-        images: [{ bufferView: image, mimeType: input.picture.mimeType }],
+        images: [{ bufferView: image, mimeType: picture.mimeType }],
+    });
+}
+
+/** A GLB of one plain mesh in `color`, gray when left out: a generated shape with no picture */
+export function plainModelGlb(
+    mesh: TriangleMesh,
+    color?: RgbColor,
+): Uint8Array {
+    const parts = new GlbParts();
+    const primitive = parts.primitive(mesh, 0);
+    return parts.glb({
+        asset: { version: "2.0", generator: "OpenMarch drill import" },
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [primitive] }],
+        materials: [
+            material({
+                baseColorFactor: color ? linearFactor(color) : PLAIN_GRAY,
+            }),
+        ],
     });
 }

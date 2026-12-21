@@ -949,7 +949,10 @@ describeDbTests("completeNewShow", (it) => {
     }) => {
         const tree = `library:tree@${"a".repeat(64)}`;
         vi.mocked(makePropPictureModels).mockImplementationOnce(
-            async (show) => new Map(show.props.map((p) => [p.id, tree])),
+            async (show) => ({
+                models: new Map(show.props.map((p) => [p.id, tree])),
+                withoutPicture: new Set(),
+            }),
         );
         const grid = TEN_FOOT_GRID;
         const show: DrillShow = {
@@ -1405,7 +1408,13 @@ describeDbTests("completeNewShow", (it) => {
             equipment: [],
             styleChanges: 0,
             propPictures: [],
+            performerPictures: 0,
             fieldPictureNotFitted: false,
+            modeledProps: 0,
+            standInProps: 0,
+            standInKinds: [],
+            turningProps: 0,
+            shapesNotMade: 0,
             musicNotStored: false,
         });
         expect(takeDrillImportReport()).toBeNull();

@@ -2,7 +2,12 @@ import JSZip from "jszip";
 import { baseName, readPictureLayers, type PictureLayers } from "./appearance";
 import { parseDrillDocument, type DrillDocument } from "./document";
 import { moveTravel, settingsChanges } from "./settingsModel";
-import type { DrillAudio, DrillShow, DrillShowImage } from "./types";
+import type {
+    DrillAudio,
+    DrillPerformerChange,
+    DrillShow,
+    DrillShowImage,
+} from "./types";
 
 /** The inner drill document extension inside the interchange package. */
 const DOCUMENT_EXTENSION = ".3dj";
@@ -56,15 +61,27 @@ export async function parseDrillPackage(
         });
     }
 
-    // A prop names only a picture the package holds
+    // A prop or a performer names only a picture the package holds
     const imageNames = new Set(images.map((image) => image.name));
     for (const prop of document.props) {
         if (prop.propImage !== undefined && !imageNames.has(prop.propImage)) {
             delete prop.propImage;
         }
     }
-
-    const changes = performerChanges(document);
+    for (const p of [...document.performers, ...document.supplemental]) {
+        if (p.wornImage !== undefined && !imageNames.has(p.wornImage)) {
+            delete p.wornImage;
+        }
+    }
+    const changes = heldPictureChanges(performerChanges(document), {
+        imageNames,
+        worn: new Map(
+            [...document.performers, ...document.supplemental].map((p) => [
+                p.id,
+                p.wornImage,
+            ]),
+        ),
+    });
 
     return {
         title: document.title,
@@ -91,17 +108,25 @@ export async function parseDrillPackage(
 }
 
 /**
- * The facing, equipment, visual and march-style changes the settings record for every marker
- * imported as a marcher: the cast and the supplemental performers. Props, cast props among
- * them, get none.
+ * The facing, equipment, visual, march-style and picture changes the settings record for every
+ * marker imported as a marcher: the cast and the supplemental performers. Props, cast props among
+ * them, get none. Run before the pictures the package doesn't hold are dropped, so a change from
+ * one of those to one it holds is still a change.
  */
 function performerChanges(document: DrillDocument) {
     if (!document.settings) return [];
     const setCounts = document.sets.map((set) => set.startCount);
+    const marchers = [...document.performers, ...document.supplemental];
     return settingsChanges(document.settings, {
-        performerIds: new Set(
-            [...document.performers, ...document.supplemental].map((p) => p.id),
-        ),
+        performerIds: new Set(marchers.map((p) => p.id)),
+        pictures: {
+            slots: document.pictureSlots ?? [],
+            atStart: new Map(
+                marchers.flatMap((p) =>
+                    p.wornImage === undefined ? [] : [[p.id, p.wornImage]],
+                ),
+            ),
+        },
         travelDegrees: moveTravel(
             document.tracks ?? {},
             document.grid,
@@ -164,4 +189,28 @@ function findSurface(
         return undefined;
     }
     return (surfaceImageName && named(surfaceImageName)) || pictures[0];
+}
+
+/**
+ * `changes` without the changes to a picture the package doesn't hold (`imageNames`), and then
+ * without those that put on the picture already worn: leaving one out can make the next one say
+ * nothing new. `worn` is each performer's picture at the start.
+ */
+function heldPictureChanges(
+    changes: readonly DrillPerformerChange[],
+    {
+        imageNames,
+        worn,
+    }: {
+        imageNames: ReadonlySet<string>;
+        worn: Map<string, string | undefined>;
+    },
+): DrillPerformerChange[] {
+    return changes.filter((c) => {
+        if (c.kind !== "picture") return true;
+        if (!imageNames.has(c.image) || worn.get(c.performerId) === c.image)
+            return false;
+        worn.set(c.performerId, c.image);
+        return true;
+    });
 }

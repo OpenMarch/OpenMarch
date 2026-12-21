@@ -577,8 +577,9 @@ section membership. The `VIS2` records (§2.10) refer to it (M): every figure
 model id (c0, 3 885 of 3 885) and equipment id (c8, 3 967 of 3 967) they use is
 in the file's `TxD1`, shape model ids never are, and 870 of the 7 367 records
 setting a style id of 1000 or more name one. So it is the figure, uniform,
-equipment and style catalog the file uses, shipped with the tool (I). Not
-read.
+equipment and style catalog the file uses, shipped with the tool (I); the
+source application's asset index (§2.10.2) names its figure, equipment and hat
+ids. Not read.
 
 **`RMAP` — a fixed table.** 79 six-byte records `(u16, u16, u16)` in 74 files
 and 81 in one, whatever the cast size; `0xFFFF` marks an unset slot. Not a tempo
@@ -609,17 +610,39 @@ entry listed under `[Files] props` (217 of 217), never the field surface, and
 the entries follow `[Files] props` order (54 of 54 files with two or more).
 `slot` is kept when a picture is removed, so it skips numbers. The reader takes
 the pictures themselves from `package.ini` and the zip; from `PLS2` it takes
-each slot's number and base name (`readPictureSlots`, §2.10.3). Kind (I): 1 a
-picture on a shape prop, 2 a picture on a performer's figure or equipment, 7
-never referenced.
+each slot's number and base name (`readPictureSlots`, §2.10.3). Kind: 1 a
+picture on a shape prop, 2 a picture a performer wears (by inference a uniform
+or costume, below), 3 and 7 never referenced (M: 1 and 32 non-empty slots);
+kind 10 is on no non-empty slot (M; empty slots are not read).
 
 **A picture's owner is in `VIS2`.** No byte at offsets 38–68 of a prop
 marker's `PG15` record holds a slot (0 of 48 files with props), but each
 marker's `VIS2` record has a picture slot (c31, §2.10): 1 603 references, every
-one to a non-empty `PLS2` slot, 827 from shape props to kind-1 slots and 770
-from figures to kind-2 slots. 180 of the 217 `PLS2` pictures in files with
-frames are referenced by some record. The reader gives a prop the picture its
-slot names as `propImage`; a figure's picture is not carried.
+one to a non-empty `PLS2` slot, 827 from shape props to kind-1 slots and 776
+from figures to kind-2 slots (750 records at count 0 and 26 later changes).
+180 of the 217 `PLS2` pictures in files with frames are referenced by some
+record. The reader gives a prop the picture its slot names as `propImage`, and
+a performer the picture they wear at the start as `wornImage`, with each later
+change as a `"picture"` change (§2.10.5).
+
+**Pictures performers wear (kind 2).** Measured over a private local corpus
+(M), read by inference (I):
+
+- 46 non-empty kind-2 slots in 32 files, 1 to 3 per file, every one
+  referenced. By content hash they are only 6 distinct images; one appears in
+  30 files under 18 different show titles (M), so it is reused (I).
+- 45 are PNG, 1024 × 1024 with an alpha channel, and one is a 20 × 20 JPEG. All
+  46 are square (M).
+- Every reference is from a figure model: 1000 for the band (winds and
+  battery), 1001, 1009 and 1011 for the guard. No picture is worn by both a
+  model-1000 performer and a guard model. 750 cast performers wear one from
+  count 0; 75 guard performers wear one and never hold equipment (M).
+- The 26 later changes are in 4 files: in three, 2 guard performers change on
+  count 1; in one, 20 change on count 141 in the same records that change their
+  figure model (M). No change takes a picture off: slot 0 means unchanged.
+- So kind-2 pictures are figure textures, a uniform or a guard costume, not
+  flag silks (I, fairly strong; no picture was viewed). How the source maps them
+  onto its figures is unknown. The import does not bring them in (§7 item 2).
 
 **`CVR1` — floor cover.** 4 bytes, `u32 0` in 78 of 78 files. It cannot hold a
 box or a path, so the file has no floor-cover box. The reader names it in
@@ -699,28 +722,38 @@ took it for editor view snapshots of 69-byte marker records; it is not.
 Offsets `c` count from the first byte after `len`. Big-endian like the rest of
 the file.
 
-| c   | Size     | Field                                                        | Full record (5,050)                                                                                         | Delta (18,620): unchanged value, share                                                           | Evidence            |
-| --- | -------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------- |
-| 0   | u16      | model: 1000–1011 a figure, ≥ 12000 a shape prop              | never 0                                                                                                     | `0`, 99.8% (40 deltas change the model)                                                          | M                   |
-| 2   | u16      | `visual` (I: the visuals / animation tab)                    | 0, 1, 4, 5, 33, 36                                                                                          | `0` with c4 `127`, 83.1%                                                                         | M; I meaning        |
-| 4   | i8       | counts for c2                                                | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                   |
-| 5   | u16      | 8000 or 8002: **set in every full record, 0 in every delta** | 8000 ×899, 8002 ×4,151                                                                                      | `0`, 100%                                                                                        | M                   |
-| 7   | u8       | equipment category                                           | 1–5                                                                                                         | `0` with c8 `0`, 96.7%                                                                           | M                   |
-| 8   | u16      | equipment id (thousands band follows the category)           | 1 (category 1), 2000s–7000s                                                                                 | (with c7)                                                                                        | M                   |
-| 10  | u16      | `style` (I: march style or a body state)                     | 0–4, 1000–1036, 2506, 2513, 3000, 3001                                                                      | `0` with c12 `127`, 47.7%; 5,723 deltas restate the value in force                               | M; I meaning        |
-| 12  | i8       | counts for c10                                               | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                   |
-| 13  | 2 × u16  | `facingMode`                                                 | bytes `01 0x 01 0y`: 257,258 ×4,296, 257,259, 257,261, 257,257, 257,514, 258,258, 258,259, 258,514, 259,258 | `0,0`, 68.9%; changes read `00 0x 00 0y` (0,1 0,2 0,3 1,0 2,0 3,0 13,1 …) and once `00 00 01 00` | M layout; I meaning |
-| 17  | f32      | `facing`, radians                                            | multiples of π/8, or free angles under some modes                                                           | `FLT_MAX`, 86.8%                                                                                 | M                   |
-| 21  | i8       | counts for the facing (and for a facing-mode change)         | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                   |
-| 22  | u16, f32 | unknown                                                      | 0–3, and 0 or `FLT_MAX`                                                                                     | never changes                                                                                    | M                   |
-| 28  | i8       | counts byte for c22                                          | 127 or 0                                                                                                    | always 127                                                                                       | M                   |
-| 29  | 2 B      | zero                                                         |                                                                                                             |                                                                                                  | M                   |
-| 31  | u8       | `pictureSlot`: a `PLS2` slot, 0 = none                       | 1,577 set                                                                                                   | `0`, 99.9% (26 deltas change it)                                                                 | M                   |
-| 32  | 3 × i32  | `size`, thousandths of a yard; −1000 each = unset            | 1,205 set, all on shape models                                                                              | never changes (−1000 ×3 in 100%)                                                                 | M; I order          |
-| 44  | i8       | counts for the size                                          | 127                                                                                                         | 127                                                                                              | M                   |
-| 45  | u64      | unknown: 0 or 12                                             |                                                                                                             |                                                                                                  | M                   |
-| 53  | u64      | unknown: 0, all ones, or `ff ff ff ff ff ff 00 0N`           |                                                                                                             |                                                                                                  | M                   |
-| 61  | 14 B     | zero                                                         |                                                                                                             |                                                                                                  | M                   |
+| c   | Size     | Field                                                                                                         | Full record (5,050)                                                                                         | Delta (18,620): unchanged value, share                                                           | Evidence                     |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- |
+| 0   | u16      | model: 1000–1011 a figure (male or female marcher or guard, 1–3 each), ≥ 12000 a shape prop                   | never 0                                                                                                     | `0`, 99.8% (40 deltas change the model)                                                          | M; figure ids from the index |
+| 2   | u16      | `visual` (I: the visuals / animation tab)                                                                     | 0, 1, 4, 5, 33, 36                                                                                          | `0` with c4 `127`, 83.1%                                                                         | M; I meaning                 |
+| 4   | i8       | counts for c2                                                                                                 | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                            |
+| 5   | u16      | hat id: 8000 no hat, 8002 a shako with a plume, … (8000–8022); **set in every full record, 0 in every delta** | 8000 ×899, 8002 ×4,151                                                                                      | `0`, 100%                                                                                        | M; meaning from the index    |
+| 7   | u8       | equipment category: 1 nothing, 2 woodwinds, 3 brass, 4 percussion, 5 guard                                    | 1–5                                                                                                         | `0` with c8 `0`, 96.7%                                                                           | M; meaning from the index    |
+| 8   | u16      | equipment id (Answer F)                                                                                       | 1 (category 1), 2000s–7000s                                                                                 | (with c7)                                                                                        | M; meaning from the index    |
+| 10  | u16      | `style` (I: march style or a body state)                                                                      | 0–4, 1000–1036, 2506, 2513, 3000, 3001                                                                      | `0` with c12 `127`, 47.7%; 5,723 deltas restate the value in force                               | M; I meaning                 |
+| 12  | i8       | counts for c10                                                                                                | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                            |
+| 13  | 2 × u16  | `facingMode`                                                                                                  | bytes `01 0x 01 0y`: 257,258 ×4,296, 257,259, 257,261, 257,257, 257,514, 258,258, 258,259, 258,514, 259,258 | `0,0`, 68.9%; changes read `00 0x 00 0y` (0,1 0,2 0,3 1,0 2,0 3,0 13,1 …) and once `00 00 01 00` | M layout; I meaning          |
+| 17  | f32      | `facing`, radians                                                                                             | multiples of π/8, or free angles under some modes                                                           | `FLT_MAX`, 86.8%                                                                                 | M                            |
+| 21  | i8       | counts for the facing (and for a facing-mode change)                                                          | 127 or 0                                                                                                    | see Counts bytes                                                                                 | M                            |
+| 22  | u16, f32 | unknown                                                                                                       | 0–3, and 0 or `FLT_MAX`                                                                                     | never changes                                                                                    | M                            |
+| 28  | i8       | counts byte for c22                                                                                           | 127 or 0                                                                                                    | always 127                                                                                       | M                            |
+| 29  | 2 B      | zero                                                                                                          |                                                                                                             |                                                                                                  | M                            |
+| 31  | u8       | `pictureSlot`: a `PLS2` slot, 0 = none                                                                        | 1,577 set                                                                                                   | `0`, 99.9% (26 deltas change it)                                                                 | M                            |
+| 32  | 3 × i32  | `size`, thousandths of a yard; −1000 each = unset                                                             | 1,205 set, all on shape models                                                                              | never changes (−1000 ×3 in 100%)                                                                 | M; I order                   |
+| 44  | i8       | counts for the size                                                                                           | 127                                                                                                         | 127                                                                                              | M                            |
+| 45  | u64      | unknown: 0 or 12                                                                                              |                                                                                                             |                                                                                                  | M                            |
+| 53  | u64      | unknown: 0, all ones, or `ff ff ff ff ff ff 00 0N`                                                            |                                                                                                             |                                                                                                  | M                            |
+| 61  | 14 B     | zero                                                                                                          |                                                                                                             |                                                                                                  | M                            |
+
+**The source application's asset index.** The application installs an index
+of its assets that names every id: figures (1000–1011), equipment (Answer F),
+hats (8000–8022), venues, skies and props (§7 item 1), each with a name and a
+group, and props with a default size. The readings marked "from the index"
+take only which number is which kind of object from it, never an asset. So c0's
+figure ids are male marchers 1000, 1004, 1005; male guards 1003, 1006, 1007;
+female marchers 1002, 1008, 1009; female guards 1001, 1010, 1011. c5 is the
+figure's hat (8000 no hat, 8002 a shako with a plume; in the corpus only those
+two): the import does nothing with it and reports nothing.
 
 **Full or delta (M).** c5 tells them apart exactly: it is set in all 5,050
 first records and 0 in all 18,620 later ones. The reader uses it to decide
@@ -765,9 +798,9 @@ gets. 46 bytes in 76 of 76 files, 3 distinct payloads, all laid out this way
 **`PLS2`** is `u16 n`, then per slot `u16 len, len × u16 UTF-16BE path, u16
 slot, u16 kind`. An empty slot has `len` 0. `readPictureSlots` returns the
 non-empty slots in file order, each named by its path's base name (for example
-`tree.png`), and stops at an entry that runs past the chunk. Kind (I): 1 a
-picture on a shape prop, 2 a picture on a performer's figure or equipment, 7
-never referenced. More on `PLS2` in §2.7.
+`tree.png`), and stops at an entry that runs past the chunk. Kind: 1 a picture
+on a shape prop, 2 a picture a performer wears (a uniform or costume, I), 3 and
+7 never referenced. More on `PLS2` in §2.7.
 
 #### 2.10.4 Answers
 
@@ -800,20 +833,17 @@ stored angle is absolute except in the modes that follow travel.
   recollection that everyone faces front. Whether that is a real about-face or π
   means something else in that file is not settled.
 
-**B. Equipment category and band.** Partly settled, from label prefixes (section
-names are empty for 3,597 of 4,085 cast members and give nothing): category 2
-(ids 2000s) is woodwinds, 1,146 of 1,256; category 3 (3000s) is brass, 1,126 of
-1,361; category 5 (5000s, 6000s, 7000s) is guard equipment, 269 of 374.
-Category 4 (4000s) as percussion is weaker: it rests on 125 of the 199 cast
-figures whose prefix classifies (battery 98, front ensemble 27); the other 74
-are woodwind 30, brass 23 and guard 21, and 153 more have a prefix that does not
-classify. Category 1 with id 1 reads as no equipment (I): it holds guard 322,
-and 1,114 of the 1,205 shape-model markers' first records; the other 91 shape
-markers carry category 4 with a 4000s id. Which category-5
-band is flag, rifle or sabre is not read: band 5 is the common one (330
-members, 57 files), band 6 has 38 (10 files), band 7 has 6 (2 files), and the
-reader takes them as flag, rifle and sabre (Answer F). Battery and front
-ensemble share category 4.
+**B. Equipment category and band.** Confirmed by the source application's
+asset index (§2.10.2): category 1 is no equipment (id 1 alone), 2 woodwinds, 3
+brass, 4 percussion, 5 guard equipment (flags, batons, rifles, sabres and the
+rest, ids 5000–7003). The earlier reading from label prefixes agreed: section
+names are empty for 3,597 of 4,085 cast members, and by prefix category 2
+(ids 2000s) is woodwinds, 1,146 of 1,256; category 3 (3000s) brass, 1,126 of
+1,361; category 5 (5000s, 6000s, 7000s) guard, 269 of 374; category 4 (4000s)
+holds battery 98 and front ensemble 27 of the 199 that classify, and
+category 1 with id 1 holds guard 322 and 1,114 of the 1,205 shape-model
+markers' first records (the other 91 shape markers carry category 4 with a
+4000s id).
 
 **C. Counts sign.** Strongly supported, not settled: a positive N starts at the
 record's count and runs N counts; a negative N ends at the record's count,
@@ -845,51 +875,47 @@ file's `TxD1`. c2 holds small ids (0–36), never 1000 or more, changes in 3,154
 deltas, each with a counts byte, and fits the visuals tab; nothing in the file
 names a visual.
 
-**F. Which instrument each equipment id is.** Inferred, not read. `TxD1`
-holds the ids alone (`u16 id, u8 0`; the third byte is 0 in all 5,460
-entries), no names, so nothing in the file says what an id is. The ids are
-the same numbering in every file: the 76 catalogs are 13 distinct payloads
-over one set of ids (1000–1011 figures, 2000–2006, 3000–3006, 4000–4011,
-5000–5027, 5500–5505, 6000–6003, 7000–7003, then 8001–8022 and 8317–8321,
-which no equipment record uses), and an id's holders carry the same label
-prefix class file after file (2000 mostly F in 74 of 74 files,
-3003 mostly M in 73 of 73, 3000 mostly T in 73 of 73). Every equipment id a
-record uses is in its file's `TxD1`, apart from id 1 (nothing), which no
-catalog lists. So each row below comes from the label prefixes (the usual
-lettering) of the cast members holding the id at count 0, over the corpus
-(holders = cast members holding it at count 0, records = every `VIS2` record naming it):
+**F. Which instrument each equipment id is.** Confirmed: the source
+application's asset index names every equipment id (61 ids), and the reader's
+table (`DRILL_EQUIPMENT`, `settingsModel.ts`) is that index in our own generic
+words, each with what OpenMarch makes of it: `carry` (the kind an Equipment cue
+can carry) and `instrument` (the section that draws it). `TxD1` holds the ids
+alone, no names (§2.7). Ids the index doesn't list (4010, 4011 and 5500–5505
+appear in some `TxD1` catalogs but no record uses them) are unknown.
 
-| id        | category | instrument    | holders | records | files | how it is known                                                                                      |
-| --------- | -------- | ------------- | ------- | ------- | ----- | ---------------------------------------------------------------------------------------------------- |
-| 1         | 1        | nothing       | 463     | 1,702   | 72    | prefix G 322 (guard with nothing in hand); not in `TxD1`                                             |
-| 2000      | 2        | flute         | 420     | 425     | 74    | prefix F 420 of 420                                                                                  |
-| 2002      | 2        | clarinet      | 391     | 396     | 72    | prefix C 295, 96 unsorted                                                                            |
-| 2003      | 2        | bass clarinet | 30      | 32      | 23    | prefix BC 30 of 30                                                                                   |
-| 2004      | 2        | alto sax      | 265     | 269     | 65    | prefix A 257 of 265                                                                                  |
-| 2005      | 2        | tenor sax     | 108     | 110     | 56    | prefix TS 105 of 108                                                                                 |
-| 2006      | 2        | bari sax      | 42      | 42      | 40    | prefix BS 39 of 42                                                                                   |
-| 3000      | 3        | trumpet       | 427     | 427     | 73    | prefix T 403 of 427                                                                                  |
-| 3001      | 3        | baritone      | 449     | 459     | 73    | prefix B 317, TB 88, E 9: low brass held at the shoulder; baritone is the most                       |
-| 3002      | 3        | tuba          | 107     | 107     | 26    | prefix U 76 (31 under X)                                                                             |
-| 3003      | 3        | mellophone    | 239     | 239     | 73    | prefix M 239 of 239                                                                                  |
-| 3004      | 3        | tuba          | 118     | 125     | 47    | prefix U 81 (37 under X); 3002 and 3004 may be the two tuba models, drawn alike                      |
-| 3005      | 3        | trombone      | 21      | 31      | 4     | prefix TB 12 (9 under R), 2 files: weak                                                              |
-| 4000      | 4        | snare         | 256     | 380     | 41    | weak: prefix S 15, P 27, the rest bare numbers or unsorted; first of the drum ids, before the tenors |
-| 4001      | 4        | tenors        | 20      | 20      | 14    | prefix Q 5, 15 unsorted                                                                              |
-| 4002–4006 | 4        | bass drum     | 76      | 83      | 8–20  | prefix BD/D 68 of 76; one id per drum size, in order                                                 |
-| 5000s     | 5        | flag          | 330     | 711     | 57    | by the catalog's order and use: 5000 is the commonest guard id (prefix G); 5001, 5007, 5019 too      |
-| 6000s     | 5        | rifle         | 38      | 100     | 16    | by order: guards switch 5000 ↔ 6000 (62 and 38 times) as a flag line picks up rifles                 |
-| 7000s     | 5        | sabre         | 6       | 11      | 3     | by order, the rarest band                                                                            |
+| id                         | category | name                                     | carry   | instrument (section)          |
+| -------------------------- | -------- | ---------------------------------------- | ------- | ----------------------------- |
+| 1                          | 1        | nothing                                  | none    | –                             |
+| 2000                       | 2        | flute                                    | winds   | flute                         |
+| 2001                       | 2        | piccolo                                  | winds   | piccolo                       |
+| 2002                       | 2        | clarinet                                 | winds   | clarinet                      |
+| 2003                       | 2        | bass clarinet                            | winds   | bass clarinet                 |
+| 2004, 2005, 2006           | 2        | alto, tenor, baritone saxophone          | winds   | alto sax, tenor sax, bari sax |
+| 3000                       | 3        | trumpet                                  | winds   | trumpet                       |
+| 3001                       | 3        | baritone                                 | winds   | baritone                      |
+| 3002, 3004                 | 3        | contra, sousaphone                       | winds   | tuba                          |
+| 3003                       | 3        | mellophone                               | winds   | mellophone                    |
+| 3005                       | 3        | trombone                                 | winds   | trombone                      |
+| 3006                       | 3        | French horn                              | winds   | – (no section)                |
+| 4000, 4009                 | 4        | snare drum, sling snare drum             | battery | snare                         |
+| 4001                       | 4        | tenor drums                              | battery | tenors                        |
+| 4002–4006                  | 4        | bass drum, one id per size               | battery | bass drum                     |
+| 4007                       | 4        | cymbals                                  | battery | cymbals                       |
+| 4008                       | 4        | marching xylophone                       | battery | – (no section)                |
+| 5000–5013, 5016–5023, 5026 | 5        | flag (single, double sided, extra large) | flag    | flag                          |
+| 5014, 5015                 | 5        | baton                                    | –       | baton (Twirler)               |
+| 5024, 5025, 5027           | 5        | small sphere, small prism, small box     | –       | –                             |
+| 6000, 6001                 | 5        | rifle                                    | rifle   | rifle                         |
+| 6002, 6003                 | 5        | air blade (a spinning guard blade)       | –       | –                             |
+| 7000, 7001                 | 5        | sabre                                    | sabre   | sabre (the Rifle section)     |
+| 7002, 7003                 | 5        | drum major baton                         | –       | drum major baton (Drum Major) |
 
-2001, 3006 and 4007–4011 are in the catalog but held by no one. So every one
-of the 822 equipment changes whose `carry` was unknown was guard equipment
-(category 5: 5000 ×640, 6000 ×100, 5019 ×30, 5001 ×28, 5007 ×13, 7000 ×11);
-none was an unknown wind or drum id. Every one of the 3,806 cast performers
-has an equipment id at count 0; 429 of them switch it after count 0 (613
-changes once two ids of one instrument stop counting as the same
-equipment). The commonest switches are nothing ↔ flag (228 and 102), flag ↔
-rifle (38 and 62), and a few horn players changing horn (baritone ↔
-trombone 10 each, trumpet → clarinet 5).
+The table replaced one inferred from label prefixes, which agreed wherever a
+corpus record uses an id: all 4,456 equipment changes come out as before
+(2026-11-29). Every one of the 3,806 cast performers has an equipment id
+at count 0; 429 of them switch it after count 0. The commonest
+switches are nothing ↔ flag (228 and 102), flag ↔ rifle (38 and 62), and a few
+horn players changing horn (baritone ↔ trombone 10 each, trumpet → clarinet 5).
 
 The owner's known-answer file 87, at count 0: flag 15, baritone 9, flute 8,
 clarinet 8, trumpet 6, tuba 6, alto sax 5, mellophone 4, tenor sax 1, bari
@@ -906,8 +932,9 @@ later model change changes nothing here.
 **Model, size and picture → props** (`propFacts`, `document.ts`, `props.ts`).
 
 - A marker whose start record has a model ≥ 12000 and a size is a prop, with
-  `propSizeSource: "file"` and `propModel` (the shape id; every prop is still
-  drawn as a box). Width is `a`, height `b`, depth `c`, each converted from
+  `propSizeSource: "file"` and `propModel` (the shape id, kept as it is; the
+  desktop import draws each id by its row in a catalog of every id seen, §7
+  item 1). Width is `a`, height `b`, depth `c`, each converted from
   yards to source units (`yards / 0.625 / stepsPerUnit`), width and height on
   the grid's x scale and depth, which runs along y, on its y scale.
 - **Cast members with a shape model** are props, not performers: they leave
@@ -925,6 +952,13 @@ later model change changes nothing here.
 - `propImage` is the base name of the picture its slot lists, kept only when the
   package holds that picture; the picture's role stays as `package.ini` gives
   it.
+- **A performer's picture** (cast and supplemental performers): `wornImage` is
+  the base name of the picture their start record's slot lists, by the same
+  rule. A later record naming another slot is a `"picture"` change in
+  `DrillShow.changes` (below), landing as equipment does; one naming a picture
+  the package doesn't hold is dropped. Only later changes are changes: the
+  start is `wornImage`. Corpus: 750 performers in 32 files wear one, 26 changes
+  in 4 files (§2.7).
 
 Corpus: 1,172 props in 74 files, every one file-sized
 (none inferred); 279 cast members became props; of the 314 non-cast shape
@@ -956,16 +990,16 @@ order.
   included, is read as an absolute angle. A facing equal to the one in force
   emits nothing. The 578 deltas that change only the facing mode carry no
   facing and emit nothing.
-- **Equipment** (Answers B and F). Category 1 with id 1 → `none`, 2 and 3 →
-  `winds`, 4 → `battery`, category 5 by the id's thousands: 5000s → `flag`,
-  6000s → `rifle`, 7000s → `sabre`; category 1 with any other id → `carry`
-  undefined. `instrument` is the table in Answer F (the guard's is its carry);
-  an id the table does not list has none. `source` is `"<category>:<id>"`. A
-  delta with category 0 takes the category from the id's thousands band (under
-  1000 → 1, 5000s–7000s → 5; 8000 and above stay 0). A new id of the same
-  instrument (or, for ids with no instrument, the same known carry) emits
-  nothing; a switch to another instrument of the same carry (a baritone to a
-  trombone) is a change.
+- **Equipment** (Answers B and F). `carry` and `instrument` are the id's in
+  the table in Answer F; an id the table does not list, or lists under another
+  category, has neither. `source` is `"<category>:<id>"`. A delta with
+  category 0 takes the id's category (for an id the table doesn't list, the
+  id's thousands band: under 1000 → 1, 5000s–7000s → 5; 8000 and above stay
+  0). A new id of the same instrument (or, for ids with no instrument, of the
+  same name, then the same known carry) emits nothing; a switch to another
+  instrument of the same carry (a baritone to a trombone) is a change. The
+  desktop import names a piece no cue carries (an air blade, a baton) by its
+  name in its notice, and an unknown id by its number.
 - **Visual (c2).** The file holds ids, not names, so a non-zero visual becomes
   the animation `"visual <id>"`, lasting `until` the performer's next visual
   change or the next set's start, whichever comes first. A change to visual 0
@@ -1283,15 +1317,21 @@ corpus of 88 files.
   height and depth, its shape id and the picture it wears. A prop whose facing
   at the start is not toward the audience starts turned that way
   (`propAngle`). The app makes each prop an item at that size and rotation; a
-  prop wearing a picture the package holds is a generated box model wearing it
-  (item 2). The `.om` extras carry each prop's size and its source, shape id,
-  picture, parts, starting angle and turn.
+  prop wearing a picture the package holds is a generated box model wearing it,
+  or for a round prop a cylinder; a sphere, dome, cone, pyramid, prism, tube,
+  standing circle, ramp or stairs is a generated model of that shape, with its
+  picture or without; and eight pit props wear a built-in front ensemble model
+  (items 1 and 2). The `.om`
+  extras carry each prop's size and its source, shape id, picture, parts,
+  starting angle and turn, and each performer's worn picture (`wornImages`).
 - **Facing, equipment, visuals and march style.** From `VIS2` (§2.10.5) into
   `DrillShow.changes`, equipment with its `instrument` (Answer F). The app
-  makes cues of the facings and of equipment whose kind is known (flag, rifle
-  and sabre among them), and gives each marcher its instrument's section (a
-  sabre player is in the Rifle section, with a sabre cue); the `.om` extras
-  carry every change, `instrument` included.
+  makes cues of the facings and of equipment an Equipment cue carries (flag,
+  rifle and sabre among them), and gives each marcher its instrument's section
+  (a sabre player is in the Rifle section, with a sabre cue; a baton twirler
+  the Twirler section and a drum major the Drum Major section, with no cue);
+  equipment no cue carries (a baton, an air blade) is named in a notice; the
+  `.om` extras carry every change, `instrument` included.
 - **Colors.** Every marker's color, from `COLR` and byte 41 (§2.7). The app
   keeps them as section colors when a whole section shares one, and as the
   item's color for a prop.
@@ -1311,25 +1351,155 @@ corpus of 88 files.
    files without `VIS2` have no frames and cannot be imported. A file with
    props but no `VIS2` would infer a merged prop's box from its markers and
    give a single-marker prop a default box; the import says so once
-   (`sizeInferred`). Every prop
-   is drawn as a box (item 2 for the picture it wears): the shape id is
-   carried, not mapped to a prop model.
-2. **A prop's picture is a box wearing it, not a shaped model.** `VIS2` names
-   the picture a prop wears (§2.7, §2.10) and the reader keeps it as
-   `propImage`. The import makes each picture, at each size props wear it, a
-   box model of that size wearing the picture (on the front and back of a prop
-   that stands up, on top of a floor piece; a picture with see-through parts
-   is cut out) and stores it as a show asset; each such prop's item names it.
+   (`sizeInferred`).
+
+   **Shape ids: the catalog.** Each shape id is one row of a catalog in the
+   desktop importer (`DRILL_PROP_CATALOG`, `drillPropShapes.ts`), so a call is
+   changed or undone by editing that one row. **Every id is confirmed**
+   (2026-11-29): the source application's own asset index, installed with it,
+   lists each prop id with a name, a group and a default size. The catalog
+   takes only those facts (which number is which kind of object, and its
+   default size); its labels are our own generic wording, and every model the
+   import draws is our own. The ids fall in four bands:
+
+   | band  | type        | what the index holds                                                                                                                               |
+   | ----- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | 120xx | shape props | 2D and 3D geometric shapes, 12001–12018; resizable, nearly always pictured                                                                         |
+   | 122xx | pit props   | front ensemble instruments and accessories, 12201–12214, whole front ensemble layouts 12220–12223, a grand piano 12224; fixed size, never pictured |
+   | 124xx | structure   | stages, podiums, arches, ramps, stairs, bleachers, wagons and benches, 12401–12423; resizable, rarely pictured                                     |
+   | 130xx | custom      | add-ons installed on one machine, from 13001; they may differ from one installation to another                                                     |
+
+   12000, 12200, 12400 and 13000 are "no prop" entries, and the 10000s are
+   another, older list of the pit props that no file uses as a shape model;
+   neither has a row. No custom id has one either: 13001 is whatever that
+   installation added first, so every 130xx id is a "custom prop" by its band.
+
+   Each row gives the type, a plain label, the base shape the import builds
+   (`base`), how the file's size applies (`size`), where a picture goes
+   (`picture`), whether it is drawn as its real shape (`drawsRealShape`), and
+   the index's default size (`defaultSize`, width × height × depth, in yards
+   like the file's sizes: a box is 0.914 yd). Notes on the rows:
+   - **builds.** `box`, `panel` (a box the file gives no depth: a thin
+     standing sheet, given a quarter step of depth) and `floor` (no height: a
+     floor item) all build the same block, or the same picture box (item 2);
+     the word says what the prop is. `cylinder`: a circle outline, raised into
+     a cylinder in the 3D View, or a generated cylinder wearing its picture
+     (on its top for one as thin as a floor piece, cut to the circle: the
+     floor circle). The column's diameter is its width (the depth is made the
+     same). `disc`, `sphere`, `dome`, `cone`, `pyramid3`, `pyramid4`,
+     `prism`, `lyingPrism`, `tube`, `ramp` and `stairs` are models the import
+     generates (`drillPropGeometry.ts`), sized from the file's width, height
+     and depth, with or without a picture (item 2); their 2D outline is a
+     circle for the round ones (sphere, dome, cone, tube) and a rectangle for
+     the rest. `pit/<name>`: the item names the app's built-in front ensemble
+     model in `items.model`, as equipment from the Front ensemble panel does;
+     it draws at the model's own real size, and its 2D shape is the model's silhouette. No schema or IPC change:
+     `items.model` takes a `pit/` id for any item kind. It stays a prop, not
+     equipment, so it has no playing spot: performers stand at it where the
+     drill puts them.
+   - **Which way a ramp and stairs rise (I).** Neither the file nor the index
+     says. The import has a ramp rise toward the back, away from the audience,
+     at angle 0, low edge at the front: an inference, one line to change
+     (`SLOPE_RISES_TOWARD`, `drillPropShapes.ts`). Stairs rise along their
+     longer side (the depth on a tie), their treads spanning the shorter one,
+     with one step per 7 in (0.178 m) of height, at least one: in one file
+     two stairs 9 ft wide, 6 ft tall and 4.5 ft deep sit end to end along
+     their width with a performer at the seam, and rising over the width is a
+     34 degree slope where rising over the depth is 53. Stairs deeper than
+     wide rise toward the back like a ramp. Stairs wider than deep rise toward
+     the audience's right at angle 0 (`STAIRS_RISE_TOWARD`), the way that lifts
+     that file's two stairs, turned 135 and -45 degrees, toward the seam
+     between them: an inference from that one file, one line to change. A tube is drawn upright, its wall
+     15% of its radius (our choice).
+   - **size.** `file`: as the file gives it. `diameter`: the width is the
+     diameter. `own`: the item keeps the file's footprint for its outline, but
+     the model draws at its own size (a pit prop's size cannot change in the
+     source either).
+   - **picture.** `faces` and `wrap` as item 2. `none`: the source never puts
+     a picture on a pit prop, so one a file names is not put on and is
+     reported (`pictureNotApplied`). The corpus has none.
+   - **Built-in models** dress a pit id whose index size, read as yards like
+     the file's (§2.10.2), or whose one size seen in the files, is within 0.3 m (1 ft)
+     on every side of a built-in's and is the same instrument: 12202
+     `concert-bass-36`, 12203 `gong-32`, 12204 `marimba-4.3`, 12205
+     `xylophone-3.5`, 12208 `vibraphone-3.0`, 12209 `synth-61`, 12212
+     `chimes`, 12214 `drum-set-cage`. 12211, a pedal glockenspiel, keeps the
+     xylophone as a stand-in: the built-in glockenspiel is 0.35 m (1.1 ft)
+     narrower than it. 12207 (a timpani set) fits no single built-in: the
+     timpani models are single drums. 12201 (a rack) is over the tolerance in
+     height against the nearest rack model. The speakers, subwoofer, grand
+     piano and the whole front ensemble layouts have no built-in. All of
+     these stay blocks.
+   - **Not drawn yet:** the tori, the pi shape, the torus knot, the arches,
+     the interior room, tunnel, bleachers, quarter pipe, wagons, benches,
+     podiums, the railed ramps and ramp bridges
+     are blocks: what they are is known, their shape is not generated.
+   - **Not in the catalog:** an id falls back by its band: 120xx a box
+     wearing any picture ("unknown shape"), 122xx a block with no picture,
+     124xx a box wearing any picture, 130xx a "custom prop", any other id a
+     box. A prop with no shape id (a `.drl` prop) is a box and no stand-in.
+   - **Stand-ins are said once, by kind.** Every prop not drawn as its real
+     shape (a block, or a built-in of something similar), or that has no row,
+     came in as a stand-in; the import says once how many, naming the
+     commonest few kinds (`propsStandIn`, one notice per kind, counted as one
+     notice about the whole show).
+   - **Sizes (I).** The index's default sizes are in yards like the file's
+     sizes: a prop the files hold at its default holds the index's numbers
+     (12204 holds 2.372 × 1.18 × 0.912), sizes designers typed are round in
+     yards and feet, and the instruments match real ones read as yards (the
+     marimba 2.17 m wide, the vibraphone 1.46 m).
+
+   Corpus (2026-11-29, 88 files; 1,172 props in 74): 1,039 props on rows drawn
+   as their real shape, 133 stand-ins, none on a fallback. Real shapes: 12001 160, 12003 556,
+   12004 8, 12005 4, 12006 210, 12008 7, 12009 9, 12404 9, 12409 20, and 56
+   props dressed as their own built-in models (marimba 24, vibraphone 16,
+   xylophone 8, drum set 8; 12211's 8 wear the xylophone as stand-ins);
+   stand-ins: 12201 8, 12207 8, 12211 8, 12220 9, 12221 38, 12222 14, 12401
+   28, 12410 4, 13001 16. 49 props in 29 picture-and-size groups got a
+   generated shape (19 of the groups plain, with no picture), every one valid
+   glTF and taken by the model import; 234 props are round (circles) in 45
+   files. The corpus holds none of the ids the files had not shown before.
+
+2. **A prop's picture is a box, a cylinder or a generated shape wearing it.**
+   `VIS2` names the picture a prop wears (§2.7, §2.10) and the reader keeps it
+   as `propImage`. The import makes each picture, at each size and shape props
+   wear it, a model of that size wearing the picture and stores it as a show
+   asset; each such prop's item names it. A generated shape (item 1) wears it
+   as `drillPropGeometry.ts` says (a sphere wrapped round, a standing circle on
+   both faces cut to the circle, a ramp on its slope), as a solid body like the
+   cylinder's below, and is made plain in the prop's color when it wears no
+   picture, since a block is not its shape; a box or a cylinder wearing none
+   stays a block. A box wears it on the front and back of a prop that
+   stands up and on top of a floor piece; a picture with see-through parts is
+   cut out. A round prop (item 1) that stands up is a cylinder of the file's
+   diameter and height wearing the picture wrapped once around its side, its
+   ends meeting at the back, with caps; a round floor piece wears it on top.
+   Its 2D outline is the circle of the file's diameter. The cylinder is a solid
+   body under its picture: a see-through part shows the body, in the prop's own
+   color when the file gives it one, else the caps' gray, so nothing on a round
+   prop is see-through (the picture is filled with that color before it is
+   wrapped, and props of one picture and size but two colors get two models).
+   The solid body is inferred, **not confirmed**; a hollow tube seen through is
+   one line away (`ROUND_PROP_BODY`, `drillPropShapes.ts`). Corpus: 37 round
+   models for 210 props, each valid glTF.
    The picture's longer side is shrunk to 2 048 pixels, then the model
    import shrinks it to 1 024 (the stored size), with a 256-pixel copy for
    far views. A prop whose picture cannot be decoded or made into a model
    stays a plain box and is reported (`pictureNotApplied`), as is a prop
    added to a show that already has it (the show's own prop is kept). Every
    other picture, one no prop wears or a fabric, ground or floor-cover one, is
-   reported (`pictureUnused`); the `.om` extras keep the owner by name. A
-   performer's figure or equipment picture (`PLS2` kind 2) is not carried. A
-   later change of a prop's model, size or picture is not carried either: only
-   the start is read (§2.10.5).
+   reported (`pictureUnused`); the `.om` extras keep the owner by name. The
+   picture a performer wears (`PLS2` kind 2, a uniform or costume by
+   inference) is read (`wornImage` and `"picture"` changes, kept in the `.om`
+   extras) but not imported, and is not called an unused prop picture, whether
+   performers or supplemental performers wear it. The import says once how many
+   performers wear one (`performerPictures`; 750 performers in 32 files),
+   counting performers only: supplemental performers are left out of the show,
+   so they are not in the number, and a picture only they wear is reported
+   nowhere. A later change of a prop's model, size or picture is
+   not carried: only the start is read (§2.10.5). Nor is a later facing: a prop
+   the file turns keeps its starting facing, and the import says how many do
+   (`propTurnNotApplied`).
 3. **No floor-cover box.** `CVR1` is `u32 0` in every file (§2.7), and the one
    floor-cover picture in the corpus is in a file with no frames.
 4. **Rigid props merge only when they move or turn.** A prop placed as several
@@ -1366,9 +1536,7 @@ corpus of 88 files.
    are likely, not settled (Answer A); file 87's half turns are unexplained.
    The counts a turn takes are not kept. Visuals arrive as ids
    (`"visual <id>"`) with no cue; march styles (c10, the owner's single or
-   double time) are carried in `changes` with no cue (`styleNotApplied`);
-   which guard equipment band is a flag, rifle or sabre, and which
-   instrument each wind and drum id is, are inferred (Answer F). A
+   double time) are carried in `changes` with no cue (`styleNotApplied`). A
    facing under a mode that follows travel is resolved once, at the count it
    lands on, from that move's set-to-set direction; it does not follow later
    turns in the path. The 578 deltas that change only the facing mode emit

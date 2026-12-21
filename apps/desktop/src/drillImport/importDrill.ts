@@ -58,11 +58,10 @@ export async function importDrillShow(
         pageNumberOffset: pageNumberOffsetOf(show),
     });
     // Every prop of a new show is created, so every one wears its picture
-    const plan = withPropModels(
-        planned,
-        show,
-        await makePropPictureModels(show, { deps: pictureDeps }),
-    );
+    const { models, withoutPicture } = await makePropPictureModels(show, {
+        deps: pictureDeps,
+    });
+    const plan = withPropModels(planned, show, models, 1, withoutPicture);
     await transactionWithHistory(db, "importDrill", (tx) =>
         writeDrillImportInTransaction(tx, plan),
     );
