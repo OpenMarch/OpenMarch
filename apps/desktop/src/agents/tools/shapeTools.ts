@@ -12,9 +12,10 @@ import {
     describePlacedShape,
     placedShapesFromSnapshot,
 } from "@/commands/shapeHelpers";
+import { momentOfIndex } from "@/commands/cueAt";
 import { contextRefusal } from "@/commands/when";
 import { readShowTiming } from "@/timeline/showTiming";
-import { pageFlags, type PageFlag } from "@/timeline/timelinePlayhead";
+import { pageFlags } from "@/timeline/timelinePlayhead";
 import { readTimelineTablesSnapshot } from "@/timeline/timelineRows";
 import { encodeId, idSchema } from "../agentIds";
 import { agentRefusal } from "../agentResults";
@@ -99,41 +100,22 @@ function invalid(param: string, expected: string) {
     );
 }
 
-/** Page and count metadata for `beat`, matching `list_cues` / `get_context` */
+/** Page and count metadata for `beat`, matching `list_cues` / `get_context` / `get_motion` */
 function momentForBeat(
     beat: number,
-    flags: readonly PageFlag<{
-        readonly id: number;
-        readonly name: string;
-        readonly beats: readonly { readonly index: number }[];
-    }>[],
+    flags: Parameters<typeof momentOfIndex>[1],
 ): {
     beat: number;
     page_id: string | null;
     page_name: string | null;
     count: number | null;
 } {
-    const first = flags[0];
-    if (beat <= 1e-9 && first)
-        return {
-            beat: 0,
-            page_id: encodeId("pg", first.page.id),
-            page_name: first.page.name,
-            count: 0,
-        };
-    const flag = flags.find(
-        (f) =>
-            f.range &&
-            beat >= f.range.start - 1e-9 &&
-            beat <= f.range.end + 1e-9,
-    );
-    if (!flag?.range)
-        return { beat, page_id: null, page_name: null, count: null };
+    const m = momentOfIndex(beat, flags);
     return {
-        beat,
-        page_id: encodeId("pg", flag.page.id),
-        page_name: flag.page.name,
-        count: Math.round((beat - flag.range.start) * 1000) / 1000 || 0,
+        beat: m.beat,
+        page_id: m.pageId === null ? null : encodeId("pg", m.pageId),
+        page_name: m.pageName,
+        count: m.count,
     };
 }
 
