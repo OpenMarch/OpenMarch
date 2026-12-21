@@ -29,6 +29,10 @@ it back.
     box had.
   - Ignoring the toast leaves the hole.
 - Moving every member the same way moves the box, with no toast.
+- **Swap** trades spots, and membership follows the spot (owner, #1699). Two members of the same
+  shape trade places in it, and the shape stays whole. When one is in a shape and the other
+  isn't, the outsider takes the place and the insider leaves. Members of two different shapes
+  each take the other's place. It is one undo step, with no toast, since no spot is left empty.
 
 ## Time
 

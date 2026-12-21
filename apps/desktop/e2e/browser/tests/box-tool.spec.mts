@@ -1929,6 +1929,68 @@ test("change: Close up shows only with holes, lays a box that lost two out for s
     await expectCanvasMatchesShow(show);
 });
 
+test("change: swapping two marchers inside a placed box trades their spots and the box stays whole, as one undo step (#1699)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const placed = await savedPositions(show, 0);
+    const slotsOf = async () =>
+        Object.fromEntries(
+            (
+                await show.query<{ marcher_id: number; slot: number }>(
+                    `SELECT marcher_id, slot FROM timeline_shape_recipe_marchers
+                     WHERE recipe_id = (SELECT MAX(id) FROM timeline_shape_recipes)`,
+                )
+            ).map((m) => [m.marcher_id, m.slot]),
+        );
+    const before = await slotsOf();
+
+    // Inside the box, pick 3 and 5
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await page.mouse.dblclick(t3.x, t3.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+    const t5 = await marcherScreen(page, 5);
+    await page.keyboard.down("Shift");
+    await page.mouse.click(t5.x, t5.y);
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3, 5]);
+    const steps = await undoSteps(show);
+    await page.keyboard.press("Control+s");
+
+    // They traded places and spots: everyone is still in the box, and nobody left it
+    const at = (ps: Position[], id: number) => ps.find((p) => p.id === id)!;
+    await expect
+        .poll(async () => at(await savedPositions(show, 0), 3))
+        .toMatchObject({ x: at(placed, 5).x, y: at(placed, 5).y });
+    await waitForIdle(page);
+    expect(await undoSteps(show)).toBe(steps + 1);
+    expect(await latestRecipe(show)).toMatchObject({ members: ALL.length });
+    expect(await slotsOf()).toEqual({ ...before, 3: before[5], 5: before[3] });
+    await expect(toasts(page).filter({ hasText: "left the box" })).toHaveCount(
+        0,
+    );
+    // The box is still shown: a click on a member selects it whole
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    const t1 = await marcherScreen(page, 1);
+    await page.mouse.click(t1.x, t1.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+
+    // One undo puts them back on their own spots
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => savedPositions(show, 0)).toEqual(placed);
+    expect(await slotsOf()).toEqual(before);
+    await expectCanvasMatchesShow(show);
+});
+
 test("change: Close up after an edit in the editor keeps the edit: the spacing typed stays (#455)", async ({
     show,
 }) => {
