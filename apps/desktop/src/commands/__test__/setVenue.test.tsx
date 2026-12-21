@@ -303,7 +303,14 @@ describeDbTests("set_venue", (it) => {
             ],
             [{ uniform_mode: "off" }, { param: "uniform_mode" }],
             // blank has no stands, and the colors show only with the crowd on
-            [{ venue: "blank", crowd: true }, { param: "crowd" }],
+            // ...and names only venues the field fits, so not Nightpound
+            [
+                { venue: "blank", crowd: true },
+                {
+                    param: "crowd",
+                    expected: expect.not.stringContaining("nightpound"),
+                },
+            ],
             [
                 { crowd: false, crowd_colors: { home: "#ffffff" } },
                 { param: "crowd_colors" },

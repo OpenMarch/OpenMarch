@@ -148,9 +148,11 @@ const notOffered = (
         { choices: choices.join(", ") },
     );
 
-/** The venues that have something, for a refusal on one that doesn't */
-const venuesWithout = (without: readonly VenueKitId[]) =>
-    VENUE_KIT_IDS.filter((k) => !without.includes(k));
+/** The venues offered here that have something, for a refusal on one that doesn't */
+const venuesWithout = (
+    offered: readonly VenueKitId[],
+    without: readonly VenueKitId[],
+) => offered.filter((k) => !without.includes(k));
 
 /** Whether the uniform picker offers custom uniforms: the build has them and the person has them on */
 export function customUniformsOn(): boolean {
@@ -243,7 +245,7 @@ async function uniformChanges(
         else if (!flats)
             return notOffered("notInShow", "band_uniform", builtIn, [
                 ...builtIn,
-                ...uniforms.map((u) => u.name),
+                ...uniforms.map((u) => u.value),
             ]);
         else {
             wears = flats;
@@ -252,7 +254,12 @@ async function uniformChanges(
     }
     if (mode !== undefined) {
         if (!on)
-            return notOffered("customOff", "uniform_mode", UNIFORM_PRESET_IDS);
+            return notOffered(
+                "customOff",
+                "uniform_mode",
+                UNIFORM_PRESET_IDS,
+                [],
+            );
         const modes = await modesOf(wears);
         if (!modes.includes(mode))
             return notOffered(
@@ -281,7 +288,10 @@ async function uniformGone(
     const assets = await getShowAssets({ db });
     return assets.some((a) => showAssetRefValue(a) === picked.uniformArtwork)
         ? undefined
-        : notOffered("notInShow", "band_uniform", UNIFORM_PRESET_IDS);
+        : notOffered("notInShow", "band_uniform", [
+              ...UNIFORM_PRESET_IDS,
+              "sample",
+          ]);
 }
 
 /** Every change the call asks for, checked against the venue it lands on, then the new venue */
@@ -292,9 +302,10 @@ function planVenue(
 ): Refused | { next: VenueSettings; changed: boolean } {
     const changes: VenueChange[] = [];
     const kit = p.venue ?? venue.kit;
+    const offered = venuesFor(field);
     if (p.venue !== undefined) {
-        if (!venuesFor(field).includes(p.venue))
-            return notOffered("tooBig", "venue", venuesFor(field));
+        if (!offered.includes(p.venue))
+            return notOffered("tooBig", "venue", offered);
         changes.push({ kind: "kit", kit: p.venue });
     }
     if (p.lighting !== undefined) {
@@ -313,7 +324,7 @@ function planVenue(
             return notOffered(
                 "notHere",
                 param,
-                venuesWithout(KITS_WITHOUT_STANDS),
+                venuesWithout(offered, KITS_WITHOUT_STANDS),
             );
     if (p.crowd !== undefined) changes.push({ kind: "crowd", crowd: p.crowd });
     // the colors show only while the crowd is on
@@ -323,7 +334,7 @@ function planVenue(
         return notOffered(
             "notHere",
             "end_zones",
-            venuesWithout(KITS_WITHOUT_END_ZONES),
+            venuesWithout(offered, KITS_WITHOUT_END_ZONES),
         );
     const venueParams = {
         homeColor: p.crowd_colors?.home,
