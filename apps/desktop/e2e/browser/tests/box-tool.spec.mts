@@ -1961,7 +1961,7 @@ test("change: swapping two marchers inside a placed box trades their spots and t
         .poll(async () => (await readField(page)).selection)
         .toEqual([3, 5]);
     const steps = await undoSteps(show);
-    await page.keyboard.press("Control+s");
+    await page.keyboard.press("ControlOrMeta+Shift+s");
 
     // They traded places and spots: everyone is still in the box, and nobody left it
     const at = (ps: Position[], id: number) => ps.find((p) => p.id === id)!;
