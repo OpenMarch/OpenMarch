@@ -197,6 +197,17 @@ function CoordinateSheetExport() {
         exportDir: string;
         count: number;
     } | null>(null);
+    // A changed option makes the sheets waiting to be saved out of date
+    useEffect(() => {
+        setFinishedSheets(null);
+    }, [
+        isTerse,
+        includeMeasures,
+        useXY,
+        roundingDenominator,
+        organizeBySection,
+        quarterPages,
+    ]);
     const isCancelled = useRef(false);
     const t = tolgee.t;
 
@@ -760,6 +771,10 @@ function DrillChartExport() {
         exportDir: string;
         count: number;
     } | null>(null);
+    // A changed option makes the charts waiting to be saved out of date
+    useEffect(() => {
+        setFinishedCharts(null);
+    }, [individualCharts, includeNotesAppendix, viewFrom]);
 
     /**
      * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.

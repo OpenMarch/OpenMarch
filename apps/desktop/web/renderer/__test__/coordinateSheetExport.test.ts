@@ -87,12 +87,25 @@ describe("coordinate sheet export on the web", () => {
 
         await handlers.deliver(result.path);
         const file = vi.mocked(deps.download).mock.calls[0][0];
-        expect(file.name).toBe("Fall Show-2026-01-15-coordinate-sheets.zip");
+        expect(file.name).toBe(
+            "Fall Show-2026-01-15-coordinate-sheets-by-section.zip",
+        );
         expect((await file.text()).split("\n")).toEqual([
             "Brass/Fall Show-2026-01-15-T1.pdf",
             "Brass/Fall Show-2026-01-15-T2.pdf",
             "Drums/Fall Show-2026-01-15-D1.pdf",
         ]);
+    });
+
+    it("names quarter-page exports apart from full-page ones", async () => {
+        const { deps, handlers } = setup();
+        const result = await handlers.exportSheets(
+            request({ quarterPages: true }),
+        );
+        await handlers.deliver(result.path);
+        expect(vi.mocked(deps.download).mock.calls[0][0].name).toBe(
+            "Fall Show-2026-01-15-coordinate-sheets-quarter.pdf",
+        );
     });
 
     it("shares first on iPads, and can be tried again", async () => {

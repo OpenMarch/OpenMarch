@@ -78,7 +78,13 @@ export function createCoordinateSheetExportHandlers(
                 const lib = await deps.load();
                 const { organizeBySection, ...drawArgs } = request;
                 const exportedOn = deps.now?.() ?? new Date();
-                const name = `${showNameFor(request.showName)}-${exportDate(exportedOn)}-coordinate-sheets`;
+                // Exports with other layouts don't save over each other
+                const kind = [
+                    "coordinate-sheets",
+                    ...(request.quarterPages ? ["quarter"] : []),
+                    ...(organizeBySection ? ["by-section"] : []),
+                ].join("-");
+                const name = `${showNameFor(request.showName)}-${exportDate(exportedOn)}-${kind}`;
                 const planned = coordinateSheetFiles({
                     sheets: request.sheets,
                     organizeBySection,
