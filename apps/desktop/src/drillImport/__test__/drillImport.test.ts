@@ -66,6 +66,7 @@ import {
     appendDrillInTransaction,
     planDrillAppendInTransaction,
 } from "../appendDrillImport";
+import { indoorFloorTemplate } from "@/global/classes/fieldTemplates/indoorFloors";
 import type { PropPictureModelDeps } from "../drillPropPictures";
 import type {
     ImportedModel,
@@ -79,6 +80,7 @@ const grid: DrillShow["grid"] = {
     border: { minX: -15, maxX: 15, minY: -8, maxY: 8 },
     stepsPerUnitX: STEPS_PER_UNIT,
     stepsPerUnitY: STEPS_PER_UNIT,
+    stepInches: 22.5,
     sidelinesY: [-8, 8],
     hashesY: [-2.67, 2.67],
     yardLinesX: [],
@@ -2130,6 +2132,118 @@ interface RoundTripGap {
 
 // Spec J: a generated .3dz through the importer's plan and the timeline resolver, compared with
 // the generated positions at every count
+describeDbTests("drill added to a show on another field", (it) => {
+    it("names the performers the drill puts off the show's field", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        // T1 walks 90 ft to the side: on the football field, but off a floor 140 ft wide;
+        // everyone else stays within 60 ft of center and 90 ft of the front
+        const wide = secondShow();
+        wide.sets = wide.sets.map((set, i) =>
+            i === 1
+                ? {
+                      ...set,
+                      coordinates: {
+                          ...set.coordinates,
+                          t1: { x: 9, y: 0 },
+                      },
+                  }
+                : set,
+        );
+        const onFootballField = await planDrillAppendInTransaction(db, wide, {
+            leadInCounts: 8,
+        });
+        expect(onFootballField.offField).toEqual([]);
+
+        const floor = indoorFloorTemplate(
+            { depthFeet: 120, widthFeet: 140 },
+            30,
+        );
+        await db
+            .update(schema.field_properties)
+            .set({ json_data: JSON.stringify(floor) });
+        const onFloor = await planDrillAppendInTransaction(db, wide, {
+            leadInCounts: 8,
+        });
+        expect(onFloor.offField).toEqual(["T1"]);
+        // A warning, not a refusal: the drill can still be added and fixed
+        expect(onFloor.refusals).toEqual([]);
+    });
+
+    it("names a performer who is off the show's field only at the drill's first set", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const floor = indoorFloorTemplate(
+            { depthFeet: 120, widthFeet: 140 },
+            30,
+        );
+        await db
+            .update(schema.field_properties)
+            .set({ json_data: JSON.stringify(floor) });
+        const show = secondShow();
+        show.sets = show.sets.map((set, i) => ({
+            ...set,
+            coordinates: {
+                ...set.coordinates,
+                t1: { x: i === 0 ? 9 : 0, y: 0 },
+            },
+        }));
+        const { offField } = await planDrillAppendInTransaction(db, show, {
+            leadInCounts: 8,
+        });
+        expect(offField).toEqual(["T1"]);
+    });
+
+    it("stays quiet about performers who stand off the drill's own field too", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        // T1 stands 15 ft in front of the front sideline, as a front ensemble does
+        const pit = secondShow();
+        pit.sets = pit.sets.map((set) => ({
+            ...set,
+            coordinates: { ...set.coordinates, t1: { x: 0, y: 9.5 } },
+        }));
+        const sameField = await planDrillAppendInTransaction(db, pit, {
+            leadInCounts: 8,
+        });
+        expect(sameField.offField).toEqual([]);
+    });
+
+    it("counts a performer on the edge of the show's field as on it", async ({
+        db,
+    }) => {
+        await importShow(db, syntheticShow());
+        const floor = indoorFloorTemplate(
+            { depthFeet: 120, widthFeet: 140 },
+            30,
+        );
+        await db
+            .update(schema.field_properties)
+            .set({ json_data: JSON.stringify(floor) });
+        const at = async (feet: number) => {
+            const show = secondShow();
+            show.sets = show.sets.map((set) => ({
+                ...set,
+                coordinates: {
+                    ...set.coordinates,
+                    t1: { x: feet / 10, y: 0 },
+                },
+            }));
+            return (
+                await planDrillAppendInTransaction(db, show, {
+                    leadInCounts: 8,
+                })
+            ).offField;
+        };
+        // The floor's side edge is 70 ft from center; its steps are 2.5 ft
+        expect(await at(71)).toEqual([]);
+        expect(await at(74)).toEqual(["T1"]);
+    });
+});
+
 describeDbTests("drill import round trip of generated .3dz shows", (it) => {
     const gaps: Record<string, RoundTripGap> = {};
 

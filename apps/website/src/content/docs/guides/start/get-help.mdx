@@ -17,6 +17,8 @@ covers:
   - apps/desktop/src/drillImport/DrillImportNotices.tsx
   - i18n:drillImport.check
   - i18n:drillImport.failed
+  - apps/desktop/src/drillImport/AddDrillDialog.tsx
+  - i18n:addDrill.offField
   - apps/desktop/src/components/music/MusicXmlImportNotices.tsx
   - i18n:music.importFailed
   - i18n:music.importSomethingWrong
@@ -72,9 +74,11 @@ To see what you've sent, select <Ui k="actions.ui.viewMyReports" /> in the Help 
 
 ### Report a drill that didn't import right
 
-Importing drills from other apps (.3dz and .drl files) is in preview, so the drill itself is the most useful thing you can send us: we use it to fix the importer for drills like yours.
+Importing drills from other apps (.3dz, .3dj and .drl files) is in preview, so the drill itself is the most useful thing you can send us: we use it to fix the importer for drills like yours.
 
-After a drill comes in, from a new show or from <Ui k="fileTab.importDrill" />, a card in the corner asks <Ui k="drillImport.check.title" />. It stays until you answer, so you can compare a few pages with your charts from the other app first. Select <Ui k="drillImport.check.somethingWrong" /> to report it, or <Ui k="drillImport.check.looksRight" /> if it's fine. If the drill can't be imported at all, a message says why; select <Ui k="drillImport.failed.send" /> to report it, or <Ui k="drillImport.failed.notNow" />.
+After a drill comes in, from a new show or from <Ui k="fileTab.importDrill" />, a card in the corner asks <Ui k="drillImport.check.title" />. It stays until you answer, so you can compare a few pages with your charts from the other app first. Select <Ui k="drillImport.check.somethingWrong" /> to report it, or <Ui k="drillImport.check.looksRight" /> if it's fine. If the drill can't be imported at all, a message says why; select <Ui k="drillImport.failed.send" /> to report it, or <Ui k="drillImport.failed.notNow" />. A drill saved by an older version of its app can't be read, and there's nothing to report: open it in that app, save it again and import the new file.
+
+When you add a drill to an open show, the dialog warns you if the drill puts performers off this show's field, as when a drill written for a football field is added to a show on an indoor floor. You can still add it; check those performers' pages afterward. Performers who stand off the drill's own field too, such as a front ensemble in front of the sideline, don't set it off.
 
 Either way, the drawer opens on <Ui k="feedback.type.drill_import" /> with the drill you picked already attached. You can also choose that type yourself at any time; if the drawer doesn't know the drill, select <Ui k="feedback.drill.file.choose" />. To send a different one, select <Ui k="feedback.drill.file.change" />.
 
@@ -85,7 +89,7 @@ Either way, the drawer opens on <Ui k="feedback.type.drill_import" /> with the d
 - What the import couldn't keep exactly, or why it failed, goes with the report too.
 - Under <Ui k="feedback.public.label" />, <Ui k="feedback.public.drillTest" /> lets us keep your drill as one of OpenMarch's tests, so drills like it keep importing right. The tests are part of OpenMarch's open-source code, so the drill becomes public. Leave it off and the drill stays private and is deleted after 2 months, like any file you send.
 
-The drill is sent under a plain name (drill.3dz or drill.drl), not its own file name.
+The drill is sent under a plain name (drill.3dz, drill.3dj or drill.drl), not its own file name.
 
 ### Report a score that didn't import right
 

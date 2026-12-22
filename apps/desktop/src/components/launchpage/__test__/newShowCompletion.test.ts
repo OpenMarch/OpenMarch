@@ -8,9 +8,10 @@ import {
     ensureHistoryTriggers,
     resolveNewShowFilePath,
     sanitizeFilename,
+    withFloorArtCropped,
 } from "../newShowCompletion";
 import { wizardStateToFormState } from "../newShowTypes";
-import type { NewShowWizardState } from "../newShowTypes";
+import type { NewShowFormState, NewShowWizardState } from "../newShowTypes";
 import { getWorkspaceSettingsParsed } from "@/db-functions/workspaceSettings";
 import {
     getFieldProperties,
@@ -1075,7 +1076,11 @@ describeDbTests("completeNewShow", (it) => {
             audio,
             tempo: { method: "skip" },
             draftFilePath: "/tmp/draft.dots",
-            drillImport: { sourcePath: "/tmp/show.3dz", show },
+            drillImport: {
+                sourcePath: "/tmp/show.3dz",
+                show,
+                fromPackage: true,
+            },
         };
     };
 
@@ -1130,6 +1135,122 @@ describeDbTests("completeNewShow", (it) => {
         expect(await getFieldPropertiesImage()).toEqual(picked);
     });
 
+    it("on an indoor floor the art the floor picker holds stands, and none means none", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        const floor = {
+            template: FieldPropertiesTemplates.INDOOR_60x90_6to5,
+            isCustom: false,
+        };
+
+        // The picker's art was removed: the drill's picture isn't put back
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                ensemble: { activity: "Winter Guard" },
+                field: { ...floor, image: null },
+                drillImport: {
+                    ...state.drillImport!,
+                    floorArt: state.drillImport!.show.surface!.data,
+                },
+            }),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toBeNull();
+    });
+
+    /** The picture on the field of a show made on `template`, its picker holding no art */
+    const pictureOn = async (
+        id: string,
+        template: "INDOOR_60x90_6to5" | "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+        offered: boolean,
+    ) => {
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(id, { method: "skip" });
+        const drill = state.drillImport!;
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                field: {
+                    template: FieldPropertiesTemplates[template],
+                    isCustom: false,
+                    image: null,
+                },
+                drillImport: {
+                    ...drill,
+                    floorArt: offered ? drill.show.surface!.data : null,
+                },
+            }),
+            queryClient,
+        );
+        return await getFieldPropertiesImage();
+    };
+
+    it("a drill's picture the floor picker never offered still comes in", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        // Nobody saw it in the picker, so nobody turned it down
+        expect(await pictureOn(task.id, "INDOOR_60x90_6to5", false)).toEqual(
+            new Uint8Array([7, 8, 9]),
+        );
+    });
+
+    it("a drill's floor art still comes in when another field is picked instead", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        expect(
+            await pictureOn(
+                task.id,
+                "COLLEGE_FOOTBALL_FIELD_NO_END_ZONES",
+                true,
+            ),
+        ).toEqual(new Uint8Array([7, 8, 9]));
+    });
+
+    it("an indoor floor's art set to fill that can't be read for cropping is stored filling the floor", async ({
+        task,
+        db,
+    }) => {
+        expect(db).toBeDefined(); // the fixture sets up the database
+        window.electron.insertAudioBytes = vi
+            .fn()
+            .mockResolvedValue({ success: true, result: [] });
+        const state = drillWithAssets(task.id, { method: "skip" });
+        const art = new Uint8Array([4, 5, 6]);
+
+        await completeNewShow(
+            wizardStateToFormState({
+                ...state,
+                ensemble: { activity: "Winter Guard" },
+                field: {
+                    template: new FieldProperties({
+                        ...FieldPropertiesTemplates.INDOOR_60x90_6to5,
+                        imageFillOrFit: "fill",
+                    }),
+                    isCustom: false,
+                    image: art,
+                },
+            }),
+            queryClient,
+        );
+
+        expect(await getFieldPropertiesImage()).toEqual(art);
+        expect((await getFieldProperties()).imageFillOrFit).toBe("fill");
+    });
+
     it("a .3dz field picture it can't fit to the field is kept whole, and the report says so", async ({
         task,
         db,
@@ -1169,7 +1290,9 @@ describeDbTests("completeNewShow", (it) => {
             wizardStateToFormState({
                 ...state,
                 drillImport: {
-                    sourcePath: "/tmp/show.drl",
+                    // Told by its bytes: a renamed file is still what it is
+                    sourcePath: "/tmp/show.3dz",
+                    fromPackage: false,
                     show: state.drillImport!.show,
                 },
             }),
@@ -1497,5 +1620,78 @@ describeDbTests("A new show's draft", (it) => {
         await ensureHistoryTriggers();
 
         expect((await importScore(db)).success).toBe(true);
+    });
+});
+
+describe("withFloorArtCropped", () => {
+    const art = new Uint8Array([9]);
+    const floor = (imageFillOrFit: "fill" | "fit") =>
+        new FieldProperties({
+            ...FieldPropertiesTemplates.INDOOR_60x90_6to5,
+            imageFillOrFit,
+        });
+    const form = (
+        fieldTemplate: FieldProperties,
+        fieldImage: Uint8Array,
+    ): NewShowFormState => ({
+        projectName: "Floor",
+        filePath: "/tmp/floor.dots",
+        defaultTempo: 120,
+        fieldTemplate,
+        fieldImage,
+    });
+
+    it("cuts art set to fill down to the floor's shape, then fits it", async () => {
+        const cropped = new Uint8Array([1]);
+        const cropToFrame = vi.fn().mockResolvedValue(cropped);
+        const result = await withFloorArtCropped(
+            form(floor("fill"), art),
+            cropToFrame,
+        );
+        const [bytes, frame] = cropToFrame.mock.calls[0]!;
+        expect(bytes).toBe(art);
+        expect(frame.width / frame.height).toBeCloseTo(90 / 60, 9);
+        expect(result.fieldImage).toBe(cropped);
+        expect(result.fieldTemplate.imageFillOrFit).toBe("fit");
+    });
+
+    it("leaves art set to fit, or on a football field, uncropped", async () => {
+        const cropToFrame = vi.fn();
+        for (const unchanged of [
+            form(floor("fit"), art),
+            form(
+                new FieldProperties({
+                    ...FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+                    imageFillOrFit: "fill",
+                }),
+                art,
+            ),
+        ])
+            expect(await withFloorArtCropped(unchanged, cropToFrame)).toBe(
+                unchanged,
+            );
+        expect(cropToFrame).not.toHaveBeenCalled();
+    });
+
+    it("leaves art already the floor's shape alone", async () => {
+        const original = form(floor("fill"), art);
+        expect(
+            await withFloorArtCropped(
+                original,
+                vi.fn().mockResolvedValue(null),
+            ),
+        ).toBe(original);
+    });
+
+    it("keeps the art whole, still filling, when cropping fails", async () => {
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        const original = form(floor("fill"), art);
+        expect(
+            await withFloorArtCropped(
+                original,
+                vi.fn().mockRejectedValue(new Error("no canvas")),
+            ),
+        ).toBe(original);
+        log.mockRestore();
     });
 });

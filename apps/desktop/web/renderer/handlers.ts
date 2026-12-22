@@ -19,6 +19,7 @@ import {
     isSignInEnabled,
 } from "../../src/global/auth/constants";
 import { handOffShow } from "./handoff";
+import { DRILL_FILE_ACCEPT } from "../../src/feedback/drillReportFiles";
 import { registerReportHandlers, rememberWebDrillFile } from "./report";
 import { webChannel, webExampleShows } from "../../src/utilities/webBuild";
 import { isStandalone } from "../../src/utilities/homeScreen";
@@ -599,7 +600,7 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     });
     // A drill from another app: the renderer reads it (@openmarch/drill-interop)
     handleInPage("newShow:chooseDrillFile", async () => {
-        const file = await pickFile(".drl,.3dz");
+        const file = await pickFile(DRILL_FILE_ACCEPT);
         if (!file) return null;
         const bytes = new Uint8Array(await file.arrayBuffer());
         // A drill import report can send it later

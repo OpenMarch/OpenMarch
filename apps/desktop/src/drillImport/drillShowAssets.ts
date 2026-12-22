@@ -14,6 +14,12 @@ import {
     createGridYCheckpoints,
 } from "@/global/classes/fieldTemplates/GridFields";
 import {
+    FLOOR_FEET_RANGE,
+    STEP_INCHES_RANGE,
+    indoorFloorOf,
+    indoorFloorTemplate,
+} from "@/global/classes/fieldTemplates/indoorFloors";
+import {
     FIELD_TEMPLATE_IDS,
     type FieldTemplateId,
 } from "@/field/edits/settingsEdits";
@@ -26,6 +32,12 @@ import {
     type CropImage,
 } from "./drillFieldPicture";
 import type { DrillImportNotice } from "./planDrillImport";
+import { castGroups } from "./castMapping";
+import {
+    DEFAULT_ACTIVITY,
+    isIndoorFloorActivity,
+} from "@/global/classes/Activities";
+import { FAMILIES, getSectionObjectByName } from "@/global/classes/Sections";
 
 /** `DrillGrid` steps are eight-to-five: 22.5 in */
 const SOURCE_STEP_INCHES = 22.5;
@@ -107,9 +119,13 @@ function sameShape(drill: FieldShape, template: FieldShape): boolean {
     );
 }
 
-/** A plain grid field the drill's size, in eight-to-five steps */
-function customField(shape: FieldShape): FieldProperties {
-    const steps = (n: number) => Math.max(4, Math.round(n * 100) / 100);
+/** A plain grid field the drill's size, in the drill's own steps */
+function customField(shape: FieldShape, stepInches: number): FieldProperties {
+    const steps = (n: number) =>
+        Math.max(
+            4,
+            Math.round(((n * SOURCE_STEP_INCHES) / stepInches) * 100) / 100,
+        );
     const xCheckpoints: Checkpoint[] = createGridXCheckpoints({
         xSteps: steps(shape.width),
     });
@@ -120,16 +136,55 @@ function customField(shape: FieldShape): FieldProperties {
         name: IMPORTED_FIELD_NAME,
         xCheckpoints,
         yCheckpoints,
-        stepSizeInches: SOURCE_STEP_INCHES,
+        stepSizeInches: stepInches,
         measurementSystem: shape.measurementSystem,
         isCustom: true,
     });
 }
 
+/** The drill's own step, to a hundredth of an inch: 22.5, 24, 30 */
+const stepOf = (grid: DrillGrid) => Math.round(grid.stepInches * 100) / 100;
+
+/** The biggest floor a drill is taken to be on: the stock indoor layouts go up to 100 × 100 ft */
+const MAX_FLOOR_FEET = 120;
+
 /**
- * The template whose size, hashes and step size match the drill's grid within half a step (the
- * depth within 1.5 steps), or a custom grid field built from it at the drill's own size. Null
- * when the grid has no usable size.
+ * The indoor floor the drill was designed on, at its own step: the stock floor when there is
+ * one, else a custom floor the floor picker reads back. Null for anything but a floor: a metric
+ * grid, one with hashes, or one bigger than {@link MAX_FLOOR_FEET} or smaller than the picker's
+ * smallest floor.
+ */
+function indoorFloorFor(
+    shape: FieldShape,
+    stepInches: number,
+): FieldProperties | null {
+    if (shape.measurementSystem !== "imperial" || shape.hashes.length > 0)
+        return null;
+    // To the half foot: a 32.5 ft band hall stays itself
+    const feet = (steps: number) =>
+        Math.round(((steps * SOURCE_STEP_INCHES) / 12) * 2) / 2;
+    const size = {
+        depthFeet: feet(shape.depths[0]!),
+        widthFeet: feet(shape.width),
+    };
+    const fits = (n: number) =>
+        n >= FLOOR_FEET_RANGE.min && n <= MAX_FLOOR_FEET;
+    if (
+        !fits(size.depthFeet) ||
+        !fits(size.widthFeet) ||
+        stepInches < STEP_INCHES_RANGE.min ||
+        stepInches > STEP_INCHES_RANGE.max
+    )
+        return null;
+    return indoorFloorTemplate(size, stepInches);
+}
+
+/**
+ * The field a drill was designed on. A floor-sized drill takes an indoor floor of its own size and
+ * step ({@link indoorFloorFor}), unless it was drawn on a SoundSport layout. Any other takes a
+ * template whose size and hashes match the drill's grid within half a step (the depth within 1.5
+ * steps), in the drill's own step size when there is one; else a custom grid field at the drill's
+ * own size and step. Null when the grid has no usable size.
  */
 export function fieldForDrill(
     grid: DrillGrid,
@@ -138,17 +193,32 @@ export function fieldForDrill(
     // Some files carry no grid size at all: they say nothing about the field
     const usable = (n: number) => Number.isFinite(n) && n > 0;
     if (!usable(shape.width) || !usable(shape.depths[0]!)) return null;
+    const step = stepOf(grid);
+    const soundSport = /sound\s*sport/i.test(grid.templateName ?? "");
+    const isFloor = (id: FieldTemplateId) =>
+        indoorFloorOf(FieldPropertiesTemplates[id]) !== null;
+    // A floor is its own size to the half foot, never a stock floor a foot or two off
+    const floor = soundSport ? null : indoorFloorFor(shape, step);
+    if (floor) {
+        const stock = FIELD_TEMPLATE_IDS.find(
+            (id) => FieldPropertiesTemplates[id] === floor,
+        );
+        return stock ? { templateId: stock } : { custom: floor };
+    }
     const matches = FIELD_TEMPLATE_IDS.filter((id) =>
         sameShape(shape, templateShape(FieldPropertiesTemplates[id])),
+    ).sort(
+        (a, b) =>
+            Number(isFloor(b) !== soundSport) -
+            Number(isFloor(a) !== soundSport),
     );
     // Two templates can be the same size in different steps: the drill's own step size wins
-    const templateId =
-        matches.find(
-            (id) =>
-                FieldPropertiesTemplates[id].stepSizeInches ===
-                SOURCE_STEP_INCHES,
-        ) ?? matches[0];
-    return templateId ? { templateId } : { custom: customField(shape) };
+    const sameStep = matches.find(
+        (id) => FieldPropertiesTemplates[id].stepSizeInches === step,
+    );
+    if (sameStep) return { templateId: sameStep };
+    if (matches[0]) return { templateId: matches[0] };
+    return { custom: customField(shape, step) };
 }
 
 /**
@@ -166,6 +236,40 @@ export function fieldWithDrill(
             ? FieldPropertiesTemplates[fit.templateId]
             : fit.custom;
     return { template, isCustom: template.isCustom ?? false };
+}
+
+/** The indoor activities, by what the cast plays: winds, then drums, then a guard alone */
+const INDOOR_ACTIVITY = {
+    winds: "Indoor Winds",
+    percussion: "Indoor Percussion",
+    guard: "Winter Guard",
+} as const;
+
+/**
+ * The wizard's activity once a drill is chosen. A drill on an indoor floor is for an indoor
+ * activity: the one already picked, else the cast's (any wind player makes it Indoor Winds, any
+ * drummer Indoor Percussion, and anyone else Winter Guard). A drill on any other field leaves an
+ * indoor activity for the default, since the field step keeps an indoor activity's floor only.
+ */
+export function activityWithDrill(
+    current: string | undefined,
+    field: NewShowFieldData | null,
+    show: DrillShow,
+): string {
+    const onFloor = field !== null && indoorFloorOf(field.template) !== null;
+    if (onFloor === isIndoorFloorActivity(current))
+        return current ?? DEFAULT_ACTIVITY;
+    if (!onFloor) return DEFAULT_ACTIVITY;
+    const families = new Set(
+        castGroups(show)
+            .flatMap((g) => (g.suggested ? [g.suggested] : g.varied))
+            .map((name) => getSectionObjectByName(name).family),
+    );
+    if (families.has(FAMILIES.Woodwind) || families.has(FAMILIES.Brass))
+        return INDOOR_ACTIVITY.winds;
+    if (families.has(FAMILIES.Battery) || families.has(FAMILIES.Pit))
+        return INDOOR_ACTIVITY.percussion;
+    return INDOOR_ACTIVITY.guard;
 }
 
 /** The show-level notice that the field picture was kept whole and may not line up */
@@ -202,6 +306,24 @@ async function fittedPicture(
         console.error("The drill's field picture was not cropped", error);
         return null;
     }
+}
+
+/**
+ * The drill's surface picture as the art for the indoor floor New Show picked for it, so the
+ * Field step's floor picker shows it and it can be kept, changed or removed there. It is kept
+ * whole, never cropped: indoor art is made for the floor, and the field draws it fitted to the
+ * floor's frame. Art of another shape than the floor's is left for the picker, which says so.
+ * Null when the field isn't an indoor floor or the drill has no picture: an outdoor field keeps
+ * its picture at import, after the show is made.
+ */
+export function drillFloorImage(
+    show: DrillShow,
+    field: NewShowFieldData | null,
+): Uint8Array | null {
+    const surface = show.surface;
+    if (!surface || surface.data.length === 0) return null;
+    if (!field || indoorFloorOf(field.template) === null) return null;
+    return surface.data;
 }
 
 /**

@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { decodeCoordinateBlock, encodeCoordinateBlock } from "../crypto";
-import { parseDrillDocument } from "../document";
+import { backSidelineUnits, frontSidelineUnits } from "../coords";
+import { OlderDrillFormatError, parseDrillDocument } from "../document";
 import { drillShowToOm } from "../om/writeOm";
-import { parseDrillPackage } from "../package";
+import {
+    isDrillDocumentBytes,
+    isDrillPackageBytes,
+    parseDrillDocumentFile,
+    parseDrillPackage,
+} from "../package";
 import {
     STEP,
+    rigidPropShow,
+    dressedShow,
     columnShow,
     cornersShow,
     fileSizedPropsShow,
@@ -173,12 +181,75 @@ describe("generated .3dz files", () => {
         },
     );
 
-    it("unevenGridShow carries its own step ratio", async () => {
-        const show = await parseDrillDocument(
-            await writeThreeDj(unevenGridShow()),
-        );
-        expect(show.grid.stepsPerUnitX).toBe(1.6);
-        expect(show.grid.stepsPerUnitY).toBe(1.5);
+    describe("indoor floors", () => {
+        /** Lines every `every` yards from `from` up to `to`, as `token` */
+        const lines = (
+            token: string,
+            from: number,
+            to: number,
+            every: number,
+        ) =>
+            Array.from(
+                { length: Math.round((to - from) / every) + 1 },
+                (_, i) => `${token} ${(from + i * every).toFixed(6)}`,
+            );
+        const gridOf = async (gridTokens: string[]) =>
+            (
+                await parseDrillDocument(
+                    await writeThreeDj({ ...quarterArcShow(1), gridTokens }),
+                )
+            ).grid;
+
+        it("a 60 x 90 ft floor on a 5 ft grid counts six-to-five steps and measures in yards", async () => {
+            const grid = await gridOf([
+                "UNIT 0 1",
+                "GRID 6 5 6 5 1 1",
+                "BORD -15.0 -10.0 15.0 10.0",
+                ...lines("HZMJ", -10, 10, 10 / 3),
+                ...lines("VTMJ", -40 / 3, 40 / 3, 10 / 3),
+            ]);
+            expect(grid.stepInches).toBeCloseTo(30, 9);
+            expect(grid.stepsPerUnitX).toBeCloseTo(1.6, 9);
+            expect(grid.stepsPerUnitY).toBeCloseTo(1.6, 9);
+            expect(frontSidelineUnits(grid)).toBeCloseTo(10, 5);
+            expect(backSidelineUnits(grid)).toBeCloseTo(-10, 5);
+        });
+
+        it("a 50 x 70 ft floor whose 6 ft lines stop short of the back edge ends at its border", async () => {
+            const grid = await gridOf([
+                "UNIT 0 1",
+                "GRID 15 5 15 5 0 1",
+                "BORD -11.666667 -8.333333 11.666667 8.333333",
+                ...lines("HZMJ", -7.666667, 8.333333, 2),
+                ...lines("VTMJ", -10, 10, 2),
+            ]);
+            expect(grid.stepInches).toBeCloseTo(12, 9);
+            expect(frontSidelineUnits(grid)).toBeCloseTo(8.333333, 5);
+            expect(backSidelineUnits(grid)).toBeCloseTo(-8.333333, 5);
+        });
+
+        it("a 24-inch step floor", async () => {
+            const grid = await gridOf([
+                "UNIT 0 1",
+                "GRID 3 2 3 2 1 1",
+                "BORD -13.333333 -8.0 13.333333 8.666667",
+            ]);
+            expect(grid.stepInches).toBeCloseTo(24, 9);
+            expect(grid.stepsPerUnitX).toBeCloseTo(1.6, 9);
+        });
+
+        it("a metric floor measures in meters", async () => {
+            const grid = await gridOf([
+                "UNIT 1 1",
+                "GRID 5 9 5 9 1 1",
+                "BORD -18.0 -18.0 18.0 18.0",
+                "HZHS 0.0",
+            ]);
+            expect(grid.measurementSystem).toBe("metric");
+            // 1.8 m to a step
+            expect(grid.stepInches).toBeCloseTo(1800 / 25.4, 9);
+            expect(grid.stepsPerUnitX).toBeCloseTo(1000 / 25.4 / 22.5, 9);
+        });
     });
 
     it("followShow walks five marchers 2 steps apart round one corner", () => {
@@ -500,5 +571,117 @@ describe("settings become performer changes", () => {
             await writeThreeDz(straightShow()),
         );
         expect(show.changes).toBeUndefined();
+    });
+});
+
+describe("older documents", () => {
+    /** Every marker's spot at every set, to a ten-thousandth of a unit */
+    const spots = (show: Awaited<ReturnType<typeof parseDrillPackage>>) =>
+        show.sets.map((set) =>
+            Object.fromEntries(
+                Object.entries(set.coordinates).map(([id, p]) => [
+                    id,
+                    [Math.round(p.x * 1e4), Math.round(p.y * 1e4)],
+                ]),
+            ),
+        );
+
+    it.each([
+        ["straightShow", straightShow],
+        ["followShow", followShow],
+        ["dressedShow", dressedShow],
+        ["rigidPropShow", rigidPropShow],
+        ["lateMarkerShow", lateMarkerShow],
+    ] as const)(
+        "%s reads the same from PG11 frames, positions inline, as from PG15",
+        async (_name, build) => {
+            const current = await parseDrillPackage(
+                await writeThreeDz(build()),
+            );
+            const older = await parseDrillPackage(
+                await writeThreeDz({ ...build(), plainFrames: true }),
+            );
+            expect(older.sets.map((s) => [s.name, s.counts])).toEqual(
+                current.sets.map((s) => [s.name, s.counts]),
+            );
+            expect(older.performers.map((p) => p.id)).toEqual(
+                current.performers.map((p) => p.id),
+            );
+            expect(older.props.map((p) => p.id)).toEqual(
+                current.props.map((p) => p.id),
+            );
+            expect(older.supplemental.map((p) => p.id)).toEqual(
+                current.supplemental.map((p) => p.id),
+            );
+            expect(spots(older)).toEqual(spots(current));
+        },
+    );
+
+    it("a document from before CST7 and PG15 is refused, not read as an empty show", async () => {
+        const bytes = await writeThreeDj({
+            markers: [],
+            sets: [],
+            extraChunks: [
+                { tag: "CST6", payload: new Uint8Array(8) },
+                { tag: "PAGE", payload: new Uint8Array(8) },
+            ],
+        });
+        await expect(parseDrillDocument(bytes)).rejects.toThrow(
+            OlderDrillFormatError,
+        );
+    });
+
+    it.each(["CST7", "PG15"])(
+        "a document whose other half is older than %s is refused too",
+        async (tag) => {
+            const text = new TextDecoder("latin1").decode(
+                await writeThreeDj(straightShow()),
+            );
+            const older = text.replaceAll(
+                tag,
+                tag === "CST7" ? "CST6" : "PAGE",
+            );
+            await expect(
+                parseDrillDocument(
+                    Uint8Array.from(older, (c) => c.charCodeAt(0)),
+                ),
+            ).rejects.toThrow(OlderDrillFormatError);
+        },
+    );
+
+    it("a document cut short inside its frames is refused, not read as a shorter show", async () => {
+        const bytes = await writeThreeDj({
+            ...straightShow(),
+            plainFrames: true,
+        });
+        const text = new TextDecoder("latin1").decode(bytes);
+        const last = text.lastIndexOf("PG11");
+        expect(last).toBeGreaterThan(0);
+        await expect(
+            parseDrillDocument(bytes.slice(0, last + 40)),
+        ).rejects.toThrow(/unreadable PG11 frame/);
+    });
+});
+
+describe("a bare .3dj document", () => {
+    it("reads as the package that wraps it does, without the package's media", async () => {
+        const show = dressedShow();
+        const fromPackage = await parseDrillPackage(await writeThreeDz(show));
+        const document = await writeThreeDj(show);
+        expect(isDrillDocumentBytes(document)).toBe(true);
+        expect(isDrillPackageBytes(document)).toBe(false);
+        const bare = await parseDrillDocumentFile(document);
+        expect(bare.sets).toEqual(fromPackage.sets);
+        expect(bare.performers).toEqual(fromPackage.performers);
+        expect(bare.grid).toEqual(fromPackage.grid);
+        expect(bare.audio).toBeUndefined();
+        expect(bare.surface).toBeUndefined();
+        expect(bare.images).toBeUndefined();
+    });
+
+    it("a package starts like a zip", async () => {
+        const bytes = await writeThreeDz(straightShow());
+        expect(isDrillPackageBytes(bytes)).toBe(true);
+        expect(isDrillDocumentBytes(bytes)).toBe(false);
     });
 });

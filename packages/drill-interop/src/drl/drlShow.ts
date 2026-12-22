@@ -54,6 +54,7 @@ export function drlGrid(): DrillGrid {
         border,
         stepsPerUnitX: DRL_STEPS_PER_UNIT,
         stepsPerUnitY: DRL_STEPS_PER_UNIT,
+        stepInches: 22.5,
         sidelinesY: [-HALF_WIDTH_UNITS, HALF_WIDTH_UNITS],
         hashesY: [-HASH_UNITS, HASH_UNITS],
         yardLinesX,

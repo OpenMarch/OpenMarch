@@ -406,18 +406,27 @@ export interface DrillFieldBorder {
  * The full source grid definition, in the source tool's field units. Everything
  * needed to convert coordinates into real steps and to reconstruct the field the
  * drill was designed on. Distances multiply by {@link stepsPerUnitX}/
- * {@link stepsPerUnitY} to become 8-to-5 steps.
+ * {@link stepsPerUnitY} to become 8-to-5 steps, whatever step the drill was
+ * designed in ({@link stepInches}).
  */
 export interface DrillGrid {
     /** The field boundary rectangle, in source units. */
     border: DrillFieldBorder;
-    /** Steps per source unit on the X (left/right) axis, e.g. `1.6` for 8-to-5. */
+    /**
+     * Eight-to-five steps (22.5 in) per source unit on the X (left/right) axis:
+     * `1.6` on a grid measured in yards.
+     */
     stepsPerUnitX: number;
-    /** Steps per source unit on the Y (front/back) axis. */
+    /** Eight-to-five steps per source unit on the Y (front/back) axis. */
     stepsPerUnitY: number;
     /**
-     * Y positions of the horizontal major lines (the sidelines), in source
-     * units. The source measures Y positive toward the audience, so the
+     * The step the drill was designed in, in inches, side to side: `22.5` for
+     * eight-to-five, `30` for the six-to-five step indoor floors often use.
+     */
+    stepInches: number;
+    /**
+     * Y positions of the horizontal major lines, in source units: the sidelines,
+     * or on an indoor floor every labeled line front to back. The source measures Y positive toward the audience, so the
      * **largest** is the front sideline and the smallest is the back — the
      * opposite of OpenMarch. Never read these by index; use
      * `frontSidelineUnits` / `backSidelineUnits`, which encode the rule.

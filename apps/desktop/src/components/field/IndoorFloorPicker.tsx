@@ -1,6 +1,6 @@
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { CheckCircleIcon, CircleIcon, ImageIcon } from "@phosphor-icons/react";
-import { Button, UnitInput } from "@openmarch/ui";
+import { Button, SegmentedTextSwitch, UnitInput } from "@openmarch/ui";
 import { useTranslate } from "@tolgee/react";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -306,15 +306,18 @@ export default function IndoorFloorPicker({
         stepInches: IndoorStepInches,
         nextImage = image,
     ) => {
-        // A new floor keeps the step size warning threshold already set
+        // A new floor keeps the step size warning threshold, and how the art sits, already set
         const next = indoorFloorTemplate(size, stepInches);
         const threshold = template.stepSizeWarningThresholdInches;
+        const fillOrFit = template.imageFillOrFit;
         onChange(
-            next.stepSizeWarningThresholdInches === threshold
+            next.stepSizeWarningThresholdInches === threshold &&
+                next.imageFillOrFit === fillOrFit
                 ? next
                 : new FieldProperties({
                       ...next,
                       stepSizeWarningThresholdInches: threshold,
+                      imageFillOrFit: fillOrFit,
                   }),
             nextImage,
         );
@@ -367,7 +370,7 @@ export default function IndoorFloorPicker({
         matchText = t("fieldProperties.indoorFloor.shapedLike", {
             size: sizeText(stockMatch),
         });
-    else matchText = t("fieldProperties.indoorFloor.noMatch");
+    else matchText = t("fieldProperties.indoorFloor.noMatchFitOrFill");
 
     const sizeLabelId = `${idPrefix}-size`;
     const stepLabelId = `${idPrefix}-step`;
@@ -400,6 +403,44 @@ export default function IndoorFloorPicker({
                             >
                                 {matchText}
                             </span>
+                            {/* Art of the floor's shape looks the same either way */}
+                            {!fits && (
+                                <SegmentedTextSwitch
+                                    className="self-start"
+                                    ariaLabel={t(
+                                        "fieldProperties.labels.conformMethod",
+                                    )}
+                                    selected={template.imageFillOrFit}
+                                    setSelected={(value) =>
+                                        onChange(
+                                            new FieldProperties({
+                                                ...template,
+                                                imageFillOrFit: value as
+                                                    | "fill"
+                                                    | "fit",
+                                            }),
+                                            image,
+                                        )
+                                    }
+                                    options={[
+                                        {
+                                            value: "fit",
+                                            label: t(
+                                                "fieldProperties.indoorFloor.fitImage",
+                                            ),
+                                            testId: "indoor-floor-image-fit",
+                                        },
+                                        {
+                                            value: "fill",
+                                            label: t(
+                                                "fieldProperties.indoorFloor.fillImage",
+                                            ),
+                                            testId: "indoor-floor-image-fill",
+                                        },
+                                    ]}
+                                    testId="indoor-floor-image-fill-or-fit"
+                                />
+                            )}
                             <div className="flex flex-wrap gap-8">
                                 {stockMatch && !fits && (
                                     <Button

@@ -61,6 +61,48 @@ export async function parseDrillPackage(
         });
     }
 
+    return showOf(document, { audio, surface, images });
+}
+
+/**
+ * Reads a bare drill document (a `.3dj`, the file a `.3dz` package wraps) into a
+ * {@link DrillShow}. It carries no audio and no pictures: those live beside it in a package, so
+ * whatever it names in pictures is dropped as it would be from a package that lacks them.
+ */
+export async function parseDrillDocumentFile(
+    buffer: ArrayBuffer | Uint8Array,
+): Promise<DrillShow> {
+    const bytes =
+        buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    return showOf(await parseDrillDocument(bytes), { images: [] });
+}
+
+/** Whether `bytes` start like a bare drill document (`3DJV`) rather than a package or a `.drl` */
+export function isDrillDocumentBytes(bytes: Uint8Array): boolean {
+    return DOCUMENT_MAGIC.every((b, i) => bytes[i] === b);
+}
+
+/** Whether `bytes` start like a zip archive (`PK`), as a `.3dz` package does */
+export function isDrillPackageBytes(bytes: Uint8Array): boolean {
+    return bytes[0] === 0x50 && bytes[1] === 0x4b;
+}
+
+/** `3DJV`, the first bytes of every drill document */
+const DOCUMENT_MAGIC = [0x33, 0x44, 0x4a, 0x56];
+
+/** The show `document` makes with the media it came with */
+function showOf(
+    document: DrillDocument,
+    {
+        audio,
+        surface,
+        images,
+    }: {
+        audio?: DrillAudio;
+        surface?: DrillShow["surface"];
+        images: DrillShowImage[];
+    },
+): DrillShow {
     // A prop or a performer names only a picture the package holds
     const imageNames = new Set(images.map((image) => image.name));
     for (const prop of document.props) {

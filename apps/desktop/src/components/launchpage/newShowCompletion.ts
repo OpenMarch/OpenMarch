@@ -5,11 +5,7 @@ import {
     takeDrillImportReport,
 } from "@/drillImport/importReport";
 import { audioOffsetSecondsFromSync } from "@openmarch/drill-interop";
-import {
-    importDrillShow,
-    isThreeDzPath,
-    pageNumberingOf,
-} from "@/drillImport/importDrill";
+import { importDrillShow, pageNumberingOf } from "@/drillImport/importDrill";
 import {
     applyDrillAudio,
     applyDrillFieldImage,
@@ -36,6 +32,11 @@ import {
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
 import { templateIdOf } from "@/field/edits";
+import { indoorFloorOf } from "@/global/classes/fieldTemplates/indoorFloors";
+import {
+    browserCropToFrame,
+    type CropToFrame,
+} from "@/drillImport/drillFieldPicture";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -371,6 +372,38 @@ async function applyPreviousDotsCoordinates(
     await queryClient.invalidateQueries({
         queryKey: allMarchersQueryOptions().queryKey,
     });
+}
+
+/**
+ * An indoor floor's art set to fill the floor, cut to the floor's shape and then fitted: "Fill
+ * and crop" in the floor picker. The field itself draws a filled picture with its edges running
+ * past the floor, so the crop is made here, once. A picture already of the floor's shape, or one
+ * that can't be cropped, is left as it is (a failure is logged; the field then fills with it).
+ */
+export async function withFloorArtCropped(
+    form: NewShowFormState,
+    cropToFrame: CropToFrame = browserCropToFrame,
+): Promise<NewShowFormState> {
+    const template = form.fieldTemplate;
+    const image = form.fieldImage;
+    if (!image || image.length === 0) return form;
+    if (template.imageFillOrFit !== "fill" || indoorFloorOf(template) === null)
+        return form;
+    try {
+        const cropped = await cropToFrame(image, template);
+        if (!cropped) return form;
+        return {
+            ...form,
+            fieldImage: cropped,
+            fieldTemplate: new FieldProperties({
+                ...template,
+                imageFillOrFit: "fit",
+            }),
+        };
+    } catch (error) {
+        console.error("The floor's art was not cropped to the floor", error);
+        return form;
+    }
 }
 
 /** The field image picked in the Field step, or the one a previous show's file brought */
@@ -798,15 +831,17 @@ async function applyDrillShow(
     queryClient: QueryClient,
 ): Promise<DrillImportNotice[]> {
     if (!form.drillImport) return [];
-    const { show, sourcePath, castPicks } = form.drillImport;
-    // A floor picture picked on the Field step wins over the one the drill brings.
-    // Only a `.3dz` picture shows more than the field, so only it is cropped to the field
-    const pictureNotices =
-        form.fieldImage != null && form.fieldImage.length > 0
-            ? []
-            : await applyDrillFieldImage(show, {
-                  cropToField: isThreeDzPath(sourcePath),
-              });
+    const { show, fromPackage, floorArt, castPicks } = form.drillImport;
+    // A floor picture picked on the Field step wins over the one the drill brings. When the
+    // floor's picker offered the drill's art, a floor without any had it removed there; art it
+    // never offered, or that left with the floor for another field, still comes in.
+    // Only a package's picture shows more than the field, so only it is cropped to the field
+    const pickerSettledArt =
+        (form.fieldImage != null && form.fieldImage.length > 0) ||
+        (floorArt != null && indoorFloorOf(form.fieldTemplate) !== null);
+    const pictureNotices = pickerSettledArt
+        ? []
+        : await applyDrillFieldImage(show, { cropToField: fromPackage });
     const { notices } = await importDrillShow(show, { castPicks });
     const musicNotices =
         form.audio?.method !== "audio" ? await applyDrillAudio(show) : [];
@@ -836,9 +871,10 @@ async function applyTimingAndPerformers(
  * Applies wizard data to the open draft DB, then moves the file to the user's path.
  */
 export async function completeNewShow(
-    form: NewShowFormState,
+    wizardForm: NewShowFormState,
     queryClient: QueryClient,
 ): Promise<void> {
+    const form = await withFloorArtCropped(wizardForm);
     const targetPath = resolveNewShowFilePath(form.projectName, form.filePath);
 
     const dbReady = await window.electron.databaseIsReady();

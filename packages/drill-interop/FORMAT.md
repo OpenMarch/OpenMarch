@@ -379,7 +379,7 @@ grid. The tokens we read into `DrillGrid` (`readGrid` in `document.ts`):
 | Token   | Example (sample)             | Meaning                                     |
 | ------- | ---------------------------- | ------------------------------------------- |
 | `BORD`  | `BORD -50 -26.25 50 26.25`   | Field rectangle (source units, §5).         |
-| `GRID`  | `GRID 8 5 8 5 …`             | Steps per unit: `8/5 = 1.6` on each axis.   |
+| `GRID`  | `GRID 8 5 8 5 …`             | The drill's own steps per unit, each axis.  |
 | `UNIT`  | `UNIT 0 0`                   | Measurement system (`0` = imperial).        |
 | `HZMJ`  | `HZMJ -26.25` / `HZMJ 26.25` | Horizontal major line — a sideline (units). |
 | `HZHS`  | `HZHS -8.75` / `HZHS 8.75`   | Hash line (units).                          |
@@ -394,6 +394,21 @@ front sideline. `HZMN`/`VTMN` (minor lines) are present but not read.
 
 The step ratio and landmarks are what let the importer place coordinates by true
 step size and reconstruct the field, rather than guessing (see §5).
+
+**A unit is a yard (a meter when `UNIT`'s first number isn't 0), whatever the
+step.** `GRID` only says how many steps the designer counts in one: `8 5` on a
+football field, and on the stock indoor layouts `6 5` (30 in, the 5 ft grids),
+`3 2` (24 in), `8 5` (22.5 in) or `15 5` (12 in, a 6 ft grid counted in feet);
+a metric `5 9` is 1.8 m to a step. Every stock indoor layout's `BORD` is its
+floor in yards (60 × 90 ft is `±15 × ±10`) at every step size. So the reader
+turns units into eight-to-five steps through the unit's length (`1.6` per yard),
+and keeps the drill's own step as `stepInches` (side to side) for the field.
+
+On an indoor layout `HZMJ` is every labeled line front to back, not just the two
+sidelines. When the floor isn't a whole number of lines deep (6 ft lines on a
+50 ft floor) the last line stops short of the edge, so with more than two `HZMJ`
+the floor's front and back are `BORD`'s. On every football layout and every
+real file read so far the two sidelines are `BORD`'s edges anyway.
 
 ### 2.6 `PG15` — page frames (per-count positions)
 
@@ -566,6 +581,26 @@ another are found at byte-identical coordinates.
 Marker discovery samples positions on every set's frame and on the **final
 frame**, since the show runs to its last frame (§4): a prop that moves, or
 first appears, after the last named set is found too.
+
+### 2.6.1 `PG11` — older page frames, and older documents
+
+Documents from earlier versions of the source tool (its own backups and
+snapshots are `.3dj` files, often of this kind) write each count as `PG11`
+instead of `PG15`, in the same place and order. A `PG11` is `i32 length, u16
+stride (69), u16 count`, then `count` records and **no coordinate block**: the
+length is exact (4 + 69 × count). The records follow the in-memory layout in
+the table above, not the exported one: the marker's own `u64` id at 0, tuple 0
+(the forming action and its slot) at 8 and 16, tuple 1 at 18 and 26, the symbol
+at 52 (`s` for performers, `X` otherwise, as in `PG15`'s block) and the position
+as big-endian `f32` X and Y at 53 and 57, in the same units as `PG15`'s. There is
+no palette index. Over the local `.3dj` corpus (1,240 files) 899 use `PG11`;
+reading it took the files that read with sets from 221 to 1,001.
+
+Older still, a document whose cast is `CST6` and whose frames are `PAGE` (93
+files, and the source tool's stock templates) is not read: the reader refuses it
+with `OlderDrillFormatError` instead of returning an empty show. A document with
+neither `PTB7` nor frames of either kind (39 snapshots, `PTL1` only) has no sets
+to read.
 
 ### 2.7 Appearance, pictures and continuity
 
