@@ -138,6 +138,19 @@ export function isSceneSettled(loading: View3dLoadingState): boolean {
     );
 }
 
+/**
+ * Whether a bake the motion worker is sampling (`waiting`) keeps the scene
+ * from settling: while it opens, since what's drawn then may not have the
+ * show's motion yet. Later ones, for an edit, leave a settled scene settled,
+ * as the performers stand as they were.
+ */
+export function bakeHoldsLoading(
+    waiting: boolean,
+    loading: View3dLoadingState,
+): boolean {
+    return waiting && !isSceneSettled(loading);
+}
+
 export const INITIAL_LOADING_STATE: Readonly<View3dLoadingState> =
     Object.freeze({
         fieldReady: false,

@@ -27,6 +27,7 @@ describe("workerPolicyFor", () => {
             "http://localhost:5173/src/workers/audioOffset.worker.ts?worker_file&type=module",
             "audioOffset.worker",
         ],
+        ["app://openmarch/assets/motion.worker-B6r8zE3J.js", "motion.worker"],
         [
             "https://editor.openmarch.com/assets/videoFile.worker-a1.js",
             "videoFile.worker",

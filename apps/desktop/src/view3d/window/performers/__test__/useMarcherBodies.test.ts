@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { AnimationClip, SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Manifest } from "@/view3d/render/step-blend.js";
@@ -17,6 +17,9 @@ import {
     useMarcherBodies,
     type MarcherAssets,
 } from "../marchers/useMarcherBodies";
+import { bakeJobData } from "../marchers/bakeClips";
+import type { BakeRequest } from "../marchers/motionProtocol";
+import type { BakedChannels } from "@/view3d/render/channelBake";
 import { holdRowName } from "../marchers/hornRows";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
 
@@ -81,7 +84,7 @@ describe("useMarcherBodies", () => {
                 ),
             { initialProps: { hold: "up" } },
         );
-        const first = result.current!;
+        const first = result.current.bodies!;
         expect(Object.keys(first.bake.rows).sort()).toEqual([
             "8to5",
             "attention",
@@ -91,7 +94,7 @@ describe("useMarcherBodies", () => {
         const bodiesDispose = vi.spyOn(first, "dispose");
 
         rerender({ hold: "carry" });
-        const second = result.current!;
+        const second = result.current.bodies!;
         expect(second).not.toBe(first);
         expect(Object.keys(second.bake.rows).sort()).toEqual([
             "8to5",
@@ -100,6 +103,139 @@ describe("useMarcherBodies", () => {
         ]);
         expect(textureDispose).toHaveBeenCalledTimes(1);
         expect(bodiesDispose).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("useMarcherBodies with a motion worker", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    /** The hook with a worker that answers when told to. */
+    async function setup() {
+        const a: MarcherAssets = {
+            ...(await assets()),
+            spec: {
+                body: "neutral-average",
+                classes: [1],
+                crab: false,
+                turns: false,
+                full: true,
+            },
+        };
+        const asked: {
+            req: BakeRequest;
+            resolve: (b: BakedChannels) => void;
+            reject: (e: Error) => void;
+            cancel: ReturnType<typeof vi.fn>;
+        }[] = [];
+        const motion = {
+            bake: (req: BakeRequest) => {
+                const cancel = vi.fn();
+                const reply = new Promise<BakedChannels>((resolve, reject) =>
+                    asked.push({ req, resolve, reject, cancel }),
+                );
+                return { reply, cancel };
+            },
+        };
+        const hook = renderHook(
+            ({ hold, keep }: { hold: HoldState; keep: string }) =>
+                useMarcherBodies(
+                    a,
+                    ["attention", "8to5"],
+                    looksIn(hold),
+                    "high",
+                    "left",
+                    undefined,
+                    [holdRowName(`trumpet:${hold}`)],
+                    undefined,
+                    undefined,
+                    undefined,
+                    { motion, keep },
+                ),
+            { initialProps: { hold: "up", keep: "one" } },
+        );
+        const answer = (i: number) =>
+            act(async () => asked[i].resolve(bakeJobData(a, asked[i].req.job)));
+        return { ...hook, asked, answer };
+    }
+
+    it("makes the first bake here, at once", async () => {
+        const { result, asked } = await setup();
+        expect(asked).toHaveLength(0);
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:up",
+        ]);
+    });
+
+    it("keeps the bodies as they are while the next bake is made, then changes them at once", async () => {
+        const { result, rerender, asked, answer } = await setup();
+        const first = result.current.bodies!;
+        const dispose = vi.spyOn(first.bake.texture, "dispose");
+        rerender({ hold: "carry", keep: "one" });
+        expect(asked).toHaveLength(1);
+        expect(result.current).toEqual({ bodies: first, waiting: true });
+        expect(dispose).not.toHaveBeenCalled();
+        await answer(0);
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:carry",
+        ]);
+        expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a bake go that a newer one replaced", async () => {
+        const { result, rerender, asked, answer } = await setup();
+        const first = result.current.bodies;
+        rerender({ hold: "carry", keep: "one" });
+        rerender({ hold: "trail", keep: "one" });
+        expect(asked[0].cancel).toHaveBeenCalled();
+        await answer(0);
+        expect(result.current).toEqual({ bodies: first, waiting: true });
+        await answer(1);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:trail",
+        ]);
+    });
+
+    it("bakes here when the worker can't", async () => {
+        const warn = vi.spyOn(console, "warn").mockReturnValue();
+        const { result, rerender, asked } = await setup();
+        rerender({ hold: "carry", keep: "one" });
+        await act(async () => asked[0].reject(new Error("crashed")));
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:carry",
+        ]);
+        expect(warn).toHaveBeenCalledTimes(1);
+        rerender({ hold: "carry", keep: "two" });
+        expect(asked).toHaveLength(1);
+    });
+
+    it("bakes here at once when the last bodies can't stand in", async () => {
+        // other performers, or a WebGL context that came back blank
+        const { result, rerender, asked } = await setup();
+        rerender({ hold: "carry", keep: "two" });
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:carry",
+        ]);
+        expect(asked).toHaveLength(0);
+        // and those can stand in for the next
+        const second = result.current.bodies;
+        rerender({ hold: "up", keep: "two" });
+        expect(result.current).toEqual({ bodies: second, waiting: true });
+    });
+
+    it("bakes here when they stop being able to while the worker is at it", async () => {
+        const { result, rerender, answer } = await setup();
+        rerender({ hold: "carry", keep: "one" });
+        rerender({ hold: "carry", keep: "two" });
+        expect(result.current.waiting).toBe(false);
+        const made = result.current.bodies;
+        await answer(0);
+        expect(result.current.bodies).toBe(made);
     });
 });
 
