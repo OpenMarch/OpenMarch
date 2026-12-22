@@ -14,6 +14,7 @@ import {
     INSTALL_TIMEOUT_MS,
     type InstallAttempt,
     installsOnQuit,
+    releaseNotesFor,
     updateChannelOf,
     updateUnsupportedReason,
     type UpdateControllerOptions,
@@ -27,6 +28,7 @@ vi.mock("electron-updater", () => ({ autoUpdater }));
 class FakeUpdater extends EventEmitter {
     autoDownload = true;
     autoInstallOnAppQuit = false;
+    fullChangelog = false;
     /** What the next check emits; null leaves it hanging until the test resolves it */
     nextCheck: ((updater: FakeUpdater) => void) | Error = (u) =>
         u.emit("update-not-available", {});
@@ -242,6 +244,23 @@ describe("createUpdateController", () => {
         });
         updater.emit("update-downloaded", { version: "0.2.1" });
         expect(phase()).toEqual({ kind: "downloaded", version: "0.2.1" });
+    });
+
+    it("keeps the found update's release notes from the check to Update now", async () => {
+        const { controller, updater } = setup();
+        expect(updater.fullChangelog).toBe(true);
+        updater.nextCheck = (u) =>
+            u.emit("update-available", {
+                version: "0.2.1",
+                releaseNotes: [{ version: "0.2.1", note: "<p>Notes</p>" }],
+            });
+        await controller.check();
+        await controller.download();
+        updater.emit("update-downloaded", { version: "0.2.1" });
+        expect(controller.getState()).toMatchObject({
+            phase: { kind: "downloaded" },
+            releaseNotes: [{ version: "0.2.1", html: "<p>Notes</p>" }],
+        });
     });
 
     it("doesn't check again while an update downloads or waits to install", async () => {
@@ -557,5 +576,41 @@ describe("automaticUpdatesAreEnabled", () => {
     it("defaults to on unless the person turns it off", () => {
         expect(automaticUpdatesAreEnabled(undefined)).toBe(true);
         expect(automaticUpdatesAreEnabled(false)).toBe(false);
+    });
+});
+
+describe("releaseNotesFor", () => {
+    const changelog = ["0.3.0", "0.3.0-beta.1", "0.2.2", "0.2.1"].map(
+        (version) => ({ version, note: version }),
+    );
+    const versions = (version: string) =>
+        releaseNotesFor({ version, releaseNotes: changelog }).map(
+            (n) => n.version,
+        );
+
+    it("covers the versions an update skips, and none newer than it", () => {
+        expect(versions("0.2.2")).toEqual(["0.2.2", "0.2.1"]);
+    });
+
+    it("leaves betas out of an update to a full release, but not out of one to a beta", () => {
+        expect(versions("0.3.0")).toEqual(["0.3.0", "0.2.2", "0.2.1"]);
+        expect(versions("0.3.0-beta.1")).toEqual([
+            "0.3.0-beta.1",
+            "0.2.2",
+            "0.2.1",
+        ]);
+    });
+
+    it("takes one release's notes as text, and copes with none", () => {
+        expect(
+            releaseNotesFor({ version: "0.2.1", releaseNotes: "<p>Hi</p>" }),
+        ).toEqual([{ version: "0.2.1", html: "<p>Hi</p>" }]);
+        expect(releaseNotesFor({ version: "0.2.1" })).toEqual([]);
+        expect(
+            releaseNotesFor({
+                version: "0.2.1",
+                releaseNotes: [{ version: "0.2.1", note: null }],
+            }),
+        ).toEqual([]);
     });
 });
