@@ -1,7 +1,8 @@
 /**
  * The automatic quality fallback (P5.1, design.md §9): after 3 seconds below
  * 30 fps the window switches to `low` quality once, logs it, and never
- * switches back on its own.
+ * switches back on its own. It never switches while the show plays: a
+ * decision reached then waits for playback to stop (`useQualityFallback.ts`).
  *
  * {@link stepQualityFallback} is the pure part. It averages the frame rate
  * over short windows, so one slow frame doesn't count, and treats a frame
@@ -44,17 +45,26 @@ export function resetQualityFallback(state: QualityFallbackState): void {
     state.slowSeconds = 0;
 }
 
+/** True while the last {@link FALLBACK_AFTER_S} seconds measured were all slow. */
+export function fallbackDue(state: QualityFallbackState): boolean {
+    // The epsilon absorbs rounding in the sum of sample windows.
+    return state.slowSeconds >= FALLBACK_AFTER_S - 1e-9;
+}
+
 /**
  * Feeds one frame's duration into the fallback.
  *
  * @param state - from {@link createQualityFallbackState}; updated in place
  * @param dtSeconds - the time since the previous frame
+ * @param playing - the show plays: only measure. {@link fallbackDue} then says
+ * whether the playback has been slow, until it is fast again
  * @returns true exactly once: on the frame that completes 3 seconds below
  * 30 fps. The caller then switches to `low`.
  */
 export function stepQualityFallback(
     state: QualityFallbackState,
     dtSeconds: number,
+    playing = false,
 ): boolean {
     if (state.fired) return false;
     if (!(dtSeconds > 0)) return false;
@@ -72,8 +82,7 @@ export function stepQualityFallback(
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
 
-    // The epsilon absorbs rounding in the sum of sample windows.
-    if (state.slowSeconds < FALLBACK_AFTER_S - 1e-9) return false;
+    if (playing || !fallbackDue(state)) return false;
     state.fired = true;
     return true;
 }

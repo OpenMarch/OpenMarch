@@ -27,7 +27,7 @@
  * - `qualityMode`: the viewer's choice in the settings panel (`auto`, `low`
  *   or `high`), saved per computer. Set it with `setQualityMode`. In `auto`
  *   the scene lowers `quality` once with `_autoLower()` when frames are slow
- *   (P5.1), and `autoLowered` says so.
+ *   (P5.1), never while the show plays, and `autoLowered` says so.
  * - `resolution`: the most device pixels drawn per screen pixel
  *   (`renderPrefs.ts`), saved per computer. Set it with `setResolution`.
  * - `softwareGl`: WebGL draws in software here (SwiftShader, llvmpipe,

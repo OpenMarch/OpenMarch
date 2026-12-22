@@ -4,6 +4,7 @@ import {
     FALLBACK_AFTER_S,
     MAX_COUNTED_FRAME_S,
     createQualityFallbackState,
+    fallbackDue,
     fallbackStep,
     stepQualityFallback,
     type QualityFallbackState,
@@ -89,6 +90,22 @@ describe("stepQualityFallback", () => {
             expect(stepQualityFallback(state, dt)).toBe(false);
         }
         expect(state.sampleFrames).toBe(0);
+    });
+
+    it("only measures while the show plays", () => {
+        const state = createQualityFallbackState();
+        const play = (fps: number, seconds: number) => {
+            for (let i = 0; i < seconds * fps; i++)
+                expect(stepQualityFallback(state, 1 / fps, true)).toBe(false);
+        };
+        play(20, 2);
+        expect(fallbackDue(state)).toBe(false);
+        play(20, 10);
+        expect(fallbackDue(state)).toBe(true);
+        // playback caught up: the decision no longer holds
+        play(60, 1);
+        expect(fallbackDue(state)).toBe(false);
+        expect(state.fired).toBe(false);
     });
 
     it("never fires again, even if the frame rate stays low", () => {
