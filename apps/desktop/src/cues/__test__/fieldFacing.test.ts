@@ -153,10 +153,13 @@ it("2D and 3D follow the same path across 180°, hold, and turn 45° from the la
         facing(0, "builtin:facing.travel", [1]),
         facing(6, "builtin:facing.turnLeft", [1], { transition: 3 }),
     ];
-    const sample = (i: number): [number, number] => [
-        positions[i * 2]!,
-        positions[i * 2 + 1]!,
-    ];
+    const sample = (count: number): [number, number] => {
+        const i = Math.min(Math.floor(count), positions.length / 2 - 2);
+        const at = (k: number) =>
+            positions[i * 2 + k]! +
+            (positions[i * 2 + 2 + k]! - positions[i * 2 + k]!) * (count - i);
+        return [at(0), at(1)];
+    };
     const beats = BEATS.slice(0, 9);
     const editor = compileShowCues(MARCHERS, beats, cues, [], undefined, () =>
         travelHeadings(8, sample, 0.01),
@@ -175,6 +178,7 @@ it("2D and 3D follow the same path across 180°, hold, and turn 45° from the la
     const playback = {
         headings: plan.heading,
         turnSpan: plan.turnSpan,
+        travel: plan.travel,
     } as MarcherPlan;
     for (const [clock, angle] of [
         [1.99, 170],
@@ -194,19 +198,61 @@ it("starting travel during a hold looks ahead within the cue, and keeps the prev
         facing(3, "builtin:facing.travel", [1, 2]),
         facing(8, "builtin:facing.front", [1, 2]),
     ];
-    const show = compileShowCues(MARCHERS, BEATS, cues, [], undefined, (id) => [
-        90,
-        null,
-        null,
-        null,
-        null,
-        id === 1 ? -90 : null,
-        null,
-        null,
-        45,
-    ]);
+    // A step to side 2 before the cue; marcher 1 steps to side 1 on count 5; both step on after it
+    const drill =
+        (id: number) =>
+        (count: number): [number, number] => [
+            Math.min(count, 1) -
+                (id === 1 ? Math.min(Math.max(count - 5, 0), 1) : 0) +
+                Math.max(count - 8, 0),
+            Math.max(count - 8, 0),
+        ];
+    const show = compileShowCues(MARCHERS, BEATS, cues, [], undefined, (id) =>
+        travelHeadings(16, drill(id), 0.01),
+    );
     expect(facingAt(show.compiled, 1, 3)).toBe(270);
     expect(facingAt(show.compiled, 1, 7)).toBe(270);
     expect(facingAt(show.compiled, 2, 3)).toBe(180);
     expect(facingAt(show.compiled, 2, 7)).toBe(180);
+});
+
+it("2D and 3D face the same way at every instant of a curve, and the feet still step straight ahead", () => {
+    const counts = 16;
+    const circle = (count: number): [number, number] => {
+        const a = (count * Math.PI) / 8;
+        return [Math.sin(a) * 5, -(1 - Math.cos(a)) * 5];
+    };
+    const beats = BEATS.slice(0, counts + 1);
+    const cues = [facing(2, "builtin:facing.travel", [1])];
+    const editor = compileShowCues(MARCHERS, beats, cues, [], undefined, () =>
+        travelHeadings(counts, circle, 0.01),
+    );
+    const positions = Float64Array.from(
+        Array.from({ length: counts + 1 }, (_, c) => circle(c)).flat(),
+    );
+    const plan = marcherCueInputs(
+        compileShowCues(MARCHERS, beats, cues).compiled,
+        1,
+        positions,
+        { pointAt: circle },
+    );
+    const playback = {
+        headings: plan.heading,
+        turnSpan: plan.turnSpan,
+        travel: plan.travel,
+    } as MarcherPlan;
+    let last = headingAt(playback, 3);
+    for (let clock = 2; clock < counts - 1; clock += 0.0625) {
+        const body = headingAt(playback, clock + 1);
+        expect((body * 180) / Math.PI).toBeCloseTo(
+            facingAt(editor.compiled, 1, clock),
+            6,
+        );
+        expect(Math.abs(body - last)).toBeLessThan(0.03);
+        last = body;
+    }
+    // the step of count 5 goes straight from its start to its end
+    const [a, b] = [circle(5), circle(6)];
+    const step = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    expect(Math.cos(plan.travel!.stepHeading[6]! - step)).toBeCloseTo(1);
 });

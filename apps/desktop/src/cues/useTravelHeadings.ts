@@ -5,6 +5,7 @@ import {
     type CompileInput,
     type CueInput,
     type Resolver,
+    type TravelPath,
 } from "@openmarch/core";
 import { PIXELS_PER_METER } from "@/items/itemOutlines";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
@@ -29,18 +30,23 @@ function headingsFor(
     const known = new Set(resolver.marcherIds());
     const boundaries = beats.flatMap((b, i) => (b.duration > 0 ? [i] : []));
     boundaries.push(beats.length);
-    const byMarcher = new Map<number, readonly (number | null)[]>();
+    const byMarcher = new Map<number, TravelPath>();
+    /** The spec beat at a count clock: within a count, only through its own beat */
+    const beatAt = (count: number) => {
+        const c = Math.floor(count);
+        return boundaries[c]! + (count - c);
+    };
     const headings: Headings = (id) => {
         if (!known.has(id)) return undefined;
         const existing = byMarcher.get(id);
         if (existing) return existing;
-        const steps = travelHeadings(
+        const path = travelHeadings(
             boundaries.length - 1,
-            (c) => resolver.positionAt(id, boundaries[c]!),
+            (count) => resolver.positionAt(id, beatAt(count)),
             0.01 * PIXELS_PER_METER,
         );
-        byMarcher.set(id, steps);
-        return steps;
+        byMarcher.set(id, path);
+        return path;
     };
     samples.set(resolver, { beats, version, headings });
     return headings;

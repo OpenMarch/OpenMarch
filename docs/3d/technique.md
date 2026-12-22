@@ -602,8 +602,10 @@ them.
   the next step-off from a halt.
 - **Facing angles** (2026-10-10): 0 degrees faces the audience, 90 side 2,
   180 the backfield, 270 side 1. A point is faced from where the marcher
-  stands. Direction of travel faces the way each step goes and keeps the
-  last direction on a hold.
+  stands. Direction of travel faces the way the path points at that instant
+  (2026-12-22): even through a curve, at once at a corner, as the 2D field
+  does. The feet go by the whole step's direction, so they march straight
+  ahead. A hold keeps the last direction.
 - **Turning** (2026-10-10): the whole performer turns over the Facing
   transition, the short way round. A snap turns in fixed time, about 0.2 s
   ending on its click, at any tempo (2026-10-11, the glossary's snap).

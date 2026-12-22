@@ -34,10 +34,11 @@
  * from where the marcher stands (the stored settings are field coordinates,
  * the dots' space, ADR 0004 amendment of 2026-10-15; the window passes
  * `pointToWorld`, else they're world meters, `x` toward side 2 and `y`
- * toward the audience), and direction of travel faces where the step landing
- * at that boundary went, keeping the last direction on a hold (the next one
- * before any travel). A turn into either goes evenly, the short way, from
- * the angle before it.
+ * toward the audience), and direction of travel faces the way the path points
+ * at that instant, as the 2D field does (core's `travelHeadings`): `travel` is
+ * the facing within each count, and `stepHeading` the whole step's direction,
+ * which the feet go by, so a marcher on a curve steps straight ahead. A turn
+ * into either goes evenly, the short way, from the angle before it.
  *
  * Pure: no React, three.js or database.
  */
@@ -49,7 +50,12 @@ import {
     type CompiledCues,
     type CueSegment,
 } from "@openmarch/core";
-import { DEFAULT_FEET, type FeetSettings, type Foot } from "./planner";
+import {
+    DEFAULT_FEET,
+    type FeetSettings,
+    type Foot,
+    type TravelFacing,
+} from "./planner";
 import { FRONT_HEADING } from "./facing";
 import { SNAP_SECONDS } from "./hornChannel";
 
@@ -70,9 +76,16 @@ export interface MarcherCueInputs {
      * less. For `PlanInput.turnSpan`.
      */
     turnSpan: Float64Array;
+    /** Set when a cue follows the direction of travel: for `PlanInput.travel`. */
+    travel?: TravelFacing;
 }
 
 export interface CueInputOptions {
+    /**
+     * Where the marcher's dot is at a count clock, fractions included, for the
+     * direction of travel. Defaults to straight lines between `positions`.
+     */
+    pointAt?: (count: number) => readonly [x: number, z: number];
     /** A Facing point's settings to world x, z. Defaults to meters, y toward the audience. */
     pointToWorld?: (x: number, y: number) => [x: number, z: number];
     /** Seconds per show count k (the tempo). Defaults to 120 bpm. */
@@ -96,6 +109,20 @@ function segmentAt(
     }
     return found;
 }
+
+/** Where a dot is between its count boundaries when only those are known. */
+const straightBetween =
+    (positions: Float64Array) =>
+    (count: number): [number, number] => {
+        const k = Math.min(Math.floor(count), positions.length / 2 - 1);
+        const next = Math.min(k + 1, positions.length / 2 - 1);
+        const u = count - k;
+        const [x, z] = [positions[k * 2], positions[k * 2 + 1]];
+        return [
+            x + (positions[next * 2] - x) * u,
+            z + (positions[next * 2 + 1] - z) * u,
+        ];
+    };
 
 const KNEEL = "builtin:posture.kneel";
 
@@ -152,13 +179,14 @@ export function marcherCueInputs(
         options.pointToWorld ??
         ((x: number, y: number) => [x, y] as [number, number]);
 
-    const facing = segments.some((s) => s.value === "builtin:facing.travel")
+    const follows = segments.some((s) => s.value === "builtin:facing.travel");
+    const facing = follows
         ? withFacingDegrees(
               segments,
               segments[0]?.fromDegrees ?? 0,
               travelHeadings(
                   K,
-                  (b) => [positions[b * 2], positions[b * 2 + 1]],
+                  options.pointAt ?? straightBetween(positions),
                   TRAVEL_EPS,
               ),
           )
@@ -173,6 +201,7 @@ export function marcherCueInputs(
 
     // an instant turn lands on its click in fixed time, at the end of the count before
     const turnSpan = new Float64Array(K + 1).fill(1);
+    const stepHeading = new Float64Array(K + 1).fill(Number.NaN);
     const secondsPerCount = options.secondsPerCount ?? (() => 0.5);
     for (const seg of facing) {
         if (seg.kind !== "transition" || !(seg.snap || seg.to <= seg.from))
@@ -187,8 +216,11 @@ export function marcherCueInputs(
     for (let b = 0; b <= K; b++) {
         const c = Math.max(b - CUE_LEAD, 0);
         const seg = segmentAt(facing, c);
-        // Within a travel cue each new step faces its direction as it starts.
-        if (seg?.travelDegrees && c > seg.from) turnSpan[b] = 0;
+        if (seg?.travelDegrees) {
+            stepHeading[b] = seg.travelDegrees[c - seg.from]! * DEG;
+            // `travel` has each count's facing; nothing turns into the next
+            if (c > seg.from) turnSpan[b] = 0;
+        }
         if (seg?.value !== "builtin:facing.point") {
             // the compile's angle, unwrapped: a turn steps evenly from count to count
             heading[b] = facingDegreesAt(facing, c) * DEG;
@@ -204,5 +236,15 @@ export function marcherCueInputs(
         const u = (c - seg.from) / (seg.to - seg.from);
         heading[b] = from + angleDelta(from, to) * u;
     }
-    return { feet, heading, turnSpan };
+    if (!follows) return { feet, heading, turnSpan };
+    const travel: TravelFacing = {
+        stepHeading,
+        at(planCount) {
+            const c = planCount - CUE_LEAD;
+            return c >= 0 && segmentAt(facing, c)?.travelDegrees
+                ? facingDegreesAt(facing, c) * DEG
+                : null;
+        },
+    };
+    return { feet, heading, turnSpan, travel };
 }

@@ -6,6 +6,7 @@
  * the number `c` means that count's click, the start of its beat row. A
  * fractional count is a time between clicks, proportional within the beat.
  */
+import type { TravelPath } from "./travel";
 
 /**
  * A cue type controls exactly one parameter of a performer (ADR 0015 D-3):
@@ -169,10 +170,8 @@ export interface CueHoldStyle {
 }
 
 export interface CompileInput {
-    /** Each step's direction in degrees, or null for a hold. Without drill data a travel cue keeps the preceding facing. */
-    travelHeadings?: (
-        marcherId: number,
-    ) => readonly (number | null)[] | undefined;
+    /** Which way a marcher's path points. Without it a direction-of-travel cue keeps the facing before it. */
+    travelHeadings?: (marcherId: number) => TravelPath | undefined;
     /** The show's timed beats in order. */
     beats: readonly { id: number; duration: number }[];
     marchers: readonly CueMarcher[];
@@ -280,8 +279,15 @@ export interface CueSegment {
      * that this performer holds over the segment, or turns to by its end.
      */
     degrees?: number;
-    /** Unwrapped facing at each boundary of a direction-of-travel segment. */
+    /**
+     * A direction-of-travel segment's facing over each of its counts, unwrapped: a step's own
+     * direction, or the angle a hold keeps. `travelPath` says where they face within a step.
+     */
     travelDegrees?: readonly number[];
+    /** The path a direction-of-travel segment follows. */
+    travelPath?: TravelPath;
+    /** Where a direction-of-travel segment leaves them facing, unwrapped. */
+    travelEnd?: number;
     /** Facing: the angle a turn (a `transition` segment) starts from. */
     fromDegrees?: number;
 }

@@ -388,8 +388,10 @@ Facing row.
     sections give side 2 (90°, the right side toward the front), set on the
     section (`Section.defaultFacing`), not stored as a cue (2026-11-26). Parade
     sections can give their own the same way.
-  - Direction of travel and toward a point stay in the library, not yet
-    offered.
+  - Direction of travel is offered (2026-12-22): performers face the way
+    their path points at each instant, so they turn evenly through a curve
+    and snap at a corner, and a hold keeps the last direction. Toward a point
+    stays in the library, not yet offered.
 - **The feet follow the path for any facing.** A facing that differs from
   the travel is a slide, backmarch or crab step whichever way the body
   faces, and the 3D View works out which.

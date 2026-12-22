@@ -11,6 +11,7 @@
  * Each performer turns from the angle they held: Front, Back, Side 1 and Side 2 go to the nearest equivalent angle from it, Turn left 45° and
  * Turn right 45° from it, and Angle to exactly the angle the cue says.
  */
+import { travelEnd, type TravelPath } from "./travel";
 import type { CueSegment } from "./types";
 
 /** The angle of Front, Back, Side 1 and Side 2, before the nearest equivalent is taken. */
@@ -79,12 +80,8 @@ export function facingDegreesAt(
     for (const seg of segments) {
         if (seg.from > count) break;
         if (seg.travelDegrees?.length) {
-            const offset = Math.min(
-                count - seg.from,
-                seg.travelDegrees.length - 1,
-            );
-            at = seg.travelDegrees[Math.floor(offset)]!;
-            if (count < seg.to) return at;
+            if (count < seg.to) return travelDegreesAt(seg, count);
+            at = seg.travelEnd ?? at;
             continue;
         }
         const to = seg.degrees ?? at;
@@ -98,66 +95,91 @@ export function facingDegreesAt(
     return at;
 }
 
-/** Each count's step direction in degrees, or null when the performer holds. */
-export function travelHeadings(
-    counts: number,
-    point: (boundary: number) => readonly [number, number],
-    epsilon: number,
-): (number | null)[] {
-    const headings: (number | null)[] = [];
-    let previous = point(0);
-    for (let c = 0; c < counts; c++) {
-        const next = point(c + 1);
-        const dx = next[0] - previous[0];
-        const dy = next[1] - previous[1];
-        headings.push(
-            Math.hypot(dx, dy) > epsilon
-                ? (Math.atan2(dx, dy) * 180) / Math.PI
-                : null,
-        );
-        previous = next;
-    }
-    return headings;
+/** A direction-of-travel segment's angle at `count`: where the path points then, unwrapped. */
+function travelDegreesAt(seg: CueSegment, count: number): number {
+    const c = Math.floor(count);
+    const step = seg.travelDegrees![c - seg.from]!;
+    const heading = seg.travelPath?.headingAt(count) ?? null;
+    return heading === null ? step : nearestEquivalentDegrees(heading, step);
 }
 
-/** Resolve each turn from the heading the preceding cue actually reached. */
+/**
+ * Adds each performer's angle to their Facing segments (fork #993), which come from the same
+ * lasting timeline as every type's (`lastingTimeline`): `start`, their default, until their first
+ * cue (front, 0°, unless the section gives another: bass drums, side 2, 90°); a cue's turn leads
+ * into its count (`transitionSegment`) at an even speed, from the angle they held before to where
+ * the value takes them from there (`facingTargetDegrees`). `start` is passed in rather than read
+ * from the default segment, which isn't there when their first turn starts on count 0.
+ *
+ * Direction of travel follows `travel`, their path: a turn into it lands on the path's direction
+ * at its first step, a hold keeps the direction they arrived in, and the next cue turns from there.
+ */
 export function withFacingDegrees(
     segments: readonly CueSegment[],
     start: number,
-    travel?: readonly (number | null)[],
+    travel?: TravelPath,
 ): CueSegment[] {
     let current = start;
     return segments.map((seg, i) => {
         const from = current;
-        if (seg.kind === "transition") {
-            if (travel && seg.value === "builtin:facing.travel") {
-                // During an opening hold look ahead only as far as this cue lasts.
-                const lasting = segments[i + 1];
-                const end =
-                    lasting?.cueId === seg.cueId ? lasting.to : seg.to + 1;
-                for (let c = seg.to; c < Math.min(end, travel.length); c++) {
-                    const step = travel[c];
-                    if (step != null) {
-                        current = nearestEquivalentDegrees(step, from);
-                        break;
-                    }
-                }
-            } else current = facingTargetDegrees(seg.value, seg.settings, from);
-        } else if (travel && seg.value === "builtin:facing.travel") {
-            const travelDegrees = [];
-            for (let c = seg.from; c < seg.to; c++) {
-                const step = travel[c];
-                if (step != null)
-                    current = nearestEquivalentDegrees(step, current);
-                travelDegrees.push(current);
-            }
-            return {
-                ...seg,
-                fromDegrees: from,
-                degrees: travelDegrees[0] ?? current,
-                travelDegrees,
-            };
+        const travels = travel && seg.value === "builtin:facing.travel";
+        if (seg.kind !== "transition") {
+            if (!travels || seg.to <= seg.from)
+                return { ...seg, fromDegrees: from, degrees: current };
+            const followed = followTravel(seg, travel, current);
+            current = followed.travelEnd!;
+            return { ...followed, fromDegrees: from };
         }
+        if (travels) {
+            // During an opening hold look ahead only as far as this cue lasts.
+            const lasting = segments[i + 1];
+            const end = lasting?.cueId === seg.cueId ? lasting.to : seg.to + 1;
+            for (let c = seg.to; c < Math.min(end, travel.steps.length); c++) {
+                const step = travel.steps[c];
+                if (step == null) continue;
+                current = nearestEquivalentDegrees(
+                    travel.headingAt(c) ?? step,
+                    from,
+                );
+                break;
+            }
+        } else current = facingTargetDegrees(seg.value, seg.settings, from);
         return { ...seg, fromDegrees: from, degrees: current };
     });
+}
+
+/** A direction-of-travel segment with its angles, for a performer facing `from` as it starts. */
+function followTravel(
+    seg: CueSegment,
+    travel: TravelPath,
+    from: number,
+): CueSegment {
+    const travelDegrees: number[] = [];
+    let current = from;
+    let moving = false;
+    /** Where the last step left them facing: the path's direction as it ended */
+    const arrive = (count: number) => {
+        if (moving)
+            current = nearestEquivalentDegrees(
+                travelEnd(travel, count) ?? current,
+                current,
+            );
+        moving = false;
+    };
+    for (let c = seg.from; c < seg.to; c++) {
+        const step = travel.steps[c];
+        if (step == null) arrive(c - 1);
+        else {
+            current = nearestEquivalentDegrees(step, current);
+            moving = true;
+        }
+        travelDegrees.push(current);
+    }
+    arrive(seg.to - 1);
+    const out = { ...seg, travelDegrees, travelPath: travel };
+    return {
+        ...out,
+        degrees: travelDegreesAt(out, seg.from),
+        travelEnd: current,
+    };
 }

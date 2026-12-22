@@ -1,9 +1,9 @@
 export * from "./types";
 export * from "./library";
+export { travelHeadings, type TravelPath } from "./travel";
 export { holdStyleAt, holdStyles, type HoldStyleInput } from "./holdStyle";
 export {
     withFacingDegrees,
-    travelHeadings,
     facingDegreesAt,
     facingTargetDegrees,
     nearestEquivalentDegrees,

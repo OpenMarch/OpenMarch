@@ -303,6 +303,17 @@ export const DEFAULT_FEET: Readonly<FeetSettings> = Object.freeze({
     stepOffFoot: "left",
 });
 
+/** Facing the direction of travel (`cueInputs.ts`). */
+export interface TravelFacing {
+    /**
+     * Per count boundary 0..K: the direction (radians) of the step landing
+     * there, for the feet; NaN where the heading isn't the travel's.
+     */
+    stepHeading: Float64Array;
+    /** The heading at a count clock, or null where it isn't the travel's. */
+    at(count: number): number | null;
+}
+
 export interface PlanInput {
     manifest: Manifest;
     heightClass: HeightClass;
@@ -318,6 +329,8 @@ export interface PlanInput {
      * every turn spans its whole count.
      */
     turnSpan?: Float64Array;
+    /** Set when the marcher faces the direction of travel for some counts. */
+    travel?: TravelFacing;
     /** Drill position at each count boundary 0..K: x, z interleaved (world meters). */
     positions: Float64Array;
     /** Tempo of each count 0..K-1. */
@@ -513,6 +526,11 @@ export interface MarcherPlan {
     headings: Float64Array;
     /** `PlanInput.turnSpan`, or null when every turn spans its count. */
     turnSpan?: Float64Array | null;
+    /**
+     * `PlanInput.travel`. Replaced on a plan that is kept when the path bends
+     * differently between counts (`planShow`): only `headingAt` reads it.
+     */
+    travel?: TravelFacing;
     /** True when a wind direction change in this plan needs the lazy `turns/` pack. */
     needsTurns?: boolean;
 }
@@ -648,6 +666,16 @@ function headingFrom(
     return h0 + angleDelta(h0, headings[k + 1]) * x * x * (3 - 2 * x);
 }
 
+/** The heading a step landing at count clock `c` goes by: its own direction in a travel. */
+function stepHeadingAt(
+    input: PlanInput,
+    headings: Float64Array,
+    c: number,
+): number {
+    const own = input.travel?.stepHeading[Math.ceil(c)] ?? Number.NaN;
+    return Number.isNaN(own) ? headingFrom(headings, c, input.turnSpan) : own;
+}
+
 /**
  * The marcher's steps: the counts split or joined by pace. Step i runs
  * over count clock t[i]..t[i+1] from pos[i] to pos[i+1].
@@ -722,7 +750,7 @@ function buildSteps(input: PlanInput, headings: Float64Array): Steps {
             heading[k] =
                 fixedHeading !== null
                     ? fixedHeading
-                    : headingFrom(headings, k + 1, input.turnSpan);
+                    : stepHeadingAt(input, headings, k + 1);
             feet[k] = input.feet?.[k] ?? DEFAULT_FEET;
             dot[k] = dotArr ? (dotArr[k] ?? "foot") : dotConst;
             turnStyle[k] = turnArr ? (turnArr[k] ?? "direct") : turnConst;
@@ -785,7 +813,7 @@ function buildSteps(input: PlanInput, headings: Float64Array): Steps {
     const n = rate.length;
     const heading = new Float64Array(n);
     for (let i = 0; i < n; i++)
-        heading[i] = headingFrom(headings, t[i + 1], input.turnSpan);
+        heading[i] = stepHeadingAt(input, headings, t[i + 1]);
     return {
         n,
         t: Float64Array.from(t),
@@ -1867,6 +1895,7 @@ export function planMarcher(input: PlanInput): MarcherPlan {
         counts: input.positions.length / 2,
         headings,
         turnSpan: input.turnSpan ?? null,
+        ...(input.travel ? { travel: input.travel } : {}),
         ...(needsTurns ? { needsTurns: true } : {}),
     };
 }
@@ -1874,10 +1903,10 @@ export function planMarcher(input: PlanInput): MarcherPlan {
 /**
  * Where the whole performer faces at count clock `c` (radians about +Y):
  * the plan's headings at the count boundaries, turning the short way
- * between them.
+ * between them, or the way the path points while they face their travel.
  */
 export function headingAt(plan: MarcherPlan, c: number): number {
-    return headingFrom(plan.headings, c, plan.turnSpan);
+    return plan.travel?.at(c) ?? headingFrom(plan.headings, c, plan.turnSpan);
 }
 
 /** Index of the event covering count clock `c`, starting the search at `hint`. */

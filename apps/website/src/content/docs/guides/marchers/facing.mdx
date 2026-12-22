@@ -71,7 +71,7 @@ Props turn the same way: select a prop, or a prop with marchers, and its facing 
 The <Ui k="field.menu.facing" plain /> submenu has:
 
 - <Ui k="cues.facing.front" plain /> (<Kbd action="facingFront" />), <Ui k="cues.facing.back" plain /> (<Kbd action="facingBack" />), <Ui k="cues.facing.side1" plain /> (<Kbd action="facingSide1" />) and <Ui k="cues.facing.side2" plain /> (<Kbd action="facingSide2" />). The sides use the field's side names, so a stage reads "Stage left" and "Stage right" ([Name the field and its sides](/guides/field/edit-the-field/#name-the-field-and-its-sides)). A direction everyone selected already faces is checked.
-- <Ui k="cues.facing.travel" plain /> follows each marcher’s own path until their next facing change. On a hold they keep their last direction. If the cue starts on a hold, they face their first step under that cue. If they hold for the whole cue, they keep their previous facing.
+- <Ui k="cues.facing.travel" plain /> follows each marcher’s own path until their next facing change. They turn with a curve and snap at a corner. On a hold they keep their last direction. If the cue starts on a hold, they face their first step under that cue. If they hold for the whole cue, they keep their previous facing.
 - <Ui k="cues.facing.turnLeft" plain /> (<Kbd action="facingTurnLeft" />) and <Ui k="cues.facing.turnRight" plain /> (<Kbd action="facingTurnRight" />): each marcher turns 45° to their own left or right from where they face.
 - <Ui k="cues.facing.angle" plain />: type an angle in the command bar, then press Enter.
 
