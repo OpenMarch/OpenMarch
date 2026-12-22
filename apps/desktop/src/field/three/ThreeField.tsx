@@ -127,6 +127,7 @@ import {
     settleView,
     setViewTurn,
 } from "./fieldNavigation";
+import { useOpeningLayout } from "./openingLayout";
 import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
@@ -856,6 +857,7 @@ function ThreeFieldView() {
     // Here, not in the camera: a canvas started over after a lost context
     // keeps the view
     const opened = useRef(false);
+    const laidOut = useOpeningLayout(ready);
     usePreviewFit(preview, ready, settled);
     useFieldEditFit(fieldEditing, ready);
     // Record mode: the path chip's edits wait until Done (the takes own the field)
@@ -938,6 +940,7 @@ function ThreeFieldView() {
                             ready={ready}
                             opened={opened}
                             settled={settled}
+                            laidOut={laidOut}
                         />
                         <EditorInput
                             editor={editor}
@@ -1282,7 +1285,9 @@ function usePreviewFit(
 
 /**
  * Keeps the view store's size and field in step with the canvas, opens the
- * show fitted once it's `ready`, and points the camera at the store's view.
+ * show fitted once it's `ready` (and fits what it knows of the field until
+ * then, so no frame shows it zoomed in), and points the camera at the store's
+ * view.
  * Until the view has `settled`, a resize fits it again. After that a resize
  * keeps the zoom and where the field sits from the top-left; in Preview it
  * fits the field again, unless a glide is following the pane.
@@ -1293,6 +1298,7 @@ function FieldCamera({
     ready,
     opened,
     settled,
+    laidOut,
 }: {
     fieldProperties: FieldProperties;
     /** The strips beside the field, which the view fits and keeps in reach with it */
@@ -1300,6 +1306,8 @@ function FieldCamera({
     ready: boolean;
     opened: RefObject<boolean>;
     settled: RefObject<boolean>;
+    /** Whether the panels are done opening (`useOpeningLayout`): the view isn't settled before */
+    laidOut: RefObject<boolean>;
 }) {
     const width = useThree((s) => s.size.width);
     const height = useThree((s) => s.size.height);
@@ -1309,14 +1317,23 @@ function FieldCamera({
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
         useFieldViewStore.setState({ width, height, field });
-        if (width <= 0 || height <= 0 || !ready) return;
+        if (width <= 0 || height <= 0) return;
         if (!opened.current) {
-            opened.current = true;
+            opened.current = ready;
             resetView();
         } else {
-            fitAfterResize(settled.current);
+            fitAfterResize(settled.current && laidOut.current);
         }
-    }, [width, height, fieldProperties, strips, ready, opened, settled]);
+    }, [
+        width,
+        height,
+        fieldProperties,
+        strips,
+        ready,
+        opened,
+        settled,
+        laidOut,
+    ]);
 
     // The field turned on screen (`fieldViewTurns.ts`). The Edit field mode's rulers read the
     // field as the audience sees it, so it turns back while it's on
