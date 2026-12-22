@@ -453,8 +453,6 @@ const TOSS: GuardMove = {
         turnSign: -1,
         plane: "toaster",
         balance: ON.bolt,
-        // the arms wait as every toss's do (`READY_ARMS`), the eyes on the rifle
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 
@@ -570,7 +568,6 @@ const PARALLEL_TOSS: GuardMove = {
                 fingers: OVERHEAD_FLAT_HOLD.left.fingers,
                 out: OVERHEAD_ELBOWS.left,
             },
-            head: { pitch: 25, roll: 0 },
         },
     },
 };

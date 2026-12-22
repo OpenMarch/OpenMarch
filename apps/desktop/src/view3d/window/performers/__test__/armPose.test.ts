@@ -103,6 +103,42 @@ describe("poseArms", () => {
         },
     );
 
+    it("shares pitch with the neck without adding it twice or changing yaw and roll", async () => {
+        const sk = await skeleton();
+        const neck = sk.getBoneByName("DEF-spine004")!;
+        const head = sk.getBoneByName("DEF-spine006")!;
+        const world = (bone: THREE.Bone) =>
+            bone.getWorldQuaternion(new THREE.Quaternion());
+        const neckBind = world(neck);
+        const headBind = world(head);
+        const pose = poseArms(sk, {
+            ...hold("rifle", "up"),
+            head: { pitch: 45, neck: 12, roll: 7, yaw: -20 },
+        });
+        for (const [name, rotation] of pose.local)
+            sk.getBoneByName(name)!.quaternion.copy(rotation);
+        const rad = THREE.MathUtils.degToRad;
+        const change = (bone: THREE.Bone, bind: THREE.Quaternion) =>
+            world(bone).multiply(bind.clone().invert()).normalize();
+        const expected = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(rad(-45), rad(-20), rad(-7), "YXZ"),
+        );
+        expect(change(head, headBind).angleTo(expected)).toBeLessThan(1e-5);
+        const lift = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1, 0, 0),
+            rad(-12),
+        );
+        expect(change(neck, neckBind).angleTo(lift)).toBeLessThan(1e-5);
+
+        // A subsequent horn hold starts from bind, even on the same skeleton.
+        const horn = poseArms(sk, hold("trumpet", "up"));
+        for (const [name, rotation] of horn.local)
+            sk.getBoneByName(name)!.quaternion.copy(rotation);
+        expect(
+            change(neck, neckBind).angleTo(new THREE.Quaternion()),
+        ).toBeLessThan(1e-5);
+    });
+
     it("points the hand's +Y along the fingers", async () => {
         const sk = await skeleton();
         const h = hold("trumpet", "up");

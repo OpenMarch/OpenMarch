@@ -286,7 +286,14 @@ describe("a toss", () => {
         const s = sampleMove(TOSS, ctx(4), 2).hold; // mid-air of four counts
         close(s.right.wrist, [-0.2, 1.3, 0.28]);
         close(s.left.wrist, [0.2, 1.3, 0.28]);
-        expect(s.head).toEqual({ pitch: 25, roll: 0, yaw: 0 });
+        // the eyes follow the piece (`eyes.ts`); a move that keeps its own head keeps it
+        expect(s.head!.pitch).toBeGreaterThan(15);
+        const own = { ...TOSS, air: { ...TOSS.air!, eyes: false } };
+        expect(sampleMove(own, ctx(4), 2).hold.head).toEqual({
+            pitch: 25,
+            roll: 0,
+            yaw: 0,
+        });
         expect(sampleMove(TOSS, ctx(4), 0).hold.head).toBeUndefined();
     });
 
@@ -359,7 +366,12 @@ describe("a toss", () => {
         const plain = sampleMove({ ...TOSS, air }, ctx(4), 2).hold;
         close(plain.left.wrist, up, 3);
         close(plain.right.wrist, down, 3);
-        expect(plain.head).toBeUndefined();
+        // its eyes still follow the piece; with them kept still the head is as it was
+        expect(plain.head!.pitch).toBeGreaterThan(15);
+        expect(
+            sampleMove({ ...TOSS, air: { ...air, eyes: false } }, ctx(4), 2)
+                .hold.head,
+        ).toBeUndefined();
         // the left arm its own, the right left out
         const own = sampleMove(
             tossWith({ ready: { left: TOSS.air!.ready!.left } }),

@@ -14,6 +14,7 @@ import {
 import { HOLD_STATES, hold, type Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { TOSS_PEAK, peakOf } from "../arc";
+import { TRACK_MAX } from "../eyes";
 import { GUARD_FAMILIES, guardMoveOf, guardPositionOf, holdOf } from "../index";
 import { PALM, palmOf } from "../pose";
 import {
@@ -342,7 +343,9 @@ describe("the hilt toss (first take, 2026-12-12)", () => {
         expect(dist(right.wrist, add(SHOULDER_R, [0, -REACH, 0]))).toBeLessThan(
             0.03,
         );
-        expect(s.hold.head).toEqual({ pitch: 25, roll: 0, yaw: 0 });
+        // a 6 is high: the eyes follow it up near the top of the neck's range
+        expect(s.hold.head!.pitch).toBeGreaterThan(40);
+        expect(s.hold.head!.pitch).toBeLessThanOrEqual(15 + TRACK_MAX);
     });
 
     it("uses the rifle's heights: every number peaks within 5% of the table at its natural length", () => {

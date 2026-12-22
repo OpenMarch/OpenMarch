@@ -223,8 +223,9 @@ key needs at least one hand on the piece. Keys are strictly in order.
   hands flat and in line with the forearms (blade hands), palms in toward
   the body. Do not retype it. A toss with free-hand work of its own gives
   that arm a `HandKey`: `ready: { left: { wrist, fingers, out?, palm? } }`
-  overrides the left and keeps the right; `ready: { head: { pitch: 25,
-roll: 0 } }` only tips the head.
+  overrides the left and keeps the right.
+- `air.eyes`: the head follows the toss by default. Set `eyes: false` to
+  use the whole `ready.head` pose instead (see [Body work](#body-work)).
 
 **In the air** the piece's balance point follows the arc into the catch
 position and the piece turns its number of times at a steady rate, however
@@ -374,6 +375,31 @@ its width: what a key's `lift` says. A hand wrapped round the piece, its
 middle on the piece's line, is on neither face and is carried as before.
 The rifle's two flats trade both hands, so a change between them, and the
 toss's prep out of right flat, are two trips.
+
+## Body work
+
+On a toss the performer watches the piece rise and fall. The head starts
+in the release pose, watches the piece into the hands and is in the catch
+pose on the catch. The hands are there a quarter count sooner. The
+performer is ready to throw again on the catch beat, even when the next
+toss has no prep.
+
+`core/guard/eyes.ts` goes by how far the balance point is between the chest
+and the toss's peak, so the head keeps moving as long as the piece does.
+The angle to the piece would not do: from right under it, a piece a few
+feet up is already overhead, and the head would stop there. The peak for the toss's number (`air.peaks` or the
+rifle table) sets how much to follow it. A rifle 1 barely lifts the chin.
+A 6 or higher can add up to 35 degrees to the usual 15. The lift eases in
+over 0.3 count, and the head settles into the catch pose over the last
+0.25 count. The neck takes 40% of that lift.
+
+A key or hold can give a `head` pose in degrees. `pitch` is the total
+chin lift and `neck` is how much of it turns at the base of the neck
+(default zero). The rest turns at the head joint. With tracking on,
+`air.ready.head` supplies only roll and yaw. For a fixed pitch, set
+`eyes: false` and, for example, `ready: { head: { pitch: 25, roll: 0 } }`
+inside `air`. With tracking off and no head pose the performer looks
+ahead at the usual 15 degrees.
 
 ## Timing
 
@@ -720,8 +746,6 @@ it so in a comment on the move and with a dated line in
   ([props-spec.md](../props-spec.md) section 7): it swings, settles and goes
   around the performer by itself, so `MoveSample.turnRate` and a spin's
   `plane` still have no consumer.
-- **The head tips 25 degrees during a toss** in `ready`, an absolute pitch.
-  The default is 15.
 - **A hold's `on` is a guess** from the wrist's place (see above).
 - **First takes the owner has not confirmed:** the rifle toss turns
   clockwise from the performer's view; the heights of a 1 to a 9

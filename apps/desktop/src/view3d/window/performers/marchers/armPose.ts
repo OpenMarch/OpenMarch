@@ -11,8 +11,7 @@
  * turned from there (`handTurn`).
  * Bone lengths are the skeleton's, so a target just out of reach lands
  * short along the same line. The clavicles stay at bind. The head turns
- * about its own joint by the hold's `head` (pitched up, rolled); the neck
- * stays at bind.
+ * by the hold's `head`. The neck stays at bind unless it shares the pitch.
  */
 import * as THREE from "three";
 import {
@@ -187,14 +186,34 @@ function poseArm(bones: THREE.Bone[], side: "L" | "R", t: ArmTargets): void {
     aimBone(hand, fingers, thumb ?? normal);
 }
 
-/** Turns the head bone in world space by the hold's head pitch and roll. */
+/**
+ * Turns the head bone in world space by the hold's head pitch and roll.
+ * With a `neck` share the neck (DEF-spine004) first pitches that much
+ * about its base, carrying the head back with it, and the head then turns
+ * the rest of the way to the same pitch.
+ */
 function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
     const head = bones.find((b) => b.name === "DEF-spine006");
     if (!head) return;
     const [x, y, z, w] = headQuaternion(turn);
-    const world = new THREE.Quaternion();
-    head.getWorldQuaternion(world);
-    const turned = new THREE.Quaternion(x, y, z, w).multiply(world);
+    // Save the target before moving the parent so its pitch is counted only once.
+    const bind = head.getWorldQuaternion(new THREE.Quaternion());
+    const turned = new THREE.Quaternion(x, y, z, w).multiply(bind);
+    const neck = bones.find((b) => b.name === "DEF-spine004");
+    if (neck && turn?.neck) {
+        const lift = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(1, 0, 0),
+            (-turn.neck * Math.PI) / 180,
+        );
+        const neckWorld = new THREE.Quaternion();
+        neck.getWorldQuaternion(neckWorld);
+        const neckParent = new THREE.Quaternion();
+        (neck.parent as THREE.Object3D).getWorldQuaternion(neckParent);
+        neck.quaternion.copy(
+            neckParent.invert().multiply(lift.multiply(neckWorld)),
+        );
+        neck.updateMatrixWorld(true);
+    }
     const parentWorld = new THREE.Quaternion();
     (head.parent as THREE.Object3D).getWorldQuaternion(parentWorld);
     head.quaternion.copy(parentWorld.invert().multiply(turned));

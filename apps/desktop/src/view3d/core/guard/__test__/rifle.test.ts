@@ -13,6 +13,7 @@ import {
 import type { Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { peakOf } from "../arc";
+import { TRACK_MAX } from "../eyes";
 import { angleBetween, frameOf, toFrame } from "../frame";
 import { GUARD_FAMILIES, guardMoveOf, holdOf } from "../index";
 import type { GuardMove } from "../move";
@@ -605,8 +606,13 @@ describe("the rifle toss", () => {
         expect(release).toBeLessThan(pointOn(at(0), AIR.balance)[1]);
     });
 
-    it("looks up 25 degrees while the piece is up, and not before or after", () => {
-        expect(at(1.5, 4).head).toEqual({ pitch: 25, roll: 0, yaw: 0 });
+    it("follows the rifle up with the eyes while it is up, and not before or after", () => {
+        // a 1 barely lifts the chin; a 6 looks well up after it
+        expect(at(1.5, 4).head!.pitch).toBeLessThan(22);
+        const head = at(1.5, 4, 6).head!;
+        expect(head.pitch).toBeGreaterThan(40);
+        expect(head.pitch).toBeLessThanOrEqual(15 + TRACK_MAX);
+        expect(head.neck).toBeGreaterThan(0);
         expect(at(0, 4).head).toBeUndefined();
         expect(at(4, 4).head).toBeUndefined();
     });

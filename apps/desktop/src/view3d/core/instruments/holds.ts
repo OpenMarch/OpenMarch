@@ -125,9 +125,12 @@ export interface Hold {
     /**
      * The head's turn about its joint, degrees: `pitch` up (chin raised),
      * `roll` toward the performer's left shoulder, `yaw` turned toward the
-     * performer's left. Absent: {@link HEAD_UP}.
+     * performer's left. Absent: {@link HEAD_UP}. `neck`, degrees of the
+     * pitch the neck takes (DEF-spine.004 turns that much about its base
+     * and the head the rest, so the head still ends up at `pitch`); absent:
+     * none, the head turns alone.
      */
-    head?: { pitch: number; roll: number; yaw?: number };
+    head?: { pitch: number; roll: number; yaw?: number; neck?: number };
 }
 
 /** The head's joint (DEF-spine006) at bind, class 1.00: the head turns about it. */
@@ -135,8 +138,8 @@ const HEAD_JOINT: Vec3 = [0, 1.565, -0.005];
 
 /**
  * The head's turn as a world-space quaternion [x, y, z, w]: the roll about
- * the forward axis, then the pitch about the left one (a positive pitch
- * lifts the face, which is a negative turn about +X).
+ * the forward axis, then pitch about the left axis and yaw about the up axis.
+ * Positive pitch lifts the face, a negative turn about +X.
  */
 export function headQuaternion(
     head: Hold["head"] = HEAD_UP,

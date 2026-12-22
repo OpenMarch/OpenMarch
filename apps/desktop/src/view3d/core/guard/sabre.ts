@@ -285,8 +285,6 @@ const HILT_TOSS: GuardMove = {
         turnSign: -1,
         plane: "toaster",
         balance: ON.balance,
-        // the arms wait as every toss's do (`READY_ARMS`), the eyes on the sabre
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 
@@ -408,7 +406,6 @@ const BLADE_TOSS: GuardMove = {
         balance: ON.balance,
         // a 1 to a 3, at the rifle's heights for them: a stored number past 3 plays as the 3
         peaks: TOSS_PEAK.slice(0, BLADE_TOSS_MOST),
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 

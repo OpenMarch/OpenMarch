@@ -20,6 +20,7 @@ import type { Vec3 } from "../instruments/mesh";
 import {
     arcPoint,
     nudgeStep,
+    peakOf,
     riseFor,
     tossCounts,
     tossNumber,
@@ -39,6 +40,7 @@ import {
     type Frame,
     type Quat,
 } from "./frame";
+import { trackedHead } from "./eyes";
 import type { GuardMove, MoveKey, Plane } from "./move";
 import {
     READY_ARMS,
@@ -429,17 +431,29 @@ function airPose(
         const on = mul(drive.extra[side], follow(t));
         return { ...swung, wrist: inReach(add(swung.wrist, on), side) };
     };
-    // the head goes up and comes down with the slower arm, a quarter count each way at most
+    // An authored head pose (eyes off) eases in and out over at most a quarter count each way.
     const turn = Math.min(0.25, Math.max(0, counts - HANDS_EARLY) / 2);
     return {
         frame,
         right: hand("right"),
         left: hand("left"),
-        head: mixHead(
-            mixHead(release.head, ready.head, through(0, turn)),
-            caught.head,
-            through(counts - HANDS_EARLY - turn, turn),
-        ),
+        // the eyes follow the piece by its height (`eyes.ts`), unless the move keeps its own head
+        head:
+            air.eyes === false
+                ? mixHead(
+                      mixHead(release.head, ready.head, through(0, turn)),
+                      caught.head,
+                      through(counts - HANDS_EARLY - turn, turn),
+                  )
+                : trackedHead(
+                      release.head,
+                      ready.head,
+                      caught.head,
+                      balancePoint(frame, air.balance)[1],
+                      peakOf(turns, air.peaks),
+                      t,
+                      counts,
+                  ),
         on: { right: false, left: false },
     };
 }

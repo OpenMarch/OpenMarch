@@ -1514,8 +1514,6 @@ const TOSS: GuardMove = {
         plane: "toaster",
         balance: BALANCE,
         peaks: TOSS_PEAKS,
-        // the arms wait as every toss's do (`READY_ARMS`), the eyes on the flag
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 
@@ -1597,7 +1595,6 @@ const TOSS_45: GuardMove = {
         plane: "45",
         balance: BALANCE,
         peaks: TOSS_PEAKS,
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 
@@ -1678,7 +1675,6 @@ const TOSS_PARALLEL: GuardMove = {
         plane: "parallel",
         balance: BALANCE,
         peaks: PARALLEL_PEAKS,
-        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 

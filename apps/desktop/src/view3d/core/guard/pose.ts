@@ -127,11 +127,15 @@ export function mixHead(a: Head, b: Head, u: number): Head {
     if (!a && !b) return undefined;
     const [p, q]: NonNullable<Head>[] = [a ?? HEAD_UP, b ?? HEAD_UP];
     const mix = (x: number, y: number) => x + (y - x) * u;
-    return {
+    const head: NonNullable<Head> = {
         pitch: mix(p.pitch, q.pitch),
         roll: mix(p.roll, q.roll),
         yaw: mix(p.yaw ?? 0, q.yaw ?? 0),
     };
+    // the neck's share only where either end gives one
+    if (p.neck !== undefined || q.neck !== undefined)
+        head.neck = mix(p.neck ?? 0, q.neck ?? 0);
+    return head;
 }
 /** Where the arm's bend plane leaves the thumb side of a hand at `wrist` pointing along `fingers`, the elbow bending to `out`. */
 function bendSide(side: Side, wrist: Vec3, fingers: Vec3, out: Vec3): Vec3 {

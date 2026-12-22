@@ -418,7 +418,7 @@ First take, 2026-12-14; the coordinator's call, not an owner ruling.
   left shoulder and left angle (limit 40). With less than three quarters of
   a count since the performer came to rest, the planner makes the room or
   leaves the toss out and lists it (`unplayed`).
-- The head tips back 25 degrees to watch it.
+- The head follows the pole's height ([Body work](README.md#body-work)).
 - It passes the move checks out of every position, for a 1 to a 3, with
   every prep down to its least. The closest row to a limit is not the toss:
   a pop out of the overhead flat turns an arm bone 38 degrees in a sample.
