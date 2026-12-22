@@ -36,11 +36,11 @@ import {
 } from "./macOS12Notice";
 import { randomUUID } from "node:crypto";
 import {
+    type FolderProblem,
     isSameFile,
     publishFile,
     settlePendingDeletes,
     removeWithRetry,
-    tempPathBeside,
 } from "../database/atomicFile";
 import {
     WORKING_COPY_SETTING,
@@ -53,6 +53,7 @@ import {
 import { describeLocation } from "./fileLocation";
 import { withoutPaths } from "../database/logSafe";
 import { placeNewShow } from "./placeNewShow";
+import { folderAllowsOpen } from "./showFolderCheck";
 import {
     NEW_SHOW_SAVE_STATUS,
     type NewShowSaveProblem,
@@ -2444,6 +2445,25 @@ const workingCopyTelemetry = createWorkingCopyTelemetry({
 
 type UnpublishedAnswer = "retry" | "overwrite" | "saveAs" | "close" | "cancel";
 
+/** Why the open show's latest changes aren't in its file, for the question on closing. */
+function whyUnpublished(
+    outcome: Extract<SaveOutcome, { ok: false }>,
+    name: string,
+    service: string | null,
+): string {
+    if (outcome.state === "conflict")
+        return t("fileDialog.unpublished.conflictDetail", { name });
+    if (outcome.state === "readOnly")
+        return t("fileDialog.unpublished.readOnlyDetail", { name });
+    if (outcome.folderProblem === "blockedByWindows")
+        return t("fileDialog.unpublished.blockedByWindowsDetail", { name });
+    if (outcome.folderProblem === "folderNotWritable")
+        return t("fileDialog.unpublished.folderNotWritableDetail", { name });
+    return service
+        ? t("fileDialog.unpublished.busySyncDetail", { name, service })
+        : t("fileDialog.unpublished.busyDetail", { name });
+}
+
 /** Asks what to do when the publish before closing or quitting failed (ADR 0018). */
 async function askAboutUnpublishedChanges(
     session: WorkingCopySession,
@@ -2479,25 +2499,17 @@ async function askAboutUnpublishedChanges(
                         answer: "saveAs",
                     },
                 ];
+    // Trying again can't help while the folder refuses new files: Save As comes first
+    if (outcome.folderProblem) choices.reverse();
     choices.push(
         { label: t("fileDialog.unpublished.closeAnyway"), answer: "close" },
         { label: t("fileDialog.unpublished.cancel"), answer: "cancel" },
     );
-    const service = syncServiceOf(session.showPath);
     const options: Electron.MessageBoxOptions = {
         type: "warning",
         message: t("fileDialog.unpublished.message", { name }),
         detail: [
-            outcome.state === "conflict"
-                ? t("fileDialog.unpublished.conflictDetail", { name })
-                : outcome.state === "readOnly"
-                  ? t("fileDialog.unpublished.readOnlyDetail", { name })
-                  : service
-                    ? t("fileDialog.unpublished.busySyncDetail", {
-                          name,
-                          service,
-                      })
-                    : t("fileDialog.unpublished.busyDetail", { name }),
+            whyUnpublished(outcome, name, syncServiceOf(session.showPath)),
             t("fileDialog.unpublished.keptDetail"),
         ].join("\n\n"),
         buttons: choices.map((choice) => choice.label),
@@ -2512,21 +2524,31 @@ async function askAboutUnpublishedChanges(
     if (answer === "cancel" || answer === "close") return answer;
     if (answer === "overwrite") await session.overwriteShow();
     else if (answer === "saveAs") {
-        const target = await chooseWorkingCopyTarget(session.showPath);
+        const target = await chooseWorkingCopyTarget(
+            session.showPath,
+            outcome.folderProblem,
+        );
         if (target) await saveWorkingCopyAs(session, target);
     }
     return "retried";
 }
 
-/** Asks where to save the open show as a new file. */
+/**
+ * Asks where to save the open show as a new file. Starts beside the show, or, when its folder
+ * takes no new files, in the person's home folder, which Windows doesn't protect.
+ */
 async function chooseWorkingCopyTarget(
     showPath: string,
+    folderProblem?: FolderProblem,
 ): Promise<string | null> {
     const name = basename(showPath).replace(/\.dots$/i, "");
+    const defaultPath = folderProblem
+        ? join(app.getPath("home"), basename(showPath))
+        : join(dirname(showPath), `${name} (2).dots`);
     const result = await withAutomaticPublishesHeld(() =>
         showSaveDialogHandler({
             buttonLabel: t("fileDialog.saveAs.button"),
-            defaultPath: join(dirname(showPath), `${name} (2).dots`),
+            defaultPath,
             filters: [
                 {
                     name: t("fileDialog.filters.openMarchFile"),
@@ -2565,7 +2587,10 @@ function initWorkingCopyIpcHandlers() {
         const session = workingCopies.current;
         if (!session)
             return { ok: false, state: "closed", message: "No show is open" };
-        const target = await chooseWorkingCopyTarget(session.showPath);
+        const target = await chooseWorkingCopyTarget(
+            session.showPath,
+            session.status().folderProblem,
+        );
         if (!target) return { ok: false, cancelled: true };
         return saveWorkingCopyAs(session, target);
     });
@@ -2681,17 +2706,7 @@ function checkWorkingCopyOpen(
     } catch {
         return 403;
     }
-    // Publishing renames a file into the show's folder: check that a new file can go there
-    // (on macOS, access checks can pass for Documents or Downloads while writes fail).
-    const probe = tempPathBeside(path);
-    try {
-        fs.writeFileSync(probe, "", { flag: "wx" });
-    } catch (error) {
-        console.error("Can't write beside the show:", withoutPaths(error));
-        return 403;
-    }
-    void removeWithRetry(probe);
-    return "working-copy";
+    return folderAllowsOpen(path) ? "working-copy" : 403;
 }
 
 /** Whether `path` is a page-era (version 7) show, which asks whether to convert it before it opens. */

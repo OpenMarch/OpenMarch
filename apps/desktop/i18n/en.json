@@ -5413,6 +5413,8 @@
             "message": "Your latest changes to “{name}” aren't in its file yet.",
             "conflictDetail": "“{name}” was changed by another program or computer, so OpenMarch didn't write over it.",
             "readOnlyDetail": "“{name}” is read-only, so OpenMarch can't write your changes to it.",
+            "blockedByWindowsDetail": "Windows is blocking OpenMarch from saving in the folder of “{name}”. Save the show in another folder, or allow OpenMarch in Windows Security under Controlled folder access.",
+            "folderNotWritableDetail": "You don't have permission to save in the folder of “{name}”. Save the show in another folder.",
             "busyDetail": "“{name}” couldn't be updated: another program may be using it, or its folder can't be written to.",
             "busySyncDetail": "“{name}” couldn't be updated: {service} may be using it.",
             "keptDetail": "If you close anyway, OpenMarch keeps your changes and offers to recover them the next time you open the show.",
@@ -6596,6 +6598,8 @@
             "pending": "Your changes are kept safe in OpenMarch and written to “{name}” a few seconds after you stop editing, when you switch to another app, and when you close the show.",
             "deferred": "“{name}” couldn't be updated yet: another program may be using it, or its folder can't be written to. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
             "deferredSync": "“{name}” couldn't be updated yet: {service} may be using it. Your changes are kept safe in OpenMarch, which keeps trying on its own.",
+            "blockedByWindows": "Windows is blocking OpenMarch from saving in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder, or allow OpenMarch in Windows Security under Controlled folder access.",
+            "folderNotWritable": "You don't have permission to save in this show's folder, so “{name}” doesn't have your latest changes. They're kept safe in OpenMarch. Save the show in another folder.",
             "readOnly": "“{name}” is read-only, so OpenMarch can't write your changes to it. Save them as a new file to keep them.",
             "conflict": "“{name}” was changed by another program or computer. Choose which version to keep."
         },

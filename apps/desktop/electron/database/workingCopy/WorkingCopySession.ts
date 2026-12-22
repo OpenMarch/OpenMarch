@@ -16,6 +16,8 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
+    type FolderProblem,
+    FolderRefusedError,
     LINGERING_DELETE_MS,
     RenameRetriesExhaustedError,
     type RenameRetryOptions,
@@ -85,6 +87,8 @@ export type WorkingCopyStatus = {
     message?: string;
     /** The error code of a deferred publish (EBUSY, ENOSPC…), when there was one. */
     errorCode?: string;
+    /** Set for "deferred" when the show's folder takes no new files: only Save As helps. */
+    folderProblem?: FolderProblem;
     conflict?: { reason: "modified" | "missing"; changed: string[] };
     /** When a deferred publish will be tried again (ms since the epoch). */
     retryAt?: number;
@@ -122,6 +126,7 @@ export type SaveOutcome =
           ok: false;
           state: "conflict" | "deferred" | "readOnly" | "closed";
           message: string;
+          folderProblem?: FolderProblem;
       };
 
 export type WorkingCopyOptions = {
@@ -515,6 +520,7 @@ export class WorkingCopySession {
     private savedGeneration = 0;
     private state: WorkingCopyState = "saved";
     private message: string | undefined;
+    private folderProblem: FolderProblem | undefined;
     private errorCode: string | undefined;
     private conflict: WorkingCopyStatus["conflict"];
     private retryAt: number | undefined;
@@ -701,6 +707,9 @@ export class WorkingCopySession {
             lastSavedAt: this.manifest.lastSavedAt,
             ...(this.message ? { message: this.message } : {}),
             ...(this.errorCode ? { errorCode: this.errorCode } : {}),
+            ...(this.folderProblem
+                ? { folderProblem: this.folderProblem }
+                : {}),
             ...(this.conflict ? { conflict: this.conflict } : {}),
             ...(this.retryAt ? { retryAt: this.retryAt } : {}),
         };
@@ -1000,12 +1009,13 @@ export class WorkingCopySession {
         state: WorkingCopyState,
         details: Pick<
             WorkingCopyStatus,
-            "message" | "conflict" | "retryAt" | "errorCode"
+            "message" | "conflict" | "retryAt" | "errorCode" | "folderProblem"
         > = {},
     ) {
         this.state = state;
         this.message = details.message;
         this.errorCode = details.errorCode;
+        this.folderProblem = details.folderProblem;
         this.conflict = details.conflict;
         this.retryAt = details.retryAt;
         this.options.onStatus?.(this.status());
@@ -1327,15 +1337,27 @@ export class WorkingCopySession {
                 : // On screen only, where the person's own paths are fine; logs use withoutPaths
                   ((error as Error)?.message ?? String(error));
         const message = `Couldn't save ${basename(this.targetPath)}: ${why}. Your changes are kept and OpenMarch will try again.`;
+        const folderProblem =
+            error instanceof FolderRefusedError ? error.problem : undefined;
         console.error("Publish deferred:", withoutPaths(error));
         this.scheduleRetry(delay);
-        this.setState("deferred", { message, retryAt, errorCode });
+        this.setState("deferred", {
+            message,
+            retryAt,
+            errorCode,
+            folderProblem,
+        });
         this.options.onPublish?.({
             ok: false,
             state: "deferred",
             errorCode,
             reason,
         });
-        return { ok: false, state: "deferred", message };
+        return {
+            ok: false,
+            state: "deferred",
+            message,
+            ...(folderProblem ? { folderProblem } : {}),
+        };
     }
 }

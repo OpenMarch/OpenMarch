@@ -68,6 +68,47 @@ export function isBusyError(error: unknown): boolean {
     return BUSY_CODES.has((error as NodeJS.ErrnoException)?.code ?? "");
 }
 
+/** Why a folder that exists takes no new files. Retrying doesn't help; another folder does. */
+export type FolderProblem =
+    /**
+     * Windows' Controlled folder access: it refuses apps it doesn't know in Documents and other
+     * folders it protects. Making a file or folder there fails with ENOENT, and renaming one in
+     * or out with EPERM.
+     */
+    | "blockedByWindows"
+    /** The person's account can't write there. */
+    | "folderNotWritable";
+
+/**
+ * What an error from making a file or folder says about the folder it goes in, or null when the
+ * folder isn't the problem. `folderExists` tells a refusal from a folder or drive that's gone.
+ */
+export function folderProblemOf(
+    error: unknown,
+    folderExists: boolean,
+    platform: NodeJS.Platform = process.platform,
+): FolderProblem | null {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code === "EPERM" || code === "EACCES" || code === "EROFS")
+        return "folderNotWritable";
+    if (code === "ENOENT" && platform === "win32" && folderExists)
+        return "blockedByWindows";
+    return null;
+}
+
+/** The target's folder doesn't take new files, so nothing was written. */
+export class FolderRefusedError extends Error {
+    readonly code: string | undefined;
+    constructor(
+        readonly problem: FolderProblem,
+        cause: unknown,
+    ) {
+        super((cause as Error)?.message ?? String(cause), { cause });
+        this.name = "FolderRefusedError";
+        this.code = (cause as NodeJS.ErrnoException)?.code;
+    }
+}
+
 export type RenameRetryOptions = {
     /** The platform to behave as. Retries only happen on Windows. */
     platform?: NodeJS.Platform;
@@ -272,8 +313,22 @@ export type PublishOptions = RenameRetryOptions & {
  * A sync app opens a new file as soon as it appears, often without delete sharing on Windows;
  * opening the file again to flush it would then fail with EBUSY, so it is never reopened.
  */
-async function writeDurableCopy(source: string, to: string): Promise<void> {
-    const out = await fs.promises.open(to, "wx");
+async function writeDurableCopy(
+    source: string,
+    to: string,
+    platform?: NodeJS.Platform,
+): Promise<void> {
+    let out: fs.promises.FileHandle;
+    try {
+        out = await fs.promises.open(to, "wx");
+    } catch (error) {
+        const problem = folderProblemOf(
+            error,
+            fs.existsSync(dirname(to)),
+            platform,
+        );
+        throw problem ? new FolderRefusedError(problem, error) : error;
+    }
     try {
         const input = await fs.promises.open(source, "r");
         try {
@@ -310,6 +365,8 @@ async function writeDurableCopy(source: string, to: string): Promise<void> {
  * `source` is built somewhere private (the app's user data); only the finished bytes go beside
  * `target`, as a temp file that is flushed and then renamed over it. The temp file is removed
  * again if anything fails. `source` is left as it is.
+ *
+ * Throws {@link FolderRefusedError} when the target's folder takes no new files.
  */
 export async function publishFile(
     source: string,
@@ -318,7 +375,7 @@ export async function publishFile(
 ): Promise<{ attempts: number; tempPath: string }> {
     const tempPath = tempPathBeside(target);
     try {
-        await writeDurableCopy(source, tempPath);
+        await writeDurableCopy(source, tempPath, options.platform);
         await options.beforeRename?.(tempPath);
         const result = await renameWithRetry(tempPath, target, options);
         await fsyncDirectory(dirname(target), options.platform);

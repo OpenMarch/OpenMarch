@@ -5,15 +5,15 @@
  * it. So a show already at that path is there until the new one replaces it in one step, and a
  * sync app or antivirus that holds it for a moment is waited out.
  *
- * Writing the temp file also shows whether the folder takes new files at all. With Controlled
- * folder access on, Windows Security refuses apps it doesn't know in Documents, Desktop and
- * other folders it protects: making a file there fails with ENOENT although the folder exists,
- * and renaming one in or out fails with EPERM. No retry helps, so that is reported at once.
+ * Writing the temp file also shows whether the folder takes new files at all (`FolderProblem`).
+ * No retry helps when it doesn't, so that is reported at once.
  */
 import * as fs from "node:fs";
 import { dirname } from "node:path";
 import {
+    FolderRefusedError,
     RenameRetriesExhaustedError,
+    folderProblemOf,
     publishFile,
     removeNowOrLater,
     type PublishOptions,
@@ -26,7 +26,7 @@ export type PlaceNewShowResult =
           ok: false;
           /** Null when it's none of the problems the wizard can explain. */
           problem: NewShowSaveProblem | null;
-          step: "makeFolder" | "writeCopy" | "replace";
+          step: Step;
           errorCode: string;
           error: unknown;
       };
@@ -44,21 +44,18 @@ function hasExistingAncestor(folder: string): boolean {
     }
 }
 
+type Step = "makeFolder" | "writeCopy" | "replace";
+
 function problemOf(
     error: unknown,
+    step: Step,
     folder: string,
-    platform: NodeJS.Platform,
+    platform?: NodeJS.Platform,
 ): NewShowSaveProblem | null {
+    if (step === "makeFolder")
+        return folderProblemOf(error, hasExistingAncestor(folder), platform);
+    if (error instanceof FolderRefusedError) return error.problem;
     if (error instanceof RenameRetriesExhaustedError) return "targetInUse";
-    const code = errorCodeOf(error);
-    if (code === "EPERM" || code === "EACCES" || code === "EROFS")
-        return "folderNotWritable";
-    if (
-        code === "ENOENT" &&
-        platform === "win32" &&
-        hasExistingAncestor(folder)
-    )
-        return "blockedByWindows";
     return null;
 }
 
@@ -72,7 +69,7 @@ export async function placeNewShow(
     options: PublishOptions = {},
 ): Promise<PlaceNewShowResult> {
     const folder = dirname(target);
-    let step: "makeFolder" | "writeCopy" | "replace" = "makeFolder";
+    let step: Step = "makeFolder";
     try {
         await fs.promises.mkdir(folder, { recursive: true });
         step = "writeCopy";
@@ -86,10 +83,7 @@ export async function placeNewShow(
     } catch (error) {
         return {
             ok: false,
-            // A missing draft fails with ENOENT too, and that isn't the folder's doing
-            problem: fs.existsSync(draft)
-                ? problemOf(error, folder, options.platform ?? process.platform)
-                : null,
+            problem: problemOf(error, step, folder, options.platform),
             step,
             errorCode: errorCodeOf(error),
             error,
