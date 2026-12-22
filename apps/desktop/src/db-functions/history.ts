@@ -1057,10 +1057,18 @@ async function executeHistoryActionUnlocked(
  * file is opened, and after any write that bypasses the wrapper (migrations, repair, conversion),
  * so rows those writes logged are never delivered as part of a later edit's batch.
  *
+ * An empty log means no such write happened, so there is nothing to clear, and what the listeners
+ * have already built, or are building, is current.
+ *
  * @param db database connection
  */
 export async function resetTimelineChangeLog(db: DbConnection | DB) {
     await withTransactionWithHistoryLock(async () => {
+        const logged = await db
+            .select()
+            .from(schema.timeline_change_log)
+            .limit(1);
+        if (logged.length === 0) return;
         // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
         // even when it is empty, which counts as a write. Every open calls this, and a write
         // would make an unchanged show look edited, so a working copy would publish it again
