@@ -101,9 +101,12 @@ before. Recovery of existing working copies works whatever the setting.
    usual conflict check.
 10. **Turning the setting off** first publishes the open show, and offers recovery for any working
     copy left with unpublished changes.
-11. **Telemetry.** When analytics aren't opted out, each publish reports to Sentry its duration,
-    size, rename attempts, deferrals and conflicts, and each open the recoveries offered and taken
-    and the temp files found. No paths, names or show contents.
+11. **Telemetry.** When analytics aren't opted out, each publish leaves a breadcrumb with its
+    duration, size and rename attempts, which travels with any later error report. A session
+    sends a summary to Sentry only when a save was deferred, met a conflict or a read-only show,
+    recovery was offered, or temp files were found. No paths, names or show contents. (Up to
+    0.2.1 every session sent one: over 1,000 events from 0.2.0 by 2026-12-20, all counted
+    against the monthly error quota.)
 12. **Fixes regardless of the setting.** Close File, switching shows and quitting close the SQL
     connection. Save As Copy builds its snapshot in the app's user data and renames a finished
     file over the target, instead of deleting the target first; a copy over the open show does
