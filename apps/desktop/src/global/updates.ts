@@ -65,6 +65,12 @@ export type UpdatePhase =
           readonly version?: string;
       };
 
+/** One release's notes, as GitHub renders them */
+export interface UpdateReleaseNotes {
+    readonly version: string;
+    readonly html: string;
+}
+
 export interface UpdateState {
     /** The running app's version */
     readonly currentVersion: string;
@@ -94,6 +100,12 @@ export interface UpdateState {
      * one again. Kept for the session, so the pill can offer the installer instead.
      */
     readonly failedInstallVersion?: string;
+    /**
+     * The found update's release notes, newest first, with those of any versions it skips.
+     * Untrusted HTML: read it with `releaseNoteSections`, never render it. Empty or missing
+     * when the feed has none (nightlies).
+     */
+    readonly releaseNotes?: readonly UpdateReleaseNotes[];
 }
 
 /** Where a person can read about a version and download its installer by hand */
