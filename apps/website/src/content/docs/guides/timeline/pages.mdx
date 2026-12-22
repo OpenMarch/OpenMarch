@@ -88,7 +88,7 @@ Right-click the page's box and choose one:
 - <Ui k="timeline.rangeMenu.deletePage" /> removes the page's flag. Its counts join the next page, which takes its number, and the pages after it are numbered one lower. The marchers still move as they did, so every page after it looks as it did before. Deleting the last page makes the page before it the last one, and its counts leave the end of the show.
 - <Ui k="timeline.rangeMenu.deleteWithMoves" /> removes the page and the positions set on it. Marchers that are Not defined on later pages go back to where they were before the deleted page, and a message lists the pages that now look different.
 
-Both can be undone with <Kbd action="performUndo" />.
+Both can be undone with <Kbd action="performUndo" />. Undoing the delete of one page takes you to the page that came back. If you deleted several at once, undo takes you to the first page that changed.
 
 <Media
   id="timeline-page-menu"
