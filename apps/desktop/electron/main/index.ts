@@ -103,6 +103,7 @@ import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
 import { PDFExportService } from "./services/export-service";
+import type { CoordinateSheetExportRequest } from "../../src/components/exporting/utils/coordinateSheetFiles";
 import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
@@ -1231,14 +1232,13 @@ ipcMain.handle(UPDATE_IPC_CHANNELS.moveToApplications, async () => {
 
 function initGetters() {
     // Exports
-    ipcMain.handle("export:pdf", async (_, params) => {
-        await publishBeforeExport();
-        return await PDFExportService.export(
-            params.sheets,
-            params.organizeBySection,
-            params.quarterPages,
-        );
-    });
+    ipcMain.handle(
+        "export:pdf",
+        async (_, params: CoordinateSheetExportRequest) => {
+            await publishBeforeExport();
+            return await PDFExportService.export(params);
+        },
+    );
 
     // Create Export Directory
     ipcMain.handle(

@@ -132,7 +132,7 @@ describeDbTests("coordinate sheet and drill chart exports", (it) => {
         const sheet = (s: typeof before.sheets) =>
             s.find(
                 (x) => x.drillNumber === before.marchers[index]!.drill_number,
-            )!.renderedPage;
+            )!.rows;
         expect(sheet(after.sheets)).not.toEqual(sheet(before.sheets));
         expect(after.coords[index]).not.toEqual(before.coords[index]);
         after.coords.forEach((coords, i) => {

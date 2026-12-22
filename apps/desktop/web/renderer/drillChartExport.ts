@@ -164,16 +164,19 @@ export function download(file: File) {
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
 }
 
+/** An id for an export, to save it by later. */
+export const newExportId = () =>
+    // randomUUID needs a secure context, which a plain-HTTP address isn't
+    crypto.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export function browserDrillChartExportDeps(
     overrides: Pick<DrillChartExportDeps, "share" | "appleTouch">,
 ): DrillChartExportDeps {
     return {
         load: () => import("./drillChartRender"),
         download,
-        // randomUUID needs a secure context, which a plain-HTTP address isn't
-        newId: () =>
-            crypto.randomUUID?.() ??
-            `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        newId: newExportId,
         ...overrides,
     };
 }

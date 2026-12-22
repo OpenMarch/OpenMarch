@@ -6,6 +6,7 @@ import type {
 import type { ModifiedAudioFileArgs } from "@/global/classes/AudioFile";
 import type Page from "@/global/classes/Page";
 import type { PdfFontFace } from "@/components/exporting/utils/pdfFonts";
+import type { CoordinateSheetExportRequest } from "@/components/exporting/utils/coordinateSheetFiles";
 import {
     contextBridge,
     ipcRenderer,
@@ -711,15 +712,17 @@ const APP_API = {
         } | null>,
 
     export: {
-        pdf: (params: {
-            sheets: Array<{
-                name: string;
-                section: string;
-                renderedPage: string;
-            }>;
-            organizeBySection: boolean;
-            quarterPages: boolean;
-        }) => ipcRenderer.invoke("export:pdf", params),
+        /** Coordinate sheets: asks where to save them, then draws and writes them. */
+        pdf: (params: CoordinateSheetExportRequest) =>
+            ipcRenderer.invoke("export:pdf", params) as Promise<{
+                success: boolean;
+                /** The file or folder written; on the web, the export to save. */
+                path: string;
+                /** How many PDFs (the web, which saves them later). */
+                files?: number;
+                cancelled?: boolean;
+                error?: string;
+            }>,
 
         createExportDirectory: (defaultName: string) =>
             ipcRenderer.invoke("export:createExportDirectory", defaultName),

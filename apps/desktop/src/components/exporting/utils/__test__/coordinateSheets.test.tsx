@@ -14,8 +14,10 @@ import {
 } from "../../MarcherCoordinateSheet";
 import {
     buildCoordinateSheets,
+    coordinateSheetHeaders,
     type CoordinateSheetOptions,
 } from "../coordinateSheets";
+import type { CoordinateSheetRow } from "../coordinateSheetPdf";
 import {
     pagePositionMapFromRows,
     type PagePosition,
@@ -125,6 +127,47 @@ function legacySheets({
     });
 }
 
+const columnsOf = (options: CoordinateSheetOptions) =>
+    [
+        "page",
+        "counts",
+        ...(options.includeMeasures ? ["measures"] : []),
+        "x",
+        "y",
+    ] as (keyof CoordinateSheetRow)[];
+
+/** Text inside an HTML fragment, as it reads. */
+const plain = (html: string) =>
+    html
+        .replace(/<[^>]*>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;/g, "'")
+        .trim();
+
+const htmlText = (html: string, testId: string) =>
+    plain(
+        html.match(
+            new RegExp(`data-testid="${testId}"[^>]*>([\\s\\S]*?)</h4>`),
+        )![1]!,
+    );
+
+const htmlHeadings = (html: string) =>
+    [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(([, cell]) =>
+        plain(cell!),
+    );
+
+const htmlRows = (html: string) =>
+    [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+        .map(([, row]) =>
+            [...row!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(([, cell]) =>
+                plain(cell!),
+            ),
+        )
+        .filter((cells) => cells.length > 0);
+
 const optionSets: CoordinateSheetOptions[] = [
     {
         quarterPages: false,
@@ -147,7 +190,7 @@ describe("buildCoordinateSheets", () => {
         await tolgee.run();
     });
 
-    describe("renders as before P7.7", () => {
+    describe("prints what the HTML sheets showed", () => {
         it.each(optionSets)(
             "matches the pre-P7.7 rendering (quarterPages: $quarterPages)",
             (options) => {
@@ -166,9 +209,35 @@ describe("buildCoordinateSheets", () => {
                 expect(expected.length).toBeGreaterThan(
                     data.marchers.length - 1,
                 );
-                expect(actual).toEqual(expected);
-                // Every sheet has real rows, so the guard compares rendered coordinates
-                expect(actual[0]!.renderedPage).toContain("<td");
+                expect(actual).toHaveLength(expected.length);
+                actual.forEach((sheet, i) => {
+                    const legacy = expected[i]!;
+                    expect(sheet.drillNumber).toBe(legacy.drillNumber);
+                    expect(sheet.name).toBe(legacy.name);
+                    expect(sheet.section).toBe(legacy.section);
+                    expect(sheet.label).toBe(
+                        htmlText(
+                            legacy.renderedPage,
+                            options.quarterPages
+                                ? "quarter-page-number"
+                                : "marcher-section",
+                        ),
+                    );
+                    expect(sheet.rows.length).toBeGreaterThan(0);
+                    expect(
+                        sheet.rows.map((row) =>
+                            columnsOf(options).map((column) => row[column]),
+                        ),
+                    ).toEqual(htmlRows(legacy.renderedPage));
+                });
+                expect(coordinateSheetHeaders(options, t)).toMatchObject(
+                    Object.fromEntries(
+                        columnsOf(options).map((column, i) => [
+                            column,
+                            htmlHeadings(expected[0]!.renderedPage)[i],
+                        ]),
+                    ),
+                );
             },
         );
 
@@ -185,6 +254,21 @@ describe("buildCoordinateSheets", () => {
             const perMarcher = Math.ceil(data.pages.length / 28);
             expect(perMarcher).toBeGreaterThan(1);
             expect(sheets).toHaveLength(data.marchers.length * perMarcher);
+            expect(sheets[1]!.label).toBe("Page 2");
+        });
+
+        it("says why a sheet has no rows", () => {
+            const data = show(4);
+            const [sheet] = buildCoordinateSheets({
+                marchers: data.marchers.slice(0, 1),
+                pages: data.pages,
+                positions: { marcherPagesByMarcher: {} },
+                fieldProperties,
+                options: optionSets[0]!,
+                t,
+            });
+            expect(sheet!.rows).toEqual([]);
+            expect(sheet!.message).toContain("No marcher pages");
         });
     });
 
@@ -210,7 +294,7 @@ describe("buildCoordinateSheets", () => {
                     fieldProperties,
                     options: { ...optionSets[0]!, useXY: true },
                     t,
-                })[0]!.renderedPage;
+                })[0]!.rows;
 
             const before = render();
             moved.x += 8 * fieldProperties.pixelsPerStep;

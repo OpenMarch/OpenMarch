@@ -1222,6 +1222,11 @@
             "videoTitle": "Export Video"
         },
         "coordinateSheetsExported": "{count, plural, one {Coordinate sheets exported for # marcher} other {Coordinate sheets exported for # marchers}}",
+        "coordinateSheetsWebMissing": "These coordinate sheets are no longer available. Export them again.",
+        "coordinateSheetsWebReady": "Your coordinate sheet PDF is ready.",
+        "coordinateSheetsWebReadyZip": "Your {count} coordinate sheet PDFs are ready, in one zip file.",
+        "coordinateSheetsWebSave": "Save coordinate sheets",
+        "coordinateSheetsWebSaved": "Coordinate sheets saved",
         "checkFieldProperties": "Field Properties: {status, select, ok {✓} other {✗}}",
         "checkMarcher": "Marcher: {status, select, ok {✓} other {✗}}",
         "checkPage": "Page: {status, select, ok {✓} other {✗}}",

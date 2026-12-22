@@ -99,6 +99,7 @@ export default function WebFileMenu() {
                         <span>{t("web.versionsMenu")}</span>
                     </DropdownMenuItem>
                 )}
+                {item("exportCoordinateSheets")}
                 {item("exportDrillCharts")}
                 {item("exportVideo")}
                 {item("exportToMobile")}
