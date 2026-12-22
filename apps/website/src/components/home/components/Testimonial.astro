@@ -69,7 +69,7 @@ const optimizedImg = bgImageSrc
             >
                 <div class="w-full flex justify-between items-center">
                     <h3 class="text-h5">
-                        {typeof title !== "string" ? (
+                        {logo ? (
                             <Image
                                 src={logo}
                                 alt={title}
@@ -97,7 +97,7 @@ const optimizedImg = bgImageSrc
             <div class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-12 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6">
                 <div class="w-full flex justify-between items-center">
                     <h3 class="text-h5">
-                        {typeof title !== "string" ? (
+                        {logo ? (
                             <Image
                                 src={logo}
                                 alt={title}
