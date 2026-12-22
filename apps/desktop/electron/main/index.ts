@@ -52,6 +52,11 @@ import {
 } from "./workingCopyHost";
 import { describeLocation } from "./fileLocation";
 import { withoutPaths } from "../database/logSafe";
+import { placeNewShow } from "./placeNewShow";
+import {
+    NEW_SHOW_SAVE_STATUS,
+    type NewShowSaveProblem,
+} from "./newShowSaveStatus";
 import {
     type RecoverableWorkingCopy,
     type SaveOutcome,
@@ -1688,37 +1693,6 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function moveFileWithRetry(source: string, dest: string): Promise<void> {
-    const resolvedSource = resolve(source);
-    const resolvedDest = resolve(dest);
-    const maxAttempts = 5;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        try {
-            fs.renameSync(resolvedSource, resolvedDest);
-            return;
-        } catch (err: unknown) {
-            const code =
-                err && typeof err === "object" && "code" in err
-                    ? (err as NodeJS.ErrnoException).code
-                    : undefined;
-
-            if (code === "EXDEV") {
-                fs.copyFileSync(resolvedSource, resolvedDest);
-                fs.unlinkSync(resolvedSource);
-                return;
-            }
-
-            if (code === "EBUSY" && attempt < maxAttempts - 1) {
-                await sleep(25 * (attempt + 1));
-                continue;
-            }
-
-            throw err;
-        }
-    }
-}
-
 async function unlinkFileWithRetry(filePath: string): Promise<void> {
     const resolvedPath = resolve(filePath);
     const maxAttempts = 5;
@@ -1743,8 +1717,34 @@ async function unlinkFileWithRetry(filePath: string): Promise<void> {
     }
 }
 
+/** The problems saving a new show already reported since the app started. */
+const reportedNewShowProblems = new Set<NewShowSaveProblem>();
+
 /**
- * Moves the draft file to the user's chosen path and reloads into the editor.
+ * Counts people whose new show couldn't be saved for a reason OpenMarch can't fix, without paths
+ * or names. Once per problem while the app runs: people try again many times.
+ */
+function reportNewShowNotSaved(
+    problem: NewShowSaveProblem,
+    facts: {
+        step: string;
+        errorCode: string;
+        replacing: boolean;
+        syncService: string;
+    },
+) {
+    if (reportedNewShowProblems.has(problem) || !diagnosticsAllowed()) return;
+    reportedNewShowProblems.add(problem);
+    captureMessage("New show not saved", {
+        level: "warning",
+        tags: diagnosticTags({ problem, ...facts }),
+    });
+}
+
+/**
+ * Puts the draft file at the user's chosen path and reloads into the editor.
+ *
+ * @returns 200, one of `NEW_SHOW_SAVE_STATUS`, -1, or the status of a show that didn't open.
  */
 export async function finalizeNewShowDraft(
     targetPath: string,
@@ -1761,56 +1761,27 @@ export async function finalizeNewShowDraft(
               : `${targetPath}.dots`,
     );
 
-    const finalDir = dirname(finalPath);
-    if (!fs.existsSync(finalDir)) {
-        fs.mkdirSync(finalDir, { recursive: true });
-    }
-
     DatabaseServices.closePersistentConnection();
 
-    let backupPath: string | null = null;
-    if (fs.existsSync(finalPath)) {
-        backupPath = join(
-            finalDir,
-            `.${basename(finalPath)}.bak-${randomUUID()}`,
+    // The draft stays when this fails, so the person can pick another folder and try again.
+    const replacing = fs.existsSync(finalPath);
+    const placed = await placeNewShow(draftPath, finalPath);
+    if (!placed.ok) {
+        console.error(
+            `Couldn't save the new show in ${whereIs(finalPath)} (${placed.step}):`,
+            withoutPaths(placed.error),
         );
-        try {
-            await moveFileWithRetry(finalPath, backupPath);
-        } catch (error) {
-            console.error(
-                "Failed to backup existing show before finalize:",
-                error,
-            );
-            captureException(error);
+        if (!placed.problem) {
+            captureException(placed.error);
             return -1;
         }
-    }
-
-    try {
-        await moveFileWithRetry(draftPath, finalPath);
-    } catch (error) {
-        console.error("Failed to finalize new show draft:", error);
-        if (backupPath && fs.existsSync(backupPath)) {
-            try {
-                await moveFileWithRetry(backupPath, finalPath);
-            } catch (restoreError) {
-                console.error(
-                    "Failed to restore show backup after finalize failure:",
-                    restoreError,
-                );
-                captureException(restoreError);
-            }
-        }
-        captureException(error);
-        return -1;
-    }
-
-    if (backupPath) {
-        try {
-            await unlinkFileWithRetry(backupPath);
-        } catch {
-            // best-effort cleanup
-        }
+        reportNewShowNotSaved(placed.problem, {
+            step: placed.step,
+            errorCode: placed.errorCode,
+            replacing,
+            syncService: cloudSyncServiceFor(finalPath) ?? "none",
+        });
+        return NEW_SHOW_SAVE_STATUS[placed.problem];
     }
 
     currentNewShowDraftPath = null;

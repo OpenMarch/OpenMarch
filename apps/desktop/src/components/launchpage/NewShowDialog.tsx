@@ -141,6 +141,11 @@ export default function NewShowDialog({
     const [completedSteps, setCompletedSteps] = useState<ReadonlySet<number>>(
         () => new Set(),
     );
+    /** Why the show couldn't be created, and where it was going */
+    const [createError, setCreateError] = useState<{
+        message: string;
+        fileLocation: string | undefined;
+    } | null>(null);
     const [isCompleting, setIsCompleting] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const [isCreatingDraft, setIsCreatingDraft] = useState(false);
@@ -159,6 +164,7 @@ export default function NewShowDialog({
     const canSkip = currentStep === "performers" || currentStep === "audio";
 
     const resetWizard = useCallback(() => {
+        setCreateError(null);
         setWizardState(DEFAULT_NEW_SHOW_WIZARD_STATE);
         setCurrentStepIndex(0);
         setCompletedSteps(new Set());
@@ -464,6 +470,7 @@ export default function NewShowDialog({
     const handleComplete = useCallback(async (): Promise<boolean> => {
         if (isCompleting) return false;
         setIsCompleting(true);
+        setCreateError(null);
         try {
             const withDefaults: NewShowWizardState = {
                 ...wizardState,
@@ -499,12 +506,16 @@ export default function NewShowDialog({
             return true;
         } catch (error) {
             // Only NewShowError messages are written for people; anything else is internal
-            // detail ("Missing beat at position…"), logged by conToastError
-            const message =
-                error instanceof NewShowError && error.message
-                    ? error.message
-                    : t("launchpage.newShow.errors.createFailed");
-            conToastError(message, error);
+            // detail ("Missing beat at position…"), only logged. Said in the dialog, which covers the
+            // toasts' corner of the window
+            console.error("Couldn't create the show:", error);
+            setCreateError({
+                message:
+                    error instanceof NewShowError && error.message
+                        ? error.message
+                        : t("launchpage.newShow.errors.createFailed"),
+                fileLocation: wizardState.project?.fileLocation,
+            });
             return false;
         } finally {
             setIsCompleting(false);
@@ -729,6 +740,11 @@ export default function NewShowDialog({
     ]);
 
     const stepCopy = STEP_COPY[currentStep];
+    // It stays on the way back to Project details, until the show gets another name or folder
+    const shownCreateError =
+        createError?.fileLocation === wizardState.project?.fileLocation
+            ? createError?.message
+            : undefined;
 
     return (
         <>
@@ -777,6 +793,7 @@ export default function NewShowDialog({
                         completedSteps={completedSteps}
                         blockedReason={blocker ? t(blocker) : undefined}
                         refusedEnterCount={refusedEnterCount}
+                        errorMessage={shownCreateError}
                     >
                         {stepContent}
                     </NewShowModalLayout>

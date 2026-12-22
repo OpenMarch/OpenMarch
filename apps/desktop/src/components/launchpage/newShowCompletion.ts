@@ -72,6 +72,7 @@ import {
 } from "@/db-functions/marcher";
 import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
+import { NEW_SHOW_SAVE_STATUS } from "@om-electron/main/newShowSaveStatus";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
 import {
     _createTagsInTransaction,
@@ -99,6 +100,34 @@ export class NewShowError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "NewShowError";
+    }
+}
+
+/** Why the new show couldn't be saved, and what the person can do about it. */
+function saveFailedMessage(status: number, targetPath: string): string {
+    const path = targetPath.trim();
+    const lastSeparator = Math.max(
+        path.lastIndexOf("/"),
+        path.lastIndexOf("\\"),
+    );
+    const folder = path.slice(0, lastSeparator);
+    switch (status) {
+        case NEW_SHOW_SAVE_STATUS.blockedByWindows:
+            return tolgee.t("launchpage.newShow.errors.blockedByWindows", {
+                folder,
+            });
+        case NEW_SHOW_SAVE_STATUS.folderNotWritable:
+            return tolgee.t("launchpage.newShow.errors.folderNotWritable", {
+                folder,
+            });
+        case NEW_SHOW_SAVE_STATUS.targetInUse:
+            return tolgee.t("launchpage.newShow.errors.targetInUse", { path });
+        default:
+            return tolgee.t(
+                "launchpage.newShow.errors.saveFailed",
+                "Failed to save show at {path}",
+                { path: targetPath },
+            );
     }
 }
 
@@ -898,13 +927,7 @@ export async function completeNewShow(
     if (finalizeResult !== 200) {
         forgetNewShow();
         takeDrillImportReport();
-        throw new NewShowError(
-            tolgee.t(
-                "launchpage.newShow.errors.saveFailed",
-                "Failed to save show at {path}",
-                { path: targetPath },
-            ),
-        );
+        throw new NewShowError(saveFailedMessage(finalizeResult, targetPath));
     }
 
     await queryClient.invalidateQueries({

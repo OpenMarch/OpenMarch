@@ -7,6 +7,8 @@ covers:
   - apps/desktop/electron/database/fileVersion.ts
   - apps/desktop/electron/database/leftoverJournal.ts
   - i18n:fileAccessDialogError
+  - i18n:launchpage.newShow.errors
+  - apps/desktop/electron/main/placeNewShow.ts
   - i18n:convertShow.openFailed
   - i18n:convertShow.backupError
   - i18n:fileDialog.leftoverJournal
@@ -67,6 +69,22 @@ Apple's [Mac User Guide](https://support.apple.com/guide/mac-help/mchlp1203/mac)
 1. Open a terminal in the folder that has the show.
 2. Run `ls -l "my show.dots"` to see the file's permissions.
 3. Run `chmod u+rw "my show.dots"` to give yourself read and write permission.
+
+## Windows blocked OpenMarch from saving
+
+You finish the new show steps, and instead of opening the show OpenMarch says Windows blocked it from saving in the folder, often Documents (also when OneDrive keeps it). Windows has a setting called **Controlled folder access** that protects Documents, Pictures, Music and Videos from ransomware. While it's on, Windows can stop a program it doesn't know yet, such as a new version of OpenMarch, from saving there.
+
+The quickest way on is another folder, and everything you entered stays. Select <Ui k="launchpage.newShow.back" /> until you reach <Ui k="launchpage.newShow.steps.project.title" />, select <Ui k="launchpage.newShow.browse" />, and choose a folder Windows doesn't protect, such as a new folder in your user folder (`C:\Users\` and your name).
+
+To save in Documents, allow OpenMarch:
+
+1. Open **Windows Security** from the Start menu and select **Virus & threat protection**.
+2. Under **Virus & threat protection settings**, select **Manage settings**.
+3. Under **Controlled folder access**, select **Manage Controlled folder access**, then **Allow an app through Controlled folder access**.
+4. Select **Add an allowed app**, then **Recently blocked apps**, and add OpenMarch.
+5. Quit OpenMarch and open it again: Windows allows it from the next start. You'll need to enter the new show's details again.
+
+On a school's computer, the school may manage this setting. Choose another folder, or ask whoever manages the computer.
 
 ## File not found error
 

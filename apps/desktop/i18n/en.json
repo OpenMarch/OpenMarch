@@ -1761,6 +1761,9 @@
                 "filePathRequired": "File path is required",
                 "importFailed": "Couldn't import the .dots file",
                 "drillImportFailed": "Couldn't read that drill file",
+                "blockedByWindows": "Windows blocked OpenMarch from saving in {folder}. Go back to Project details and choose another folder, or allow OpenMarch in Windows Security under Controlled folder access.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Go back to Project details and choose another folder.",
+                "targetInUse": "Couldn't replace {path}. Another program may be using it. Close that program and try again, or go back to Project details and rename the show.",
                 "saveFailed": "Failed to save show at {path}",
                 "xmlNotImported": "MusicXML may not have been imported. You can import it later in the editor."
             },

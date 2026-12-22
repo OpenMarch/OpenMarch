@@ -24,6 +24,7 @@ import { getMarchers } from "@/db-functions/marcher";
 import { getPagesInOrder } from "@/db-functions/page";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
 import { getMarcherTags, getTags } from "@/db-functions/tag";
+import { NEW_SHOW_SAVE_STATUS } from "@om-electron/main/newShowSaveStatus";
 import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import type { DrillShow } from "@openmarch/drill-interop";
 import { TEN_FOOT_GRID } from "@/drillImport/__test__/fixtures";
@@ -861,6 +862,28 @@ describeDbTests("completeNewShow", (it) => {
             ),
         ).rejects.toThrow(/Failed to save show/);
     });
+
+    for (const [problem, message] of [
+        ["blockedByWindows", /Windows blocked OpenMarch.*Controlled folder/],
+        ["folderNotWritable", /permission to save in/],
+        ["targetInUse", /Another program may be using it/],
+    ] as const)
+        it(`says why the show couldn't be saved: ${problem}`, async ({
+            task,
+            db,
+        }) => {
+            expect(db).toBeDefined(); // the fixture sets up the database
+            window.electron.finalizeNewShowDraft = vi
+                .fn()
+                .mockResolvedValue(NEW_SHOW_SAVE_STATUS[problem]);
+
+            await expect(
+                completeNewShow(
+                    wizardStateToFormState(importedTrumpets(task.id)),
+                    queryClient,
+                ),
+            ).rejects.toThrow(message);
+        });
 
     it("a drill from another app brings its cast, pages, page numbering and music lead-in", async ({
         task,

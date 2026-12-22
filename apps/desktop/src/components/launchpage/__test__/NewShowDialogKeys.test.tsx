@@ -14,22 +14,51 @@ import {
     render,
     screen,
     waitFor,
+    within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TolgeeProvider } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import NewShowDialog from "../NewShowDialog";
-import { ensureHistoryTriggers } from "../newShowCompletion";
+import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
+import type { NewShowEnsembleData, NewShowFieldData } from "../newShowTypes";
+import {
+    completeNewShow,
+    ensureHistoryTriggers,
+    NewShowError,
+} from "../newShowCompletion";
 
 // The Field step draws the field; these tests are about getting there
 vi.mock("../newShow/steps/FieldStep", () => ({
-    default: () => <div data-testid="field-step" />,
+    default: ({
+        onChange,
+        onEnsembleChange,
+    }: {
+        onChange: (field: NewShowFieldData) => void;
+        onEnsembleChange: (ensemble: NewShowEnsembleData) => void;
+    }) => (
+        <div data-testid="field-step">
+            <button
+                onClick={() => {
+                    onEnsembleChange({ activity: "Marching Band" });
+                    onChange({
+                        template:
+                            FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+                        isCustom: false,
+                    });
+                }}
+            >
+                Marching Band
+            </button>
+        </div>
+    ),
 }));
 // The draft's undo triggers are made in the show's database, which these tests don't open
 vi.mock("../newShowCompletion", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../newShowCompletion")>()),
     ensureHistoryTriggers: vi.fn(async () => undefined),
+    completeNewShow: vi.fn(async () => undefined),
 }));
 
 const Providers = ({ children }: { children: React.ReactNode }) => (
@@ -50,6 +79,8 @@ const electron = {
     databaseGetPath: vi.fn(async () => ""),
     getDefaultDocumentsPath: vi.fn(async () => "/shows"),
     fileExists: vi.fn(async () => false),
+    databaseIsReady: vi.fn(async () => true),
+    getAudioFilesDetails: vi.fn(async () => []),
     choosePreviousDotsFile: vi.fn(async () => null),
     chooseDrillFile: vi.fn(async () => null),
 };
@@ -196,6 +227,52 @@ describe("New show dialog keys", () => {
         await user.keyboard("{Enter}");
         await heading("Activity and field");
         expect(electron.createNewShowDraft).toHaveBeenCalledTimes(2);
+    });
+
+    it("says in the dialog why the show couldn't be saved, until it has another name", async () => {
+        const blocked = "Windows blocked OpenMarch from saving in /shows.";
+        vi.mocked(completeNewShow).mockRejectedValueOnce(
+            new NewShowError(blocked),
+        );
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const user = userEvent.setup();
+        const onCreated = vi.fn();
+        render(
+            <NewShowDialog open onOpenChange={vi.fn()} onCreated={onCreated} />,
+            { wrapper: Providers },
+        );
+        const press = async (name: string) =>
+            user.click(
+                await screen.findByRole("button", { name, exact: true }),
+            );
+        await toNamedProject(user);
+        await press("Next");
+        await heading("Activity and field");
+        await press("Marching Band");
+        await press("Next");
+        await heading("Performers");
+        await press("Skip");
+        await heading("Front ensemble");
+        await press("Next");
+        await heading("Audio");
+        await press("Skip");
+        await heading("Tempo data");
+        await press("Create show");
+
+        const dialog = screen.getByRole("dialog");
+        expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+            blocked,
+        );
+        expect(onCreated).not.toHaveBeenCalled();
+
+        // Still there at the step where the folder is chosen
+        for (let i = 0; i < 5; i++) await press("Back");
+        await heading("Project details");
+        expect(within(dialog).getByRole("alert")).toHaveTextContent(blocked);
+        await user.type(screen.getByPlaceholderText("Show name"), " 2");
+        await waitFor(() =>
+            expect(within(dialog).queryByRole("alert")).toBeNull(),
+        );
     });
 
     it("throws the draft away when the dialog closes while it's being made", async () => {

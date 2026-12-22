@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { SealWarningIcon } from "@phosphor-icons/react";
 import NewShowProgressIndicator from "./components/NewShowProgressIndicator";
 import NewShowNavigationButtons from "./components/NewShowNavigationButtons";
 import { NewShowStepId } from "../newShowTypes";
@@ -25,6 +26,8 @@ interface NewShowModalLayoutProps {
     blockedReason?: string;
     /** Goes up each time Enter is refused, so Next shows its reason */
     refusedEnterCount?: number;
+    /** Why the show couldn't be created, already translated */
+    errorMessage?: string;
 }
 
 export default function NewShowModalLayout({
@@ -46,6 +49,7 @@ export default function NewShowModalLayout({
     completedSteps,
     blockedReason,
     refusedEnterCount,
+    errorMessage,
 }: NewShowModalLayoutProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
@@ -95,6 +99,18 @@ export default function NewShowModalLayout({
             >
                 {children}
             </div>
+            {errorMessage && (
+                <div
+                    role="alert"
+                    className="bg-red/10 border-red/30 rounded-6 text-body flex items-start gap-8 border px-12 py-8 leading-tight"
+                >
+                    <SealWarningIcon
+                        size={16}
+                        className="text-red mt-[2px] shrink-0"
+                    />
+                    <p className="min-w-0 break-words">{errorMessage}</p>
+                </div>
+            )}
             <NewShowNavigationButtons
                 isFirstStep={isFirstStep}
                 isLastStep={isLastStep}
