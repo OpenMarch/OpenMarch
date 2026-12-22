@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { isJsonSafe } from "@/commands/result";
 import { isolationRefusal } from "@/commands/when";
+import * as moveEdits from "@/commands/moveEdits";
 import { createCues } from "@/db-functions/cues";
 import { getCurrentUndoGroup } from "@/db-functions/history";
 import {
@@ -29,9 +30,13 @@ import {
     selectedPageSync,
     useSelectedPageStore,
 } from "@/stores/SelectedPageStore";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    selectedStoredTimeline,
+    useTimelineSelectionStore,
+} from "@/stores/TimelineSelectionStore";
 import { defaultSettings, useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
+import * as showTiming from "@/timeline/showTiming";
 import { readShowTiming } from "@/timeline/showTiming";
 import { useIsolationPlanStore } from "@/timeline/timelineIsolationPlan";
 import { pageFlags } from "@/timeline/timelinePlayhead";
@@ -763,6 +768,87 @@ describeDbTests("session and visibility agent tools", (it) => {
         store().setStoredTimelines([page2Move, other]);
         expect(await revertNewest()).toBeNull();
         expect(store().isolation?.timelineId).toBe(other.id);
+    });
+
+    it("Revert puts back both timeline lines and the move selected, not only the range", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, page2Move } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+
+        // Nothing selected, with the lines on 1 and 9: behind the loop's start flag, so putting
+        // back the playhead alone would swap them
+        store().selectRange(1, 9);
+        store().selectNothing();
+        expect(
+            await run("control_playback", {
+                loop: { start_beat: 17, end_beat: 25 },
+            }),
+        ).toMatchObject({ ok: true });
+        expect(await revertNewest()).toBeNull();
+        expect(store()).toMatchObject({
+            startBeat: 1,
+            playheadBeat: 9,
+            selection: { kind: "none" },
+        });
+
+        // A move split off page 2 shares its range: going to the range selects the page's move
+        const split = { id: 9999, start: 9, end: 17, marcherIds: new Set([3]) };
+        store().setStoredTimelines([page2Move, split]);
+        store().selectRange(9, 17, split.id);
+        const entries = useAgentRevertStore.getState().entries.length;
+        const range = { range: { start_beat: 9, end_beat: 17 } };
+        expect(await run("go_to", range)).toMatchObject({ ok: true });
+        expect(selectedStoredTimeline(store())?.id).toBe(page2Move.id);
+        expect(useAgentRevertStore.getState().entries).toHaveLength(
+            entries + 1,
+        );
+        expect(await revertNewest()).toBeNull();
+        expect(selectedStoredTimeline(store())?.id).toBe(split.id);
+
+        // The same move by the same range is no change, so it adds no row
+        store().selectRange(9, 17, page2Move.id);
+        const before = useAgentRevertStore.getState().entries.length;
+        expect(await run("go_to", range)).toMatchObject({ ok: true });
+        expect(useAgentRevertStore.getState().entries).toHaveLength(before);
+    });
+
+    it("refuses when playback or Basic starts while the show is being read", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, isolate } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        const loop = { loop: { start_beat: 9, end_beat: 17 } };
+        const read = vi.spyOn(showTiming, "readShowTiming");
+        read.mockImplementationOnce(async (...args) => {
+            const timing = await readShowTiming(...args);
+            useIsPlayingStore.setState({ isPlaying: true });
+            return timing;
+        });
+        expect(await run("control_playback", loop)).toMatchObject({
+            ok: false,
+            code: "playing",
+        });
+        expect(store().loop).toBeNull();
+        useIsPlayingStore.setState({ isPlaying: false });
+
+        const find = vi.spyOn(moveEdits, "moveAt");
+        const { moveAt } = moveEdits;
+        find.mockImplementationOnce(async (...args) => {
+            useEditorModeStore.setState({ mode: "basic" });
+            return await moveAt(...args);
+        });
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: false,
+            code: "expert_only",
+        });
+        expect(store().isolation).toBeNull();
+        read.mockRestore();
+        find.mockRestore();
     });
 
     it("go_to sets ranges and isolates only where they show, but always leaves isolation", async ({

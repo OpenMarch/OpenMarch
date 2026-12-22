@@ -13,6 +13,7 @@ import { readShowTiming } from "@/timeline/showTiming";
 import { pageFlags } from "@/timeline/timelinePlayhead";
 import { idSchema } from "@/agents/agentIds";
 import {
+    listChangedRefusal,
     marcherSnapshotSchema,
     readListedPerformers,
     refuseIfListChanged,
@@ -236,13 +237,22 @@ export const deletePagesCommand: CommandDefinition<DeletePagesParams> = {
         const wanted = [...new Set(pages)];
         const refused = pagesRefusal(wanted, await pageCounts(ctx.db));
         if (refused) return refused;
-        if (ctx.dryRun)
+        if (ctx.dryRun) {
+            const stale = expected
+                ? listChangedRefusal(
+                      await verifyListedPages(ctx.db, expected, moves),
+                      "agents.tools.deletePages.listChanged",
+                      "pages",
+                  )
+                : null;
+            if (stale) return stale;
             return succeed(
                 tolgee.t("commands.deletePages.summaryDryRun", {
                     count: wanted.length,
                 }),
                 { target: { pages: wanted }, dryRun: true },
             );
+        }
         const written = await writeStep(
             ctx,
             "deletePages",

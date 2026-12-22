@@ -1,7 +1,8 @@
 /* eslint-disable max-lines-per-function */
 import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
-import { describeDbTests, type DbConnection } from "@/test/base";
+import { eq } from "drizzle-orm";
+import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     approveCard as approve,
     callAgentTool,
@@ -14,7 +15,12 @@ import {
     pageStarting,
     readFirstBeatId,
 } from "@/test/agentHarness";
-import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
+import * as history from "@/db-functions/history";
+import {
+    getCurrentUndoGroup,
+    performUndo,
+    transactionWithHistory,
+} from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
 import { appendPageOfCounts } from "@/db-functions/appendPages";
 import { createItems } from "@/db-functions/items";
@@ -52,6 +58,8 @@ import {
 import * as moveEdits from "../moveEdits";
 import { agentCommands } from "../registry";
 import { setHoldCommand } from "../holds";
+import { deletePagesCommand, pageDeleteSnapshots } from "../pageDeletes";
+import { setPathCommand } from "../paths";
 import { editPagesCommand, movePageFlagCommand } from "../pages";
 import { runCommand } from "../runCommand";
 
@@ -331,6 +339,49 @@ describeDbTests("list_moves and the move tools", (it) => {
     });
 });
 
+describeDbTests("split_marchers_out", (it) => {
+    it("refuses a performer on a drawn path, in the dry run too", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call } = await openShow(db);
+        const page2 = await pageStarting(db, 9);
+        expect(
+            (
+                await runCommand(
+                    setPathCommand,
+                    {
+                        performers: [2],
+                        when: { page: page2 },
+                        points: [{ x_steps: 0, y_steps: 30 }],
+                    },
+                    { surface: "agent", db },
+                )
+            ).result,
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        const move = await moveOver(db, 9, 17);
+        await expectSameRefusal(
+            db,
+            moveEdits.splitMarchersOutCommand,
+            { move, performers: [2] },
+            () =>
+                call("split_marchers_out", {
+                    move: `mv_${move}`,
+                    performers: ["m_2"],
+                }),
+            { code: "edit_refused" },
+        );
+        // Someone off the path may still leave
+        expect(
+            await call("split_marchers_out", {
+                move: `mv_${move}`,
+                performers: ["m_5"],
+            }),
+        ).toMatchObject({ ok: true });
+    });
+});
+
 describeDbTests("delete_moves", (it) => {
     /** Splits marchers 1 and 2 out of page 2's move into a move of their own */
     async function ownMove(db: DbConnection) {
@@ -410,20 +461,26 @@ describeDbTests("delete_moves", (it) => {
         const card = await openCard(call, "delete_moves", {
             moves: [`mv_${own}`],
         });
-        // The card's check passes, then the move changes before the write starts
-        vi.spyOn(moveEdits, "verifyListedMoves").mockImplementationOnce(
-            async () => {
-                await renameTimeline({ db, timelineId: own, name: "Solo" });
-                return { ok: true };
-            },
-        );
+        // The card's check, its dry run and the command's own plan pass, then the move changes
+        // before the write starts
+        const step = vi
+            .spyOn(history, "transactionWithHistory")
+            .mockImplementationOnce(async (...args) => {
+                // Straight to the table: an edit of the person's would be caught earlier, by the
+                // show's revision
+                await db
+                    .update(schema.timelines)
+                    .set({ name: "Solo" })
+                    .where(eq(schema.timelines.id, own));
+                return await transactionWithHistory(...args);
+            });
         const group = await getCurrentUndoGroup(db);
         expect(await approve(card.id)).toMatchObject({
             status: "failed",
             result: { ok: false, code: "stale_revision", ids: [`mv_${own}`] },
         });
-        // The rename is the only new step
-        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        expect(step.mock.calls[0]![1]).toBe("deleteMoves");
+        expect(await getCurrentUndoGroup(db)).toBe(group);
         expect(
             (await moveEdits.readMoves(db)).moves.some((m) => m.id === own),
         ).toBe(true);
@@ -538,6 +595,30 @@ describeDbTests("delete_pages", (it) => {
             result: { ok: false, code: "stale_revision" },
         });
         expect(await getCurrentUndoGroup(db)).toBe(group);
+    });
+
+    it("a dry run refuses a list that has changed, as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await openShow(db);
+        const page2 = await pageStarting(db, 9);
+        const expected = await pageDeleteSnapshots(db, [page2], "keep");
+        const dry = async () =>
+            (
+                await runCommand(
+                    deletePagesCommand,
+                    { pages: [page2], moves: "keep", expected },
+                    { surface: "agent", db, dryRun: true },
+                )
+            ).result;
+        expect(await dry()).toMatchObject({ ok: true, dryRun: true });
+        await movePageFlag({ db, pageId: page2, beat: 19 });
+        expect(await dry()).toMatchObject({
+            ok: false,
+            code: "stale_revision",
+            param: "pages",
+        });
     });
 
     it("lists the holds that go with a page's moves, and refuses when one is added while the card is open", async ({

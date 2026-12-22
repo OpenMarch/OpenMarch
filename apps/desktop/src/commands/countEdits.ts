@@ -17,6 +17,8 @@ import {
     deleteCounts,
     endMovesEarly,
     hiddenSetsIn,
+    emptiesAssignmentIn,
+    holdDrillRefusal,
     insertCounts,
     readMoves,
     type CountEditResult,
@@ -26,6 +28,7 @@ import {
     invalidateTempoQueries,
     invalidMusicParam,
     musicCountSchema,
+    occurrenceSchema,
     pagesOver,
     resolveMeasure,
     resolveMusicCount,
@@ -71,6 +74,7 @@ const insertCountsParams = z
                     .number()
                     .int()
                     .describe("The measure number as get_music returns it."),
+                occurrence: occurrenceSchema,
                 count: z
                     .number()
                     .int()
@@ -122,13 +126,22 @@ async function planInsert(
     let at: number;
     let count: number;
     if (p.at.count === undefined) {
-        const found = resolveMeasure(p.at.measure, tempo.data, "at.measure");
+        const found = resolveMeasure(
+            { number: p.at.measure, occurrence: p.at.occurrence },
+            tempo.data,
+            "at.measure",
+            "at.occurrence",
+        );
         if ("refusal" in found) return found;
         at = found.measure.start;
         count = found.measure.counts;
     } else {
         const found = resolveMusicCount(
-            { measure: p.at.measure, count: p.at.count },
+            {
+                measure: p.at.measure,
+                occurrence: p.at.occurrence,
+                count: p.at.count,
+            },
             tempo.data,
             "at",
         );
@@ -161,6 +174,17 @@ async function planInsert(
                 { param: "drill" },
             ),
         };
+    if (p.drill === "hold") {
+        // Refused by the write too (`endMovesEarly`): checked here so a dry run says so
+        const reason = await holdDrillRefusal(
+            conn,
+            plan.breath.map((m) => m.id),
+        );
+        if (reason !== null)
+            return {
+                refusal: refuse("edit_refused", reason, { param: "drill" }),
+            };
+    }
     if (p.drill === "keep" && !plan.keepRespaced)
         return invalidMusicParam("drill", '"shift" ("keep" is for one count)');
     const spot = Math.max(1, at - 1);
@@ -274,6 +298,7 @@ const deleteCountsParams = z
             .describe(
                 "A whole measure to remove, by its number as get_music returns it (as Remove measure). Give range or measure.",
             ),
+        occurrence: occurrenceSchema,
         drill: z
             .enum(["keep", "shift"])
             .describe(`Edit music's answer. ${KEEP} ${SHIFT}`),
@@ -288,6 +313,10 @@ const deleteCountsParams = z
     .refine((p) => (p.range === undefined) !== (p.measure === undefined), {
         message: "give range or measure",
         path: ["range"],
+    })
+    .refine((p) => p.occurrence === undefined || p.measure !== undefined, {
+        message: "give occurrence with measure, or inside range's counts",
+        path: ["occurrence"],
     });
 
 export type DeleteCountsParams = z.infer<typeof deleteCountsParams>;
@@ -297,7 +326,12 @@ function spanToRemove(
     tempo: Tempo,
 ): { from: number; to: number } | { refusal: CommandRefusal } {
     if (p.measure !== undefined) {
-        const found = resolveMeasure(p.measure, tempo.data, "measure");
+        const found = resolveMeasure(
+            { number: p.measure, occurrence: p.occurrence },
+            tempo.data,
+            "measure",
+            "occurrence",
+        );
         if ("refusal" in found) return found;
         const { start, counts } = found.measure;
         return {
@@ -338,7 +372,10 @@ async function planDelete(
     )
         return refused("tempoMode.errors.wouldRemovePage");
     const moves = await readMoves(conn);
-    if (moves.some((m) => m.start >= from && m.end <= to))
+    if (
+        moves.some((m) => m.start >= from && m.end <= to) ||
+        (await emptiesAssignmentIn(conn, from, to))
+    )
         return refused("commands.deleteCounts.refusedEmptyMove");
     const plan = planRemoveCounts({
         data: tempo.data,

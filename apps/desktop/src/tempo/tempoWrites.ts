@@ -21,7 +21,12 @@ import {
 } from "@/db-functions/timelineRipple";
 import { FIRST_PAGE_ID, updateLastPageCounts } from "@/db-functions/page";
 import { ensureCountsInTransaction } from "@/db-functions/endlessCounts";
-import { resizeTimelineInTransaction } from "@/db-functions/timelineResize";
+import {
+    readTimelineResizeLimits,
+    resizeTimelineInTransaction,
+    timelineResizeRefusal,
+} from "@/db-functions/timelineResize";
+import { translateTimelineText } from "@/timeline/translateTimelineText";
 import {
     createMeasuresInTransaction,
     deleteMeasuresInTransaction,
@@ -490,6 +495,47 @@ export async function readMoves(
         })
         .from(schema.timelines);
     return rows;
+}
+
+/** Whether removing counts `from`..`to - 1` leaves a marcher's part of a move with no counts */
+export async function emptiesAssignmentIn(
+    q: DbConnection | DbTransaction,
+    from: number,
+    to: number,
+): Promise<boolean> {
+    const a = schema.timeline_assignments;
+    const row = await q
+        .select({ id: a.id })
+        .from(a)
+        .where(and(gte(a.start_beat, from), lte(a.end_beat, to)))
+        .limit(1)
+        .get();
+    return row !== undefined;
+}
+
+/** Why `endMovesEarly` would refuse these moves, or null when it wouldn't; writes nothing */
+export async function holdDrillRefusal(
+    q: DbConnection | DbTransaction,
+    timelineIds: readonly number[],
+): Promise<string | null> {
+    const ended = new Set<number>();
+    for (const id of timelineIds) {
+        const limits = await readTimelineResizeLimits(q, id);
+        if (!limits || limits.end - limits.start < 2)
+            return tolgee.t("tempoMode.errors.moveOneCountLong");
+        // The moves before it in the list already end a count early when it is resized
+        const taken = limits.taken.map((t) =>
+            ended.has(t.timelineId) ? { ...t, end: t.end - 1 } : t,
+        );
+        const refusal = timelineResizeRefusal(
+            { ...limits, taken },
+            limits.start,
+            limits.end - 1,
+        );
+        if (refusal) return translateTimelineText(refusal);
+        ended.add(id);
+    }
+    return null;
 }
 
 /**
