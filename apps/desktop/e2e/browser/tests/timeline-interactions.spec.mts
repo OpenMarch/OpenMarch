@@ -160,7 +160,6 @@ async function selectedClip(show: Show) {
 test.describe("the selected clip's edges under the start flag and the playhead (#593)", () => {
     test.use({
         appSettings: { optOutAnalytics: true, editorMode: "expert" },
-        allowedPageErrors: [/Audio worklet error/],
         initScript: "localStorage.setItem('openmarch:inputMode', 'mouse');",
     });
 
