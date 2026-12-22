@@ -7,6 +7,7 @@ import otmViewLight from "@/assets/otm/viewlight.png";
 import fieldDark from "@/assets/editor/field.dark.png";
 import fieldLight from "@/assets/editor/field.light.png";
 import sideline from "@/assets/editor/3d/sideline.png";
+import { LogoOnTheMove } from "../Logos";
 
 // LandingImages is a React island, so its pictures are resized here
 const [editorDark, editorLight, preview] = await Promise.all(
@@ -29,10 +30,11 @@ const [editorDark, editorLight, preview] = await Promise.all(
         <h1
             class="text-h1 leading-[130%] max-[580px]:text-h2 tracking-tighter text-left motion-preset-slide-up motion-delay-150"
         >
-            Free & open-source drill writing software
+            OpenMarch, <br /> Limitless by Design
         </h1>
         <p class="text-body text-left motion-preset-fade-lg motion-delay-250">
-            OpenMarch is an easy to use drill writing app for the marching arts.
+            Professional drill writing software for marching bands, drum corps
+            and indoor ensembles.
         </p>
         <div
             class="flex flex-wrap gap-8 motion-preset-fade-lg motion-delay-250"
@@ -76,7 +78,14 @@ const [editorDark, editorLight, preview] = await Promise.all(
                 quality={80}
                 class="block dark:hidden aspect-1094/535 h-auto w-400 max-[1200px]:w-[70%] max-[580px]:w-[72%] rounded-6 object-center object-cover"
             />
-            <h3 class="text-h4">OpenMarch: On The Move</h3>
+            <div class="flex gap-6 items-center">
+                <LogoOnTheMove
+                    className="text-accent shrink-0"
+                    width="11"
+                    height="26"
+                />
+                <h3 class="text-h4">Pairs with OpenMarch: On The Move</h3>
+            </div>
         </div>
     </div>
     <div

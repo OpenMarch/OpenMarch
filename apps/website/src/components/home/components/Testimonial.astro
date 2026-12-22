@@ -1,6 +1,7 @@
 ---
 import { getImage, Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
+import { ArrowRightIcon } from "@phosphor-icons/react";
 
 interface Props {
     align?: "top" | "bottom";
@@ -11,6 +12,7 @@ interface Props {
     logo?: ImageMetadata;
     author?: string;
     href?: string;
+    linkTitle?: string;
 }
 const {
     className,
@@ -20,6 +22,7 @@ const {
     logo,
     author,
     href,
+    linkTitle,
 } = Astro.props;
 
 const optimizedImg = bgImageSrc
@@ -33,7 +36,7 @@ const optimizedImg = bgImageSrc
 
 <div
     class:list={[
-        "relative overflow-hidden p-24 max-[1200px]:p-12 max-[760px]:p-8 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-center bg-no-repeat",
+        "relative aspect-video overflow-hidden p-8 rounded-6 border border-stroke bg-fg-1 flex flex-col bg-cover bg-center bg-no-repeat",
         {
             "justify-end": align === "bottom",
             "justify-start": align === "top",
@@ -61,12 +64,12 @@ const optimizedImg = bgImageSrc
     {
         href ? (
             <a
-                class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-16 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6 hover:border-accent duration-150"
+                class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-12 flex flex-col gap-8 border border-stroke rounded-6 hover:border-accent duration-150"
                 href={href}
             >
                 <div class="w-full flex justify-between items-center">
-                    <h3 class="text-h4">
-                        {logo ? (
+                    <h3 class="text-h5">
+                        {typeof title !== "string" ? (
                             <Image
                                 src={logo}
                                 alt={title}
@@ -83,12 +86,18 @@ const optimizedImg = bgImageSrc
                         <slot />
                     </p>
                 )}
+                {linkTitle && (
+                    <div class="flex items-center gap-6">
+                        <p class="text-accent">{linkTitle}</p>
+                        <ArrowRightIcon className="text-accent" />
+                    </div>
+                )}
             </a>
         ) : (
-            <div class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-16 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6">
+            <div class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-12 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6">
                 <div class="w-full flex justify-between items-center">
-                    <h3 class="text-h4">
-                        {logo ? (
+                    <h3 class="text-h5">
+                        {typeof title !== "string" ? (
                             <Image
                                 src={logo}
                                 alt={title}
