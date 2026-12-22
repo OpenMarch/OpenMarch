@@ -10,8 +10,9 @@ the user, and don't start or resume a package unless they say how to adapt
 it. Work goes through issues on `OpenMarch/OpenMarch` instead
 (`docs/agents/work-tracking.md`).
 
-Follow `docs/3d/WORKER.md` exactly, for work package `$ARGUMENTS`. If no ID
-was given, choose one as that file's step 2 describes.
+Once the user has said how to adapt it, follow `docs/3d/WORKER.md` for work
+package `$ARGUMENTS`, with their changes in place of the steps they replace.
+If no ID was given, choose one as that file's step 2 describes.
 
 That file is the source of truth; this skill only points to it, so every tool
 and person runs the same procedure. Checkpoint as it says, and end with its

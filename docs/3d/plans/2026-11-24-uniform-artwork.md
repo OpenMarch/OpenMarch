@@ -73,9 +73,14 @@ holds what doesn't change much.
 
 Anyone can pick up a step, with or without agents.
 
-1. Check #1274 and the issue. If someone is assigned and the issue is In progress, talk to them
-   first.
-2. Claim the issue: assign yourself, as
+The issue and pull request numbers in this file are the fork's
+(`AlexDumo/OpenMarch-timeline#n`). They are history now, and new work is claimed on
+`OpenMarch/OpenMarch`.
+
+1. Look for an open issue or pull request on `OpenMarch/OpenMarch` that already covers the step. If
+   someone is assigned, talk to them first.
+2. If there is none, open an issue on `OpenMarch/OpenMarch` that links to the fork's step issue.
+   Claim it by assigning yourself, as
    [docs/agents/work-tracking.md](../../agents/work-tracking.md) says.
 3. Branch from `uniforms/host`, after `main` has been merged into it, and open the pull request
    **into `uniforms/host`**, never into `main`.

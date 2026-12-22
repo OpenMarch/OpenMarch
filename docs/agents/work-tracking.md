@@ -10,7 +10,7 @@ New work happens on the main repository, `OpenMarch/OpenMarch`: issues, branches
 4. **Open the pull request** into `main` with `gh pr create -R OpenMarch/OpenMarch --base main`, using `.github/pull_request_template.md`, and put `Closes #n` in the body. The repository only allows squash merges, and `main` needs every required check to pass.
 5. **Stopping without finishing**: unassign yourself and say why in a comment on the issue.
 
-An integration branch for a large feature (such as `shapes/host`) also lives on `origin`. Sub-pull requests target it, and it reaches `main` in one pull request.
+An integration branch for a large feature (such as `shapes/host`) also lives on `origin`. Sub-pull requests target it, and it reaches `main` in one pull request. GitHub only closes issues from pull requests into the default branch, so `Closes #n` in a sub-pull request does nothing: write `Part of #n` there, and put the `Closes #n` lines in the final pull request into `main`.
 
 ## Issues filed on the fork
 
