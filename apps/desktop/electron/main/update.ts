@@ -424,11 +424,12 @@ export function createUpdateController(
             set({ kind: "upToDate", checkedAt: now() });
         });
         updater.on("update-available", (info: FoundUpdate) => {
-            foundVersion = info.version;
-            state = { ...state, releaseNotes: releaseNotesFor(info) };
-            // A check that ends while its update already downloads changes nothing
+            // A check that ends while an update already downloads changes nothing, even if it
+            // found a newer one: the version and notes stay those of the download
             const { kind } = state.phase;
             if (kind === "downloading" || kind === "downloaded") return;
+            foundVersion = info.version;
+            state = { ...state, releaseNotes: releaseNotesFor(info) };
             // Straight to a quiet download, so "Update available" never flashes in the title
             // bar on its way to "Update ready"
             if (state.automaticDownload && canInstallHere())
@@ -455,8 +456,10 @@ export function createUpdateController(
                     total: progress.total,
                 }),
         );
-        updater.on("update-downloaded", (info: { version: string }) => {
+        updater.on("update-downloaded", (info: FoundUpdate) => {
             foundVersion = info.version;
+            if (info.releaseNotes)
+                state = { ...state, releaseNotes: releaseNotesFor(info) };
             const ready = () =>
                 set({ kind: "downloaded", version: info.version });
             // macOS: stays at 100% until Squirrel has it too (`nativeStaging`)

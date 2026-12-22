@@ -10,12 +10,12 @@ export interface ReleaseNoteSection {
  * update, what to test, known problems) stays there. docs/releases/beta.md tells whoever writes
  * the notes about these.
  */
-const CHANGE_HEADINGS: Record<string, "new" | "changed" | "fixed"> = {
-    new: "new",
-    "what's new": "new",
-    changed: "changed",
-    fixed: "fixed",
-};
+const CHANGE_HEADINGS = new Map([
+    ["new", "new"],
+    ["what's new", "new"],
+    ["changed", "changed"],
+    ["fixed", "fixed"],
+]);
 
 const plain = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
 
@@ -24,7 +24,14 @@ const plain = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
  * full stop or pull request numbers.
  */
 function shortLine(item: Element): string {
-    const first = [...item.childNodes].find((node) => plain(node.textContent));
+    const firstIn = (parent: Element) =>
+        [...parent.childNodes].find((node) => plain(node.textContent));
+    const start = firstIn(item);
+    // Bullets with blank lines between them come wrapped in paragraphs
+    const first =
+        start instanceof Element && start.tagName === "P"
+            ? firstIn(start)
+            : start;
     const bold = first instanceof Element && /^(STRONG|B)$/.test(first.tagName);
     let line: string;
     if (bold) line = plain(first.textContent);
@@ -54,9 +61,10 @@ export function releaseNoteSections(
         for (const element of body.children) {
             if (/^H[1-6]$/.test(element.tagName)) {
                 const heading = plain(element.textContent);
-                const kind =
-                    CHANGE_HEADINGS[heading.toLowerCase().replace("’", "'")];
-                current = kind && sections.get(kind);
+                const kind = CHANGE_HEADINGS.get(
+                    heading.toLowerCase().replace("’", "'"),
+                );
+                current = kind ? sections.get(kind) : undefined;
                 if (kind && !current) {
                     current = { heading, items: new Set() };
                     sections.set(kind, current);

@@ -56,6 +56,26 @@ describe("releaseNoteSections", () => {
         ]);
     });
 
+    it("reads bullets wrapped in paragraphs the same way", () => {
+        expect(
+            releaseNoteSections([
+                notes(
+                    `<h2>New</h2><ul>
+<li>
+<p><strong>Add field options</strong> to the toolbar.</p>
+</li>
+<li>
+<p>Export faster. Much faster.</p>
+<p>More.</p>
+</li>
+</ul>`,
+                ),
+            ]),
+        ).toEqual([
+            { heading: "New", items: ["Add field options", "Export faster"] },
+        ]);
+    });
+
     it("joins skipped versions under one heading, newest first", () => {
         expect(
             releaseNoteSections([
@@ -72,5 +92,10 @@ describe("releaseNoteSections", () => {
         expect(releaseNoteSections([])).toEqual([]);
         expect(releaseNoteSections([notes("<p>Hello</p>")])).toEqual([]);
         expect(releaseNoteSections([notes("<h2>Fixed</h2>")])).toEqual([]);
+        expect(
+            releaseNoteSections([
+                notes("<h2>constructor</h2><ul><li>Hi</li></ul>"),
+            ]),
+        ).toEqual([]);
     });
 });

@@ -410,6 +410,29 @@ describe("createUpdateController", () => {
         expect(phase().kind).toBe("downloading");
     });
 
+    it("keeps the download's version and notes when a check finds a newer update", async () => {
+        const { controller, updater } = setup();
+        const announce = (version: string) =>
+            updater.emit("update-available", {
+                version,
+                releaseNotes: version,
+            });
+        updater.nextCheck = () => announce("0.2.1");
+        await controller.check();
+        await controller.download();
+        announce("0.2.2");
+        updater.emit("download-progress", {
+            percent: 50,
+            bytesPerSecond: 1,
+            transferred: 1,
+            total: 2,
+        });
+        expect(controller.getState()).toMatchObject({
+            phase: { kind: "downloading", version: "0.2.1" },
+            releaseNotes: [{ version: "0.2.1", html: "0.2.1" }],
+        });
+    });
+
     it("reports a download that fails while a background check runs", async () => {
         const { controller, updater, phase } = setup();
         updater.nextCheck = found("0.2.1");
