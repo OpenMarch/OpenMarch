@@ -321,11 +321,8 @@ export default function NewShowDialog({
             field: null,
             performers: null,
         }));
-        setCompletedSteps((prev) => {
-            const next = new Set(prev);
-            next.delete(0);
-            return next;
-        });
+        // The mode decides which steps there are, so earlier step numbers mean nothing now
+        setCompletedSteps(new Set());
         setDrillResult(null);
         setDrillActiveStep(null);
     }, []);
@@ -386,11 +383,7 @@ export default function NewShowDialog({
                     pageNumberOffset: result.pageNumberOffset,
                 },
             }));
-            setCompletedSteps((prev) => {
-                const next = new Set(prev);
-                next.delete(0);
-                return next;
-            });
+            setCompletedSteps(new Set());
         } catch (error) {
             conToastError(t("launchpage.newShow.errors.importFailed"), error);
         } finally {
@@ -410,11 +403,7 @@ export default function NewShowDialog({
                 ...prev,
                 start: { mode: "importDrill" },
             }));
-            setCompletedSteps((prev) => {
-                const next = new Set(prev);
-                next.delete(0);
-                return next;
-            });
+            setCompletedSteps(new Set());
             try {
                 const draftFilePath = await ensureDraftCreated();
                 if (!draftFilePath) {
