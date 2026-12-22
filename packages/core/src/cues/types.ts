@@ -42,6 +42,8 @@ export type PerformerCarry =
     | "winds"
     | "battery"
     | "flag"
+    /** A swing flag or double swing flags: their own positions and moves, not the 6 ft flag's. */
+    | "swing"
     | "rifle"
     | "sabre"
     | "none";

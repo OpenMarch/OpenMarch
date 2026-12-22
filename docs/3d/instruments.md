@@ -540,7 +540,10 @@ points and where the elbows go.
   from the fist, the silk trailing back and a little down so it clears the
   ground. One swing flag is in the right hand with the left arm relaxed at
   the side; a pair puts one in each hand, the left flag the right one's
-  mirror image through the body's center plane.
+  mirror image through the body's center plane. Since 2026-12-19 the elbow
+  bends a little back, at the arm's own lengths, and the free left hand
+  points a touch out from straight down; other positions and moves are in
+  [guard/swing.md](guard/swing.md).
 - **rifle.** Always level, in every state (owner, 2026-10-09): across the
   front of the body at the waist, top up, the butt out past the right hip
   and the muzzle to the performer's left. Right hand at the wrist of the

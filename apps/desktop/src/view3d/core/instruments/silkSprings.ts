@@ -55,6 +55,34 @@ export const SILK_SPRINGS = {
     inertia: 0.21,
     /** The most of that, gravities. */
     inertiaMost: 2,
+    /**
+     * In a spin the cloth is flung out from the pole's middle, which it
+     * turns about: `fling` of what that takes, and `trail` of it back along
+     * its own way round, as the air holds it; `flingMost` the most it
+     * counts for, gravities. At 120 a drop spin's fly feels 4 to 5.
+     */
+    fling: 1.2,
+    trail: 0.8,
+    flingMost: 2.5,
+    /**
+     * How much of the pole's turn a swing dies toward, not toward still: the
+     * fly's spring alone turns about half as fast as a drop spin, and hung
+     * back and down from it. And over how long the cloth gathers a spin, s;
+     * it lets go of one as soon as the pole does.
+     */
+    carried: 0.93,
+    gathers: 0.09,
+    /**
+     * A move whose silk stays in the plane its pole turns in
+     * (`GuardMove.silkInPlane`) holds it flat there: how fast what leaves
+     * that plane dies, per second, and from what turn of the pole it starts
+     * to and does wholly, rad/s. Nothing made up pushes the cloth out of
+     * the plane then.
+     */
+    flat: 22,
+    flattens: [1, 3],
+    /** How much harder it is flung out then: 1 is twice as hard. */
+    steady: 1,
     /** How light the pulls on the cloth are when it goes slack, gravities: it then keeps the way it was going. */
     slack: 1.94,
     /** How near its pole's line a segment may lie (the sine of the angle between), the sleeve's first. */
@@ -147,14 +175,15 @@ export const SILK_NET: SilkNet = { rows: 4, segments: 5 };
 export const SILK_NET_LOW: SilkNet = { rows: 3, segments: 4 };
 
 /** Where the arms start in a read ({@link SILK_READ_FLOATS}), and how many floats an arm is. */
-export const SILK_READ_ARMS = 13;
+export const SILK_READ_ARMS = 14;
 const ARMS = SILK_READ_ARMS;
 const ARM = 12;
 /**
  * Floats in one read of the pole: the top of the hoist (3), the way up the
  * pole (3) and out to the fly's side (3) as the frame has them, not unit
  * length; the heading's cosine and sine; the performer's travel over the
- * ground (x, z), m/s; then each arm's shoulder, elbow, wrist and hand (3
+ * ground (x, z), m/s; how far the pole's move holds the silk in the plane
+ * it turns in, 0 to 1 (`GuardMove.silkInPlane`); then each arm's shoulder, elbow, wrist and hand (3
  * each), the left's first. All in the performer's space as they faced then.
  */
 export const SILK_READ_FLOATS = ARMS + 2 * ARM;
@@ -548,6 +577,8 @@ export interface SilkCloth {
     fly: number;
     header: number;
     bare: number;
+    /** Whether its sleeve rolls over on its pole in a spin (`SilkSpec.loose`). */
+    loose?: boolean;
     body: number;
     arms?: boolean;
 }
@@ -556,7 +587,7 @@ export interface SilkCloth {
 export interface SilkReplay {
     /** The step the two end at; NaN for none yet. */
     at: number;
-    /** Directions, their speeds, and where each segment ends: 9 floats a segment; then each arm's side the cloth is on (3), and the air the pole has stirred (m²/s²). */
+    /** Directions, their speeds, and where each segment ends: 9 floats a segment; then each arm's side the cloth is on (3), the air the pole has stirred (m²/s²), and the spin the cloth has gathered (3, rad/s). */
     older: Float64Array;
     newer: Float64Array;
     /** Reads of the pole by step, in a ring, and the step each is of. */
@@ -637,7 +668,7 @@ export class SilkSprings {
             narrow: along(P.narrow, k, segments),
             clear: along(P.clear, k, segments),
         }));
-        this.floats = this.nodes * 9 + 7;
+        this.floats = this.nodes * 9 + 10;
         this.frame = new Float64Array(this.floats);
         this.ends = new Float64Array(this.nodes * 3);
         this.before = new Float64Array(this.nodes * 3);
@@ -941,7 +972,7 @@ export class SilkSprings {
         }
         // (no side yet: the one it is on)
         const q = this.nodes * 9;
-        state.fill(0, q, q + 7);
+        state.fill(0, q, q + 10);
         if (!cloth.arms) return;
         this.sideOf(cloth, reads, o, state);
     }
@@ -1122,6 +1153,44 @@ export class SilkSprings {
         gy = gy * most - 1;
         gz *= most;
 
+        const arms = cloth.arms === true && tall > 0;
+        if (arms) this.freeHands(cloth, to, oB);
+
+        // how the pole turns, rad/s, and the spin the cloth has gathered of it
+        const al = 1 / (Math.sqrt(aYx * aYx + aYy * aYy + aYz * aYz) || 1);
+        const turnX = ((aYy * Yz - aYz * Yy) * al) / h;
+        const turnY = ((aYz * Yx - aYx * Yz) * al) / h;
+        const turnZ = ((aYx * Yy - aYy * Yx) * al) / h;
+        const spin = this.nodes * 9 + 7;
+        const gathers = 1 - Math.exp(-h / P.gathers);
+        let Wx = state[spin] + gathers * (turnX - state[spin]);
+        let Wy = state[spin + 1] + gathers * (turnY - state[spin + 1]);
+        let Wz = state[spin + 2] + gathers * (turnZ - state[spin + 2]);
+        let W2 = Wx * Wx + Wy * Wy + Wz * Wz;
+        const turns = turnX * turnX + turnY * turnY + turnZ * turnZ;
+        if (W2 > turns) {
+            Wx = turnX;
+            Wy = turnY;
+            Wz = turnZ;
+            W2 = turns;
+        }
+        state[spin] = Wx;
+        state[spin + 1] = Wy;
+        state[spin + 2] = Wz;
+        // the way out of the plane the pole sweeps, and how firmly the cloth is held in it
+        const wl = 1 / (Math.sqrt(W2) + 1e-6);
+        const Nx = Wx * wl;
+        const Ny = Wy * wl;
+        const Nz = Wz * wl;
+        const planar =
+            to[oB + 13] * ramp(P.flattens[0], P.flattens[1], Math.sqrt(W2));
+        const flings = P.fling * (1 + planar * P.steady);
+        const flingMost = P.flingMost * (1 + 0.5 * planar * P.steady);
+        const stays = 1 - Math.exp(-h * P.flat * planar);
+        const Mx = bTx - mid * bYx;
+        const My = bTy - mid * bYy;
+        const Mz = bTz - mid * bYz;
+
         // toward its own side of the pole, but never up: the sleeve turns
         // freely on a pole that leans, and the cloth falls to its low side
         const lean = 1 - Yy * Yy;
@@ -1129,9 +1198,20 @@ export class SilkSprings {
             lean > 1e-6
                 ? (Math.max(Xy, 0) * ramp(P.leans[0], P.leans[1], lean)) / lean
                 : 0;
-        const ownX = Xx + climbs * Yy * Yx;
-        const ownY = Xy - climbs * lean;
-        const ownZ = Xz + climbs * Yy * Yz;
+        let ownX = Xx + climbs * Yy * Yx;
+        let ownY = Xy - climbs * lean;
+        let ownZ = Xz + climbs * Yy * Yz;
+        // a loose sleeve whose own side leads the way round rolls over on its
+        // pole, to the side the cloth trails on
+        const Rx = Ny * Yz - Nz * Yy;
+        const Ry = Nz * Yx - Nx * Yz;
+        const Rz = Nx * Yy - Ny * Yx;
+        const rolls = cloth.loose
+            ? 2 * planar * Math.max(ownX * Rx + ownY * Ry + ownZ * Rz, 0)
+            : 0;
+        ownX -= rolls * Rx;
+        ownY -= rolls * Ry;
+        ownZ -= rolls * Rz;
         const { pulls } = this;
         // how much the travel has of the air there is, over its own square:
         // the pole's sweep stirs up the rest
@@ -1173,13 +1253,12 @@ export class SilkSprings {
                 (Math.max(px * vx + pz * vz, 0) + P.back * pace) * travels;
             px -= into * vx;
             pz -= into * vz;
-            pulls[r * 3] = px;
-            pulls[r * 3 + 1] = side * ownY;
-            pulls[r * 3 + 2] = pz;
+            const py = side * ownY;
+            const leaves = planar * (px * Nx + py * Ny + pz * Nz);
+            pulls[r * 3] = px - leaves * Nx;
+            pulls[r * 3 + 1] = py - leaves * Ny;
+            pulls[r * 3 + 2] = pz - leaves * Nz;
         }
-        const arms = cloth.arms === true && tall > 0;
-        if (arms) this.freeHands(cloth, to, oB);
-
         for (let k = 0; k < segments; k++) {
             const K = segs[k];
             const w2 = h * K.rate * K.rate;
@@ -1203,7 +1282,25 @@ export class SilkSprings {
                 let Fx = gx + air * wx;
                 let Fy = gy + air * wy;
                 let Fz = gz + air * wz;
-                const F = Math.sqrt(Fx * Fx + Fy * Fy + Fz * Fz);
+                // a spin flings it out from the pole's middle, and it trails its own way round
+                const rx = state[i + 6] - Mx;
+                const ry = state[i + 7] - My;
+                const rz = state[i + 8] - Mz;
+                const rw = W2 > 1e-9 ? (rx * Wx + ry * Wy + rz * Wz) / W2 : 0;
+                const ux = rx - rw * Wx;
+                const uy = ry - rw * Wy;
+                const uz = rz - rw * Wz;
+                const ul = Math.sqrt(ux * ux + uy * uy + uz * uz) + 1e-6;
+                const load = (W2 * ul) / P.gravity;
+                const C = load / Math.sqrt(1 + sq(load / flingMost));
+                const out = (C * flings) / ul;
+                const back = (-C * P.trail) / (ul * Math.sqrt(W2 + 1e-9));
+                const Cx = out * ux + back * (Wy * uz - Wz * uy);
+                const Cy = out * uy + back * (Wz * ux - Wx * uz);
+                const Cz = out * uz + back * (Wx * uy - Wy * ux);
+                const F =
+                    Math.sqrt(Fx * Fx + Fy * Fy + Fz * Fz) +
+                    Math.sqrt(Cx * Cx + Cy * Cy + Cz * Cz);
                 // the body holds it off
                 let hold = 0;
                 let nx = 0;
@@ -1254,9 +1351,9 @@ export class SilkSprings {
                 Fx = (Fx - sleeve * Yx) * f;
                 Fy = (Fy - sleeve * Yy) * f;
                 Fz = (Fz - sleeve * Yz) * f;
-                let Tx = Fx + ql * qx + nx;
-                let Ty = Fy + ql * qy;
-                let Tz = Fz + ql * qz + nz;
+                let Tx = Fx + Cx * f + ql * qx + nx;
+                let Ty = Fy + Cy * f + ql * qy;
+                let Tz = Fz + Cz * f + ql * qz + nz;
                 let pull = F * f + K.open + hold;
                 if (k > 0) {
                     Tx += K.follow * before[b - 3];
@@ -1286,17 +1383,31 @@ export class SilkSprings {
                     1 / (1 + K.open + (k > 0 ? K.follow : 0) + 2 * P.weave);
                 const firm = (Math.min(pull * all, 1) / pull) * w2;
                 const Td = Tx * dx + Ty * dy + Tz * dz;
-                let sx = (state[i + 3] + firm * (Tx - Td * dx)) * dies;
-                let sy = (state[i + 4] + firm * (Ty - Td * dy)) * dies;
-                let sz = (state[i + 5] + firm * (Tz - Td * dz)) * dies;
+                // (dying toward the spin, not toward still)
+                const goes = P.carried * (1 - dies);
+                let sx =
+                    (state[i + 3] + firm * (Tx - Td * dx)) * dies +
+                    goes * (Wy * dz - Wz * dy);
+                let sy =
+                    (state[i + 4] + firm * (Ty - Td * dy)) * dies +
+                    goes * (Wz * dx - Wx * dz);
+                let sz =
+                    (state[i + 5] + firm * (Tz - Td * dz)) * dies +
+                    goes * (Wx * dy - Wy * dx);
                 const held =
                     1 / (1 + (h * (sx * sx + sy * sy + sz * sz)) / P.drag);
                 sx *= held;
                 sy *= held;
                 sz *= held;
-                let ex = dx + h * sx;
-                let ey = dy + h * sy;
-                let ez = dz + h * sz;
+                // (what of its swing and its way leaves the plane the pole sweeps dies)
+                const swings = stays * (sx * Nx + sy * Ny + sz * Nz);
+                sx -= swings * Nx;
+                sy -= swings * Ny;
+                sz -= swings * Nz;
+                const strays = stays * (dx * Nx + dy * Ny + dz * Nz);
+                let ex = dx + h * sx - strays * Nx;
+                let ey = dy + h * sy - strays * Ny;
+                let ez = dz + h * sz - strays * Nz;
                 let el = 1 / Math.sqrt(ex * ex + ey * ey + ez * ez);
                 ex *= el;
                 ey *= el;

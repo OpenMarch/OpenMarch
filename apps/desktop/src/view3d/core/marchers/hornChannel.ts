@@ -154,9 +154,10 @@ export function performerCarryOf(family: HoldFamily | null): PerformerCarry {
         case "cymbals":
             return "battery";
         case "flag":
+            return "flag";
         case "swingFlag":
         case "doubleSwingFlag":
-            return "flag";
+            return "swing";
         case "rifle":
             return "rifle";
         case "sabre":

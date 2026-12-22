@@ -1,6 +1,6 @@
 # Color guard moves: how to add one
 
-The 3D View draws guard equipment (flag, rifle, sabre) from Position cues. A
+The 3D View draws guard equipment (flag, rifle, sabre, swing flags) from Position cues. A
 cue names either a **position** (a lasting hold) or a **move** (a toss or spin
 that plays over the position underneath it). This guide is for the people who
 add positions and moves to one family. It describes the code as built.
@@ -15,7 +15,10 @@ drop spin, its toss by number (`flag.toss`, 1 to 4), its pop
 (`flag.pop`), double time, cone, carve, flutter, 45 toss and parallel toss (`flag.parallelToss`, 1 to 3; [flag.md](flag.md)); and the sabre's right flat, left flat and
 vertical, its drop spin, left spin and flourish, its hilt toss by number
 (`sabre.toss`, 1 to 10) and its blade toss (`sabre.bladeToss`, 1 to 3;
-[sabre.md](sabre.md)). Counts and technique rules are in
+[sabre.md](sabre.md)); and the swing flags' down 45, up 45, side and high,
+their circle, reverse circle, low sweep and over the top, and their toss
+(`swing.toss`, 1 or 2), for a swing flag and for double swing flags
+([swing.md](swing.md)). Counts and technique rules are in
 [technique.md](../technique.md); the channel and bake are in
 [performer-behavior.md](../performer-behavior.md) sections 2.2 and 8.3.
 
@@ -26,7 +29,7 @@ vertical, its drop spin, left spin and flourish, its hilt toss by number
 | A position's hold        | `apps/desktop/src/view3d/core/guard/<family>.ts`, in `positions`                               |
 | A move                   | the same file, in `moves`                                                                      |
 | The cue value for either | `packages/core/src/cues/library/guard<Family>.ts` (`position(...)` or `toss(...)`)             |
-| The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the three family files                           |
+| The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the family files                                 |
 | The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts` |
 | A toss's number and arc  | `core/guard/arc.ts` (`TOSS_PEAK`, `tossCounts`, `riseFor`)                                     |
 | A piece's cross-section  | `core/guard/section.ts`: which face of the piece a hand is on                                  |
@@ -36,6 +39,16 @@ vertical, its drop spin, left spin and flourish, its hilt toss by number
 | A family's pinned ids    | `packages/core/src/cues/__test__/guard<Family>.test.ts`                                        |
 
 Everything is pure data and pure functions: no three.js in `core/guard/`.
+
+**Families and values.** A family is a hold family (`HoldFamily`): the
+piece in the hands. A value's prefix names the families that play it
+(`GUARD_VALUE_FAMILIES` in `index.ts`): `flag.*` the flag, `rifle.*` the
+rifle, `sabre.*` the sabre, and `swing.*` both swing flag families
+(`swingFlag`, `doubleSwingFlag`, both in `swing.ts`), each with a move of
+its own under the same id. `guardMoveIn(id, family)` is the move a family
+plays, or null when it plays none; `guardMoveById(id)` is the first
+family's, which the planner plans by, so the families that share a value
+keep its counts the same.
 
 **A position** is a `Hold` (both arms' targets and the piece's frame), the
 same type the horn holds use. It is filed under its cue value's id without the
@@ -93,7 +106,7 @@ No shared file changes, code or test. The channel, the bake, the scrub
 page's pickers and the registry tests read `GUARD_FAMILIES`, so a new entry
 shows up everywhere, and the shared library test
 (`packages/core/src/cues/__test__/library.test.ts`) pins only the ids around
-the guard values and the order of the three families.
+the guard values and the order of the families' files.
 
 ### A move, in outline
 
@@ -274,6 +287,16 @@ and is still on the catch grips on time.
   on its own: the other end, and the spin over any other two positions,
   blends over its quarter count as it always did. `wholeLoopCounts` adds
   those counts for each such end.
+- `slidesIn`: optional, only without `enters`, for a spin that slides in
+  from the position before it in place of the quarter-count blend (the
+  flag's drop spin: two counts, on the right hand). From the first click
+  the piece turns the loop's way about where the `pivot` hand holds it, and
+  that hand slides along it to the loop's grip. It takes `counts`, or half
+  the turning a shorter cue has; under a count it is the blend. The loop
+  stays on its counts, so `wholeLoopCounts` is unchanged. The pivot hand
+  must hold the piece in every position the spin slides in from. An end
+  with a change (`entersFor`) or a way (`ways`) keeps that, and the way out
+  is still the blend.
 - `wholeLoops`: optional, only without `enters`, for a spin that takes more
   than one loop to show what it is out of some positions or into them (the
   flag's flutter: two out of a flat). It maps a position's id to whole
@@ -327,7 +350,8 @@ and is still on the catch grips on time.
     (`HornPlan.short`). A registry test plays every spin of every family
     between every two of its holds and positions at this length and
     asserts the piece is moving through 80% of the cue at least
-    (`movingShare`; 1,408 pairs, 0.93 at worst, none exempt).
+    (`movingShare`; 1,800 pairs with the swing flags' circles, 0.93 at
+    worst, none exempt).
 
 **At the ends.** A toss leaves the position before through its prep keys
 (from `-lead`) and ends at its catch, in its catch position: there is no
@@ -355,7 +379,10 @@ rifle's right shoulder or a drop spin's free arm) goes straight through
 the body's space instead of with the piece's frame, which would swing it
 round with the piece and through the chest. "Away" comes in steadily: a
 wrist within 0.2 m of the piece's line is carried, one 0.4 m or more from
-it goes straight, and between the two the hand does a share of each.
+it goes straight, and between the two the hand does a share of each. A
+swing flag's free left arm and a pair's left hand, which holds a pole of its
+own, always go straight (`Pose.free`, set from the hold's family): the
+right pole never carries them.
 
 **A hand that trades faces goes round the piece** (owner, 2026-12-12;
 `changePose` in `pose.ts`). In every change from one pose to another (a
@@ -735,11 +762,9 @@ it so in a comment on the move and with a dated line in
 
 ## Known gaps
 
-- **A flag spin comes in over a quarter count.** `flag.dropSpin` leaves the
-  position underneath over its first quarter count, so the pole comes to
-  the choke in that time, the right hand carrying it and the left letting
-  go. The written technique drops on count 1 and slides to the choke on
-  count 2; that needs keys before a spin's loop ([flag.md](flag.md)).
+- **The drop spin's slide in is early.** The written technique drops on
+  count 1 and slides to the choke on count 2. `flag.dropSpin` slides while
+  it drops and is nearly at the choke by count 1 ([flag.md](flag.md)).
 - **`ON.tab` (0.345 m, `flag.ts`) assumes the default silk header.** Another
   silk shape moves the tape the drop spin turns about.
 - **The silk reads the pole from the baked rows alone**

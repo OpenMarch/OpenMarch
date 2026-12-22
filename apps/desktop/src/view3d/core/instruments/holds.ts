@@ -15,12 +15,13 @@
  * Pure: no three.js.
  */
 import type { GuardFamily, HoldRef } from "../guard";
+import { FLAG, FLAG_HOLDS } from "../guard/flag";
 import {
-    FLAG,
-    FLAG_HOLDS,
-    SWING_FLAG_HOLDS,
+    DOUBLE_SWING,
     DOUBLE_SWING_FLAG_HOLDS,
-} from "../guard/flag";
+    SWING,
+    SWING_FLAG_HOLDS,
+} from "../guard/swing";
 import { RIFLE, RIFLE_HOLDS } from "../guard/rifle";
 import { SABRE, SABRE_HOLDS } from "../guard/sabre";
 import {
@@ -1604,8 +1605,8 @@ const TABLE: Record<HoldFamily, () => Record<HoldState, Hold>> = {
         ),
     // the guard's holds live with their families (view3d/core/guard)
     flag: () => guardHolds(FLAG_HOLDS, FLAG),
-    swingFlag: fixed(SWING_FLAG_HOLDS),
-    doubleSwingFlag: fixed(DOUBLE_SWING_FLAG_HOLDS),
+    swingFlag: () => guardHolds(SWING_FLAG_HOLDS, SWING),
+    doubleSwingFlag: () => guardHolds(DOUBLE_SWING_FLAG_HOLDS, DOUBLE_SWING),
     rifle: () => guardHolds(RIFLE_HOLDS, RIFLE),
     sabre: () => guardHolds(SABRE_HOLDS, SABRE),
 };

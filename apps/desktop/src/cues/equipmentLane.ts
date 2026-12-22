@@ -76,6 +76,7 @@ export interface EquipmentLane {
 /** The order the summary stacks values in, top to bottom. */
 export const SUMMARY_ORDER: readonly LaneTone[] = [
     "flag",
+    "swing",
     "rifle",
     "sabre",
     "winds",

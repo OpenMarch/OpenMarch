@@ -16,7 +16,7 @@ describe("a numbered toss's highest number", () => {
         Object.values(moves).filter((m) => m.air?.turns === "setting"),
     );
 
-    it("covers every numbered toss: the flag's three, the rifle's two and the sabre's two", () => {
+    it("covers every numbered toss: the flag's three, the rifle's two, the sabre's two and the swing toss, once for a swing flag and once for a pair", () => {
         expect(tosses.map((m) => m.id).sort()).toEqual(
             [
                 "flag.parallelToss",
@@ -26,6 +26,8 @@ describe("a numbered toss's highest number", () => {
                 "rifle.toss",
                 "sabre.bladeToss",
                 "sabre.toss",
+                "swing.toss",
+                "swing.toss",
             ].sort(),
         );
     });

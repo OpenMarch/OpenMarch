@@ -12,8 +12,10 @@
  *   gets nothing here, so a show without Equipment cues draws as before.
  * - The channel's guard moves and positions play only on a piece of their
  *   family: a move plays in the piece in hand at its release, and ends
- *   where an Equipment cue takes that piece away; a move of another family
- *   (a flag spin for a swing flag) plays nothing. A position that is one
+ *   where an Equipment cue takes that piece away; a move its piece doesn't
+ *   play (a flag spin for a swing flag) plays nothing. A swing flag and
+ *   double swing flags play the same `swing.*` values, each its own way
+ *   (`guardMoveIn`). A position that is one
  *   of the piece's horn states (the rifle's right flat is its "up") is
  *   named by that state, so changing to it changes nothing: a spin plays
  *   on through a hold that only renames the position it ends in
@@ -35,7 +37,13 @@ import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import { carryForModel, type Carry } from "../instruments/catalog";
 import { modelOfValue } from "@/cues/equipmentItems";
 import { hold, HOLD_STATES, type HoldFamily } from "../instruments/holds";
-import { guardMoveById, holdOf, isHoldState, type HoldRef } from "../guard";
+import {
+    guardMoveById,
+    guardMoveIn,
+    holdOf,
+    isHoldState,
+    type HoldRef,
+} from "../guard";
 import { moveSpan } from "../guard/sample";
 import { DEFAULT_SILK_SHAPE, type SilkShapeId } from "../sizes/silkShapes";
 import {
@@ -188,7 +196,8 @@ function inFamily<E extends HornEvent>(
     e: E,
     family: HoldFamily | null,
 ): E | null {
-    if (e.work && moveOf(e)?.family !== family) return null;
+    if (e.work && (family === null || !guardMoveIn(e.work.move, family)))
+        return null;
     if (family === null) return e;
     const state = familyRef(family, e.state);
     const fromState =

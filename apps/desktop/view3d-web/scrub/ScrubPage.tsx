@@ -41,6 +41,7 @@ import { MAX_TOSS } from "@/view3d/core/guard/arc";
 import { SKIN_TONES, sectionUniform } from "@/view3d/core/marchers/looks";
 import {
     hornPlay,
+    silkInPlaneAt,
     hornRowsOf,
 } from "@/view3d/window/performers/marchers/hornRows";
 import type {
@@ -64,6 +65,7 @@ import {
     parseState,
     planOf,
     positionsOf,
+    scrubTurns,
     stateSearch,
     type Feet,
     type ScrubPlan,
@@ -114,11 +116,19 @@ declare global {
 /** The one height class and body the page draws: the average. */
 const HEIGHT_CLASSES = [1] as const;
 const CLIPS = Object.values(FEET_ROW);
-const MODEL = { flag: "flag6", rifle: "rifle", sabre: "sabre" } as const;
+const MODEL = {
+    flag: "flag6",
+    rifle: "rifle",
+    sabre: "sabre",
+    swingFlag: "swingFlag",
+    doubleSwingFlag: "doubleSwingFlag",
+} as const;
 const PIECE_LABEL: Record<GuardFamilyId, string> = {
     flag: "Flag",
     rifle: "Rifle",
     sabre: "Sabre",
+    swingFlag: "Swing flag",
+    doubleSwingFlag: "Double swing flags",
 };
 const FEET_OPTIONS: { value: Feet; label: string }[] = [
     { value: "stand", label: "Stand" },
@@ -220,12 +230,14 @@ function NumberField({
     label,
     value,
     min,
+    max,
     step,
     onChange,
 }: {
     label: string;
     value: number;
     min: number;
+    max?: number;
     step: number;
     onChange: (v: number) => void;
 }) {
@@ -236,6 +248,8 @@ function NumberField({
             <Input
                 type="number"
                 min={min}
+                max={max}
+                onBlur={() => setText(String(value))}
                 step={step}
                 value={text}
                 className="w-full"
@@ -255,7 +269,13 @@ export function ScrubPage() {
     );
     const [playing, setPlaying] = useState(false);
     const set = useCallback(
-        (patch: Partial<ScrubState>) => setState((s) => ({ ...s, ...patch })),
+        (patch: Partial<ScrubState>) =>
+            setState((s) => {
+                const next = { ...s, ...patch };
+                if (patch.move !== undefined || patch.turns !== undefined)
+                    next.turns = scrubTurns(next.piece, next.move, next.turns);
+                return next;
+            }),
         [],
     );
 
@@ -352,6 +372,8 @@ export function ScrubPage() {
             hornAt: bodies
                 ? (count) => playOf(plan, bodies, count - BASE_COUNT)
                 : undefined,
+            inPlaneAt: (count) =>
+                silkInPlaneAt(eventAt(plan, count - BASE_COUNT), count),
         };
     }, []);
 
@@ -450,6 +472,7 @@ export function ScrubPage() {
     const positions = positionsOf(piece);
     const note = noteAt(plan, count);
     const numbered = plan.move?.air?.turns === "setting";
+    const maxTurns = plan.move?.air?.peaks?.length ?? MAX_TOSS;
     const natural = naturalLength({ piece, move, from, turns, bpm }) ?? length;
     const missing = bodies
         ? hornRows.filter((r) => bodies.bake.rows[r] === undefined)
@@ -569,15 +592,12 @@ export function ScrubPage() {
                 {numbered && (
                     <div className="grid grid-cols-2 items-end gap-8">
                         <NumberField
-                            label={`Number (1 to ${MAX_TOSS})`}
+                            label={`Number (1 to ${maxTurns})`}
+                            max={maxTurns}
                             value={turns}
                             min={1}
                             step={1}
-                            onChange={(v) =>
-                                set({
-                                    turns: Math.min(MAX_TOSS, Math.round(v)),
-                                })
-                            }
+                            onChange={(v) => set({ turns: v })}
                         />
                         <Button
                             variant="secondary"

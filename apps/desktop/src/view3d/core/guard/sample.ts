@@ -34,8 +34,11 @@ import {
     conj,
     compose,
     cross,
+    lerp,
     rotate,
     slerp,
+    toBody,
+    toFrame,
     twist,
     type Frame,
     type Quat,
@@ -44,6 +47,7 @@ import { trackedHead } from "./eyes";
 import type { GuardMove, MoveKey, Plane } from "./move";
 import {
     READY_ARMS,
+    PALM,
     SHOULDER,
     balancePoint,
     changePose,
@@ -1291,6 +1295,218 @@ function blendedEnds(
 }
 
 /**
+ * The counts a spin slides in over (`GuardMove.slidesIn`) when `turns`
+ * counts of its loop's own turning follow the first click: its own, or
+ * half of those. 0 for a spin that does not slide in.
+ */
+const slideCounts = (move: GuardMove, turns: number): number => {
+    const counts = move.slidesIn
+        ? Math.min(move.slidesIn.counts, turns / 2)
+        : 0;
+    return counts >= 1 ? counts : 0;
+};
+
+/**
+ * How far into its loop a spin that slides in is, as a share of the slide
+ * (`slide`, 0 to 1 of it): from three quarters of the loop's rate at the
+ * first click, gathering to the loop's own at the slide's end, where it is
+ * as far in as the loop would have been. At most a twelfth over the loop's
+ * rate, two thirds of the way.
+ */
+const slid = (slide: number) =>
+    0.75 * slide + 0.5 * slide * slide - 0.25 * slide ** 3;
+
+/**
+ * Counts the hand that is not a slide's pivot takes to go from what the
+ * position has it doing to what the loop does: half a count. Over three
+ * eighths, out of left shoulder, the left upper arm turned 43 degrees in a
+ * baked sample (limit 40); over a quarter the wrist went 0.085 m in one.
+ */
+const FREE_SLIDE = 0.5;
+
+/**
+ * How far a slide in has brought the point the pivot hand works at from
+ * where the position's piece would have it to the loop's, at `share` of
+ * the slide: a quarter of the way an eighth in, most of it by the middle,
+ * so the other hand can reach the piece when the loop has it take it, and
+ * coming to rest on the loop's at the end, so the piece meets the loop's
+ * rate there. Even (`eased`), the left hand was 0.49 m from its shoulder
+ * taking the pole out of flat left and left angle in a 4-count spin (out
+ * of reach).
+ */
+const settled = (share: number) => eased(1 - (1 - clamped(share)) ** 3);
+
+/**
+ * `settled` for the angle of a piece that starts ahead of the loop, whose
+ * lead must go more slowly than the loop turns or it turns backward:
+ * evenly over a 1-count slide, and sooner in a longer one, where the other
+ * hand takes the piece earlier in it. At `settled`'s own pace the pole went
+ * backward out of flat left in a 2-count spin; evenly over two counts, the
+ * left hand was out of reach there and the left arm flipped over coming up
+ * from silk down.
+ */
+const yielded = (share: number, counts: number) =>
+    eased(1 - (1 - clamped(share)) ** ((3 * counts - 1) / 2));
+
+/** Turns a position's piece must be past the loop's first key, the loop's way, for a slide in to take it as ahead: a hundredth. */
+const AHEAD = 0.01;
+
+/**
+ * A spin's pose and turn rate at count `t` of its slide in
+ * (`GuardMove.slidesIn`) of `counts`, out of `from`, `turning` giving the
+ * loop's pose at a count of the turning. The position's piece is carried
+ * round with the loop's turn so far, about where the pivot hand holds it,
+ * and changes into the loop's at the same point of the loop, so it is in
+ * the loop's place only at the slide's end. The point of the piece the
+ * loop's pivot hand holds goes at `settled`'s pace, for the hands to reach
+ * it, and so does the piece's angle, unless the position has the piece
+ * ahead of the loop (flat left and left angle): `yielded`. Each hand goes
+ * from what the position has it doing to what the loop has it doing
+ * (`slidHand`): the pivot hand with the piece, the other over half a
+ * count (`FREE_SLIDE`).
+ */
+function slidePose(
+    move: GuardMove,
+    from: Pose,
+    turning: (x: number) => Pose,
+    counts: number,
+    t: number,
+): { pose: Pose; rate: number } {
+    const pivotSide = move.slidesIn?.pivot ?? "right";
+    const first = turning(0);
+    const loopAt = (x: number) => turning(counts * slid(clamped(x / counts)));
+    /** Where the pivot hand's middle holds `pose`'s piece, on its axis. */
+    const gripOf = ({ frame, [pivotSide]: hand }: Pose): Vec3 => {
+        const axis = rotate(frame.q, [0, 0, 1]);
+        const middle = add(hand.wrist, mul(hand.fingers, PALM));
+        return add(frame.o, mul(axis, dot(sub(middle, frame.o), axis)));
+    };
+    const plane = move.plane ?? "toaster";
+    const pivot = gripOf(from);
+    // the point of the piece the loop's pivot hand holds, in the piece's own frame
+    const held = toFrame(first.frame, gripOf(first));
+    const turnedBy = (loop: Pose) => compose(loop.frame.q, conj(first.frame.q));
+    const lead = turnsIn(plane, compose(from.frame.q, conj(first.frame.q)));
+    const pace = (share: number) =>
+        lead > AHEAD ? yielded(share, counts) : settled(share);
+    /** The piece's turn at count `x`, the loop at `loop` there. */
+    const turnAt = (x: number, loop: Pose) =>
+        slerp(
+            compose(turnedBy(loop), from.frame.q),
+            loop.frame.q,
+            pace(x / counts),
+        );
+    const loop = loopAt(t);
+    const u = eased(t / counts);
+    const along = settled(t / counts);
+    const q = turnAt(t, loop);
+    const point = lerp(
+        add(
+            pivot,
+            rotate(turnedBy(loop), sub(toBody(from.frame, held), pivot)),
+        ),
+        toBody(loop.frame, held),
+        along,
+    );
+    const frame: Frame = { o: sub(point, rotate(q, held)), q };
+    const hand = (side: Side) =>
+        slidHand(side, [from, loop], frame, {
+            u: side === pivotSide ? along : eased(t / FREE_SLIDE),
+            carries: side === pivotSide && from.on[side],
+            held: heldShare(from.on[side], (x) => loopAt(x).on[side], t),
+        });
+    const [right, left] = [hand("right"), hand("left")];
+    const [a, b] = [
+        Math.max(0, t - RATE_STEP),
+        Math.min(counts, t + RATE_STEP),
+    ];
+    const step = compose(turnAt(b, loopAt(b)), conj(turnAt(a, loopAt(a))));
+    return {
+        pose: {
+            frame,
+            right: right.reach,
+            left: left.reach,
+            head: mixHead(from.head, loop.head, u),
+            on: { right: right.on, left: left.on },
+        },
+        rate: turnsIn(plane, step) / (b - a),
+    };
+}
+
+/**
+ * How much a hand goes with the piece at count `t` of a slide in, 0 to 1,
+ * where `holds` says when the loop's hand holds its piece: wholly while
+ * it does, and less over the quarter count after it lets go (when the
+ * position's hand `held` the piece; one that did not stays away from it)
+ * and the quarter count before it takes the piece again.
+ */
+function heldShare(
+    held: boolean,
+    holds: (x: number) => boolean,
+    t: number,
+): number {
+    if (holds(t)) return 1;
+    /** The count within a quarter count of `t`, toward `to`, at which the hand first holds, to a 4096th of a count; null when it doesn't. */
+    const edge = (to: number): number | null => {
+        const steps = 16;
+        let before = t;
+        for (let i = 1; i <= steps; i++) {
+            const x = t + ((to - t) * i) / steps;
+            if (holds(x)) {
+                let [off, on] = [before, x];
+                for (let k = 0; k < 8; k++) {
+                    const mid = (off + on) / 2;
+                    if (holds(mid)) on = mid;
+                    else off = mid;
+                }
+                return on;
+            }
+            before = x;
+        }
+        return null;
+    };
+    const [after, next] = [
+        held ? edge(Math.max(0, t - SPIN_BLEND)) : null,
+        edge(t + SPIN_BLEND),
+    ];
+    const near = (x: number | null) =>
+        x === null ? 0 : 1 - eased(Math.abs(x - t) / SPIN_BLEND);
+    return Math.max(near(after), near(next));
+}
+
+/**
+ * A hand `u` of the way from what position `from` has it doing to what
+ * `loop` has it doing, the piece at `frame`. A hand holding its piece is
+ * put on the piece at `frame` where it is on its own, so a hand on both
+ * slides along the piece; the loop's, `held` of the way (`heldShare`), so
+ * it lets go of the piece and takes it again as the loop's does. It holds
+ * the piece where the loop's does, once it is there or when the
+ * position's held it too.
+ */
+function slidHand(
+    side: Side,
+    [from, loop]: [Pose, Pose],
+    frame: Frame,
+    { u, carries, held }: { u: number; carries: boolean; held: number },
+): { reach: Reach; on: boolean } {
+    const put = (r: Reach, own: Frame): Reach => ({
+        ...r,
+        wrist: toBody(frame, toFrame(own, r.wrist)),
+        fingers: rotate(frame.q, rotate(conj(own.q), r.fingers)),
+    });
+    const theirs = loop[side];
+    return {
+        reach: mixReach(
+            carries ? put(from[side], from.frame) : from[side],
+            mixReach(theirs, put(theirs, loop.frame), side, held),
+            side,
+            u,
+        ),
+        on: loop.on[side] && (from.on[side] || u >= 1),
+    };
+}
+
+/**
  * A spin that enters (`GuardMove.enters`): its first key is a position's
  * own grips. Out of another position the performer changes into them over
  * `enters` counts from the first click, as a change of position goes, and
@@ -1418,6 +1634,23 @@ function sampleWaySpin(
     const change = endChange(ctx, [changeIn, changeOut], begins, settles, t);
     if (change) return spinSample(change.hold, change.on, 0, plane);
     const turning = (x: number) => turningAt(move, plan, x - changeIn);
+    // the loop's own turning from the first click, for a slide in: none after a wait
+    const slide =
+        !wayIn && changeIn === 0 && !plan.waits
+            ? slideCounts(
+                  move,
+                  plan.loops * (move.loop ?? 0) + (plan.leaves ?? 0),
+              )
+            : 0;
+    if (t < slide) {
+        const slidIn = slidePose(move, from, (x) => turning(x).pose, slide, t);
+        return spinSample(
+            holdOfPose(slidIn.pose, ctx.to),
+            slidIn.pose.on,
+            slidIn.rate,
+            plane,
+        );
+    }
     const pose = blendedEnds(
         move.family,
         [from, to],
@@ -1425,7 +1658,7 @@ function sampleWaySpin(
         {
             blend: Math.min(SPIN_BLEND, (length - changeOut - changeIn) / 2),
             length,
-            blendIn: !wayIn && changeIn === 0,
+            blendIn: !wayIn && changeIn === 0 && slide === 0,
             blendOut: !wayOut && changeOut === 0,
         },
         t,
@@ -1455,6 +1688,7 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     // whole loops only, so it stops as it started; what is left of the cue it holds
     const spun = loopsIn(room, loop) * loop;
     const spinning = t > starts && t < starts + spun;
+    const slide = changeIn === 0 ? slideCounts(move, spun) : 0;
     const sample = (hold: Hold, on: Pose["on"]): MoveSample =>
         spinSample(
             hold,
@@ -1474,6 +1708,10 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     const first = track(0);
     const change = endChange(ctx, [changeIn, changeOut], first, first, t);
     if (change) return sample(change.hold, change.on);
+    if (t < slide) {
+        const { pose, rate } = slidePose(move, from, track, slide, t);
+        return spinSample(holdOfPose(pose, ctx.to), pose.on, rate, plane);
+    }
     const pose = blendedEnds(
         move.family,
         [from, to],
@@ -1481,7 +1719,7 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
         {
             blend: Math.min(SPIN_BLEND, room / 2),
             length,
-            blendIn: changeIn === 0,
+            blendIn: changeIn === 0 && slide === 0,
             blendOut: changeOut === 0,
         },
         t,
@@ -1499,8 +1737,8 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
  * count plays at a count.
  *
  * A spin of length L loops its keys from 0 for as many whole loops as fit
- * in L, leaving `ctx.from` over the first quarter count and reaching
- * `ctx.to` over the last. In those two blends a hand the piece would carry
+ * in L, leaving `ctx.from` over the first quarter count (or a slide in,
+ * `GuardMove.slidesIn`) and reaching `ctx.to` over the last. In those two blends a hand the piece would carry
  * out of reach lets go and takes the piece again at the blend's end.
  */
 export function sampleMove(

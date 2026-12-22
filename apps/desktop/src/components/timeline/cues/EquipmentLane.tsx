@@ -138,6 +138,8 @@ export type ValueLaneKind = "equipment" | "visible";
 /** Each thing held, or on or off the field, as a lane color. */
 const FILL: Readonly<Record<LaneTone, string>> = {
     flag: "bg-accent/60",
+    // swing flags are flags in the lane's colors
+    swing: "bg-accent/60",
     rifle: "bg-yellow/70",
     sabre: "bg-green/70",
     winds: "bg-text/20",

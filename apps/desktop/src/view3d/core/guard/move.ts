@@ -8,7 +8,12 @@ import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 
 /** A guard family. Defined here and re-exported from `index.ts` to avoid an import cycle. */
-export type GuardFamilyId = "flag" | "rifle" | "sabre";
+export type GuardFamilyId =
+    | "flag"
+    | "rifle"
+    | "sabre"
+    | "swingFlag"
+    | "doubleSwingFlag";
 /**
  * The plane a piece turns in: `toaster` across the body (about the
  * forward-and-back axis), `parallel` level with the ground (about the
@@ -145,6 +150,15 @@ export interface GuardMove {
     /** spin only: the plane it turns in, for the silk. Absent: toaster. */
     plane?: Plane;
     /**
+     * spin only: its pole keeps to one plane and so its silk is flung out
+     * flat in that plane: seen from the side, a drop spin's is in line with
+     * the pole. Where the pole turns back (a swing flag's sweep) the silk
+     * comes loose and rolls over to its other side. The counts it takes to get
+     * there from the move's start, while the cloth comes round to the side
+     * it trails on.
+     */
+    silkInPlane?: number;
+    /**
      * spin only: for a spin whose first key is a position's own grips (the
      * rifle's drop spin: right flat's). Counts the performer takes to
      * change from another position into those grips before the spin starts
@@ -168,6 +182,24 @@ export interface GuardMove {
      * two positions, blends as it always did.
      */
     entersFor?: Readonly<Record<string, number>>;
+    /**
+     * spin only, and only without `enters`: the spin slides in from the
+     * position before it over up to `counts` counts, in place of its
+     * quarter-count blend (the flag's drop spin: two). A cue gives it half
+     * the turning that follows at most, so a 2-count drop spin slides in
+     * over its first count. From the first click the position turns the
+     * loop's way about where its `pivot` hand holds the piece, that hand
+     * carrying it and sliding along it to the loop's grip, while it
+     * changes into the loop: the piece is most of the way there by the
+     * slide's middle and in the loop's place only at its end. The loop
+     * gathers from three quarters of its rate and is at it there, and its
+     * turns go on as they did. The other hand does what the loop's does
+     * from half a count in. A slide under a count is the blend. An end with
+     * a change or a way of its own (`entersFor`, `ways`) keeps what it has.
+     * The pivot hand must hold the piece in every position the spin slides
+     * in from.
+     */
+    slidesIn?: { counts: number; pivot: "right" | "left" };
     /**
      * spin only, and only without `enters`: positions, by id, so far from
      * the spin's loop that one loop out of them or into them does not show
