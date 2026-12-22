@@ -23,6 +23,18 @@
  * performers and props, a "Hidden" bar while they're hidden and "Visible" once
  * they're back. Visible cues are lasting only, so their bars have no end edge and their menu no
  * momentary lengths.
+ *
+ * The Position lane (fork #1297) is this lane drawn from Position cues (`kind` "position"): a bar
+ * for a position, a pill for a spin or a toss, named with a toss's number ("Toss 6"). A toss or
+ * spin always has a length, so its end edge stops at the next position and it stays momentary. A
+ * length is written when the drag is let go: the preview is the lane's own, and the 3D View
+ * bakes a row per length only then. The counts a change takes are drawn faint before its cue's
+ * count, where the compile puts them. Its cue menu also changes the value, a toss's number and
+ * how long a change takes (`PositionCueMenu.tsx`). After a toss the performers stay in its catch
+ * position until their next lasting cue, as the 3D View plays it: that stretch is drawn faint in
+ * the catch position's name, not as the bar of the cue that was underneath. A cue that fits none
+ * of its performers any more (they were given other equipment) has a hollow, red-edged bar on a
+ * row of its own, so it can be picked, moved or deleted.
  */
 import {
     useMemo,
@@ -40,9 +52,14 @@ import {
     EyeSlashIcon,
 } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
+import { toast } from "sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { VISIBLE_OFF } from "@openmarch/core";
+import {
+    VISIBLE_OFF,
+    cueLibraryValue,
+    currentCueValueId,
+} from "@openmarch/core";
 import {
     LANE_LABEL_INSET,
     LANE_LABEL_STICKY_CLASS,
@@ -65,7 +82,18 @@ import {
     clipEdgeHitInside,
     TOUCH_HIT_SIZE,
 } from "@/components/timeline/touchTargets";
-import { cueEdgeDrag, cueNeighbours } from "@/cues/cueEdges";
+import { cueEdgeDrag, cueNeighbours, turnCounts } from "@/cues/cueEdges";
+import { START_INK } from "@/components/timeline/startFlagInk";
+import {
+    cueNaturalLength,
+    isMomentaryOnly,
+    cueLeastLength,
+    positionKeyOf,
+    positionRoom,
+    tossNumberOf,
+} from "@/cues/position";
+import type { DatabaseCue } from "@/db-functions/cues";
+import { PositionValueMenu, TossNumberField } from "./PositionCueMenu";
 import { withEquipmentSet } from "@/cues/equipment";
 import { compileShowCues } from "@/cues/showCues";
 import type { CueEdit } from "@/hooks/queries/useCues";
@@ -119,12 +147,16 @@ import {
     ROW,
     ROW_NAME_GAP,
     SUMMARY,
+    barName,
+    isTightName,
+    pieceProblem,
     useLongPressMenu,
     useRowNameWidth,
 } from "./cueLaneParts";
 import {
     countToSpecBeat,
     equipmentLane,
+    positionLane,
     visibleLane,
     type EquipmentLane as LaneData,
     type LanePiece,
@@ -132,8 +164,11 @@ import {
     type LaneTone,
 } from "@/cues/equipmentLane";
 
-/** Which cue lane this is: Equipment, or Visible (fork #1245), drawn the same way */
-export type ValueLaneKind = "equipment" | "visible";
+/**
+ * Which cue lane this is: Equipment, Position (fork #1297) or Visible (fork #1245), drawn the same
+ * way
+ */
+export type ValueLaneKind = "equipment" | "position" | "visible";
 
 /** Each thing held, or on or off the field, as a lane color. */
 const FILL: Readonly<Record<LaneTone, string>> = {
@@ -156,6 +191,12 @@ const KIND = {
         emptyKey: "cues.lane.empty",
         toggle: "toggleEquipmentLane",
     },
+    position: {
+        testId: "position-lane",
+        labelKey: "cues.lane.position",
+        emptyKey: "cues.lane.positionEmpty",
+        toggle: "togglePositionLane",
+    },
     visible: {
         testId: "visible-lane",
         labelKey: "cues.lane.visible",
@@ -170,9 +211,16 @@ const KIND = {
 /** The lane's rows from a show's cues */
 function laneOf(
     kind: ValueLaneKind,
-    show: Pick<EditorCues, "compiled" | "cues" | "usual">,
+    show: Pick<EditorCues, "compiled" | "cues" | "usual" | "countOfBeat">,
     takers: () => readonly number[],
 ): LaneData {
+    if (kind === "position")
+        return positionLane({
+            compiled: show.compiled,
+            cues: show.cues,
+            usual: show.usual,
+            countOfBeat: show.countOfBeat,
+        });
     return kind === "equipment"
         ? equipmentLane({
               compiled: show.compiled,
@@ -187,6 +235,8 @@ function laneOf(
 }
 
 const MOMENTARY_LENGTHS = [1, 2, 4, 8, 16] as const;
+/** The counts a position's change can take from its cue's menu: at once, or over these */
+const CHANGE_COUNTS = [0, 1, 2, 4] as const;
 /** A bar's padding inside each end, in px (`px-4`) */
 const BAR_PADDING = 4;
 
@@ -206,6 +256,8 @@ export function equipmentLaneHeight(
 export function useEquipmentLaneBand(): TimelineBand | undefined {
     const shown = useLaneShown("equipment");
     const folded = useLaneFolded("equipment");
+    const positionShown = useLaneShown("position");
+    const positionFolded = useLaneFolded("position");
     const visibleShown = useLaneShown("visible");
     const visibleFolded = useLaneFolded("visible");
     const facing = useFacingLaneParts();
@@ -213,6 +265,10 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
     const beats = useTimingObjects()?.beats;
     const lane = useMemo(
         () => (show ? laneOf("equipment", show, () => []) : null),
+        [show],
+    );
+    const position = useMemo(
+        () => (show ? laneOf("position", show, () => []) : null),
         [show],
     );
     const visible = useMemo(
@@ -225,15 +281,21 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         // The lanes area: the cue lanes that show. The Lanes button isn't in it: it sits in the
         // timeline's bottom-left corner (`corner`), where it's in view however the timeline scrolls
         const equipmentHeight = shown ? equipmentLaneHeight(lane, folded) : 0;
+        // Position sits under Equipment: how they hold what the lane above gives them
+        const positionHeight = positionShown
+            ? equipmentLaneHeight(position, positionFolded)
+            : 0;
+        const facingTop = equipmentHeight + positionHeight;
         const facingHeight = facing.height;
         const visibleHeight = visibleShown
             ? equipmentLaneHeight(visible, visibleFolded)
             : 0;
-        const lanesHeight = equipmentHeight + facingHeight + visibleHeight;
+        const lanesHeight = facingTop + facingHeight + visibleHeight;
         return {
             height: lanesHeight,
             // Only a shown cue lane keeps the playhead and start flag above it
-            takesPresses: shown || facingHeight > 0 || visibleShown,
+            takesPresses:
+                shown || positionShown || facingHeight > 0 || visibleShown,
             render: (geometry) => (
                 <>
                     {shown && (
@@ -246,19 +308,29 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
                             folded={folded}
                         />
                     )}
+                    {positionShown && (
+                        <EquipmentLaneView
+                            kind="position"
+                            geometry={{
+                                ...geometry,
+                                top: geometry.top + equipmentHeight,
+                            }}
+                            lane={position}
+                            show={show}
+                            beats={beats}
+                            folded={positionFolded}
+                        />
+                    )}
                     {facing.render({
                         ...geometry,
-                        top: geometry.top + equipmentHeight,
+                        top: geometry.top + facingTop,
                     })}
                     {visibleShown && (
                         <EquipmentLaneView
                             kind="visible"
                             geometry={{
                                 ...geometry,
-                                top:
-                                    geometry.top +
-                                    equipmentHeight +
-                                    facingHeight,
+                                top: geometry.top + facingTop + facingHeight,
                             }}
                             lane={visible}
                             show={show}
@@ -274,6 +346,9 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         shown,
         folded,
         lane,
+        positionShown,
+        positionFolded,
+        position,
         visibleShown,
         visibleFolded,
         visible,
@@ -365,7 +440,12 @@ export function EquipmentLaneView({
         );
         return laneOf(
             kind,
-            { compiled: compiled.compiled, cues, usual: compiled.usual },
+            {
+                compiled: compiled.compiled,
+                cues,
+                usual: compiled.usual,
+                countOfBeat: compiled.countOfBeat,
+            },
             () => facingMarcherIds(show),
         );
     }, [drag, show, beats, kind]);
@@ -381,6 +461,10 @@ export function EquipmentLaneView({
                     ? "cues.value.visibleOff"
                     : "cues.value.visibleOn",
             );
+        if (kind === "position") {
+            const key = positionKeyOf(value);
+            return key ? t(`cues.position.${key}`) : (value ?? "");
+        }
         // one of the show's flags (fork #985): its own name
         const flag = flagOf(value);
         if (flag) return flag.name;
@@ -389,6 +473,33 @@ export function EquipmentLaneView({
             return t(`cues.value.${key}`);
         return key ? t(`cues.item.${key}`) : (value ?? "");
     };
+    /**
+     * What a cue sets, a toss with its number ("Toss 6"). `short` gives a Position value's
+     * abbreviation ("R flat", "Hilt 4") for a bar too narrow for its name, or undefined where
+     * there is none.
+     */
+    const cueValueName = (
+        cue: DatabaseCue | undefined,
+        value: string | null,
+        short = false,
+    ) => {
+        const key = kind === "position" ? positionKeyOf(value) : null;
+        if (short && !key) return undefined;
+        const name = short ? t(`cues.positionShort.${key}`) : valueName(value);
+        const number =
+            kind === "position" &&
+            cue &&
+            value !== null &&
+            // an id the library renamed is its new value (the compile gives the new one)
+            currentCueValueId(cue.value) === currentCueValueId(value)
+                ? tossNumberOf(cue)
+                : null;
+        return number === null
+            ? name
+            : t("cues.lane.tossName", { name, number });
+    };
+    const cueOf = (cueId: number | null) =>
+        cueId === null ? undefined : show?.cues.find((c) => c.id === cueId);
     const words = {
         performers: (n: number) => t("cues.label.performers", { count: n }),
     };
@@ -400,9 +511,29 @@ export function EquipmentLaneView({
         const cue = show?.cues.find((c) => c.id === cueId);
         if (!cue) return "";
         return t("cues.lane.menuHeading", {
-            value: valueName(cue.value),
+            value: cueValueName(cue, cue.value),
             name: rowName(cue.marcherIds, cue.label),
         });
+    };
+    /**
+     * Where a menu's cue is ("Page 3 count 1"), so a long press on a tablet says which count it
+     * landed on, as the Facing lane's menus do (#1399)
+     */
+    const menuWhere = (cueId: number) => {
+        const cue = show?.cues.find((c) => c.id === cueId);
+        const at = cue && specOf.get(cue.beatId);
+        const where = at === undefined ? null : beatWhere(at, pageBoxes);
+        return where ? translateTimelineText(where) : null;
+    };
+    /** Why a menu's cue doesn't play whole, or null: a finger has no tooltip to read it in */
+    const menuProblem = (cueId: number) => {
+        for (const row of rows)
+            for (const piece of row.pieces) {
+                const problem =
+                    piece.cueId === cueId ? pieceProblem(piece, t) : null;
+                if (problem) return problem;
+            }
+        return null;
     };
     /** The count a cue starts on */
     const startCountOf = (cueId: number) => {
@@ -416,7 +547,7 @@ export function EquipmentLaneView({
         const where = beatWhere(specOf.get(cue.beatId) ?? 0, pageBoxes);
         return t("cues.lane.markLabel", {
             name: rowName(cue.marcherIds, cue.label),
-            value: valueName(cue.value),
+            value: cueValueName(cue, cue.value),
             where: where ? translateTimelineText(where) : "",
         });
     };
@@ -461,11 +592,38 @@ export function EquipmentLaneView({
             cue,
             countOf: (beatId) => show.countOfBeat.get(beatId),
         });
-        const until = specAt(near.nextLasting ?? show.beatIds.length);
+        const startCount = show.countOfBeat.get(cue.beatId);
+        // A Position cue reaches no further than its performers' next change of piece, where
+        // its value stops fitting them (#1297)
+        const reach =
+            kind === "position" && startCount !== undefined
+                ? startCount +
+                  positionRoom({
+                      cues: show.cues,
+                      marcherIds: cue.marcherIds,
+                      beatId: cue.beatId,
+                      exceptId: cue.id,
+                      countOf: (beatId) => show.countOfBeat.get(beatId),
+                      showEnd: show.beatIds.length,
+                      types: ["equipment"],
+                  })
+                : Infinity;
+        const until = specAt(
+            Math.min(near.nextLasting ?? show.beatIds.length, reach),
+        );
         const pieceEnd = specAt(piece.to);
         const span = { start: at, length: cue.length };
+        // A toss or spin keeps a length: its end stops at the next position (#1297)
+        const momentaryOnly = kind === "position" && isMomentaryOnly(cue.value);
         let dragging = false;
         let result = { ...span, end: pieceEnd };
+        /** The fewest counts it's kept at, and whether the drag last asked for fewer */
+        const leastOn = (start: number) =>
+            kind === "position"
+                ? cueLeastLength(show, cue, beats[start]?.id ?? cue.beatId)
+                : 1;
+        let least = leastOn(at);
+        let tooShort = false;
         /**
          * Where an edge at view beat `view` lands for a pointer `offset` beats away: every timeline
          * edge's rule (`snapEdgeBeat`, as a move's clip edge): page lines and the paused playhead
@@ -509,7 +667,7 @@ export function EquipmentLaneView({
                     : span.length !== null
                       ? at + span.length
                       : until;
-            const edged = cueEdgeDrag({
+            const edges = {
                 edge: mode,
                 cue: span,
                 until,
@@ -519,7 +677,21 @@ export function EquipmentLaneView({
                         : specAt(near.nextMomentary),
                 previous: near.previous === null ? null : specAt(near.previous),
                 delta: landAt(ev, axis.toView(edgeAt), offset),
+                momentaryOnly,
+            };
+            // A value that needs some counts to play whole keeps them: a flourish's 3, a cone's
+            // one whole figure from the position underneath
+            // Asked for less: the drop says why it stopped there
+            const asked = cueEdgeDrag(edges);
+            // A start edge reads it where the start lands: the position underneath there
+            least = leastOn(mode === "start" ? asked.start : at);
+            const edged = cueEdgeDrag({
+                ...edges,
+                minLength: least,
+                minLengthAt: leastOn,
             });
+            tooShort =
+                least > 1 && asked.length !== null && asked.length < least;
             return {
                 ...edged,
                 start: Math.min(edged.start, beats.length - 1),
@@ -535,7 +707,8 @@ export function EquipmentLaneView({
             };
             return Object.keys(change).length === 0
                 ? null
-                : cueChangeEdit(show, cueId, change, words);
+                : // a moved toss at its natural length takes the natural length there
+                  cueChangeEdit(show, cueId, change, words, beats);
         };
         const onMove = (ev: PointerEvent) => {
             if (ev.pointerId !== e.pointerId) return;
@@ -557,6 +730,12 @@ export function EquipmentLaneView({
                     ),
                 });
             const plan = dragging && commit ? planned() : null;
+            // A refused drop says why, as a refused clip drop does: it stopped at its least
+            // length, with the menu's own words
+            if (dragging && commit && mode !== "move" && tooShort)
+                toast.info(t("cues.reason.tooShort", { count: least }), {
+                    id: "cue-too-short",
+                });
             if (!plan) {
                 setDrag(null);
                 return;
@@ -691,11 +870,13 @@ export function EquipmentLaneView({
                         key={row.key}
                         row={row}
                         name={rowName(row.marcherIds, row.label)}
+                        lead={rowNameLead(row, xOf)}
                     >
                         {(nameInset) =>
                             row.pieces.map((piece) => {
                                 const dragged =
                                     drag !== null && drag.cueId === piece.cueId;
+                                const lead = rowNameLead(row, xOf);
                                 return (
                                     <Piece
                                         testId={testId}
@@ -708,9 +889,20 @@ export function EquipmentLaneView({
                                         left={xOf(piece.from)}
                                         width={xOf(piece.to) - xOf(piece.from)}
                                         dragging={dragged}
-                                        name={valueName(piece.value)}
+                                        name={
+                                            cueValueName(
+                                                cueOf(piece.cueId),
+                                                piece.value,
+                                            )!
+                                        }
+                                        shortName={cueValueName(
+                                            cueOf(piece.cueId),
+                                            piece.value,
+                                            true,
+                                        )}
                                         picture={flagOf(piece.value)}
-                                        nameInset={nameInset}
+                                        nameInset={nameInset + lead}
+                                        clear={xOf(piece.to) <= lead}
                                         // A start edge only where the cue starts (not a later row's
                                         // continuation of it)
                                         startsHere={
@@ -746,10 +938,14 @@ export function EquipmentLaneView({
             )}
             {menu && show && (
                 <CueMenuView
+                    kind={kind}
                     lastingOnly={lastingOnly}
                     menu={menu}
                     show={show}
+                    beats={beats}
                     heading={cueHeading(menu.cueId)}
+                    where={menuWhere(menu.cueId)}
+                    problem={menuProblem(menu.cueId)}
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -765,11 +961,14 @@ function EquipmentRow({
     testId,
     row,
     name,
+    lead,
     children,
 }: {
     testId: string;
     row: LaneRow;
     name: string;
+    /** How far in from the row's start its name sits before any scrolling (`rowNameLead`) */
+    lead: number;
     children: (nameInset: number) => ReactNode;
 }) {
     const { t } = useTranslate();
@@ -793,6 +992,7 @@ function EquipmentRow({
                     "bg-bg-1/80 text-micro text-text hover:text-accent touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-12 touch:before:content-[''] z-[5] flex h-full max-w-160 items-center gap-4 rounded-full px-6 whitespace-nowrap backdrop-blur-sm",
                     LANE_LABEL_STICKY_CLASS,
                 )}
+                style={lead > 0 ? { marginLeft: lead } : undefined}
                 onClick={() => activeFieldEditor()?.select(row.marcherIds)}
             >
                 <span className="truncate">{name}</span>
@@ -804,6 +1004,26 @@ function EquipmentRow({
     );
 }
 
+/** The widest a cue at a row's start may be for the row's name to start after it, in px */
+const ROW_NAME_LEAD_MAX = 96;
+
+/**
+ * How far in a row's name starts: past the short cues at the very start of the row (a toss on
+ * count 1), which it would otherwise sit on, hiding the bar and taking its tooltip. Scrolled, it
+ * pins at the lane's edge as ever. 0 where the row starts with anything long enough to show
+ * beside the name.
+ */
+function rowNameLead(row: LaneRow, xOf: (count: number) => number): number {
+    let lead = 0;
+    for (const piece of row.pieces) {
+        const end = xOf(piece.to);
+        if (piece.cueId === null || piece.kind === "transition") break;
+        if (end - xOf(row.pieces[0]!.from) > ROW_NAME_LEAD_MAX) break;
+        lead = end;
+    }
+    return lead > 0 ? lead - xOf(0) : 0;
+}
+
 /** One piece of a row: a cue's bar or pill, or the dashed default. */
 function Piece({
     testId,
@@ -813,8 +1033,10 @@ function Piece({
     width,
     dragging,
     name,
+    shortName,
     picture,
     nameInset,
+    clear = false,
     startsHere,
     lockedReason,
     picked,
@@ -829,10 +1051,15 @@ function Piece({
     width: number;
     dragging: boolean;
     name: string;
+    /** Its abbreviation, shown when the bar is too narrow for its name (the Position lane) */
+    shortName?: string;
     /** The show's flag it hands out, whose picture goes before its name */
     picture: ShowFlag | undefined;
     /** How wide the row's pinned name is: the bar's own name pins just past it */
+    /** Where the row's name ends when the row is at its start: this bar's own name goes past it */
     nameInset: number;
+    /** A short cue at the row's start, which the row's name starts after: its name isn't pushed */
+    clear?: boolean;
     /** Whether the cue starts at this bar's start, so its start edge can be dragged here */
     startsHere: boolean;
     /** Why it can't be dragged now (while playing), or undefined when it can */
@@ -847,11 +1074,37 @@ function Piece({
     const { t } = useTranslate();
     const isCue = piece.cueId !== null;
     const momentary = piece.kind === "momentary";
+    // The counts a change takes before its cue's count (the Position lane): faint, unnamed, and
+    // without edges of its own. A press on it is a press on its cue
+    const lead = piece.kind === "transition";
     const longPress = useLongPressMenu(onMenu);
     const drawnWidth = Math.max(width - 1, 4);
     // As a move's clip: up to 6 px handles inside each edge, none on a very short bar
     const handleWidth = clipHandleWidth(drawnWidth);
-    const edges = isCue && !lockedReason && handleWidth > 0;
+    const edges = isCue && !lead && !lockedReason && handleWidth > 0;
+    // A short bar shows the value's abbreviation, and its whole name in its tooltip
+    // Under the row's pinned name there is less room for its own
+    // A bar the row's name starts after (`rowNameLead`) is clear of it: nothing to push
+    const push = clear
+        ? 0
+        : Math.max(0, nameInset + ROW_NAME_GAP - left - BAR_PADDING);
+    const shown = barName(
+        name,
+        shortName,
+        drawnWidth - push,
+        // a catch piece too narrow for its abbreviation is bare; a cue's pill keeps what fits
+        shortName === undefined ? false : piece.caught ? "bare" : "cut",
+    );
+    // The Position lane's bars are often a count wide: their names get closer to the bar's ends
+    // before they lose a letter, and are cut off rather than ending in "…", which would take two
+    const tight =
+        shortName !== undefined && isTightName(shown, drawnWidth - push);
+    /** Too short to turn, but played: a warning's edge, which is part of its padding */
+    const warned = piece.short !== undefined && !piece.unfit;
+    /** A note about the piece, after its name where the bar doesn't show the whole of it */
+    const noted = (note: string) =>
+        shown === name ? note : t("cues.lane.nameAndNote", { name, note });
+    const problem = pieceProblem(piece, t);
     /** One edge's handle: an ew-resize cursor, a bar on hover, and a finger's 44 px while picked */
     const edge = (side: "start" | "end") => {
         const label = t(
@@ -906,23 +1159,61 @@ function Piece({
     };
     return (
         <div
-            data-testid={isCue ? `${testId}-cue` : `${testId}-default`}
+            data-testid={
+                lead
+                    ? `${testId}-lead`
+                    : isCue
+                      ? `${testId}-cue`
+                      : `${testId}-default`
+            }
             data-cue-id={piece.cueId ?? undefined}
             data-holds={piece.holds}
             data-value={piece.value ?? undefined}
             data-timeline-interactive={isCue ? "" : undefined}
-            title={isCue ? lockedReason : undefined}
+            data-unfit={piece.unfit ? "" : undefined}
+            data-caught={piece.caught ? "" : undefined}
+            data-unprepared={piece.prep !== undefined ? "" : undefined}
+            data-short={piece.short !== undefined ? "" : undefined}
+            title={
+                problem
+                    ? noted(problem)
+                    : piece.caught
+                      ? noted(t("cues.lane.caught"))
+                      : isCue && lockedReason
+                        ? lockedReason
+                        : shown !== name
+                          ? name
+                          : undefined
+            }
             className={clsx(
-                "text-micro absolute top-2 flex items-center px-4 leading-none whitespace-nowrap",
+                "text-micro absolute top-2 flex items-center leading-none whitespace-nowrap",
+                warned
+                    ? // with the edge's 2 px, the room any other bar's name has
+                      clsx(
+                          "border-2",
+                          START_INK.border,
+                          tight ? "px-0" : "px-2",
+                      )
+                    : tight
+                      ? "px-2"
+                      : "px-4",
                 momentary ? "rounded-full" : "rounded-4",
                 isCue
                     ? clsx(
-                          FILL[piece.holds],
+                          // hollow where it does nothing (below): no fill to fight it
+                          !piece.unfit && FILL[piece.holds],
                           "text-text touch-none font-medium",
                           !lockedReason && "cursor-grab",
                       )
                     : "border-stroke text-text-subtitle border border-dashed",
-                picked && "ring-accent ring-2",
+                // A cue that does nothing (it fits nobody, or it isn't played): drawn hollow,
+                // struck through, with an error's edge
+                piece.unfit &&
+                    "border-red border border-dashed bg-transparent line-through",
+                // Where they stay after a catch: the position's color, faint, not a cue's bar
+                piece.caught && clsx(FILL[piece.holds], "opacity-50"),
+                picked && !lead && "ring-accent ring-2",
+                lead && "opacity-40",
                 dragging && "z-[6] cursor-grabbing opacity-90 shadow-lg",
             )}
             style={{
@@ -950,19 +1241,28 @@ function Piece({
                 pinned past it once the bar's start scrolls away; it never leaves the bar */}
             <span
                 data-testid={`${testId}-cue-name`}
-                className="sticky flex min-w-0 items-center gap-4"
+                className={clsx(
+                    "sticky flex min-w-0 items-center gap-4",
+                    lead && "hidden",
+                )}
                 style={{
                     left: `calc(${LANE_LABEL_INSET} + ${nameInset + ROW_NAME_GAP}px)`,
-                    marginLeft: Math.max(
-                        0,
-                        nameInset + ROW_NAME_GAP - left - BAR_PADDING,
-                    ),
+                    marginLeft: push,
                 }}
             >
                 {picture && (
                     <FlagPicture hash={picture.thumbnail} className="size-14" />
                 )}
-                <span className="min-w-0 truncate">{name}</span>
+                <span
+                    className={clsx(
+                        "min-w-0",
+                        shortName !== undefined
+                            ? "overflow-hidden text-clip"
+                            : "truncate",
+                    )}
+                >
+                    {shown}
+                </span>
             </span>
             {edges && startsHere && edge("start")}
             {edges && endEdge && edge("end")}
@@ -1085,6 +1385,9 @@ function SummaryMarkButton({
 
 /** The commands a cue's menu offers */
 const CUE_MENU_ACTIONS: readonly ActionId[] = [
+    "cueTossNumber",
+    "cueNaturalLength",
+    "cueChangeOver",
     "cueAddSelected",
     "cueRemoveSelected",
     "cueMoveToPlayhead",
@@ -1103,18 +1406,30 @@ const cueMenuSnapshot = () =>
 
 /** A cue's menu: the cue commands, which act on the picked cue, and selecting its performers. */
 function CueMenuView({
+    kind,
     lastingOnly,
     menu,
     show,
+    beats,
     heading,
+    where,
+    problem,
     onClose,
 }: {
+    /** The lane it opened in: a Position cue's menu also changes its value, number and change */
+    kind: ValueLaneKind;
     /** A Visible cue's menu: no end, lasting or momentary choices, as it lasts until the next */
     lastingOnly: boolean;
     menu: CueMenu;
     show: EditorCues;
+    /** The show's beats, for a toss's natural length at the tempo on its counts */
+    beats: readonly { id: number; duration: number }[];
     /** What the cue sets and for whom ("Flag · Rifles"), so it's plain which cue it is */
     heading: string;
+    /** "Page 3 count 1" */
+    where: string | null;
+    /** Why it doesn't play whole here ("Too short here: …"), or null */
+    problem: string | null;
     onClose: () => void;
 }) {
     const { t } = useTranslate();
@@ -1146,6 +1461,21 @@ function CueMenuView({
             </MenuItemWithReason>
         );
     };
+    const position = kind === "position" && cue ? cue : null;
+    // A position's change takes counts; a toss or spin cuts in (the library's rule)
+    const changeDefault = position
+        ? cueLibraryValue(position.value)?.defaultTransition
+        : undefined;
+    // Worked out here from the menu's own cue, not read from the commands' last pick
+    // The fewest counts it's kept at: a flourish's 3, a cone's whole figure from where they are
+    const least = position
+        ? cueLeastLength(show, position, position.beatId)
+        : 1;
+    const natural = position
+        ? (cueNaturalLength({ ...show, beats }, position, {
+              beatId: position.beatId,
+          })?.length ?? null)
+        : null;
     return (
         <DropdownMenu.Root
             open
@@ -1176,6 +1506,25 @@ function CueMenuView({
                             {heading}
                         </DropdownMenu.Label>
                     )}
+                    {cue && where && (
+                        <DropdownMenu.Label
+                            data-testid="cue-menu-where"
+                            className={MENU_LABEL_CLASS}
+                        >
+                            {where}
+                        </DropdownMenu.Label>
+                    )}
+                    {cue && problem && (
+                        <DropdownMenu.Label
+                            data-testid="cue-menu-problem"
+                            className={clsx(
+                                MENU_LABEL_CLASS,
+                                "text-text max-w-240 whitespace-normal",
+                            )}
+                        >
+                            {problem}
+                        </DropdownMenu.Label>
+                    )}
                     {item("cueAddSelected")}
                     {item("cueRemoveSelected")}
                     <DropdownMenu.Item
@@ -1189,9 +1538,32 @@ function CueMenuView({
                         {t("cues.lane.selectPerformers")}
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                    {position && (
+                        <>
+                            <PositionValueMenu cue={position} show={show} />
+                            <TossNumberField key={position.id} cue={position} />
+                            <DropdownMenu.Separator
+                                className={MENU_SEPARATOR_CLASS}
+                            />
+                        </>
+                    )}
                     {item("cueMoveToPlayhead")}
                     {!lastingOnly && item("cueEndAtPlayhead")}
                     {!lastingOnly && item("cueMakeLasting")}
+                    {position && natural != null && (
+                        <MenuItemWithReason
+                            testId="cue-menu-cueNaturalLength"
+                            reason={null}
+                            reasonTestId="cue-menu-cueNaturalLength-reason"
+                            checked={position.length === natural}
+                            onSelect={() =>
+                                position.length !== natural &&
+                                runAction("cueNaturalLength")
+                            }
+                        >
+                            {t("cues.lane.naturalFor", { count: natural })}
+                        </MenuItemWithReason>
+                    )}
                     {!lastingOnly && (
                         <DropdownMenu.Label className={MENU_LABEL_CLASS}>
                             {label("cueMakeMomentary")}
@@ -1204,7 +1576,11 @@ function CueMenuView({
                             testId={`cue-menu-momentary-${length}`}
                             reason={
                                 isActionEnabled("cueMakeMomentary")
-                                    ? null
+                                    ? position && length < least
+                                        ? t("cues.reason.tooShort", {
+                                              count: least,
+                                          })
+                                        : null
                                     : (actionDisabledReason(
                                           "cueMakeMomentary",
                                       ) ?? null)
@@ -1219,6 +1595,46 @@ function CueMenuView({
                             {t("cues.lane.forCounts", { count: length })}
                         </MenuItemWithReason>
                     ))}
+                    {position && changeDefault !== undefined && (
+                        <>
+                            <DropdownMenu.Label className={MENU_LABEL_CLASS}>
+                                {t("cues.lane.changeTakes")}
+                            </DropdownMenu.Label>
+                            {CHANGE_COUNTS.map((counts) => {
+                                const now =
+                                    turnCounts(
+                                        position.transition ?? changeDefault,
+                                    ) === counts;
+                                return (
+                                    <MenuItemWithReason
+                                        key={counts}
+                                        testId={`cue-menu-change-${counts}`}
+                                        reason={
+                                            isActionEnabled("cueChangeOver")
+                                                ? null
+                                                : (actionDisabledReason(
+                                                      "cueChangeOver",
+                                                  ) ?? null)
+                                        }
+                                        reasonTestId={`cue-menu-change-${counts}-reason`}
+                                        checked={now}
+                                        onSelect={() =>
+                                            !now &&
+                                            runAction("cueChangeOver", {
+                                                counts,
+                                            })
+                                        }
+                                    >
+                                        {counts === 0
+                                            ? t("cues.lane.changeAtOnce")
+                                            : t("cues.lane.changeOver", {
+                                                  count: counts,
+                                              })}
+                                    </MenuItemWithReason>
+                                );
+                            })}
+                        </>
+                    )}
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                     {item("cueDelete")}
                 </DropdownMenu.Content>

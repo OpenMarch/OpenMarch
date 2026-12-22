@@ -1,0 +1,98 @@
+---
+title: Flag, rifle and sabre positions
+description: Every position, spin, toss and figure the color guard can do with a flag, a rifle or a sabre, and how many counts each one takes.
+type: reference
+covers:
+  - packages/core/src/cues/library
+  - docs/3d/guard
+  - apps/desktop/src/view3d/core/guard
+  - i18n:cues.position
+sidebar:
+  order: 5
+---
+
+import Media from "@/components/docs/Media.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+
+These are the choices in the <Ui k="field.menu.position" plain /> submenu for the color guard. [Set guard positions, spins and tosses](/guides/timeline/position-cues/) shows how to use them. Right and left are the marcher's own.
+
+<Media
+  id="3d-guard-toss"
+  alt="The 3D View from the front row: along the front sideline four guard members in dark blue stand with one arm straight up, their white rifles turning in the air well over their heads, in front of the band and the stands."
+/>
+
+"Counts" is the natural length: what the spin, toss or figure takes to play whole. Where it says "by number", the counts come from the <Term id="toss-number">toss number</Term> and the tempo.
+
+## Flag
+
+For the 6-foot flag and your show's own flags. Swing flags and double swing flags stay in their own hold in the 3D View, whatever position you set.
+
+| Position | What it is |
+| --- | --- |
+| <Ui k="cues.position.flag.carry" plain /> | Pole upright at the right side, right hand at the tab. Where a flag is until its first cue. |
+| <Ui k="cues.position.flag.rightShoulder" plain /> | Pole upright on the center line, right hand up the pole, left hand on the bottom cap. |
+| <Ui k="cues.position.flag.leftShoulder" plain /> | The same with the hands traded. |
+| <Ui k="cues.position.flag.frontAngle" plain /> | Pole tipped 45 degrees forward from the waist. |
+| <Ui k="cues.position.flag.backAngle" plain /> | Pole tipped 45 degrees back over the right shoulder. |
+| <Ui k="cues.position.flag.rightAngle" plain />, <Ui k="cues.position.flag.leftAngle" plain /> | Pole tipped 45 degrees to that side. |
+| <Ui k="cues.position.flag.flatRight" plain />, <Ui k="cues.position.flag.flatLeft" plain /> | Pole flat across the front of the body at elbow height, the tip to that side. |
+| <Ui k="cues.position.flag.slam" plain /> | Tip driven down to the right, across the front of the body. |
+| <Ui k="cues.position.flag.overheadFlat" plain /> | Pole flat over the head, the tip to the right. |
+
+| Spin, toss or figure | Counts | What it is |
+| --- | --- | --- |
+| <Ui k="cues.position.flag.dropSpin" plain /> | 2 | Half a turn a count: silk down on the odd counts, up on the even ones. |
+| <Ui k="cues.position.flag.doubleTime" plain /> | 2 | The drop spin at twice the speed, a whole turn a count. |
+| <Ui k="cues.position.flag.cone" plain /> | 4 | The bottom of the pole stays in front and the tip draws a circle overhead. |
+| <Ui k="cues.position.flag.carve" plain /> | 4 | A figure eight: the tip falls to one side and comes back over the top, then the other. |
+| <Ui k="cues.position.flag.flutter" plain /> | 2 | The tip snaps from side to side in a small figure eight. |
+| <Ui k="cues.position.flag.pop" plain /> | 1 | A half turn that barely leaves the hands, from flat left to flat right. It has no number. |
+| <Ui k="cues.position.flag.toss" plain /> | By number, 1 to 4 | Turns in front of the body. Caught in flat right. |
+| <Ui k="cues.position.flag.toss45" plain /> | By number, 1 to 4 | The toss on a 45, tilted back over the marcher. Caught in flat right. |
+| <Ui k="cues.position.flag.parallelToss" plain /> | By number, 1 to 3 | The pole stays flat and turns over the head. Caught in overhead flat. |
+
+At 120 beats per minute, a flag toss takes 2 counts for a 1, 3 for a 3 and 4 for a 4.
+
+## Rifle
+
+| Position | What it is |
+| --- | --- |
+| <Ui k="cues.position.rifle.rightFlat" plain /> | Flat across the front of the waist. Where a rifle is until its first cue. |
+| <Ui k="cues.position.rifle.leftFlat" plain /> | The same line with both hands turned over. |
+| <Ui k="cues.position.rifle.vertical" plain /> | Upright in front of the body. |
+| <Ui k="cues.position.rifle.rightShoulder" plain /> | Upright at the right shoulder, the butt in the right hand. |
+| <Ui k="cues.position.rifle.overheadFlat" plain /> | Flat over the head, both hands under it. |
+
+| Spin, toss or figure | Counts | What it is |
+| --- | --- | --- |
+| <Ui k="cues.position.rifle.dropSpin" plain /> | 2 | One turn a count in the right hand. |
+| <Ui k="cues.position.rifle.leftSpin" plain /> | 2 | One turn a count the other way, in the left hand. |
+| <Ui k="cues.position.rifle.doubleTime" plain />, <Ui k="cues.position.rifle.leftDoubleTime" plain /> | 2 | The same spins at two turns a count. |
+| <Ui k="cues.position.rifle.flourish" plain /> | 3 | A figure eight in the right hand. |
+| <Ui k="cues.position.rifle.toss" plain /> | By number, 1 to 10 | Turns in front of the body. Caught in right flat. |
+| <Ui k="cues.position.rifle.parallelToss" plain /> | By number, 1 to 3 | The rifle stays flat and turns over the head. Caught in overhead flat. |
+
+At 120 beats per minute, a rifle toss takes 1 count for a 1, 2 for a 4, 3 for a 6 and 5 for a 10. Numbers close together can take the same counts; the higher one still goes higher and turns more.
+
+## Sabre
+
+| Position | What it is |
+| --- | --- |
+| <Ui k="cues.position.sabre.rightFlat" plain /> | Flat across the front of the waist, the hilt to the left. Where a sabre is until its first cue. |
+| <Ui k="cues.position.sabre.leftFlat" plain /> | The same line with both hands turned over. |
+| <Ui k="cues.position.sabre.vertical" plain /> | Blade up on the center line, in front of the chest. |
+
+| Spin, toss or figure | Counts | What it is |
+| --- | --- | --- |
+| <Ui k="cues.position.sabre.dropSpin" plain /> | 2 | One turn a count around the right hand, under the blade. |
+| <Ui k="cues.position.sabre.leftSpin" plain /> | 2 | One turn a count the other way, around the hilt in the left hand. |
+| <Ui k="cues.position.sabre.flourish" plain /> | 3 | A figure eight in one hand. |
+| <Ui k="cues.position.sabre.toss" plain /> | By number, 1 to 10 | Thrown from the hilt. Caught in right flat. |
+| <Ui k="cues.position.sabre.bladeToss" plain /> | By number, 1 to 3 | Thrown from the blade, turning the other way. Caught in right flat. |
+
+## Related
+
+- [Set guard positions, spins and tosses](/guides/timeline/position-cues/): set them on the timeline, and change their number and length.
+- [Change what performers hold](/guides/marchers/equipment/): hand out flags, rifles and sabres.
+- [Add your guard's flags](/guides/3d-view/props/#add-your-guards-flags): put your own designs on the silks.

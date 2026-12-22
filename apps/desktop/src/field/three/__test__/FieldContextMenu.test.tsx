@@ -459,6 +459,8 @@ describe("FieldContextMenu", () => {
             // under Select ›); the picked cue's performers while they can change
             [
                 "equipment",
+                // Position (#1297): the values that fit what the selection holds
+                "position",
                 // Facing (#993)
                 "facing",
                 // Visible (#1245): the selection off the field from the playhead, or back on
@@ -619,6 +621,36 @@ describe("FieldContextMenu", () => {
         expect(item("setSelectedMarchersToPreviousPage")).not.toHaveAttribute(
             "data-disabled",
         );
+    });
+
+    it("a position they are in because of a catch is ticked and says so, from its handler's reason", () => {
+        const caught = tolgee.t("cues.reason.alreadyCaught");
+        const run = handle("positionRifleOverheadFlat", {
+            enabled: false,
+            checked: true,
+            reason: caught,
+        });
+        // a cue put them there: ticked, with nothing to explain
+        handle("positionRifleVertical", {
+            enabled: false,
+            checked: true,
+            reason: null,
+        });
+        open();
+        fireEvent.click(screen.getByTestId("field-menu-position"));
+        const entry = item("positionRifleOverheadFlat")!;
+        expect(entry).toHaveAttribute("role", "menuitemcheckbox");
+        expect(entry).toHaveAttribute("aria-checked", "true");
+        expect(entry).toHaveTextContent("Overhead flat");
+        expect(item("positionRifleOverheadFlat-reason-icon")).toBeTruthy();
+        expect(entry).toHaveAccessibleDescription(caught);
+        fireEvent.click(entry);
+        expect(run).not.toHaveBeenCalled();
+        expect(item("positionRifleVertical")).toHaveAttribute(
+            "aria-checked",
+            "true",
+        );
+        expect(item("positionRifleVertical-reason-icon")).toBeNull();
     });
 
     it("shows a mixed selection's count in the label, and runs", () => {

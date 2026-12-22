@@ -1,0 +1,154 @@
+---
+title: Set guard positions, spins and tosses
+description: Set the color guard's flag, rifle and sabre positions, spins and tosses (position cues) at a count, choose a toss's number and length, and fix the ones the timeline marks.
+type: how-to
+covers:
+  - apps/desktop/src/cues/position.ts
+  - apps/desktop/src/cues/equipment.ts
+  - apps/desktop/src/cues/useCueCommands.ts
+  - apps/desktop/src/components/timeline/cues/EquipmentLane.tsx
+  - apps/desktop/src/components/timeline/cues/PositionCueMenu.tsx
+  - apps/desktop/src/components/timeline/cues/cueLaneParts.tsx
+  - apps/desktop/src/field/three/FieldContextMenu.tsx
+  - packages/core/src/cues/library
+  - action:positionRifleToss
+  - action:cueTossNumber
+  - action:cueNaturalLength
+  - action:cueChangeOver
+  - action:togglePositionLane
+  - i18n:cues.lane
+  - i18n:cues.position
+  - i18n:cues.notice
+  - i18n:field.menu.position
+sidebar:
+  order: 10
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Put the playhead on the count, select the marchers, right-click one of them and choose from <Ui k="field.menu.position" />.</InShort>
+
+A <Term id="position-cue">position cue</Term> says how marchers hold their equipment from a count on, or what they do with it for a few counts: a flag goes to right shoulder, rifles throw a 5. The [3D View](/guides/3d-view/open-the-3d-view/) plays it, and the timeline shows it in the Position lane. With [figures on the field](/guides/3d-view/figures-on-the-field/) turned on, the 2D field shows the position each marcher holds, but not spins or tosses.
+
+## Set a position
+
+<Steps>
+
+1. Move the playhead to the count where the marchers should be in the position.
+2. Select the marchers.
+3. Right-click one of them on the field and open <Ui k="field.menu.position" />. On a tablet, press and hold one of them.
+4. Choose the position.
+
+</Steps>
+
+<Media
+  id="timeline-position-menu"
+  alt="The field's right-click menu with five rifles selected and its Position submenu open. Right flat is checked, then Left flat, Vertical, Right shoulder and Overhead flat; then, after a line, Drop spin, Toss, Left spin, Double time, Left double time, Flourish and Parallel toss. The pointer is on Toss."
+  maxWidth={560}
+/>
+
+The submenu lists what the selected marchers can do with what they hold on that count, so a rifle's list differs from a flag's. [Flag, rifle and sabre positions](/guides/reference/guard-positions/) describes every one. If a marcher needs a rifle first, [change what they hold](/guides/marchers/equipment/) on that count or an earlier one.
+
+The marchers arrive in the position on the cue's count and stay in it until their next one. Until their first cue they're in their equipment's usual position: a flag at <Ui k="cues.position.flag.carry" plain />, a rifle or sabre at <Ui k="cues.position.rifle.rightFlat" plain />.
+
+Brass and woodwinds have positions too (<Ui k="cues.position.horn.up" plain />, <Ui k="cues.position.horn.down" plain /> and <Ui k="cues.position.horn.trail" plain />), and so does the battery (<Ui k="cues.position.battery.playing" plain />, <Ui k="cues.position.battery.sticksIn" plain /> and <Ui k="cues.position.battery.sticksDown" plain />). They're set the same way.
+
+Each position is also in the command palette (<Kbd action="openCommandPalette" />), such as "Position: Rifle vertical".
+
+## Set a spin or toss
+
+Spins, tosses and figures such as a carve or a flourish come after the line in the <Ui k="field.menu.position" plain /> submenu.
+
+<Steps>
+
+1. Put the playhead on the count where it starts. For a toss, that's the count it leaves the hands.
+2. Right-click a selected marcher and choose the spin or toss from <Ui k="field.menu.position" />.
+3. For a toss with a number, type the number and press <Kbd keys="Enter" />.
+
+</Steps>
+
+<Media
+  id="timeline-position-toss"
+  alt="Five rifles are selected. Position, then Toss, is chosen from the right-click menu, 5 is typed for the toss number, and a two-count bar named Toss 5 appears in the Position lane at the playhead, followed by a faint bar named Right flat."
+/>
+
+The bar starts at the playhead and is as long as the spin or toss takes. After a spin, the marchers go back to the position they were in.
+
+A toss is prepared in the counts before its bar, and its catch is always on a count: the one where the bar ends. After the catch, marchers stay in the position they caught it in until their next position cue. A faint bar after the toss shows that position. To put them in another one, set a position on the count you want it.
+
+## Choose the toss number
+
+The <Term id="toss-number">toss number</Term> is how many turns the equipment makes in the air. A higher number goes higher and takes longer.
+
+1. Right-click the toss's bar in the Position lane.
+2. Type the number in <Ui k="cues.lane.tossNumber" /> and press <Kbd keys="Enter" />. The range is under the label.
+
+| Toss | Numbers |
+| --- | --- |
+| Rifle toss, sabre hilt toss | 1 to 10 |
+| Flag toss, flag 45 toss | 1 to 4 |
+| Sabre blade toss, every parallel toss | 1 to 3 |
+
+While a toss has its natural length, changing the number changes the length to match. With the bar picked, <Ui k="actions.cues.tossNumber" /> in the command palette does the same.
+
+<Media
+  id="timeline-position-cue-menu"
+  alt="The menu of a Toss 5 bar: Toss 5 · Rifles and Page 2 count 4 at the top, commands to add, remove and select its performers, Change to, a Toss number box with 5 in it and 1 to 10 under the label, Move cue to playhead, End cue at playhead, Make cue lasting, Natural length: 2 counts, which is checked, lengths of 1, 2, 4, 8 and 16 counts, and Delete cue."
+  maxWidth={300}
+/>
+
+## Change how long it lasts
+
+- Natural length is how many counts the spin, toss or figure takes to play whole. For a toss it comes from the number and the tempo, so the same number can take more counts in a faster tempo. To go back to it, right-click the bar and choose the line that starts with "Natural length".
+- Your own length: drag either end of the bar, or choose a number of counts from its menu. Spins repeat to fill a longer bar. A toss keeps its number and lands on the count you chose; far from its natural length it hangs in the air, or drops faster, than a real toss would.
+
+When a position, spin or toss follows too soon, the new cue is cut to the counts there are, and a message says so. When there's no room at all, nothing is set and the message names the marchers.
+
+For a position, the menu has <Ui k="cues.lane.changeTakes" /> instead: how many counts the marchers take to get into it. They arrive on the cue's count either way. With <Ui k="cues.lane.changeAtOnce" plain /> they snap to it.
+
+## Fix a bar that's marked
+
+<Media
+  id="timeline-position-marks"
+  alt="The Position lane's row for the rifles. Drop spin, one count long, has a heavy edge all around it. Toss 2 is followed at once by Parallel 1, which is hollow with a dashed red outline and its name struck through. After it is a faint bar named Right flat."
+/>
+
+Point at a marked bar, or open its menu, to read why it's marked.
+
+- Too short: a filled bar with a heavy edge, such as the Drop spin in the picture. It plays, but doesn't have the counts to play whole. Drag its end later, or choose its natural length from the menu. If the next cue is in the way, move that one first.
+- Not played: a hollow, dashed bar with its name struck through, such as the Parallel 1 in the picture. There's no time to prepare it after what comes before. Move it later, or end the spin or toss before it sooner.
+- Wrong equipment: also hollow and struck through. The marchers hold something else on that count, so the cue fits none of them: a rifle toss after they've switched to flags, for example. Move it, delete it, or change what they hold.
+
+## Change, move or delete a cue
+
+<Media
+  id="timeline-position-lane"
+  alt="The Position lane under the Equipment lane, with two rows. The rifles' row reads Left flat, Drop spin, Left flat, Toss 5, a faint Right flat, then Vertical. The row for G14, G19 and G22 reads Right shoulder, Carve, Right shoulder, then Flat right. Spins and tosses have rounded ends."
+/>
+
+The Position lane appears with the show's first position cue and works like the [Equipment lane](/guides/marchers/equipment/#the-equipment-lane): marchers with the same cues share a row, and selecting a bar picks its cue.
+
+- Change it: right-click the bar and choose from <Ui k="cues.lane.changeTo" />.
+- Move it: drag the bar. A toss at its natural length keeps the length that's natural where it lands. <Ui k="actions.cues.moveToPlayhead" /> in its menu moves it without dragging.
+- Change who does it: select the marchers, then choose <Ui k="actions.cues.addSelected" /> or <Ui k="actions.cues.removeSelected" /> from its menu. Marchers the cue doesn't fit aren't added, and a message names them.
+- Delete it: right-click the bar and choose <Ui k="actions.cues.delete" />. The marchers stay in the position before it.
+
+Each change is one step of undo (<Kbd action="performUndo" />). Pause the show first: position cues can't be changed while it plays.
+
+To hide the lane or bring it back, use the <Ui k="cues.lane.lanes" /> button ([Lanes](/guides/timeline/how-the-timeline-works/#lanes)) or <Ui k="actions.cues.togglePositionLane" /> in the command palette. The cues still play while it's hidden.
+
+## On a tablet
+
+Press and hold a marcher for the <Ui k="field.menu.position" plain /> submenu, and press and hold a bar for its menu, which also says why a bar is marked. Tap a bar to pick it: its ends then take a finger, as a picked move's do.
+
+## Related
+
+- [Flag, rifle and sabre positions](/guides/reference/guard-positions/): what each position, spin and toss is, and how many counts it takes.
+- [Change what performers hold](/guides/marchers/equipment/): hand out flags, rifles and sabres.
+- [Set where marchers face](/guides/marchers/facing/): turn the guard from a count on.
+- [How marchers look and move in the 3D View](/guides/3d-view/marchers-in-3d/): where you see the work.

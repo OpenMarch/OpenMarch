@@ -359,7 +359,8 @@
             "makeMomentary": "Make cue momentary",
             "params": {
                 "length": "Counts",
-                "degrees": "Degrees"
+                "degrees": "Degrees",
+                "turns": "Toss number"
             },
             "delete": "Delete cue",
             "cueKeywords": "cue equipment performers add remove momentary lasting delete",
@@ -403,7 +404,14 @@
             "moveToCount": "Move to count…",
             "moveEarlier": "Move a count earlier",
             "moveLater": "Move a count later",
-            "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later"
+            "moveKeywords": "cue turn facing keyframe diamond count move nudge earlier later",
+            "setPosition": "Position: {item}",
+            "positionKeywords": "position cue hold horns up down trail sticks guard flag rifle sabre toss spin carry shoulder flat",
+            "positionCueKeywords": "cue position toss number turns rotations height length natural change counts",
+            "togglePositionLane": "Show or hide the Position lane",
+            "tossNumber": "Set toss number…",
+            "naturalLength": "Set cue to its natural length",
+            "changeOver": "Set how long the position change takes…"
         },
         "path": {
             "record": "Record path",
@@ -886,11 +894,16 @@
         },
         "editCue": {
             "addAndRemove": "The same performer can't be added to the cue and removed from it at once.",
-            "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
+            "alwaysHasLength": "A spin or a toss can't be lasting. Give its length as a number of counts.",
+            "description": "Changes one cue, by its id from list_cues, as one undo step: move it (`at`), make an Equipment cue momentary or lasting (`length`), change how many counts a Position cue's spin or toss takes (`length`), change a Facing cue's turn (`turn_counts`), change what it sets (`equipment`, `facing` or `visible`, by its type; not a Position cue's position, spin, toss or toss number), or add and remove performers. Give only what changes. Its performers' other cues of that type on its count give way to it, and a cue there that sets the same thing merges into it: `changed.removed_cues` lists any cue it replaced.",
+            "noPrep": "There's no time to prepare this toss there: something else is going on right before it. Move it later.",
             "removesEveryone": "That would leave the cue with nobody in it. Use delete_cues to delete it.",
             "summary": "Changed the cue.",
             "summaryDryRun": "Would change the cue.",
             "title": "Edit a cue",
+            "tooLong": "{count, plural, one {There's only # count there before their next cue or the end of the show.} other {There are only # counts there before their next cue or the end of the show.}}",
+            "tooShort": "{count, plural, one {It needs at least # count there to play whole.} other {It needs at least # counts there to play whole.}}",
+            "unfit": "These performers hold something this position, spin or toss isn't for on that count. Give them the equipment first with set_equipment, or leave them out.",
             "wrongField": "“{param}” doesn't fit this type of cue. list_cues gives each cue's type."
         },
         "setEquipment": {
@@ -1300,7 +1313,8 @@
             "equipment": "Equipment",
             "select": "Select",
             "holding": "Holding",
-            "facing": "Facing"
+            "facing": "Facing",
+            "position": "Position"
         },
         "view3dCamera": {
             "name": "3D View camera",
@@ -2717,6 +2731,7 @@
         "shortcuts.family.nudgeSizes": "More nudge sizes ({count})",
         "shortcuts.family.selectHolding": "Select by equipment ({count})",
         "shortcuts.family.setEquipment": "Set equipment ({count})",
+        "shortcuts.family.setPosition": "Set position ({count})",
         "shortcuts.filter.all": "All",
         "shortcuts.filter.changed": "Changed",
         "shortcuts.filter.label": "Shortcuts to list",
@@ -5493,7 +5508,24 @@
             "keyKeysTip": "Keys: <arrows></arrows> next diamond, <enter></enter> selects, <f2></f2> moves to a count, <nudge></nudge> a count earlier or later",
             "keyMoved": "Moved to {where}",
             "keyMovedWho": "{name} moved to {where}",
-            "keyPartSelected": "{name} · {names} selected"
+            "keyPartSelected": "{name} · {names} selected",
+            "position": "Position",
+            "positionEmpty": "No position cues yet. Select performers, then right-click › Position.",
+            "tossName": "{name} {number}",
+            "changeTo": "Change to",
+            "tossNumber": "Toss number",
+            "tossRange": "{min} to {max}",
+            "naturalFor": "Natural length: {count, plural, one {# count} other {# counts}}",
+            "changeTakes": "The change takes",
+            "changeAtOnce": "No time",
+            "changeOver": "{count, plural, one {# count} other {# counts}}",
+            "unfit": "This cue fits none of its performers here: they hold something else. Move it, or delete it.",
+            "caught": "Where they stay after the catch, until their next position",
+            "nameAndNote": "{name} · {note}",
+            "tooShortHere": "Too short here: it needs {count, plural, one {# count} other {# counts}} to play whole. Drag its end, or choose Natural length.",
+            "noPrepHalf": "Not played: it needs half a count before it to prepare. Move it later, or lengthen the move before it.",
+            "noPrepThreeQuarters": "Not played: it needs three quarters of a count before it to prepare. Move it later, or lengthen the move before it.",
+            "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or lengthen the move before it."
         },
         "item": {
             "flag": "Flag",
@@ -5580,7 +5612,16 @@
             "alreadyOff": "Already hidden at the playhead",
             "alreadyOn": "Already shown at the playhead",
             "firstCount": "It's on the show's first count already",
-            "lastCount": "It's on the show's last count already"
+            "lastCount": "It's on the show's last count already",
+            "pausedPosition": "Pause to change position",
+            "notPosition": "Pick a cue in the Position lane first",
+            "notToss": "Only a numbered toss has a number",
+            "noNatural": "Only a toss, spin or figure has a natural length",
+            "tossCuts": "A toss or spin starts on its count, with no change to time",
+            "momentaryOnly": "A toss or spin always has a length",
+            "noneFit": "This cue doesn't fit the selected performers there: they hold something else, or have no room for it",
+            "tooShort": "It needs at least {count, plural, one {# count} other {# counts}} to play whole",
+            "alreadyCaught": "Already here after the catch"
         },
         "facing": {
             "front": "Front",
@@ -5610,6 +5651,186 @@
             "invalid": "No such count in this show",
             "apply": "Move",
             "cancel": "Cancel"
+        },
+        "position": {
+            "horn": {
+                "up": "Horns up",
+                "down": "Horns down",
+                "trail": "Trail"
+            },
+            "battery": {
+                "playing": "Playing",
+                "sticksIn": "Sticks in",
+                "sticksDown": "Sticks down"
+            },
+            "flag": {
+                "carry": "Carry",
+                "rightShoulder": "Right shoulder",
+                "leftShoulder": "Left shoulder",
+                "frontAngle": "Front angle",
+                "backAngle": "Back angle",
+                "rightAngle": "Right angle",
+                "leftAngle": "Left angle",
+                "flatRight": "Flat right",
+                "flatLeft": "Flat left",
+                "slam": "Slam",
+                "dropSpin": "Drop spin",
+                "pop": "Pop toss",
+                "toss": "Toss",
+                "doubleTime": "Double time",
+                "cone": "Cone",
+                "carve": "Carve",
+                "flutter": "Flutter",
+                "toss45": "45 toss",
+                "overheadFlat": "Overhead flat",
+                "parallelToss": "Parallel toss"
+            },
+            "rifle": {
+                "rightFlat": "Right flat",
+                "leftFlat": "Left flat",
+                "vertical": "Vertical",
+                "dropSpin": "Drop spin",
+                "toss": "Toss",
+                "rightShoulder": "Right shoulder",
+                "leftSpin": "Left spin",
+                "doubleTime": "Double time",
+                "leftDoubleTime": "Left double time",
+                "overheadFlat": "Overhead flat",
+                "flourish": "Flourish",
+                "parallelToss": "Parallel toss"
+            },
+            "sabre": {
+                "rightFlat": "Right flat",
+                "leftFlat": "Left flat",
+                "vertical": "Vertical",
+                "dropSpin": "Drop spin",
+                "leftSpin": "Left spin",
+                "toss": "Hilt toss",
+                "bladeToss": "Blade toss",
+                "flourish": "Flourish"
+            }
+        },
+        "positionFull": {
+            "horn": {
+                "up": "Horns up",
+                "down": "Horns down",
+                "trail": "Horns at trail"
+            },
+            "battery": {
+                "playing": "Sticks playing",
+                "sticksIn": "Sticks in",
+                "sticksDown": "Sticks down"
+            },
+            "flag": {
+                "carry": "Flag carry",
+                "rightShoulder": "Flag right shoulder",
+                "leftShoulder": "Flag left shoulder",
+                "frontAngle": "Flag front angle",
+                "backAngle": "Flag back angle",
+                "rightAngle": "Flag right angle",
+                "leftAngle": "Flag left angle",
+                "flatRight": "Flag flat right",
+                "flatLeft": "Flag flat left",
+                "slam": "Flag slam",
+                "dropSpin": "Flag drop spin",
+                "pop": "Flag pop toss",
+                "toss": "Flag toss",
+                "doubleTime": "Flag double time",
+                "cone": "Flag cone",
+                "carve": "Flag carve",
+                "flutter": "Flag flutter",
+                "toss45": "Flag 45 toss",
+                "overheadFlat": "Flag overhead flat",
+                "parallelToss": "Flag parallel toss"
+            },
+            "rifle": {
+                "rightFlat": "Rifle right flat",
+                "leftFlat": "Rifle left flat",
+                "vertical": "Rifle vertical",
+                "dropSpin": "Rifle drop spin",
+                "toss": "Rifle toss",
+                "rightShoulder": "Rifle right shoulder",
+                "leftSpin": "Rifle left spin",
+                "doubleTime": "Rifle double time",
+                "leftDoubleTime": "Rifle left double time",
+                "overheadFlat": "Rifle overhead flat",
+                "flourish": "Rifle flourish",
+                "parallelToss": "Rifle parallel toss"
+            },
+            "sabre": {
+                "rightFlat": "Sabre right flat",
+                "leftFlat": "Sabre left flat",
+                "vertical": "Sabre vertical",
+                "dropSpin": "Sabre drop spin",
+                "leftSpin": "Sabre left spin",
+                "toss": "Sabre hilt toss",
+                "bladeToss": "Sabre blade toss",
+                "flourish": "Sabre flourish"
+            }
+        },
+        "notice": {
+            "addSkipped": "{count, plural, one {{names} wasn't added: this cue doesn't fit them there} other {{names} weren't added: this cue doesn't fit them there}}",
+            "shortened": "It takes {natural, plural, one {# count} other {# counts}} here; shortened to {count, plural, one {# count} other {# counts}} to end before the next change",
+            "tossRange": "This toss takes a number from {min} to {max}",
+            "noRoom": "{names}: no room for the {count, plural, one {# count} other {# counts}} it needs before their next change"
+        },
+        "positionShort": {
+            "horn": {
+                "up": "HU",
+                "down": "HD",
+                "trail": "Trail"
+            },
+            "battery": {
+                "playing": "Play",
+                "sticksIn": "In",
+                "sticksDown": "Down"
+            },
+            "flag": {
+                "carry": "Carry",
+                "rightShoulder": "R shoulder",
+                "leftShoulder": "L shoulder",
+                "frontAngle": "Front",
+                "backAngle": "Back",
+                "rightAngle": "R angle",
+                "leftAngle": "L angle",
+                "flatRight": "Flat R",
+                "flatLeft": "Flat L",
+                "slam": "Slam",
+                "dropSpin": "Drop",
+                "pop": "Pop",
+                "toss": "Toss",
+                "doubleTime": "Double",
+                "cone": "Cone",
+                "carve": "Carve",
+                "flutter": "Flutter",
+                "toss45": "45",
+                "overheadFlat": "Overhead",
+                "parallelToss": "Parallel"
+            },
+            "rifle": {
+                "rightFlat": "R flat",
+                "leftFlat": "L flat",
+                "vertical": "Vert",
+                "dropSpin": "Drop",
+                "toss": "Toss",
+                "rightShoulder": "Shoulder",
+                "leftSpin": "L spin",
+                "doubleTime": "Double",
+                "leftDoubleTime": "L double",
+                "overheadFlat": "Overhead",
+                "flourish": "Flourish",
+                "parallelToss": "Parallel"
+            },
+            "sabre": {
+                "rightFlat": "R flat",
+                "leftFlat": "L flat",
+                "vertical": "Vert",
+                "dropSpin": "Drop",
+                "leftSpin": "Left",
+                "toss": "Hilt",
+                "bladeToss": "Blade",
+                "flourish": "Flourish"
+            }
         }
     },
     "coordinates": {
@@ -6929,7 +7150,7 @@
                 "waiting": "Asked the person to install OpenMarch {version}. Call wait_for_request with this request_id."
             },
             "listCues": {
-                "description": "Lists the show's cues with their ids (like cu_12): what each sets, when (a beat, and the page and count as get_context reports the playhead), lasting or momentary, a Facing cue's turn, and who. Values read as set_equipment, set_facing and set_visible take them. Also lists the equipment you can hand out: the catalog and the show's flags. Filter by type, performers or page.",
+                "description": "Lists the show's cues with their ids (like cu_12): what each sets, when (a beat, and the page and count as get_context reports the playhead), lasting or momentary, a Facing cue's turn, a toss's number, and who. Values read as set_equipment, set_facing and set_visible take them; a Position cue's reads like rifle.toss. Also lists the equipment you can hand out: the catalog and the show's flags. Filter by type, performers or page.",
                 "summary": "{count, plural, one {# cue} other {# cues}}.",
                 "title": "List the cues"
             },
@@ -7293,6 +7514,7 @@
             "timeline_compact": "Compact timeline",
             "timeline_lane_moves": "Moves lane",
             "timeline_lane_equipment": "Equipment lane",
+            "timeline_lane_position": "Position lane",
             "timeline_lane_facing": "Facing lane",
             "timeline_lane_visible": "Visible lane",
             "record_count_in_amount": "Record count-in length",

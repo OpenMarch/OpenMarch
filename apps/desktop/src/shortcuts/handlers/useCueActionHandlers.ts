@@ -1,4 +1,8 @@
-import { equipmentCatalog, EQUIPMENT_NONE } from "@openmarch/core";
+import {
+    cueLibraryValue,
+    equipmentCatalog,
+    EQUIPMENT_NONE,
+} from "@openmarch/core";
 import { showPropsPanel } from "@/components/items/openProps";
 import { parseShowAssetRef } from "@/showAssets/ref";
 import { publishCueCommands } from "@/cues/latestCueCommands";
@@ -19,13 +23,16 @@ import {
 import {
     EQUIPMENT_FAMILY_KEYS,
     EQUIPMENT_ITEM_KEYS,
+    POSITION_KEYS,
+    positionActionOf,
+    type PositionKey,
     equipmentActionOf,
     selectFamilyActionOf,
     selectHoldingActionOf,
     type ActionId,
 } from "../definitions";
 import { useActionHandler, useActionHandlerGroup } from "../useActionHandler";
-import { askActionParams } from "../palette/actionSource";
+import { askActionParams, setActionParamsNow } from "../palette/actionSource";
 import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
 import type { FacingChoice, FacingPick } from "@/cues/facing";
 import {
@@ -41,6 +48,13 @@ import {
     useFacingKeyStore,
 } from "@/cues/facingKeys";
 import { setEquipmentIcons } from "@/field/fieldShow";
+import {
+    isMomentaryOnly,
+    positionValueId,
+    tossNumberOf,
+    tossTurnsField,
+} from "@/cues/position";
+import { toast } from "sonner";
 
 /** The Facing cues of the lane's keyframe (`useFacingKeyStore`) still in the show */
 function keyCuesIn(
@@ -122,6 +136,56 @@ function useSetVisible(
     });
 }
 
+/**
+ * One Position action (fork #1297): listed only while its value fits what someone selected holds
+ * at the playhead (with nobody selected every one is listed, greyed out with why), ticked when
+ * they're all in that position already. A numbered toss run without its number asks it first.
+ */
+function useSetPosition(
+    key: PositionKey,
+    commands: CueCommands,
+    isPlaying: boolean,
+) {
+    const id = positionActionOf(key);
+    const valueId = positionValueId(key);
+    const fits = commands.positionFits(valueId).length > 0;
+    const checked = commands.positionAlready(valueId);
+    const numbered = tossTurnsField(valueId) !== null;
+    const why = setReason(
+        commands,
+        isPlaying,
+        false,
+        "cues.reason.pausedPosition",
+    );
+    useActionHandler(
+        id,
+        (args) => {
+            const turns = Number(args?.turns);
+            // From a menu or a key: the command bar asks the number first
+            if (
+                numbered &&
+                (args?.turns === undefined || !Number.isFinite(turns))
+            ) {
+                askActionParams(id);
+                return;
+            }
+            commands.setPosition(valueId, numbered ? turns : undefined);
+        },
+        {
+            enabled: !isPlaying && fits && !checked,
+            checked,
+            // In effect it shows ticked, with no reason, unless a catch is why (no cue says so)
+            disabledReason: checked
+                ? commands.positionCaught(valueId)
+                    ? tolgee.t("cues.reason.alreadyCaught")
+                    : undefined
+                : why,
+        },
+        // A value that fits nobody selected isn't offered at all
+        fits || commands.selectedIds.length === 0 || commands.count === null,
+    );
+}
+
 /** Every Equipment action, by what it sets: each catalog item, their own instrument, nothing. */
 const SET_CHOICES = ["usual", ...EQUIPMENT_ITEM_KEYS, "none"] as const;
 
@@ -174,6 +238,7 @@ const END_REASONS = {
     pastNext: "cues.reason.endPastNext",
     endsThere: "cues.reason.endsAtPlayhead",
     lastingOnly: "cues.reason.facingLasting",
+    tooShort: "cues.reason.tooShort",
 } as const;
 
 /** Whether a value names a show asset (`library:<id>@<hash>`), as a show flag's does */
@@ -400,6 +465,10 @@ export function useCueActionHandlers() {
             ),
         },
     );
+    // Position (fork #1297): a fixed list, so the hooks run in the same order every render
+    for (const key of POSITION_KEYS)
+        // eslint-disable-next-line react-hooks/rules-of-hooks -- POSITION_KEYS never changes
+        useSetPosition(key, commands, isPlaying);
     useSetVisible("hideFromPlayhead", false, commands, isPlaying);
     useSetVisible("showFromPlayhead", true, commands, isPlaying);
     const facingCue = commands.cue?.type === "facing";
@@ -428,7 +497,10 @@ export function useCueActionHandlers() {
             (reachedIds.length === 0
                 ? tolgee.t("actions.shape.noMarchersSelected")
                 : commands.edited("add") === null
-                  ? tolgee.t("cues.reason.allIn")
+                  ? // a Position cue takes only who holds what its value names there
+                    commands.addSkipped().length > 0
+                      ? tolgee.t("cues.reason.noneFit")
+                      : tolgee.t("cues.reason.allIn")
                   : undefined),
     });
     useActionHandler(
@@ -445,7 +517,99 @@ export function useCueActionHandlers() {
                       : undefined),
         },
     );
+    // The picked Position cue (fork #1297): its toss's number and natural length, and how long
+    // its change takes
+    const positionCue = commands.cue?.type === "position" ? commands.cue : null;
+    const positionWhy = isPlaying
+        ? tolgee.t("cues.reason.pausedPosition")
+        : positionCue
+          ? undefined
+          : tolgee.t("cues.reason.notPosition");
+    const tossField = positionCue ? tossTurnsField(positionCue.value) : null;
+    // The bar asks the number inside the picked toss's own range, starting from the one it has
+    const tossNow = positionCue ? tossNumberOf(positionCue) : null;
+    const tossMin = tossField?.min ?? 1;
+    const tossMax = tossField?.max ?? null;
+    useEffect(() => {
+        setActionParamsNow(
+            "cueTossNumber",
+            tossMax === null
+                ? null
+                : {
+                      turns: {
+                          default: tossNow ?? tossMin,
+                          range: { min: tossMin, max: tossMax },
+                      },
+                  },
+        );
+        return () => setActionParamsNow("cueTossNumber", null);
+    }, [tossNow, tossMin, tossMax]);
+    useActionHandler(
+        "cueTossNumber",
+        (args) => {
+            const turns = Number(args?.turns);
+            if (args?.turns === undefined || !Number.isFinite(turns)) {
+                askActionParams("cueTossNumber");
+                return;
+            }
+            // Outside the toss's own range it is refused, not bent to fit: a 7 is not a flag's 4
+            if (
+                !tossField ||
+                !Number.isInteger(turns) ||
+                turns < tossMin ||
+                turns > (tossMax ?? Infinity)
+            ) {
+                toast.info(
+                    tolgee.t("cues.notice.tossRange", {
+                        min: tossMin,
+                        max: tossMax ?? tossMin,
+                    }),
+                );
+                return;
+            }
+            commands.setTossNumber(turns);
+        },
+        {
+            enabled: editable && tossField !== null,
+            disabledReason:
+                positionWhy ??
+                (tossField ? undefined : tolgee.t("cues.reason.notToss")),
+        },
+    );
+    const natural = commands.naturalLength()?.length ?? null;
+    useActionHandler("cueNaturalLength", () => commands.setNaturalLength(), {
+        enabled:
+            editable && natural !== null && positionCue?.length !== natural,
+        checked:
+            editable && natural !== null && positionCue?.length === natural,
+        disabledReason:
+            positionWhy ??
+            (natural === null ? tolgee.t("cues.reason.noNatural") : undefined),
+    });
+    const changes =
+        positionCue !== null &&
+        cueLibraryValue(positionCue.value)?.defaultTransition !== undefined;
+    useActionHandler(
+        "cueChangeOver",
+        (args) => {
+            const counts = Number(args?.counts);
+            if (args?.counts === undefined || !Number.isInteger(counts)) {
+                askActionParams("cueChangeOver");
+                return;
+            }
+            if (counts >= 0) commands.setChangeCounts(counts);
+        },
+        {
+            enabled: editable && changes,
+            disabledReason:
+                positionWhy ??
+                (changes ? undefined : tolgee.t("cues.reason.tossCuts")),
+        },
+    );
     const lasting = commands.cue?.length === null;
+    // A toss or spin always has a length (#1297)
+    const momentaryOnly =
+        positionCue !== null && isMomentaryOnly(positionCue.value);
     // Facing cues are lasting only (#993), and Visible cues (#1245)
     const lastingOnly = facingCue
         ? tolgee.t("cues.reason.facingLasting")
@@ -453,9 +617,11 @@ export function useCueActionHandlers() {
           ? tolgee.t("cues.reason.visibleLasting")
           : undefined;
     useActionHandler("cueMakeLasting", () => commands.setLength(null), {
-        enabled: editable && !lasting,
+        enabled: editable && !lasting && !momentaryOnly,
         checked: editable && lasting,
-        disabledReason: cueWhy,
+        disabledReason:
+            cueWhy ??
+            (momentaryOnly ? tolgee.t("cues.reason.momentaryOnly") : undefined),
     });
     useActionHandler(
         "cueMakeMomentary",
@@ -469,6 +635,17 @@ export function useCueActionHandlers() {
             disabledReason: cueWhy ?? lastingOnly,
         },
     );
+    // What the lane's menu reads for a length under the picked cue's least (a flourish's 3)
+    const leastLength = commands.leastLength();
+    useEffect(() => {
+        setActionParamsNow(
+            "cueMakeMomentary",
+            leastLength > 1
+                ? { length: { range: { min: leastLength } } }
+                : null,
+        );
+        return () => setActionParamsNow("cueMakeMomentary", null);
+    }, [leastLength]);
     useActionHandler("cueMoveToPlayhead", () => commands.moveToPlayhead(), {
         enabled:
             editable &&
@@ -574,7 +751,9 @@ export function useCueActionHandlers() {
                 ? undefined
                 : endRefused === "lastingOnly" && visibleCue
                   ? tolgee.t("cues.reason.visibleLasting")
-                  : tolgee.t(END_REASONS[endRefused])),
+                  : tolgee.t(END_REASONS[endRefused], {
+                        count: leastLength,
+                    })),
     });
     useActionHandler("cueDelete", () => commands.deleteCue(), {
         enabled: editable,

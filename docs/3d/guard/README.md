@@ -427,8 +427,11 @@ the fewer. The heights it leaves from and lands at are the move's, so ask
 through `naturalCounts(move, { from, to, turns }, secondsPerCount)` in
 `sample.ts`. A rifle toss out of right flat: at 120 bpm a 1 is 1 count, a 4
 is 2, a 6 is 3 and a 10 is 5; at 180 bpm 1, 3, 5 and 7. The scrub page's
-"Natural length" button uses it, and the Position lane (a later box) will
-offer it as the length when a toss is placed. The cue library's default
+"Natural length" button uses it, and the Position lane gives a toss that
+length when it is placed (`naturalTossLength` in `src/cues/position.ts`):
+the same time in the air, counted in real time over the counts after the
+release, so a toss over a tempo change still lands on a beat. It is cut to
+the room there is before the performer's next cue or change of piece. The cue library's default
 length for a toss is 1.
 
 Between release, peak and catch the balance point is a parabola in time for

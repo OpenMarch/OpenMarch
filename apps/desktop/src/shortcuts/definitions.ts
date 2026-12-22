@@ -305,6 +305,121 @@ function buildEquipmentActions(): Record<EquipmentActionId, ActionDefinition> {
     return result;
 }
 
+/**
+ * The cue library's Position values (core's `CUE_LIBRARY`, fork #1297), by key: `rifle.rightFlat`
+ * is `builtin:rifle.rightFlat`. The definitions test checks they match the library.
+ */
+export const POSITION_KEYS = [
+    "horn.up",
+    "horn.down",
+    "horn.trail",
+    "battery.playing",
+    "battery.sticksIn",
+    "battery.sticksDown",
+    "flag.carry",
+    "flag.rightShoulder",
+    "flag.leftShoulder",
+    "flag.frontAngle",
+    "flag.backAngle",
+    "flag.rightAngle",
+    "flag.leftAngle",
+    "flag.flatRight",
+    "flag.flatLeft",
+    "flag.slam",
+    "flag.dropSpin",
+    "flag.pop",
+    "flag.toss",
+    "flag.doubleTime",
+    "flag.cone",
+    "flag.carve",
+    "flag.flutter",
+    "flag.toss45",
+    "flag.overheadFlat",
+    "flag.parallelToss",
+    "rifle.rightFlat",
+    "rifle.leftFlat",
+    "rifle.vertical",
+    "rifle.dropSpin",
+    "rifle.toss",
+    "rifle.rightShoulder",
+    "rifle.leftSpin",
+    "rifle.doubleTime",
+    "rifle.leftDoubleTime",
+    "rifle.overheadFlat",
+    "rifle.flourish",
+    "rifle.parallelToss",
+    "sabre.rightFlat",
+    "sabre.leftFlat",
+    "sabre.vertical",
+    "sabre.dropSpin",
+    "sabre.leftSpin",
+    "sabre.flourish",
+    "sabre.toss",
+    "sabre.bladeToss",
+] as const;
+export type PositionKey = (typeof POSITION_KEYS)[number];
+
+/**
+ * The most each numbered toss's number may be, as the library's `turns` setting has it (the
+ * definitions test checks them): what the command bar asks a new toss's number within.
+ */
+export const POSITION_TOSS_MAX: Partial<Record<PositionKey, number>> = {
+    "flag.toss": 4,
+    "flag.toss45": 4,
+    "flag.parallelToss": 3,
+    "rifle.toss": 10,
+    "rifle.parallelToss": 3,
+    "sabre.toss": 10,
+    "sabre.bladeToss": 3,
+};
+
+type PositionActionIdOf<K extends string> =
+    K extends `${infer Piece}.${infer Name}`
+        ? `position${Capitalize<Piece>}${Capitalize<Name>}`
+        : never;
+type PositionActionId = PositionActionIdOf<PositionKey>;
+
+/** The action that sets the Position value `key` for the selection from the playhead. */
+export const positionActionOf = (key: PositionKey): ActionId => {
+    const [piece, name] = key.split(".") as [string, string];
+    return `position${capitalize(piece)}${capitalize(name)}` as PositionActionId;
+};
+
+/**
+ * Position cues (ADR 0015 D-3; fork #1297): how the selected performers hold what they hold from
+ * the paused playhead on. One action per library value: a position is a lasting cue, a spin or a
+ * toss a momentary one. A numbered toss asks its number first, and starts at the length that
+ * number takes at the tempo there. Each is listed only while it fits what someone selected holds
+ * (the handlers). The field menu's Position submenu runs these. Unbound
+ */
+function buildPositionActions(): Record<PositionActionId, ActionDefinition> {
+    const result = {} as Record<PositionActionId, ActionDefinition>;
+    for (const key of POSITION_KEYS) {
+        const max = POSITION_TOSS_MAX[key];
+        result[positionActionOf(key) as PositionActionId] = {
+            labelKey: "actions.cues.setPosition",
+            labelItemKey: `cues.positionFull.${key}`,
+            keywordsKey: "actions.cues.positionKeywords",
+            category: "batchEdit",
+            scope: "canvas",
+            defaultBindings: [],
+            args: { position: key },
+            ...(max !== undefined && {
+                params: [
+                    {
+                        key: "turns",
+                        labelKey: "actions.cues.params.turns",
+                        unit: "count",
+                        default: 1,
+                        range: { min: 1, max },
+                    },
+                ],
+            }),
+        };
+    }
+    return result;
+}
+
 type FieldLineNudgeActionId =
     `fieldEditNudge${keyof typeof NUDGE_KEYS}${"" | "Fine"}`;
 
@@ -836,6 +951,58 @@ const STATIC_ACTIONS = {
         category: "timeline",
         scope: "global",
         defaultBindings: [],
+    },
+    togglePositionLane: {
+        labelKey: "actions.cues.togglePositionLane",
+        keywordsKey: "actions.cues.laneKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: [],
+    },
+    // The picked Position cue (fork #1297). A toss's number: its whole turns in the air, which
+    // sets how high it goes. The command bar asks it; the handler keeps it inside the toss's own
+    // range. Unbound
+    cueTossNumber: {
+        labelKey: "actions.cues.tossNumber",
+        keywordsKey: "actions.cues.positionCueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "turns",
+                labelKey: "actions.cues.params.turns",
+                unit: "count",
+                default: 1,
+                range: { min: 1, max: 10 },
+            },
+        ],
+    },
+    // A toss back to the length its number takes at the tempo on its count. Unbound
+    cueNaturalLength: {
+        labelKey: "actions.cues.naturalLength",
+        keywordsKey: "actions.cues.positionCueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    // How many counts a position's change takes, leading into its cue's count (0 is at once).
+    // Unbound
+    cueChangeOver: {
+        labelKey: "actions.cues.changeOver",
+        keywordsKey: "actions.cues.positionCueKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+        params: [
+            {
+                key: "counts",
+                labelKey: "actions.cues.params.length",
+                unit: "count",
+                default: 2,
+                range: { min: 0 },
+            },
+        ],
     },
     // Facing cues (fork #993): where the selected performers face from the paused playhead, one
     // lasting cue that turns each from their own angle (`cues/facing.ts`). The field menu's Facing
@@ -2371,6 +2538,7 @@ export const ACTIONS = {
     ...buildNudgeActions(),
     ...buildFieldLineNudgeActions(),
     ...buildEquipmentActions(),
+    ...buildPositionActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;

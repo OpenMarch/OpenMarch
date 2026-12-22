@@ -3,6 +3,7 @@
 // The demo show's page boxes, by page id (data-timeline-range-page) and beats:
 // 9 = Page 1 (11–19), 10 = Page 2 (19–27), 11 = Page 3 (27–37), 12 = Page 4 (37–41),
 // 13 = Page 5 (41–53), 14 = Page 5A (53–61). The window opens on the first page.
+import { giveWork, runCommand, stepCounts } from "../positions.mjs";
 import { ensureSelected } from "../select.mjs";
 
 /** Waits for the field, closes the low-quality notice and hides toasts. */
@@ -257,6 +258,51 @@ async function zoomAt(page, at, factor) {
     }
     await page.keyboard.up("Control");
     await page.waitForTimeout(600);
+}
+
+const RIFLES = range("G", 6, 10);
+// Guard who stand apart there, so each click lands on one of them
+const FLAGS = ["G14", "G19", "G22"];
+
+/** The end of Page 1, with the timeline zoomed in so a bar a count wide has room for its name. */
+async function readyForGuard(page, wait) {
+    await ready(page, wait);
+    await selectPage(page, 9, wait);
+    for (let i = 0; i < 2; i++) await runCommand(page, "Zoom the timeline in");
+    await wait(500);
+}
+
+/** Scrolls the timeline so Page 2, where the guard's cues are, starts just past the row names. */
+async function scrollToGuard(page, wait) {
+    const p = await page.getByTestId("timeline-viewport").boundingBox();
+    const b = await pageBox(page, 10).boundingBox();
+    await page
+        .getByTestId("timeline-viewport")
+        .evaluate((el, by) => (el.scrollLeft += by), b.x - p.x - 170);
+    await wait(600);
+}
+
+/** Lets go of the picked cue, by a click on the Position lane's empty name row. */
+async function unpickCue(page) {
+    const lane = await page.getByTestId("position-lane").boundingBox();
+    const pane = await page.getByTestId("timeline-pane").boundingBox();
+    await page.mouse.click(pane.x + 480, lane.y + 10);
+    await page.mouse.move(800, 990);
+    await page.waitForTimeout(500);
+}
+
+/** The timeline's rows down to the end of the Position lane, `width` points from its left end. */
+async function positionLaneBox(page, width = 1000) {
+    const p = await page.getByTestId("timeline-pane").boundingBox();
+    const lane = await page.getByTestId("position-lane").boundingBox();
+    const r = await page.getByTestId("timeline-readout").boundingBox();
+    const top = Math.ceil(r.y + r.height + 7);
+    return {
+        x: Math.floor(p.x),
+        y: top,
+        width,
+        height: Math.min(1000, Math.ceil(lane.y + lane.height + 4)) - top,
+    };
 }
 
 /** Where timeline-basic-point right-clicked the tick, for its pointer (a still's perform). */
@@ -1476,6 +1522,162 @@ const shots = [
                     height: bottom - top,
                 }),
             };
+        },
+    },
+    // Position cues
+    {
+        id: "timeline-position-menu",
+        kind: "still",
+        covers: [
+            "apps/desktop/src/field/three/FieldContextMenu.tsx",
+            "packages/core/src/cues/library/guardRifle.ts",
+        ],
+        // Five guard members with rifles: the field menu's Position submenu, what a rifle can do
+        async setup({ page, around, union, wait }) {
+            await readyForGuard(page, wait);
+            await giveWork(page, RIFLES, [[0, "Equipment: Rifle"]]);
+            const g6 = (await marchers(page)).get("G6");
+            await page.mouse.click(g6.x, g6.y, { button: "right" });
+            await page.getByTestId("field-menu-position").hover();
+            const menu = page.getByTestId("field-menu-position-content");
+            await menu.waitFor();
+            await page.getByTestId("field-menu-positionRifleToss").hover();
+            await wait(500);
+            await tidy(page);
+            return {
+                box: union(
+                    await around(page.getByTestId("field-menu"), 12),
+                    await around(menu, 12),
+                ),
+            };
+        },
+    },
+    {
+        id: "timeline-position-lane",
+        kind: "still",
+        // Rifles: left flat, a drop spin, a 5 caught in right flat, then vertical. Flags: right
+        // shoulder, a carve, then flat right
+        async setup({ page, wait }) {
+            await readyForGuard(page, wait);
+            await giveWork(page, RIFLES, [
+                [0, "Equipment: Rifle"],
+                [0, "Position: Rifle left flat"],
+                [2, "Position: Rifle drop spin"],
+                [4, "Position: Rifle toss", 5],
+                [6, "Position: Rifle vertical"],
+            ]);
+            await stepCounts(page, -12);
+            await giveWork(page, FLAGS, [
+                [0, "Position: Flag right shoulder"],
+                [4, "Position: Flag carve"],
+                [6, "Position: Flag flat right"],
+            ]);
+            await page.keyboard.press("Escape");
+            await page.mouse.move(800, 990);
+            await scrollToGuard(page, wait);
+            await unpickCue(page);
+            await tidy(page);
+            return { box: await positionLaneBox(page) };
+        },
+    },
+    {
+        id: "timeline-position-toss",
+        kind: "clip",
+        // Toss chosen from the field menu, 5 typed for its number: the bar appears at the counts a
+        // 5 takes, with the faint bar of where it is caught after it
+        async setup({ page, wait }) {
+            await readyForGuard(page, wait);
+            await giveWork(page, RIFLES, [
+                [0, "Equipment: Rifle"],
+                [0, "Position: Rifle left flat"],
+            ]);
+            await stepCounts(page, 4);
+            await scrollToGuard(page, wait);
+            await page.mouse.move(800, 400);
+            await tidy(page);
+            return { box: await fieldAndTimeline(page) };
+        },
+        async perform({ page, film, overlay }) {
+            await overlay.enable();
+            const g6 = (await marchers(page)).get("G6");
+            await film.moveTo(page, { x: 800, y: 400 }, g6, 0.5);
+            await page.mouse.click(g6.x, g6.y, { button: "right" });
+            await film.hold(0.4);
+            const at = async (id) => {
+                const b = await page.getByTestId(id).boundingBox();
+                return { x: b.x + 30, y: b.y + b.height / 2 };
+            };
+            const position = await at("field-menu-position");
+            await film.moveTo(page, g6, position, 0.4);
+            await film.hold(0.5);
+            const toss = await at("field-menu-positionRifleToss");
+            const across = { x: toss.x, y: position.y };
+            await film.moveTo(page, position, across, 0.3);
+            await film.moveTo(page, across, toss, 0.4);
+            await page.mouse.click(toss.x, toss.y);
+            await film.hold(0.7);
+            await page.keyboard.press("5");
+            await film.hold(0.5);
+            await page.keyboard.press("Enter");
+            await film.hold(2.2);
+        },
+    },
+    {
+        id: "timeline-position-cue-menu",
+        kind: "still",
+        // A toss's menu in the Position lane: Change to, the toss number and the lengths
+        async setup({ page, around, wait }) {
+            await readyForGuard(page, wait);
+            await giveWork(page, RIFLES, [
+                [0, "Equipment: Rifle"],
+                [0, "Position: Rifle left flat"],
+                [4, "Position: Rifle toss", 5],
+            ]);
+            const bar = await page
+                .locator('[data-testid="position-lane-cue"]', {
+                    hasText: "Toss 5",
+                })
+                .boundingBox();
+            await page.mouse.click(bar.x + bar.width / 2, bar.y + 8, {
+                button: "right",
+            });
+            await page.getByTestId("cue-menu").waitFor();
+            await page.mouse.move(800, 200);
+            await wait(500);
+            await tidy(page);
+            return { box: await around(page.getByTestId("cue-menu"), 12) };
+        },
+    },
+    {
+        id: "timeline-position-marks",
+        kind: "still",
+        // A drop spin cut to one count (too short: an orange edge) and a parallel toss right on a
+        // toss's catch (not played: hollow, dashed and struck through)
+        async setup({ page, wait }) {
+            await readyForGuard(page, wait);
+            await giveWork(page, RIFLES, [
+                [0, "Equipment: Rifle"],
+                [0, "Position: Rifle left flat"],
+                [2, "Position: Rifle drop spin"],
+            ]);
+            await page
+                .locator('[data-testid="position-lane-cue"]', {
+                    hasText: "Drop",
+                })
+                .click({ button: "right" });
+            await page.getByTestId("cue-menu-momentary-1").click();
+            await wait(800);
+            await giveWork(page, RIFLES, [
+                [3, "Position: Rifle toss", 2],
+                [1, "Position: Rifle parallel toss", 1],
+            ]);
+            await page.keyboard.press("Escape");
+            await page.mouse.move(800, 990);
+            await wait(600);
+            await scrollToGuard(page, wait);
+            await unpickCue(page);
+            await tidy(page);
+            return { box: await positionLaneBox(page, 800) };
         },
     },
 ];

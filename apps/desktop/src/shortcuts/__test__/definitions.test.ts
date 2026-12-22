@@ -1,4 +1,4 @@
-import { equipmentCatalog } from "@openmarch/core";
+import { CUE_LIBRARY, equipmentCatalog } from "@openmarch/core";
 import { describe, expect, it } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import { getActionLabel } from "../labels";
@@ -10,7 +10,12 @@ import {
     ACTION_IDS,
     NUDGE_ACTION_IDS,
     EQUIPMENT_ITEM_KEYS,
+    POSITION_KEYS,
+    POSITION_TOSS_MAX,
+    positionActionOf,
     type ActionId,
+    type ActionParam,
+    type PositionKey,
 } from "../definitions";
 
 /**
@@ -83,6 +88,66 @@ describe("ACTIONS", () => {
                 equipment: key,
             });
         }
+    });
+
+    it("has a Position action for every Position value in the library, and only those (#1297)", () => {
+        const values = CUE_LIBRARY.filter((v) => v.type === "position");
+        expect([...POSITION_KEYS]).toEqual(
+            values.map((v) => v.id.replace("builtin:", "")),
+        );
+        for (const key of POSITION_KEYS)
+            expect(ACTIONS[positionActionOf(key)].args).toEqual({
+                position: key,
+            });
+        // ids are one word each, and none collide
+        expect(new Set(POSITION_KEYS.map(positionActionOf)).size).toBe(
+            POSITION_KEYS.length,
+        );
+        expect(positionActionOf("rifle.rightFlat")).toBe(
+            "positionRifleRightFlat",
+        );
+    });
+
+    it("names every Position value three ways: short, with its equipment, and abbreviated as the library does", () => {
+        for (const value of CUE_LIBRARY.filter((v) => v.type === "position")) {
+            const key = value.id.replace("builtin:", "");
+            expect(typeof lookup(`cues.position.${key}`), key).toBe("string");
+            expect(typeof lookup(`cues.positionFull.${key}`), key).toBe(
+                "string",
+            );
+            expect(lookup(`cues.positionShort.${key}`), key).toBe(value.label);
+        }
+    });
+
+    it("asks a numbered toss's number inside the library's range for that toss (#1297)", () => {
+        const numbered = CUE_LIBRARY.flatMap((v) => {
+            const field = v.settings?.find((f) => f.key === "turns");
+            return v.type === "position" && field?.kind === "number"
+                ? [[v.id.replace("builtin:", ""), field] as const]
+                : [];
+        });
+        expect(Object.keys(POSITION_TOSS_MAX).sort()).toEqual(
+            numbered.map(([key]) => key).sort(),
+        );
+        for (const [key, field] of numbered) {
+            const def = ACTIONS[positionActionOf(key as PositionKey)] as {
+                params?: readonly ActionParam[];
+            };
+            expect(def.params, key).toEqual([
+                expect.objectContaining({
+                    key: "turns",
+                    unit: "count",
+                    default: field.default,
+                    range: { min: field.min, max: field.max },
+                }),
+            ]);
+        }
+        // Set toss number… asks within the widest range; the handler keeps it in the toss's own
+        const widest = Math.max(...numbered.map(([, f]) => f.max ?? 0));
+        expect(ACTIONS.cueTossNumber.params[0].range).toEqual({
+            min: 1,
+            max: widest,
+        });
     });
 
     it("preserves legacy defaults", () => {

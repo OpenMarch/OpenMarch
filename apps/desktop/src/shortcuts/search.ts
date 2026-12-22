@@ -32,8 +32,13 @@ export function searchScore(
     return score;
 }
 
+/** Text as two labels are compared: case and the spaces around and between words don't count. */
+const sameText = (text: string) =>
+    text.trim().toLowerCase().split(/\s+/).join(" ");
+
 /**
- * Items matching `query`, best first; ties keep their original order.
+ * Items matching `query`, best first; ties keep their original order. An item whose first field
+ * (its label) is the query, typed in full, comes before every other, whatever their scores.
  * `boost` adds to a match's score, e.g. to favour frequently used commands.
  */
 export function searchItems<T>(
@@ -43,19 +48,34 @@ export function searchItems<T>(
     boost: (item: T) => number = () => 0,
 ): T[] {
     if (query.trim() === "") return [...items];
+    const typed = sameText(query);
     return items
         .map((item, index) => {
-            const score = searchScore(query, fields(item));
+            const own = fields(item);
+            const score = searchScore(query, own);
             return {
                 item,
                 index,
+                // The label typed in full names that item: "Flag toss" is not "Flag pop toss"
+                exact: sameText(own[0] ?? "") === typed,
                 score: score === undefined ? undefined : score + boost(item),
             };
         })
         .filter(
-            (entry): entry is { item: T; index: number; score: number } =>
-                entry.score !== undefined,
+            (
+                entry,
+            ): entry is {
+                item: T;
+                index: number;
+                exact: boolean;
+                score: number;
+            } => entry.score !== undefined,
         )
-        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .sort(
+            (a, b) =>
+                Number(b.exact) - Number(a.exact) ||
+                b.score - a.score ||
+                a.index - b.index,
+        )
         .map((entry) => entry.item);
 }

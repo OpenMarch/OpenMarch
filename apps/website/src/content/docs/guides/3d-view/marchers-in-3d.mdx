@@ -4,6 +4,7 @@ description: Why a marcher carries a trumpet or a flag in 3D, how they step and 
 type: concept
 covers:
   - apps/desktop/src/view3d/core/marchers
+  - apps/desktop/src/view3d/core/guard
   - apps/desktop/src/view3d/window/performers/marchers/liveSites.ts
   - apps/desktop/src/view3d/window/overlay/DirectionChangeProgress.tsx
   - i18n:view3d.directionChanges
@@ -47,7 +48,7 @@ The marchers march the drill as written: every <Term id="move">move</Term>, at t
 - When a wind player changes direction, the last step of the old move lands on the ball of the foot, turned partway to the new direction, and the first step of the new move goes straight into the new path. A full turn around re-steps on the first count instead.
 - Drummers and every other change of direction, step size or pace keep a step on every count too: the planted foot stays where it is and the other foot steps the new way.
 - The 3D View makes those steps only for the counts around the playhead, and lets go of the ones far from it to save memory. Each takes a moment to make, so right after you open the show or jump the playhead, a performer whose step isn't ready yet snaps into the new direction on the count. A step that can't be made, or that has no room left on your computer, snaps too. While steps near the playhead are being made, a ring fills next to <Ui k="view3d.settings.panelTitle" plain />: hover it to see how far along it is, or select it to open the <Ui k="view3d.settings.tabs.performers" plain /> tab, which counts the steps near the playhead that are made, still being made, can't be made and didn't fit. A 3D video export waits for each frame's steps, so the video never snaps where a step can be made.
-- Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard holds their equipment at set.
+- Brass play with horns up, woodwinds play their instruments, the battery plays, and the guard does the [positions, spins and tosses](/guides/timeline/position-cues/) you set. Until their first one, flags are at carry and rifles and sabres at right flat.
 - While a marcher holds still, they stand, unless the show or the hold says to mark time (below).
 - When the show is paused, everyone stands in the closed position on their dot, unless you've chosen to see the actual step ([Open the 3D View](/guides/3d-view/open-the-3d-view/#see-the-marchers-mid-step-when-paused)).
 
@@ -58,10 +59,11 @@ Two places change how marchers move:
 - For the whole show, select <Ui k="sidebar.settings" /> in the sidebar and, under <Ui k="workspaceSettings.performer.title" plain />, set <Ui k="workspaceSettings.performer.holdWhileBandMoves.label" plain /> to <Ui k="workspaceSettings.performer.holdWhileBandMoves.markTime" plain />: everyone standing still, Held or Not defined, marks time while others move. The same section ([Show settings](/guides/field/show-settings/#how-marchers-move-in-the-3d-view)) sets the foot every move steps off with, whether the foot or the body lands on the dot, how winds turn a corner, and how drummers travel.
 - For one hold, put the playhead inside it, select its marchers and choose <Ui k="inspector.marcher.timeline.holdStyle.markTime" plain /> under <Ui k="inspector.marcher.timeline.holdStyle.label" plain /> in the inspector, whatever Show settings say. [Stand or mark time on a hold](/guides/timeline/holds/#stand-or-mark-time-on-a-hold) has the details.
 
-The 3D View has no settings for horn moves, equipment work or choreography in this version. What each performer holds and which way they face can change, from a count on.
+What each marcher holds, how they hold it and which way they face can change from a count on: see [Change what performers hold](/guides/marchers/equipment/), [Set guard positions, spins and tosses](/guides/timeline/position-cues/) and [Set where marchers face](/guides/marchers/facing/). The 3D View has no dance or body work in this version.
 
 ## Related
 
+- [Set guard positions, spins and tosses](/guides/timeline/position-cues/): the guard's work with flags, rifles and sabres.
 - [Change the venue and uniforms](/guides/3d-view/venue-and-uniforms/): what the band wears and where it plays.
 - [Make marchers stand still](/guides/timeline/holds/): holds, and whether marchers stand or mark time in one.
 - [Show settings](/guides/field/show-settings/): the show's defaults for how marchers move.

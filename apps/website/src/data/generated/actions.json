@@ -707,6 +707,26 @@
         "category": "timeline",
         "bindings": []
     },
+    "togglePositionLane": {
+        "label": "Show or hide the Position lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "cueTossNumber": {
+        "label": "Set toss number…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueNaturalLength": {
+        "label": "Set cue to its natural length",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueChangeOver": {
+        "label": "Set how long the position change takes…",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "facingFront": {
         "label": "Facing: Front",
         "category": "batchEdit",
@@ -3874,6 +3894,236 @@
     "selectHoldingFamilyDrums": {
         "label": "Select all drums",
         "category": "select",
+        "bindings": []
+    },
+    "positionHornUp": {
+        "label": "Position: Horns up",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionHornDown": {
+        "label": "Position: Horns down",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionHornTrail": {
+        "label": "Position: Horns at trail",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatteryPlaying": {
+        "label": "Position: Sticks playing",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatterySticksIn": {
+        "label": "Position: Sticks in",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionBatterySticksDown": {
+        "label": "Position: Sticks down",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagCarry": {
+        "label": "Position: Flag carry",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagRightShoulder": {
+        "label": "Position: Flag right shoulder",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagLeftShoulder": {
+        "label": "Position: Flag left shoulder",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagFrontAngle": {
+        "label": "Position: Flag front angle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagBackAngle": {
+        "label": "Position: Flag back angle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagRightAngle": {
+        "label": "Position: Flag right angle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagLeftAngle": {
+        "label": "Position: Flag left angle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagFlatRight": {
+        "label": "Position: Flag flat right",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagFlatLeft": {
+        "label": "Position: Flag flat left",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagSlam": {
+        "label": "Position: Flag slam",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagDropSpin": {
+        "label": "Position: Flag drop spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagPop": {
+        "label": "Position: Flag pop toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagToss": {
+        "label": "Position: Flag toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagDoubleTime": {
+        "label": "Position: Flag double time",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagCone": {
+        "label": "Position: Flag cone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagCarve": {
+        "label": "Position: Flag carve",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagFlutter": {
+        "label": "Position: Flag flutter",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagToss45": {
+        "label": "Position: Flag 45 toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagOverheadFlat": {
+        "label": "Position: Flag overhead flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionFlagParallelToss": {
+        "label": "Position: Flag parallel toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleRightFlat": {
+        "label": "Position: Rifle right flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleLeftFlat": {
+        "label": "Position: Rifle left flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleVertical": {
+        "label": "Position: Rifle vertical",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleDropSpin": {
+        "label": "Position: Rifle drop spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleToss": {
+        "label": "Position: Rifle toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleRightShoulder": {
+        "label": "Position: Rifle right shoulder",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleLeftSpin": {
+        "label": "Position: Rifle left spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleDoubleTime": {
+        "label": "Position: Rifle double time",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleLeftDoubleTime": {
+        "label": "Position: Rifle left double time",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleOverheadFlat": {
+        "label": "Position: Rifle overhead flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleFlourish": {
+        "label": "Position: Rifle flourish",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionRifleParallelToss": {
+        "label": "Position: Rifle parallel toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreRightFlat": {
+        "label": "Position: Sabre right flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreLeftFlat": {
+        "label": "Position: Sabre left flat",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreVertical": {
+        "label": "Position: Sabre vertical",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreDropSpin": {
+        "label": "Position: Sabre drop spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreLeftSpin": {
+        "label": "Position: Sabre left spin",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreFlourish": {
+        "label": "Position: Sabre flourish",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreToss": {
+        "label": "Position: Sabre hilt toss",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "positionSabreBladeToss": {
+        "label": "Position: Sabre blade toss",
+        "category": "batchEdit",
         "bindings": []
     }
 }

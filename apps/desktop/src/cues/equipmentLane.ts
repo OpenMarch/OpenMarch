@@ -8,6 +8,11 @@
  * and props with the same on-and-off history, a "Hidden" bar while they're hidden, and a
  * summary of how many are on and off.
  *
+ * The Position lane (fork #1297) draws the same way from Position cues: a row per group of
+ * performers with the same Position history, a bar for a position, a pill for a spin or a toss,
+ * and the counts a change takes before its cue's count drawn apart from the bar (a `transition`
+ * piece), since the cue itself sits on its count.
+ *
  * Counts are the compile's (`showCues.ts`); `spanBeats` turns them into the timeline's spec beats.
  * Pure, so the lane and its tests read the same answers.
  */
@@ -21,6 +26,7 @@ import {
     type SegmentKind,
 } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
+import { positionAfter, shortCues, unpreparedCues } from "./position";
 
 const lookup = cueValueLookup();
 
@@ -31,13 +37,39 @@ export type LaneTone = PerformerCarry | "on" | "off";
 export interface LanePiece {
     readonly from: number;
     readonly to: number;
-    /** `default` is the section's usual (not a cue); `lasting` and `momentary` are cues. */
+    /**
+     * `default` is the section's usual (not a cue); `lasting` and `momentary` are cues. In the
+     * Position lane, `transition` is the change leading into a cue's count.
+     */
     readonly kind: SegmentKind;
     readonly holds: LaneTone;
     /** The value set: an Equipment catalog item or a section's fallback, or a Visible value. */
     readonly value: string | null;
     /** The cue that set it; null for the default. */
     readonly cueId: number | null;
+    /**
+     * The Position lane: the position a toss was caught in, where the performer stays until their
+     * next lasting cue (`positionAfter`). Not a cue, so `cueId` is null and `kind` is `default`.
+     */
+    readonly caught?: true;
+    /**
+     * The Position lane: a cue whose value fits none of its performers on its count (they were
+     * given other equipment since), so it does nothing. Drawn so it can be picked, moved or deleted.
+     */
+    readonly unfit?: true;
+    /**
+     * The Position lane: a spin or figure the 3D View plays for less than one whole loop
+     * (`shortCues`): the whole counts a loop takes there. It still plays, changing into its grips
+     * and out without turning, so it is not `unfit`: a solid bar with a warning's edge. It is
+     * not resized.
+     */
+    readonly short?: number;
+    /**
+     * The Position lane: a cue the 3D View leaves out because its move has no room to prepare
+     * (`unpreparedCues`: a parallel toss right behind a catch): the counts it needs before it.
+     * It is placed all the same, and drawn as a cue that doesn't fit (`unfit`), saying so.
+     */
+    readonly prep?: number;
 }
 
 export interface LaneRow {
@@ -48,6 +80,8 @@ export interface LaneRow {
     /** The label of a cue made for exactly these performers, or null (the caller names them). */
     readonly label: string | null;
     readonly pieces: readonly LanePiece[];
+    /** A row for one cue that fits none of its performers (`LanePiece.unfit`) */
+    readonly unfit?: true;
 }
 
 /** One slice of the folded summary: how many of the lane's performers hold each thing. */
@@ -92,11 +126,16 @@ const holdsOf = (value: string | null, usual: LaneTone): LaneTone =>
 const visibleToneOf = (value: string | null): LaneTone =>
     value === VISIBLE_OFF ? "off" : "on";
 
+/** A Position value's color: the equipment it names, or what the performer usually holds. */
+const positionToneOf = (value: string | null, usual: LaneTone): LaneTone =>
+    (value !== null ? lookup(value)?.fits[0] : undefined) ?? usual;
+
 /** A performer's history of one cue type as pieces, neighbors with one value and cue merged. */
 function piecesOf(
     segments: readonly CueSegment[],
     usual: LaneTone,
     toneOf: (value: string | null, usual: LaneTone) => LaneTone,
+    leads: boolean,
 ): LanePiece[] {
     const out: LanePiece[] = [];
     for (const seg of segments) {
@@ -104,7 +143,7 @@ function piecesOf(
         const piece: LanePiece = {
             from: seg.from,
             to: seg.to,
-            kind: seg.kind === "transition" ? "lasting" : seg.kind,
+            kind: seg.kind === "transition" && !leads ? "lasting" : seg.kind,
             holds: toneOf(seg.value, usual),
             value: seg.value,
             cueId: seg.cueId,
@@ -124,7 +163,7 @@ function piecesOf(
 }
 
 const pieceKey = (p: LanePiece) =>
-    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}`;
+    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}:${p.short ?? ""}:${p.prep ?? ""}`;
 
 /**
  * The lane for the show's Equipment cues: a row per group of performers sharing one history, in
@@ -174,6 +213,37 @@ export function visibleLane({
     });
 }
 
+/**
+ * The lane for the show's Position cues (fork #1297): a row per group of performers sharing one
+ * Position history, colored by the equipment each value names.
+ */
+export function positionLane({
+    compiled,
+    cues,
+    usual,
+    countOfBeat,
+}: {
+    compiled: CompiledCues;
+    cues: readonly DatabaseCue[];
+    /** Each performer's section's usual equipment; performers not here are left out. */
+    usual: ReadonlyMap<number, PerformerCarry>;
+    /** Each timed beat's count, to place a cue that fits nobody (it has no segment) */
+    countOfBeat: ReadonlyMap<number, number>;
+}): EquipmentLane {
+    return cueLane({
+        type: "position",
+        compiled,
+        cues,
+        usual,
+        toneOf: positionToneOf,
+        order: SUMMARY_ORDER,
+        leads: true,
+        countOfBeat,
+    });
+}
+
+const NO_COUNTS: ReadonlyMap<number, number> = new Map();
+
 function cueLane({
     type,
     compiled,
@@ -181,6 +251,8 @@ function cueLane({
     usual,
     toneOf,
     order,
+    leads = false,
+    countOfBeat = NO_COUNTS,
 }: {
     type: CueType;
     compiled: CompiledCues;
@@ -188,6 +260,9 @@ function cueLane({
     usual: ReadonlyMap<number, LaneTone>;
     toneOf: (value: string | null, usual: LaneTone) => LaneTone;
     order: readonly LaneTone[];
+    /** Whether a change leading into a cue is a piece of its own (`transition`), not its bar's start */
+    leads?: boolean;
+    countOfBeat?: ReadonlyMap<number, number>;
 }): EquipmentLane {
     const equipment = cues.filter((c) => c.type === type);
     const inLane = [...new Set(equipment.flatMap((c) => c.marcherIds))]
@@ -199,14 +274,23 @@ function cueLane({
             compiled.segments(id, type),
             usual.get(id)!,
             toneOf,
+            leads,
         );
+        // A Position cue skips a performer it doesn't fit: with no cue showing, they have no row
+        if (leads && pieces.every((p) => p.cueId === null)) continue;
+        if (leads) {
+            caughtPieces(pieces, compiled, id, usual.get(id)!, toneOf);
+            shortPieces(pieces, compiled, id);
+            unpreparedPieces(pieces, compiled, id);
+        }
         const key = pieces.map(pieceKey).join("|");
         const group = groups.get(key);
         if (group) group.ids.push(id);
         else groups.set(key, { ids: [id], pieces });
     }
     const firstCue = (pieces: readonly LanePiece[]) =>
-        pieces.find((p) => p.cueId !== null)?.from ?? Infinity;
+        pieces.find((p) => p.cueId !== null && p.kind !== "transition")?.from ??
+        Infinity;
     const rows = [...groups.values()]
         .sort(
             (a, b) =>
@@ -227,11 +311,151 @@ function cueLane({
                 pieces,
             };
         });
+    if (!leads)
+        return {
+            rows,
+            marcherIds: inLane,
+            summary: summaryOf(rows, order),
+            marks: marksOf(equipment, rows),
+        };
+    const listed = new Map([...usual.keys()].map((id, i) => [id, i]));
+    // A Position cue that fits none of its performers shows nowhere above: a row of its own
+    const shown = new Set(
+        rows.flatMap((r) => r.pieces.flatMap((p) => p.cueId ?? [])),
+    );
+    const all = [
+        ...rows,
+        ...equipment.flatMap((cue): LaneRow[] => {
+            const ids = cue.marcherIds.filter((id) => usual.has(id));
+            if (shown.has(cue.id) || ids.length === 0) return [];
+            const piece = unfitPiece(
+                cue,
+                compiled,
+                countOfBeat,
+                ids,
+                usual,
+                toneOf,
+            );
+            return piece
+                ? [
+                      {
+                          key: `unfit:${cue.id}`,
+                          marcherIds: ids,
+                          label: cue.label,
+                          pieces: [piece],
+                          unfit: true,
+                      },
+                  ]
+                : [];
+        }),
+    ].sort(
+        // In the performers' own order, as the performer list has them, not the Equipment
+        // lane's by first cue: most of the guard has a row here, and by first cue the rows
+        // would trade places as cues go in. A cue that fits nobody comes after their row
+        (a, b) =>
+            listed.get(a.marcherIds[0])! - listed.get(b.marcherIds[0])! ||
+            Number(a.unfit ?? false) - Number(b.unfit ?? false) ||
+            firstCue(a.pieces) - firstCue(b.pieces),
+    );
     return {
-        rows,
-        marcherIds: inLane,
-        summary: summaryOf(rows, order),
-        marks: marksOf(equipment, rows),
+        rows: all,
+        marcherIds: [...new Set(all.flatMap((r) => r.marcherIds))].sort(
+            (a, b) => a - b,
+        ),
+        // a cue that does nothing holds nothing: it's a mark, not a slice
+        summary: summaryOf(
+            all.filter((r) => !r.unfit),
+            order,
+        ),
+        marks: marksOf(equipment, all),
+    };
+}
+
+/**
+ * The Position lane: where a performer stays in a toss's catch position (`positionAfter`), the
+ * piece after the toss shows that position, not the cue that was underneath. Changed in place.
+ */
+function caughtPieces(
+    pieces: LanePiece[],
+    compiled: CompiledCues,
+    marcherId: number,
+    usual: LaneTone,
+    toneOf: (value: string | null, usual: LaneTone) => LaneTone,
+): void {
+    pieces.forEach((piece, i) => {
+        if (piece.kind !== "lasting" && piece.kind !== "default") return;
+        const value = positionAfter(compiled, marcherId, piece.from);
+        if (value === null || value === piece.value) return;
+        pieces[i] = {
+            from: piece.from,
+            to: piece.to,
+            kind: "default",
+            holds: toneOf(value, usual),
+            value,
+            cueId: null,
+            caught: true,
+        };
+    });
+}
+
+/** The Position lane: a piece whose cue the 3D View leaves out for want of prep is flagged. */
+function unpreparedPieces(
+    pieces: LanePiece[],
+    compiled: CompiledCues,
+    marcherId: number,
+): void {
+    const left = unpreparedCues(compiled, marcherId);
+    if (left.size === 0) return;
+    pieces.forEach((piece, i) => {
+        const needs = piece.cueId === null ? undefined : left.get(piece.cueId);
+        if (needs !== undefined && piece.kind === "momentary")
+            pieces[i] = { ...piece, unfit: true, prep: needs };
+    });
+}
+
+/**
+ * The Position lane: a spin's piece that plays for less than one whole loop (`shortCues`, the
+ * planner's own list) is flagged, with the counts it needs. Changed in place.
+ */
+function shortPieces(
+    pieces: LanePiece[],
+    compiled: CompiledCues,
+    marcherId: number,
+): void {
+    const short = shortCues(compiled, marcherId);
+    if (short.size === 0) return;
+    pieces.forEach((piece, i) => {
+        const needs = piece.cueId === null ? undefined : short.get(piece.cueId);
+        if (needs !== undefined && piece.kind === "momentary")
+            pieces[i] = { ...piece, short: needs };
+    });
+}
+
+/** How many counts of a lasting cue that fits nobody the lane draws: enough to press */
+const UNFIT_LASTING_COUNTS = 4;
+
+/** The one piece of a Position cue that fits none of its performers: from its count, for its length. */
+function unfitPiece(
+    cue: DatabaseCue,
+    compiled: CompiledCues,
+    countOfBeat: ReadonlyMap<number, number>,
+    marcherIds: readonly number[],
+    usual: ReadonlyMap<number, LaneTone>,
+    toneOf: (value: string | null, usual: LaneTone) => LaneTone,
+): LanePiece | null {
+    // The show's end, from the history the compile gives every performer
+    const segments = compiled.segments(marcherIds[0]!, "position");
+    const end = segments[segments.length - 1]?.to;
+    const from = countOfBeat.get(cue.beatId);
+    if (end === undefined || from === undefined) return null;
+    return {
+        from,
+        to: Math.min(end, from + (cue.length ?? UNFIT_LASTING_COUNTS)),
+        kind: cue.length === null ? "lasting" : "momentary",
+        holds: toneOf(cue.value, usual.get(marcherIds[0]!)!),
+        value: cue.value,
+        cueId: cue.id,
+        unfit: true,
     };
 }
 
@@ -284,7 +508,11 @@ function marksOf(
     const out = new Map<number, SummaryMark>();
     for (const row of rows)
         for (const p of row.pieces)
-            if (p.cueId !== null && !out.has(p.cueId))
+            if (
+                p.cueId !== null &&
+                p.kind !== "transition" &&
+                !out.has(p.cueId)
+            )
                 out.set(p.cueId, {
                     cueId: p.cueId,
                     count: p.from,

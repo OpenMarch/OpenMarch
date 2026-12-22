@@ -9,6 +9,7 @@ import {
     type MouseEvent as ReactMouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from "react";
+import type { LanePiece } from "@/cues/equipmentLane";
 
 export const HEADER = 20;
 export const ROW = 20;
@@ -75,6 +76,24 @@ export function useLongPressMenu(
     };
 }
 
+/**
+ * Why a Position cue's bar doesn't play whole here, and what to do about it: no time to prepare,
+ * too short for one turn, or nobody in it holds what it needs. Null for a bar that plays. The
+ * bar's tooltip and its menu both say it: a finger has no tooltip.
+ */
+export function pieceProblem(
+    piece: Pick<LanePiece, "prep" | "short" | "unfit">,
+    t: (key: string, params?: Record<string, number>) => string,
+): string | null {
+    if (piece.prep === 0.5) return t("cues.lane.noPrepHalf");
+    if (piece.prep === 0.75) return t("cues.lane.noPrepThreeQuarters");
+    if (piece.prep !== undefined)
+        return t("cues.lane.noPrep", { count: piece.prep });
+    if (piece.short !== undefined)
+        return t("cues.lane.tooShortHere", { count: piece.short });
+    return piece.unfit ? t("cues.lane.unfit") : null;
+}
+
 /** The room between a row's pinned name and a bar's own name, in px */
 export const ROW_NAME_GAP = 4;
 
@@ -99,3 +118,50 @@ export function useRowNameWidth<T extends HTMLElement>() {
     }, []);
     return { ref, width };
 }
+
+/** About how wide a character of a bar's name is, in px (the lanes' micro text) */
+const NAME_CHAR_PX = 5;
+/** A bar's padding at both ends together, in px */
+const NAME_PADDING_PX = 8;
+
+/** A bar's padding at both ends together where its name is cut to fit (`barName`'s "cut"), in px */
+export const CUT_NAME_PADDING_PX = 4;
+/** The fewest characters of a name worth showing: under that the bar is bare */
+const LEAST_NAME_CHARS = 2;
+
+/**
+ * The name a bar `width` px wide shows: its name, or its short form (a value's abbreviation, "R
+ * flat" for "Right flat") when the name wouldn't fit and there is one. By a count of characters,
+ * not a measurement: a narrow bar gets the short form a little early rather than "Ri…". A bar
+ * showing the short form says its whole name in its tooltip. `narrow` (the Position lane) says
+ * what a bar too narrow even for the shortest of them shows, the tooltip having the name either
+ * way: `"bare"` no name at all, not "Fla…" (a catch piece); `"cut"` the first characters of the
+ * short form that fit, with less padding, and no name under two of them (a cue's pill).
+ */
+export function barName(
+    name: string,
+    short: string | undefined,
+    width: number,
+    narrow: false | "bare" | "cut" = false,
+): string {
+    const fits = (text: string) =>
+        text.length * NAME_CHAR_PX + NAME_PADDING_PX <= width;
+    if (fits(name)) return name;
+    const shortest =
+        short !== undefined && short.length < name.length ? short : name;
+    if (!narrow || fits(shortest)) return shortest;
+    if (narrow === "bare") return "";
+    const room = Math.floor((width - CUT_NAME_PADDING_PX) / NAME_CHAR_PX);
+    return room < LEAST_NAME_CHARS ? "" : shortest.slice(0, room).trimEnd();
+}
+
+/** A wide character of a bar's name, in px: "Drop" and "Carry" are wider than `NAME_CHAR_PX` says */
+const WIDE_NAME_CHAR_PX = 6;
+
+/**
+ * Whether `text` may not fit a bar `width` px wide with a bar's usual padding: the bar then has
+ * half of it, so the whole word shows. `barName` picks words by an average character; this is for
+ * the ones wider than that.
+ */
+export const isTightName = (text: string, width: number): boolean =>
+    text !== "" && text.length * WIDE_NAME_CHAR_PX + NAME_PADDING_PX > width;
