@@ -1775,6 +1775,148 @@ describeDbTests("drill import into an existing show", (it) => {
         ]);
     });
 
+    it("brings a podium in as equipment, unlocked, and matches it by name in the next drill", async ({
+        db,
+    }) => {
+        const base = syntheticShow();
+        const drill: DrillShow = {
+            ...base,
+            propTurns: undefined,
+            props: [
+                {
+                    ...base.props[0]!,
+                    label: "DM podium",
+                    propModel: 12406,
+                    propSize: undefined,
+                    propSizeSource: undefined,
+                    propAngle: 90,
+                },
+            ],
+        };
+        const { result } = await importShow(db, drill);
+        const podiumId = result.marcherIds.get("p1")!;
+        const items = await db.select().from(schema.items).all();
+        expect(items.find((i) => i.marcher_id === podiumId)).toMatchObject({
+            kind: "equipment",
+            model: "pit/podium-tower-4ft",
+            surface_type: null,
+            color: null,
+            locked: false,
+        });
+        // Equipment keeps its turn in its Outline
+        const [outline] = await db.select().from(schema.item_geometry).all();
+        expect(outline!.rotation).toBe(90);
+
+        const added = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, drill, { leadInCounts: 8 }),
+        );
+        expect(added.marcherIds.get("p1")).toBe(podiumId);
+        expect(await db.select().from(schema.items).all()).toHaveLength(
+            items.length,
+        );
+    });
+
+    /** The made-up show's cast standing still, with a four-foot podium at `at` */
+    const withPodium = (
+        at: DrillPoint,
+        spots: Record<string, DrillPoint> = {},
+        prop: Partial<DrillShow["props"][number]> = {},
+    ): DrillShow => {
+        const base = syntheticShow();
+        const everyone = {
+            t1: { x: 0, y: 0 },
+            t2: { x: 1, y: 0 },
+            t3: { x: 2, y: 0 },
+            c1: { x: -8, y: 5 },
+            ...spots,
+            p1: at,
+        };
+        return {
+            ...base,
+            props: [
+                {
+                    ...base.props[0]!,
+                    label: "DM podium",
+                    propModel: 12406,
+                    propSize: undefined,
+                    propSizeSource: undefined,
+                    ...prop,
+                },
+            ],
+            sets: base.sets.map(
+                ({ paths: _, followTheLeader: __, ...set }) => ({
+                    ...set,
+                    coordinates: everyone,
+                }),
+            ),
+        };
+    };
+    const podiumKind = async (db: DbConnection, drill: DrillShow) => {
+        const { plan, notices } = await planDrillAppendInTransaction(
+            db,
+            drill,
+            { leadInCounts: 8 },
+        );
+        const standIns = notices.filter((n) => n.kind === "propsStandIn");
+        return [plan.items[0]!.kind, standIns.length];
+    };
+
+    it("keeps an added podium a block when the show's own marchers would be lifted onto it", async ({
+        db,
+    }) => {
+        await importShow(db, { ...syntheticShow(), props: [] });
+        // Off everyone's way
+        expect(await podiumKind(db, withPodium({ x: 9, y: -5 }))).toEqual([
+            "equipment",
+            0,
+        ]);
+        // C1 crosses it in the show, before the drill
+        expect(await podiumKind(db, withPodium({ x: -2, y: -0.5 }))).toEqual([
+            "prop",
+            1,
+        ]);
+        // C1 crosses it walking in, from (-2, 1) to (-8, 5)
+        expect(await podiumKind(db, withPodium({ x: -5, y: 3 }))).toEqual([
+            "prop",
+            1,
+        ]);
+        // C1 isn't in the drill, and holds where the show leaves them
+        const { performers, ...rest } = withPodium({ x: -2, y: 1 });
+        expect(
+            await podiumKind(db, {
+                ...rest,
+                performers: performers.filter((p) => p.id !== "c1"),
+            }),
+        ).toEqual(["prop", 1]);
+        // The one who stands on it may
+        const on = { x: -2, y: 1 };
+        expect(await podiumKind(db, withPodium(on, { c1: on }))).toEqual([
+            "equipment",
+            0,
+        ]);
+    });
+
+    it("matches a podium only to a podium, and a locked one that stays put", async ({
+        db,
+    }) => {
+        const at = { x: 9, y: -5 };
+        const { result } = await importShow(db, withPodium(at));
+        const podiumId = result.marcherIds.get("p1")!;
+        const matchOf = async (drill: DrillShow) =>
+            (
+                await planDrillAppendInTransaction(db, drill, {
+                    leadInCounts: 8,
+                })
+            ).matched.get("p1");
+        // A flat that only shares its name
+        expect(
+            await matchOf(withPodium(at, {}, { propModel: 12001 })),
+        ).toBeUndefined();
+        await db.update(schema.items).set({ locked: true });
+        expect(await matchOf(withPodium(at))).toBe(podiumId);
+        expect(await matchOf(withPodium({ x: 6, y: -5 }))).toBeUndefined();
+    });
+
     it("adds a round prop as a circle, its turns too, as a new show does", async ({
         db,
     }) => {

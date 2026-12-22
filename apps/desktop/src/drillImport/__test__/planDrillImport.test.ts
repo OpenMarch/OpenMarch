@@ -8,9 +8,13 @@ import {
     TICKS_PER_BEAT,
 } from "@openmarch/core";
 import {
+    backSidelineUnits,
     drillPathToExactPath,
+    frontSidelineUnits,
     parseDrillPackage,
     type DrillPath,
+    type DrillPoint,
+    type DrillSet,
     type DrillShow,
 } from "@openmarch/drill-interop";
 // Generated test shows, reached by path: the package entry does not export its test helpers
@@ -49,6 +53,9 @@ import {
     withPropModels,
 } from "../planDrillImport";
 import { MIN_PROP_DEPTH_M } from "../drillPropShapes";
+import { propPictureGroups } from "../drillPropPictures";
+import { pitVariant } from "@/view3d/core/pit/catalog";
+import { podiumStandTop } from "@/view3d/core/pit/pitModels";
 import { planDrillCues } from "../planDrillCues";
 import {
     distanceToPolyline,
@@ -2311,6 +2318,247 @@ describe("planDrillImport props that turn, colors, notes and notices", () => {
                 undefined,
             ]),
         ).toEqual([]);
+    });
+
+    describe("four- and six-foot podiums", () => {
+        const YARD_M = 0.9144;
+        const base = show({});
+        /** The source's unit that is `meters` long on this show's grid */
+        const units = (meters: number) =>
+            meters / (base.grid.stepsPerUnitX * (22.5 / 12) * 0.3048);
+        const podium = (
+            propModel: number,
+            [w, h, d]: readonly [number, number, number],
+        ) => ({
+            id: "p",
+            label: "DM",
+            drill_prefix: "",
+            drill_order: 0,
+            propModel,
+            propSize: {
+                width: units(w * YARD_M),
+                height: units(h * YARD_M),
+                depth: units(d * YARD_M),
+            },
+            propSizeSource: "file" as const,
+        });
+        const four = podium(12406, [0.941, 2.053, 1.104]);
+        const plan = (extra: Partial<DrillShow>) => {
+            const planned = planDrillImport({ ...base, ...extra }, field);
+            return {
+                item: planned.items[0]!,
+                standIns: planned.notices.filter(
+                    (n) => n.kind === "propsStandIn",
+                ),
+            };
+        };
+
+        it("come in as the built-in podium with its deck at that height, at its own size", () => {
+            for (const [prop, model, deck] of [
+                [four, "pit/podium-tower-4ft", 1.2192],
+                [
+                    podium(12418, [2.695, 2.008, 1.66]),
+                    "pit/podium-rolling-6ft",
+                    1.8288,
+                ],
+            ] as const) {
+                const { item, standIns } = plan({ props: [prop] });
+                expect(item).toMatchObject({ kind: "equipment", model });
+                expect(podiumStandTop(model)).toBeCloseTo(deck, 4);
+                const { width, depth, height } = pitVariant(model)!.footprint;
+                expect(item).toMatchObject({ width, depth, height });
+                expect(standIns).toEqual([]);
+            }
+        });
+
+        it("come in as the built-in when the file gives no size", () => {
+            const { propSize: _, propSizeSource: __, ...unsized } = four;
+            expect(plan({ props: [unsized] }).item.model).toBe(
+                "pit/podium-tower-4ft",
+            );
+        });
+
+        /** The podium at `center` all show, and performers at these spots at each of two sets */
+        const walking = (
+            spots: Record<string, [DrillPoint, DrillPoint]>,
+            paths?: DrillSet["paths"],
+        ): Partial<DrillShow> => ({
+            props: [four],
+            performers: Object.keys(spots).map((id, i) => ({
+                ...base.performers[0]!,
+                id,
+                drill_order: i + 1,
+            })),
+            sets: [0, 1].map((i) => ({
+                name: `${i + 1}`,
+                startCount: i * 8,
+                counts: i * 8,
+                isSubset: false,
+                coordinates: {
+                    p: { x: 0, y: 0 },
+                    ...Object.fromEntries(
+                        Object.entries(spots).map(([id, at]) => [id, at[i]!]),
+                    ),
+                },
+                ...(i === 1 && paths ? { paths } : {}),
+            })),
+        });
+        const away = units(10);
+        const far = { x: away, y: 0 };
+        const on = { x: 0, y: 0 };
+        const other = { x: -away, y: 0 };
+
+        it.each([
+            ["nobody comes near", { dm: [far, far] }, true],
+            ["its one performer stands on it", { dm: [on, on] }, true],
+            ["its one performer walks up to it", { dm: [far, on] }, true],
+            [
+                "a second performer comes near",
+                { dm: [on, on], b: [far, { x: units(0.8), y: 0 }] },
+                false,
+            ],
+            ["someone only walks past", { b: [far, other] }, false],
+        ] as [string, Record<string, [DrillPoint, DrillPoint]>, boolean][])(
+            "are podiums only for who stands on them: %s",
+            (_name, spots, isPodium) => {
+                const { item, standIns } = plan(walking(spots));
+                expect(item.kind).toBe(isPodium ? "equipment" : "prop");
+                expect(standIns).toHaveLength(isPodium ? 0 : 1);
+            },
+        );
+
+        it("stay blocks when people pass one the file leaves out of a set, as it stands where it was", () => {
+            const shown = walking({ b: [far, other] });
+            const { p: _, ...rest } = shown.sets![1]!.coordinates;
+            shown.sets![1]!.coordinates = rest;
+            expect(plan(shown).item.kind).toBe("prop");
+        });
+
+        it("don't mind a walk past them into a zero-count set, which the import doesn't make", () => {
+            const shown = walking({ b: [far, other] });
+            shown.sets![1]!.counts = 0;
+            shown.sets![1]!.startCount = 0;
+            expect(plan(shown).item.kind).toBe("equipment");
+        });
+
+        it("follow a drawn path past them, not the straight line", () => {
+            // Straight from one side to the other would cross the podium; the path goes around
+            const around = { x: 0, y: away };
+            const path: DrillPath = {
+                from: far,
+                segments: [
+                    { kind: "line", to: around, at: 0.5 },
+                    { kind: "line", to: other, at: 1 },
+                ],
+            };
+            expect(
+                plan(walking({ b: [far, other] }, { b: path })).item.kind,
+            ).toBe("equipment");
+        });
+
+        it("are the black built-in when dark, the plain one otherwise", () => {
+            for (const [color, model] of [
+                ["rgb(20, 20, 20)", "pit/podium-tower-4ft-black"],
+                ["rgb(200, 200, 200)", "pit/podium-tower-4ft"],
+                ["rgb(255, 0, 0)", "pit/podium-tower-4ft"],
+                [undefined, "pit/podium-tower-4ft"],
+            ] as const)
+                expect(plan({ props: [{ ...four, color }] }).item.model).toBe(
+                    model,
+                );
+        });
+
+        it("behind the field turn to face it, unless the file gives an angle", () => {
+            const front = frontSidelineUnits(base.grid);
+            const back = backSidelineUnits(base.grid);
+            const at = (y: number, propAngle?: number) => {
+                const shown = walking({ dm: [far, far] });
+                const drill: DrillShow = {
+                    ...base,
+                    ...shown,
+                    props: [{ ...four, propAngle }],
+                    sets: shown.sets!.map((s) => ({
+                        ...s,
+                        coordinates: { ...s.coordinates, p: { x: 0, y } },
+                    })),
+                };
+                // The canvas starts at the back sideline
+                return planDrillImport(drill, {
+                    centerFront: [
+                        500,
+                        (front - back) * base.grid.stepsPerUnitY * 10,
+                    ],
+                    pixelsPerStep: 10,
+                    stepSizeInches: 22.5,
+                }).items[0]!.rotation;
+            };
+            expect(at(front)).toBe(0);
+            expect(at(back)).toBe(180);
+            expect(at(back, 90)).toBe(90);
+        });
+
+        it("say when the file turns them later", () => {
+            const planned = planDrillImport(
+                { ...base, props: [{ ...four, propTurnsLater: true }] },
+                field,
+            );
+            expect(planned.items[0]!.kind).toBe("equipment");
+            expect(planned.notices).toContainEqual(
+                expect.objectContaining({
+                    kind: "propTurnNotApplied",
+                    amount: 1,
+                }),
+            );
+        });
+
+        it("stay stand-in blocks when resized, as tiered ones do", () => {
+            const blocks: Partial<DrillShow>[] = [
+                { props: [podium(12406, [2, 2.053, 1.104])] },
+                { props: [podium(12410, [1.535, 0.606, 0.894])] },
+            ];
+            for (const extra of blocks) {
+                const { item, standIns } = plan(extra);
+                expect(item.kind).toBe("prop");
+                expect(item.model).toBeUndefined();
+                expect(standIns).toHaveLength(1);
+            }
+        });
+
+        it("never wear a picture, and say so", () => {
+            const wearing = {
+                ...base,
+                props: [{ ...four, propImage: "a.png" }],
+                images: [
+                    {
+                        name: "a.png",
+                        role: "prop" as const,
+                        data: new Uint8Array([1]),
+                    },
+                ],
+            } as DrillShow;
+            expect(propPictureGroups(wearing)).toEqual([]);
+            expect(planDrillImport(wearing, field).notices).toContainEqual({
+                kind: "pictureNotApplied",
+                page: "",
+                label: "DM",
+                amount: 1,
+            });
+            // One with no name is told by what it is, in the app's language
+            expect(
+                planDrillImport(
+                    {
+                        ...wearing,
+                        props: [{ ...wearing.props[0]!, label: "" }],
+                    },
+                    field,
+                ).notices,
+            ).toContainEqual(
+                expect.objectContaining({
+                    kind: "pictureNotApplied",
+                    kindKey: "podium4ft",
+                }),
+            );
+        });
     });
 
     it("outlines a round prop's footprint as a circle, the rest as rectangles", () => {

@@ -1483,9 +1483,23 @@ corpus of 88 files.
      height against the nearest rack model. The speakers, subwoofer, grand
      piano and the whole front ensemble layouts have no built-in. All of
      these stay blocks.
+   - **Built-in podiums** dress 12406 and 12418, whose decks the names put at
+     4 ft and 6 ft: `podium-tower-4ft` and `podium-rolling-6ft`. Matched by
+     deck height, not by the outside size the pit props go by, since rails and
+     stairs differ. They come in as equipment, at the built-in's own size, so
+     a performer on one stands on its deck facing the band. The source's
+     podiums resize and the built-ins don't, so one more than 0.3 m from its
+     index size on any side stays a block. So does one that more than one
+     performer comes within 0.3 m (1 ft) of, or that someone only walks past:
+     everyone that near is stood on the deck. A dark one is the black
+     built-in. One whose record gives no angle and that starts behind the
+     middle of the field is turned to face it. A later turn is reported, as
+     any prop's is, not made. A picture on a built-in podium is reported, not
+     put on.
    - **Not drawn yet:** the tori, the pi shape, the torus knot, the arches,
      the interior room, tunnel, bleachers, quarter pipe, wagons, benches,
-     podiums, the railed ramps and ramp bridges
+     tiered podiums (no built-in has tiers), the railed ramps and ramp
+     bridges
      are blocks: what they are is known, their shape is not generated.
    - **Not in the catalog:** an id falls back by its band: 120xx a box
      wearing any picture ("unknown shape"), 122xx a block with no picture,

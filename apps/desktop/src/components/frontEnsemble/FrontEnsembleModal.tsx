@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import clsx from "clsx";
 import { PianoKeysIcon } from "@phosphor-icons/react";
 import { T, useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
@@ -44,6 +45,16 @@ export function splitFrontEnsemble(
 }
 
 /**
+ * Whether the show has a pit. A podium alone isn't one, as an imported drill can bring one and the
+ * pit is still to set up; one a preset added is, as another preset would replace it.
+ */
+const hasPit = ({
+    equipment,
+    podiums,
+}: ReturnType<typeof splitFrontEnsemble>) =>
+    equipment.length > 0 || podiums.some((p) => p.from_preset);
+
+/**
  * The front ensemble's place in the Marchers panel: what the show has (or that it has no pit) and
  * a button that opens the front ensemble view in the panel (the `openFrontEnsemble` action).
  */
@@ -54,7 +65,7 @@ export function FrontEnsembleSummary() {
         () => splitFrontEnsemble(items),
         [items],
     );
-    const hasPit = equipment.length + podiums.length > 0;
+    const isSetUp = hasPit({ equipment, podiums });
     return (
         <section
             className="border-stroke bg-fg-2 rounded-6 flex items-center gap-12 border p-8"
@@ -67,7 +78,7 @@ export function FrontEnsembleSummary() {
                     <T keyName="frontEnsemble.summary.title" />
                 </span>
                 <span className="text-sub text-text-subtitle">
-                    {hasPit
+                    {equipment.length + podiums.length > 0
                         ? formatList([
                               ...(equipment.length > 0
                                   ? [
@@ -89,10 +100,10 @@ export function FrontEnsembleSummary() {
             </div>
             <Button
                 size="compact"
-                variant={hasPit ? "secondary" : "primary"}
+                variant={isSetUp ? "secondary" : "primary"}
                 onClick={() => runAction("openFrontEnsemble")}
             >
-                {hasPit
+                {isSetUp
                     ? t("frontEnsemble.summary.edit")
                     : t("frontEnsemble.summary.setUp")}
             </Button>
@@ -115,7 +126,7 @@ export function FrontEnsembleContents({ onBack }: { onBack?: () => void }) {
         () => splitFrontEnsemble(items),
         [items],
     );
-    const isEmpty = equipment.length + podiums.length === 0;
+    const isEmpty = !hasPit({ equipment, podiums });
     const onEdit = (item: ItemWithMarcher) =>
         setContent(
             <FrontEnsembleEditContents itemId={item.id} onBack={onBack} />,
@@ -127,7 +138,7 @@ export function FrontEnsembleContents({ onBack }: { onBack?: () => void }) {
                 title={<T keyName="frontEnsemble.title" />}
                 onBack={onBack}
                 actions={
-                    // An empty view offers both ways to start in its body instead
+                    // A view with no pit offers both ways to start in its body instead
                     !isEmpty && (
                         <>
                             <PitPresets />
@@ -145,10 +156,14 @@ export function FrontEnsembleContents({ onBack }: { onBack?: () => void }) {
             />
             <div className="flex w-[28rem] grow flex-col gap-16 overflow-y-auto">
                 <div>
-                    {isEmpty ? (
-                        <FrontEnsembleStart />
-                    ) : (
-                        <div className="flex flex-col gap-16">
+                    {isEmpty && <FrontEnsembleStart />}
+                    {equipment.length + podiums.length > 0 && (
+                        <div
+                            className={clsx(
+                                "flex flex-col gap-16",
+                                isEmpty && "mt-24",
+                            )}
+                        >
                             <ShowNamesSwitch
                                 items={[...equipment, ...podiums]}
                             />
@@ -171,7 +186,7 @@ export function FrontEnsembleContents({ onBack }: { onBack?: () => void }) {
 }
 
 /**
- * The empty front ensemble view's body: the two ways to start, one under the other. A preset lays
+ * The front ensemble view's body while the show has no pit: the two ways to start, one under the other. A preset lays
  * out a whole pit (`PitPresetStart`); "Build it yourself" opens the Add view to place equipment
  * one piece at a time.
  */

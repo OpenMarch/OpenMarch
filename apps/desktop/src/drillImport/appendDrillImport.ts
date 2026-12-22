@@ -21,6 +21,7 @@ import {
     createResolver,
     generatePageNames,
     type FieldProperties,
+    type Resolver,
 } from "@openmarch/core";
 import {
     backSidelineUnits,
@@ -44,6 +45,8 @@ import {
 import { showEndBeat } from "@/db-functions/timelinePageGrid";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import { transactionWithHistory } from "@/db-functions/history";
+import { isPodiumModel } from "@/view3d/core/pit/pitModels";
+import { propKindOf } from "./drillPropShapes";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import {
     makePropPictureModels,
@@ -57,6 +60,8 @@ import {
     sizeInferredNotices,
     propTurnNotices,
     shapeNotMadeNotices,
+    onPodium,
+    plannedPodiums,
     standInNotices,
     type DrillImportNotice,
     type DrillImportField,
@@ -139,7 +144,10 @@ export async function planDrillAppendInTransaction(
         .get();
     const firstPropNumber = (lastProp?.max ?? 0) + 1;
     const planWith = (
-        cast: Pick<DrillImportField, "castPicks" | "castPicksFor">,
+        choices: Pick<
+            DrillImportField,
+            "castPicks" | "castPicksFor" | "blockPodiums"
+        >,
     ) =>
         planDrillImport(show, {
             centerFront: [
@@ -152,21 +160,53 @@ export async function planDrillAppendInTransaction(
             firstPageLetter: numbering.firstPageLetter,
             pagesBefore,
             firstPropNumber,
-            ...cast,
+            ...choices,
+        });
+    const resolver = createResolver((await readTimelineTables(t)).snapshot);
+    const match = (drill: DrillImportPlan) =>
+        matchByDrillNumber(t, drill, pageName, {
+            podiums: new Set(
+                show.props
+                    .filter((p) => propKindOf(p)?.podium)
+                    .map((p) => p.id),
+            ),
+            standsAt: (marcherId, at) => {
+                const [x, y] = resolver.positionAt(marcherId, end);
+                return (
+                    Math.hypot(x - at[0], y - at[1]) <=
+                    LOCKED_SLACK_STEPS * field.pixelsPerStep
+                );
+            },
         });
     // The picks are for the performers the show doesn't have, so who it has is found first
     const pickedFor = async () => {
-        const { matched } = await matchByDrillNumber(t, planWith({}), pageName);
+        const { matched } = await match(planWith({}));
         return new Set(
             show.performers.map((p) => p.id).filter((id) => !matched.has(id)),
         );
     };
+    const picks =
+        castPicks && Object.keys(castPicks).length > 0
+            ? { castPicks, castPicksFor: await pickedFor() }
+            : {};
+    let planned = planWith(picks);
+    if (planned.items.some((i) => i.kind === "equipment")) {
+        const blockPodiums = podiumsInTheWay(
+            planned,
+            (await match(planned)).matched,
+            resolver,
+            {
+                end,
+                items: await itemMarchersOf(t),
+                pixelsPerMeter:
+                    field.pixelsPerStep / (field.stepSizeInches * 0.0254),
+            },
+        );
+        if (blockPodiums.size > 0)
+            planned = planWith({ ...picks, blockPodiums });
+    }
     const drill = withPropModels(
-        planWith(
-            castPicks && Object.keys(castPicks).length > 0
-                ? { castPicks, castPicksFor: await pickedFor() }
-                : {},
-        ),
+        planned,
         show,
         propModels ?? new Map(),
         firstPropNumber,
@@ -174,12 +214,13 @@ export async function planDrillAppendInTransaction(
     );
     const plan = landAfter(drill, end, leadInCounts);
 
-    const match = await matchByDrillNumber(t, drill, pageName);
-    const { matched, refusals } = match;
+    const matching = await match(drill);
+    const { matched, refusals } = matching;
+    const podiums = plannedPodiums(drill);
     // A prop the show already has keeps its own size and look: only the props it adds count
     const adds = show.props.filter((p) => !matched.has(p.id));
     const notices = [
-        ...match.notices.filter(
+        ...matching.notices.filter(
             (n) =>
                 n.kind !== "sizeInferred" &&
                 n.kind !== "propsStandIn" &&
@@ -188,13 +229,14 @@ export async function planDrillAppendInTransaction(
                 !n.kind.startsWith("picture"),
         ),
         ...sizeInferredNotices(adds),
-        ...standInNotices(adds),
+        ...standInNotices(adds, podiums),
         ...propTurnNotices(adds),
         // Made only once the drill is really added, so the dialog's plan can't say yet
         ...(propModels ? shapeNotMadeNotices(adds, propModels) : []),
         ...pictureNotices(
             show,
             firstPropNumber,
+            podiums,
             new Set([
                 ...matched.keys(),
                 ...[...(propModels?.keys() ?? [])].filter(
@@ -285,20 +327,130 @@ export function offFieldPerformers(
         .map((m) => drillNumber(m.drill_prefix, m.drill_order));
 }
 
+/** Where `key` is at the drill's start and at the end of each page; a page without it keeps it */
+function spotsByPage(
+    pages: readonly PlannedPage[],
+    key: string,
+    home: XY,
+): XY[] {
+    const spots = [home];
+    for (const page of pages) spots.push(page.spots.get(key) ?? spots.at(-1)!);
+    return spots;
+}
+
+/** A locked podium this near where the drill has it, in steps, is the drill's own */
+const LOCKED_SLACK_STEPS = 0.1;
+/** How closely the show's moves, and the walk in, are looked at for people in a podium's way */
+const LOOKS_PER_COUNT = 2;
+const LEAD_IN_LOOKS = 64;
+
+/** The marchers that stand for the show's props and equipment, not for people */
+async function itemMarchersOf(t: DbTransaction): Promise<Set<number>> {
+    const rows = await t
+        .select({ marcherId: schema.items.marcher_id })
+        .from(schema.items)
+        .all();
+    return new Set(rows.map((r) => r.marcherId));
+}
+
+/**
+ * The podiums the drill adds (prop ids) that would lift someone who isn't on them: a new podium
+ * stands at its first spot from the start of the whole show, so the show's own marchers count too.
+ * That is anyone but the performer the drill stands on it, who comes near in the show before the
+ * drill, on the walk to the drill's first set, or by holding where the show leaves them. The
+ * drill's own sets are checked as it is planned (`podiumModels`).
+ */
+function podiumsInTheWay(
+    drill: DrillImportPlan,
+    matched: ReadonlyMap<string, number>,
+    resolver: Resolver,
+    {
+        end,
+        items,
+        pixelsPerMeter,
+    }: { end: number; items: ReadonlySet<number>; pixelsPerMeter: number },
+): Set<string> {
+    const podiums = drill.items.filter(
+        (i) => i.kind === "equipment" && !matched.has(i.key),
+    );
+    const blocked = new Set<string>();
+    if (podiums.length === 0) return blocked;
+    const people = resolver.marcherIds().filter((id) => !items.has(id));
+    const inDrill = new Set(matched.values());
+    const holding = people.filter((id) => !inDrill.has(id));
+    const spotsOf = (key: string, home: XY) =>
+        spotsByPage(drill.pages, key, home);
+    // The one performer the drill stands on each podium may come near it before that too
+    const owners = new Map(
+        podiums.map((podium) => {
+            const centers = spotsOf(podium.key, podium.home);
+            const owner = drill.marchers.find((m) =>
+                spotsOf(m.key, m.home).some((at, i) =>
+                    onPodium(podium, centers[i]!, at, pixelsPerMeter),
+                ),
+            );
+            return [podium.key, owner && matched.get(owner.key)] as const;
+        }),
+    );
+    const look = (id: number, at: XY) => {
+        for (const podium of podiums)
+            if (
+                owners.get(podium.key) !== id &&
+                onPodium(podium, podium.home, at, pixelsPerMeter)
+            )
+                blocked.add(podium.key);
+    };
+    const placeOf = (id: number, beat: number): XY => {
+        const [x, y] = resolver.positionAt(id, beat);
+        return [x, y];
+    };
+    for (let i = 0; i <= end * LOOKS_PER_COUNT; i++)
+        for (const id of people) look(id, placeOf(id, i / LOOKS_PER_COUNT));
+    for (const m of drill.marchers) {
+        const id = matched.get(m.key);
+        if (id === undefined) continue;
+        const from = placeOf(id, end);
+        for (let k = 1; k < LEAD_IN_LOOKS; k++) {
+            const t = k / LEAD_IN_LOOKS;
+            look(id, [
+                from[0] + (m.home[0] - from[0]) * t,
+                from[1] + (m.home[1] - from[1]) * t,
+            ]);
+        }
+    }
+    // A podium the drill moves can come to someone who holds
+    for (const podium of podiums)
+        for (const center of spotsOf(podium.key, podium.home))
+            for (const id of holding)
+                if (onPodium(podium, center, placeOf(id, end), pixelsPerMeter))
+                    blocked.add(podium.key);
+    return blocked;
+}
+
 /**
  * The show's marcher for each of the drill's performers, by drill number, and notices for who's
- * new and who isn't in the drill. Props' own marchers aren't performers.
+ * new and who isn't in the drill. Props' own marchers aren't performers. `podiums` are the props
+ * that are podiums in the drill, drawn as one or not; `standsAt` says whether an item is at a spot
+ * where the show ends.
  */
 async function matchByDrillNumber(
     t: DbTransaction,
     drill: DrillImportPlan,
     pageName: string,
+    {
+        podiums,
+        standsAt,
+    }: {
+        podiums: ReadonlySet<string>;
+        standsAt: (marcherId: number, at: XY) => boolean;
+    },
 ): Promise<Pick<DrillAppendPlan, "matched" | "notices" | "refusals">> {
     const items = await t
         .select({
             marcherId: schema.items.marcher_id,
             kind: schema.items.kind,
             locked: schema.items.locked,
+            model: schema.items.model,
         })
         .from(schema.items)
         .all();
@@ -331,22 +483,34 @@ async function matchByDrillNumber(
             });
         }
     }
-    // Props by name, where the name is the show's and the drill's only one of it
+    // Props by name, where the name is the show's and the drill's only one of it, and podiums,
+    // which an earlier drill's import adds as equipment. Only a podium is matched to a podium,
+    // and to a locked one only when the drill leaves it where it stands
     const nameOf = new Map(everyone.map((m) => [m.id, m.name]));
-    const propsNamed = new Map<string, number[]>();
+    const propsNamed = new Map<
+        string,
+        { marcherId: number; podium: boolean; locked: boolean }[]
+    >();
     for (const i of items) {
         const name = nameOf.get(i.marcherId);
-        if (i.kind !== "prop" || i.locked || !name) continue;
-        propsNamed.set(name, [...(propsNamed.get(name) ?? []), i.marcherId]);
+        const podium = i.kind !== "prop" && isPodiumModel(i.model);
+        const locked = !!i.locked;
+        if (!name || !(podium || (i.kind === "prop" && !locked))) continue;
+        propsNamed.set(name, [
+            ...(propsNamed.get(name) ?? []),
+            { marcherId: i.marcherId, podium, locked },
+        ]);
     }
     const drillNames = drill.items.map((i) => i.name);
     for (const item of drill.items) {
-        const same = propsNamed.get(item.name) ?? [];
-        if (
-            same.length === 1 &&
-            drillNames.filter((n) => n === item.name).length === 1
-        )
-            matched.set(item.key, same[0]!);
+        const [own, another] = propsNamed.get(item.name) ?? [];
+        if (!own || another) continue;
+        if (drillNames.filter((n) => n === item.name).length !== 1) continue;
+        if (own.podium && !podiums.has(item.key)) continue;
+        const spots = spotsByPage(drill.pages, item.key, item.home);
+        if (own.locked && !spots.every((at) => standsAt(own.marcherId, at)))
+            continue;
+        matched.set(item.key, own.marcherId);
     }
     const inDrill = new Set(
         drill.marchers.map((m) => drillNumber(m.drill_prefix, m.drill_order)),
