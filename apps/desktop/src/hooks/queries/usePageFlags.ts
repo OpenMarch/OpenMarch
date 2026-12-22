@@ -217,6 +217,7 @@ export function useAddPageFlag({
         workspaceSettingsQueryOptions(),
     );
     const pageNumberOffset = workspaceSettings?.pageNumberOffset ?? 0;
+    const firstPageLetter = workspaceSettings?.firstPageLetter;
     const names = useMemo(
         () =>
             insertion
@@ -228,9 +229,10 @@ export function useAddPageFlag({
                       ),
                       insertion,
                       pageNumberOffset,
+                      firstPageLetter,
                   )
                 : null,
-        [insertion, pages, pageNumberOffset],
+        [insertion, pages, pageNumberOffset, firstPageLetter],
     );
     return { insertion, add, addSubset, names };
 }

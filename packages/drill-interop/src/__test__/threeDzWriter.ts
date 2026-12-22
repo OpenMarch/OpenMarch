@@ -60,6 +60,8 @@ export interface Synth3dSet {
     /** The count the set stands on. */
     count: number;
     isSubset?: boolean;
+    /** The marker byte itself, in place of `isSubset`'s 1 */
+    letter?: number;
     notes?: string;
 }
 
@@ -77,6 +79,11 @@ export interface Synth3dShow {
     title?: string;
     markers: Synth3dMarker[];
     sets: Synth3dSet[];
+    /**
+     * `PTB7`'s first field: the first set's number, or the one after it when that's lettered.
+     * Default: the number the first set's name starts with, else 1.
+     */
+    setNumber?: number;
     /** Steps per source unit on each axis; default 1.6 both. */
     stepsPerUnit?: { x: number; y: number };
     syncTimestamps?: number[];
@@ -434,7 +441,7 @@ function packageIni(images: Synth3dImage[]): string {
 }
 
 /**
- * `PTB7`: `u16 version, u16 count`, then per set the most common shape (FORMAT.md §2.4): `u64 id,
+ * `PTB7`: `u16 firstSetNumber, u16 count`, then per set the most common shape (FORMAT.md §2.4): `u64 id,
  * u16 count, 3 reserved, u16 titleLen, title, u32 noteLen, note, u16 note2Len (0), 14 reserved`
  * with the subset flag 5 bytes before the record's end.
  *
@@ -444,6 +451,10 @@ function packageIni(images: Synth3dImage[]): string {
  * reads as its name. Any other set list reads back.
  */
 const SET_SKIP = 3;
+const leadingNumber = (name: string | undefined) => {
+    const n = parseInt(name ?? "", 10);
+    return Number.isNaN(n) ? 1 : n;
+};
 const SET_TRAILER = 14;
 const SUBSET_FROM_END = 5;
 const setList = (show: Synth3dShow) =>
@@ -456,7 +467,7 @@ const setList = (show: Synth3dShow) =>
                 "a nameless set in a list with notes: the reader cannot frame it",
             );
         }
-        w.u16(0);
+        w.u16(show.setNumber ?? leadingNumber(show.sets[0]?.name));
         w.u16(show.sets.length);
         show.sets.forEach((set, i) => {
             w.u64(String(i + 1));
@@ -470,7 +481,8 @@ const setList = (show: Synth3dShow) =>
             w.bytes(note);
             w.u16(0);
             const trailer = new Uint8Array(SET_TRAILER);
-            if (set.isSubset) trailer[SET_TRAILER - SUBSET_FROM_END] = 1;
+            trailer[SET_TRAILER - SUBSET_FROM_END] =
+                set.letter ?? (set.isSubset ? 1 : 0);
             w.bytes(trailer);
         });
     });

@@ -2,12 +2,25 @@ import * as z from "zod";
 import { MIN_TEMPO_BPM } from "@/global/classes/Beat";
 import { performerDefaultsSchema } from "@/view3d/core/performerDefaults";
 
+/** One or two capital letters, as page names use them */
+export const FIRST_PAGE_LETTER = /^[A-Z]{1,2}$/;
+
 export const workspaceSettingsSchema = z.object({
     defaultBeatsPerMeasure: z.int().positive().default(4),
     defaultTempo: z.float64().min(MIN_TEMPO_BPM).default(120),
     defaultNewPageCounts: z.int().positive().default(16),
     audioOffsetSeconds: z.float64().default(0),
     pageNumberOffset: z.int().default(0),
+    /**
+     * The first page's letter, after `pageNumberOffset`, for a show that opens on a lettered page
+     * (43A; ADR 0027). Unset for none. A value that isn't letters reads as unset rather than
+     * failing every setting.
+     */
+    firstPageLetter: z
+        .string()
+        .regex(FIRST_PAGE_LETTER)
+        .optional()
+        .catch(undefined),
     measurementOffset: z.int().default(1),
     projectName: z.string().optional(),
     designer: z.string().optional(),
@@ -46,6 +59,7 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
     defaultNewPageCounts: 16,
     audioOffsetSeconds: 0,
     pageNumberOffset: 0,
+    firstPageLetter: undefined,
     measurementOffset: 1,
     projectName: undefined,
     designer: undefined,

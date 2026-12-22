@@ -67,6 +67,17 @@ describe("generatePageNames", () => {
         ]);
     });
 
+    it("goes on from a lettered first page", () => {
+        expect(
+            generatePageNames([false, true, true, false, true], 43, "A"),
+        ).toEqual(["43A", "43B", "43C", "44", "44A"]);
+        expect(generatePageNames([false, true], 33, "Z")).toEqual([
+            "33Z",
+            "33AA",
+        ]);
+        expect(getLastPageNumber([false, true], 43)).toBe(43);
+    });
+
     it("ignores the first subset flag", () => {
         expect(generatePageNames([true, false, false], 20)).toEqual([
             "20",

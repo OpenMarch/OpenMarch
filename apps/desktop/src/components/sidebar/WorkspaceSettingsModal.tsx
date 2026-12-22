@@ -300,15 +300,16 @@ function WorkspaceSettingsModalContents() {
             canBeNegative: true,
         },
         {
-            key: "pageNumberOffset",
-            label: t("workspaceSettings.pageNumberOffset"),
-            value: inputValues.pageNumberOffset || "",
-            canBeNegative: true,
-        },
-        {
             key: "measurementOffset",
             label: t("workspaceSettings.measurementOffset"),
             value: inputValues.measurementOffset || "",
+            canBeNegative: true,
+        },
+        // Last, so the first page's letter follows its number
+        {
+            key: "pageNumberOffset",
+            label: t("workspaceSettings.pageNumberOffset"),
+            value: inputValues.pageNumberOffset || "",
             canBeNegative: true,
         },
     ];
@@ -448,6 +449,27 @@ function WorkspaceSettingsModalContents() {
                             );
                         },
                     )}
+                    <FormField label={t("workspaceSettings.firstPageLetter")}>
+                        <Input
+                            className={inputClassname}
+                            value={localSettings.firstPageLetter ?? ""}
+                            placeholder={t(
+                                "workspaceSettings.firstPageLetterPlaceholder",
+                            )}
+                            maxLength={2}
+                            onChange={(e) =>
+                                setLocalSettings({
+                                    ...localSettings,
+                                    firstPageLetter:
+                                        e.target.value
+                                            .toUpperCase()
+                                            .replace(/[^A-Z]/g, "") ||
+                                        undefined,
+                                })
+                            }
+                            onKeyDown={blurOnEnter}
+                        />
+                    </FormField>
                 </Form.Root>
                 <PerformerDefaultsFields
                     value={localSettings.performerDefaults}

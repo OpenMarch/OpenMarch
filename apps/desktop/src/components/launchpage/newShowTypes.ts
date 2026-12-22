@@ -1,4 +1,5 @@
 import type { DrillShow } from "@openmarch/drill-interop";
+import type { CastPicks } from "@/drillImport/castMapping";
 import { activityHasFrontEnsemble } from "@/global/classes/Activities";
 import type { FieldProperties } from "@openmarch/core";
 import type { NewMarcherArgs, NewSectionAppearanceArgs } from "@/db-functions";
@@ -7,6 +8,7 @@ import type { PitPresetSize } from "@/view3d/core/pit/presets";
 export type NewShowStepId =
     | "start"
     | "project"
+    | "sections"
     | "ensemble"
     | "field"
     | "performers"
@@ -28,7 +30,7 @@ export const NEW_SHOW_STEPS: NewShowStepId[] = [
 /**
  * The steps a new show goes through: fewer for a previous show's file, none about a pit without
  * one. A blank show picks its activity on the Field step, beside the field it decides. A drill
- * brings its cast and counts, but is placed on the field (and activity) picked there.
+ * brings its cast and counts, with its labels' sections checked, and is placed on the field (and activity) picked there.
  */
 export function getWizardSteps(state: NewShowWizardState): NewShowStepId[] {
     if (state.start?.mode === "importPrevious") {
@@ -40,6 +42,7 @@ export function getWizardSteps(state: NewShowWizardState): NewShowStepId[] {
         const drillSteps: NewShowStepId[] = [
             "start",
             "project",
+            "sections",
             "field",
             "frontEnsemble",
             "audio",
@@ -64,6 +67,8 @@ export type NewShowSetupMode = "blank" | "importPrevious" | "importDrill";
 export interface DrillImportData {
     sourcePath: string;
     show: DrillShow;
+    /** What the Sections step picked for the drill's labels */
+    castPicks?: CastPicks;
 }
 
 export interface NewShowStartData {

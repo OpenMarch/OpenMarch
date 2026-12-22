@@ -103,10 +103,12 @@ function buildPagesFromTiming({
     timingRows,
     pagesById,
     pageNumberOffset = 0,
+    firstPageLetter,
 }: {
     timingRows: TimingRow[];
     pagesById: Map<number, PageRow>;
     pageNumberOffset?: number;
+    firstPageLetter?: string;
 }): {
     id: string;
     duration: number;
@@ -122,6 +124,7 @@ function buildPagesFromTiming({
             (row) => (pagesById.get(row.page_id)?.is_subset ?? 0) === 1,
         ),
         pageNumberOffset,
+        firstPageLetter,
     );
     return pageTimingRows.map((row, idx) => {
         const startPosition = row.position;
@@ -456,6 +459,7 @@ function buildOpenMarchFromRows(data: DotsData): OpenMarchShowData {
             timingRows,
             pagesById: new Map(pagesRows.map((p: PageRow) => [p.id, p])),
             pageNumberOffset: workspaceSettings?.pageNumberOffset ?? 0,
+            firstPageLetter: workspaceSettings?.firstPageLetter,
         }),
         data.lastWalkEndTick,
     );

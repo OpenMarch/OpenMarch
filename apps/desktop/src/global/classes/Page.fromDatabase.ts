@@ -20,6 +20,7 @@ export type FromDatabasePagesArgs = {
     allBeats: Beat[];
     lastPageCounts: number;
     pageNumberOffset?: number;
+    firstPageLetter?: string;
 };
 
 /**
@@ -35,6 +36,7 @@ export function fromDatabasePages({
     allBeats,
     lastPageCounts,
     pageNumberOffset = 0,
+    firstPageLetter,
 }: FromDatabasePagesArgs): Page[] {
     if (databasePages.length === 0) return [];
     const sortedBeats = allBeats.sort((a, b) => a.position - b.position);
@@ -50,7 +52,11 @@ export function fromDatabasePages({
         return aBeat.position - bBeat.position;
     });
     const isSubsetArr = sortedDbPages.map((page) => page.is_subset);
-    const pageNames = generatePageNames(isSubsetArr, pageNumberOffset);
+    const pageNames = generatePageNames(
+        isSubsetArr,
+        pageNumberOffset,
+        firstPageLetter,
+    );
     // In playing order, on a copy: `allMeasures` is the show's one measure list, and numbers set
     // by hand in tempo mode can go down (a pickup renumbered -2), so sorting by number in place
     // reordered it for everyone (the Music panel's tempo groups, the count grid)

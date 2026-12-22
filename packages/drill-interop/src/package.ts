@@ -89,6 +89,8 @@ export async function parseDrillPackage(
         props: document.props,
         supplemental: document.supplemental,
         sets: document.sets,
+        firstSetNumber: document.firstSetNumber,
+        firstSetLetter: document.firstSetLetter,
         field: document.field,
         grid: document.grid,
         productionNotes: document.productionNotes,

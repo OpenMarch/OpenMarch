@@ -47,9 +47,8 @@ import {
     type ExactPath,
     type RoutePath,
 } from "@openmarch/core";
-import { SECTIONS } from "@/global/classes/Sections";
 import { PROP_DRILL_PREFIX } from "@/db-functions/items";
-import { firstInstruments, sectionOfInstrument } from "./drillInstruments";
+import { resolveCast, type CastPicks } from "./castMapping";
 import {
     canStandOnProp,
     isGeneratedShape,
@@ -76,8 +75,14 @@ export interface DrillImportField {
     pixelsPerStep: number;
     /** The field's own step size; source distances are converted through real inches */
     stepSizeInches: number;
+    /** The sections and starting equipment picked for the drill's labels (`castMapping.ts`) */
+    castPicks?: CastPicks;
+    /** When adding the drill to a show: the performers it adds, the only ones the picks reach */
+    castPicksFor?: ReadonlySet<string>;
     /** The show's page numbering offset (page 0's number), to name pages in notices */
     pageNumberOffset?: number;
+    /** The show's first page's letter, when it has one */
+    firstPageLetter?: string;
     /**
      * When adding the drill after an existing show: that show's pages (page 0 first), as
      * "is a lettered page" flags. The drill's first set becomes the page after them, so notices
@@ -377,28 +382,6 @@ export function withPropsStoodOn(
 /** A prop's turn from one page to the next smaller than this, in degrees, isn't written. */
 const TURN_TOLERANCE_DEGREES = 0.5;
 
-const KNOWN_SECTIONS = new Set(
-    Object.values(SECTIONS).map((s) => s.name.toLowerCase()),
-);
-const SECTION_BY_LOWER = new Map(
-    Object.values(SECTIONS).map((s) => [s.name.toLowerCase(), s.name]),
-);
-
-function sectionFor(section: string | undefined): string {
-    if (!section) return "Other";
-    const lower = section.toLowerCase();
-    if (KNOWN_SECTIONS.has(lower)) return SECTION_BY_LOWER.get(lower)!;
-    if (lower.includes("guard")) return "Color Guard";
-    return "Other";
-}
-
-/** Each performer's section: the source's, or the instrument it holds (`drillInstruments.ts`). */
-function sectionsOf(show: DrillShow): (p: DrillPerformer) => string {
-    const instruments = firstInstruments(show);
-    return (p) =>
-        sectionOfInstrument(sectionFor(p.section), instruments.get(p.id));
-}
-
 // One pass per part of the show (cast, beats, pages, paths), in the order the writer needs them
 // eslint-disable-next-line max-lines-per-function
 export function planDrillImport(
@@ -463,7 +446,9 @@ export function planDrillImport(
     const homeCount = show.sets[firstMove - 1]!.startCount;
 
     // Marchers: unique drill numbers, in cast order
-    const sectionOf = sectionsOf(show);
+    const cast = resolveCast(show, field.castPicks, field.castPicksFor);
+    const sectionOf = (p: DrillPerformer) =>
+        cast.sectionOf.get(p.id) ?? "Other";
     const taken = new Set<string>();
     const marchers: PlannedMarcher[] = [];
     for (const p of show.performers) {
@@ -473,7 +458,7 @@ export function planDrillImport(
         taken.add(`${prefix}\u0000${order}`);
         marchers.push({
             key: p.id,
-            name: p.name ?? null,
+            name: cast.nameOf.get(p.id) ?? null,
             section: sectionOf(p),
             drill_prefix: prefix,
             drill_order: order,
@@ -696,11 +681,14 @@ export function planDrillImport(
     });
 
     // Cues, with a notice on the page of each change no cue carries
-    const { cues, skipped } = planDrillCues(show, {
-        sectionOf: new Map(marchers.map((m) => [m.key, m.section])),
-        beats: beatDurations.length,
-        appending: field.pagesBefore !== undefined,
-    });
+    const { cues, skipped } = planDrillCues(
+        { ...show, changes: cast.changes },
+        {
+            sectionOf: cast.sectionOf,
+            beats: beatDurations.length,
+            appending: field.pagesBefore !== undefined,
+        },
+    );
     for (const s of skipped) {
         const at = pages.findIndex(
             (p) => p.startBeat <= s.beat && s.beat < p.endBeat,
@@ -717,6 +705,7 @@ export function planDrillImport(
     const names = generatePageNames(
         [...before, false, ...pages.map((p) => p.isSubset)],
         field.pageNumberOffset ?? 0,
+        field.firstPageLetter,
     );
     /** Page index (-1 is page 0) -> its name as OpenMarch numbers it */
     const nameOf = (pageIndex: number) =>
