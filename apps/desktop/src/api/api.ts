@@ -2,7 +2,7 @@
  * Launches a file dialogue to load an OpenMarch .dots file.
  * @returns Response data from the server.
  */
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { invalidateDatabaseReadyQueries } from "@/hooks/useDatabaseReady";
 import { requestOpenNewShowDialog } from "@/utilities/openNewShowDialog";
 

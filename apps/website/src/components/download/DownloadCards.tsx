@@ -10,8 +10,8 @@ import {
 import { LogoWindows, LogoMacOS, LogoLinux } from "@/components/Logos";
 import { HeartIcon } from "@phosphor-icons/react";
 
-const LATEST_RELEASE_DOWNLOAD_URL =
-    "https://github.com/OpenMarch/OpenMarch/releases/latest/download";
+/** The latest release, or on the preview site the matching pre-release. */
+const LATEST_RELEASE_DOWNLOAD_URL = import.meta.env.PUBLIC_DOWNLOAD_URL;
 
 export default function DownloadCards() {
     const [donationDialogOpen, setDonationDialogOpen] = useState(false);
@@ -90,6 +90,28 @@ export default function DownloadCards() {
                                 Download AppImage (ARM)
                             </Button>
                         </a>
+                        {import.meta.env.PUBLIC_HAS_DEB && (
+                            <>
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-amd64.deb`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary">
+                                        Download .deb (x64)
+                                    </Button>
+                                </a>
+                                <a
+                                    href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.deb`}
+                                    onClick={handleDownloadClick}
+                                    download
+                                >
+                                    <Button variant="secondary">
+                                        Download .deb (ARM)
+                                    </Button>
+                                </a>
+                            </>
+                        )}
                         <a href="https://snapcraft.io/openmarch">
                             <Button variant="secondary">Go to Snapcraft</Button>
                         </a>

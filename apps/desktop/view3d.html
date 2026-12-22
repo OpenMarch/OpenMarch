@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="script-src 'self' 'unsafe-inline'; worker-src 'self' data: blob:;"
+        />
+        <script>
+            // Set the theme before the first paint so the window never flashes
+            // light in dark mode (or the reverse).
+            (function () {
+                var theme = new URLSearchParams(location.search).get("theme");
+                if (theme === "dark")
+                    document.documentElement.classList.add("dark");
+            })();
+        </script>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/view3d/window/main.tsx"></script>
+    </body>
+</html>

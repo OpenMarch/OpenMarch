@@ -1,0 +1,264 @@
+[
+    {
+        "id": "general",
+        "label": "General",
+        "description": "Language, updates and where windows open.",
+        "settings": [
+            {
+                "key": "settings.general.language",
+                "label": "Language"
+            },
+            {
+                "key": "settings.general.updates",
+                "label": "Updates"
+            },
+            {
+                "key": "settings.general.checkForUpdates",
+                "label": "Check for updates"
+            },
+            {
+                "key": "settings.general.automaticDownload",
+                "label": "Download updates automatically"
+            },
+            {
+                "key": "settings.general.openView3dWithShow",
+                "label": "Open 3D View when a show opens"
+            },
+            {
+                "key": "settings.general.editorDisplay",
+                "label": "Open the editor on"
+            },
+            {
+                "key": "settings.general.view3dDisplay",
+                "label": "Open the 3D View on"
+            }
+        ]
+    },
+    {
+        "id": "appearance",
+        "label": "Appearance",
+        "description": "How OpenMarch looks.",
+        "settings": [
+            {
+                "key": "settings.appearance.theme",
+                "label": "Theme",
+                "options": [
+                    {
+                        "key": "settings.general.appearance.light",
+                        "label": "Light"
+                    },
+                    {
+                        "key": "settings.general.appearance.dark",
+                        "label": "Dark"
+                    }
+                ]
+            },
+            {
+                "key": "settings.general.showFullDatabasePath",
+                "label": "Show full file path"
+            },
+            {
+                "key": "settings.general.performanceMode",
+                "label": "Performance mode"
+            }
+        ]
+    },
+    {
+        "id": "input",
+        "label": "Touch & Input",
+        "description": "Choose the tablet layout (for fingers and pen) or the desktop layout (for mouse and trackpad).",
+        "settings": [
+            {
+                "key": "settings.input.interface",
+                "label": "Layout",
+                "options": [
+                    {
+                        "key": "settings.input.interface.touch",
+                        "label": "Tablet"
+                    },
+                    {
+                        "key": "settings.input.interface.mouse",
+                        "label": "Desktop"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "mouse",
+        "label": "Mouse & Trackpad",
+        "description": "How the mouse and trackpad move around the field.",
+        "settings": [
+            {
+                "key": "settings.mouse.zoomSensitivity",
+                "label": "Zoom sensitivity"
+            },
+            {
+                "key": "settings.mouse.trackpadMode",
+                "label": "Trackpad mode (recommended for macOS)"
+            },
+            {
+                "key": "settings.mouse.trackpadPanSensitivity",
+                "label": "Trackpad pan sensitivity"
+            }
+        ]
+    },
+    {
+        "id": "timeline",
+        "label": "Timeline",
+        "description": "How the timeline looks.",
+        "settings": [
+            {
+                "key": "settings.general.editorMode",
+                "label": "Editor mode",
+                "options": [
+                    {
+                        "key": "settings.general.editorMode.basic",
+                        "label": "Basic"
+                    },
+                    {
+                        "key": "settings.general.editorMode.expert",
+                        "label": "Expert"
+                    }
+                ]
+            },
+            {
+                "key": "settings.timeline.waveformStyle",
+                "label": "Waveform",
+                "options": [
+                    {
+                        "key": "settings.timeline.waveformStyle.simplified",
+                        "label": "Simplified"
+                    },
+                    {
+                        "key": "settings.timeline.waveformStyle.precise",
+                        "label": "Precise"
+                    },
+                    {
+                        "key": "settings.timeline.waveformStyle.hidden",
+                        "label": "Hidden"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "field",
+        "label": "Field",
+        "description": "How the field looks.",
+        "settings": [
+            {
+                "key": "settings.field.gridLines",
+                "label": "Grid lines"
+            },
+            {
+                "key": "settings.field.halfLines",
+                "label": "Half lines"
+            },
+            {
+                "key": "settings.field.labelSize",
+                "label": "Label size"
+            },
+            {
+                "key": "settings.field.labelPosition",
+                "label": "Label position"
+            },
+            {
+                "key": "settings.field.iconPlace",
+                "label": "Icon place"
+            },
+            {
+                "key": "fieldDisplay.venueLook",
+                "label": "Look"
+            },
+            {
+                "key": "toolbar.view.venueAround",
+                "label": "Around the field"
+            },
+            {
+                "key": "settings.field.stepSizeWarnings",
+                "label": "Step size warnings"
+            }
+        ]
+    },
+    {
+        "id": "shortcuts",
+        "label": "Keyboard shortcuts",
+        "description": "Change the keys for any action. Changes apply right away.",
+        "settings": []
+    },
+    {
+        "id": "privacy",
+        "label": "Privacy",
+        "description": "Choose what OpenMarch shares to help improve the app.",
+        "settings": [
+            {
+                "key": "settings.privacy.analytics",
+                "label": "Share usage analytics"
+            },
+            {
+                "key": "settings.privacy.discord",
+                "label": "Discord status",
+                "options": [
+                    {
+                        "key": "settings.privacy.discord.toggle",
+                        "label": "Show OpenMarch in my Discord status"
+                    },
+                    {
+                        "key": "settings.privacy.discord.showName",
+                        "label": "Show the show's name"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "experimental",
+        "label": "Experimental",
+        "description": "Features still being built. They may change or go away.",
+        "settings": [
+            {
+                "key": "settings.experimental.agents",
+                "label": "AI agents"
+            },
+            {
+                "key": "agents.settings.toggle",
+                "label": "Let agents work on the open show"
+            },
+            {
+                "key": "agents.settings.connect",
+                "label": "Connect an agent"
+            },
+            {
+                "key": "agents.settings.url.toggle",
+                "label": "Also allow connections by URL"
+            },
+            {
+                "key": "agents.settings.folders",
+                "label": "Folders agents may read"
+            }
+        ]
+    },
+    {
+        "id": "developer",
+        "label": "Developer Settings",
+        "description": "Tools for translating and debugging OpenMarch.",
+        "settings": [
+            {
+                "key": "settings.tolgeeDevToolsToggle",
+                "label": "Tolgee In-Context Translating"
+            }
+        ]
+    },
+    {
+        "id": "database",
+        "label": "Database",
+        "description": "Repair the file of the show that's open.",
+        "settings": [
+            {
+                "key": "settings.repairDotsFile.title",
+                "label": "Repair DOTS file"
+            }
+        ]
+    }
+]

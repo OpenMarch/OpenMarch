@@ -14,6 +14,7 @@ import Store from "electron-store";
 import { getOrmConnection } from "../../database/database.services";
 import { measureRangeString as _measureRangeString } from "../../../src/global/classes/Page.utils";
 import logoSvgRaw from "@/assets/open-march-logo.svg?raw";
+import { t } from "../i18n";
 
 const store = new Store();
 
@@ -409,13 +410,13 @@ export class PDFExportService {
             let result: Electron.SaveDialogReturnValue;
             if (organizeBySection) {
                 result = await dialog.showSaveDialog({
-                    title: "Select Export Location",
+                    title: t("exportCoordinates.saveDialog.chooseFolderTitle"),
                     defaultPath: PDFExportService.getDefaultPath(),
                     properties: [
                         "createDirectory",
                         "showOverwriteConfirmation",
                     ],
-                    buttonLabel: "Export Here",
+                    buttonLabel: t("exportCoordinates.saveDialog.exportHere"),
                 });
 
                 if (result.canceled || !result.filePath) {
@@ -428,8 +429,9 @@ export class PDFExportService {
                 );
             } else {
                 result = await dialog.showSaveDialog({
-                    title: "Save PDF",
+                    title: t("exportCoordinates.saveDialog.savePdfTitle"),
                     defaultPath: `${PDFExportService.getDefaultPath()}.pdf`,
+                    // i18n-ignore: a file format's name
                     filters: [{ name: "PDF", extensions: ["pdf"] }],
                     properties: ["showOverwriteConfirmation"],
                 });
@@ -515,10 +517,10 @@ export class PDFExportService {
 
         // Prompt user for export location
         const result = await dialog.showSaveDialog({
-            title: "Select Export Location",
+            title: t("exportCoordinates.saveDialog.chooseFolderTitle"),
             defaultPath: defaultPath,
             properties: ["createDirectory", "showOverwriteConfirmation"],
-            buttonLabel: "Export Here",
+            buttonLabel: t("exportCoordinates.saveDialog.exportHere"),
         });
 
         // Error handling

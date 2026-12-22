@@ -2,6 +2,7 @@ import { DEFAULT_FIELD_THEME, type FieldTheme } from "./FieldTheme";
 
 export interface FieldPropertyArgs {
     name: string;
+    templateId?: string;
     xCheckpoints: Checkpoint[];
     yCheckpoints: Checkpoint[];
     yardNumberCoordinates?: YardNumberCoordinates;
@@ -85,6 +86,13 @@ export class FieldProperties {
 
     /** The name of the FieldProperties. E.g. "High School Football Field" or "Custom Gym Floor" */
     readonly name: string;
+    /**
+     * The id of the template this field was created from or last reset to (the app's
+     * `FieldTemplateId`), kept apart from the editable name so renaming never changes it.
+     * Absent in files saved before it existed, and on fields that came from no template; the app
+     * then finds the template by name.
+     */
+    readonly templateId?: string;
     /** In pixels. The width of the field on the x axis. E.g end zone to end zone */
     readonly width: number;
     /** In pixels. The height of the field on the y axis. E.g side line to side line */
@@ -126,6 +134,7 @@ export class FieldProperties {
 
     constructor({
         name,
+        templateId,
         xCheckpoints,
         yCheckpoints,
         yardNumberCoordinates = {},
@@ -169,6 +178,8 @@ export class FieldProperties {
         }
 
         this.name = name;
+        // Only when given: JSON leaves out undefined, so old files stay byte-for-byte as saved
+        if (templateId !== undefined) this.templateId = templateId;
         this.xCheckpoints = xCheckpoints;
         this.yCheckpoints = yCheckpoints;
         this.yardNumberCoordinates = yardNumberCoordinates;

@@ -1,23 +1,17 @@
+import { ReactNode, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { allMarcherRowsQueryOptions } from "@/hooks/queries/useMarchers";
+import { useMarcherAppearanceSteps } from "@/hooks/useMarcherAppearanceSteps";
 import {
-    ReactNode,
-    createContext,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
-import Marcher from "@/global/classes/Marcher";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
-import { useSelectedPage } from "./SelectedPageContext";
-import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
-import { appearanceIsHidden } from "@/entity-components/appearance";
-
-// Define the type for the context value
-type SelectedMarcherContextProps = {
-    selectedMarchers: Marcher[];
-    setSelectedMarchers: (marchers: Marcher[]) => void;
-};
+    appearanceChangeBeats,
+    changeIndexAtBeat,
+    hiddenMarcherIdsAtBeat,
+} from "@/services/appearance/appearanceSteps";
+import {
+    displayedBeat,
+    useTimelineSelectionStore,
+} from "@/stores/TimelineSelectionStore";
+import { useSelectedMarchersStore } from "@/stores/SelectedMarchersStore";
 
 const setsAreEqual = (set1: Set<number>, set2: Set<number>) => {
     return (
@@ -26,35 +20,32 @@ const setsAreEqual = (set1: Set<number>, set2: Set<number>) => {
     );
 };
 
-const SelectedMarcherContext = createContext<
-    SelectedMarcherContextProps | undefined
->(undefined);
-
+/**
+ * Keeps the selection store (`SelectedMarchersStore`) in step with the open show: refreshes the
+ * selected rows when the marchers change, drops deleted and hidden marchers, and clears the
+ * selection when the show closes (this unmounts).
+ */
 export function SelectedMarchersProvider({
     children,
 }: {
     children: ReactNode;
 }) {
-    const { data: marchers } = useQuery(allMarchersQueryOptions());
-    const [selectedMarchers, setSelectedMarchers] = useState<Marcher[]>([]);
-    const selectedPageContext = useSelectedPage();
-    const selectedPage = selectedPageContext?.selectedPage ?? null;
-    const queryClient = useQueryClient();
-    const { data: marcherAppearances } = useQuery({
-        ...marcherAppearancesQueryOptions(selectedPage?.id, queryClient),
-        enabled: selectedPage !== null,
-    });
-    const hiddenMarcherIds: Set<number> = useMemo(() => {
-        if (marcherAppearances == null) return new Set();
-        const hiddenMarcherIds = new Set(
-            Object.entries(marcherAppearances)
-                .filter((marcherAppearance) =>
-                    appearanceIsHidden(marcherAppearance[1]),
-                )
-                .map((marcherAppearance) => parseInt(marcherAppearance[0])),
-        );
-        return hiddenMarcherIds;
-    }, [marcherAppearances]);
+    // Items too: a prop selected on the field stays selected
+    const { data: marchers } = useQuery(allMarcherRowsQueryOptions());
+    const { selectedMarchers, setSelectedMarchers } = useSelectedMarchers();
+    // A show that closes (this unmounts) takes its selection with it
+    useEffect(() => () => setSelectedMarchers([]), [setSelectedMarchers]);
+    // Hidden marchers can't be selected: the appearance steps sampled at the beat the paused
+    // field shows, as the field draws them (UI-9)
+    const appearanceSteps = useMarcherAppearanceSteps(true);
+    const changeBeats = useMemo(
+        () => (appearanceSteps ? appearanceChangeBeats(appearanceSteps) : []),
+        [appearanceSteps],
+    );
+    // Re-render only when the displayed beat crosses an appearance change, not on every beat
+    const changeIndex = useTimelineSelectionStore((s) =>
+        changeIndexAtBeat(changeBeats, displayedBeat(s)),
+    );
 
     // Update the selected marcher if the marchers list changes. This refreshes the information of the selected marcher
     useEffect(() => {
@@ -70,6 +61,16 @@ export function SelectedMarchersProvider({
 
     // Ensure that hidden marchers cannot be selected
     useEffect(() => {
+        if (!appearanceSteps) return;
+        // At the beat the field shows now, not the one this render saw: an undo's page jump
+        // selects the page and its marchers in one update, and the timeline page bridge (a child,
+        // so its effects run before this one) moves the playhead to that page in this same commit.
+        // The render's beat is still the page left, which would drop marchers hidden only there
+        // (fork #1552). `changeIndex` re-runs this when the beat crosses an appearance change.
+        const hiddenMarcherIds = hiddenMarcherIdsAtBeat(
+            appearanceSteps,
+            displayedBeat(useTimelineSelectionStore.getState()),
+        );
         const currentSelectedMarcherIds = new Set(
             selectedMarchers.map((marcher) => marcher.id),
         );
@@ -82,21 +83,12 @@ export function SelectedMarchersProvider({
         if (!setsAreEqual(currentSelectedMarcherIds, newSelectedMarcherIds)) {
             setSelectedMarchers(Array.from(newSelectedMarchers));
         }
-    }, [hiddenMarcherIds, selectedMarchers]);
+    }, [appearanceSteps, changeIndex, selectedMarchers, setSelectedMarchers]);
 
-    // Create the context value object
-    const contextValue: SelectedMarcherContextProps = {
-        selectedMarchers,
-        setSelectedMarchers,
-    };
-
-    return (
-        <SelectedMarcherContext.Provider value={contextValue}>
-            {children}
-        </SelectedMarcherContext.Provider>
-    );
+    return children;
 }
 
+/** The selection and its setter, from `SelectedMarchersStore`. */
 export function useSelectedMarchers() {
-    return useContext(SelectedMarcherContext);
+    return useSelectedMarchersStore();
 }

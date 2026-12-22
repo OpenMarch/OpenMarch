@@ -1,0 +1,89 @@
+---
+title: Take marchers and props off the field
+description: Hide marchers and props from a count on, and bring them back, so they leave and enter the show; see hidden ones faint on the field when you need to place them.
+type: how-to
+covers:
+  - apps/desktop/src/cues/visible.ts
+  - apps/desktop/src/cues/useFieldPresence.ts
+  - apps/desktop/src/cues/offField.ts
+  - apps/desktop/electron/database/hiddenAppearancesToVisible.ts
+  - apps/desktop/src/services/appearance/hiddenAppearances.ts
+  - apps/desktop/src/cues/equipmentLane.ts
+  - apps/desktop/src/components/timeline/cues/EquipmentLane.tsx
+  - packages/core/src/cues/library.ts
+  - action:hideFromPlayhead
+  - action:showFromPlayhead
+  - action:toggleHiddenOnField
+  - action:toggleVisibleLane
+  - i18n:fieldDisplay.hidden
+sidebar:
+  order: 8
+---
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+import Media from "@/components/docs/Media.astro";
+
+<InShort>Select the marchers or props, right-click one and choose <Ui k="actions.cues.hideFromPlayhead" />. <Ui k="actions.cues.showFromPlayhead" /> brings them back. To see hidden ones on the field, turn on <Ui k="fieldDisplay.overlays" /> › <Ui k="fieldDisplay.hidden" />.</InShort>
+
+Every marcher and prop is on the field for the whole show until you take them off. Hiding them is instant: from the playhead's count on, they aren't in the 3D View, and the field doesn't draw them or let you click them. They keep their drill, so they're where it says when they come back.
+
+## Hide or show from a count
+
+<Steps>
+
+1. Move the playhead to the count where they leave the field (or come back).
+2. Select the marchers or props.
+3. Right-click one of them on the field and choose <Ui k="actions.cues.hideFromPlayhead" /> or <Ui k="actions.cues.showFromPlayhead" />. On a tablet, press and hold a selected one to open the same menu.
+
+</Steps>
+
+<Media
+  id="marchers-hide-menu"
+  alt="Part of the field's right-click menu: Equipment and Facing, then Hide from playhead highlighted, and Show from playhead greyed out below it with a help icon, since everyone selected is still on the field."
+  maxWidth={380}
+/>
+
+A choice that changes nothing is greyed out and says why: everyone selected is already hidden, or already shown, at the playhead. Undo puts it back.
+
+## See hidden marchers and props
+
+Hidden marchers and props aren't drawn on the field, as in the 3D View. To place one before it comes back:
+
+- Turn on <Ui k="fieldDisplay.overlays" /> › <Ui k="fieldDisplay.hidden" /> in the field's display bar. Hidden ones are drawn faint, and you can click and drag them.
+- Or select it another way, for example with a Select command: a selected marcher or prop is always drawn faint while it's hidden.
+
+<Media
+  id="marchers-hidden-faint"
+  alt="The field with five guard members hidden near the front sideline drawn faint, with their drill numbers, and the Show on field panel open with its Hidden switch on."
+/>
+
+## Shows saved with the eye button
+
+Older versions hid a section or a tag with an eye button in the <Ui k="sidebar.appearance" /> panel. When you open a show saved that way, its hidden marchers become Visible changes on the same counts, so they leave and come back as before, and the eye button is gone. Before it changes the file, OpenMarch saves a copy in its backups folder, which the older version can still open ([Open a show in an older version](/troubleshooting/open-in-an-older-version/)).
+
+## The Visible lane
+
+The Visible lane appears under the timeline as soon as someone in the show is hidden. To show it before that, or after you've hidden it, click the <Ui k="cues.lane.lanes" /> button in the timeline's bottom-left corner and tick <Ui k="cues.lane.visible" />. It's also in the command palette (<Ui k="actions.cues.toggleVisibleLane" />).
+
+<Media
+  id="marchers-visible-lane"
+  alt="The timeline with the Visible lane at the bottom: one row for G6–G10, 5, Visible up to the playhead at the end of Page 1, then a striped Hidden bar from the playhead on."
+/>
+
+- Marchers and props who go off and on at the same counts share a row, named after who they are. A striped <Ui k="cues.value.visibleOff" plain /> bar shows where they're hidden, and a <Ui k="cues.value.visibleOn" plain /> bar where they come back. Marchers and props who are never hidden aren't in the lane.
+- Click a row's name to select who's in it.
+- Drag a bar sideways to move the change to another count. Undo puts it back.
+- Right-click a bar (press and hold on a tablet) for its menu: add or take out the selected marchers and props, select who's in it, move it to the playhead, or delete it. Deleting a <Ui k="cues.value.visibleOff" plain /> change brings them back on the field.
+- Click the arrow by <Ui k="cues.lane.visible" plain /> to collapse the lane into one row that shows how many are off the field over the show, and the eye-slash button to hide the lane.
+
+The lane works like the Equipment lane ([The Equipment lane](/guides/marchers/equipment/#the-equipment-lane)), except a change lasts until the next one, so its bar has no end to drag.
+
+## In printed charts and videos
+
+Drill charts and videos leave out whoever is hidden, as the field does. A drill chart page checks who's hidden at the end of the page, where its dots are drawn; a marcher's own individual chart still has every page, with their coordinates ([Print coordinate sheets and drill charts](/guides/files/print-charts/), [Export a video](/guides/files/export-video/)). Coordinate sheets list every page's coordinates whether a marcher is hidden or not.
+
+## Related
+
+- [Set where marchers face](/guides/marchers/facing/): facing changes work the same way, from the playhead's count.
+- [Add props to the field](/guides/3d-view/props/): props are on the field from the start of the show.

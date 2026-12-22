@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
@@ -10,6 +11,7 @@ import {
     copyFieldPropertiesFromOriginalDatabase,
     repairDatabase,
     removeOrphanMarcherPages,
+    orderTablesForCopy,
 } from "../repair";
 import { getOrm } from "../db";
 import { DrizzleMigrationService } from "../services/DrizzleMigrationService";
@@ -87,7 +89,7 @@ describe("DatabaseSync Repair", () => {
     };
 
     describe("initializeAndMigrateDatabase", () => {
-        it("should successfully initialize database with user_version 7", async () => {
+        it("should successfully initialize database with user_version 8 (a new file's)", async () => {
             const dbPath = path.join(tempDir, "test.db");
             const db = new DatabaseSync(dbPath);
 
@@ -98,7 +100,7 @@ describe("DatabaseSync Repair", () => {
                     user_version: number;
                 }
             ).user_version;
-            expect(userVersion).toBe(7);
+            expect(userVersion).toBe(8);
 
             db.close();
             fs.unlinkSync(dbPath);
@@ -965,6 +967,294 @@ describe("DatabaseSync Repair", () => {
             fs.unlinkSync(originalDbPath);
         });
 
+        it("keeps a timeline-model file (user_version 8) at 8", async () => {
+            const originalDbPath = path.join(tempDir, "timeline.dots");
+            const originalDb =
+                await createNewDatabaseWithMigrations(originalDbPath);
+            originalDb.prepare("PRAGMA user_version = 8").run();
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+            const userVersion = (
+                fixedDb.prepare("PRAGMA user_version").get() as {
+                    user_version: number;
+                }
+            ).user_version;
+            fixedDb.close();
+            expect(userVersion).toBe(8);
+        });
+
+        it("copies timeline rows parents first, so the invariant triggers accept them", async () => {
+            const originalDbPath = path.join(tempDir, "timeline-data.dots");
+            const originalDb =
+                await createNewDatabaseWithMigrations(originalDbPath);
+            originalDb.exec(`
+                INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y)
+                    VALUES (1, 'Brass', 'B', 1, 4, -2), (2, 'Brass', 'B', 2, 0, 0);
+                INSERT INTO timelines (id, name, start_beat, end_beat)
+                    VALUES (1, 'Opener', 0, 16), (2, NULL, 16, 32);
+                INSERT INTO timeline_shapes (id, kind, geometry)
+                    VALUES (1, 'line', '{"points":[[0,0],[10,0]]}');
+                INSERT INTO timeline_transitions (id, timeline_id, dest_shape_id, slot_count, start_beat, end_beat)
+                    VALUES (1, 1, 1, 2, 0, 16), (2, 2, NULL, 2, 16, 32);
+                INSERT INTO timeline_slot_destinations (id, transition_id, slot_index, x, y)
+                    VALUES (1, 2, 0, 0, 0), (2, 2, 1, 2, 0);
+                INSERT INTO timeline_assignments (id, marcher_id, transition_id, slot_index, start_beat, end_beat)
+                    VALUES (1, 1, 1, 0, 0, 16), (2, 2, 1, 1, 0, 16), (3, 1, 2, 0, 16, 32);
+            `);
+            const timelineTables = [
+                "marchers",
+                "timelines",
+                "timeline_shapes",
+                "timeline_transitions",
+                "timeline_slot_destinations",
+                "timeline_assignments",
+            ];
+            const readTables = (db: DatabaseSync) =>
+                Object.fromEntries(
+                    timelineTables.map((table) => [
+                        table,
+                        db
+                            .prepare(`SELECT * FROM "${table}" ORDER BY id`)
+                            .all(),
+                    ]),
+                );
+            const expected = readTables(originalDb);
+            // The inserts above went around the write wrapper, so the log holds their rows
+            const logged = originalDb
+                .prepare("SELECT count(*) AS n FROM timeline_change_log")
+                .get() as { n: number };
+            expect(logged.n).toBeGreaterThan(0);
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+            try {
+                expect(readTables(fixedDb)).toEqual(expected);
+                expect(
+                    fixedDb
+                        .prepare(
+                            "SELECT count(*) AS n FROM timeline_change_log",
+                        )
+                        .get(),
+                ).toEqual({ n: 0 });
+                expect(
+                    fixedDb
+                        .prepare("SELECT * FROM timeline_commit_violations")
+                        .all(),
+                ).toEqual([]);
+            } finally {
+                fixedDb.close();
+            }
+        });
+
+        it("repairs a page-era file as one: its page-era rows are copied and it stays at 7, to be converted on open", async () => {
+            const originalDbPath = path.join(tempDir, "page-era.dots");
+            const originalDb = new DatabaseSync(originalDbPath);
+            await initializeAndMigrateDatabase(originalDb, 7);
+            originalDb.exec(`
+                INSERT INTO marchers (id, section, drill_prefix, drill_order) VALUES (1, 'Brass', 'B', 1);
+                INSERT INTO pathways (id, path_data) VALUES (1, '{}');
+                INSERT INTO marcher_pages (id, marcher_id, page_id, x, y, path_data_id) VALUES (1, 1, 0, 4, 2, 1);
+                INSERT INTO shapes (id, name) VALUES (1, 'line');
+                INSERT INTO shape_pages (id, shape_id, page_id, svg_path) VALUES (1, 1, 0, 'M 0 0 L 1 0');
+                INSERT INTO shape_page_marchers (id, shape_page_id, marcher_id, position_order) VALUES (1, 1, 1, 1);
+            `);
+            const pageEra = [
+                "pathways",
+                "shapes",
+                "shape_pages",
+                "shape_page_marchers",
+            ];
+            const read = (db: DatabaseSync, tables: string[]) =>
+                Object.fromEntries(
+                    tables.map((table) => [
+                        table,
+                        db
+                            .prepare(`SELECT * FROM "${table}" ORDER BY id`)
+                            .all(),
+                    ]),
+                );
+            const expected = read(originalDb, pageEra);
+            const validMarcherPage = originalDb
+                .prepare("SELECT * FROM marcher_pages WHERE id = 1")
+                .all();
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath);
+            try {
+                expect(read(fixedDb, pageEra)).toEqual(expected);
+                expect(
+                    fixedDb.prepare("SELECT * FROM marcher_pages").all(),
+                ).toEqual(validMarcherPage);
+                expect(
+                    (
+                        fixedDb.prepare("PRAGMA user_version").get() as {
+                            user_version: number;
+                        }
+                    ).user_version,
+                ).toBe(7);
+            } finally {
+                fixedDb.close();
+            }
+        });
+
+        const readUserVersionOf = (db: DatabaseSync) =>
+            (
+                db.prepare("PRAGMA user_version").get() as {
+                    user_version: number;
+                }
+            ).user_version;
+        const tableNamesOf = (db: DatabaseSync) =>
+            (
+                db
+                    .prepare(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'",
+                    )
+                    .all() as Array<{ name: string }>
+            ).map((t) => t.name);
+
+        // A damaged file's version can read 0, and files from 0.0.9 or earlier are at 1 to 6 (the
+        // pre-Drizzle migrations). Both keep their positions in the page-era tables, so the
+        // repaired copy must be a page-era file that is converted, after confirming, on open.
+        it.each([
+            { version: 0, label: "a damaged header (0)" },
+            { version: 3, label: "a pre-Drizzle release (1 to 6)" },
+            { version: 7, label: "the page model (7)" },
+        ])(
+            "repairs a file with page-era tables at $label as a page-era file at 7, keeping its positions",
+            async ({ version }) => {
+                const originalDbPath = path.join(
+                    tempDir,
+                    `page-era-${version}.dots`,
+                );
+                const originalDb = new DatabaseSync(originalDbPath);
+                await initializeAndMigrateDatabase(originalDb, 7);
+                originalDb.exec(`
+                    INSERT INTO marchers (id, section, drill_prefix, drill_order) VALUES (1, 'Brass', 'B', 1);
+                    INSERT INTO marcher_pages (id, marcher_id, page_id, x, y) VALUES (1, 1, 0, 4, 2);
+                `);
+                originalDb.exec(`PRAGMA user_version = ${version}`);
+                const expected = originalDb
+                    .prepare("SELECT * FROM marcher_pages ORDER BY id")
+                    .all();
+                originalDb.close();
+
+                const fixedPath = await repairDatabase(originalDbPath);
+
+                const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+                try {
+                    expect(readUserVersionOf(fixedDb)).toBe(7);
+                    expect(
+                        fixedDb
+                            .prepare("SELECT * FROM marcher_pages ORDER BY id")
+                            .all(),
+                    ).toEqual(expected);
+                } finally {
+                    fixedDb.close();
+                }
+            },
+        );
+
+        it("repairs a timeline file (8) as a timeline file without page-era tables", async () => {
+            const originalDbPath = path.join(tempDir, "timeline-8.dots");
+            const originalDb =
+                await createNewDatabaseWithMigrations(originalDbPath);
+            originalDb.exec(`
+                INSERT INTO marchers (id, section, drill_prefix, drill_order) VALUES (1, 'Brass', 'B', 1);
+            `);
+            expect(readUserVersionOf(originalDb)).toBe(8);
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+            try {
+                expect(readUserVersionOf(fixedDb)).toBe(8);
+                expect(tableNamesOf(fixedDb)).not.toContain("marcher_pages");
+                expect(
+                    fixedDb.prepare("SELECT id FROM marchers").all(),
+                ).toEqual([{ id: 1 }]);
+            } finally {
+                fixedDb.close();
+            }
+        });
+
+        it("repairs a version-0 file without page-era tables as a timeline file (8)", async () => {
+            const originalDbPath = path.join(tempDir, "no-page-era.dots");
+            const originalDb = new DatabaseSync(originalDbPath);
+            originalDb.exec(`
+                CREATE TABLE field_properties (id INTEGER PRIMARY KEY CHECK (id = 1), json_data TEXT NOT NULL);
+                INSERT INTO field_properties (id, json_data) VALUES (1, '{}');
+                CREATE TABLE utility (id INTEGER PRIMARY KEY CHECK (id = 0), last_page_counts INTEGER);
+                INSERT INTO utility (id, last_page_counts) VALUES (0, 8);
+                CREATE TABLE workspace_settings (id INTEGER PRIMARY KEY CHECK (id = 1), json_data TEXT NOT NULL);
+                INSERT INTO workspace_settings (id, json_data) VALUES (1, '{}');
+            `);
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+            try {
+                expect(readUserVersionOf(fixedDb)).toBe(8);
+            } finally {
+                fixedDb.close();
+            }
+        });
+
+        it("orders dependent tables after the others, parents before children", () => {
+            const names = [
+                "timeline_assignments",
+                "beats",
+                "timeline_slot_destinations",
+                "timeline_transitions",
+                "pages",
+                "timeline_shapes",
+                "timelines",
+                "marchers",
+                "marcher_pages",
+            ];
+            expect(
+                orderTablesForCopy(names.map((name) => ({ name }))).map(
+                    (t) => t.name,
+                ),
+            ).toEqual([
+                "beats",
+                "pages",
+                "marcher_pages",
+                "marchers",
+                "timelines",
+                "timeline_shapes",
+                "timeline_transitions",
+                "timeline_slot_destinations",
+                "timeline_assignments",
+            ]);
+        });
+
+        it("refuses a file from a newer release and leaves it unchanged", async () => {
+            const originalDbPath = path.join(tempDir, "newer.dots");
+            const originalDb =
+                await createNewDatabaseWithMigrations(originalDbPath);
+            originalDb.prepare("PRAGMA user_version = 15").run();
+            originalDb.close();
+            const before = fs.readFileSync(originalDbPath);
+            const fixedPath = path.join(tempDir, "newer - FIXED.dots");
+
+            await expect(repairDatabase(originalDbPath)).rejects.toThrow(
+                /newer version of OpenMarch/,
+            );
+
+            expect(fs.readFileSync(originalDbPath).equals(before)).toBe(true);
+            expect(fs.existsSync(fixedPath)).toBe(false);
+            expect(getRepairTempEntries()).toEqual([]);
+        });
+
         it("should use _blank.dots as the base database and migrate it", async () => {
             const blankDbPath = path.join(
                 __dirname,
@@ -996,7 +1286,7 @@ describe("DatabaseSync Repair", () => {
                     user_version: number;
                 }
             ).user_version;
-            expect(userVersion).toBe(7);
+            expect(userVersion).toBe(8);
 
             // Verify migrations were applied
             const orm = getOrm(fixedDb);
@@ -1111,7 +1401,7 @@ describe("DatabaseSync Repair", () => {
                     user_version: number;
                 }
             ).user_version;
-            expect(userVersion).toBe(7);
+            expect(userVersion).toBe(8);
 
             fixedDb.close();
             fs.unlinkSync(fixedPath);
@@ -1230,7 +1520,7 @@ describe("DatabaseSync Repair", () => {
                     user_version: number;
                 }
             ).user_version;
-            expect(userVersion).toBe(7);
+            expect(userVersion).toBe(8);
 
             // Verify migrations were applied
             const orm = getOrm(fixedDb);
@@ -1274,7 +1564,7 @@ describe("DatabaseSync Repair", () => {
                     user_version: number;
                 }
             ).user_version;
-            expect(userVersion).toBe(7); // Should be a valid database, not "old content"
+            expect(userVersion).toBe(8); // Should be a valid database, not "old content"
 
             fixedDb.close();
             fs.unlinkSync(fixedPath);

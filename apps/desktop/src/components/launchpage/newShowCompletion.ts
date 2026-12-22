@@ -1,4 +1,21 @@
+import { FieldProperties } from "@openmarch/core";
+import type { DrillImportNotice } from "@/drillImport/planDrillImport";
+import {
+    rememberDrillImportReport,
+    takeDrillImportReport,
+} from "@/drillImport/importReport";
+import { audioOffsetSecondsFromSync } from "@openmarch/drill-interop";
+import {
+    importDrillShow,
+    isThreeDzPath,
+    pageNumberOffsetOf,
+} from "@/drillImport/importDrill";
+import {
+    applyDrillAudio,
+    applyDrillFieldImage,
+} from "@/drillImport/drillShowAssets";
 import { db } from "@/global/database/db";
+import { forgetNewShow, rememberNewShow } from "@/analytics/usageEvents";
 import { schema } from "@/global/database/db";
 import { asc } from "drizzle-orm";
 import {
@@ -18,6 +35,7 @@ import {
     updateFieldProperties,
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
+import { templateIdOf } from "@/field/edits";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -38,10 +56,13 @@ import {
 } from "./newShowTypes";
 import type { QueryClient } from "@tanstack/react-query";
 import { createAllUndoTriggers } from "@/db-functions/history";
+import { getBeats } from "@/db-functions/beat";
+import { applyPitPreset } from "@/db-functions/pitPreset";
+import { invalidateItemsAndMarchers } from "@/hooks/queries/useItems";
+import { pitPresetApplyArgs } from "@/components/frontEnsemble/pitPresetArgs";
 import { databaseReadyQueryOptions } from "@/hooks/useDatabaseReady";
 import { fieldPropertiesKeys } from "@/hooks/queries/useFieldProperties";
 import { workspaceSettingsKeys } from "@/hooks/queries/useWorkspaceSettings";
-import { marcherPageKeys } from "@/hooks/queries/useMarcherPages";
 import { sectionAppearanceKeys } from "@/hooks/queries/useSectionAppearances";
 import { tagKeys } from "@/hooks/queries/tags/queries";
 import {
@@ -49,7 +70,8 @@ import {
     deleteMarchers,
     getMarchers,
 } from "@/db-functions/marcher";
-import { updateMarcherPagesInTransaction } from "@/db-functions/marcherPage";
+import { updateMarcherHomesInTransaction } from "@/db-functions/marcherHome";
+import { OPEN_STOPPED_STATUS } from "@om-electron/database/convertOnOpenGate";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
 import {
     _createTagsInTransaction,
@@ -68,6 +90,17 @@ import { updateUtilityInTransaction } from "@/db-functions/utility";
 import { measureKeys } from "@/hooks/queries/useMeasures";
 import type { DbTransaction } from "@/db-functions/types";
 import type { DatabaseMeasure } from "@/db-functions/measures";
+
+/**
+ * An error whose message is already translated for the person creating the show. Any other
+ * error from creating a show is internal: the dialog shows a general failure and logs it.
+ */
+export class NewShowError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "NewShowError";
+    }
+}
 
 const DEFAULT_NEW_PAGE_COUNTS = 16;
 const TEMPO_ONLY_DEFAULT_NEW_PAGE_MEASURES = 4;
@@ -109,7 +142,12 @@ export function resolveNewShowFilePath(
 ): string {
     const trimmed = filePath.trim();
     if (!trimmed) {
-        throw new Error("File path is required");
+        throw new NewShowError(
+            tolgee.t(
+                "launchpage.newShow.errors.filePathRequired",
+                "File path is required",
+            ),
+        );
     }
 
     const normalizedPath = trimmed.replace(/\\/g, "/");
@@ -135,7 +173,23 @@ const isTriggerAlreadyExistsError = (error: unknown) => {
     );
 };
 
-async function ensureHistoryTriggers(): Promise<void> {
+/**
+ * The show's field remembers the template it came from by id, so a rename never loses it. A field
+ * with no id yet (a previous file's, or a template from the picker) is matched by name this once.
+ */
+function withTemplateId(field: FieldProperties): FieldProperties {
+    const templateId = templateIdOf(field);
+    return templateId && templateId !== field.templateId
+        ? new FieldProperties({ ...field, templateId })
+        : field;
+}
+
+/**
+ * Gives the open show its undo history triggers. A new show's draft has none until something adds
+ * them (the editor does when it opens a show), and edits that keep history, such as a MusicXML
+ * import in the wizard's Tempo step, fail without them. Safe to run again.
+ */
+export async function ensureHistoryTriggers(): Promise<void> {
     try {
         await createAllUndoTriggers(db);
     } catch (error) {
@@ -168,6 +222,15 @@ async function applyProjectSettings(form: NewShowFormState): Promise<void> {
         activity: form.ensemble?.activity,
         ...(form.previousDotsImport != null
             ? { pageNumberOffset: form.previousDotsImport.pageNumberOffset }
+            : {}),
+        ...(form.drillImport != null
+            ? {
+                  pageNumberOffset: pageNumberOffsetOf(form.drillImport.show),
+                  // Trims the music's lead-in so count 0 plays with the drill's first count
+                  audioOffsetSeconds: audioOffsetSecondsFromSync(
+                      form.drillImport.show.audioSync?.timestamps,
+                  ),
+              }
             : {}),
     });
     await updateWorkspaceSettingsParsed({ db, settings: updatedSettings });
@@ -213,7 +276,7 @@ async function applyMusicSettings(
     if (audio?.method === "audio") {
         const audioFiles = await AudioFile.getAudioFilesDetails();
         if (audioFiles.length === 0) {
-            throw new Error(
+            throw new NewShowError(
                 tolgee.t("launchpage.newShow.errors.audioNotSaved"),
             );
         }
@@ -222,7 +285,7 @@ async function applyMusicSettings(
     if (tempo?.method === "xml") {
         const measures = await getMeasures({ db });
         if (measures.length === 0) {
-            throw new Error(
+            throw new NewShowError(
                 tolgee.t("launchpage.newShow.errors.xmlNotImported"),
             );
         }
@@ -257,9 +320,6 @@ async function applyPerformersSettings(
     await queryClient.invalidateQueries({
         queryKey: allMarchersQueryOptions().queryKey,
     });
-    await queryClient.invalidateQueries({
-        queryKey: marcherPageKeys.all(),
-    });
 }
 
 function drillNumberKey(marcher: {
@@ -283,42 +343,39 @@ async function applyPreviousDotsCoordinates(
         ]),
     );
     const marchers = await getMarchers({ db });
-    const updates = marchers.flatMap((marcher) => {
+    const modifiedHomes = marchers.flatMap((marcher) => {
         const coordinate = coordinateByDrillNumber.get(drillNumberKey(marcher));
         if (!coordinate) return [];
         return [
             {
-                marcher_id: marcher.id,
-                page_id: FIRST_PAGE_ID,
-                x: coordinate.x,
-                y: coordinate.y,
+                marcherId: marcher.id,
+                home: [coordinate.x, coordinate.y] as [number, number],
             },
         ];
     });
 
-    if (updates.length === 0) return;
+    if (modifiedHomes.length === 0) return;
 
+    // The first-page positions are the marchers' homes (P9.3)
     await transactionWithHistory(
         db,
         "applyPreviousDotsCoordinates",
         async (tx) => {
-            await updateMarcherPagesInTransaction({
-                tx,
-                modifiedMarcherPages: updates,
-            });
+            await updateMarcherHomesInTransaction({ tx, modifiedHomes });
         },
     );
 
     await queryClient.invalidateQueries({
-        queryKey: marcherPageKeys.all(),
+        queryKey: allMarchersQueryOptions().queryKey,
     });
 }
 
-async function applyPreviousDotsFieldImage(
+/** The field image picked in the Field step, or the one a previous show's file brought */
+async function applyFieldImage(
     form: NewShowFormState,
     queryClient: QueryClient,
 ): Promise<void> {
-    const fieldImage = form.previousDotsImport?.fieldImage;
+    const fieldImage = form.fieldImage ?? form.previousDotsImport?.fieldImage;
     if (fieldImage == null || fieldImage.length === 0) return;
 
     await updateFieldPropertiesImage(fieldImage);
@@ -404,6 +461,34 @@ async function applyPreviousDotsMarcherTags(
     });
 }
 
+/**
+ * The front ensemble preset picked in the Front ensemble step: its equipment, on
+ * field from the first beat so it is there all show, and a player for each instrument and a drum
+ * major on the podium, as the Front ensemble panel's presets place them.
+ */
+async function applyFrontEnsemble(
+    form: NewShowFormState,
+    queryClient: QueryClient,
+): Promise<void> {
+    const size = form.frontEnsemble?.size;
+    if (!size) return;
+    const [firstBeat] = (await getBeats({ db })).sort(
+        (a, b) => a.position - b.position,
+    );
+    if (!firstBeat) return;
+    await applyPitPreset({
+        db,
+        ...pitPresetApplyArgs({
+            size,
+            field: form.fieldTemplate,
+            beatId: firstBeat.id,
+            addPerformers: true,
+            familyName: (family) => tolgee.t(`pit.family.${family}`),
+        }),
+    });
+    await invalidateItemsAndMarchers(queryClient);
+}
+
 async function createBeatsAndPages(queryClient: QueryClient): Promise<void> {
     const currentBeats = await queryClient.fetchQuery(
         allDatabaseBeatsQueryOptions(),
@@ -446,8 +531,9 @@ async function createBeatsAndPages(queryClient: QueryClient): Promise<void> {
 
         const newPagesArgs: { start_beat: number; is_subset: boolean }[] = [];
 
+        // The first page sits alone on beat 0, so page 1 starts on beat 1
         for (let i = 1; i < PAGES_COUNT; i++) {
-            const beatPosition = i * COUNTS_PER_PAGE;
+            const beatPosition = (i - 1) * COUNTS_PER_PAGE + 1;
             const beatObj = sortedBeats.find(
                 (b) => b.position === beatPosition,
             );
@@ -701,6 +787,49 @@ async function createTempoOnlyBeatsMeasuresAndPages(
 }
 
 /**
+ * The drill's field picture, then its counts, pages and cast, then its music unless the wizard's
+ * own music step added some. Returns what the import couldn't keep exactly.
+ */
+async function applyDrillShow(
+    form: NewShowFormState,
+    queryClient: QueryClient,
+): Promise<DrillImportNotice[]> {
+    if (!form.drillImport) return [];
+    const { show, sourcePath } = form.drillImport;
+    // A floor picture picked on the Field step wins over the one the drill brings.
+    // Only a `.3dz` picture shows more than the field, so only it is cropped to the field
+    const pictureNotices =
+        form.fieldImage != null && form.fieldImage.length > 0
+            ? []
+            : await applyDrillFieldImage(show, {
+                  cropToField: isThreeDzPath(sourcePath),
+              });
+    const { notices } = await importDrillShow(show);
+    const musicNotices =
+        form.audio?.method !== "audio" ? await applyDrillAudio(show) : [];
+    await queryClient.invalidateQueries();
+    return [...notices, ...pictureNotices, ...musicNotices];
+}
+
+/**
+ * Writes the show's beats, pages and performers: from the imported drill when there is one,
+ * otherwise from the tempo and performers steps. Returns the drill's notices, if it had one.
+ */
+async function applyTimingAndPerformers(
+    form: NewShowFormState,
+    queryClient: QueryClient,
+): Promise<DrillImportNotice[] | undefined> {
+    if (form.drillImport) return applyDrillShow(form, queryClient);
+    if (form.tempo?.method === "tempo_only") {
+        await createTempoOnlyBeatsMeasuresAndPages(form, queryClient);
+    } else {
+        await createBeatsAndPages(queryClient);
+    }
+    await applyPerformersSettings(form.performers, queryClient);
+    return undefined;
+}
+
+/**
  * Applies wizard data to the open draft DB, then moves the file to the user's path.
  */
 export async function completeNewShow(
@@ -711,8 +840,11 @@ export async function completeNewShow(
 
     const dbReady = await window.electron.databaseIsReady();
     if (!dbReady) {
-        throw new Error(
-            "Database is not ready. Complete the project step first.",
+        throw new NewShowError(
+            tolgee.t(
+                "launchpage.newShow.errors.databaseNotReady",
+                "Database is not ready. Complete the project step first.",
+            ),
         );
     }
 
@@ -723,24 +855,53 @@ export async function completeNewShow(
     await ensureHistoryTriggers();
     await applyProjectSettings(form);
     await applyMusicSettings(form.audio, form.tempo);
-    await updateFieldProperties(form.fieldTemplate);
-    await applyPreviousDotsFieldImage(form, queryClient);
-    if (form.tempo?.method === "tempo_only") {
-        await createTempoOnlyBeatsMeasuresAndPages(form, queryClient);
-    } else {
-        await createBeatsAndPages(queryClient);
-    }
-    await applyPerformersSettings(form.performers, queryClient);
+    await updateFieldProperties(withTemplateId(form.fieldTemplate));
+    await applyFieldImage(form, queryClient);
+    const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);
     await applyPreviousDotsSectionAppearances(form, queryClient);
     await applyPreviousDotsMarcherTags(form, queryClient);
+    await applyFrontEnsemble(form, queryClient);
 
-    const finalizeResult = await window.electron.finalizeNewShowDraft(
-        targetPath,
-        form.projectName,
-    );
+    // For the reloaded window, only once nothing else can fail before saving
+    if (drillNotices) rememberDrillImportReport(drillNotices);
+    // Sent by the reloaded window once the show has opened (saving it reloads this one)
+    rememberNewShow({
+        tempo: form.tempo?.method ?? "skip",
+        audio: form.audio?.method ?? "skip",
+        marchers: form.performers?.marchers.length ?? 0,
+        fromPreviousShow:
+            form.previousDotsImport !== undefined ||
+            form.drillImport !== undefined,
+    });
+    let finalizeResult: number;
+    try {
+        finalizeResult = await window.electron.finalizeNewShowDraft(
+            targetPath,
+            form.projectName,
+        );
+    } catch (error) {
+        forgetNewShow();
+        takeDrillImportReport();
+        throw error;
+    }
+    // OPEN_STOPPED_STATUS: the show was saved, but a main-process dialog already explained why
+    // it didn't open (convert on open), and the window is reloading.
+    // No show opens, so no window says the report: drop it rather than have a later one say it.
+    if (finalizeResult === OPEN_STOPPED_STATUS) {
+        takeDrillImportReport();
+        return;
+    }
     if (finalizeResult !== 200) {
-        throw new Error(`Failed to save show at ${targetPath}`);
+        forgetNewShow();
+        takeDrillImportReport();
+        throw new NewShowError(
+            tolgee.t(
+                "launchpage.newShow.errors.saveFailed",
+                "Failed to save show at {path}",
+                { path: targetPath },
+            ),
+        );
     }
 
     await queryClient.invalidateQueries({

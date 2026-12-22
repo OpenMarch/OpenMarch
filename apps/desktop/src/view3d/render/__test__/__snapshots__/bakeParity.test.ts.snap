@@ -1,0 +1,184 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the bake and its composition, bit for bit > bakes the same texture 1`] = `
+{
+  "bones": 24,
+  "bytes": 921600,
+  "columns": 1,
+  "height": 600,
+  "rows": {
+    "6to5": [
+      183,
+      60,
+      "feet",
+    ],
+    "8to5": [
+      122,
+      60,
+      "feet",
+    ],
+    "8to5~mirror": [
+      458,
+      60,
+      "feet",
+    ],
+    "attention": [
+      0,
+      60,
+      "feet",
+    ],
+    "back8to5": [
+      275,
+      60,
+      "feet",
+    ],
+    "crabL090_8to5": [
+      336,
+      60,
+      "feet",
+    ],
+    "crabR090_8to5~mirror": [
+      397,
+      60,
+      "feet",
+    ],
+    "hold:baritone:up": [
+      585,
+      1,
+      "horn",
+    ],
+    "hold:trumpet:carry": [
+      550,
+      1,
+      "horn",
+    ],
+    "hold:trumpet:up": [
+      552,
+      1,
+      "horn",
+    ],
+    "live_8to5@0__crabL090_8to5@0": [
+      519,
+      30,
+      "feet",
+    ],
+    "marktime": [
+      61,
+      60,
+      "feet",
+    ],
+    "stepoff_8to5": [
+      244,
+      30,
+      "feet",
+    ],
+    "toss": [
+      587,
+      12,
+      "horn",
+    ],
+    "trans:trumpet:carry>up": [
+      554,
+      30,
+      "horn",
+    ],
+  },
+  "rowsPerColumn": 600,
+  "total": 600,
+  "width": 96,
+}
+`;
+
+exports[`the bake and its composition, bit for bit > bakes the same texture 2`] = `"2fcff3e64f8b17734cb6cb24858b317b44b94c51e020662a03994c6cb7971aca"`;
+
+exports[`the bake and its composition, bit for bit > bakes the same wrapped texture with a Body row 1`] = `
+{
+  "bones": 24,
+  "bytes": 340992,
+  "columns": 6,
+  "height": 37,
+  "rows": {
+    "8to5": [
+      0,
+      60,
+      "feet",
+    ],
+    "crabL090_8to5": [
+      61,
+      60,
+      "feet",
+    ],
+    "hold:trumpet:carry": [
+      122,
+      1,
+      "horn",
+    ],
+    "marktime": [
+      155,
+      60,
+      "body",
+    ],
+    "trans:trumpet:carry>up": [
+      124,
+      30,
+      "horn",
+    ],
+  },
+  "rowsPerColumn": 37,
+  "total": 216,
+  "width": 576,
+}
+`;
+
+exports[`the bake and its composition, bit for bit > bakes the same wrapped texture with a Body row 2`] = `"93ac2571e933e2dd2ee5fe362ad00d4da299ca51cecc97419506032a3da29738"`;
+
+exports[`the bake and its composition, bit for bit > composes the same bones 1`] = `"fb5f53108d7379a7088970cc902f80b451d7743ec5cca3c72896e8b78645308c"`;
+
+exports[`the bake and its composition, bit for bit > composes the same bones 2`] = `"57f23de27463a4ee895529409fa42ab2212f616d407cfc3a1c94e43727a076c8"`;
+
+exports[`the bake and its composition, bit for bit > composes the same bones from a Body row on a wrapped bake 1`] = `"e23479f1b87850a4fccdfa4cf781aab8619cd9b768e97dac2abcbb5f024ed9a4"`;
+
+exports[`the bake and its composition, bit for bit > composes the same bones from taller columns 1`] = `
+{
+  "bones": 24,
+  "bytes": 414720,
+  "columns": 3,
+  "height": 90,
+  "rows": {
+    "8to5": [
+      0,
+      60,
+      "feet",
+    ],
+    "crabL090_8to5": [
+      61,
+      60,
+      "feet",
+    ],
+    "hold:trumpet:carry": [
+      122,
+      1,
+      "horn",
+    ],
+    "marktime": [
+      155,
+      60,
+      "body",
+    ],
+    "trans:trumpet:carry>up": [
+      124,
+      30,
+      "horn",
+    ],
+  },
+  "rowsPerColumn": 90,
+  "total": 216,
+  "width": 288,
+}
+`;
+
+exports[`the bake and its composition, bit for bit > composes the same bones from taller columns 2`] = `"ec047ab14c9f09351703ddb7b520f50dc8df550f3e1490e90246427036d65cec"`;
+
+exports[`the bake and its composition, bit for bit > runs the same GPU compose pass 1`] = `"99996e7c1dc5733de7289549c44b8949ae9cfc1fdace2c042a49edada695cdcb"`;
+
+exports[`the bake and its composition, bit for bit > samples the same bone origins for the upper body's sway 1`] = `"8953e50c2560fed8318b9f0214a1eb5f40ca958a79ebbdc58125baf1c0093dc0"`;

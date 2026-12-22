@@ -1,5 +1,6 @@
 import { Button } from "@openmarch/ui";
-import { T, useTolgee } from "@tolgee/react";
+import { touchSafeAccept } from "@/utilities/fileAccept";
+import { T, useTranslate } from "@tolgee/react";
 import { useRef, useState } from "react";
 import {
     handleFileInputChange as handleFileInputChangeUtil,
@@ -8,7 +9,7 @@ import {
 } from "./FieldIoButtons.utils";
 
 export default function FieldIoButtons() {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isImporting, setIsImporting] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
@@ -42,15 +43,14 @@ export default function FieldIoButtons() {
             <input
                 ref={fileInputRef}
                 type="file"
-                accept=".fieldots"
+                accept={touchSafeAccept(".fieldots")}
                 style={{ display: "none" }}
                 onChange={handleFileInputChange}
             />
-            <div className="grid grid-cols-2 gap-8">
+            <div className="flex gap-8">
                 <Button
-                    className="w-full"
                     tooltipText={t("field.general.importField.tooltip")}
-                    variant="primary"
+                    variant="secondary"
                     size="compact"
                     onClick={handleImportClick}
                     disabled={isImporting || isExporting}
@@ -58,7 +58,6 @@ export default function FieldIoButtons() {
                     <T keyName="field.general.importField" />
                 </Button>
                 <Button
-                    className="w-full"
                     tooltipText={t("field.general.exportField.tooltip")}
                     variant="secondary"
                     size="compact"

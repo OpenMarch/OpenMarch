@@ -2,32 +2,179 @@ import {
     incrementHistoryGroupInTransaction,
     getCurrentHistoryGroup,
 } from "../global/classes/History";
-import { assert, mainProcessLog } from "../utilities/utils";
+import { assert } from "../utilities/assert";
+import { mainProcessLog } from "../utilities/mainProcessLog";
 import { DbConnection, DbTransaction } from "./types";
-import { asc, lt, max } from "drizzle-orm";
+import { asc, isNotNull, lt, max } from "drizzle-orm";
 import { DB, schema } from "../global/database/db";
 import { Constants } from "../global/Constants";
-import { getTableName, gt, sql, eq, desc, count } from "drizzle-orm";
+import { getTableName, gt, sql, eq, desc, count, inArray } from "drizzle-orm";
 import { tableNamesToQueryKeys } from "../hooks/queries/utils";
+import type { ChangeBatch } from "@openmarch/core";
+import {
+    checkAndDrainTimelineChangesInTransaction,
+    emitTimelineChange,
+    notifyTimelineBatch,
+} from "./timelineChanges";
+import { timelineHistoryFocus } from "./timelineHistoryFocus";
+import {
+    keepHeldMarksTrueInTransaction,
+    readHeldUpkeepBefore,
+} from "./timelineHeldUpkeep";
+import {
+    bumpTimelineDisplayVersion,
+    historyStatementTable,
+    touchesTimelineDisplayTables,
+    undoGroupTouchesDisplayTables,
+} from "./timelineDisplay";
+import { createTriggers, type HistoryType } from "./historyTriggers";
+import {
+    forgetStep,
+    locateStep,
+    newStepId,
+    PERSON,
+    recordBounds,
+    recordGroupsGone,
+    recordNewStep,
+    recordStepMoved,
+    type HistoryActor,
+    type HistoryBounds,
+    type HistoryStep,
+} from "./historySteps";
 
-const tablesWithHistory = [
-    schema.beats,
-    schema.pages,
-    schema.measures,
-    schema.marchers,
-    schema.marcher_pages,
-    schema.shapes,
-    schema.shape_pages,
-    schema.shape_page_marchers,
-    schema.field_properties,
-    schema.section_appearances,
-    schema.utility,
-    schema.tags,
-    schema.tag_appearances,
-    schema.marcher_tags,
-];
+export {
+    buildHistoryTriggerSql,
+    createAllUndoTriggers,
+    createUndoTriggers,
+    dropAllUndoTriggers,
+    dropUndoTriggers,
+} from "./historyTriggers";
 
 let transactionWithHistoryTail = Promise.resolve<void>(undefined);
+
+/** Who made an edit's undo step and what it is called (ADR 0022 §5). */
+export interface StepDescription<T> {
+    /** The person when left out */
+    readonly actor?: HistoryActor;
+    readonly label?: string | null;
+    /** The page the step changed, or a function of the edit's result that says */
+    readonly pageId?: number | null | ((result: T) => number | null);
+}
+
+export interface TransactionWithHistoryOptions<T> {
+    readonly onUndoToken?: (token: string | null) => void;
+    readonly step?: StepDescription<T>;
+    readonly onStep?: (step: HistoryStep) => void;
+    readonly signal?: AbortSignal;
+}
+
+/**
+ * Step descriptions, cancel signals and step callbacks for every `transactionWithHistory` on a
+ * connection (`setStepDefaults`). The command runner gives its watched connection one, so a
+ * command's single write is named and attributed without the command passing them itself.
+ */
+const stepDefaults = new WeakMap<
+    object,
+    TransactionWithHistoryOptions<unknown>
+>();
+
+/**
+ * Every `transactionWithHistory` on `db` from now on takes `defaults` where its own options leave
+ * them out: who made the step and what it is called, its cancel signal, and a callback with the
+ * recorded step (called before the edit's own `onStep`). Meant for a connection made for one run
+ * (`runCommand`'s watched connection), never the app's shared one.
+ */
+export function setStepDefaults(
+    db: DbConnection,
+    defaults: TransactionWithHistoryOptions<unknown>,
+): void {
+    stepDefaults.set(db, defaults);
+}
+
+/**
+ * Renames the step the next `transactionWithHistory` on `db` makes, keeping who makes it: for a
+ * command whose name depends on what it reads (a context token's time selection, say). Does
+ * nothing on a connection without step defaults.
+ */
+export function setStepLabel(db: DbConnection, label: string): void {
+    const defaults = stepDefaults.get(db);
+    if (!defaults?.step) return;
+    stepDefaults.set(db, { ...defaults, step: { ...defaults.step, label } });
+}
+
+function withStepDefaults<T>(
+    db: DbConnection,
+    options: TransactionWithHistoryOptions<T>,
+): TransactionWithHistoryOptions<T> {
+    const defaults = stepDefaults.get(db) as
+        | TransactionWithHistoryOptions<T>
+        | undefined;
+    if (!defaults) return options;
+    return {
+        ...defaults,
+        ...options,
+        step: options.step ?? defaults.step,
+        signal: options.signal ?? defaults.signal,
+        onStep: (step) => {
+            defaults.onStep?.(step);
+            options.onStep?.(step);
+        },
+    };
+}
+
+/** True when `stack` has any row in `group`. */
+const groupExists = async (
+    db: DbConnection | DbTransaction,
+    stack: HistoryType,
+    group: number,
+): Promise<boolean> => {
+    const { history_undo: undo, history_redo: redo } = schema;
+    const row =
+        stack === "undo"
+            ? await db
+                  .select({ sequence: undo.sequence })
+                  .from(undo)
+                  .where(eq(undo.history_group, group))
+                  .limit(1)
+                  .get()
+            : await db
+                  .select({ sequence: redo.sequence })
+                  .from(redo)
+                  .where(eq(redo.history_group, group))
+                  .limit(1)
+                  .get();
+    return row != null;
+};
+
+/** Reads, in `tx`, the oldest group left on each stack, so dropped groups lose their steps. */
+async function readHistoryBounds(
+    tx: DbConnection | DbTransaction,
+): Promise<HistoryBounds> {
+    const row = (await tx.get(
+        sql.raw(
+            `SELECT (SELECT MIN(history_group) FROM ${Constants.UndoHistoryTableName}) AS oldest_undo, (SELECT MIN(history_group) FROM ${Constants.RedoHistoryTableName}) AS oldest_redo`,
+        ),
+    )) as unknown;
+    // The proxy returns a row as an array, in SELECT order
+    const [oldestUndo, oldestRedo] = Array.isArray(row)
+        ? row
+        : [
+              (row as Record<string, unknown> | undefined)?.oldest_undo,
+              (row as Record<string, unknown> | undefined)?.oldest_redo,
+          ];
+    return {
+        oldestUndoGroup: typeof oldestUndo === "number" ? oldestUndo : null,
+        oldestRedoGroup: typeof oldestRedo === "number" ? oldestRedo : null,
+    };
+}
+
+/**
+ * Counts new history entries made in this window: every transaction with
+ * history (not undo or redo, which move existing entries). Part of
+ * getLatestUndoEntryToken, because an undo followed by a new edit can put
+ * back exactly the same undo statements.
+ */
+let historyEpoch = 0;
 
 const withTransactionWithHistoryLock = async <T>(
     operation: () => Promise<T>,
@@ -41,14 +188,75 @@ const withTransactionWithHistoryLock = async <T>(
 };
 
 /**
+ * Runs `operation` while no wrapped write (an edit, undo, redo or change-log reset) is running.
+ * Wrapped writes deliver their timeline batches before releasing this lock, so a read made under
+ * it sees exactly the state after every batch delivered so far, and no later one. The timeline
+ * resolver host reads its cold build this way. Never call it from inside a wrapped write: it
+ * would wait for itself.
+ */
+export const withTimelineWriteLock = <T>(
+    operation: () => Promise<T>,
+): Promise<T> => withTransactionWithHistoryLock(operation);
+
+const historyChangeListeners = new Set<() => void>();
+
+/**
+ * Calls `listener` after every committed undoable edit, undo and redo, until the returned function
+ * unsubscribes it. A toast whose action undoes one edit (UI-14's delete toast) closes on the next
+ * change, so its Undo can't undo something else.
+ */
+export function subscribeHistoryChanges(listener: () => void): () => void {
+    historyChangeListeners.add(listener);
+    return () => historyChangeListeners.delete(listener);
+}
+
+function notifyHistoryChange(): void {
+    for (const listener of [...historyChangeListeners]) {
+        try {
+            listener();
+        } catch (error) {
+            console.error("A history change listener failed", error);
+        }
+    }
+}
+
+/** What the running `transactionWithHistory` does once it commits (`afterHistoryCommit`) */
+let commitCallbacks: (() => void)[] | null = null;
+
+/**
+ * Runs `callback` once the `transactionWithHistory` running now commits, before the
+ * `subscribeHistoryChanges` listeners hear of it. A rolled-back edit drops it, and so does a call
+ * outside one, which no listener would hear of. For a write that must say what it did only once
+ * that is saved.
+ */
+export function afterHistoryCommit(callback: () => void): void {
+    commitCallbacks?.push(callback);
+}
+
+/**
  * Runs a function in a transaction with undo/redo history tracking.
  *
  * This function will group all of the database actions performed inside of it into a single undo/redo group.
  * Using a regular transaction will cause each database action to be its own undo/redo event.
  *
+ * It is also the spec §6 write wrapper for the timeline tables: after `func`, it rejects the whole
+ * edit if `timeline_commit_violations` returns any row, then drains `timeline_change_log` in the
+ * same transaction. Once the transaction commits, and before the next queued write starts, the
+ * drained batch goes to the `subscribeTimelineChanges` listeners. A failed edit delivers nothing.
+ *
  * @param db - The database connection
  * @param funcName - The name of the function to run in the transaction. This is for  logging.
  * @param func - The function to run in the transaction
+ * @param options.onUndoToken - Called after the commit with the undo token
+ *   (see getLatestUndoEntryToken) of the entry this transaction made, read
+ *   inside the transaction so no other write can be mistaken for it
+ * @param options.step - Who made the step and what it is called (historySteps); the person's,
+ *   unlabelled, when left out. An agent's step gets a step id.
+ * @param options.onStep - Called right after the commit with the step it recorded, before
+ *   anything else runs
+ * @param options.signal - Cancels the edit: checked before `func` runs and as the last thing
+ *   before the commit. An abort throws there and rolls the whole edit back (ADR 0022, Calls).
+ *   A command made of several steps checks it between them too.
  * @returns The result of the function
  */
 // eslint-disable-next-line max-lines-per-function
@@ -56,9 +264,21 @@ export const transactionWithHistory = async <T>(
     db: DbConnection,
     funcName: string,
     func: (tx: DbTransaction) => Promise<T>,
+    givenOptions: TransactionWithHistoryOptions<T> = {},
 ): Promise<T> => {
+    const options = withStepDefaults(db, givenOptions);
     // eslint-disable-next-line max-lines-per-function
     async function runLockedTransactionWithHistory(): Promise<T> {
+        let drained: ChangeBatch | undefined;
+        let touchedDisplayTables = false;
+        const committed: (() => void)[] = [];
+        commitCallbacks = committed;
+        // This transaction's undo entry, read before the commit
+        let undoEntry: string | null = null;
+        // This edit's undo group and the history left once it is in, read before the commit
+        let stepGroup = 0;
+        let bounds: HistoryBounds | undefined;
+        // eslint-disable-next-line max-lines-per-function
         const output = await db.transaction(async (tx) => {
             const startMessage = `=========== start ${funcName} ============`;
             let result: T;
@@ -69,6 +289,8 @@ export const transactionWithHistory = async <T>(
             let error: Error | undefined;
 
             try {
+                // Cancelled while it waited for the lock: nothing has run
+                options.signal?.throwIfAborted();
                 await incrementHistoryGroupInTransaction(tx, "undo");
                 let groupBefore = (
                     await tx.query.history_stats.findFirst({
@@ -100,8 +322,16 @@ export const transactionWithHistory = async <T>(
                 }
                 assert(groupBefore != null, "Group before is undefined");
 
+                // Each Held mark's arrival, and the counts of its marcher's rows, so the step
+                // after the edit can tell a deleted arrival from a re-timed one (ADR 0012
+                // amendment 2026-10-30, Upkeep)
+                const heldBefore = await readHeldUpkeepBefore(tx);
                 // Execute the function
                 result = await func(tx);
+                // Held marks follow a re-timed arrival, go with a deleted one and are trimmed
+                // where a re-timed row covers them, in the edit's undo step. Never in undo or
+                // redo replay
+                await keepHeldMarksTrueInTransaction(tx, heldBefore);
 
                 const groupAfter =
                     (
@@ -151,11 +381,27 @@ export const transactionWithHistory = async <T>(
                  *    - Are there triggers for the table that the function is performing actions on?
                  *    - Do the functions actually perform actions on the database?
                  */
+
+                // Spec §6: commit-time invariants, then drain the change log
+                drained = await checkAndDrainTimelineChangesInTransaction(tx);
+
+                // P7.15: edits the change log doesn't carry still refresh the views that read rows
+                touchedDisplayTables = await undoGroupTouchesDisplayTables(
+                    tx,
+                    groupBefore,
+                );
+                if (options.onUndoToken) undoEntry = await latestUndoEntry(tx);
+                stepGroup = groupBefore;
+                bounds = await readHistoryBounds(tx);
+                // Last before the commit: a cancel up to here leaves nothing applied
+                options.signal?.throwIfAborted();
             } catch (err: any) {
                 // Remove the items from the history tables that were added by the transaction
                 error = err as Error;
                 console.debug("Rolling back history state");
             } finally {
+                // `func` is done: nothing more joins this edit's commit callbacks
+                commitCallbacks = null;
                 const endMessage = `=========== end ${funcName} ============\n`;
                 mainProcessLog("info", endMessage);
             }
@@ -163,13 +409,103 @@ export const transactionWithHistory = async <T>(
 
             return result!;
         });
+        historyEpoch++;
+        // Only reached once the transaction has committed
+        const step = describeStep(funcName, output, options.step);
+        recordNewStep(stepGroup, step, bounds!);
+        // First, so its caller has the step whatever follows
+        options.onStep?.(step);
+        for (const callback of committed) {
+            // The commit decides an agent's result (ADR 0022 §4): a failing callback is logged,
+            // not thrown. The person's edits keep today's behavior
+            if (step.actor.kind === "person") callback();
+            else
+                try {
+                    callback();
+                } catch (callbackError) {
+                    console.error(
+                        "A callback after an agent's step failed",
+                        callbackError,
+                    );
+                }
+        }
+        notifyTimelineBatch(drained);
+        if (touchedDisplayTables) bumpTimelineDisplayVersion();
+        notifyHistoryChange();
+        // Last, so a throwing caller can't stop the drained batch reaching its listeners. Same
+        // epoch a getLatestUndoEntryToken call right now would see.
+        options.onUndoToken?.(
+            undoEntry === null ? null : `${historyEpoch}\n${undoEntry}`,
+        );
         return output;
     }
 
     return withTransactionWithHistoryLock(runLockedTransactionWithHistory);
 };
 
-type HistoryType = "undo" | "redo";
+function describeStep<T>(
+    operation: string,
+    result: T,
+    description: StepDescription<T> | undefined,
+): HistoryStep {
+    const actor = description?.actor ?? PERSON;
+    let pageId: number | null = null;
+    try {
+        const given = description?.pageId;
+        pageId = (typeof given === "function" ? given(result) : given) ?? null;
+    } catch (error) {
+        // After the commit: a page that can't be worked out leaves the step without one
+        console.error("Couldn't work out an undo step's page", error);
+    }
+    return {
+        actor,
+        label: description?.label ?? null,
+        pageId,
+        stepId: actor.kind === "agent" ? newStepId() : null,
+        operation,
+        madeAt: Date.now(),
+    };
+}
+
+/** What an agent's write needs to be one named, cancellable undo step (ADR 0022 §4, §5). */
+export interface AgentStepOptions<T> {
+    /** The client's name as the app shows it, already cleaned (ADR 0022 Implementation notes) */
+    readonly agent: string;
+    /** What the step is called ("Add 12 Trumpets") */
+    readonly label: string;
+    /** The call's abort signal: an abort before the commit leaves nothing applied */
+    readonly signal?: AbortSignal;
+    /** The page the step changed, from the command's result */
+    readonly pageId?: (result: T) => number | null;
+}
+
+/**
+ * Runs an agent's write as exactly one undo step: one `transactionWithHistory`, so it commits
+ * whole or leaves nothing applied, and the person's edits land before or after it, never inside.
+ * Returns the step's id, which only this caller gets; `undoAgentStep` takes it.
+ *
+ * `func` builds the whole step from `*InTransaction` bodies. It must not call another command or
+ * open a transaction of its own: the history lock isn't re-entrant.
+ */
+export async function runAgentStep<T>(
+    db: DbConnection,
+    operation: string,
+    func: (tx: DbTransaction) => Promise<T>,
+    options: AgentStepOptions<T>,
+): Promise<{ result: T; step: string }> {
+    let stepId: string | null = null;
+    const result = await transactionWithHistory(db, operation, func, {
+        signal: options.signal,
+        step: {
+            actor: { kind: "agent", name: options.agent },
+            label: options.label,
+            pageId: options.pageId,
+        },
+        onStep: (step) => (stepId = step.stepId),
+    });
+    assert(stepId !== null, "An agent step was recorded without an id");
+    return { result, step: stepId };
+}
 
 /**
  * Response from the history table after performing an undo or redo action.
@@ -191,6 +527,11 @@ export type HistoryResponse = {
      * The error that occurred when performing the action.
      */
     error?: { message: string; stack: string };
+    /**
+     * The timeline change batch the action committed (empty or absent when it changed no
+     * timeline rows).
+     */
+    timelineBatch?: ChangeBatch;
 };
 
 /**
@@ -247,35 +588,6 @@ export type HistoryTableRow = {
 };
 
 /**
- * Creates triggers for a table to record undo/redo history in the database.
- * These actions happen automatically when a row is inserted, updated, or deleted.
- *
- * @param db The database connection
- * @param tableName name of the table to create triggers for
- */
-export async function createUndoTriggers(
-    db: DbConnection | DB,
-    tableName: string,
-) {
-    await createTriggers(db, tableName, "undo", true);
-}
-
-/**
- * Creates triggers for all tables in the database that are not undo/redo history tables.
- *
- * @param db The database connection
- */
-export async function createAllUndoTriggers(db: DbConnection | DB) {
-    // await db.transaction(async (tx) => {
-    const promises: Promise<void>[] = [];
-    for (const table of tablesWithHistory) {
-        promises.push(createUndoTriggers(db, getTableName(table)));
-    }
-    await Promise.all(promises);
-    // });
-}
-
-/**
  * Increment the undo group in the database to create a new group for undo history.
  *
  * This will always return 1 + the max group number in the undo history table.
@@ -315,34 +627,6 @@ export async function performRedo(db: DbConnection | DB) {
 }
 
 /**
- * Drops the triggers for a table if they exist. I.e. disables undo tracking for the given table.
- *
- * @param db database connection
- * @param tableName name of the table to drop triggers for
- */
-export async function dropUndoTriggers(
-    db: DbConnection | DB,
-    tableName: string,
-) {
-    await db.run(sql.raw(`DROP TRIGGER IF EXISTS "${tableName}_it";`));
-    await db.run(sql.raw(`DROP TRIGGER IF EXISTS "${tableName}_ut";`));
-    await db.run(sql.raw(`DROP TRIGGER IF EXISTS "${tableName}_dt";`));
-}
-
-/**
- * Drops all undo triggers from all user tables in the database.
- * Excludes SQLite internal tables and history/undo/redo tables.
- *
- * @param db database connection
- */
-export async function dropAllUndoTriggers(db: DbConnection | DB) {
-    for (const table of tablesWithHistory) {
-        const name = getTableName(table);
-        await dropUndoTriggers(db, name);
-    }
-}
-
-/**
  * Increment the group number for either the undo or redo history table.
  *
  * This is done by getting the max group number from the respective history table and incrementing it by 1.
@@ -351,7 +635,10 @@ export async function dropAllUndoTriggers(db: DbConnection | DB) {
  * @param type "undo" or "redo"
  * @returns The new group number for the respective history table
  */
-async function incrementGroup(db: DbConnection, type: HistoryType) {
+async function incrementGroup(
+    db: DbConnection | DbTransaction,
+    type: HistoryType,
+) {
     const historyTable =
         type === "undo" ? schema.history_undo : schema.history_redo;
 
@@ -405,7 +692,7 @@ async function incrementGroup(db: DbConnection, type: HistoryType) {
  * @param db database connection
  * @param type "undo" or "redo"
  */
-async function refreshCurrentGroups(db: DbConnection) {
+async function refreshCurrentGroups(db: DbConnection | DbTransaction) {
     const refreshCurrentGroup = async (type: HistoryType) => {
         const tableName =
             type === "undo" ? schema.history_undo : schema.history_redo;
@@ -447,132 +734,19 @@ async function refreshCurrentGroups(db: DbConnection) {
 }
 
 /**
- * Creates triggers for a table to insert undo/redo history.
- *
- * @param db The database connection
- * @param tableName name of the table to create triggers for
- * @param type either "undo" or "redo"
- * @param deleteRedoRows True if the redo rows should be deleted when inserting new undo rows.
- * This is only used when switching to "undo" mode.
- * The default behavior of the application has this to true so that the redo history is cleared when a new undo action is inserted.
- * It should be false when a redo is being performed and there are triggers inserting into the undo table.
- */
-async function createTriggers(
-    db: DbConnection | DB,
-    tableName: string,
-    type: HistoryType,
-    deleteRedoRows: boolean = true,
-) {
-    const forbiddenTables = new Set<string>([
-        Constants.UndoHistoryTableName,
-        Constants.RedoHistoryTableName,
-        Constants.HistoryStatsTableName,
-    ]);
-
-    if (forbiddenTables.has(tableName))
-        throw new Error(
-            `Cannot create triggers for ${tableName} as it is a forbidden table`,
-        );
-
-    const columns = (await db.all(
-        sql`SELECT name FROM pragma_table_info(${tableName});`,
-    )) as { name: string }[];
-
-    const historyTableName =
-        type === "undo"
-            ? Constants.UndoHistoryTableName
-            : Constants.RedoHistoryTableName;
-    const groupColumn = type === "undo" ? "cur_undo_group" : "cur_redo_group";
-
-    // const currentGroupResult = db.query.history_stats.findFirst();
-
-    // const currentGroup = currentGroupResult?.[groupColumn];
-    // if (currentGroup == null) {
-    //     const column = type === "undo" ? "cur_undo_group" : "cur_redo_group";
-    //     db.insert(schema.history_stats)
-    //         .values({
-    //             [column]: 0,
-    //         } as HistoryStatsRow)
-    //         .run();
-    // }
-
-    // When the triggers are in undo mode, we need to delete all of the items from the redo table once an item is entered in the redo table
-    const sideEffect =
-        type === "undo" && deleteRedoRows
-            ? `DELETE FROM ${Constants.RedoHistoryTableName};
-            UPDATE ${Constants.HistoryStatsTableName} SET "cur_redo_group" = 0;`
-            : "";
-
-    // // Drop the triggers if they already exist
-    // dropUndoTriggers(db, tableName);
-
-    const columnNames = columns.map((c) => {
-        let columnName: string;
-        if (Array.isArray(c)) columnName = c[0];
-        else if (typeof c === "object") columnName = c.name;
-        else throw new Error(`Unknown column type: ${typeof c}`);
-        return columnName;
-    });
-
-    // INSERT trigger
-    let insertTrigger = `CREATE TRIGGER IF NOT EXISTS '${tableName}_it'
-        AFTER INSERT ON "${tableName}"
-        BEGIN
-            INSERT INTO ${historyTableName} ("sequence" , "history_group", "sql")
-            VALUES(
-                NULL,
-                (SELECT ${groupColumn} FROM history_stats),
-                'DELETE FROM "${tableName}" WHERE rowid=' || NEW.rowid
-            );
-            ${sideEffect}
-        END;`;
-    // This had to be done because using the drizzle proxy led to SQLITE syntax errors
-    // Likely, because drizzle tries to prepare the SQL statement and then execute it
-    const isViteTest = typeof process !== "undefined" && process.env.VITEST;
-    if (isViteTest) await db.run(sql.raw(insertTrigger));
-    else await window.electron.unsafeSqlProxy(insertTrigger);
-    // UPDATE trigger
-    const updateTrigger = `CREATE TRIGGER IF NOT EXISTS '${tableName}_ut' AFTER UPDATE ON "${tableName}"
-        BEGIN
-        INSERT INTO ${historyTableName} ("sequence" , "history_group", "sql")
-            VALUES(
-                NULL,
-                (SELECT ${groupColumn} FROM history_stats),
-                'UPDATE "${tableName}" SET ${columnNames
-                    .map((c) => `"${c}"='||quote(old."${c}")||'`)
-                    .join(",")} WHERE rowid='||old.rowid);
-        ${sideEffect}
-    END;`;
-    if (isViteTest) await db.run(sql.raw(updateTrigger));
-    else await window.electron.unsafeSqlProxy(updateTrigger);
-
-    // DELETE trigger
-    const deleteTrigger = `CREATE TRIGGER IF NOT EXISTS '${tableName}_dt' BEFORE DELETE ON "${tableName}"
-        BEGIN
-        INSERT INTO ${historyTableName} ("sequence" , "history_group", "sql")
-        VALUES(NULL, (
-            SELECT ${groupColumn} FROM history_stats),
-            'INSERT INTO "${tableName}" (${columnNames
-                .map((c) => `"${c}"`)
-                .join(",")}) VALUES (${columnNames
-                .map((c) => `'||quote(old."${c}")||'`)
-                .join(",")})');
-          ${sideEffect}
-      END;`;
-    if (isViteTest) await db.run(sql.raw(deleteTrigger));
-    else await window.electron.unsafeSqlProxy(deleteTrigger);
-}
-
-/**
  * Switch the triggers to either undo or redo mode.
  * This is so when performing an undo action, the redo history is updated and vice versa.
  *
- * @param db The database connection
+ * It runs inside the undo or redo's own transaction (`db` is the transaction), so the switch,
+ * the replay and the switch back commit together: one commit (one sync to disk) instead of one
+ * per trigger statement, and a failure part way rolls the switch back with everything else.
+ *
+ * @param db The transaction
  * @param mode The mode to switch to, either "undo" or "redo"
  * @param deleteRedoRows true if the redo rows should be deleted when inserting new undo rows.
  */
-const switchTriggerMode = async (
-    db: DbConnection | DB,
+const switchTriggerModeInTransaction = async (
+    db: DbTransaction,
     mode: HistoryType,
     deleteRedoRows: boolean,
     tableNames?: Set<string>,
@@ -633,12 +807,21 @@ const switchTriggerMode = async (
         await db.run(sql.raw(`DROP TRIGGER IF EXISTS ${trigger.name};`));
     }
     for (const table of tables) {
-        await createTriggers(db, table, mode, deleteRedoRows);
+        await createTriggers(db, table, mode, deleteRedoRows, true);
     }
     mainProcessLog(
         "info",
         `------ Done switching triggers to ${mode} mode ------`,
     );
+};
+
+/** An error's message followed by the messages of its causes (SQLite's reason is often a cause). */
+const messageWithCauses = (err: unknown): string => {
+    const messages: string[] = [];
+    for (let e: unknown = err; e instanceof Error; e = e.cause)
+        if (e.message) messages.push(e.message);
+    if (messages.length === 0 && err != null) messages.push(String(err));
+    return messages.join("\nCaused by: ");
 };
 
 /**
@@ -649,8 +832,19 @@ const switchTriggerMode = async (
  * @param db the database connection
  * @param type either "undo" or "redo"
  */
+function executeHistoryAction(
+    db: DbConnection,
+    type: HistoryType,
+): Promise<HistoryResponse> {
+    // Queue with wrapped edits, so batches reach listeners in commit order and no edit runs
+    // while the history triggers are switched to the other mode
+    return withTransactionWithHistoryLock(() =>
+        executeHistoryActionUnlocked(db, type),
+    );
+}
+
 // eslint-disable-next-line max-lines-per-function
-async function executeHistoryAction(
+async function executeHistoryActionUnlocked(
     db: DbConnection,
     type: HistoryType,
 ): Promise<HistoryResponse> {
@@ -715,56 +909,109 @@ async function executeHistoryAction(
 
         const tableNames = new Set<string>();
         for (const sql of sqlStatements) {
-            const tableName = sql.match(/"(.*?)"/)?.[0].replaceAll('"', "");
+            const tableName = historyStatementTable(sql);
             if (tableName) {
                 tableNames.add(tableName);
             }
         }
 
-        if (type === "undo") {
-            // Switch the triggers to redo mode so that the redo history is updated
-            await incrementGroup(db, "redo");
-            await switchTriggerMode(db, "redo", false, tableNames);
-        } else {
-            // Switch the triggers so that the redo table does not have its rows deleted
-            await switchTriggerMode(db, "undo", false, tableNames);
-        }
-
         let error: Error | undefined;
+        let committedBatch: ChangeBatch | undefined;
+        // Where the group went (its number on the other stack) and the groups left, for historySteps
+        let movedTo = 0;
+        // A redo whose rows join a group already on the undo stack (a write made outside the
+        // wrapper since the undo) merges with it: the merged step is no one's alone
+        let mergedOnRedo = false;
+        let bounds: HistoryBounds | undefined;
         try {
-            // Temporarily disable foreign key checks
+            // Temporarily disable foreign key checks (a no-op inside a transaction, so first)
             await db.run(sql.raw("PRAGMA foreign_keys = OFF;"));
 
-            /// Execute all of the SQL statements in the current history group
-            await db.transaction(async (tx) => {
+            // Every write of the action is in one transaction, so a rejected undo or redo rolls
+            // back and leaves the data, both stacks and the triggers unchanged (spec §6.1): the
+            // switch of the triggers to the other stack, the new redo group and its pruning, the
+            // replay, the removal of the replayed group, the group refresh and the switch back
+            const drained = await db.transaction(async (tx) => {
+                // Switch the triggers so that the replay's inverses go to the other stack. In
+                // undo mode, don't clear the redo table while redoing.
+                if (type === "undo")
+                    await switchTriggerModeInTransaction(
+                        tx,
+                        "redo",
+                        false,
+                        tableNames,
+                    );
+                else
+                    await switchTriggerModeInTransaction(
+                        tx,
+                        "undo",
+                        false,
+                        tableNames,
+                    );
+
+                // The redo triggers log the undo's inverses under this new group. A redo's
+                // inverses go to the undo stack's current group, which the triggers read
+                movedTo =
+                    type === "undo"
+                        ? await incrementGroup(tx, "redo")
+                        : await getCurrentHistoryGroup(tx, "undo");
+                if (type === "redo")
+                    mergedOnRedo = await groupExists(tx, "undo", movedTo);
+
+                // Execute all of the SQL statements in the current history group
                 for (const sqlStatement of sqlStatements)
                     await tx.run(sqlStatement);
+
+                // Delete all of the SQL statements in the current history group
+                await tx.run(
+                    sql.raw(
+                        `DELETE FROM ${tableName} WHERE "history_group"=${currentGroup};`,
+                    ),
+                );
+                // Refresh the current group number in the history stats table
+                await refreshCurrentGroups(tx);
+
+                // Undo and redo are edits (spec §6.1, C-6): the same commit-time check and
+                // change-log drain as `transactionWithHistory`
+                const batch =
+                    await checkAndDrainTimelineChangesInTransaction(tx);
+                bounds = await readHistoryBounds(tx);
+
+                // Switch the triggers back to undo mode, deleting the redo rows when new undo
+                // rows come in
+                await switchTriggerModeInTransaction(
+                    tx,
+                    "undo",
+                    true,
+                    tableNames,
+                );
+                return batch;
             });
+            committedBatch = drained;
         } catch (err: any) {
             error = err;
         } finally {
             // Re-enable foreign key checks
             await db.run(sql.raw("PRAGMA foreign_keys = ON;"));
-
-            // Switch the triggers back to undo mode and delete the redo rows when inputting new undo rows
-            await switchTriggerMode(db, "undo", true, tableNames);
         }
 
-        if (error) throw error;
+        if (error) {
+            throw error;
+        }
 
-        // Delete all of the SQL statements in the current history group
-        await db.run(
-            sql.raw(`
-        DELETE FROM ${tableName} WHERE "history_group"=${currentGroup};
-    `),
-        );
-        // Refresh the current group number in the history stats table
-        await refreshCurrentGroups(db);
+        // The action has committed: its step moves with its group, then deliver its batch
+        recordStepMoved(type, currentGroup, movedTo, bounds!);
+        if (mergedOnRedo) recordGroupsGone("undo", { group: movedTo });
+        notifyTimelineBatch(committedBatch);
+        if (touchesTimelineDisplayTables(tableNames))
+            bumpTimelineDisplayVersion();
+        notifyHistoryChange();
 
         response = {
             success: true,
             tableNames,
             sqlStatements,
+            timelineBatch: committedBatch,
         };
     } catch (err: any) {
         console.error(err);
@@ -774,7 +1021,7 @@ async function executeHistoryAction(
             tableNames: new Set(),
             sqlStatements: [],
             error: {
-                message: err?.message || "failed to get error",
+                message: messageWithCauses(err) || "failed to get error",
                 stack: err?.stack || "Failed to get stack",
             },
         };
@@ -789,23 +1036,160 @@ async function executeHistoryAction(
 }
 
 /**
- * Clear the most recent redo actions from the most recent group.
- *
- * This should be used when there was an error that required changes to be
- * rolled back but the redo history should not be kept.
+ * Clears `timeline_change_log` and tells the listeners to cold-build (ADR 0012 §5). Call it when a
+ * file is opened, and after any write that bypasses the wrapper (migrations, repair, conversion),
+ * so rows those writes logged are never delivered as part of a later edit's batch.
  *
  * @param db database connection
  */
-export async function clearMostRecentRedo(db: DbConnection | DB) {
-    mainProcessLog("info", `-------- Clearing most recent redo --------`);
-    const maxGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as max_redo_group FROM ${Constants.RedoHistoryTableName}
-    `)) as { max_redo_group: number };
-    const maxGroup = maxGroupResult.max_redo_group;
-    await db.run(sql`
-        DELETE FROM ${Constants.RedoHistoryTableName} WHERE history_group = ${maxGroup}
-    `);
-    mainProcessLog("info", `-------- Done clearing most recent redo --------`);
+export async function resetTimelineChangeLog(db: DbConnection | DB) {
+    await withTransactionWithHistoryLock(async () => {
+        // With a WHERE clause: SQLite clears a table for a bare DELETE by rewriting its pages
+        // even when it is empty, which counts as a write. Every open calls this, and a write
+        // would make an unchanged show look edited, so a working copy would publish it again
+        // (ADR 0018).
+        await db
+            .delete(schema.timeline_change_log)
+            .where(isNotNull(schema.timeline_change_log.seq))
+            .run();
+        emitTimelineChange({ kind: "reset" });
+    });
+}
+
+/**
+ * Identifies the newest entry on the undo stack (the one Undo would revert),
+ * or null when there is nothing to undo. Two equal tokens mean nothing has
+ * changed the history since: that entry is still the one Undo reverts. Use it
+ * to offer "undo that one thing" (e.g. a toast's Undo) only while it is
+ * still the latest.
+ *
+ * The token is this window's count of new entries (bumped by every
+ * transaction with history, not by undo or redo) plus the entry's group and
+ * statements:
+ * - undo then redo of that entry brings back the same group and statements
+ *   with no new entry, so the token matches again: it is the latest again;
+ * - undo then a new edit can reuse the group, sequences and even the
+ *   statements (same row ids), but it is a new entry, so the count differs;
+ * - writes recorded outside transactionWithHistory change the statements.
+ * It is conservative: undoing a later edit, which puts this entry back on
+ * top, still counts as a change (that later edit was a new entry).
+ */
+export async function getLatestUndoEntryToken(
+    db: DbConnection,
+): Promise<string | null> {
+    const entry = await latestUndoEntry(db);
+    return entry === null ? null : `${historyEpoch}\n${entry}`;
+}
+
+/**
+ * Runs `func` in a transaction that joins the latest undo entry instead of making a new one,
+ * while that entry is still the one `token` names (getLatestUndoEntryToken). Returns
+ * `{ amended: false }`, having run nothing, when it isn't.
+ *
+ * It runs under the same lock as transactionWithHistory and undo/redo, so no wrapped edit, undo
+ * or redo can start or land inside it: every history row added after it starts is `func`'s. Those
+ * rows, which must all write the tables named in `tables`, are deleted in the same transaction:
+ * the latest entry's own statements already put those rows back to how they were before it, so
+ * Undo still returns to there. If `func` wrote any other table with history, it throws and the
+ * whole transaction rolls back, since that write would have no undo. Keep `func` short (no hashing
+ * or building large values in it): it holds the lock.
+ *
+ * Not for the timeline tables: their writes go through transactionWithHistory's change log and
+ * upkeep (timelineChanges, timelineHeldUpkeep), which an amend skips.
+ */
+export async function amendLatestUndoEntry<T>(
+    db: DbConnection,
+    token: string,
+    tables: readonly string[],
+    func: (tx: DbTransaction) => Promise<T>,
+    /** Runs in the same transaction once those rows are gone, for clean-up that reads history */
+    after?: (tx: DbTransaction, result: T) => Promise<void>,
+): Promise<{ amended: true; result: T } | { amended: false }> {
+    return await withTransactionWithHistoryLock(async () => {
+        const outcome = await db.transaction(async (tx) => {
+            if ((await getLatestUndoEntryTokenInTransaction(tx)) !== token)
+                return null;
+            const { history_undo } = schema;
+            const before =
+                (
+                    await tx
+                        .select({ last: max(history_undo.sequence) })
+                        .from(history_undo)
+                        .get()
+                )?.last ?? 0;
+            const result = await func(tx);
+            const added = await tx
+                .select({
+                    sequence: history_undo.sequence,
+                    sql: history_undo.sql,
+                })
+                .from(history_undo)
+                .where(gt(history_undo.sequence, before))
+                .all();
+            const amended = new Set(tables);
+            const ours = added.filter((row) =>
+                amended.has(historyStatementTable(row.sql) ?? ""),
+            );
+            if (ours.length > 0)
+                await tx
+                    .delete(history_undo)
+                    .where(
+                        inArray(
+                            history_undo.sequence,
+                            ours.map((row) => row.sequence),
+                        ),
+                    )
+                    .run();
+            const left = await tx
+                .select({ n: count() })
+                .from(history_undo)
+                .where(gt(history_undo.sequence, before))
+                .get();
+            if ((left?.n ?? 0) > 0)
+                throw new Error(
+                    `amendLatestUndoEntry: the amend wrote ${left!.n} history row(s) outside ${[...tables].join(", ")}`,
+                );
+            await after?.(tx, result);
+            // Its writes may have cleared the redo stack
+            return { result, bounds: await readHistoryBounds(tx) };
+        });
+        if (outcome === null) return { amended: false as const };
+        recordBounds(outcome.bounds);
+        notifyHistoryChange();
+        return { amended: true as const, result: outcome.result };
+    });
+}
+
+/**
+ * getLatestUndoEntryToken read inside `tx`, so a write can check that the entry it means to
+ * extend is still the latest in the same transaction that extends it.
+ */
+export async function getLatestUndoEntryTokenInTransaction(
+    tx: DbTransaction,
+): Promise<string | null> {
+    const entry = await latestUndoEntry(tx);
+    return entry === null ? null : `${historyEpoch}\n${entry}`;
+}
+
+/** The newest undo entry's group and statements, or null if there is none. */
+async function latestUndoEntry(
+    db: DbConnection | DbTransaction,
+): Promise<string | null> {
+    const top = await db
+        .select({ group: max(schema.history_undo.history_group) })
+        .from(schema.history_undo)
+        .get();
+    const group = top?.group;
+    if (group == null) return null;
+    const rows = await db
+        .select({
+            sequence: schema.history_undo.sequence,
+            sql: schema.history_undo.sql,
+        })
+        .from(schema.history_undo)
+        .where(eq(schema.history_undo.history_group, group))
+        .orderBy(asc(schema.history_undo.sequence));
+    return `${group}\n${rows.map((r) => `${r.sequence}:${r.sql}`).join("\n")}`;
 }
 
 /**
@@ -851,40 +1235,6 @@ export async function getRedoStackLength(db: DbConnection): Promise<number> {
 }
 
 /**
- * Decrement all of the undo actions in the most recent group down by one.
- *
- * This should be used when a database action should not create its own group, but the group number
- * was incremented to allow for rolling back changes due to error.
- *
- * @param db database connection
- */
-export async function decrementLastUndoGroup(db: DbConnection | DB) {
-    mainProcessLog("info", `-------- Decrementing last undo group --------`);
-    const maxGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as max_undo_group FROM ${Constants.UndoHistoryTableName}
-    `)) as { max_undo_group: number };
-    const maxGroup = maxGroupResult.max_undo_group;
-
-    const previousGroupResult = (await db.get(sql`
-        SELECT MAX(history_group) as previous_group FROM ${Constants.UndoHistoryTableName} WHERE history_group < ${maxGroup}
-    `)) as { previous_group: number };
-    const previousGroup = previousGroupResult.previous_group;
-
-    if (previousGroup) {
-        await db.run(sql`
-            UPDATE ${Constants.UndoHistoryTableName} SET history_group = ${previousGroup} WHERE history_group = ${maxGroup}
-        `);
-        await db.run(sql`
-            UPDATE ${Constants.HistoryStatsTableName} SET cur_undo_group = ${previousGroup}
-        `);
-    }
-    mainProcessLog(
-        "info",
-        `-------- Done decrementing last undo group --------`,
-    );
-}
-
-/**
  * Flatten all of the undo groups above the given group number.
  *
  * This is used when subsequent undo groups are created, but they should be part of the same group.
@@ -900,10 +1250,19 @@ export async function flattenUndoGroupsAbove(
         "info",
         `-------- Flattening undo groups above ${group} --------`,
     );
+    const merges =
+        (await db.get(
+            sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
+        )) != null;
     await db
         .update(schema.history_undo)
         .set({ history_group: group })
         .where(gt(schema.history_undo.history_group, group));
+    // Folded into `group`: the merged step is no one's alone
+    if (merges) {
+        recordGroupsGone("undo", { above: group });
+        recordGroupsGone("undo", { group });
+    }
     mainProcessLog(
         "info",
         `-------- Done flattening undo groups above ${group} --------`,
@@ -950,96 +1309,139 @@ export async function calculateHistorySize(db: DbConnection | DB) {
     return undoSize + redoSize;
 }
 
-/**
- * Retrieves the table name from an SQL statement.
- * Assumes the table name is surrounded by double quotes. E.g.`UPDATE "table_name"`
- *
- * @param sql The SQL statement to get the table name from
- * @returns The table name from the SQL statement
- */
-const tableNameFromSql = (sql: string): string => {
-    return sql.match(/"(.*?)"/)?.[0].replaceAll('"', "") || "";
-};
-
-/**
- * Get the action from an SQL statement used in the history table.
- * Only "UPDATE", "DELETE", or "INSERT" - "ERROR" if invalid
- *
- * @param sql The SQL statement to get the action from
- * @returns The action from the SQL statement.
- */
-const sqlActionFromSql = (
-    sql: string,
-): "UPDATE" | "DELETE" | "INSERT" | "ERROR" => {
-    const action = sql.split(" ")[0].toUpperCase();
-    if (action === "UPDATE" || action === "DELETE" || action === "INSERT")
-        return action;
-    return "ERROR";
-};
-
-const rowIdFromSql = (sql: string): number => {
-    return parseInt(sql.match(/WHERE rowid=(\d+)/)?.[0] || "-1");
-};
-
-type PerformHistoryActionResponse = {
+export type PerformHistoryActionResponse = {
     pageIdToGoTo: number | undefined;
     marcherIdsToSelect: Set<number> | undefined;
     queriesToInvalidate: string[][] | undefined;
+    /** The tables the action changed; empty when it didn't apply or there was nothing to do */
+    tableNames: ReadonlySet<string>;
+    /**
+     * True when the stack was empty, so nothing changed. Read in the action's own lock turn, so
+     * an edit or action queued before it counts.
+     */
+    nothingToDo?: boolean;
+    /** Set when the action didn't apply; both stacks are left as they were. */
+    failure?: { kind: "error"; message: string };
 };
 
 /**
+ * Performs an undo or redo and works out what to show afterwards: the page to jump to and the
+ * marchers to select.
+ *
+ * They come from the action's timeline change batch (`timelineHistoryFocus`, P7.13).
  *
  * @param type The type of history action to perform, either "undo" or "redo"
  * @param db The database connection to use, or undefined to create a new connection
+ * @param options.currentPageId the selected page; the focus stays on it when the action changed it
  * @returns Response from the history action
  */
 export async function performHistoryAction(
     type: "undo" | "redo",
-    db: DB,
+    db: DB | DbConnection,
+    options: { currentPageId?: number } = {},
 ): Promise<PerformHistoryActionResponse> {
-    const dbToUse = db;
-    let response: HistoryResponse;
+    // The focus is read in the action's own lock turn, after it commits and delivers its batch, so
+    // a queued undo, redo or edit can't run in between (two quick undo actions would otherwise both read
+    // the state after the second)
+    return withTransactionWithHistoryLock(() =>
+        performHistoryActionUnlocked(type, db, options),
+    );
+}
 
-    if (type === "undo") response = await performUndo(dbToUse);
-    else response = await performRedo(dbToUse);
+async function performHistoryActionUnlocked(
+    type: "undo" | "redo",
+    db: DB | DbConnection,
+    options: { currentPageId?: number },
+): Promise<PerformHistoryActionResponse> {
+    const response = await executeHistoryActionUnlocked(db, type);
+    const timelineFocus = response.success
+        ? await timelineHistoryFocus(
+              db,
+              response.timelineBatch ?? { changes: [] },
+              {
+                  currentPageId: options.currentPageId,
+                  beatsChanged: response.tableNames.has(
+                      getTableName(schema.beats),
+                  ),
+              },
+          )
+        : undefined;
 
-    const modifiedPageIds: Set<number> = new Set();
-    const modifiedMarcherIdsForPage: Record<number, Set<number>> = {};
-
-    for (const sqlStatement of response.sqlStatements) {
-        const tableName = tableNameFromSql(sqlStatement);
-        if (
-            tableName === "marcher_pages" &&
-            sqlActionFromSql(sqlStatement) !== "DELETE"
-        ) {
-            const marcherPageId = rowIdFromSql(sqlStatement);
-            const marcherPage = await db.query.marcher_pages.findFirst({
-                where: (marcher_pages, { eq }) =>
-                    eq(marcher_pages.id, marcherPageId),
-            });
-            if (marcherPage) {
-                if (!modifiedMarcherIdsForPage[marcherPage.page_id]) {
-                    modifiedMarcherIdsForPage[marcherPage.page_id] = new Set();
-                }
-                modifiedMarcherIdsForPage[marcherPage.page_id].add(
-                    marcherPage.marcher_id,
-                );
-                modifiedPageIds.add(marcherPage.page_id);
-            }
-        }
-    }
+    if (!response.success)
+        return {
+            pageIdToGoTo: undefined,
+            marcherIdsToSelect: undefined,
+            queriesToInvalidate: undefined,
+            tableNames: new Set(),
+            failure: {
+                kind: "error",
+                message: response.error?.message ?? "unknown error",
+            },
+        };
 
     const queriesToInvalidate: string[][] = tableNamesToQueryKeys(
         response.tableNames,
     );
 
-    const pageIdToGoTo =
-        modifiedPageIds.size > 0
-            ? Math.max(...Array.from(modifiedPageIds))
-            : undefined;
-    const marcherIdsToSelect = pageIdToGoTo
-        ? modifiedMarcherIdsForPage[pageIdToGoTo]
-        : undefined;
+    return {
+        pageIdToGoTo: timelineFocus?.pageIdToGoTo,
+        marcherIdsToSelect: timelineFocus?.marcherIdsToSelect,
+        queriesToInvalidate,
+        tableNames: response.tableNames,
+        nothingToDo: response.sqlStatements.length === 0,
+    };
+}
 
-    return { pageIdToGoTo, marcherIdsToSelect, queriesToInvalidate };
+/** Why an agent's undo was refused (ADR 0022 §5), checked in this order. */
+export type AgentUndoRefusalCode =
+    | "unknown_step"
+    | "already_undone"
+    | "not_newest_step";
+
+export type AgentUndoResult =
+    | { readonly ok: true; readonly response: PerformHistoryActionResponse }
+    | { readonly ok: false; readonly code: AgentUndoRefusalCode };
+
+/**
+ * Undoes an agent's own step, named by the id `runAgentStep` returned, only while it is the
+ * newest step still applied (the top of the undo stack). Otherwise it is refused, first match
+ * wins: `unknown_step` when the id was never issued or no longer exists (retired by a new edit
+ * after an undo, pruned at the group limit, or from a show since closed); `already_undone` when
+ * the person has undone it; `not_newest_step` when a later step sits above it. If the person
+ * redoes the step, it is the newest again and may be undone.
+ *
+ * The check and the undo run in one turn of the history lock, so no edit lands between them. A
+ * failed undo comes back as `ok: true` with the response's `failure`, as the person's would.
+ *
+ * @param options.currentPageId the selected page, for the response's focus (as performHistoryAction)
+ */
+export async function undoAgentStep(
+    db: DbConnection,
+    stepId: string,
+    options: { currentPageId?: number } = {},
+): Promise<AgentUndoResult> {
+    return withTransactionWithHistoryLock(async () => {
+        const location = locateStep(stepId);
+        if (location.where === "unknown")
+            return { ok: false, code: "unknown_step" } as const;
+        // Its group can have gone without the record hearing of it (a write outside the wrapper)
+        if (!(await groupExists(db, location.where, location.group))) {
+            forgetStep(stepId);
+            return { ok: false, code: "unknown_step" } as const;
+        }
+        if (location.where === "redo")
+            return { ok: false, code: "already_undone" } as const;
+        const top = (
+            await db
+                .select({ group: max(schema.history_undo.history_group) })
+                .from(schema.history_undo)
+                .get()
+        )?.group;
+        if (top !== location.group)
+            return { ok: false, code: "not_newest_step" } as const;
+        return {
+            ok: true,
+            response: await performHistoryActionUnlocked("undo", db, options),
+        } as const;
+    });
 }

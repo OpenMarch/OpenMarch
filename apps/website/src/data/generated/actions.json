@@ -1,0 +1,3879 @@
+{
+    "launchLoadFileDialogue": {
+        "label": "Open file…",
+        "category": "file",
+        "bindings": []
+    },
+    "launchSaveFileDialogue": {
+        "label": "Save a copy…",
+        "category": "file",
+        "bindings": []
+    },
+    "saveNow": {
+        "label": "Save now",
+        "category": "file",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "S"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "S"
+                    ]
+                }
+            }
+        ]
+    },
+    "launchNewFileDialogue": {
+        "label": "New file…",
+        "category": "file",
+        "bindings": []
+    },
+    "importDrillIntoShow": {
+        "label": "Add a drill from another app…",
+        "category": "file",
+        "bindings": []
+    },
+    "launchInsertAudioFileDialogue": {
+        "label": "Add audio file…",
+        "category": "file",
+        "bindings": []
+    },
+    "closeFile": {
+        "label": "Close file",
+        "category": "file",
+        "bindings": []
+    },
+    "openExportDialog": {
+        "label": "Export…",
+        "category": "file",
+        "bindings": []
+    },
+    "exportCoordinateSheets": {
+        "label": "Export coordinate sheets…",
+        "category": "file",
+        "bindings": []
+    },
+    "exportDrillCharts": {
+        "label": "Export drill charts…",
+        "category": "file",
+        "bindings": []
+    },
+    "exportVideo": {
+        "label": "Export video…",
+        "category": "file",
+        "bindings": []
+    },
+    "exportToMobile": {
+        "label": "Export to OpenMarch Mobile…",
+        "category": "file",
+        "bindings": []
+    },
+    "launchImportMusicXmlFileDialogue": {
+        "label": "Import MusicXML…",
+        "category": "file",
+        "bindings": []
+    },
+    "performUndo": {
+        "label": "Undo",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Z"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Z"
+                    ]
+                }
+            }
+        ]
+    },
+    "performRedo": {
+        "label": "Redo",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "Z"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "Z"
+                    ]
+                }
+            }
+        ]
+    },
+    "showRecentChanges": {
+        "label": "Recent changes",
+        "category": "edit",
+        "bindings": []
+    },
+    "nextPage": {
+        "label": "Next page",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "E"
+                    ]
+                }
+            }
+        ]
+    },
+    "lastPage": {
+        "label": "Last page",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "E"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "End"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "End"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "E"
+                    ]
+                }
+            }
+        ]
+    },
+    "previousPage": {
+        "label": "Previous page",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Q"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Q"
+                    ]
+                }
+            }
+        ]
+    },
+    "firstPage": {
+        "label": "First page",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "Q"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Q"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "Home"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Home"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "Q"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "Q"
+                    ]
+                }
+            }
+        ]
+    },
+    "nextBeat": {
+        "label": "Next beat",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "E"
+                    ]
+                }
+            }
+        ]
+    },
+    "previousBeat": {
+        "label": "Previous beat",
+        "category": "navigation",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "Q"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Q"
+                    ]
+                }
+            }
+        ]
+    },
+    "playPause": {
+        "label": "Play / stop",
+        "category": "playback",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Space"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Space"
+                    ]
+                }
+            }
+        ]
+    },
+    "playPage": {
+        "label": "Play from playhead / pause",
+        "category": "playback",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "Space"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Space"
+                    ]
+                }
+            }
+        ]
+    },
+    "playOn": {
+        "label": "Play on from the start flag",
+        "category": "playback",
+        "expertOnly": true,
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "Space"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Space"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleLoop": {
+        "label": "Loop on / off",
+        "category": "playback",
+        "expertOnly": true,
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "C"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "C"
+                    ]
+                }
+            }
+        ]
+    },
+    "holdFasterPlayback": {
+        "label": "Double speed while held",
+        "category": "playback",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "]"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "]"
+                    ]
+                }
+            }
+        ]
+    },
+    "holdSlowerPlayback": {
+        "label": "Half speed while held",
+        "category": "playback",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "["
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "["
+                    ]
+                }
+            }
+        ]
+    },
+    "nextPlaybackSpeed": {
+        "label": "Next playback speed",
+        "category": "playback",
+        "bindings": []
+    },
+    "previousPlaybackSpeed": {
+        "label": "Previous playback speed",
+        "category": "playback",
+        "bindings": []
+    },
+    "resetPlaybackSpeed": {
+        "label": "Normal playback speed",
+        "category": "playback",
+        "bindings": []
+    },
+    "toggleMetronome": {
+        "label": "Toggle metronome",
+        "category": "playback",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "K"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "K"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "M"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "M"
+                    ]
+                }
+            }
+        ]
+    },
+    "setAllMarchersToPreviousPage": {
+        "label": "Clear this page (all marchers)",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "P"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "P"
+                    ]
+                }
+            }
+        ]
+    },
+    "setSelectedMarchersToPreviousPage": {
+        "label": "Clear this page (selected)",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "P"
+                    ]
+                }
+            }
+        ]
+    },
+    "setAllMarchersToPreviousPageAndFollowing": {
+        "label": "Clear this page (all marchers), later pages move back too",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "setSelectedMarchersToPreviousPageAndFollowing": {
+        "label": "Clear this page (selected), later pages move back too",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineDefineAsShown": {
+        "label": "Define as shown",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineHoldFromPrevious": {
+        "label": "Hold from last keyframe",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "H"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "H"
+                    ]
+                }
+            }
+        ]
+    },
+    "timelineHoldOverWindow": {
+        "label": "Hold from start flag to playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineHoldStyleDefault": {
+        "label": "Hold style: Show setting",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineHoldStyleStand": {
+        "label": "Hold style: Stand",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineHoldStyleMarkTime": {
+        "label": "Hold style: Mark time",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "timelineHoldStyleHighMarkTime": {
+        "label": "Hold style: High mark time",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueAddSelected": {
+        "label": "Add selected to this cue",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueRemoveSelected": {
+        "label": "Remove selected from this cue",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMakeLasting": {
+        "label": "Make cue lasting",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMakeMomentary": {
+        "label": "Make cue momentary",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveToPlayhead": {
+        "label": "Move cue to playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "hideFromPlayhead": {
+        "label": "Hide from playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "showFromPlayhead": {
+        "label": "Show from playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueDelete": {
+        "label": "Delete cue",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "toggleMovesLane": {
+        "label": "Show or hide the Moves lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "equipmentIconsOff": {
+        "label": "Equipment icons: Off",
+        "category": "field",
+        "bindings": []
+    },
+    "equipmentIconsChanged": {
+        "label": "Equipment icons: Holding something else",
+        "category": "field",
+        "bindings": []
+    },
+    "equipmentIconsEveryone": {
+        "label": "Equipment icons: Everyone",
+        "category": "field",
+        "bindings": []
+    },
+    "toggleEquipmentIcons": {
+        "label": "Show or hide equipment icons",
+        "category": "field",
+        "bindings": []
+    },
+    "equipmentIconsBeside": {
+        "label": "Equipment icons: After the drill number",
+        "category": "field",
+        "bindings": []
+    },
+    "equipmentIconsOnDot": {
+        "label": "Equipment icons: Instead of the dot",
+        "category": "field",
+        "bindings": []
+    },
+    "equipmentIconsOnNumber": {
+        "label": "Equipment icons: Instead of the drill number",
+        "category": "field",
+        "bindings": []
+    },
+    "cueEndAtPlayhead": {
+        "label": "End cue at playhead",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "toggleEquipmentLane": {
+        "label": "Show or hide the Equipment lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "toggleFacingLane": {
+        "label": "Show or hide the Facing lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "toggleVisibleLane": {
+        "label": "Show or hide the Visible lane",
+        "category": "timeline",
+        "bindings": []
+    },
+    "facingFront": {
+        "label": "Facing: Front",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "0"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "0"
+                    ]
+                }
+            }
+        ]
+    },
+    "facingBack": {
+        "label": "Facing: Back",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "B"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "B"
+                    ]
+                }
+            }
+        ]
+    },
+    "facingSide1": {
+        "label": "Facing: Side 1",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "1"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "1"
+                    ]
+                }
+            }
+        ]
+    },
+    "facingSide2": {
+        "label": "Facing: Side 2",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "2"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "2"
+                    ]
+                }
+            }
+        ]
+    },
+    "facingTurnLeft": {
+        "label": "Facing: Turn left 45°",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "["
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "["
+                    ]
+                }
+            }
+        ]
+    },
+    "facingTurnRight": {
+        "label": "Facing: Turn right 45°",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "]"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "]"
+                    ]
+                }
+            }
+        ]
+    },
+    "facingAngle": {
+        "label": "Facing: Angle…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueEditTurn": {
+        "label": "Edit turn…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveToCount": {
+        "label": "Move to count…",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "cueMoveEarlier": {
+        "label": "Move a count earlier",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "cueMoveLater": {
+        "label": "Move a count later",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "setAllMarchersToNextPage": {
+        "label": "Move to next page's spots (all marchers)",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "N"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "N"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "N"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "N"
+                    ]
+                }
+            }
+        ]
+    },
+    "setSelectedMarchersToNextPage": {
+        "label": "Move to next page's spots (selected)",
+        "category": "batchEdit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "N"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "N"
+                    ]
+                }
+            }
+        ]
+    },
+    "snapToNearestCustomFraction": {
+        "label": "Snap to grid",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "1"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "1"
+                    ]
+                }
+            }
+        ]
+    },
+    "lockX": {
+        "label": "Lock X axis",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Y"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Y"
+                    ]
+                }
+            }
+        ]
+    },
+    "lockY": {
+        "label": "Lock Y axis",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "X"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "X"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleSnap": {
+        "label": "Toggle Snap",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "M"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "M"
+                    ]
+                }
+            }
+        ]
+    },
+    "alignVertically": {
+        "label": "Align vertically",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "alignHorizontally": {
+        "label": "Align horizontally",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "H"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "H"
+                    ]
+                }
+            }
+        ]
+    },
+    "evenlyDistributeVertically": {
+        "label": "Distribute vertically",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "evenlyDistributeHorizontally": {
+        "label": "Distribute horizontally",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "H"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "H"
+                    ]
+                }
+            }
+        ]
+    },
+    "flipHorizontal": {
+        "label": "Flip horizontally",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "F"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "F"
+                    ]
+                }
+            }
+        ]
+    },
+    "flipVertical": {
+        "label": "Flip vertically",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "F"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "F"
+                    ]
+                }
+            }
+        ]
+    },
+    "swapMarchers": {
+        "label": "Swap two marchers",
+        "category": "alignment",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "S"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "S"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleStartFlagPositions": {
+        "label": "Toggle start flag positions",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "N"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "N"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleNextPagePaths": {
+        "label": "Toggle next page paths",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "M"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "M"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleMarcherLabels": {
+        "label": "Show or hide drill numbers",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleShapeOutlines": {
+        "label": "Show or hide shape outlines",
+        "category": "ui",
+        "bindings": []
+    },
+    "togglePerformerFigures": {
+        "label": "Show or hide performer figures",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleFacingArrows": {
+        "label": "Show or hide which way performers face",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleHiddenOnField": {
+        "label": "Show or hide marchers and props off the field",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleFieldVenue": {
+        "label": "Show or hide venue on field",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleFieldViewFrom": {
+        "label": "View field from audience or performers",
+        "category": "ui",
+        "bindings": []
+    },
+    "rotateFieldViewClockwise": {
+        "label": "Rotate field view clockwise",
+        "category": "ui",
+        "bindings": []
+    },
+    "rotateFieldViewCounterclockwise": {
+        "label": "Rotate field view counterclockwise",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleView3dCameraOnField": {
+        "label": "Show or hide 3D View camera on field",
+        "category": "ui",
+        "bindings": []
+    },
+    "openFieldMenu": {
+        "label": "Open the field menu",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "ContextMenu"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "ContextMenu"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "F10"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "F10"
+                    ]
+                }
+            }
+        ]
+    },
+    "openSettings": {
+        "label": "Settings…",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        ","
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        ","
+                    ]
+                }
+            }
+        ]
+    },
+    "openHelp": {
+        "label": "Get help",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "F1"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "F1"
+                    ]
+                }
+            }
+        ]
+    },
+    "reportFeedback": {
+        "label": "Report a bug or send feedback",
+        "category": "ui",
+        "bindings": []
+    },
+    "viewMyReports": {
+        "label": "View my reports",
+        "category": "ui",
+        "bindings": []
+    },
+    "checkForUpdates": {
+        "label": "Check for updates",
+        "category": "ui",
+        "bindings": []
+    },
+    "openView3d": {
+        "label": "Open 3D View",
+        "category": "ui",
+        "bindings": []
+    },
+    "openFrontEnsemble": {
+        "label": "Open front ensemble and podiums",
+        "category": "ui",
+        "bindings": []
+    },
+    "editSelectedItem": {
+        "label": "Edit selected prop or equipment",
+        "category": "edit",
+        "bindings": []
+    },
+    "unlockSelectedItem": {
+        "label": "Unlock selected prop or equipment",
+        "category": "edit",
+        "bindings": []
+    },
+    "lockSelectedItem": {
+        "label": "Lock selected prop or equipment",
+        "category": "edit",
+        "bindings": []
+    },
+    "resizeSelectedItem": {
+        "label": "Resize and turn",
+        "category": "edit",
+        "bindings": []
+    },
+    "importModel": {
+        "label": "Import a 3D model…",
+        "category": "file",
+        "bindings": []
+    },
+    "placeImportedModel": {
+        "label": "Place an imported model",
+        "category": "edit",
+        "bindings": []
+    },
+    "openAssets": {
+        "label": "Open the show's assets",
+        "category": "ui",
+        "bindings": []
+    },
+    "addFlag": {
+        "label": "Add a flag to the show",
+        "category": "ui",
+        "bindings": []
+    },
+    "equipmentShowFlag": {
+        "label": "Equipment: one of the show's flags",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingShowFlag": {
+        "label": "Select who holds one of the show's flags",
+        "category": "select",
+        "bindings": []
+    },
+    "removeUnusedAssets": {
+        "label": "Remove unused assets…",
+        "category": "file",
+        "bindings": []
+    },
+    "addFrontEnsembleEquipment": {
+        "label": "Add front ensemble equipment or podium",
+        "category": "ui",
+        "bindings": []
+    },
+    "togglePreview": {
+        "label": "Preview the show",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "P"
+                    ]
+                }
+            }
+        ]
+    },
+    "showShortcuts": {
+        "label": "Keyboard shortcuts",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "/"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "/"
+                    ]
+                }
+            }
+        ]
+    },
+    "openCommandPalette": {
+        "label": "Command palette",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "K"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "K"
+                    ]
+                }
+            }
+        ]
+    },
+    "openCommandBar": {
+        "label": "Command bar",
+        "category": "ui",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "/"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "/"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeBlock": {
+        "label": "Shape: Box",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "B"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "B"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeCircle": {
+        "label": "Shape: Circle",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "O"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "O"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeLine": {
+        "label": "Shape: Line",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "L"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "L"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeCurve": {
+        "label": "Shape: Curve / Draw",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeArc": {
+        "label": "Shape: Arc",
+        "category": "shape",
+        "bindings": []
+    },
+    "openShapeRing": {
+        "label": "Favorites ring: hold to pick a shape, tap to keep it open",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
+    "applyShape": {
+        "label": "Place marchers on the shape",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↩"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Enter"
+                    ]
+                }
+            }
+        ]
+    },
+    "applyShapeLoose": {
+        "label": "Place marchers without keeping the shape",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "↩"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Enter"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeRemoveLastPoint": {
+        "label": "Shape: Remove the last point while drawing",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌫"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Backspace"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌦"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Del"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeDiscard": {
+        "label": "Shape: Discard",
+        "category": "shape",
+        "bindings": []
+    },
+    "propFinishDrawing": {
+        "label": "Prop: Finish drawing",
+        "category": "edit",
+        "bindings": []
+    },
+    "propRemoveLastPoint": {
+        "label": "Prop: Remove the last corner while drawing",
+        "category": "edit",
+        "bindings": []
+    },
+    "propCancelDrawing": {
+        "label": "Prop: Cancel drawing",
+        "category": "edit",
+        "bindings": []
+    },
+    "mirrorSideToSide": {
+        "label": "Mirrored paste: Mirror side to side",
+        "category": "shape",
+        "bindings": []
+    },
+    "mirrorFrontToBack": {
+        "label": "Mirrored paste: Mirror front to back",
+        "category": "shape",
+        "bindings": []
+    },
+    "mirrorBoth": {
+        "label": "Mirrored paste: Mirror both ways",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeQuarterTurn": {
+        "label": "Shape: Turn 90° clockwise",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeEvenOut": {
+        "label": "Shape: Even out the outline",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeExpand": {
+        "label": "Shape: Expand, keeping the proportions",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeShrink": {
+        "label": "Shape: Shrink, keeping the proportions",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeRecalculate": {
+        "label": "Shape: Recalculate who goes where",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapePickByHand": {
+        "label": "Shape: Pick who goes where by hand",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "W"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "W"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapePreviewMove": {
+        "label": "Shape: Preview the move",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeHideMarchers": {
+        "label": "Shape: Hide the marchers (hold to peek, tap to keep hidden)",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "H"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "H"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeGroup": {
+        "label": "Group selection",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "G"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "G"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "G"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "G"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeUngroup": {
+        "label": "Shape: Ungroup",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "G"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "G"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "G"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "G"
+                    ]
+                }
+            }
+        ]
+    },
+    "shapeSplitHere": {
+        "label": "Shape: Split here",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeSplit": {
+        "label": "Shape: Split…",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeSplitFromHere": {
+        "label": "Shape: Split from here…",
+        "category": "shape",
+        "bindings": []
+    },
+    "pathPen": {
+        "label": "Path pen",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "P"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "P"
+                    ]
+                }
+            }
+        ]
+    },
+    "editPath": {
+        "label": "Edit path",
+        "category": "path",
+        "bindings": []
+    },
+    "recordPath": {
+        "label": "Record path",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
+    "removePath": {
+        "label": "Remove path",
+        "category": "path",
+        "bindings": []
+    },
+    "refitPath": {
+        "label": "Re-fit path",
+        "category": "path",
+        "bindings": []
+    },
+    "adjustRemoveKey": {
+        "label": "Remove bend point",
+        "category": "path",
+        "bindings": []
+    },
+    "editLine": {
+        "label": "Edit marcher's line",
+        "category": "path",
+        "bindings": []
+    },
+    "adjustResetSpot": {
+        "label": "Match group",
+        "category": "path",
+        "bindings": []
+    },
+    "adjustAcknowledge": {
+        "label": "Keep moved bends",
+        "category": "path",
+        "bindings": []
+    },
+    "detachPath": {
+        "label": "Detach from group path",
+        "category": "path",
+        "bindings": []
+    },
+    "detachAllPath": {
+        "label": "Detach all marchers",
+        "category": "path",
+        "bindings": []
+    },
+    "rejoinPath": {
+        "label": "Rejoin group path",
+        "category": "path",
+        "bindings": []
+    },
+    "followTrail": {
+        "label": "Follow",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "L"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "L"
+                    ]
+                }
+            }
+        ]
+    },
+    "followPreview": {
+        "label": "Preview the follow walk",
+        "category": "path",
+        "bindings": []
+    },
+    "followEndsTrail": {
+        "label": "Follow: ends from the trail",
+        "category": "path",
+        "bindings": []
+    },
+    "followEndsKeep": {
+        "label": "Follow: keep end spots",
+        "category": "path",
+        "bindings": []
+    },
+    "followEndsRipple": {
+        "label": "Follow: ripple into the end spots' form",
+        "category": "path",
+        "bindings": []
+    },
+    "reverseTrail": {
+        "label": "Reverse leader",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "L"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "L"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleMarcherOrder": {
+        "label": "Show order",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "O"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "O"
+                    ]
+                }
+            }
+        ]
+    },
+    "setMarcherOrder": {
+        "label": "Set order",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "O"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "O"
+                    ]
+                }
+            }
+        ]
+    },
+    "reverseMarcherOrder": {
+        "label": "Reverse order",
+        "category": "path",
+        "bindings": []
+    },
+    "clearMarcherOrder": {
+        "label": "Clear order",
+        "category": "path",
+        "bindings": []
+    },
+    "pathPointCorner": {
+        "label": "Corner point",
+        "category": "path",
+        "bindings": []
+    },
+    "pathPointSmooth": {
+        "label": "Smooth point",
+        "category": "path",
+        "bindings": []
+    },
+    "shapeEnterBox": {
+        "label": "Select only this marcher",
+        "category": "shape",
+        "bindings": []
+    },
+    "shapeCenterPivot": {
+        "label": "Shape: Move the pivot back to the center",
+        "category": "shape",
+        "bindings": []
+    },
+    "copyFormation": {
+        "label": "Copy",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "C"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "C"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "C"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "C"
+                    ]
+                }
+            }
+        ]
+    },
+    "pasteFormation": {
+        "label": "Paste",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "V"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "pasteAsPositions": {
+        "label": "Paste a copied shape as its positions",
+        "category": "edit",
+        "bindings": []
+    },
+    "clearClipboard": {
+        "label": "Clear the clipboard",
+        "category": "edit",
+        "bindings": []
+    },
+    "pasteFormationInPlace": {
+        "label": "Paste exactly",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "V"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "pasteMirrored": {
+        "label": "Paste mirrored",
+        "category": "edit",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⌘",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "V"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⌥",
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "cancelAlignmentUpdates": {
+        "label": "Cancel or deselect",
+        "category": "cursor",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Esc"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Esc"
+                    ]
+                }
+            }
+        ]
+    },
+    "selectAllMarchers": {
+        "label": "Select all",
+        "category": "select",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "A"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "A"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "A"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "A"
+                    ]
+                }
+            }
+        ]
+    },
+    "selectSameSection": {
+        "label": "Select same section",
+        "category": "select",
+        "bindings": []
+    },
+    "selectSameEquipment": {
+        "label": "Select same equipment",
+        "category": "select",
+        "bindings": []
+    },
+    "selectSection": {
+        "label": "Select section",
+        "category": "select",
+        "bindings": []
+    },
+    "selectFamily": {
+        "label": "Select family",
+        "category": "select",
+        "bindings": []
+    },
+    "selectTag": {
+        "label": "Select tag",
+        "category": "select",
+        "bindings": []
+    },
+    "toggleLassoSelect": {
+        "label": "Switch between box and lasso select",
+        "category": "select",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "V"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "V"
+                    ]
+                }
+            }
+        ]
+    },
+    "timelineUnsetHere": {
+        "label": "Remove keyframe",
+        "category": "timeline",
+        "bindings": []
+    },
+    "timelineUnsetHereAndFollowing": {
+        "label": "Remove keyframe, later pages move back too",
+        "category": "timeline",
+        "bindings": []
+    },
+    "toggleEditorMode": {
+        "label": "Switch between Basic and Expert",
+        "category": "timeline",
+        "bindings": []
+    },
+    "timelineGoTo": {
+        "label": "Go to a page, measure or rehearsal mark",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "G"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "G"
+                    ]
+                }
+            }
+        ]
+    },
+    "timelineCreatePageAtPlayhead": {
+        "label": "Create page at playhead",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "F"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "F"
+                    ]
+                }
+            }
+        ]
+    },
+    "timelineCreateSubsetAtPlayhead": {
+        "label": "Create subset at playhead",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "F"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "F"
+                    ]
+                }
+            }
+        ]
+    },
+    "timelineSplitMoveAtPlayhead": {
+        "label": "Split the move at the playhead",
+        "category": "timeline",
+        "bindings": []
+    },
+    "splitSelectedIntoNewMove": {
+        "label": "Split selected marchers into a new move",
+        "category": "timeline",
+        "bindings": []
+    },
+    "mergeMoveIntoPage": {
+        "label": "Merge this move into its page",
+        "category": "timeline",
+        "bindings": []
+    },
+    "timelineZoomIn": {
+        "label": "Zoom the timeline in",
+        "category": "timeline",
+        "bindings": []
+    },
+    "timelineZoomOut": {
+        "label": "Zoom the timeline out",
+        "category": "timeline",
+        "bindings": []
+    },
+    "timelineFit": {
+        "label": "Fit the show in the timeline",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "Z"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Z"
+                    ]
+                }
+            }
+        ]
+    },
+    "toggleTempoMode": {
+        "label": "Edit music on / off",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "T"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "T"
+                    ]
+                }
+            }
+        ]
+    },
+    "tapTempo": {
+        "label": "Tap tempo",
+        "category": "timeline",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "T"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "T"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldAddXCheckpoint": {
+        "label": "Add X checkpoint on both sides",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldAddYCheckpoint": {
+        "label": "Add Y checkpoint",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldAddXCheckpointSeries": {
+        "label": "Add X checkpoints every few steps",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldAddYCheckpointSeries": {
+        "label": "Add Y checkpoints every few steps",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditMode": {
+        "label": "Edit field",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "E"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌃",
+                        "⇧",
+                        "E"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "E"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditLines": {
+        "label": "Edit field lines",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditDone": {
+        "label": "Done editing the field",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Esc"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Esc"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditDiscard": {
+        "label": "Discard field changes",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditMirror": {
+        "label": "Mirror sides",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "M"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "M"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditAddXLine": {
+        "label": "Add X line",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "X"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "X"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditAddYLine": {
+        "label": "Add Y line",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Y"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Y"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditEditLine": {
+        "label": "Type the picked line's position",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↩"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Enter"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "F2"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "F2"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditDeleteLines": {
+        "label": "Delete lines",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌦"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Del"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌫"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Backspace"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditToggleVisible": {
+        "label": "Hide or show lines",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "H"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "H"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditToggleReference": {
+        "label": "Use lines as reference or not",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "R"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "R"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNextLine": {
+        "label": "Pick the next line",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Tab"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Tab"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditPreviousLine": {
+        "label": "Pick the previous line",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "Tab"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "Tab"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNextPane": {
+        "label": "Go between the field and the Field panel",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "F6"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "F6"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditPreviousPane": {
+        "label": "Go between the Field panel and the field",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "F6"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "F6"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditImportImage": {
+        "label": "Import field background image…",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditRemoveImage": {
+        "label": "Remove field background image",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditSelectAllLines": {
+        "label": "Select all lines",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditSelectAllXLines": {
+        "label": "Select all X lines",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditSelectAllYLines": {
+        "label": "Select all Y lines",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditEveryOther": {
+        "label": "Keep every other line picked",
+        "category": "field",
+        "bindings": []
+    },
+    "fieldEditResetNames": {
+        "label": "Name lines from their position",
+        "category": "field",
+        "bindings": []
+    },
+    "moveSelectedMarchersUp": {
+        "label": "Nudge up",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersUpFree": {
+        "label": "Nudge up (no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersUpFine": {
+        "label": "Nudge up (¼ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "↑"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersUpCoarse": {
+        "label": "Nudge up (4 steps)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersUpCoarseFree": {
+        "label": "Nudge up (4 steps, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⌘",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersUpTenth": {
+        "label": "Nudge up (⅒ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "↑"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "⌘",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "Shift",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDown": {
+        "label": "Nudge down",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDownFree": {
+        "label": "Nudge down (no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDownFine": {
+        "label": "Nudge down (¼ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "↓"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDownCoarse": {
+        "label": "Nudge down (4 steps)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDownCoarseFree": {
+        "label": "Nudge down (4 steps, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⌘",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersDownTenth": {
+        "label": "Nudge down (⅒ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "↓"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "⌘",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "Shift",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeft": {
+        "label": "Nudge left",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeftFree": {
+        "label": "Nudge left (no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeftFine": {
+        "label": "Nudge left (¼ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "←"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeftCoarse": {
+        "label": "Nudge left (4 steps)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeftCoarseFree": {
+        "label": "Nudge left (4 steps, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⌘",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersLeftTenth": {
+        "label": "Nudge left (⅒ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "←"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "⌘",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "Shift",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRight": {
+        "label": "Nudge right",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRightFree": {
+        "label": "Nudge right (no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRightFine": {
+        "label": "Nudge right (¼ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "→"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Alt",
+                        "Shift",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRightCoarse": {
+        "label": "Nudge right (4 steps)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌘",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRightCoarseFree": {
+        "label": "Nudge right (4 steps, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⌘",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "moveSelectedMarchersRightTenth": {
+        "label": "Nudge right (⅒ step, no snap)",
+        "category": "movement",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "⌘",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Shift",
+                        "→"
+                    ]
+                }
+            },
+            {
+                "mac": {
+                    "keys": [
+                        "⌥",
+                        "⇧",
+                        "⌘",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Ctrl",
+                        "Alt",
+                        "Shift",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeUp": {
+        "label": "Move lines back",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeUpFine": {
+        "label": "Move lines back (half step)",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "↑"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "↑"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeDown": {
+        "label": "Move lines forward",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeDownFine": {
+        "label": "Move lines forward (half step)",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "↓"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "↓"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeLeft": {
+        "label": "Move lines left",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeLeftFine": {
+        "label": "Move lines left (half step)",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "←"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "←"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeRight": {
+        "label": "Move lines right",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "fieldEditNudgeRightFine": {
+        "label": "Move lines right (half step)",
+        "category": "field",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "⇧",
+                        "→"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Shift",
+                        "→"
+                    ]
+                }
+            }
+        ]
+    },
+    "equipmentUsual": {
+        "label": "Equipment: Their own instrument",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "equipmentNone": {
+        "label": "Equipment: Nothing",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingNone": {
+        "label": "Select empty hands",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentFlag": {
+        "label": "Equipment: Flag",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingFlag": {
+        "label": "Select Flags",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentSwingFlag": {
+        "label": "Equipment: Swing flag",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingSwingFlag": {
+        "label": "Select Swing flags",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentDoubleSwingFlag": {
+        "label": "Equipment: Double swing flags",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingDoubleSwingFlag": {
+        "label": "Select Double swing flags",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentRifle": {
+        "label": "Equipment: Rifle",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingRifle": {
+        "label": "Select Rifles",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentSabre": {
+        "label": "Equipment: Sabre",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingSabre": {
+        "label": "Select Sabres",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentTrumpet": {
+        "label": "Equipment: Trumpet",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingTrumpet": {
+        "label": "Select Trumpets",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentMellophone": {
+        "label": "Equipment: Mellophone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingMellophone": {
+        "label": "Select Mellophones",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentBaritone": {
+        "label": "Equipment: Baritone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingBaritone": {
+        "label": "Select Baritones",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentEuphonium": {
+        "label": "Equipment: Euphonium",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingEuphonium": {
+        "label": "Select Euphoniums",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentTrombone": {
+        "label": "Equipment: Trombone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingTrombone": {
+        "label": "Select Trombones",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentBassTrombone": {
+        "label": "Equipment: Bass trombone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingBassTrombone": {
+        "label": "Select Bass trombones",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentTuba": {
+        "label": "Equipment: Tuba",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingTuba": {
+        "label": "Select Tubas",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentSousaphone": {
+        "label": "Equipment: Sousaphone",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingSousaphone": {
+        "label": "Select Sousaphones",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentPiccolo": {
+        "label": "Equipment: Piccolo",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingPiccolo": {
+        "label": "Select Piccolos",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentFlute": {
+        "label": "Equipment: Flute",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingFlute": {
+        "label": "Select Flutes",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentClarinet": {
+        "label": "Equipment: Clarinet",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingClarinet": {
+        "label": "Select Clarinets",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentBassClarinet": {
+        "label": "Equipment: Bass clarinet",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingBassClarinet": {
+        "label": "Select Bass clarinets",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentSopranoSax": {
+        "label": "Equipment: Soprano sax",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingSopranoSax": {
+        "label": "Select Soprano saxes",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentAltoSax": {
+        "label": "Equipment: Alto sax",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingAltoSax": {
+        "label": "Select Alto saxes",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentTenorSax": {
+        "label": "Equipment: Tenor sax",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingTenorSax": {
+        "label": "Select Tenor saxes",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentBariSax": {
+        "label": "Equipment: Bari sax",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingBariSax": {
+        "label": "Select Bari saxes",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentSnare": {
+        "label": "Equipment: Snare",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingSnare": {
+        "label": "Select Snares",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentTenors": {
+        "label": "Equipment: Tenors",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingTenors": {
+        "label": "Select Tenors",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentBassDrum": {
+        "label": "Equipment: Bass drum",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingBassDrum": {
+        "label": "Select Bass drums",
+        "category": "select",
+        "bindings": []
+    },
+    "equipmentCymbals": {
+        "label": "Equipment: Cymbals",
+        "category": "batchEdit",
+        "bindings": []
+    },
+    "selectHoldingCymbals": {
+        "label": "Select Cymbals",
+        "category": "select",
+        "bindings": []
+    },
+    "selectHoldingFamilyGuard": {
+        "label": "Select all guard equipment",
+        "category": "select",
+        "bindings": []
+    },
+    "selectHoldingFamilyBrass": {
+        "label": "Select all brass",
+        "category": "select",
+        "bindings": []
+    },
+    "selectHoldingFamilyWoodwinds": {
+        "label": "Select all woodwinds",
+        "category": "select",
+        "bindings": []
+    },
+    "selectHoldingFamilyDrums": {
+        "label": "Select all drums",
+        "category": "select",
+        "bindings": []
+    }
+}

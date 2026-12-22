@@ -1,0 +1,124 @@
+---
+title: The window
+description: The parts of the OpenMarch window (the field, timeline, toolbar, sidebar and inspector), what each is for, and where to find a command.
+type: concept
+covers:
+  - apps/desktop/src/components/titlebar
+  - apps/desktop/src/components/toolbar
+  - apps/desktop/src/components/sidebar
+  - apps/desktop/src/components/inspector
+  - apps/desktop/src/components/timeline
+  - apps/desktop/src/components/canvas/display
+  - action:openCommandPalette
+  - action:togglePreview
+  - action:openView3d
+  - action:toggleMarcherLabels
+  - action:toggleShapeOutlines
+  - apps/desktop/src/field/fieldShow.ts
+sidebar:
+  order: 1
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+
+When a show is open, the field takes up most of the window. You arrange marchers on it, and the timeline under it holds the show's counts, pages and moves, so you can see and change when everything happens.
+
+<Media
+  id="window-overview"
+  alt="The OpenMarch window with a show open: the title bar and the toolbar across the top, the sidebar's icons down the left edge, the field in the middle, the inspector on the right and the timeline along the bottom."
+  caption="From the top: the title bar and the toolbar, then the sidebar (left), the field, the inspector (right) and the timeline (bottom)."
+/>
+
+## The field
+
+The field shows where every marcher is at the <Term id="playhead">playhead</Term>'s count. Select marchers by clicking them or dragging around them, and drag them to move them. The yard lines, hashes and grid come from the field's settings, which you can change to match where you rehearse ([Edit the field](/guides/field/edit-the-field/)).
+
+The editing line at the field's top left says what your next edit changes, for example "Editing Page 1's move". At the field's top right, a small bar chooses whether a drag draws a box or a lasso, and the field display buttons under it choose what's drawn, such as drill numbers. The zoom controls sit at the bottom right; [Move around the field](/guides/workspace/move-around-the-field/) covers panning and zooming.
+
+### Choose what the field shows
+
+Select <Ui k="fieldDisplay.overlays" /> (the eye) on the display bar for a panel with one switch for each thing the field can draw:
+
+- <Ui k="fieldDisplay.labels" />: each performer's drill number. While it's on, choose <Ui k="fieldDisplay.labelsNamesExample" plain /> for full drill numbers or <Ui k="fieldDisplay.labelsNumbersExample" plain /> for the number only.
+- <Ui k="fieldDisplay.equipmentIcons" />: an icon for what performers hold, and who has one ([Change what performers hold](/guides/marchers/equipment/)).
+- <Ui k="fieldDisplay.facing" />: a caret in front of each dot, the way they face ([Set where marchers face](/guides/marchers/facing/#see-facing-on-the-field)).
+- <Ui k="fieldDisplay.hidden" />: marchers and props you've taken off the field, drawn faint so you can click and place them ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/#see-hidden-marchers-and-props)).
+- <Ui k="fieldDisplay.figures" />: each performer as their instrument seen from above, at real size, instead of a dot; while it's on, choose <Ui k="fieldDisplay.figuresAlone" plain /> or <Ui k="fieldDisplay.figuresWithDots" plain /> ([See instruments to scale on the field](/guides/3d-view/figures-on-the-field/)).
+- <Ui k="fieldDisplay.shapes" />: placed shapes' outlines, for the <Ui k="fieldDisplay.selected" plain /> shape only or <Ui k="fieldDisplay.all" plain /> of them ([Place marchers into a shape](/guides/shapes/place-marchers/)).
+- <Ui k="fieldDisplay.lineOrder" />: the order of a line of marchers that follows a leader, for the <Ui k="fieldDisplay.selected" plain /> line only or <Ui k="fieldDisplay.all" plain /> of them ([See a line's order](/guides/paths/follow-the-leader/#see-a-lines-order)).
+- <Ui k="toolbar.view.venue" />: the 3D View's venue under the grid ([See the venue on the field](/guides/3d-view/venue-on-the-field/)).
+
+A switch turned back on shows what it showed before. One row appears only when it applies: <Ui k="toolbar.view.venueCamera" plain /> while the 3D View is open. What you choose stays until you change it.
+
+How these look (drill numbers' size and place, where equipment icons go, the venue's look) is set once in <Ui k="settings.title" plain /> › <Ui k="settings.field" plain />; <Ui k="fieldDisplay.footerLink" plain /> at the bottom of the panel opens it. The same switches are in the app's View menu, under <Ui k="menu.view.showOnField" plain />, and in the command palette, such as <Ui k="actions.ui.hideMarcherLabels" /> and <Ui k="actions.ui.showShapeOutlines" />.
+
+## The timeline
+
+The timeline has the playback controls, the pages of the show, its counts and measures, and the music's waveform. The playhead marks the count the field shows: drag it, or play the show, and the marchers move. [How the timeline works](/guides/timeline/how-the-timeline-works/) explains pages and moves.
+
+## The toolbar
+
+<Media
+  id="window-toolbar"
+  alt="The left end of the title bar and the toolbar: the menu, the app's name and version, and undo and redo; under them the File, Alignment, Shapes and Select tabs, with the Alignment tab's controls showing."
+/>
+
+The toolbar's tabs hold:
+
+- <Ui k="inspector.shape.fileTab" />: open, create, save and close shows, export charts, coordinate sheets and video, and open Settings.
+- <Ui k="inspector.shape.alignmentTab" />: coordinate rounding (the step grid or field lines marchers snap to), locking movement to one direction, and placing all marchers where they stand on the previous or next page.
+- <Ui k="inspector.shape.shapesTab" />: drawing a box, circle, line, curve or arc and placing marchers in it.
+- <Ui k="toolbar.pathsTab" />: the <Ui k="actions.path.pen" plain /> (<Ui k="pathways.toolbar.path" />) for drawing the path marchers walk in a move, <Ui k="pathways.toolbar.record" /> for dragging marchers along with the music to record their path ([Record a path](/guides/timeline/record-a-path/)), making a line follow its leader along a trail, and setting a line's order ([Follow the leader](/guides/paths/follow-the-leader/)).
+- <Ui k="inspector.shape.selectTab" />: selecting marchers by section, tag, family or drill prefix, or all of them.
+
+<Media
+  id="window-toolbar-end"
+  alt="The right end of the title bar and the toolbar: the search button, the question mark for help, and Submit bug or feedback in the title bar, and under them Open 3D View and the Editor and Preview switch."
+  maxWidth={430}
+/>
+
+At the right end, <Ui k="view3d.open" /> opens the show in the 3D View, and the <Ui k="workspace.editor" /> and <Ui k="workspace.preview" /> switch changes between editing the show and watching it (<Kbd action="togglePreview" />). In the tablet layout the tabs are in the title bar instead; see [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/#the-tablet-layout).
+
+## The sidebar
+
+<Media
+  id="window-sidebar"
+  alt="The sidebar's column of icons down the left edge of the window, with the Marchers panel open beside it listing the show's marchers by section."
+  maxWidth={560}
+/>
+
+The sidebar's icons open panels for the show as a whole: <Ui k="sidebar.marchers" />, <Ui k="sidebar.metronome" />, marchers' <Ui k="sidebar.appearance" />, and <Ui k="props.title" />. Set apart at the bottom are the <Ui k="sidebar.mobile" /> export and <Ui k="sidebar.settings" /> ([Show settings](/guides/field/show-settings/)), such as the default tempo and the number the first page starts at. Point at an icon to see its name. <Ui k="sidebar.field" /> puts the field itself up for editing instead of opening a panel.
+
+The music has no panel. It lives on the timeline; see [Add the show's music](/guides/music/audio/).
+
+## The inspector
+
+<Media
+  id="window-inspector"
+  alt="The inspector with three marchers selected: the Arrange section at the top, with Align, Rotate and Distribute, and the page's counts and measures under it."
+  maxWidth={360}
+/>
+
+The inspector shows the details of what you've selected. With no marchers selected, it shows the page: its counts and measures. With two or more marchers selected, the <Ui k="inspector.arrange.title" /> section at the top lines them up, turns them and spaces them ([Align, space and turn marchers](/guides/marchers/align-and-space/)). Each page's notes are at the end of the inspector.
+
+## Find a command by name
+
+Every command in OpenMarch can be found by name in the command palette. Select the magnifying glass in the title bar, or press <Kbd action="openCommandPalette" /> (or <Kbd action="openCommandBar" /> when you're not typing in a box), and start typing what you want to do. Commands that can't run right now are dimmed, with the reason beside them, such as <Ui k="actions.shape.noMarchersSelected" />; a command that can't say why isn't listed. Each command shows its shortcut; to change it, select the gear at the end of the highlighted row, right-click the row, or press <Kbd keys="Shift+F10" /> (see [Change a shortcut](/guides/reference/keyboard-shortcuts/#change-a-shortcut)).
+
+Anywhere in the app, a greyed-out button or menu item says why when you point at it, select it, or hold a finger on it. Its shortcut does nothing then, but the button, if it's on screen, lights up and shows the reason for a moment. [Keyboard shortcuts](/guides/reference/keyboard-shortcuts/) lists the shortcuts.
+
+<Media
+  id="window-command-palette"
+  alt="The command palette with split typed: Split the move at the playhead, dimmed, with the reason beside it: no move crosses the playhead's count."
+  maxWidth={560}
+/>
+
+## Related
+
+- [Move around the field](/guides/workspace/move-around-the-field/): pan, zoom and fit the field.
+- [Watch the show in Preview](/guides/workspace/editor-and-preview/): watch the show without the editing panels.
+- [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/): the tablet layout and touch.
+- [Basic and Expert](/guides/start/basic-and-expert/): what each editor mode shows.

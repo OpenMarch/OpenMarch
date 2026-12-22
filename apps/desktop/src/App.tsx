@@ -1,78 +1,169 @@
-import Canvas from "@/components/canvas/Canvas";
-import Toolbar from "@/components/toolbar/Toolbar";
+import AddDrillDialog from "@/drillImport/AddDrillDialog";
+import { threeZoomControls } from "@/field/three/fieldNavigation";
+import { useRecordPathStore } from "@/pathways/recordPathStore";
+import { reportWindowLoaded } from "@/analytics/usageEvents";
+import {
+    reportExtras,
+    takeDrillImportReportOnLoad,
+} from "@/drillImport/importReport";
+import {
+    checkDrillImport,
+    DrillImportCheckCard,
+    DrillImportFailedDialog,
+} from "@/drillImport/DrillImportNotices";
+import Toolbar, { PreviewToolbar } from "@/components/toolbar/Toolbar";
 import Inspector from "@/components/inspector/Inspector";
 import SidebarModal from "@/components/sidebar/SidebarModal";
 import { SelectedPageProvider } from "@/context/SelectedPageContext";
 import { SelectedMarchersProvider } from "@/context/SelectedMarchersContext";
 import { IsPlayingProvider } from "@/context/IsPlayingContext";
 import StateInitializer from "@/components/singletons/StateInitializer";
+import { View3dPublisher } from "@/view3d/sync/useView3dPublisher";
+import TimelineResolverHost from "@/timeline/TimelineResolverHost";
 import LaunchPage from "@/components/launchpage/LaunchPage";
-import { useEffect, useRef, useState } from "react";
-import RegisteredActionsHandler from "@/utilities/RegisteredActionsHandler";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import CommandPalette from "@/shortcuts/palette/CommandPalette";
+import LongPressGuard from "@/components/ui/LongPressGuard";
+import ExportCoordinatesModal from "@/components/exporting/ExportCoordinatesModal";
+import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
+import ModelFileDrop from "@/components/items/modelImport/ModelFileDrop";
+import { configureModelImportSession } from "@/showAssets/modelImport/review/modelImportSession";
+import { appModelImportDeps } from "@/showAssets/modelImport/review/modelImportSessionApp";
+import {
+    EditorActionHandlers,
+    FileActionHandlers,
+} from "@/shortcuts/ActionHandlers";
 import TimelineContainer from "@/components/timeline/TimelineContainer";
+import { TimelineSplitter } from "@/components/timeline/TimelineSplitter";
+import clsx from "clsx";
+import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { SelectedAudioFileProvider } from "@/context/SelectedAudioFileContext";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
+import WorkingCopyConflictDialog from "@/components/workingCopy/WorkingCopyConflictDialog";
 import TitleBar from "@/components/titlebar/TitleBar";
 import { useUiSettingsStore } from "./stores/UiSettingsStore";
+import { useSnapOnWhenFileOpens } from "./hooks/useSnapOnWhenFileOpens";
 import CanvasZoomControls from "@/components/canvas/CanvasZoomControls";
-import OpenMarchCanvas from "@/global/classes/canvasObjects/OpenMarchCanvas";
-import Plugin from "./global/classes/Plugin";
+import FieldDisplayBar from "@/components/canvas/display/FieldDisplayBar";
 import Sidebar from "@/components/sidebar/Sidebar";
 import Toaster from "./components/ui/Toaster";
-import FocusNotice from "./components/FocusNotice";
 import SvgPreviewHandler from "./utilities/SvgPreviewHandler";
-import { useFullscreenStore } from "./stores/FullscreenStore";
-import AnalyticsOptInModal from "./components/AnalyticsOptInModal";
-import { attachCodegenListeners } from "@/components/canvas/listeners/CodegenListeners";
+import { useIsPreviewMode } from "./stores/PreviewModeStore";
+import { PreviewModeHost } from "./components/preview/PreviewMode";
+import { useEditorModeStore } from "./stores/EditorModeStore";
+import { useIsFieldEditMode } from "./field/editMode/fieldEditModeStore";
 import ErrorBoundary from "./ErrorBoundary";
-import {
-    QueryCache,
-    QueryClient,
-    QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "./global/queryClient";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { createAllUndoTriggers } from "./db-functions";
+import { createAllUndoTriggers, resetTimelineChangeLog } from "./db-functions";
+import { resetHistorySteps } from "./db-functions/historySteps";
+import { startAgentBridge } from "./agents/agentBridge";
+import {
+    nameOpenShow,
+    showClosed,
+    showNameFromPath,
+    showOpened,
+} from "./agents/openShow";
 import { db } from "./global/database/db";
-import { historyKeys } from "./hooks/queries/useHistory";
+import {
+    historyKeys,
+    refreshAfterStoredCounts,
+} from "./hooks/queries/useHistory";
 import tolgee from "./global/singletons/Tolgee";
 import { InContextTools } from "@tolgee/web/tools";
-import clsx from "clsx";
 import AlertModal from "./components/AlertModal";
+import ConvertShowDialog from "./components/ConvertShowDialog";
+import ShortcutsDialog from "./components/ShortcutsDialog";
+import HelpDialog from "./components/help/HelpDialog";
+import MusicXmlChecksDialog from "./components/music/MusicXmlChecksDialog";
+import { MusicXmlImportFailedDialog } from "./components/music/MusicXmlImportNotices";
+import WebWelcomeModal from "./components/WebWelcomeModal";
+import WebSettingsSheet from "./components/WebSettingsSheet";
+import { AuthEvents } from "./auth/useAuth";
+import ReportDrawer, { ReportRecordingBar } from "./feedback/ReportDrawer";
+import { canSendReports } from "./feedback/openReport";
+import WebHomeScreenPrompt from "./components/web/WebHomeScreenPrompt";
+import WebVersionsDialog from "./components/web/WebVersionsDialog";
+import { isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
 import { toast } from "sonner";
 import { version as currentVersion } from "../package.json";
+import CheckForUpdatesHandler from "@/updates/CheckForUpdatesHandler";
 import { shouldShowUpdateNotification } from "./utilities/updateNotification";
+import { shouldShowWelcomeFlow } from "./components/welcome/welcomeFlowSteps";
+import WelcomeScreen from "./components/welcome/WelcomeScreen";
+import { useAnalyticsQuestionStore } from "./stores/AnalyticsQuestionStore";
+import { useIsTouchMode } from "./stores/InputModeStore";
+import { useOnScreenKeyboard } from "./hooks/useOnScreenKeyboard";
+import { startAudioUnlock } from "./utilities/audioUnlock";
+import { audioContextRef } from "@/components/timeline/audio/AudioPlayer";
+import {
+    inspectorLayout,
+    type InspectorChoices,
+} from "./utilities/inspectorLayout";
+import InspectorDock from "@/components/layout/InspectorDock";
+import WindowTooSmallNotice from "@/components/layout/WindowTooSmallNotice";
+import { useWindowSize } from "./hooks/useWindowSize";
+import { siteUrl } from "@/global/siteUrl";
 
-export const queryClient = new QueryClient({
-    defaultOptions: {
-        queries: {
-            networkMode: "always",
-        },
-    },
-    queryCache: new QueryCache({
-        onError: (_error, query) => {
-            if (query?.meta?.errorMessage) {
-                console.error(query.meta.errorMessage);
-            }
-        },
-    }),
-});
+// The field's own chunk, so the launch page doesn't load three.js
+const ThreeField = lazy(() => import("@/field/three/ThreeField"));
+
+// The Props panel's model import (fork #999) runs in a worker and saves through this client
+configureModelImportSession(appModelImportDeps(queryClient));
 
 function App() {
     useLoadFileErrorHandler();
     const [databaseIsReady, setDatabaseIsReady] = useState(false);
-    const [appCanvas, setAppCanvas] = useState<OpenMarchCanvas | undefined>(
-        undefined,
+    /** Whether the window knows if a show is open: agents' calls wait for it (`app_closed`) */
+    const [showStateKnown, setShowStateKnown] = useState(false);
+    /** Whether a show was open as this window loaded, rather than opened in it since */
+    const [showOpenAtLoad, setShowOpenAtLoad] = useState(false);
+    const editorModeLoaded = useEditorModeStore((s) => s.loaded);
+    const editorMode = useEditorModeStore((s) => s.mode);
+    const analyticsQuestion = useAnalyticsQuestionStore((s) => s.status);
+    // Setup isn't finished (no mode, or the analytics question unanswered) but
+    // a show opened at launch: the welcome flow comes first (desktop only; the
+    // launch page shows it when no show is open).
+    const welcomeBeforeShow =
+        !isWebBuild &&
+        databaseIsReady &&
+        shouldShowWelcomeFlow({
+            loaded: editorModeLoaded,
+            mode: editorMode,
+            analytics: analyticsQuestion,
+        });
+    const fetchUiSettings = useUiSettingsStore((s) => s.fetchUiSettings);
+    // Preview watches the show: no toolbar, sidebar or inspector
+    const preview = useIsPreviewMode();
+    const isTouchMode = useIsTouchMode();
+    const windowSize = useWindowSize();
+    const [inspectorChoices, setInspectorChoices] = useState<InspectorChoices>({
+        side: null,
+        drawer: false,
+    });
+    const inspector = inspectorLayout(
+        windowSize.width,
+        windowSize.height,
+        isTouchMode,
+        inspectorChoices,
     );
-    const [analyticsConsent, setAnalyticsConsent] = useState<boolean | null>(
-        null,
+    const drawerShown = inspector.presentation === "drawer";
+    const setInspectorOpen = useCallback(
+        (open: boolean) =>
+            setInspectorChoices((choices) =>
+                drawerShown
+                    ? { ...choices, drawer: open }
+                    : { ...choices, side: open },
+            ),
+        [drawerShown],
     );
-    const {
-        fetchUiSettings,
-        uiSettings: { focussedComponent },
-    } = useUiSettingsStore();
-    const pluginsLoadedRef = useRef(false);
-    const { isFullscreen } = useFullscreenStore();
+
+    useOnScreenKeyboard();
+
+    // iPads and phones: audio may only start during a press.
+    useEffect(() => startAudioUnlock(() => [audioContextRef]), []);
 
     // Check if running in codegen mode
     const isCodegen = window.electron.isCodegen;
@@ -82,58 +173,14 @@ function App() {
     }
 
     useEffect(() => {
-        if (pluginsLoadedRef.current) return;
-        // Only load plugins after database is ready and canvas is available
-        if (!databaseIsReady) return;
-        pluginsLoadedRef.current = true;
-        console.debug("Loading plugins...");
-        void window.plugins
-            ?.list()
-            .then(async (pluginPaths: string[]) => {
-                for (const path of pluginPaths) {
-                    const pluginName =
-                        path.split(/[/\\]/).pop() || "Unknown Plugin";
-                    console.debug(`Loading plugin: ${pluginName}`);
-                    try {
-                        const code = await window.plugins.get(path);
-
-                        let metadata = Plugin.getMetadata(code);
-
-                        if (!metadata) {
-                            throw new Error(
-                                `Plugin ${pluginName} is missing metadata.`,
-                            );
-                        }
-
-                        new Plugin(
-                            metadata.name,
-                            metadata.version,
-                            metadata.description,
-                            metadata.author,
-                            pluginName,
-                        );
-
-                        const script = document.createElement("script");
-                        script.type = "text/javascript";
-                        script.text = code;
-                        document.body.appendChild(script);
-                    } catch (error) {
-                        console.error(
-                            `Failed to load plugin ${pluginName}:`,
-                            error,
-                        );
-                    }
-                }
-            })
-            .then(() => {
-                console.debug("All plugins loaded.");
-            });
-    }, [databaseIsReady]);
-
-    useEffect(() => {
         // Check if database is ready
         void window.electron.databaseIsReady().then((result: boolean) => {
             setDatabaseIsReady(result);
+            setShowStateKnown(true);
+            setShowOpenAtLoad(result);
+            // Only here, as the window loads: opening, creating or closing a show reloads it,
+            // and the page being left must not report the show it hands over
+            reportWindowLoaded(result);
         });
     }, []);
 
@@ -142,13 +189,13 @@ function App() {
         localStorage.setItem("openmarch:lastVersion", currentVersion);
 
         if (shouldShowUpdateNotification(previousVersion, currentVersion)) {
-            toast.info(`OpenMarch updated to v${currentVersion}`, {
+            toast.info(tolgee.t("app.updated", { version: currentVersion }), {
                 duration: 10_000,
                 action: {
-                    label: "Release notes",
+                    label: tolgee.t("app.releaseNotes"),
                     onClick: () =>
                         window.electron.openExternal(
-                            "https://openmarch.com/download/#releases",
+                            siteUrl("/download/#releases"),
                         ),
                 },
             });
@@ -158,6 +205,33 @@ function App() {
     useEffect(() => {
         fetchUiSettings();
     }, [fetchUiSettings]);
+
+    // A show just made from another app's drill: say once which pages to check, in the window
+    // the show loads in (the wizard's own window reloads once the show is saved)
+    useEffect(() => {
+        const report = takeDrillImportReportOnLoad(showOpenAtLoad);
+        if (!report) return;
+        const shown = report.pages.slice(0, 12);
+        const lead =
+            report.notices === 0
+                ? tolgee.t("app.drillImportedClean")
+                : // Every notice is about the whole show: no page to name
+                  report.pages.length === 0
+                  ? tolgee.t("app.drillImportedShow", { count: report.notices })
+                  : tolgee.t("app.drillImported", {
+                        count: report.notices,
+                        pages:
+                            shown.join(", ") +
+                            (report.pages.length > shown.length ? ", …" : ""),
+                    });
+        const extras = reportExtras(report, (key, params) =>
+            tolgee.t(key, params as Record<string, string | number>),
+        );
+        checkDrillImport({ lines: [lead, ...extras], source: "new show" });
+    }, [showOpenAtLoad]);
+
+    // A forgotten Snap toggle doesn't carry into the file just opened or made
+    useSnapOnWhenFileOpens(databaseIsReady);
 
     /**
      * Invalidate history queries when a mutation is added.
@@ -176,30 +250,48 @@ function App() {
         return () => unsubscribe();
     }, [databaseIsReady]);
 
-    useEffect(() => {
-        void window.electron
-            .invoke("settings:get", "optOutAnalytics")
-            .then((optOut) => {
-                if (optOut === undefined) {
-                    setAnalyticsConsent(null);
-                } else {
-                    setAnalyticsConsent(!optOut);
-                }
-            });
-    }, []);
-
-    useEffect(() => {
-        if (appCanvas && isCodegen) {
-            void window.electron.codegen.clearMouseActions();
-            const cleanup = attachCodegenListeners(appCanvas);
-            return cleanup;
-        }
-    }, [appCanvas, isCodegen]);
+    useEffect(() => refreshAfterStoredCounts(queryClient), [databaseIsReady]);
 
     useEffect(() => {
         if (databaseIsReady)
             createAllUndoTriggers(db).catch((error) => {
                 console.error("Error creating undo triggers:", error);
+            });
+    }, [databaseIsReady]);
+
+    // Who made each undo step is kept for the open show only: steps from before an open count as
+    // the person's, and an agent's step ids from another show are unknown (ADR 0022 §5)
+    useEffect(() => resetHistorySteps(), [databaseIsReady]);
+
+    // Each open gives the show a new id for agents (ADR 0022 §4 "Which show")
+    useEffect(() => {
+        if (!databaseIsReady) {
+            showClosed();
+            return;
+        }
+        const { id } = showOpened();
+        void window.electron
+            ?.databaseGetPath?.()
+            .then((path: string | null | undefined) =>
+                nameOpenShow(id, showNameFromPath(path)),
+            )
+            .catch(() => undefined);
+    }, [databaseIsReady]);
+
+    // Agents' calls (ADR 0022): the server is in main and off unless turned on in Settings. The
+    // editor says it is ready only once it knows whether a show is open; until then main answers
+    // `app_closed`, not `no_show_open`
+    useEffect(
+        () => (isWebBuild || !showStateKnown ? undefined : startAgentBridge()),
+        [showStateKnown],
+    );
+
+    useEffect(() => {
+        // A file was just opened (the window reloads on every open): drop change-log rows left by
+        // writes outside the wrapper, such as migrations or repair, and have listeners cold-build
+        if (databaseIsReady)
+            resetTimelineChangeLog(db).catch((error) => {
+                console.error("Error clearing the timeline change log:", error);
             });
     }, [databaseIsReady]);
 
@@ -224,37 +316,72 @@ function App() {
         void injectTolgeeApiKey();
     }, []);
 
-    const timelineFocussedClass = clsx({
-        "opacity-30": focussedComponent === "timeline",
-    });
+    // Tempo mode: the tempo lanes are the only thing in focus; the rest steps back and
+    // takes no input until tempo mode is done
+    const tempoMode = useTempoModeStore((s) => s.on);
+    const fieldEditing = useIsFieldEditMode();
+    const tempoModeClass = clsx(
+        "transition-opacity duration-200",
+        tempoMode && "pointer-events-none opacity-30 select-none",
+    );
+    // Record mode (Record path, owner 2026-12-03): only the field and its Record bar take input;
+    // the rest is shaded and inert until Done, so it's plain takes are still being recorded. The
+    // timeline is shaded less: its red band is where the takes record.
+    const recordMode = useRecordPathStore((s) => s.phase !== "idle");
+    const recordModeClass = clsx(
+        "transition-opacity duration-200",
+        recordMode && "pointer-events-none opacity-30 select-none",
+    );
 
     return (
         <ErrorBoundary>
             <QueryClientProvider client={queryClient}>
+                {/* Sign-in results land even while no sign-in panel is open */}
+                <AuthEvents />
                 {process.env.NODE_ENV !== "production" && (
                     <ReactQueryDevtools initialIsOpen={false} />
                 )}
-                <main className="bg-bg-1 text-text outline-accent flex h-screen min-h-0 w-screen min-w-0 flex-col overflow-hidden font-sans">
-                    {analyticsConsent === null && !isCodegen && (
-                        <AnalyticsOptInModal
-                            onChoice={(choice) => setAnalyticsConsent(choice)}
-                        />
-                    )}
+                <main className="app-frame bg-bg-1 text-text outline-accent fixed inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden font-sans">
                     {/* Codegen mode indicator */}
                     {isCodegen && (
                         <div className="bg-yellow px-16 py-8 text-center font-bold text-black">
-                            🎭 PLAYWRIGHT CODEGEN MODE - Recording test actions
+                            {tolgee.t("app.codegenBanner")}
                         </div>
                     )}
                     <AlertModal />
+                    {isWebBuild && <WebWelcomeModal />}
+                    <ConvertShowDialog />
+                    {isWebBuild && <WebSettingsSheet />}
+                    {canSendReports && <ReportRecordingBar />}
+                    {canSendReports && (
+                        <ReportDrawer
+                            placement={drawerShown ? "sheet" : "overlay"}
+                        />
+                    )}
+                    {isWebBuild && <WebHomeScreenPrompt />}
+                    {isWebBuild && <WebVersionsDialog />}
+                    <ShortcutDispatcher />
+                    {!isWebBuild && <CheckForUpdatesHandler />}
+                    <CommandPalette />
+                    <ShortcutsDialog />
+                    <HelpDialog />
+                    {databaseIsReady && <AddDrillDialog />}
+                    <DrillImportFailedDialog />
+                    {databaseIsReady && <DrillImportCheckCard />}
+                    <MusicXmlChecksDialog />
+                    <MusicXmlImportFailedDialog />
+                    <LongPressGuard />
+                    <WindowTooSmallNotice size={windowSize} />
                     {/* Always show LaunchPage when no file is selected, regardless of database state */}
                     {!databaseIsReady ? (
                         <SelectedAudioFileProvider>
-                            <RegisteredActionsHandler />
+                            <FileActionHandlers />
                             <LaunchPage
                                 setDatabaseIsReady={setDatabaseIsReady}
                             />
                         </SelectedAudioFileProvider>
+                    ) : welcomeBeforeShow ? (
+                        <WelcomeScreen />
                     ) : (
                         <TooltipProvider
                             delayDuration={500}
@@ -265,58 +392,126 @@ function App() {
                                     <SelectedMarchersProvider>
                                         <SelectedAudioFileProvider>
                                             <StateInitializer />
-                                            <RegisteredActionsHandler />
+                                            <FileActionHandlers />
+                                            <EditorActionHandlers />
+                                            <ModelFileDrop />
+                                            <ExportCoordinatesModal />
+                                            {/* Below SelectedMarchersProvider: its page bridge moves the
+                                                playhead to a page in the same commit before the provider
+                                                drops hidden marchers (fork #1552) */}
+                                            <TimelineResolverHost />
+                                            <View3dPublisher />
                                             <SvgPreviewHandler />
+                                            <PreviewModeHost />
                                             <TitleBar showControls />
-                                            <FocusNotice />
-                                            <div
-                                                id="app"
-                                                className="flex h-full min-h-0 w-full gap-8 px-8 pb-8"
-                                            >
+                                            <WorkingCopyConflictDialog />
+                                            <>
                                                 <div
-                                                    id="workspace"
-                                                    className="relative flex h-full min-h-0 w-full min-w-0 flex-col gap-8"
+                                                    id="app"
+                                                    className="relative flex h-full min-h-0 w-full gap-8 px-8 pb-8"
                                                 >
                                                     <div
-                                                        className={
-                                                            timelineFocussedClass
-                                                        }
+                                                        id="workspace"
+                                                        className="relative flex h-full min-h-0 w-full min-w-0 flex-col gap-8"
                                                     >
-                                                        <Toolbar />
+                                                        {preview ? (
+                                                            // Only the workspace switch, to go back, and the 3D View
+                                                            <PreviewToolbar />
+                                                        ) : (
+                                                            <div
+                                                                className={clsx(
+                                                                    tempoModeClass,
+                                                                    recordModeClass,
+                                                                )}
+                                                                inert={
+                                                                    tempoMode ||
+                                                                    recordMode
+                                                                }
+                                                            >
+                                                                <Toolbar
+                                                                    tempoMode={
+                                                                        tempoMode
+                                                                    }
+                                                                    tempoModeClass={
+                                                                        tempoModeClass
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        )}
+                                                        <div
+                                                            className={clsx(
+                                                                "relative flex h-full min-h-0 min-w-0 gap-8",
+                                                                tempoModeClass,
+                                                                // the taller tempo pane can leave the sidebar short
+                                                                tempoMode &&
+                                                                    "overflow-hidden",
+                                                            )}
+                                                            inert={tempoMode}
+                                                        >
+                                                            {!preview && (
+                                                                <div
+                                                                    className={clsx(
+                                                                        "flex h-full min-h-0 shrink-0",
+                                                                        recordModeClass,
+                                                                    )}
+                                                                    inert={
+                                                                        recordMode
+                                                                    }
+                                                                >
+                                                                    <Sidebar />
+                                                                    <SidebarModal />
+                                                                </div>
+                                                            )}
+                                                            <Suspense>
+                                                                <ThreeField />
+                                                            </Suspense>
+                                                            {/* The Edit field mode holds the view still, fitted inside its rulers */}
+                                                            {!fieldEditing && (
+                                                                <>
+                                                                    <CanvasZoomControls
+                                                                        canvas={
+                                                                            threeZoomControls
+                                                                        }
+                                                                    />
+                                                                    <FieldDisplayBar />
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <TimelineSplitter>
+                                                            <div
+                                                                className={clsx(
+                                                                    "flex min-h-0 flex-1 flex-col transition-opacity duration-200",
+                                                                    recordMode &&
+                                                                        "pointer-events-none opacity-60 select-none",
+                                                                )}
+                                                                inert={
+                                                                    recordMode
+                                                                }
+                                                            >
+                                                                <TimelineContainer />
+                                                            </div>
+                                                        </TimelineSplitter>
                                                     </div>
-                                                    <div
-                                                        className={clsx(
-                                                            "relative flex h-full min-h-0 min-w-0 gap-8",
-                                                            timelineFocussedClass,
-                                                        )}
-                                                    >
-                                                        {!isFullscreen && (
-                                                            <>
-                                                                <Sidebar />
-                                                                <SidebarModal />
-                                                            </>
-                                                        )}
-                                                        <Canvas
-                                                            onCanvasReady={
-                                                                setAppCanvas
+                                                    {!preview && (
+                                                        <InspectorDock
+                                                            layout={inspector}
+                                                            onOpenChange={
+                                                                setInspectorOpen
                                                             }
-                                                        />
-                                                        <CanvasZoomControls
-                                                            canvas={appCanvas}
-                                                        />
-                                                    </div>
-                                                    <TimelineContainer />
+                                                            className={clsx(
+                                                                tempoModeClass,
+                                                                recordModeClass,
+                                                            )}
+                                                            inert={
+                                                                tempoMode ||
+                                                                recordMode
+                                                            }
+                                                        >
+                                                            <Inspector />
+                                                        </InspectorDock>
+                                                    )}
                                                 </div>
-                                                {!isFullscreen && (
-                                                    <div
-                                                        className={
-                                                            timelineFocussedClass
-                                                        }
-                                                    >
-                                                        <Inspector />
-                                                    </div>
-                                                )}
-                                            </div>
+                                            </>
                                             <Toaster />
                                         </SelectedAudioFileProvider>
                                     </SelectedMarchersProvider>

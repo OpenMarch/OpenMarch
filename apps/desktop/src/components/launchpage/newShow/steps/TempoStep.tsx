@@ -8,8 +8,9 @@ import {
     WarningNote,
 } from "@openmarch/ui";
 import { WizardFormField } from "@/components/ui/FormField";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import MusicXmlSelector from "@/components/music/MusicXmlSelector";
+import type { LeaveForReport } from "@/components/music/MusicXmlImportNotices";
 import { useQuery } from "@tanstack/react-query";
 import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries/useMeasures";
 import type {
@@ -38,10 +39,16 @@ function parseTempoInput(raw: string): number | null {
 interface TempoStepProps {
     tempo: NewShowTempoData | null;
     onChange: (tempo: NewShowTempoData) => void;
+    /** Leaves the setup, so a failed score import can be reported */
+    leaveForReport?: LeaveForReport;
 }
 
-export default function TempoStep({ tempo, onChange }: TempoStepProps) {
-    const { t } = useTolgee();
+export default function TempoStep({
+    tempo,
+    onChange,
+    leaveForReport,
+}: TempoStepProps) {
+    const { t } = useTranslate();
     const [databaseReady, setDatabaseReady] = useState(false);
     const [checkingDatabase, setCheckingDatabase] = useState(true);
     const { data: measures } = useQuery({
@@ -134,7 +141,7 @@ export default function TempoStep({ tempo, onChange }: TempoStepProps) {
     };
 
     return (
-        <div className="mx-auto flex w-full max-w-lg flex-col gap-16">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-16">
             <WizardFormField
                 label={t("launchpage.newShow.steps.tempo.method")}
                 helperText={t("launchpage.newShow.steps.tempo.methodHelper")}
@@ -241,7 +248,9 @@ export default function TempoStep({ tempo, onChange }: TempoStepProps) {
                             <T keyName="launchpage.newShow.steps.tempo.dbNotReady" />
                         </WarningNote>
                     )}
-                    {databaseReady && <MusicXmlSelector />}
+                    {databaseReady && (
+                        <MusicXmlSelector leaveForReport={leaveForReport} />
+                    )}
                 </div>
             )}
 

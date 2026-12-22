@@ -11,13 +11,11 @@ import {
     TriangleIcon,
     XIcon,
     TrashIcon,
-    EyeIcon,
-    EyeClosedIcon,
     TextTIcon,
     TextTSlashIcon,
     MinusIcon,
 } from "@phosphor-icons/react";
-import { useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 import { RgbaColor } from "@uiw/react-color";
 import ColorPickerMini from "@/components/ui/ColorPickerMini";
 import {
@@ -51,7 +49,7 @@ export function AppearanceEditor({
     ) => void;
     handleDeleteAppearance: () => void;
 }) {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     async function handleChange(changes: Partial<AppearanceComponentOptional>) {
         await handleUpdateAppearance({
@@ -78,9 +76,6 @@ export function AppearanceEditor({
         // Convert the special "__none__" value to null
         void handleChange({ shape_type: shape === "__none__" ? null : shape });
     }
-    const handleVisibilityChange = () => {
-        void handleChange({ visible: !appearance.visible });
-    };
     const handleLabelVisibilityChange = () => {
         void handleChange({
             label_visible: !appearance.label_visible,
@@ -102,30 +97,13 @@ export function AppearanceEditor({
                     <TrashIcon size={18} />
                 </div>
             </div>
+            {/* No eye: Visible cues take marchers off the field (fork #1245) */}
             <div className="flex gap-12">
                 <div
                     className="hover:text-accent cursor-pointer duration-150 ease-out"
-                    onClick={handleVisibilityChange}
+                    onClick={handleLabelVisibilityChange}
                 >
-                    {appearance.visible ? (
-                        <EyeIcon size={18} />
-                    ) : (
-                        <EyeClosedIcon size={18} />
-                    )}
-                </div>
-                <div
-                    className={twMerge(
-                        appearance.visible
-                            ? "hover:text-accent cursor-pointer duration-150 ease-out"
-                            : "text-text-disabled",
-                    )}
-                    onClick={
-                        appearance.visible
-                            ? handleLabelVisibilityChange
-                            : undefined
-                    }
-                >
-                    {appearance.label_visible && appearance.visible ? (
+                    {appearance.label_visible ? (
                         <TextTIcon size={18} />
                     ) : (
                         <TextTSlashIcon size={18} />

@@ -3,6 +3,7 @@
 **/dist-electron/
 **/dist-browser/
 **/dist-browser-host/
+**/dist-web/
 **/release/
 **/build/
 **/node_modules/
@@ -125,3 +126,27 @@ CONTEXT-MAP.md
 **/docs/agents/
 **/docs/adr/[0-9]*.md
 docs/superpowers/
+
+# 3D View reference demo (docs/3d/ref/README.md)
+docs/3d/ref/
+
+# om-pose assets, byte-identical to their SOURCE.json hashes
+**/view3d/assets/om-pose/
+# baked instrument meshes, written by apps/desktop/scripts/view3d-assets/export-horn.py
+**/view3d/assets/instruments/*.json
+# Timeline spec and reference suite: external documents, kept verbatim
+docs/timeline/spec.md
+docs/timeline/ref/
+# What OpenMarch v0.1.7 shows for its test files, written by v0.1.7 (v017-files/generate.sh)
+**/__test__/v017-files/*.v017.json
+
+# Written by apps/desktop scripts (docs:reference, docs:media); formatting is theirs
+apps/website/src/data/generated/
+apps/website/src/data/docs-media.json
+# The user guide: Prettier re-wraps MDX so that a line can start with an inline component,
+# which MDX then reads as a block and splits the sentence. Pages keep one paragraph per line.
+apps/website/src/content/docs/guides/**/*.mdx
+apps/website/src/content/docs/troubleshooting/**/*.mdx
+
+# Third-party glTF kept byte for byte (model import fixtures, fork #998)
+apps/desktop/src/showAssets/modelImport/__test__/fixtures/*.gltf

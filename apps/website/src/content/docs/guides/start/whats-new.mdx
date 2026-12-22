@@ -1,0 +1,96 @@
+---
+title: What's new in 0.2
+description: The changes since OpenMarch 0.1.7, and where each one is explained.
+type: reference
+covers:
+  - apps/desktop/src/components/welcome/whatsNewSlides.ts
+  - i18n:welcomeFlow.whatsNew
+sidebar:
+  order: 5
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+
+OpenMarch 0.2 changes how drill is written: pages now sit on a timeline, marchers can move on their own schedule within and across pages, and the field has proper shape tools. Shows from 0.1.7 open in 0.2 after a one-time conversion; [Coming from OpenMarch 0.1](/guides/start/coming-from-0-1/) explains what changes.
+
+## The timeline
+
+Pages, moves, counts, measures and the music sit on one timeline under the field. You set where marchers are at a count, and OpenMarch walks them there. A later page follows your changes to an earlier one unless you've decided otherwise.
+
+<Media
+  id="timeline-parts"
+  alt="The timeline in Expert with Page 3 selected: the playback controls and the readout, the page boxes, the start flag four counts into Page 3 and the playhead at its end with the counts between them shaded, a bar named Move 1 under them, and the measure numbers over the music's waveform. At the left, the Moves heading with an eye-slash button, and in the bottom-left corner the Lanes button, an icon that shows a count when lanes are hidden."
+/>
+
+See [How the timeline works](/guides/timeline/how-the-timeline-works/), [Make and change moves](/guides/timeline/moves/) and [Defined, Held, Not defined](/guides/timeline/defined-held-not-defined/).
+
+## Basic and Expert
+
+Two editor modes. Basic keeps the page-by-page way of working, like a drill chart, with positions in the middle of a page when you need them. Expert shows the full timeline, where a move can start and end on any count, run across pages, cover only some marchers and overlap other moves. You choose when you first open 0.2 and can switch at any time. See [Basic and Expert](/guides/start/basic-and-expert/).
+
+## Shapes
+
+Draw a box, circle, line, curve or arc on the field and place the selected marchers in it. Spots snap to half steps, yard lines and hashes, and a placed shape can be edited afterward. See [How shapes work](/guides/shapes/).
+
+<Media
+  id="shapes-draw-box"
+  alt="B is pressed and a drag beside a row of trumpets draws a 4 × 3 box of spots. Selecting Place moves the trumpets onto the spots."
+/>
+
+## Follow the leader
+
+Drag a trail out of the end of a line, and the whole line follows its leader along it, each marcher turning where the one ahead turned. You can also ripple a line into its next form and choose which end leads. See [Follow the leader](/guides/paths/follow-the-leader/).
+
+<Media
+  id="whats-new-follow"
+  alt="Follow the leader on the field: a long line of marchers is selected, Follow is chosen in the toolbar's Paths tab, a trail is dragged out of the leader's end with a corner and finished, and the show plays: each marcher follows the one ahead of it along the trail."
+/>
+
+## Copy and paste formations
+
+Copy where a group of marchers stands, or a whole shape, and paste it onto other marchers, who take the same formation. See [Copy a formation onto other marchers](/guides/shapes/copy-and-paste/).
+
+<Media
+  id="whats-new-copy"
+  alt="A curve of ten marchers is copied. A loose group of ten other marchers is selected, Paste shows the curve on them, and selecting Place moves them into the curve."
+/>
+
+<Ui k="actions.edit.pasteMirrored" /> pastes the formation's mirror image instead, across the 50 or any line you drag its mirror point to, side to side, front to back or both.
+
+<Media
+  id="whats-new-mirror"
+  alt="The copied curve pasted mirrored onto another group: its mirror image appears across a pink mirror point. The point is dragged to move the line it mirrors across, the floating editor switches between Side to side, Front to back and Both, and Place moves the group into the mirror image."
+/>
+
+## Edit music
+
+Line the counts up with the music in the timeline: drag the tempo until the counts sit on the beats, tap a tempo, and set tempo changes, fermatas and time signatures. MusicXML import plays out repeats and shows what it found. See [Set the tempo to match the music](/guides/music/tempo/) and [Import a MusicXML score](/guides/music/musicxml/).
+
+## The 3D View
+
+Watch the show from the stands in a window of its own, with marchers in uniform, in a stadium you choose, kept in step with the editor. See [Open the 3D View](/guides/3d-view/open-the-3d-view/).
+
+## Props
+
+Draw props on the field, size and turn them, and move them on the timeline like marchers. In the 3D View they show as plain blocks. See [Add props to the field](/guides/3d-view/props/).
+
+## Seeing and playing the show
+
+- Preview, a watch-only view of the show: [Watch the show in Preview](/guides/workspace/editor-and-preview/).
+- Start flag positions and paths, which show where marchers come from and go to: [See where marchers go](/guides/timeline/see-where-marchers-go/).
+- Playback speed, loop and follow playhead: [Play the show](/guides/timeline/play-the-show/).
+
+## Working faster
+
+- The command palette finds any command by name (<Kbd action="openCommandPalette" />).
+- Shortcuts can be changed in Settings; [Keyboard shortcuts](/guides/reference/keyboard-shortcuts/) lists them.
+
+## Beyond the desktop
+
+- The web editor runs OpenMarch in a browser, and keeps your shows in the browser's own storage.
+- On a tablet, fingers and a pen write drill, in a layout made for touch. Tablet support is in preview: [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/).
+- Video export makes a video of the show from the field.
+
+See [Install OpenMarch](/guides/start/install/) and [Export a video](/guides/files/export-video/).

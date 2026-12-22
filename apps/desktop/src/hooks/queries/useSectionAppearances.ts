@@ -5,6 +5,7 @@ import {
     QueryClient,
 } from "@tanstack/react-query";
 import { conToastError } from "@/utilities/utils";
+import tolgee from "@/global/singletons/Tolgee";
 import {
     DbConnection,
     DatabaseSectionAppearance,
@@ -18,7 +19,6 @@ import {
     ModifiedSectionAppearanceArgs,
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
-import { marcherWithVisualsKeys } from "./useMarchersWithVisuals";
 import { marcherAppearancesKeys } from ".";
 
 const KEY_BASE = "section_appearances";
@@ -93,18 +93,16 @@ export const createSectionAppearancesMutationOptions = (qc: QueryClient) => {
             createSectionAppearances({ db, newItems }),
         onSuccess: (_, variables) => {
             // Invalidate all queries
-            void qc
-                .invalidateQueries({
-                    queryKey: [KEY_BASE],
-                })
-                .then(() => {
-                    void qc.invalidateQueries({
-                        queryKey: marcherWithVisualsKeys.all(),
-                    });
-                });
+            void qc.invalidateQueries({
+                queryKey: [KEY_BASE],
+            });
         },
         onError: (e, variables) => {
-            conToastError(`Error creating section appearances`, e, variables);
+            conToastError(
+                tolgee.t("section.appearances.errors.create"),
+                e,
+                variables,
+            );
         },
     });
 };
@@ -122,7 +120,11 @@ export const updateSectionAppearancesMutationOptions = (qc: QueryClient) => {
             });
         },
         onError: (e, variables) => {
-            conToastError(`Error updating section appearances`, e, variables);
+            conToastError(
+                tolgee.t("section.appearances.errors.update"),
+                e,
+                variables,
+            );
         },
     });
 };
@@ -133,18 +135,16 @@ export const deleteSectionAppearancesMutationOptions = (qc: QueryClient) => {
             deleteSectionAppearances({ db, itemIds }),
         onSuccess: (_, variables) => {
             // Invalidate all queries
-            void qc
-                .invalidateQueries({
-                    queryKey: [KEY_BASE],
-                })
-                .then(() => {
-                    void qc.invalidateQueries({
-                        queryKey: marcherWithVisualsKeys.all(),
-                    });
-                });
+            void qc.invalidateQueries({
+                queryKey: [KEY_BASE],
+            });
         },
         onError: (e, variables) => {
-            conToastError(`Error deleting section appearances`, e, variables);
+            conToastError(
+                tolgee.t("section.appearances.errors.delete"),
+                e,
+                variables,
+            );
         },
     });
 };

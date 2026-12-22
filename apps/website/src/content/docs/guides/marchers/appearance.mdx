@@ -1,0 +1,113 @@
+---
+title: Change how marchers look
+description: Give each section its own dot color and shape, hide their drill numbers, and change how tagged marchers look from a page on, such as after an equipment change.
+type: how-to
+covers:
+  - apps/desktop/src/components/marcher/appearance
+  - apps/desktop/src/components/inspector/marcher/TagEditor.tsx
+  - apps/desktop/src/entity-components/appearance.ts
+  - apps/desktop/src/services/appearance/appearanceSteps.ts
+  - i18n:marchers.list
+  - i18n:marchers.sectionAppearances
+  - i18n:tags
+sidebar:
+  order: 5
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Open the <Ui k="sidebar.appearance" /> panel and, on the <Ui k="marchers.sectionText" /> tab, select <Ui k="marchers.list.addSectionStyle" />, choose the section and set its colors and shape.</InShort>
+
+Every marcher is a dot with its drill number, in the field's colors until you change it. Looks show on the field and in printed drill charts.
+
+## Style a section
+
+<Steps>
+
+1. Select <Ui k="sidebar.appearance" /> in the sidebar (the palette icon), or <Ui k="marchers.marcherAppearance" /> in the <Ui k="sidebar.marchers" /> panel.
+
+2. On the <Ui k="marchers.sectionText" /> tab, select <Ui k="marchers.list.addSectionStyle" />.
+
+3. Choose the section. <Ui k="marchers.sectionAppearances.inShowTab" /> lists the sections that have marchers in this show; <Ui k="marchers.sectionAppearances.allTab" /> lists every section.
+
+4. In the new style, choose the <Ui k="marchers.list.fillColor" />, the <Ui k="marchers.list.outlineColor" /> and the <Ui k="marchers.list.shape" />: a circle, square, triangle or X.
+
+</Steps>
+
+<Media
+  id="marchers-appearance"
+  alt="The Marcher Appearance panel on its Section tab, with a style for the Snare section: the T button, Fill Color set to red, Outline Color not set and drawn as a dashed box, a square chosen as the shape, and a trash can."
+  maxWidth={520}
+/>
+
+The change shows on the field at once and applies on every page. Each section has one style; a section that already has one is dimmed in the list.
+
+Each style also has two buttons:
+
+- The trash can removes the style, and the section goes back to the default look.
+- The T hides their drill numbers.
+
+To take marchers off the field, use <Ui k="actions.cues.hideFromPlayhead" /> instead ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)). A show saved with an older version that hid a section or tag with the eye button opens with those marchers hidden from the same counts by Visible changes. OpenMarch keeps a copy of the file as it was ([Open a show in an older version](/troubleshooting/open-in-an-older-version/)).
+
+A new style starts with no colors set, shown as dashed boxes. A color that isn't set keeps the default for that part of the look, so you can change only the fill, for example.
+
+## Change a group's look from a page on
+
+To change how some marchers look partway through the show, for example the flags after an equipment change, give them a tag, a named group you choose, then give the tag a look from a page on.
+
+### Make a tag
+
+<Steps>
+
+1. Select the marchers on the field.
+
+2. In the inspector, near the bottom of the selected marchers' section, select <Ui k="tags.createWithSelected" /> (the tag icon with a sparkle).
+
+3. Type a name if you want one, then select <Ui k="tags.create" />.
+
+</Steps>
+
+<Media
+  id="marchers-tags"
+  alt="The inspector's tag row for four selected marchers: three buttons, a tag with a sparkle to create a tag from the selection, a tag with a plus to add them to one, and a tag with a trash can to remove them from one; under them their tags, Brass and Soloists."
+  maxWidth={340}
+/>
+
+The tag appears in the inspector whenever any of its marchers are selected. To add more marchers to it later, select them and use <Ui k="tags.addSelectedTo" /> (the tag icon with a plus); <Ui k="tags.removeSelectedFrom" /> takes them out. Select a tag's name to rename or delete it. Deleting a tag also deletes its looks; its marchers stay.
+
+### Give the tag a look
+
+<Steps>
+
+1. Open the <Ui k="sidebar.appearance" /> panel and select the <Ui k="marchers.tagText" /> tab. It lists every page of the show.
+
+2. Under the page where the new look should start, select <Ui k="marchers.list.addTagAppearance" /> and choose the tag.
+
+3. Set its colors, shape and drill numbers as for a section.
+
+</Steps>
+
+You can also start from the tag itself: select its name in the inspector, then <Ui k="tags.editAppearance" />. That adds an appearance for the tag on the page you're on, if there isn't one, and shows it in the panel.
+
+The look starts at that <Term id="pages-flag">page's flag</Term>, where the marchers arrive at the set, and lasts until the tag has another appearance on a later page. To change the look for the whole of Page 12, add it under Page 11.
+
+## Which look wins
+
+A marcher can have a section style and several tag appearances at once. For each part of the look (fill, outline, shape, drill numbers shown or hidden), OpenMarch uses the first of these that sets it:
+
+1. The tag appearances on that page, from the top of the page's list down. Drag a tag appearance by its handle to move it up or down the list.
+2. The marcher's section style.
+3. The field's default look.
+
+So a tag appearance that only sets a fill color changes the fill and keeps the section's outline and shape.
+
+## Related
+
+- [Add, edit and remove marchers](/guides/marchers/add-marchers/): sections come from here.
+- [Select marchers](/guides/marchers/select-marchers/): select a tag's marchers from the Select tab.
+- [Print coordinate sheets and drill charts](/guides/files/print-charts/): charts use the same looks.

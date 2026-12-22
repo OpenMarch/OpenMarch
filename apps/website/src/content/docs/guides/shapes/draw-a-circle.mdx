@@ -1,0 +1,53 @@
+---
+title: Draw a circle
+description: Put the selected marchers in a ring an even interval apart, or spread them over a filled circle.
+type: how-to
+covers:
+  - apps/desktop/src/shapes/circle
+  - action:shapeCircle
+  - action:applyShape
+  - i18n:shapes.kinds.circle
+sidebar:
+  order: 2
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select the marchers, press <Kbd action="shapeCircle" />, drag on the field from the center out to the edge, then select <Ui k="shapes.edit.place" /> (<Kbd action="applyShape" />).</InShort>
+
+**Before you start:** select the marchers who go in the circle, and put the playhead on the count where they should stand in it.
+
+<Steps>
+
+1. In the toolbar's <Ui k="inspector.shape.shapesTab" /> tab, select <Ui k="shapes.kinds.circle.label" />, or press <Kbd action="shapeCircle" />.
+
+2. Press where the center of the circle goes, and drag out to where its edge should be. The center and the edge both land on the half-step grid, so with the center on a yard line the marchers at the front, back and sides of the ring stand on the grid too. The interval between neighbors is whatever that size takes, so it's often not a whole half step.
+
+3. To change the spacing, drag the handle on the ring, or click the interval in the floating editor and type one.
+
+4. Select <Ui k="shapes.edit.place" />, or press <Kbd action="applyShape" />.
+
+</Steps>
+
+<Media
+  id="shapes-draw-circle"
+  alt="O is pressed, and a drag outward from a point on empty field draws a ring of spots that grows with the pointer. The pointer moves to Place and clicks it, and the trumpets move onto the ring."
+/>
+
+## Change the circle
+
+- The interval is the one number in the floating editor: the distance from each marcher to the next round the ring, in steps. A larger interval makes a larger circle. Dragging the handle on the ring moves the edge to the pointer in half steps and keeps the center where it is; the interval follows. Type an interval to set it exactly instead, and the edge goes where that puts it.
+- Drag inside the circle, or the white dot in its middle, to move it. Turning it, with the yellow knob or the degrees in the editor, turns the spots round the ring.
+- The <Ui k="shapes.edit.mode.label" /> menu on the editor's first row has <Ui k="shapes.edit.mode.outline" />, the ring, and <Ui k="shapes.edit.mode.spread" />, the marchers spread over the whole circle. They work as they do for a box; see [Choose how the box is filled](/guides/shapes/draw-a-box/#choose-how-the-box-is-filled).
+
+A circle's edge doesn't catch yard lines and hashes the way a box's does: its center moves, and its edge grows, in half steps only.
+
+## Related
+
+- [How shapes work](/guides/shapes/): spots, intervals and who goes where.
+- [Draw an arc](/guides/shapes/draw-an-arc/): part of a circle, or a circle you size by its width.
+- [Change a placed shape](/guides/shapes/place-marchers/): change a circle after it's placed.

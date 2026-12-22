@@ -1,16 +1,20 @@
 import { db, schema } from "@/global/database/db";
+import { reportMilestone } from "@/analytics/usageEvents";
 import { eq } from "drizzle-orm";
 import {
     queryOptions,
     mutationOptions,
     QueryClient,
 } from "@tanstack/react-query";
-import { queryClient } from "@/App";
+import { queryClient } from "@/global/queryClient";
 import { conToastError } from "@/utilities/utils";
+import tolgee from "@/global/singletons/Tolgee";
+import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import {
     DbConnection,
     createMarchers,
     getMarchers,
+    getMarcherRowsIncludingItems,
     deleteMarchers,
     updateMarchers,
     NewMarcherArgs,
@@ -18,9 +22,7 @@ import {
 } from "@/db-functions";
 import Marcher, { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { DEFAULT_STALE_TIME } from "./constants";
-import { marcherPageKeys } from "./useMarcherPages";
-import { coordinateDataKeys } from "./useCoordinateData";
-import { marcherWithVisualsKeys } from "./useMarchersWithVisuals";
+import { cueKeys } from "./useCues";
 
 const { marchers } = schema;
 
@@ -34,11 +36,18 @@ export const marcherKeys = {
     byStartBeat: (startBeat: number) =>
         [KEY_BASE, "startBeat", startBeat] as const,
     single: (marcherId: number) => [KEY_BASE, "single", marcherId] as const,
+    /** Every marchers row, items included (`allMarcherRowsQueryOptions`) */
+    rowsIncludingItems: () => [KEY_BASE, "rowsIncludingItems"] as const,
 };
 
 const marcherQueries = {
     getAll: async (db: DbConnection): Promise<Marcher[]> => {
         return (await getMarchers({ db })).map(dbMarcherToMarcher);
+    },
+    getAllRows: async (db: DbConnection): Promise<Marcher[]> => {
+        return (await getMarcherRowsIncludingItems({ db })).map(
+            dbMarcherToMarcher,
+        );
     },
     getById: async (
         db: DbConnection,
@@ -52,16 +61,29 @@ const marcherQueries = {
 };
 
 /**
- * Query options for the marchers query
- *
- * @param args - the filters to use for the query, or the marcher id to fetch
- * @returns
+ * The performers in the show (`getMarchers`): every marcher except items, the props and
+ * equipment rows. Use it wherever "every marcher" means performers, which is nearly everywhere.
  */
 export const allMarchersQueryOptions = () => {
     return queryOptions<Marcher[]>({
         queryKey: marcherKeys.all(),
         queryFn: async () => {
             return await marcherQueries.getAll(db);
+        },
+        staleTime: DEFAULT_STALE_TIME,
+    });
+};
+
+/**
+ * Every marchers row, items (props and equipment) included (`getMarcherRowsIncludingItems`):
+ * only for code that draws, selects or writes items too, such as the field and the selection.
+ * Check rows with `isPerformer` where they need telling apart.
+ */
+export const allMarcherRowsQueryOptions = () => {
+    return queryOptions<Marcher[]>({
+        queryKey: marcherKeys.rowsIncludingItems(),
+        queryFn: async () => {
+            return await marcherQueries.getAllRows(db);
         },
         staleTime: DEFAULT_STALE_TIME,
     });
@@ -81,28 +103,29 @@ export const fetchMarchers = () => {
     void queryClient.invalidateQueries({ queryKey: [KEY_BASE] });
 };
 
+/**
+ * The new marchers also get a home and a holding slot in each page move (P7.3).
+ */
 export const createMarchersMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (newMarchers: NewMarcherArgs[]) =>
             createMarchers({ db, newMarchers }),
         onSuccess: async (_, variables) => {
+            reportMilestone("marchers added", {
+                count: variables.length,
+                source: "editor",
+            });
             // Invalidate all marcher queries
             await qc.invalidateQueries({
                 queryKey: [KEY_BASE],
             });
-            void qc.invalidateQueries({
-                queryKey: marcherPageKeys.all(),
-            });
-            void qc.invalidateQueries({
-                queryKey: marcherWithVisualsKeys.all(),
-            });
-            // Invalidate coordinate data so animation picks up the new marcher
-            void qc.invalidateQueries({
-                queryKey: coordinateDataKeys.all,
-            });
         },
         onError: (e, variables) => {
-            conToastError(`Error creating marchers`, e, variables);
+            toastTimelineError(
+                e,
+                tolgee.t("marchers.errors.create"),
+                variables,
+            );
         },
     });
 };
@@ -120,17 +143,16 @@ export const updateMarchersMutationOptions = (qc: QueryClient) => {
             void qc.invalidateQueries({
                 queryKey: [KEY_BASE],
             });
-
-            void qc.invalidateQueries({
-                queryKey: marcherPageKeys.all(),
-            });
         },
         onError: (e, variables) => {
-            conToastError(`Error updating marchers`, e, variables);
+            conToastError(tolgee.t("marchers.errors.update"), e, variables);
         },
     });
 };
 
+/**
+ * The deleted marchers' slots are also compacted where that moves no one (P7.3).
+ */
 export const deleteMarchersMutationOptions = (qc: QueryClient) => {
     return mutationOptions({
         mutationFn: (marcherIds: Set<number>) =>
@@ -140,16 +162,15 @@ export const deleteMarchersMutationOptions = (qc: QueryClient) => {
             void qc.invalidateQueries({
                 queryKey: [KEY_BASE],
             });
-            void qc.invalidateQueries({
-                queryKey: marcherPageKeys.all(),
-            });
-            // Invalidate coordinate data so animation removes the deleted marcher
-            void qc.invalidateQueries({
-                queryKey: coordinateDataKeys.all,
-            });
+            // The deleted marchers left their cues, and a cue left with nobody went too
+            void qc.invalidateQueries({ queryKey: cueKeys.all() });
         },
         onError: (e, variables) => {
-            conToastError(`Error deleting marchers`, e, variables);
+            toastTimelineError(
+                e,
+                tolgee.t("marchers.errors.delete"),
+                variables,
+            );
         },
     });
 };

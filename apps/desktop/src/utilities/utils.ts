@@ -1,30 +1,23 @@
 // Random utils that I don't know where else to put
 
 import { toast } from "sonner";
+// Light helpers, kept in their own modules so the main process and its workers can load them
+// without `sonner` (P9.8).
+export { mainProcessLog } from "./mainProcessLog";
+export { assert } from "./assert";
 /**
- * Logs to the main process via window.electron.log if available, otherwise falls back to console.log
- */
-export const mainProcessLog = (
-    level: "log" | "info" | "warn" | "error",
-    message: string,
-    ...args: any[]
-) => {
-    if (typeof window !== "undefined" && window.electron?.log) {
-        void window.electron.log(level, message, ...args);
-    } else {
-        console[level](message, ...args);
-    }
-};
-
-/**
- * Logs an error message to the console and displays a toast error notification.
+ * Logs an error to the console and shows a short toast for people.
  *
- * @param message The primary error message to log and display. This goes to the console and toast.
- * @param additional Optional additional parameters to log alongside the message. These will not be displayed in the toast.
+ * @param message What went wrong, written for people ("Couldn't change the tag"). Never put a
+ * raw error message in it; pass the error in `additional`, which only goes to the console.
+ * @param additional The error and anything else useful for debugging. Not shown in the toast.
+ *
+ * The same message replaces its toast instead of stacking, so a burst of failed edits shows
+ * one toast.
  */
 export const conToastError = (message: string, ...additional: any[]) => {
     console.error(message, ...additional);
-    toast.error(message);
+    toast.error(message, { id: `error:${message}` });
 };
 
 /**
@@ -61,13 +54,3 @@ export const softAssert = (
         if (displayToast) toast.error(message);
     }
 };
-
-/**
- * Asserts that a condition is true. Meant to mimic assertions in other languages.
- *
- * @param condition The condition to assert.
- * @param message The message to display if the condition is false.
- */
-export function assert(condition: unknown, message: string): asserts condition {
-    if (!condition) throw new Error(message);
-}

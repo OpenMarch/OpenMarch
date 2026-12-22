@@ -1,83 +1,76 @@
-import {
-    ReactNode,
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
-} from "react";
-import Page from "@/global/classes/Page";
+import { ReactNode, useEffect, useRef } from "react";
 import { useTimingObjects } from "@/hooks";
+import {
+    putSelectedPage,
+    selectedPageSync,
+    useSelectedPageStore,
+} from "@/stores/SelectedPageStore";
+import { setPendingHistoryFocus } from "@/stores/HistoryFocusStore";
 
-// Define the type for the context value
-type SelectedPageContextProps = {
-    selectedPage: Page | null;
-    setSelectedPage: (page: { id: number }) => void;
-    /**
-     * A page to select after once it exists. This is good for selecting a page right after it is created,
-     * as it might not be immediately available in the pages list.
-     */
-    setPageToSelect: (page: { id: number }) => void;
-};
-
-const SelectedPageContext = createContext<SelectedPageContextProps | undefined>(
-    undefined,
-);
-
+/**
+ * Keeps the page selection store (`SelectedPageStore`) in step with the open show: hands it the
+ * latest page list, refreshes the selected page when the list changes, selects a page asked for
+ * before it was listed, and clears the selection when the show closes (this unmounts).
+ */
 export function SelectedPageProvider({ children }: { children: ReactNode }) {
     const { pages } = useTimingObjects();
-    const [selectedPage, setSelectedPage] = useState<Page | null>(null);
-    const pageToSelectRef = useRef<{ id: number } | null>(null);
-    const setPageToSelect = useCallback((page: { id: number }) => {
-        pageToSelectRef.current = page;
-    }, []);
+    // A show opening drops a page asked for while none was open, before any child can ask
+    const opened = useRef(false);
+    if (!opened.current) {
+        opened.current = true;
+        selectedPageSync.pageToSelect = null;
+        // An undo's page from another show, too (not reactive until a show is open)
+        setPendingHistoryFocus(null);
+    }
+    // The latest page list, for a setter called through an older render's closure
+    selectedPageSync.pages = pages;
+
+    // A show that closes (this unmounts) takes its selection with it
+    useEffect(
+        () => () => {
+            selectedPageSync.pages = [];
+            selectedPageSync.pageToSelect = null;
+            setPendingHistoryFocus(null);
+            putSelectedPage(null);
+        },
+        [],
+    );
 
     // Update the selected page if the pages list changes. This refreshes the information of the selected page
     useEffect(() => {
+        // Again here: StrictMode's mount check runs the cleanup below without rendering again
+        selectedPageSync.pages = pages;
         let pageWasSet = false;
-        const pageToSelect = pageToSelectRef.current;
-        if (pageToSelect) {
+        const pageToSelect = selectedPageSync.pageToSelect;
+        if (
+            pageToSelect?.expires !== undefined &&
+            Date.now() > pageToSelect.expires
+        )
+            selectedPageSync.pageToSelect = null;
+        else if (pageToSelect) {
             const page = pages.find((p) => p.id === pageToSelect.id);
             if (page) {
-                setSelectedPage(page);
+                putSelectedPage(page);
                 pageWasSet = true;
-                pageToSelectRef.current = null;
+                selectedPageSync.pageToSelect = null;
             }
         }
-        if (!pageWasSet && selectedPage)
-            setSelectedPage(
-                pages.find((page) => page.id === selectedPage.id) || null,
-            );
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // From the latest selection, not this render's: a child's effect may have selected a
+        // page in this same commit (the timeline page bridge selecting a page + just added), and
+        // refreshing the page this render saw would undo that
+        if (!pageWasSet) {
+            const current = useSelectedPageStore.getState().selectedPage;
+            if (current)
+                putSelectedPage(
+                    pages.find((page) => page.id === current.id) || null,
+                );
+        }
     }, [pages]);
 
-    const setSelectedPageFromId = useCallback(
-        (newPage: { id: number }) => {
-            const page = pages.find((p) => p.id === newPage.id);
-            if (page) setSelectedPage(page);
-            else
-                console.warn(
-                    `Page with id ${newPage.id} not found. Not setting selected page.`,
-                );
-        },
-        [pages],
-    );
-
-    // Create the context value object
-    const contextValue: SelectedPageContextProps = {
-        selectedPage,
-        setSelectedPage: setSelectedPageFromId,
-        setPageToSelect,
-    };
-
-    return (
-        <SelectedPageContext.Provider value={contextValue}>
-            {children}
-        </SelectedPageContext.Provider>
-    );
+    return children;
 }
 
+/** The selected page and its setters, from `SelectedPageStore`. */
 export function useSelectedPage() {
-    return useContext(SelectedPageContext);
+    return useSelectedPageStore();
 }

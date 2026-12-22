@@ -4,7 +4,7 @@ import {
     DatabaseBeat,
     DbConnection,
     DbTransaction,
-    deleteBeatsInTransaction,
+    deleteBeatsCarryingItemChangesInTransaction,
     NewBeatArgs,
     transactionWithHistory,
 } from "@/db-functions";
@@ -16,6 +16,12 @@ export interface DatabaseMeasure {
     start_beat: number;
     rehearsal_mark: string | null;
     notes: string | null;
+    /** Tempo mode: this measure's number set by hand; the ones after count on */
+    number_override?: number | null;
+    /** Tempo mode: the time signature written here, "7/8"; null = the one before carries on */
+    meter?: string | null;
+    /** Tempo mode: how it is counted, in eighths, "2+2+3"; null = its usual counting */
+    grouping?: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -37,12 +43,16 @@ export interface NewMeasureArgs {
     start_beat: number;
     rehearsal_mark?: string | null;
     notes?: string | null;
+    meter?: string | null;
+    grouping?: string | null;
 }
 
 interface RealNewMeasureArgs {
     start_beat: number;
     rehearsal_mark?: string | null;
     notes?: string | null;
+    meter?: string | null;
+    grouping?: string | null;
 }
 
 const newMeasureArgsToRealNewMeasureArgs = (
@@ -59,6 +69,9 @@ export interface ModifiedMeasureArgs {
     start_beat?: number;
     rehearsal_mark?: string | null;
     notes?: string | null;
+    number_override?: number | null;
+    meter?: string | null;
+    grouping?: string | null;
 }
 
 interface RealModifiedMeasureArgs {
@@ -66,6 +79,9 @@ interface RealModifiedMeasureArgs {
     start_beat?: number;
     rehearsal_mark?: string | null;
     notes?: string | null;
+    number_override?: number | null;
+    meter?: string | null;
+    grouping?: string | null;
 }
 
 const modifiedMeasureArgsToRealModifiedMeasureArgs = (
@@ -149,6 +165,9 @@ export async function createMeasures({
     return transactionResult;
 }
 
+/** Rows per insert statement, well under SQLite's 32,766 bound values */
+const INSERT_CHUNK_ROWS = 2000;
+
 export const createMeasuresInTransaction = async ({
     newItems,
     tx,
@@ -156,10 +175,17 @@ export const createMeasuresInTransaction = async ({
     newItems: NewMeasureArgs[];
     tx: DbTransaction;
 }): Promise<DatabaseMeasure[]> => {
-    const createdItems = await tx
-        .insert(schema.measures)
-        .values(newItems.map(newMeasureArgsToRealNewMeasureArgs))
-        .returning();
+    // In chunks: one statement binds at most 32,766 values, and endless counts can store
+    // thousands of measures in one edit
+    const rows = newItems.map(newMeasureArgsToRealNewMeasureArgs);
+    const createdItems = [];
+    for (let i = 0; i < rows.length; i += INSERT_CHUNK_ROWS)
+        createdItems.push(
+            ...(await tx
+                .insert(schema.measures)
+                .values(rows.slice(i, i + INSERT_CHUNK_ROWS))
+                .returning()),
+        );
 
     return createdItems.map(realDatabaseMeasureToDatabaseMeasure);
 };
@@ -408,8 +434,8 @@ export const deleteMeasuresAndBeatsInTransaction = async ({
         tx,
     });
 
-    // delete beats
-    await deleteBeatsInTransaction({
+    // delete beats, carrying their item changes forward
+    await deleteBeatsCarryingItemChangesInTransaction({
         beatIds: uniqueBeatIds,
         tx,
     });

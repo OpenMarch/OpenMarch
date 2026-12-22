@@ -1,0 +1,96 @@
+---
+title: Move around the field
+description: Pan and zoom the field with a mouse, trackpad or touch screen, fit the whole field back in view, and turn it to see it from the performers' side.
+type: how-to
+covers:
+  - apps/desktop/src/field/three/fieldNavigation.ts
+  - apps/desktop/src/field/three/fieldGestures.ts
+  - apps/desktop/src/field/editor/view.ts
+  - apps/desktop/src/components/canvas/CanvasZoomControls.tsx
+  - apps/desktop/src/components/launchpage/settings/MouseSettings.tsx
+  - apps/desktop/src/components/canvas/RotateViewButton.tsx
+  - apps/desktop/src/field/fieldViewTurns.ts
+  - apps/desktop/src/field/three/AudienceMark.tsx
+  - action:rotateFieldViewClockwise
+  - action:rotateFieldViewCounterclockwise
+  - action:toggleFieldViewFrom
+  - i18n:canvas.zoom
+  - i18n:fieldDisplay.rotateView
+  - i18n:fieldDisplay.seenFrom
+  - i18n:field.audienceMark
+  - i18n:settings.mouse
+sidebar:
+  order: 2
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import Term from "@/components/docs/Term.astro";
+
+<InShort>Drag with the right mouse button to pan, hold <Kbd keys="Mod" gesture="scroll" /> to zoom at the pointer, and select the zoom percentage to fit the whole field again.</InShort>
+
+<Media
+  id="workspace-pan-zoom"
+  alt="The field is dragged with the right mouse button to pan it, then zoomed in at the pointer with Ctrl held while scrolling. Selecting the zoom percentage glides the view back to the whole field."
+  caption="In order: a right-drag pans, Ctrl and the scroll wheel zoom at the pointer, and the percentage fits the field again."
+/>
+
+## With a mouse
+
+- The scroll wheel on its own pans the field up and down.
+- To pan in any direction, drag with the right mouse button, or with the middle button (the scroll wheel pressed down). On a Mac, you can also hold <Kbd keys="Ctrl" gesture="drag" /> and drag.
+- To zoom, hold <Kbd keys="Mod" gesture="scroll" /> and turn the scroll wheel. The field zooms around the pointer, so point at what you want to see.
+
+A right-click that doesn't move opens the field's menu instead of panning.
+
+To make the wheel zoom without holding a key, turn off <Ui k="settings.mouse.trackpadMode" /> in <Ui k="settings.title" /> › <Ui k="settings.mouse" />. [Settings](/guides/reference/settings/#mouse--trackpad) has the zoom and pan speeds too.
+
+## With a trackpad
+
+- To pan, scroll with two fingers in any direction.
+- To zoom, pinch with two fingers, or scroll with <Kbd keys="Mod" gesture="scroll" />.
+
+## With the zoom controls
+
+The zoom controls float at the bottom of the field.
+
+<Media
+  id="workspace-zoom-controls"
+  alt="The zoom controls: a slider with the rotate button at its right end, above a minus button, the zoom percentage and a plus button."
+  maxWidth={260}
+/>
+
+- Drag the slider, or select the minus and plus buttons, to zoom around the middle of the view.
+- Select the percentage to fit the whole field in view again. 100% is always the whole field fitted to the space it has, so the number means the same thing however big the window is.
+
+When the window or the timeline changes size, the field keeps its zoom and stays where you left it; select the percentage to fit it to the new size.
+
+## See the field from the performers' side
+
+Select <Ui k="fieldDisplay.rotateView" />, the arrow at the right end of the zoom slider, to turn the field a quarter turn clockwise. Select it twice to see the field the way marchers see it when they face the front: the front sideline is at the top and <Term id="side-1-and-side-2">side 1</Term> is on the right. <Kbd keys="Shift" gesture="click" /> turns it back a quarter turn the other way. The button is lit while the field is turned, and pointing at it says where you're looking from: the audience, the performers, or the side 1 or side 2 end.
+
+<Media
+  id="workspace-rotate-view"
+  alt="The rotate button at the end of the zoom slider is selected twice. The first time the field turns a quarter turn and fits the window standing up; the second time it shows the field from the performers' side, front sideline at the top."
+  caption="One quarter turn shows the field from an end; two show it from the performers' side."
+/>
+
+While the field is turned, a thin line runs beside the front sideline on the audience's side with <Ui k="field.audienceMark" /> in its middle, so you always know which way the audience is. With the front sideline scrolled out of sight, the line waits at the edge of the field pane. Drill charts and videos exported from the performers' side print the word above the field.
+
+<Ui k="menu.view.title" /> › <Ui k="menu.view.fromPerformers" /> switches straight between the audience's view and the performers'. The same menu has <Ui k="actions.ui.rotateFieldViewClockwise" /> and <Ui k="actions.ui.rotateFieldViewCounterclockwise" />, and all three are in the command palette.
+
+Turning the field changes only how you see it. Everything you can do on the field works the same, the yard numbers turn the way they're painted on the grass, and the drill numbers and the labels around the field stay upright. Coordinates, the readouts and the inspector still name the field as it is: "S2: On 35" means the same spot whichever way the field is turned. The arrow keys move what's selected the way they point on screen, so with the performers' view, the up arrow moves it toward the front sideline.
+
+The field stays turned until you turn it back, and it opens turned in your next show. While you [edit the field](/guides/field/edit-the-field/) it shows the audience's view, so its rulers read from the front. Drill charts and videos choose their own side when you export them; see [Print drill charts](/guides/files/print-charts/#drill-chart-options).
+
+## On a tablet
+
+Drag with two fingers to pan, and pinch to zoom. One finger on empty field pans too, unless you've set the field's drag mode to select instead. [Use OpenMarch on a tablet](/guides/workspace/on-a-tablet/#move-the-view-with-two-fingers) has the rest of the touch rules.
+
+## Related
+
+- [Watch the show in Preview](/guides/workspace/editor-and-preview/): watch the show with the field filling the window.
+- [Select marchers](/guides/marchers/select-marchers/): click, box and lasso selection on the field.
+- [Settings](/guides/reference/settings/): every app setting.

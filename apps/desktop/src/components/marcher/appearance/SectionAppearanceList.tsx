@@ -3,23 +3,23 @@ import { PlusIcon } from "@phosphor-icons/react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { getSectionObjectByName, SECTIONS } from "@/global/classes/Sections";
 import { toast } from "sonner";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { getTranslatedSectionName } from "@/global/classes/Sections";
 import { NewSectionAppearanceArgs } from "@/db-functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    allMarchersQueryOptions,
     allSectionAppearancesQueryOptions,
     createSectionAppearancesMutationOptions,
     deleteSectionAppearancesMutationOptions,
     updateSectionAppearancesMutationOptions,
+    allMarchersQueryOptions,
 } from "@/hooks/queries";
 import { AppearanceEditor } from "@/components/marcher/appearance/AppearanceEditor";
 import { useMemo } from "react";
 import { twMerge } from "tailwind-merge";
 
 export default function SectionAppearanceList() {
-    const { t } = useTolgee();
+    const { t } = useTranslate();
     const queryClient = useQueryClient();
     const { data: sectionAppearances } = useQuery(
         allSectionAppearancesQueryOptions(),
@@ -48,6 +48,7 @@ export default function SectionAppearanceList() {
     const { mutateAsync: deleteSectionAppearances } = useMutation(
         deleteSectionAppearancesMutationOptions(queryClient),
     );
+    // Performers' sections only: items are in sections of their own ("Prop", "Equipment")
     const { data: allMarchers } = useQuery(allMarchersQueryOptions());
     const allSectionsInShow = useMemo(() => {
         const allSections = allMarchers?.map((marcher) =>
@@ -83,7 +84,7 @@ export default function SectionAppearanceList() {
         try {
             await createSectionAppearances([newAppearance]);
         } catch (error) {
-            toast.error("Failed to create section appearance");
+            toast.error(t("marchers.sectionAppearances.createError"));
             console.error("Error creating section appearance:", error);
         }
     }
@@ -114,10 +115,12 @@ export default function SectionAppearanceList() {
                                 <TabsList>
                                     {allSectionsInShow.length > 0 && (
                                         <TabItem value="inShow">
-                                            In show
+                                            <T keyName="marchers.sectionAppearances.inShowTab" />
                                         </TabItem>
                                     )}
-                                    <TabItem value="all">All</TabItem>
+                                    <TabItem value="all">
+                                        <T keyName="marchers.sectionAppearances.allTab" />
+                                    </TabItem>
                                 </TabsList>
 
                                 <TabContent

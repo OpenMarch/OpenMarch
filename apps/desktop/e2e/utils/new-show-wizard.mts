@@ -22,7 +22,7 @@ export async function openNewShowWizard(page: Page) {
 
 export async function selectBlankStart(page: Page) {
     const dialog = wizardDialog(page);
-    await dialog.getByRole("button", { name: /Start blank show/ }).click();
+    await dialog.getByRole("radio", { name: /Start blank show/ }).click();
     await expect(
         dialog.getByRole("button", { name: "Next", exact: true }),
     ).toBeEnabled();
@@ -64,16 +64,7 @@ export async function completeNewShowWizard(
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await expect(
         dialog.getByRole("heading", {
-            name: "Activity",
-            exact: true,
-            level: 2,
-        }),
-    ).toBeVisible();
-    await dialog.getByRole("button", { name: "Next", exact: true }).click();
-
-    await expect(
-        dialog.getByRole("heading", {
-            name: "Field setup",
+            name: "Activity and field",
             exact: true,
             level: 2,
         }),
@@ -89,6 +80,16 @@ export async function completeNewShowWizard(
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Skip" }).click();
 
+    // No front ensemble (the default)
+    await expect(
+        dialog.getByRole("heading", {
+            name: "Front ensemble",
+            exact: true,
+            level: 2,
+        }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Next", exact: true }).click();
+
     await expect(
         dialog.getByRole("heading", { name: "Audio", exact: true, level: 2 }),
     ).toBeVisible();
@@ -101,7 +102,15 @@ export async function completeNewShowWizard(
             level: 2,
         }),
     ).toBeVisible();
+    // Saving the show reloads the window (main's setActiveDb). The ruler can
+    // already show before that reload on a slow machine, so wait for the
+    // reload itself; otherwise it destroys the page under the next step.
+    const reloaded = page.waitForEvent("load", { timeout: 15000 });
     await dialog.getByRole("button", { name: "Create show" }).click();
+    await reloaded;
 
-    await expect(page.getByText("Timeline")).toBeVisible({ timeout: 15000 });
+    // The editor opens with the timeline's page ruler
+    await expect(page.getByTestId("timeline-page-ruler")).toBeVisible({
+        timeout: 15000,
+    });
 }

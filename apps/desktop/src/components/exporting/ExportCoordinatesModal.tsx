@@ -1,12 +1,9 @@
 /* eslint-disable no-control-regex */
+import { reportMilestone, sizeBucket } from "@/analytics/usageEvents";
+import { useAudioOffsetSeconds } from "@/tempo/audioOffset";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import ReactDOMServer from "react-dom/server";
-import MarcherCoordinateSheetPreview, {
-    StaticMarcherCoordinateSheet,
-    StaticQuarterMarcherSheet,
-} from "./MarcherCoordinateSheet";
+import MarcherCoordinateSheetPreview from "./MarcherCoordinateSheet";
 import {
-    allMarcherPagesQueryOptions,
     allSectionAppearancesQueryOptions,
     allTagAppearancesQueryOptions,
     fieldPropertiesQueryOptions,
@@ -14,22 +11,19 @@ import {
     tagAppearanceByPageIdMapQueryOptions,
 } from "@/hooks/queries";
 import { buildMarcherAppearancesByPageId } from "./utils/exportAppearances";
-import { getByMarcherId } from "@/global/classes/MarcherPage";
+import { makeDrillChartFiles } from "./utils/drillChartFiles";
 import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogTitle,
-    DialogTrigger,
-    TooltipClassName,
-} from "@openmarch/ui";
+    buildCoordinateSheets,
+    coordinateSheetMarchers,
+} from "./utils/coordinateSheets";
 import {
-    ArrowSquareOutIcon,
-    InfoIcon,
-    MoonIcon,
-    SunIcon,
-} from "@phosphor-icons/react";
-import * as Tooltip from "@radix-ui/react-tooltip";
+    marchersWithoutPositions,
+    readExportPositions,
+    type PagePositionMap,
+} from "./utils/exportPagePositions";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@openmarch/ui";
+import { MoonIcon, SunIcon } from "@phosphor-icons/react";
+import InfoTip from "@/components/ui/InfoTip";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import {
     Button,
@@ -42,41 +36,58 @@ import {
 } from "@openmarch/ui";
 import * as Form from "@radix-ui/react-form";
 import { toast } from "sonner";
+import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toastDurations";
 import { useTimingObjects } from "@/hooks";
-import individualDemoSVG from "@/assets/drill_chart_export_individual_demo.svg";
-import overviewDemoSVG from "@/assets/drill_chart_export_overview_demo.svg";
 import { Tabs, TabsList, TabContent, TabItem } from "@openmarch/ui";
+import MovesPastEndWarning from "./MovesPastEndWarning";
+import { useAppDialogStore, type ExportTab } from "@/stores/AppDialogStore";
 import { coordinateRoundingOptions } from "../../config/exportOptions";
-import clsx from "clsx";
 import "../../styles/shimmer.css";
 import { T } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
-import { useQuery } from "@tanstack/react-query";
+import { formatFixed } from "@/utilities/formatLocale";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { assert } from "@/utilities/utils";
 import {
     generateDrillChartExportSVGs,
-    getFieldPropertiesImageElement,
+    getFieldImageForExport,
 } from "./utils/svg-generator";
+import { useFieldImage } from "@/view3d/window/useFieldImage";
+import { useMarcherAppearanceSteps } from "@/hooks/useMarcherAppearanceSteps";
+import { NoWebGLError } from "@/field/fieldQuality";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
-import { useQueryClient } from "@tanstack/react-query";
+import { db } from "@/global/database/db";
+import { cameraLaneAvailable } from "@/cameraLane/available";
+import PictureChoice, {
+    FIELD_PICTURE,
+    QualityChoice,
+    type Quality3d,
+    type VideoPicture,
+} from "./video/PictureChoice";
+import { exportVideo3d } from "./video/exportVideo3d";
+import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
+import { showEndTime } from "@/timeline/timeMap";
 import {
-    combineMarcherTimelines,
-    coordinateDataQueryOptions,
-    useManyCoordinateData,
-} from "@/hooks/queries/useCoordinateData";
-import { workspaceSettingsQueryOptions } from "@/hooks/queries/useWorkspaceSettings";
+    readExportSnapshot,
+    ResolverFrameSampler,
+} from "@/timeline/timelineExport";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import AudioFile from "@/global/classes/AudioFile";
 import { exportVideo } from "./video/videoRenderer";
 import {
-    DEFAULT_OVERLAY_PLACEMENT,
     OverlayOptions,
     OverlayState,
     OverlayTimeline,
 } from "./video/videoOverlay";
 import OverlayPreview from "./video/OverlayPreview";
+import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
+import DrillChartPreview from "./DrillChartPreview";
+import { useOffFieldAt } from "@/cues/useFieldPresence";
+import { useShowFieldItems } from "@/hooks/useShowFieldItems";
 import type { VideoTheme } from "./video/videoTheme";
 import {
     clampFieldFraming,
@@ -86,43 +97,91 @@ import {
     MAX_FIELD_SCALE,
     MIN_FIELD_OFFSET,
     MIN_FIELD_SCALE,
-    type FieldFraming,
     type VideoRenderContext,
 } from "./video/videoFrameRenderer";
+import {
+    useExportOptionsStore,
+    type CoordinateRoundingDenominator,
+    type VideoFrameRate,
+    type VideoResolutionLabel,
+} from "./exportOptionsStore";
 import { useTheme } from "@/context/ThemeContext";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { MobileExportModalContents } from "@/components/mobile/MobileExportModal";
+import WebMobileUnavailable from "@/components/mobile/WebMobileUnavailable";
+import { isWebBuild } from "@/utilities/webBuild";
+import { isSignInEnabled } from "@/global/auth/constants";
+import { useIsTouchMode } from "@/stores/InputModeStore";
+import { hasOpfs, isAppleTouchDevice } from "@/utilities/device";
+import {
+    defaultVideoResolution,
+    keepScreenAwake,
+    useEncodingSupport,
+    videoResolutionsFor,
+    type EncodingSupport,
+} from "./video/exportSettings";
+import { formatList } from "@/utilities/formatList";
+import {
+    liveTotal,
+    useLiveProgressStore,
+} from "@/view3d/window/performers/liveProgressStore";
+
+/** The error message `readExportPositions` throws when the show changed mid-export (P7.7). */
+const showChangedMessage = () =>
+    tolgee.t("exportCoordinates.showChangedDuringExport");
+
+/**
+ * Warns when a marcher has no positions at all: its quarter sheets are left out and its full
+ * sheet is empty (before P7.7 a quarter-sheet export aborted instead).
+ */
+function warnMarchersWithoutPositions(
+    marchers: readonly { id: number; drill_number: string }[],
+    positions: Pick<PagePositionMap, "marcherPagesByMarcher">,
+) {
+    const missing = marchersWithoutPositions(marchers, positions);
+    if (missing.length === 0) return;
+    const drillNumbers = formatList(missing.map((m) => m.drill_number));
+    console.warn(`Coordinate sheets: no positions for ${drillNumbers}`);
+    toast.warning(
+        tolgee.t("exportCoordinates.marchersWithoutPositions", {
+            drillNumbers,
+        }),
+    );
+}
 
 const mobileExportScreenshotUrls = [2, 3, 4, 5].map(
     (index) => `https://assets.openmarch.com/desktop/mobile-wipe/${index}.webp`,
 );
 
-function chunkArray<T>(arr: T[], size: number): T[][] {
-    const result: T[][] = [];
-    for (let i = 0; i < arr.length; i += size) {
-        result.push(arr.slice(i, i + size));
-    }
-    return result;
-}
-const QUARTER_ROWS = 28; // Increased from 25 to fit more rows
-
 // eslint-disable-next-line max-lines-per-function
 function CoordinateSheetExport() {
-    const [isTerse, setIsTerse] = useState(false);
-    const [includeMeasures, setIncludeMeasures] = useState(true);
-    const [useXY, setUseXY] = useState(false);
-    const [roundingDenominator, setRoundingDenominator] = useState(4);
-    const [organizeBySection, setOrganizeBySection] = useState(false);
-    const [quarterPages, setQuarterPages] = useState(false);
+    const {
+        isTerse,
+        includeMeasures,
+        useXY,
+        roundingDenominator,
+        organizeBySection,
+        quarterPages,
+    } = useExportOptionsStore((s) => s.coordinateSheets);
+    const setCoordinateSheetOptions = useExportOptionsStore(
+        (s) => s.setCoordinateSheetOptions,
+    );
+    const setIsTerse = (next: boolean) =>
+        setCoordinateSheetOptions({ isTerse: next });
+    const setIncludeMeasures = (next: boolean) =>
+        setCoordinateSheetOptions({ includeMeasures: next });
+    const setUseXY = (next: boolean) =>
+        setCoordinateSheetOptions({ useXY: next });
+    const setRoundingDenominator = (next: CoordinateRoundingDenominator) =>
+        setCoordinateSheetOptions({ roundingDenominator: next });
+    const setOrganizeBySection = (next: boolean) =>
+        setCoordinateSheetOptions({ organizeBySection: next });
+    const setQuarterPages = (next: boolean) =>
+        setCoordinateSheetOptions({ quarterPages: next });
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
     );
     const { pages } = useTimingObjects();
-    const { data: marcherPages, isSuccess: marcherPagesLoaded } = useQuery(
-        allMarcherPagesQueryOptions({
-            pinkyPromiseThatYouKnowWhatYouAreDoing: true,
-        }),
-    );
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const [isLoading, setIsLoading] = useState(false);
     const [progress, setProgress] = useState(0);
@@ -170,7 +229,7 @@ function CoordinateSheetExport() {
             return;
         }
 
-        if (!marcherPagesLoaded || !marchersLoaded) {
+        if (!marchersLoaded) {
             setIsLoading(true);
             return;
         }
@@ -180,42 +239,26 @@ function CoordinateSheetExport() {
             startPhraseRotation();
             setProgress(5);
 
+            // Read positions first, before the pauses below: samples the resolver at each
+            // page's end beat and checks that `pages` and `marchers` match that snapshot (P7.7)
+            const positions = await readExportPositions({
+                db,
+                rendered: { pages, marchers },
+                showChangedMessage: showChangedMessage(),
+            });
+
             // Simulate more granular progress updates
             await new Promise((resolve) => setTimeout(resolve, 500));
             if (isCancelled.current)
                 throw new Error(t("exportCoordinates.cancelledByUser"));
             setProgress(15);
 
-            const processedMarchers = marchers
-                .map((marcher) => ({
-                    ...marcher,
-                    // Use raw DB section with the numeric part of drill_number as fallback display name
-                    name:
-                        marcher.name ||
-                        `${marcher.section} ${
-                            marcher.drill_number.match(/\d+/)?.[0] ||
-                            String(marcher.drill_order)
-                        }`,
-                }))
-                .sort((a, b) => {
-                    const sectionCompare = (a.section || "").localeCompare(
-                        b.section || "",
-                    );
-                    if (sectionCompare !== 0) return sectionCompare;
-                    return a.drill_number.localeCompare(
-                        b.drill_number,
-                        undefined,
-                        { numeric: true },
-                    );
-                });
+            const processedMarchers = coordinateSheetMarchers(marchers);
 
             await new Promise((resolve) => setTimeout(resolve, 300));
             if (isCancelled.current)
                 throw new Error(t("exportCoordinates.cancelledByUser"));
             setProgress(25);
-
-            // More detailed progress for sheet generation
-            let groupedSheets: any[];
 
             // Check for cancellation
             if (isCancelled.current) {
@@ -228,109 +271,22 @@ function CoordinateSheetExport() {
             if (isCancelled.current)
                 throw new Error(t("exportCoordinates.cancelledByUser"));
 
-            const pageOrderById: Record<number, number> = {};
-            pages.forEach((page) => {
-                pageOrderById[page.id] = page.order;
+            warnMarchersWithoutPositions(processedMarchers, positions);
+
+            const groupedSheets = buildCoordinateSheets({
+                marchers: processedMarchers,
+                pages,
+                positions,
+                fieldProperties,
+                options: {
+                    quarterPages,
+                    terse: isTerse,
+                    includeMeasures,
+                    useXY,
+                    roundingDenominator,
+                },
+                t,
             });
-
-            // split to quarter sheets
-            if (quarterPages) {
-                // Create quarter sheets for each marcher, organized by performer number
-                groupedSheets = processedMarchers.flatMap((marcher) => {
-                    const marcherPagesForMarcher = Object.entries(
-                        marcherPages.marcherPagesByMarcher[marcher.id],
-                    )
-                        .sort(
-                            ([pageIdA], [pageIdB]) =>
-                                (pageOrderById[Number(pageIdA)] ?? 0) -
-                                (pageOrderById[Number(pageIdB)] ?? 0),
-                        )
-                        .map(([, mp]) => mp);
-
-                    const rowChunks = chunkArray(
-                        marcherPagesForMarcher,
-                        QUARTER_ROWS,
-                    );
-
-                    return rowChunks.map((rowChunk, chunkIdx) => {
-                        try {
-                            const renderedHtml = ReactDOMServer.renderToString(
-                                <StaticQuarterMarcherSheet
-                                    marcher={marcher}
-                                    pages={pages}
-                                    marcherPages={rowChunk}
-                                    fieldProperties={fieldProperties}
-                                    roundingDenominator={roundingDenominator}
-                                    terse={isTerse}
-                                    quarterPageNumber={chunkIdx + 1}
-                                    useXY={useXY}
-                                    includeMeasures={includeMeasures}
-                                />,
-                            );
-
-                            // Clean up the HTML to prevent URL encoding issues
-                            const cleanedHtml = renderedHtml
-                                .replace(/[\u0000-\u001F\u007F-\u009F]/g, "") // Remove control characters
-                                .replace(/\s+/g, " ") // Normalize whitespace
-                                .trim();
-
-                            return {
-                                name: marcher.name,
-                                drillNumber: marcher.drill_number,
-                                section:
-                                    marcher.section ||
-                                    t("exportCoordinates.unsortedSection"),
-                                renderedPage: cleanedHtml,
-                            };
-                        } catch (error) {
-                            console.error(
-                                `Error rendering quarter page for ${marcher.drill_number}:`,
-                                error,
-                            );
-                            return {
-                                name: marcher.name,
-                                drillNumber: marcher.drill_number,
-                                section:
-                                    marcher.section ||
-                                    t("exportCoordinates.unsortedSection"),
-                                renderedPage: `<div><h3>${t("exportCoordinates.errorRendering", { drillNumber: marcher.drill_number })}</h3><p>${error instanceof Error ? error.message : t("exportCoordinates.unknownError")}</p></div>`,
-                            };
-                        }
-                    });
-                });
-            } else {
-                // regular format
-                groupedSheets = processedMarchers.map((marcher) => {
-                    const marcherPagesForMarcher = getByMarcherId(
-                        marcherPages,
-                        marcher.id,
-                    ).sort((a, b) => {
-                        const pageA = pages.find((p) => p.id === a.page_id);
-                        const pageB = pages.find((p) => p.id === b.page_id);
-                        return (pageA?.order ?? 0) - (pageB?.order ?? 0);
-                    });
-
-                    return {
-                        name: marcher.name,
-                        drillNumber: marcher.drill_number,
-                        section:
-                            marcher.section ||
-                            t("exportCoordinates.unsortedSection"),
-                        renderedPage: ReactDOMServer.renderToString(
-                            <StaticMarcherCoordinateSheet
-                                marcher={marcher}
-                                pages={pages}
-                                marcherPages={marcherPagesForMarcher}
-                                fieldProperties={fieldProperties}
-                                includeMeasures={includeMeasures}
-                                terse={isTerse}
-                                useXY={useXY}
-                                roundingDenominator={roundingDenominator}
-                            />,
-                        ),
-                    };
-                });
-            }
 
             // Continue with fun phrases during PDF generation
             setProgress(85);
@@ -383,16 +339,20 @@ function CoordinateSheetExport() {
 
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
+            reportMilestone("export finished", {
+                kind: "coordinate_sheets",
+                marchers: sizeBucket(processedMarchers.length),
+            });
 
-            // Add success toast message
             toast.success(
-                <span>
-                    {t("exportCoordinates.exportSuccess", {
-                        count: marchers.length,
-                    })}
-                    <button
-                        type="button"
-                        onClick={async () => {
+                t("exportCoordinates.coordinateSheetsExported", {
+                    count: processedMarchers.length,
+                }),
+                {
+                    duration: ACTION_TOAST_DURATION_MS,
+                    action: {
+                        label: t("exportCoordinates.showInFolder"),
+                        onClick: async () => {
                             const error =
                                 await window.electron.openExportDirectory(
                                     result.path,
@@ -405,31 +365,21 @@ function CoordinateSheetExport() {
                                     ),
                                 );
                             }
-                        }}
-                        style={{
-                            color: "#3b82f6",
-                            textDecoration: "underline",
-                            background: "none",
-                            border: "none",
-                            padding: 0,
-                            font: "inherit",
-                            cursor: "pointer",
-                            marginLeft: "0.5em",
-                        }}
-                    >
-                        <T keyName="exportCoordinates.openExportDirectory" />
-                    </button>
-                </span>,
+                        },
+                    },
+                },
             );
         } catch (error) {
             console.error("Export error:", error);
+            if (!isCancelled.current)
+                reportMilestone("export failed", { kind: "coordinate_sheets" });
             setCurrentStep(t("exportCoordinates.exportFailed"));
             toast.error(
                 t("exportCoordinates.exportFailedToast", {
                     error:
                         error instanceof Error
                             ? error.message
-                            : "Unknown error",
+                            : t("exportCoordinates.unknownError"),
                 }),
             );
         } finally {
@@ -444,13 +394,11 @@ function CoordinateSheetExport() {
     }, [
         t,
         fieldProperties,
-        marcherPagesLoaded,
         marchersLoaded,
         marchers,
         pages,
         quarterPages,
         organizeBySection,
-        marcherPages,
         roundingDenominator,
         isTerse,
         useXY,
@@ -546,20 +494,13 @@ function CoordinateSheetExport() {
                         <T keyName="exportCoordinates.organizeBySection" />
                     </Form.Label>
 
-                    <Tooltip.TooltipProvider>
-                        <Tooltip.Root>
-                            <Tooltip.Trigger type="button">
-                                <InfoIcon size={18} className="text-text/60" />
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                                <Tooltip.Content
-                                    className={clsx(TooltipClassName, "p-16")}
-                                >
-                                    <T keyName="exportCoordinates.organizeBySectionTooltip" />
-                                </Tooltip.Content>
-                            </Tooltip.Portal>
-                        </Tooltip.Root>
-                    </Tooltip.TooltipProvider>
+                    <InfoTip
+                        side="top"
+                        contentClassName="z-[100000] p-16"
+                        content={
+                            <T keyName="exportCoordinates.organizeBySectionHint" />
+                        }
+                    />
                 </Form.Field>
 
                 <Form.Field
@@ -572,7 +513,11 @@ function CoordinateSheetExport() {
                     <Select
                         value={roundingDenominator.toString()}
                         onValueChange={(value: string) =>
-                            setRoundingDenominator(parseInt(value))
+                            setRoundingDenominator(
+                                parseInt(
+                                    value,
+                                ) as CoordinateRoundingDenominator,
+                            )
                         }
                     >
                         <SelectTriggerButton
@@ -605,9 +550,8 @@ function CoordinateSheetExport() {
                         <T keyName="exportCoordinates.preview" />
                     </h5>
                 </div>
-                <div className="mx-2 max-h-[28vh] overflow-auto rounded-md border border-gray-200 bg-white text-black">
+                <div className="rounded-6 mx-2 max-h-[28vh] overflow-auto border border-gray-200 bg-white text-black">
                     <MarcherCoordinateSheetPreview
-                        example={true}
                         terse={isTerse}
                         includeMeasures={includeMeasures}
                         useXY={useXY}
@@ -645,28 +589,14 @@ function CoordinateSheetExport() {
                 <div className="flex flex-col gap-8">
                     {/* Status Text */}
                     <div className="flex flex-col gap-4">
-                        {/* Page processing info (only for drill charts) */}
-                        {currentStep.includes("Processing page") && (
-                            <div className="flex items-center justify-between">
-                                <span className="text-body text-text/75">
-                                    {currentStep}
-                                </span>
-                                <span className="text-sub text-text/60">
-                                    {Math.round(progress)}%
-                                </span>
-                            </div>
-                        )}
-
                         {/* Fun phrase */}
                         <div className="flex items-center justify-between">
                             <span className="text-body text-text/75">
                                 {currentStep}
                             </span>
-                            {!currentStep.includes("Processing page") && (
-                                <span className="text-sub text-text/60">
-                                    {Math.round(progress)}%
-                                </span>
-                            )}
+                            <span className="text-sub text-text/60">
+                                {Math.round(progress)}%
+                            </span>
                         </div>
                     </div>
 
@@ -701,13 +631,24 @@ function CoordinateSheetExport() {
 
 // eslint-disable-next-line max-lines-per-function
 function DrillChartExport() {
-    const { pages } = useTimingObjects()!;
-    const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
-    const { data: marcherPages, isSuccess: marcherPagesLoaded } = useQuery(
-        allMarcherPagesQueryOptions({
-            pinkyPromiseThatYouKnowWhatYouAreDoing: true,
-        }),
+    const { pages, beats } = useTimingObjects()!;
+    // Who's off the field on each page (Visible cues), left out of the charts
+    const offFieldAt = useOffFieldAt();
+    // The props, drawn at their size and turn as on the field (#1589)
+    const showItems = useShowFieldItems(beats);
+    const chartItems = useMemo(
+        () =>
+            !showItems.isLoading && !showItems.hasError
+                ? { data: showItems.data, labels: showItems.labels }
+                : undefined,
+        [
+            showItems.isLoading,
+            showItems.hasError,
+            showItems.data,
+            showItems.labels,
+        ],
     );
+    const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
     );
@@ -723,14 +664,18 @@ function DrillChartExport() {
     const { data: tagAppearanceIdsByPageId } = useQuery(
         tagAppearanceByPageIdMapQueryOptions(),
     );
-    const { uiSettings } = useUiSettingsStore();
+    const uiSettings = useUiSettingsStore(
+        useShallow((s) => ({
+            gridLines: s.uiSettings.gridLines,
+            halfLines: s.uiSettings.halfLines,
+        })),
+    );
 
     const marcherAppearancesByPageId = useMemo(() => {
         if (
             !fieldProperties ||
             !marchers?.length ||
             !sectionAppearances ||
-            !marcherPages ||
             !marcherIdsByTagId ||
             !allTagAppearances ||
             !tagAppearanceIdsByPageId
@@ -741,7 +686,6 @@ function DrillChartExport() {
         return buildMarcherAppearancesByPageId({
             sortedPages: pages,
             marchers,
-            marcherPagesMap: marcherPages,
             sectionAppearances,
             marcherIdsByTagId,
             allTagAppearances,
@@ -752,7 +696,6 @@ function DrillChartExport() {
         fieldProperties,
         marchers,
         sectionAppearances,
-        marcherPages,
         marcherIdsByTagId,
         allTagAppearances,
         tagAppearanceIdsByPageId,
@@ -767,12 +710,25 @@ function DrillChartExport() {
 
     const t = tolgee.t;
 
-    // Export options
-    const [individualCharts, setIndividualCharts] = useState(false);
-    const [includeNotesAppendix, setIncludeNotesAppendix] = useState(true);
+    // Export options (shared in exportOptionsStore so agents can pre-fill before the person exports)
+    const { individualCharts, includeNotesAppendix, viewFromByKind } =
+        useExportOptionsStore((s) => s.drillCharts);
+    const setDrillChartOptions = useExportOptionsStore(
+        (s) => s.setDrillChartOptions,
+    );
+    const setDrillChartViewFrom = useExportOptionsStore(
+        (s) => s.setDrillChartViewFrom,
+    );
+    const setIndividualCharts = (next: boolean) =>
+        setDrillChartOptions({ individualCharts: next });
+    const setIncludeNotesAppendix = (next: boolean) =>
+        setDrillChartOptions({ includeNotesAppendix: next });
+    const chartKind = individualCharts ? "individual" : "overview";
+    const viewFrom = viewFromByKind[chartKind];
 
     /**
      * Exports the generated SVGs as PDF files for each marcher or a single overview PDF.
+     * Throws when no PDF was made, with the reason as the message.
      * @param svgPages - 2D array of SVG strings for each marcher.
      * @param readableCoords - 2D array of readable coordinates for each marcher.
      */
@@ -817,10 +773,23 @@ function DrillChartExport() {
                       }))
                 : [];
 
-            // Generate PDFs for each marcher or MAIN if individual charts are not selected
-            for (let marcher = 0; marcher < svgPages.length; marcher++) {
-                const result =
-                    await window.electron.export.generateDocForMarcher({
+            // One PDF per marcher, or one combined "MAIN" chart. Throws when the combined
+            // chart fails, at the first save error, or when no individual chart was made,
+            // so the export shows as failed
+            return await makeDrillChartFiles({
+                count: individualCharts ? svgPages.length : 1,
+                individualCharts,
+                // Index i is always marchers[i]. A marcher missing a position on some page
+                // has no pages here: skip its PDF rather than draw an incomplete one
+                skipReason: (marcher) => {
+                    if (svgPages[marcher].length > 0) return undefined;
+                    console.warn(
+                        `Drill charts: no positions for ${marchers[marcher]?.drill_number ?? ""} on every page; skipped`,
+                    );
+                    return t("exportCoordinates.marcherPositionsMissing");
+                },
+                makePdf: (marcher) =>
+                    window.electron.export.generateDocForMarcher({
                         svgPages: svgPages[marcher],
                         drillNumber: individualCharts
                             ? marchers[marcher].drill_number
@@ -834,35 +803,30 @@ function DrillChartExport() {
                         showName: exportName,
                         exportDir,
                         individualCharts,
-                    });
-
-                if (!individualCharts) break; // just one PDF for MAIN
-
-                setProgress(50 + (50 * marcher) / svgPages.length);
-                setCurrentStep(
-                    t("exportCoordinates.generatingPDF", {
-                        drillNumber: marchers[marcher]?.drill_number ?? "MAIN",
                     }),
-                );
-
-                // Individual PDF failed, log error and continue
-                if (!result.success) {
-                    console.error(
-                        "SVG export failed with error:",
-                        result.error,
-                    );
-                    toast.error(
-                        t("exportCoordinates.svgExportFailed", {
+                onAttempted: (marcher) => {
+                    setProgress(50 + (50 * marcher) / svgPages.length);
+                    setCurrentStep(
+                        t("exportCoordinates.generatingPDF", {
                             drillNumber:
                                 marchers[marcher]?.drill_number ?? "MAIN",
-                            error: result.error,
                         }),
                     );
-                }
-                if (isCancelled.current) {
-                    throw new Error(t("exportCoordinates.cancelledByUser"));
-                }
-            }
+                },
+                onFailed: (marcher, error) => {
+                    console.error("Drill chart PDF failed with error:", error);
+                    toast.error(
+                        t("exportCoordinates.svgExportFailed", {
+                            drillNumber: marchers[marcher]?.drill_number ?? "",
+                            error,
+                        }),
+                    );
+                },
+                isCancelled: () => isCancelled.current,
+                cancelledMessage: t("exportCoordinates.cancelledByUser"),
+                noneMadeMessage: t("exportCoordinates.noDrillChartsMade"),
+                unknownErrorMessage: t("exportCoordinates.unknownError"),
+            });
         },
         [
             includeNotesAppendix,
@@ -879,7 +843,9 @@ function DrillChartExport() {
         fieldProperties &&
         pages.length > 1 &&
         marchers &&
-        marchers.length > 0
+        marchers.length > 0 &&
+        // Without the props rather than leave them off unannounced
+        !showItems.hasError
     );
 
     /**
@@ -891,10 +857,6 @@ function DrillChartExport() {
         setIsLoading(true);
         setProgress(0);
 
-        assert(
-            marcherPagesLoaded,
-            t("exportCoordinates.marcherPagesNotLoaded"),
-        );
         assert(marchersLoaded, t("exportCoordinates.marchersNotLoaded"));
         assert(
             fieldProperties,
@@ -905,22 +867,33 @@ function DrillChartExport() {
             t("exportCoordinates.sectionAppearancesNotLoaded"),
         );
 
-        const backgroundImage = await getFieldPropertiesImageElement();
-        // Generate SVGs from the canvas
+        // Generate the drill chart SVGs from the show data
         let SVGs: string[][] = [];
         let coords: string[][] | null = null;
         try {
+            // Samples the resolver at each page's end beat and checks that `pages` and
+            // `marchers` match that snapshot (P7.7)
+            const positions = await readExportPositions({
+                db,
+                rendered: { pages, marchers },
+                showChangedMessage: showChangedMessage(),
+            });
+            const backgroundImage = await getFieldImageForExport();
             ({ SVGs, coords } = await generateDrillChartExportSVGs({
                 fieldProperties,
                 marchers,
                 sortedPages: pages,
-                marcherPagesMap: marcherPages,
+                marcherPagesMap: positions,
+                walkedPaths: positions.walkedPaths,
                 sectionAppearances: sectionAppearances,
                 marcherAppearancesByPageId,
                 backgroundImage,
                 gridLines: uiSettings.gridLines,
                 halfLines: uiSettings.halfLines,
                 individualCharts: individualCharts,
+                viewFrom,
+                offFieldAt,
+                items: chartItems,
             }));
         } catch (error) {
             toast.error(
@@ -928,10 +901,11 @@ function DrillChartExport() {
                     error:
                         error instanceof Error
                             ? error.message
-                            : "Unknown error",
+                            : t("exportCoordinates.unknownError"),
                 }),
             );
             setCurrentStep(t("exportCoordinates.exportFailed"));
+            reportMilestone("export failed", { kind: "drill_charts" });
             isCancelled.current = true;
             setIsLoading(false);
         }
@@ -964,42 +938,34 @@ function DrillChartExport() {
                 });
             }, 150);
 
-            await exportPromise;
-            clearInterval(finalProgressInterval);
+            // Throws when no PDF was made, so reaching here means at least one was
+            try {
+                await exportPromise;
+            } finally {
+                clearInterval(finalProgressInterval);
+            }
 
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
 
-            // Prompt user to open the export directory
-            toast.success(
-                <span>
-                    {t("exportCoordinates.exportPDFSuccess")}{" "}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            window.electron.openExportDirectory(exportDir)
-                        }
-                        style={{
-                            color: "#3b82f6",
-                            textDecoration: "underline",
-                            background: "none",
-                            border: "none",
-                            padding: 0,
-                            font: "inherit",
-                            cursor: "pointer",
-                        }}
-                    >
-                        <T keyName="exportCoordinates.openExportDirectory" />
-                    </button>
-                </span>,
-            );
+            reportMilestone("export finished", { kind: "drill_charts" });
+            toast.success(t("exportCoordinates.drillChartsExported"), {
+                duration: ACTION_TOAST_DURATION_MS,
+                action: {
+                    label: t("exportCoordinates.showInFolder"),
+                    onClick: () =>
+                        void window.electron.openExportDirectory(exportDir),
+                },
+            });
         } catch (error) {
+            if (!isCancelled.current)
+                reportMilestone("export failed", { kind: "drill_charts" });
             toast.error(
                 t("exportCoordinates.pdfExportFailed", {
                     error:
                         error instanceof Error
                             ? error.message
-                            : "Unknown error",
+                            : t("exportCoordinates.unknownError"),
                 }),
             );
             setCurrentStep(t("exportCoordinates.exportFailed"));
@@ -1013,7 +979,6 @@ function DrillChartExport() {
             }, 1000);
         }
     }, [
-        marcherPagesLoaded,
         t,
         marchersLoaded,
         fieldProperties,
@@ -1021,10 +986,12 @@ function DrillChartExport() {
         marcherAppearancesByPageId,
         pages,
         marchers,
-        marcherPages,
         uiSettings.gridLines,
         uiSettings.halfLines,
         individualCharts,
+        viewFrom,
+        offFieldAt,
+        chartItems,
         exportMarcherSVGs,
     ]);
 
@@ -1048,31 +1015,20 @@ function DrillChartExport() {
                         <Form.Label className="text-body">
                             <T keyName="exportCoordinates.individualCharts" />
                         </Form.Label>
-                        <Tooltip.TooltipProvider>
-                            <Tooltip.Root>
-                                <Tooltip.Trigger type="button">
-                                    <InfoIcon
-                                        size={18}
-                                        className="text-text/60"
-                                    />
-                                </Tooltip.Trigger>
-                                <Tooltip.Portal>
-                                    <Tooltip.Content
-                                        className={clsx(
-                                            TooltipClassName,
-                                            "z-[100000] p-16",
-                                        )}
-                                    >
-                                        <div>
-                                            <T keyName="exportCoordinates.individualChartsTooltip" />
-                                        </div>
-                                        <div>
-                                            <T keyName="exportCoordinates.individualChartsTooltipDescription" />
-                                        </div>
-                                    </Tooltip.Content>
-                                </Tooltip.Portal>
-                            </Tooltip.Root>
-                        </Tooltip.TooltipProvider>
+                        <InfoTip
+                            side="top"
+                            contentClassName="z-[100000] p-16"
+                            content={
+                                <>
+                                    <div>
+                                        <T keyName="exportCoordinates.individualChartsTooltip" />
+                                    </div>
+                                    <div>
+                                        <T keyName="exportCoordinates.individualChartsTooltipDescription" />
+                                    </div>
+                                </>
+                            }
+                        />
                     </Form.Field>
 
                     <Form.Field
@@ -1090,33 +1046,26 @@ function DrillChartExport() {
                         <Form.Label className="text-body">
                             <T keyName="exportCoordinates.includeNotesAppendix" />
                         </Form.Label>
-                        <Tooltip.TooltipProvider>
-                            <Tooltip.Root>
-                                <Tooltip.Trigger type="button">
-                                    <InfoIcon
-                                        size={18}
-                                        className="text-text/60"
-                                    />
-                                </Tooltip.Trigger>
-                                <Tooltip.Portal>
-                                    <Tooltip.Content
-                                        className={clsx(
-                                            TooltipClassName,
-                                            "z-[100000] p-16",
-                                        )}
-                                    >
-                                        <div>
-                                            <T keyName="exportCoordinates.includeNotesAppendixTooltip" />
-                                        </div>
-                                        <div>
-                                            <T keyName="exportCoordinates.includeNotesAppendixTooltipDescription" />
-                                        </div>
-                                    </Tooltip.Content>
-                                </Tooltip.Portal>
-                            </Tooltip.Root>
-                        </Tooltip.TooltipProvider>
+                        <InfoTip
+                            side="top"
+                            contentClassName="z-[100000] p-16"
+                            content={
+                                <>
+                                    <div>
+                                        <T keyName="exportCoordinates.includeNotesAppendixTooltip" />
+                                    </div>
+                                    <div>
+                                        <T keyName="exportCoordinates.includeNotesAppendixTooltipDescription" />
+                                    </div>
+                                </>
+                            }
+                        />
                     </Form.Field>
                 </div>
+                <ViewFromChoice
+                    value={viewFrom}
+                    onChange={(next) => setDrillChartViewFrom(chartKind, next)}
+                />
             </Form.Root>
 
             {/* Preview Section */}
@@ -1130,19 +1079,21 @@ function DrillChartExport() {
                 {/* Show Demo SVGs or Error if Export Requirement Not Met */}
                 {canExport ? (
                     <div className="flex flex-col items-center gap-8">
-                        <div className="max-h-[20rem] w-full max-w-[20rem] rounded-md border border-gray-200 bg-white px-8 py-4 text-black">
-                            <img
-                                src={
-                                    individualCharts
-                                        ? individualDemoSVG
-                                        : overviewDemoSVG
+                        <div className="rounded-6 max-h-[20rem] w-full max-w-[20rem] border border-gray-200 bg-white px-8 py-4 text-black">
+                            <DrillChartPreview
+                                fieldProperties={fieldProperties!}
+                                pages={pages}
+                                marchers={marchers!}
+                                sectionAppearances={sectionAppearances}
+                                marcherAppearancesByPageId={
+                                    marcherAppearancesByPageId
                                 }
-                                alt="Drill Chart Preview"
-                                className="block w-full"
-                                style={{
-                                    maxHeight: "20rem",
-                                    objectFit: "contain",
-                                }}
+                                gridLines={uiSettings.gridLines}
+                                halfLines={uiSettings.halfLines}
+                                individualCharts={individualCharts}
+                                viewFrom={viewFrom}
+                                offFieldAt={offFieldAt}
+                                items={chartItems}
                             />
                         </div>
                     </div>
@@ -1152,25 +1103,29 @@ function DrillChartExport() {
                             <T keyName="exportCoordinates.exportNotAvailable" />
                         </h4>
                         <p className="text-body max-w-md text-center text-gray-600">
-                            <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                            {showItems.hasError ? (
+                                <T keyName="exportCoordinates.chartPropsFailed" />
+                            ) : (
+                                <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                            )}
                         </p>
-                        <div className="text-center text-xs text-gray-500">
+                        <div className="text-sub text-center text-gray-500">
                             <div>
-                                {t("exportCoordinates.fieldProperties", {
-                                    status: fieldProperties ? "✓" : "✗",
+                                {t("exportCoordinates.checkFieldProperties", {
+                                    status: fieldProperties ? "ok" : "missing",
                                 })}
                             </div>
                             <div>
-                                {t("exportCoordinates.page", {
-                                    status: pages.length > 1 ? "✓" : "✗",
+                                {t("exportCoordinates.checkPage", {
+                                    status: pages.length > 1 ? "ok" : "missing",
                                 })}
                             </div>
                             <div>
-                                {t("exportCoordinates.marcher", {
+                                {t("exportCoordinates.checkMarcher", {
                                     status:
                                         marchers && marchers.length > 0
-                                            ? "✓"
-                                            : "✗",
+                                            ? "ok"
+                                            : "missing",
                                 })}
                             </div>
                         </div>
@@ -1183,7 +1138,14 @@ function DrillChartExport() {
                 <Button
                     size="compact"
                     onClick={handleExport}
-                    disabled={isLoading || !canExport}
+                    // Waits for the cues and the props, so the charts leave out who's off the
+                    // field and draw the props
+                    disabled={
+                        isLoading ||
+                        !canExport ||
+                        offFieldAt === undefined ||
+                        !chartItems
+                    }
                 >
                     {isLoading
                         ? t("exportCoordinates.exporting")
@@ -1242,40 +1204,41 @@ function DrillChartExport() {
     );
 }
 
-const VIDEO_RESOLUTIONS = [
-    { label: "720p", width: 1280, height: 720 },
-    { label: "1080p", width: 1920, height: 1080 },
-    { label: "4K", width: 3840, height: 2160 },
-] as const;
+const VIDEO_RESOLUTIONS = videoResolutionsFor(isWebBuild);
 const VIDEO_FRAME_RATES = [30, 60] as const;
 
 // eslint-disable-next-line max-lines-per-function
 function VideoExport() {
-    const { pages, measures } = useTimingObjects()!;
+    const { pages, measures, beats } = useTimingObjects()!;
+    // Positions come from the resolver (P7.8)
+    const storeResolver = useTimelineResolverStore((s) => s.resolver);
+    // The store's resolver is updated in place; a new version redraws the preview
+    const resolverVersion = useTimelineResolverStore((s) => s.version);
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
     const { data: marchers, isSuccess: marchersLoaded } = useQuery(
         allMarchersQueryOptions(),
     );
-    const { data: sectionAppearances } = useQuery(
-        allSectionAppearancesQueryOptions(),
+    // Each marcher's appearance over the show, as the field draws it (#207)
+    const appearanceSteps = useMarcherAppearanceSteps(true);
+    // Who's off the field at each frame (Visible cues), left out of the video
+    const offFieldAt = useOffFieldAt();
+    // The props, drawn at their size and turn as on the field (#1265); hidden ones left out
+    const showItems = useShowFieldItems(beats);
+    const videoItems = useMemo(
+        () =>
+            !showItems.isLoading && !showItems.hasError
+                ? { data: showItems.data, labels: showItems.labels }
+                : undefined,
+        [
+            showItems.isLoading,
+            showItems.hasError,
+            showItems.data,
+            showItems.labels,
+        ],
     );
-    const { data: marcherPages } = useQuery(
-        allMarcherPagesQueryOptions({
-            pinkyPromiseThatYouKnowWhatYouAreDoing: true,
-        }),
-    );
-    const { data: marcherIdsByTagId } = useQuery(
-        marcherIdsForAllTagIdsQueryOptions(),
-    );
-    const { data: allTagAppearances } = useQuery(
-        allTagAppearancesQueryOptions(),
-    );
-    const { data: tagAppearanceIdsByPageId } = useQuery(
-        tagAppearanceByPageIdMapQueryOptions(),
-    );
-    const { data: workspaceSettings } = useQuery(
-        workspaceSettingsQueryOptions(),
-    );
+    const fieldImage = useFieldImage();
+    // Tempo mode: the offset in the show's history, else the workspace setting
+    const audioOffsetSeconds = useAudioOffsetSeconds();
     const { data: selectedAudioFile } = useQuery({
         queryKey: ["selectedAudioFileDetails"],
         queryFn: async () =>
@@ -1283,87 +1246,108 @@ function VideoExport() {
                 (file) => file.selected,
             ) ?? null,
     });
-    const { uiSettings } = useUiSettingsStore();
     const { theme } = useTheme();
     const queryClient = useQueryClient();
+    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
+    const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
+    const is3d = picture.kind !== "field";
+    const [quality3d, setQuality3d] = useState<Quality3d>("full");
 
-    const marcherAppearancesByPageId = useMemo(() => {
-        if (
-            !fieldProperties ||
-            !marchers?.length ||
-            !sectionAppearances ||
-            !marcherPages ||
-            !marcherIdsByTagId ||
-            !allTagAppearances ||
-            !tagAppearanceIdsByPageId
-        ) {
-            return undefined;
-        }
-
-        return buildMarcherAppearancesByPageId({
-            sortedPages: pages,
-            marchers,
-            marcherPagesMap: marcherPages,
-            sectionAppearances,
-            marcherIdsByTagId,
-            allTagAppearances,
-            tagAppearanceIdsByPageId,
-            fieldProperties,
-        });
-    }, [
-        fieldProperties,
-        marchers,
-        sectionAppearances,
-        marcherPages,
-        marcherIdsByTagId,
-        allTagAppearances,
-        tagAppearanceIdsByPageId,
-        pages,
-    ]);
-
-    const [resolution, setResolution] = useState("1080p");
-    const [frameRate, setFrameRate] = useState(60);
-    const [videoTheme, setVideoTheme] = useState<VideoTheme>(() =>
-        theme === "light" ? "light" : "dark",
+    const isTouch = useIsTouchMode();
+    const videoOptions = useExportOptionsStore((s) => s.video);
+    const setVideoOptions = useExportOptionsStore((s) => s.setVideoOptions);
+    const setFieldFraming = useExportOptionsStore(
+        (s) => s.setVideoFieldFraming,
     );
-    const [showSetCounts, setShowSetCounts] = useState(true);
-    const [showMeasures, setShowMeasures] = useState(true);
-    const [showTempo, setShowTempo] = useState(false);
-    const [showClock, setShowClock] = useState(true);
-    const [placement, setPlacement] = useState(DEFAULT_OVERLAY_PLACEMENT);
-    const [fieldFraming, setFieldFraming] = useState<FieldFraming>(
-        DEFAULT_FIELD_FRAMING,
+    const resolution =
+        videoOptions.resolution ?? defaultVideoResolution(isWebBuild, isTouch);
+    const setResolution = (next: string) =>
+        setVideoOptions({ resolution: next as VideoResolutionLabel });
+    const frameRate = videoOptions.frameRate;
+    const setFrameRate = (next: VideoFrameRate) =>
+        setVideoOptions({ frameRate: next });
+    const selectedResolution =
+        VIDEO_RESOLUTIONS.find((r) => r.label === resolution) ??
+        VIDEO_RESOLUTIONS[0];
+    // Web only: what this browser can encode, said before starting
+    const encodingSupport = useEncodingSupport(
+        selectedResolution.width,
+        selectedResolution.height,
+        isWebBuild,
     );
+    /** Web only: the finished video, waiting for a tap to save it. */
+    const [finishedVideo, setFinishedVideo] = useState<{
+        path: string;
+        hasAudio: boolean;
+    } | null>(null);
+    const [savingVideo, setSavingVideo] = useState(false);
+    const videoTheme: VideoTheme =
+        videoOptions.videoTheme ?? (theme === "light" ? "light" : "dark");
+    const setVideoTheme = (next: VideoTheme) =>
+        setVideoOptions({ videoTheme: next });
+    const showSetCounts = videoOptions.showSetCounts;
+    const setShowSetCounts = (next: boolean) =>
+        setVideoOptions({ showSetCounts: next });
+    const showMeasures = videoOptions.showMeasures;
+    const setShowMeasures = (next: boolean) =>
+        setVideoOptions({ showMeasures: next });
+    const showTempo = videoOptions.showTempo;
+    const setShowTempo = (next: boolean) =>
+        setVideoOptions({ showTempo: next });
+    const showClock = videoOptions.showClock;
+    const setShowClock = (next: boolean) =>
+        setVideoOptions({ showClock: next });
+    const placement = videoOptions.placement;
+    const setPlacement = (next: typeof videoOptions.placement) =>
+        setVideoOptions({ placement: next });
+    const fieldFraming = videoOptions.fieldFraming;
+    const viewFrom = videoOptions.viewFrom;
+    const setViewFrom = (next: typeof videoOptions.viewFrom) =>
+        setVideoOptions({ viewFrom: next });
     const [fieldRenderContext, setFieldRenderContext] =
         useState<VideoRenderContext | null>(null);
-    const [backgroundImage, setBackgroundImage] = useState<
-        HTMLImageElement | undefined
-    >();
+    // Why the new field couldn't start off screen for the preview, if it couldn't
+    const [previewError, setPreviewError] = useState<
+        "noWebGL" | "failed" | null
+    >(null);
+    const noWebGL = previewError === "noWebGL";
     const [isLoading, setIsLoading] = useState(false);
     const [progress, setProgress] = useState(0);
     const [currentStep, setCurrentStep] = useState("");
+    // A 3D export is loading its scene: the step shows direction changes built so far
+    const [loading3d, setLoading3d] = useState(false);
+    // A 3D export filmed with some direction changes that didn't fit: they snap
+    const [noRoomNote, setNoRoomNote] = useState<string | null>(null);
+    const liveProgress = useLiveProgressStore();
     const progressRef = useRef<HTMLDivElement>(null);
     const isCancelled = useRef(false);
     const t = tolgee.t;
 
-    const { data: marcherTimelines, isPending: timelinesPending } =
-        useManyCoordinateData(pages);
+    // The preview's sampler; the export builds its own (it can cold-build a resolver)
+    const previewSampler = useMemo(
+        () =>
+            storeResolver
+                ? new ResolverFrameSampler(storeResolver, beats)
+                : null,
+        // The off-screen field reads the store's resolver at each frame, so an
+        // update in place needs no new preview (a new field costs a WebGL context)
+        [storeResolver, beats],
+    );
 
-    const durationSeconds = useMemo(() => {
-        if (pages.length === 0) return 0;
-        const lastPage = pages[pages.length - 1];
-        return lastPage.timestamp + lastPage.duration;
-    }, [pages]);
-
+    // On the web the finished video is saved from this dialog, so closing
+    // it stops the export (in Electron it carries on and says when done).
     useEffect(() => {
-        let cancelled = false;
-        void getFieldPropertiesImageElement().then((image) => {
-            if (!cancelled) setBackgroundImage(image);
-        });
+        if (!isWebBuild) return;
         return () => {
-            cancelled = true;
+            isCancelled.current = true;
         };
     }, []);
+
+    // The video ends at the show's end, the last page's flag (endless counts rule 4), as the export does
+    const durationSeconds = useMemo(() => {
+        const last = pages[pages.length - 1];
+        return last ? last.timestamp + last.duration : showEndTime(beats);
+    }, [beats, pages]);
 
     useEffect(() => {
         if (!isLoading) return;
@@ -1388,30 +1372,43 @@ function VideoExport() {
                 !fieldProperties ||
                 !marchers?.length ||
                 pages.length < 1 ||
-                timelinesPending
+                !previewSampler ||
+                !fieldImage.loaded ||
+                !appearanceSteps ||
+                offFieldAt === undefined ||
+                !videoItems
             ) {
+                setPreviewError(null);
                 return;
             }
 
             try {
                 const ctx = await createVideoRenderContext({
                     fieldProperties,
-                    sortedPages: pages,
                     marchers,
-                    marcherTimelines,
-                    sectionAppearances,
-                    marcherAppearancesByPageId,
-                    backgroundImage,
-                    gridLines: uiSettings.gridLines,
-                    halfLines: uiSettings.halfLines,
+                    frameSampler: previewSampler,
+                    appearanceSteps,
+                    backgroundImage: fieldImage.image,
+                    // The preview sizes it to its own canvas on the first frame
+                    width: 1,
+                    height: 1,
+                    viewFrom,
+                    offFieldAt,
+                    items: videoItems,
                 });
                 if (cancelled) {
                     ctx.dispose();
                     return;
                 }
+                setPreviewError(null);
                 setFieldRenderContext(ctx);
             } catch (error) {
-                console.error("Failed to initialize video preview:", error);
+                if (!cancelled)
+                    setPreviewError(
+                        error instanceof NoWebGLError ? "noWebGL" : "failed",
+                    );
+                if (!(error instanceof NoWebGLError))
+                    console.error("Failed to initialize video preview:", error);
             }
         }
 
@@ -1428,20 +1425,17 @@ function VideoExport() {
         fieldProperties,
         marchers,
         pages,
-        marcherTimelines,
-        timelinesPending,
-        sectionAppearances,
-        marcherAppearancesByPageId,
-        backgroundImage,
-        uiSettings.gridLines,
-        uiSettings.halfLines,
+        previewSampler,
+        appearanceSteps,
+        offFieldAt,
+        videoItems,
+        fieldImage.loaded,
+        fieldImage.image,
+        viewFrom,
     ]);
 
     const previewLoading =
-        timelinesPending ||
-        !fieldRenderContext ||
-        !fieldProperties ||
-        !marchers?.length;
+        !fieldRenderContext || !fieldProperties || !marchers?.length;
 
     const overlayOptions: OverlayOptions = useMemo(
         () => ({
@@ -1450,8 +1444,25 @@ function VideoExport() {
             showMeasures: showMeasures && measures.length > 0,
             showTempo,
             showClock,
-            setLabel: t("exportCoordinates.videoOverlaySetLabel"),
-            countLabel: t("exportCoordinates.videoOverlayCountLabel"),
+            text: {
+                set: (set) => t("exportCoordinates.videoOverlaySet", { set }),
+                setTransition: (from, to) =>
+                    t("exportCoordinates.videoOverlaySetTransition", {
+                        from,
+                        to,
+                    }),
+                count: (count, total) =>
+                    t("exportCoordinates.videoOverlayCount", { count, total }),
+                measure: (measure) =>
+                    t("exportCoordinates.videoOverlayMeasure", { measure }),
+                measureWithMark: (measure, mark) =>
+                    t("exportCoordinates.videoOverlayMeasureWithMark", {
+                        measure,
+                        mark,
+                    }),
+                tempo: (bpm) =>
+                    t("exportCoordinates.videoOverlayTempoValue", { bpm }),
+            },
         }),
         [showSetCounts, showMeasures, measures.length, showTempo, showClock, t],
     );
@@ -1487,12 +1498,32 @@ function VideoExport() {
         };
     }, [pages, measures]);
 
-    const canExport = !!(
-        fieldProperties &&
+    const { data: cameraCuts } = useQuery({
+        ...cameraCutsQueryOptions(),
+        enabled: is3d,
+    });
+    const canExport3d =
         pages.length > 1 &&
-        marchers &&
-        marchers.length > 0
-    );
+        (picture.kind !== "director" || (cameraCuts?.length ?? 0) > 0) &&
+        !noWebGL &&
+        (!isWebBuild || encodingSupport.state === "ok");
+    const canExport2d =
+        !!(
+            fieldProperties &&
+            pages.length > 1 &&
+            marchers &&
+            marchers.length > 0 &&
+            fieldImage.loaded &&
+            // The video would draw every marcher in the theme's default look
+            appearanceSteps &&
+            // ...and everyone, off the field or not
+            offFieldAt !== undefined &&
+            // ...and without the props, or with them unturned
+            videoItems &&
+            !noWebGL
+        ) &&
+        (!isWebBuild || encodingSupport.state === "ok");
+    const canExport = is3d ? canExport3d : canExport2d;
 
     // eslint-disable-next-line max-lines-per-function
     const handleExport = useCallback(async () => {
@@ -1500,6 +1531,12 @@ function VideoExport() {
         setIsLoading(true);
         setProgress(0);
         setCurrentStep(t("exportCoordinates.videoRendering"));
+        setFinishedVideo(null);
+        setNoRoomNote(null);
+        let finishedOnWeb = false;
+        let noRoom: string | null = null;
+        // Tablets dim and lock the screen, which stops the export
+        const wakeLock = isWebBuild ? keepScreenAwake() : null;
 
         try {
             assert(marchersLoaded, t("exportCoordinates.marchersNotLoaded"));
@@ -1508,48 +1545,76 @@ function VideoExport() {
                 t("exportCoordinates.fieldPropertiesNotLoaded"),
             );
 
-            const { width, height } = VIDEO_RESOLUTIONS.find(
-                (r) => r.label === resolution,
-            )!;
+            const { width, height } = selectedResolution;
 
-            // Full-show timelines (not the playback window) and audio
-            const [timelineMaps, audioFile, backgroundImage] =
-                await Promise.all([
-                    Promise.all(
-                        pages.map((page) =>
-                            queryClient.fetchQuery(
-                                coordinateDataQueryOptions(page, queryClient),
-                            ),
-                        ),
-                    ),
-                    AudioFile.getSelectedAudioFile(),
-                    getFieldPropertiesImageElement(),
-                ]);
-            assert(audioFile.data, "Audio file has no data");
+            const audioFile = await AudioFile.getSelectedAudioFile();
+            assert(audioFile.data, t("exportCoordinates.videoAudioNoData"));
+            // The 2D field's own resolver and beats, read in one snapshot (P7.8, #244)
+            const frameSampler2d = async () => {
+                const snapshot = await readExportSnapshot(db);
+                return new ResolverFrameSampler(
+                    snapshot.resolver,
+                    snapshot.beats,
+                );
+            };
 
-            const result = await exportVideo({
-                fieldProperties,
-                marchers,
-                sortedPages: pages,
-                marcherTimelines: combineMarcherTimelines(timelineMaps),
-                sectionAppearances,
-                marcherAppearancesByPageId,
-                backgroundImage,
-                gridLines: uiSettings.gridLines,
-                halfLines: uiSettings.halfLines,
-                audioData: audioFile.data,
-                audioOffsetSeconds: workspaceSettings?.audioOffsetSeconds ?? 0,
-                width,
-                height,
-                fps: frameRate,
-                videoTheme,
-                fieldFraming,
-                overlay: overlayEnabled
-                    ? { measures, options: overlayOptions, placement }
-                    : undefined,
-                onProgress: (fraction) => setProgress(fraction * 100),
-                isCancelled: () => isCancelled.current,
-            });
+            const result = is3d
+                ? await exportVideo3d({
+                      picture,
+                      quality: quality3d,
+                      sortedPages: pages,
+                      beats,
+                      queryClient,
+                      audioData: audioFile.data,
+                      audioOffsetSeconds,
+                      width,
+                      height,
+                      fps: frameRate,
+                      videoTheme,
+                      onProgress: (fraction) => setProgress(fraction * 100),
+                      onNoRoom: (count, total) => {
+                          // Frames draw once their changes are built; these had no room
+                          noRoom = t("exportCoordinates.video3dNoRoom", {
+                              count,
+                              total,
+                          });
+                          setNoRoomNote(noRoom);
+                      },
+                      onLoading: (loading) => {
+                          setLoading3d(loading);
+                          setCurrentStep(
+                              t(
+                                  loading
+                                      ? "exportCoordinates.video3dLoading"
+                                      : "exportCoordinates.videoRendering",
+                              ),
+                          );
+                      },
+                      isCancelled: () => isCancelled.current,
+                  })
+                : await exportVideo({
+                      fieldProperties,
+                      marchers,
+                      sortedPages: pages,
+                      frameSampler: await frameSampler2d(),
+                      appearanceSteps,
+                      backgroundImage: fieldImage.image,
+                      audioData: audioFile.data,
+                      audioOffsetSeconds,
+                      width,
+                      height,
+                      fps: frameRate,
+                      videoTheme,
+                      fieldFraming,
+                      viewFrom,
+                      offFieldAt,
+                      items: videoItems,
+                      overlay: overlayEnabled
+                          ? { measures, options: overlayOptions, placement }
+                          : undefined,
+                      onProgress: (fraction) => setProgress(fraction * 100),
+                      isCancelled: () => isCancelled.current,
+                  });
 
             if (result.state === "cancelled") {
                 setCurrentStep(t("exportCoordinates.cancelledByUser"));
@@ -1558,52 +1623,67 @@ function VideoExport() {
 
             setProgress(100);
             setCurrentStep(t("exportCoordinates.exportComplete"));
-            toast.success(
-                <span>
-                    {t("exportCoordinates.videoExportSuccess")}{" "}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            window.electron.openExportDirectory(result.path)
-                        }
-                        className="text-accent cursor-pointer p-0 underline"
-                    >
-                        <T keyName="exportCoordinates.videoOpenFile" />
-                    </button>
-                </span>,
-            );
+            reportMilestone("export finished", {
+                kind: "video",
+                audio: result.hasAudio,
+            });
+            if (isWebBuild) {
+                // Saving needs a fresh tap (the share sheet won't open
+                // this long after the Export tap): see "Save video" below
+                finishedOnWeb = true;
+                setFinishedVideo({
+                    path: result.path,
+                    hasAudio: result.hasAudio,
+                });
+                return;
+            }
+            toast.success(t("exportCoordinates.videoExported"), {
+                description: noRoom ?? undefined,
+                duration: ACTION_TOAST_DURATION_MS,
+                action: {
+                    label: t("exportCoordinates.openVideo"),
+                    onClick: () =>
+                        void window.electron.openExportDirectory(result.path),
+                },
+            });
         } catch (error) {
             console.error("Video export failed:", error);
+            reportMilestone("export failed", { kind: "video" });
             setCurrentStep(t("exportCoordinates.exportFailed"));
             toast.error(
                 t("exportCoordinates.videoExportFailed", {
                     error:
                         error instanceof Error
                             ? error.message
-                            : "Unknown error",
+                            : t("exportCoordinates.unknownError"),
                 }),
             );
         } finally {
-            setTimeout(() => {
+            setLoading3d(false);
+            wakeLock?.release();
+            if (finishedOnWeb) {
                 isCancelled.current = false;
                 setIsLoading(false);
-                setProgress(0);
-                setCurrentStep("");
-            }, 1500);
+            } else
+                setTimeout(() => {
+                    isCancelled.current = false;
+                    setIsLoading(false);
+                    setProgress(0);
+                    setCurrentStep("");
+                }, 1500);
         }
     }, [
         t,
         marchersLoaded,
         fieldProperties,
-        resolution,
+        selectedResolution,
         pages,
-        queryClient,
         marchers,
-        sectionAppearances,
-        marcherAppearancesByPageId,
-        uiSettings.gridLines,
-        uiSettings.halfLines,
-        workspaceSettings?.audioOffsetSeconds,
+        appearanceSteps,
+        offFieldAt,
+        videoItems,
+        fieldImage.image,
+        audioOffsetSeconds,
         frameRate,
         videoTheme,
         measures,
@@ -1611,11 +1691,31 @@ function VideoExport() {
         overlayOptions,
         placement,
         fieldFraming,
+        viewFrom,
+        is3d,
+        picture,
+        quality3d,
+        queryClient,
+        beats,
     ]);
 
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
+                {cameraLaneAvailable() && (
+                    <PictureChoice
+                        value={picture}
+                        onChange={setPicture}
+                        className="col-span-2"
+                    />
+                )}
+                {is3d && (
+                    <QualityChoice
+                        value={quality3d}
+                        onChange={setQuality3d}
+                        className="col-span-2"
+                    />
+                )}
                 <Form.Field
                     name="resolution"
                     className="flex w-full items-center justify-between gap-12"
@@ -1651,17 +1751,22 @@ function VideoExport() {
                     <Select
                         value={frameRate.toString()}
                         onValueChange={(value: string) =>
-                            setFrameRate(parseInt(value))
+                            setFrameRate(parseInt(value) as VideoFrameRate)
                         }
                     >
                         <SelectTriggerButton
-                            label={`${frameRate} fps`}
+                            label={t("exportCoordinates.videoFrameRateValue", {
+                                fps: frameRate,
+                            })}
                             className="w-[10rem] whitespace-nowrap"
                         />
                         <SelectContent>
                             {VIDEO_FRAME_RATES.map((fps) => (
                                 <SelectItem key={fps} value={fps.toString()}>
-                                    {fps} fps
+                                    {t(
+                                        "exportCoordinates.videoFrameRateValue",
+                                        { fps },
+                                    )}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -1685,197 +1790,233 @@ function VideoExport() {
                     >
                         <ToggleGroup.Item
                             value="light"
-                            className="text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4"
+                            className={EXPORT_TOGGLE_ITEM_CLASS}
                         >
                             <SunIcon size={20} />
                             <T keyName="settings.general.appearance.light" />
                         </ToggleGroup.Item>
                         <ToggleGroup.Item
                             value="dark"
-                            className="text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4"
+                            className={EXPORT_TOGGLE_ITEM_CLASS}
                         >
                             <MoonIcon size={20} />
                             <T keyName="settings.general.appearance.dark" />
                         </ToggleGroup.Item>
                     </ToggleGroup.Root>
                 </Form.Field>
+                {!is3d && (
+                    <ViewFromChoice
+                        value={viewFrom}
+                        onChange={(next) => {
+                            if (next === viewFrom) return;
+                            // The field turns about the frame's center: keep the same part in view
+                            setFieldFraming((framing) => ({
+                                ...framing,
+                                offsetX: -framing.offsetX,
+                                offsetY: -framing.offsetY,
+                            }));
+                            setViewFrom(next);
+                        }}
+                        className="col-span-2"
+                    />
+                )}
             </Form.Root>
 
-            {/* Overlay options */}
-            <div className="flex flex-col gap-8">
-                <h5 className="text-h5">
-                    <T keyName="exportCoordinates.videoOverlay" />
-                </h5>
-                <OverlayPreview
-                    state={previewState}
-                    options={overlayOptions}
-                    placement={placement}
-                    onPlacementChange={setPlacement}
-                    videoTheme={videoTheme}
-                    fieldRenderContext={fieldRenderContext}
-                    fieldFraming={fieldFraming}
-                    onFieldFramingChange={setFieldFraming}
-                    previewTimeSeconds={0}
-                    durationSeconds={Math.max(durationSeconds, 0.001)}
-                    isLoading={previewLoading}
-                    loadingLabel={t("exportCoordinates.videoPreviewLoading")}
-                />
-                <div className="flex flex-col gap-12">
-                    <h6 className="text-sub text-text/80">
-                        <T keyName="exportCoordinates.videoFieldFraming" />
-                    </h6>
-                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-16 gap-y-12">
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldScale" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.scale]}
-                            min={MIN_FIELD_SCALE}
-                            max={MAX_FIELD_SCALE}
-                            step={0.05}
-                            onValueChange={([scale]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        scale,
-                                    }),
-                                )
-                            }
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {fieldFraming.scale.toFixed(2)}×
-                        </span>
+            {/* Overlay options; the 3D View's picture has none (fork #1522) */}
+            {!is3d && (
+                <div className="flex flex-col gap-8">
+                    <h5 className="text-h5">
+                        <T keyName="exportCoordinates.videoOverlay" />
+                    </h5>
+                    <OverlayPreview
+                        state={previewState}
+                        options={overlayOptions}
+                        placement={placement}
+                        onPlacementChange={setPlacement}
+                        videoTheme={videoTheme}
+                        fieldRenderContext={fieldRenderContext}
+                        fieldFraming={fieldFraming}
+                        onFieldFramingChange={setFieldFraming}
+                        previewTimeSeconds={0}
+                        durationSeconds={Math.max(durationSeconds, 0.001)}
+                        isLoading={previewLoading}
+                        redrawKey={resolverVersion}
+                        loadingLabel={t(
+                            previewError
+                                ? "exportCoordinates.exportNotAvailable"
+                                : "exportCoordinates.videoPreviewLoading",
+                        )}
+                    />
+                    <div className="flex flex-col gap-12">
+                        <h6 className="text-sub text-text/80">
+                            <T keyName="exportCoordinates.videoFieldFraming" />
+                        </h6>
+                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-16 gap-y-12">
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldScale" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.scale]}
+                                min={MIN_FIELD_SCALE}
+                                max={MAX_FIELD_SCALE}
+                                step={0.05}
+                                onValueChange={([scale]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            scale,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldScale",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.scale, 2)}×
+                            </span>
 
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldOffsetX" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.offsetX]}
-                            min={MIN_FIELD_OFFSET}
-                            max={MAX_FIELD_OFFSET}
-                            step={0.01}
-                            onValueChange={([offsetX]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        offsetX,
-                                    }),
-                                )
-                            }
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {fieldFraming.offsetX.toFixed(2)}
-                        </span>
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldOffsetX" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.offsetX]}
+                                min={MIN_FIELD_OFFSET}
+                                max={MAX_FIELD_OFFSET}
+                                step={0.01}
+                                onValueChange={([offsetX]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            offsetX,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldOffsetX",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.offsetX, 2)}
+                            </span>
 
-                        <span className="text-body whitespace-nowrap">
-                            <T keyName="exportCoordinates.videoFieldOffsetY" />
-                        </span>
-                        <Slider
-                            value={[fieldFraming.offsetY]}
-                            min={MIN_FIELD_OFFSET}
-                            max={MAX_FIELD_OFFSET}
-                            step={0.01}
-                            onValueChange={([offsetY]) =>
-                                setFieldFraming(
-                                    clampFieldFraming({
-                                        ...fieldFraming,
-                                        offsetY,
-                                    }),
-                                )
+                            <span className="text-body whitespace-nowrap">
+                                <T keyName="exportCoordinates.videoFieldOffsetY" />
+                            </span>
+                            <Slider
+                                value={[fieldFraming.offsetY]}
+                                min={MIN_FIELD_OFFSET}
+                                max={MAX_FIELD_OFFSET}
+                                step={0.01}
+                                onValueChange={([offsetY]) =>
+                                    setFieldFraming(
+                                        clampFieldFraming({
+                                            ...fieldFraming,
+                                            offsetY,
+                                        }),
+                                    )
+                                }
+                                aria-label={t(
+                                    "exportCoordinates.videoFieldOffsetY",
+                                )}
+                                className="relative flex h-5 w-full touch-none items-center select-none"
+                            />
+                            <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
+                                {formatFixed(fieldFraming.offsetY, 2)}
+                            </span>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            className="w-fit"
+                            onClick={() =>
+                                setFieldFraming(DEFAULT_FIELD_FRAMING)
                             }
-                            className="relative flex h-5 w-full touch-none items-center select-none"
-                        />
-                        <span className="text-sub text-text/60 w-[3rem] text-right tabular-nums">
-                            {fieldFraming.offsetY.toFixed(2)}
-                        </span>
+                        >
+                            <T keyName="exportCoordinates.videoFieldResetFraming" />
+                        </Button>
                     </div>
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        className="w-fit"
-                        onClick={() => setFieldFraming(DEFAULT_FIELD_FRAMING)}
-                    >
-                        <T keyName="exportCoordinates.videoFieldResetFraming" />
-                    </Button>
+                    {(overlayEnabled || !previewLoading) && (
+                        <p className="text-sub text-text/60">
+                            <T keyName="exportCoordinates.videoOverlayPreviewHint" />
+                        </p>
+                    )}
+                    <Form.Root className="grid grid-cols-2 gap-y-16">
+                        <Form.Field
+                            name="overlaySetCounts"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showSetCounts}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowSetCounts(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlaySetCounts" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayMeasures"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={
+                                        showMeasures && measures.length > 0
+                                    }
+                                    disabled={measures.length === 0}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowMeasures(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayMeasures" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayTempo"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showTempo}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowTempo(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayTempo" />
+                            </Form.Label>
+                        </Form.Field>
+
+                        <Form.Field
+                            name="overlayClock"
+                            className="flex w-full items-center gap-12"
+                        >
+                            <Form.Control asChild>
+                                <Checkbox
+                                    checked={showClock}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setShowClock(checked)
+                                    }
+                                />
+                            </Form.Control>
+                            <Form.Label className="text-body">
+                                <T keyName="exportCoordinates.videoOverlayClock" />
+                            </Form.Label>
+                        </Form.Field>
+                    </Form.Root>
                 </div>
-                {(overlayEnabled || !previewLoading) && (
-                    <p className="text-sub text-text/60">
-                        <T keyName="exportCoordinates.videoOverlayPreviewHint" />
-                    </p>
-                )}
-                <Form.Root className="grid grid-cols-2 gap-y-16">
-                    <Form.Field
-                        name="overlaySetCounts"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showSetCounts}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowSetCounts(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlaySetCounts" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayMeasures"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showMeasures && measures.length > 0}
-                                disabled={measures.length === 0}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowMeasures(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayMeasures" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayTempo"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showTempo}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowTempo(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayTempo" />
-                        </Form.Label>
-                    </Form.Field>
-
-                    <Form.Field
-                        name="overlayClock"
-                        className="flex w-full items-center gap-12"
-                    >
-                        <Form.Control asChild>
-                            <Checkbox
-                                checked={showClock}
-                                onCheckedChange={(checked: boolean) =>
-                                    setShowClock(checked)
-                                }
-                            />
-                        </Form.Control>
-                        <Form.Label className="text-body">
-                            <T keyName="exportCoordinates.videoOverlayClock" />
-                        </Form.Label>
-                    </Form.Field>
-                </Form.Root>
-            </div>
+            )}
 
             <p className="text-body text-text/75">
                 {selectedAudioFile
@@ -1885,19 +2026,29 @@ function VideoExport() {
                     : t("exportCoordinates.videoNoAudio")}
             </p>
 
+            {isWebBuild && <WebVideoNotes support={encodingSupport} />}
+
             {!canExport && (
                 <div className="flex flex-col items-center justify-center gap-12 py-20">
                     <h4 className="text-h4">
                         <T keyName="exportCoordinates.exportNotAvailable" />
                     </h4>
                     <p className="text-body max-w-md text-center text-gray-600">
-                        <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                        {noWebGL ? (
+                            <T keyName="exportCoordinates.videoNoWebGL" />
+                        ) : showItems.hasError ? (
+                            <T keyName="exportCoordinates.videoPropsFailed" />
+                        ) : (
+                            <T keyName="exportCoordinates.exportNotAvailableDescription" />
+                        )}
                     </p>
                 </div>
             )}
 
-            {/* Export Button */}
-            <div className="flex w-full justify-end gap-8">
+            {/* Export Button (on the web, the progress row has Cancel) */}
+            <div
+                className={`flex w-full justify-end gap-8 ${isWebBuild && isLoading ? "hidden" : ""}`}
+            >
                 <Button
                     size="compact"
                     onClick={handleExport}
@@ -1918,6 +2069,15 @@ function VideoExport() {
                 </DialogClose>
             </div>
 
+            {isWebBuild && finishedVideo && (
+                <WebFinishedVideo
+                    video={finishedVideo}
+                    note={noRoomNote}
+                    saving={savingVideo}
+                    setSaving={setSavingVideo}
+                />
+            )}
+
             {/* Progress Bar */}
             {isLoading && (
                 <div
@@ -1925,12 +2085,31 @@ function VideoExport() {
                     tabIndex={-1}
                     className="flex flex-col gap-8"
                 >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-12">
                         <span className="text-body text-text/75">
-                            {currentStep}
+                            {loading3d && liveProgress.waiting > 0
+                                ? t(
+                                      "exportCoordinates.video3dBuildingChanges",
+                                      {
+                                          built: liveProgress.built,
+                                          total: liveTotal(liveProgress),
+                                      },
+                                  )
+                                : currentStep}
                         </span>
-                        <span className="text-sub text-text/60">
-                            {Math.round(progress)}%
+                        <span className="flex items-center gap-12">
+                            <span className="text-sub text-text/60">
+                                {Math.round(progress)}%
+                            </span>
+                            {isWebBuild && (
+                                <Button
+                                    size="compact"
+                                    variant="secondary"
+                                    onClick={() => (isCancelled.current = true)}
+                                >
+                                    <T keyName="exportCoordinates.cancel" />
+                                </Button>
+                            )}
                         </span>
                     </div>
                     <div className="relative h-8 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
@@ -1949,8 +2128,103 @@ function VideoExport() {
                             }}
                         />
                     </div>
+                    {noRoomNote && (
+                        <p className="text-sub text-text/75">{noRoomNote}</p>
+                    )}
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Web only: what this browser can do, and how to keep the export going. */
+function WebVideoNotes({ support }: { support: EncodingSupport }) {
+    const t = tolgee.t;
+    return (
+        <div className="text-body text-text/75 flex flex-col gap-8">
+            {support.state === "checking" && (
+                <p>{t("exportCoordinates.videoWebChecking")}</p>
+            )}
+            {support.state === "unsupported" && (
+                <p className="text-red" role="alert">
+                    {t("exportCoordinates.videoWebUnsupported")}
+                </p>
+            )}
+            {support.state === "ok" && support.audio === "none" && (
+                <p className="text-text" role="alert">
+                    {t("exportCoordinates.videoWebSilent")}
+                </p>
+            )}
+            {!hasOpfs() && <p>{t("exportCoordinates.videoWebInMemory")}</p>}
+            <p>{t("exportCoordinates.videoWebKeepOpen")}</p>
+        </div>
+    );
+}
+
+/**
+ * Web only: the finished video and its Save button. Saving opens the share
+ * sheet on iPads (Save Video, Save to Files, AirDrop) and downloads
+ * elsewhere (web/renderer/videoExport.ts).
+ */
+function WebFinishedVideo({
+    video,
+    note,
+    saving,
+    setSaving,
+}: {
+    video: { path: string; hasAudio: boolean };
+    /** Direction changes that didn't fit and snap in this video */
+    note: string | null;
+    saving: boolean;
+    setSaving: (saving: boolean) => void;
+}) {
+    const t = tolgee.t;
+    const save = () => {
+        setSaving(true);
+        // Called straight from the tap: the share sheet needs it
+        const delivered = window.electron.openExportDirectory(
+            video.path,
+        ) as Promise<unknown>;
+        void delivered
+            .then((outcome) => {
+                if (outcome === "saved")
+                    toast.success(t("exportCoordinates.videoWebSaved"));
+                else if (outcome === "missing")
+                    toast.error(t("exportCoordinates.videoWebSaveMissing"));
+            })
+            .catch((error: unknown) => {
+                console.error("Saving the video failed:", error);
+                toast.error(t("exportCoordinates.videoWebSaveMissing"));
+            })
+            .finally(() => setSaving(false));
+    };
+    return (
+        <div
+            role="status"
+            className="border-stroke bg-fg-1 rounded-6 flex flex-col gap-12 border p-16"
+        >
+            <p className="text-body">
+                {t("exportCoordinates.videoWebReady", { name: video.path })}
+            </p>
+            {!video.hasAudio && (
+                <p className="text-sub text-text/75">
+                    {t("exportCoordinates.videoWebReadySilent")}
+                </p>
+            )}
+            {note && <p className="text-sub text-text/75">{note}</p>}
+            {isAppleTouchDevice() && (
+                <p className="text-sub text-text/75">
+                    {t("exportCoordinates.videoWebSaveHintApple")}
+                </p>
+            )}
+            <Button
+                type="button"
+                className="w-fit"
+                onClick={save}
+                disabled={saving}
+            >
+                {t("exportCoordinates.videoWebSave")}
+            </Button>
         </div>
     );
 }
@@ -1986,7 +2260,7 @@ function MobileExportOption({ onClick }: { onClick: () => void }) {
                             key={`${url}-${index}`}
                             src={url}
                             alt=""
-                            className="border-stroke shadow-fg-1 aspect-[9/19.5] w-[10rem] shrink-0 rounded-[1.25rem] border object-cover"
+                            className="border-stroke shadow-fg-1 rounded-20 aspect-[9/19.5] w-[10rem] shrink-0 border object-cover"
                             draggable={false}
                         />
                     ))}
@@ -2001,8 +2275,43 @@ function ExportModalContents({
 }: {
     onMobileExportClick: () => void;
 }) {
+    const { exportTab, setExportTab } = useAppDialogStore();
+    // The web build exports video and uploads to the mobile app; the rest
+    // needs Electron (printToPDF, file streams). Where the build can't sign
+    // in (examples, a branch's preview URL), the Mobile tab says so.
+    if (isWebBuild)
+        return (
+            <Tabs
+                value={exportTab === "mobile" ? "mobile" : "video"}
+                onValueChange={(tab) => setExportTab(tab as ExportTab)}
+                className="gap-12"
+            >
+                <TabsList>
+                    <TabItem value="mobile">
+                        <T keyName="exportCoordinates.mobile" />
+                    </TabItem>
+                    <TabItem value="video">
+                        <T keyName="exportCoordinates.video" />
+                    </TabItem>
+                </TabsList>
+                <TabContent value="mobile">
+                    {isSignInEnabled ? (
+                        <MobileExportOption onClick={onMobileExportClick} />
+                    ) : (
+                        <WebMobileUnavailable />
+                    )}
+                </TabContent>
+                <TabContent value="video">
+                    <VideoExport />
+                </TabContent>
+            </Tabs>
+        );
     return (
-        <Tabs defaultValue="mobile" className="gap-12">
+        <Tabs
+            value={exportTab}
+            onValueChange={(tab) => setExportTab(tab as ExportTab)}
+            className="gap-12"
+        >
             <TabsList>
                 <TabItem value="mobile">
                     <T keyName="exportCoordinates.mobile" />
@@ -2022,48 +2331,51 @@ function ExportModalContents({
                 <MobileExportOption onClick={onMobileExportClick} />
             </TabContent>
 
+            {/* Exports end at the show's end; moves past it are left out (endless counts) */}
             <TabContent value="coordinate-sheets">
+                <MovesPastEndWarning />
                 <CoordinateSheetExport />
             </TabContent>
 
             <TabContent value="drill-charts">
+                <MovesPastEndWarning />
                 <DrillChartExport />
             </TabContent>
 
             <TabContent value="video">
+                <MovesPastEndWarning />
                 <VideoExport />
             </TabContent>
         </Tabs>
     );
 }
 
+/** The export dialog. Mount once; open it with the export actions. */
 export default function ExportCoordinatesModal() {
-    const [open, setOpen] = useState(false);
+    const { exportOpen: open, setExportOpen: setOpen } = useAppDialogStore();
     const { setContent, setOpen: setSidebarOpen } = useSidebarModalStore();
+    const wasOpenRef = useRef(open);
+
+    useEffect(() => {
+        if (wasOpenRef.current && !open) {
+            useExportOptionsStore.getState().reset();
+        }
+        wasOpenRef.current = open;
+    }, [open]);
 
     const handleMobileExportClick = useCallback(() => {
         setOpen(false);
         setContent(<MobileExportModalContents />, "mobile-export");
         setSidebarOpen(true);
-    }, [setContent, setSidebarOpen]);
+    }, [setContent, setSidebarOpen, setOpen]);
 
     return (
         <>
             <style>{`.export-coordinates-dialog + [data-radix-popper-content-wrapper],
                 .export-coordinates-dialog ~ [data-radix-popper-content-wrapper]{z-index:10000 !important;}`}</style>
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogTrigger
-                    asChild
-                    className="hover:text-accent flex items-center gap-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:opacity-50"
-                >
-                    <button type="button" className="flex items-center gap-8">
-                        <ArrowSquareOutIcon size={24} />
-                        <T keyName="exportCoordinates.exportButton" />
-                    </button>
-                </DialogTrigger>
-
                 {/* Dialog Setup */}
-                <DialogContent className="export-coordinates-dialog max-h-[80vh] w-[48rem] overflow-y-auto">
+                <DialogContent className="export-coordinates-dialog touch:max-h-[calc(100dvh-2rem)]! max-h-[80vh] w-[48rem] overflow-y-auto">
                     <DialogTitle>
                         <T keyName="exportCoordinates.title" />
                     </DialogTitle>

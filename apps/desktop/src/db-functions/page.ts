@@ -16,20 +16,22 @@ import {
     DbConnection,
     DbTransaction,
     getLastBeat,
-    ModifiedMarcherPageArgs,
     realDatabaseBeatToDatabaseBeat,
     transactionWithHistory,
     updateUtilityInTransaction,
 } from "@/db-functions";
 import { schema } from "@/global/database/db";
+import { withTimelinePageRipple } from "./timelineRipple";
 import { assert } from "@/utilities/utils";
 import { WorkspaceSettings } from "@/settings/workspaceSettings";
 import {
     _createFromTempoGroupInTransaction,
     tempoGroupFromWorkspaceSettings,
 } from "@/components/music/TempoGroup/TempoGroup";
+import { FIRST_PAGE_ID, realDatabasePageToDatabasePage } from "./rowMappers";
+import { moveTagAppearancesOffPagesInTransaction } from "./tagAppearancePageDelete";
 
-export const FIRST_PAGE_ID = 0;
+export { FIRST_PAGE_ID, realDatabasePageToDatabasePage };
 
 /** How a page is represented in the database */
 /** Represents a page in the database */
@@ -44,15 +46,6 @@ export interface DatabasePage {
     start_beat: number;
 }
 type RealDatabasePage = typeof schema.pages.$inferSelect;
-
-export const realDatabasePageToDatabasePage = (
-    page: RealDatabasePage,
-): DatabasePage => {
-    return {
-        ...page,
-        is_subset: page.is_subset === 1,
-    };
-};
 
 export interface NewPageArgs {
     start_beat: number;
@@ -193,67 +186,8 @@ export const updateLastPageCounts = async ({
     return response;
 };
 
-const _createMarcherPages = async ({
-    tx,
-    sortedNewPages,
-}: {
-    tx: DbTransaction;
-    sortedNewPages: RealDatabasePage[];
-}) => {
-    // Create the marcher pages
-    const allMarchers = await tx.query.marchers.findMany();
-    if (allMarchers.length > 0) {
-        for (const page of sortedNewPages) {
-            const newMarcherPages: ModifiedMarcherPageArgs[] = [];
-            const previousPage = await getAdjacentPage({
-                tx,
-                pageId: page.id,
-                direction: "previous",
-            });
-            if (previousPage) {
-                const previousPageMarcherPages =
-                    await tx.query.marcher_pages.findMany({
-                        where: eq(
-                            schema.marcher_pages.page_id,
-                            previousPage.id,
-                        ),
-                    });
-
-                for (const marcherPage of previousPageMarcherPages)
-                    newMarcherPages.push({
-                        marcher_id: marcherPage.marcher_id,
-                        page_id: page.id,
-                        x: marcherPage.x,
-                        y: marcherPage.y,
-                        notes: marcherPage.notes,
-                        path_data_id: marcherPage.path_data_id,
-                        path_start_position: marcherPage.path_start_position,
-                        path_end_position: marcherPage.path_end_position,
-                    });
-            } else {
-                for (const marcher of allMarchers) {
-                    newMarcherPages.push({
-                        marcher_id: marcher.id,
-                        page_id: page.id,
-                        x: 100,
-                        y: 100,
-                    });
-                }
-            }
-
-            if (newMarcherPages.length > 0) {
-                // Create the marcher pages
-                await tx
-                    .insert(schema.marcher_pages)
-                    .values(newMarcherPages)
-                    .returning();
-            }
-        }
-    }
-};
-
 /**
- * Creates one or many new pages in the database as well as the marcher pages for each page.
+ * Creates one or many new pages in the database.
  *
  * THIS SHOULD ALWAYS BE CALLED RATHER THAN 'db.insert' DIRECTLY.
  *
@@ -268,41 +202,11 @@ export const createPagesInTransaction = async ({
     newPages: NewPageArgs[];
     tx: DbTransaction;
 }): Promise<DatabasePage[]> => {
-    // Reverse the order of the new pages so that they are created in the correct order
+    // Pages don't own positions: the timeline ripple (`withTimelinePageRipple`) handles motion.
     const createdPages = await tx
         .insert(schema.pages)
         .values(newPages.map(newPageArgsToRealNewPageArgs))
         .returning();
-    const pageBeatMap = new Map<number, typeof schema.beats.$inferSelect>();
-    for (const page of createdPages) {
-        const startBeat = await tx.query.beats.findFirst({
-            where: eq(schema.beats.id, page.start_beat),
-        });
-        // const startBeatResponse = getBeat({ db, beatId: page.start_beat });
-        if (!startBeat) {
-            console.error(
-                `Failed to get start beat ${page.start_beat.toString()}:`,
-            );
-            throw new Error(
-                "Failed to get start beat " + page.start_beat.toString(),
-            );
-        }
-        pageBeatMap.set(page.id, startBeat);
-    }
-    const sortedNewPages = createdPages.sort(
-        (a, b) =>
-            pageBeatMap.get(a.id)!.position - pageBeatMap.get(b.id)!.position,
-    );
-
-    const createdPageIds = createdPages.map((page) => page.id);
-    await tx
-        .delete(schema.marcher_pages)
-        .where(inArray(schema.marcher_pages.page_id, createdPageIds));
-
-    await _createMarcherPages({
-        tx,
-        sortedNewPages,
-    });
 
     return createdPages.map(realDatabasePageToDatabasePage);
 };
@@ -327,12 +231,13 @@ export async function createPages({
     const transactionResult = await transactionWithHistory(
         db,
         "createPages",
-        async (tx) => {
-            return await createPagesInTransaction({
-                newPages,
-                tx,
-            });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                return await createPagesInTransaction({
+                    newPages,
+                    tx,
+                });
+            }),
     );
     return transactionResult;
 }
@@ -404,12 +309,13 @@ export async function updatePages({
     const transactionResult = await transactionWithHistory(
         db,
         "updatePages",
-        async (tx) => {
-            return await updatePagesInTransaction({
-                modifiedPages,
-                tx,
-            });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                return await updatePagesInTransaction({
+                    modifiedPages,
+                    tx,
+                });
+            }),
     );
     return transactionResult;
 }
@@ -505,6 +411,7 @@ export const ensureSecondBeatHasPage = async ({
                 ne(timing_objects.page_id, FIRST_PAGE_ID),
             ),
         )
+        .orderBy(timing_objects.position)
         .get();
 
     // There is no next page, so no need to update the pages
@@ -517,6 +424,45 @@ export const ensureSecondBeatHasPage = async ({
             start_beat: timingObjectOnSecondBeat.beat_id,
         })
         .where(eq(schema.pages.id, nextPage.page_id!));
+};
+
+/**
+ * @returns true if a page other than the first page starts on the second beat of the show.
+ */
+const secondBeatHasPage = async ({
+    tx,
+}: {
+    tx: DbTransaction;
+}): Promise<boolean> => {
+    const timing_objects = schema.timing_objects;
+    const timingObjectOnSecondBeat = await tx
+        .select({ page_id: timing_objects.page_id })
+        .from(timing_objects)
+        .orderBy(timing_objects.position)
+        .limit(1)
+        .offset(1)
+        .get();
+    return timingObjectOnSecondBeat?.page_id != null;
+};
+
+/**
+ * Runs an operation that deletes or moves pages/beats, then runs {@link ensureSecondBeatHasPage}
+ * only if a page started on the second beat before the operation.
+ *
+ * Shows whose second page starts later (e.g. a count-in before it) are left alone. Otherwise,
+ * deleting any page would pull the second page back to the second beat and add those counts to it.
+ */
+export const keepSecondBeatPageInTransaction = async <T>({
+    tx,
+    operation,
+}: {
+    tx: DbTransaction;
+    operation: () => Promise<T>;
+}): Promise<T> => {
+    const hadPageOnSecondBeat = await secondBeatHasPage({ tx });
+    const result = await operation();
+    if (hadPageOnSecondBeat) await ensureSecondBeatHasPage({ tx });
+    return result;
 };
 
 export const deletePagesInTransaction = async ({
@@ -541,9 +487,8 @@ export const deletePagesInTransaction = async ({
         "Last page before deletion not found",
     );
 
-    await tx
-        .delete(schema.marcher_pages)
-        .where(inArray(schema.marcher_pages.page_id, Array.from(pageIds)));
+    // Before the rows go: their tag appearances would cascade away with them
+    await moveTagAppearancesOffPagesInTransaction({ tx, pageIds });
 
     const deletedPages = await tx
         .delete(schema.pages)
@@ -596,7 +541,6 @@ export const deletePagesInTransaction = async ({
 
 /**
  * Deletes the pages with the given ids from the database.
- * CAUTION - this will delete all of the marcherPages associated with the page.
  *
  * @param pageIds
  * @returns DatabaseResponse with the deleted pages
@@ -604,9 +548,12 @@ export const deletePagesInTransaction = async ({
 export async function deletePages({
     pageIds,
     db,
+    onUndoToken,
 }: {
     pageIds: Set<number>;
     db: DbConnection;
+    /** Told the deletion's undo token (see transactionWithHistory) */
+    onUndoToken?: (token: string | null) => void;
 }): Promise<DatabasePage[]> {
     pageIds = filterOutFirstPage(pageIds);
     if (pageIds.size === 0) return [];
@@ -614,28 +561,32 @@ export async function deletePages({
     const response = await transactionWithHistory(
         db,
         "deletePages",
-        async (tx) => {
-            const response = await deletePagesInTransaction({
-                pageIds,
-                tx,
-            });
-            await ensureSecondBeatHasPage({ tx });
-            return response;
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () =>
+                keepSecondBeatPageInTransaction({
+                    tx,
+                    operation: () => deletePagesInTransaction({ pageIds, tx }),
+                }),
+            ),
+        { onUndoToken },
     );
     return response;
 }
 
-export async function deletePageYank({
+/**
+ * Deletes a page and pulls every later page back by its length (Yank), inside a
+ * `transactionWithHistory`. In timeline mode the caller wraps it in `withTimelinePageRipple`.
+ */
+export async function deletePageYankInTransaction({
     pageId,
-    db,
+    tx,
 }: {
     pageId: number;
-    db: DbConnection;
+    tx: DbTransaction;
 }): Promise<DatabasePage[]> {
     if (pageId === FIRST_PAGE_ID) return [];
 
-    const pagesBeforeDeletion = await getPagesInOrder({ tx: db });
+    const pagesBeforeDeletion = await getPagesInOrder({ tx });
     const pageToDeleteIndex = pagesBeforeDeletion.findIndex(
         (p) => p.id === pageId,
     );
@@ -648,10 +599,9 @@ export async function deletePageYank({
         : 0;
     const laterPages = pagesBeforeDeletion.slice(pageToDeleteIndex + 1);
 
-    const response = await transactionWithHistory(
-        db,
-        "deletePageYank",
-        async (tx) => {
+    return await keepSecondBeatPageInTransaction({
+        tx,
+        operation: async () => {
             const response = await deletePagesInTransaction({
                 pageIds: new Set([pageId]),
                 tx,
@@ -676,11 +626,32 @@ export async function deletePageYank({
                 }
             }
 
-            await ensureSecondBeatHasPage({ tx });
             return response;
         },
+    });
+}
+
+export async function deletePageYank({
+    pageId,
+    db,
+    onUndoToken,
+}: {
+    pageId: number;
+    db: DbConnection;
+    /** Told the deletion's undo token (see transactionWithHistory) */
+    onUndoToken?: (token: string | null) => void;
+}): Promise<DatabasePage[]> {
+    if (pageId === FIRST_PAGE_ID) return [];
+    return await transactionWithHistory(
+        db,
+        "deletePageYank",
+        async (tx) =>
+            await withTimelinePageRipple(
+                tx,
+                async () => await deletePageYankInTransaction({ pageId, tx }),
+            ),
+        { onUndoToken },
     );
-    return response;
 }
 
 /**
@@ -703,13 +674,14 @@ export const createLastPage = async ({
     const transactionResult = await transactionWithHistory(
         db,
         "createLastPage",
-        async (tx) => {
-            return await createLastPageInTransaction({
-                tx,
-                newPageCounts,
-                createNewBeats,
-            });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                return await createLastPageInTransaction({
+                    tx,
+                    newPageCounts,
+                    createNewBeats,
+                });
+            }),
     );
     return transactionResult;
 };
@@ -1124,29 +1096,31 @@ export const createTempoGroupAndPageFromWorkspaceSettings = async ({
     const result = await transactionWithHistory(
         db,
         "createDefaultTempoGroupAndPage",
-        async (tx) => {
-            const lastBeat = await getLastBeat({ db });
-            assert(lastBeat != null, "Last beat not found");
-            await _createFromTempoGroupInTransaction({
-                tx,
-                tempoGroup,
-                endTempo: undefined,
-                startingPosition: lastBeat.position + 1,
-            });
-            const nextBeat = await getNextBeatToStartPageOn(tx);
-            if (!nextBeat) throw new Error("Next beat not found");
-            const createdPages = await createPagesInTransaction({
-                tx,
-                newPages: [{ start_beat: nextBeat.id, is_subset: false }],
-            });
-            await updateUtilityInTransaction({
-                tx,
-                args: {
-                    last_page_counts: workspaceSettings.defaultNewPageCounts,
-                },
-            });
-            return createdPages[0];
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () => {
+                const lastBeat = await getLastBeat({ db });
+                assert(lastBeat != null, "Last beat not found");
+                await _createFromTempoGroupInTransaction({
+                    tx,
+                    tempoGroup,
+                    endTempo: undefined,
+                    startingPosition: lastBeat.position + 1,
+                });
+                const nextBeat = await getNextBeatToStartPageOn(tx);
+                if (!nextBeat) throw new Error("Next beat not found");
+                const createdPages = await createPagesInTransaction({
+                    tx,
+                    newPages: [{ start_beat: nextBeat.id, is_subset: false }],
+                });
+                await updateUtilityInTransaction({
+                    tx,
+                    args: {
+                        last_page_counts:
+                            workspaceSettings.defaultNewPageCounts,
+                    },
+                });
+                return createdPages[0];
+            }),
     );
     return result;
 };

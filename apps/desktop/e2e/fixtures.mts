@@ -3,10 +3,12 @@
 import { test as base, _electron as electron } from "@playwright/test";
 import type { ElectronApplication, Page } from "playwright";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs-extra";
 import initSqlJs from "sql.js";
+import { DatabaseSync } from "node:sqlite";
 import { expectedAudioFiles } from "./mock-databases/audio-files.mjs";
 
 // Resolve __filename and __dirname for ES Modules
@@ -15,14 +17,14 @@ const __dirname = path.dirname(__filename);
 
 // Define paths similar to _codegen.mjs
 const distAssetsDir = path.resolve(__dirname, "../dist-electron/main");
-const mainFile = path.resolve(distAssetsDir, "index.js");
+export const mainFile = path.resolve(distAssetsDir, "index.js");
 const dbPath = "../electron/database/migrations/_blank.dots";
 const blankDatabaseFile = path.resolve(__dirname, dbPath);
 const requireFromDesktop = createRequire(
     path.join(__dirname, "../package.json"),
 );
 // Resolve from the desktop package so pnpm does not depend on Playwright's lookup path.
-const electronExecutable = requireFromDesktop("electron") as string;
+export const electronExecutable = requireFromDesktop("electron") as string;
 
 // Ensure necessary directories and files exist (similar to _codegen.mjs checks)
 if (!fs.existsSync(distAssetsDir)) {
@@ -41,34 +43,62 @@ if (!fs.existsSync(blankDatabaseFile)) {
     );
 }
 
+const { ELECTRON_RUN_AS_NODE: _ignoreRunAsNode, ...baseProcessEnv } =
+    process.env;
+
 const PLAYWRIGHT_ENV = {
-    ...process.env,
+    ...baseProcessEnv,
     NODE_ENV: "development",
     ELECTRON_ENABLE_LOGGING: "1",
     ELECTRON_ENABLE_STACK_DUMPING: "1",
     PLAYWRIGHT_SESSION: "true",
     DEBUG: "pw:browser",
+    // These tests read the show file while it's open, so they edit it in place. Working-copy
+    // saves (the default, ADR 0018) are covered by their own unit and Windows checks.
+    OPENMARCH_WORKING_COPY: "0",
 };
 
 /**
  * Each launch gets its own user-data folder, so its settings and
  * single-instance lock are private and tests can run in parallel.
  */
-const launchElectron = (
+/**
+ * Machines without a GPU draw WebGL in software, and the field explains its
+ * low-quality mode once in a toast over the app. Marks it explained
+ * (`QUALITY_NOTICE_STORAGE_KEY`) on every load, the first window's too.
+ */
+export async function markQualityNoticeSeen(app: ElectronApplication) {
+    const markExplained = () =>
+        localStorage.setItem(
+            "openmarch:field:qualityNoticeSeen",
+            '["software"]',
+        );
+    await app.context().addInitScript(markExplained);
+    const first = await app.firstWindow();
+    await first.waitForLoadState("domcontentloaded");
+    await first.evaluate(markExplained);
+}
+
+const launchElectron = async (
     testInfo: { outputDir: string },
     options: {
         args: string[];
         env?: typeof PLAYWRIGHT_ENV;
+        userDataDir?: string;
     },
-) =>
-    electron.launch({
+) => {
+    const { userDataDir, ...launchOptions } = options;
+    const app = await electron.launch({
         executablePath: electronExecutable,
-        ...options,
+        ...launchOptions,
         args: [
-            ...options.args,
-            `--user-data-dir=${path.resolve(testInfo.outputDir, "user-data")}`,
+            ...launchOptions.args,
+            `--user-data-dir=${userDataDir ?? path.resolve(testInfo.outputDir, "user-data")}`,
         ],
     });
+    await markQualityNoticeSeen(app);
+    return app;
+};
 
 const getTempDotsPath = (testInfo: { outputDir: string }) => {
     return path.resolve(testInfo.outputDir, "temp.dots");
@@ -123,8 +153,18 @@ ENV ELECTRON_DISABLE_AUDIO=1
 ENV ELECTRON_IPC_BUFFER_SIZE=65536 */
 
 type MyFixtures = {
+    /**
+     * SQL run on the show file before the app opens it, for tests that start
+     * from an existing show (see `e2e/browser/seed.mts` for `seedShowSql`).
+     */
+    seedSql: string[];
     setupDb: { databasePath: string };
-    electronApp: { app: ElectronApplication; databasePath: string; page: Page };
+    electronApp: {
+        app: ElectronApplication;
+        databasePath: string;
+        page: Page;
+        userDataDir: string;
+    };
     electronAppEmpty: { app: ElectronApplication; page: Page };
     electronAppNewFile: {
         app: ElectronApplication;
@@ -134,8 +174,9 @@ type MyFixtures = {
     audioFiles: { expectedAudioFiles: string[] };
 };
 export const test = base.extend<MyFixtures>({
+    seedSql: [[], { option: true }],
     setupDb: [
-        async ({}, use, testInfo) => {
+        async ({ seedSql }, use, testInfo) => {
             // Ensure the temporary directory exists
             await fs.ensureDir(testInfo.outputDir);
 
@@ -143,6 +184,15 @@ export const test = base.extend<MyFixtures>({
             const tempDatabaseFile = getTempDotsPath(testInfo);
             try {
                 await fs.copyFile(blankDatabaseFile, tempDatabaseFile);
+                if (seedSql.length > 0) {
+                    const writer = new DatabaseSync(tempDatabaseFile);
+                    try {
+                        writer.exec("PRAGMA foreign_keys = ON");
+                        for (const statement of seedSql) writer.exec(statement);
+                    } finally {
+                        writer.close();
+                    }
+                }
                 await use({ databasePath: tempDatabaseFile });
             } catch (error) {
                 console.error("Error setting up database:", error);
@@ -165,6 +215,10 @@ export const test = base.extend<MyFixtures>({
         }
         console.log("Launching app with args:", [mainFile, tempDatabaseFile]);
 
+        // Keep userDataDir short (under os.tmpdir()) so Unix domain sockets like
+        // `<userDataDir>/agents/mcp.sock` fit within sun_path's 103/107-byte limit
+        // even when the checkout or Playwright outputDir path is deep.
+        const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "om-e2e-"));
         let browser: ElectronApplication | undefined;
         try {
             browser = await launchElectron(testInfo, {
@@ -176,6 +230,7 @@ export const test = base.extend<MyFixtures>({
                     "--disable-audio-input",
                 ],
                 env: PLAYWRIGHT_ENV,
+                userDataDir,
             });
 
             // Capture main process logs (optional, but good for debugging)
@@ -188,12 +243,18 @@ export const test = base.extend<MyFixtures>({
             const page = await browser.firstWindow();
 
             // Provide the ElectronApp instance to the test
-            await use({ app: browser, databasePath: tempDatabaseFile, page });
+            await use({
+                app: browser,
+                databasePath: tempDatabaseFile,
+                page,
+                userDataDir,
+            });
         } finally {
-            // Cleanup: Close the browser and delete the temporary database file
+            // Cleanup: Close the browser and delete the temporary user-data dir
             if (browser) {
                 await browser.close();
             }
+            await fs.remove(userDataDir);
         }
     },
     electronAppEmpty: async ({}, use, testInfo) => {

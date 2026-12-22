@@ -4,14 +4,13 @@ import {
     splitPatternString,
     useCreateFromTempoGroup,
 } from "@/components/music/TempoGroup/TempoGroup";
-import { Input, Button, UnitInput, TooltipClassName } from "@openmarch/ui";
-import { InfoIcon } from "@phosphor-icons/react";
+import { Input, Button, UnitInput } from "@openmarch/ui";
+import InfoTip from "@/components/ui/InfoTip";
 import { Form, FormField, Label } from "@radix-ui/react-form";
-import * as Tooltip from "@radix-ui/react-tooltip";
 import clsx from "clsx";
 import React, { useMemo } from "react";
 import { mixedMeterPermutations } from "./TempoUtils";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 import { isValidTempoBpm, MIN_TEMPO_BPM } from "@/global/classes/Beat";
 import { toast } from "sonner";
 export const maxMixedMeterBeats = 30;
@@ -46,7 +45,7 @@ const NewTempoGroupForm = React.forwardRef<
     const [name, setName] = React.useState("");
     const [endTempo, setEndTempo] = React.useState("");
     const [repeats, setRepeats] = React.useState("4");
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     const isDisabled = useMemo(() => {
         return (
@@ -129,7 +128,7 @@ const NewTempoGroupForm = React.forwardRef<
                     name="name"
                     className="col-span-2 flex flex-col gap-2"
                 >
-                    <Label className="text-sm select-all">
+                    <Label className="text-body select-all">
                         <T keyName="music.name" />
                     </Label>
                     <Input
@@ -152,14 +151,14 @@ const NewTempoGroupForm = React.forwardRef<
                     name="tempo"
                     className="col-span-2 flex flex-col gap-2"
                 >
-                    <Label className="text-sm">
+                    <Label className="text-body">
                         <T keyName="music.startTempo" />
                     </Label>
                     <UnitInput
                         id="start-tempo-input"
                         name="tempo"
                         type="number"
-                        unit="bpm"
+                        unit={t("music.bpmUnit")}
                         min={MIN_TEMPO_BPM}
                         value={tempo}
                         onChange={(e) => setTempo(e.target.value)}
@@ -172,7 +171,7 @@ const NewTempoGroupForm = React.forwardRef<
                         name="beatPattern"
                         className="col-span-2 flex flex-col gap-2"
                     >
-                        <Label className="text-sm">
+                        <Label className="text-body">
                             <T keyName="music.beatPattern" />
                         </Label>
                         <select
@@ -204,31 +203,19 @@ const NewTempoGroupForm = React.forwardRef<
                         className="col-span-2 flex flex-col gap-2"
                         hidden={isMixedMeter}
                     >
-                        <Label className="text-sm">
+                        <Label className="text-body">
                             <T keyName="music.endTempo" />
-                            <Tooltip.Root>
-                                <Tooltip.Trigger type="button">
-                                    <InfoIcon
-                                        size={18}
-                                        className="text-text/60"
-                                    />
-                                </Tooltip.Trigger>
-                                <Tooltip.Portal>
-                                    <Tooltip.Content
-                                        className={TooltipClassName}
-                                        side="top"
-                                    >
-                                        <T keyName="music.endTempoTooltip" />
-                                    </Tooltip.Content>
-                                </Tooltip.Portal>
-                            </Tooltip.Root>
+                            <InfoTip
+                                side="top"
+                                content={<T keyName="music.endTempoTooltip" />}
+                            />
                         </Label>
                         <UnitInput
                             id="end-tempo-input"
                             name="endTempo"
                             type="number"
                             min={MIN_TEMPO_BPM}
-                            unit="bpm"
+                            unit={t("music.bpmUnit")}
                             placeholder={t("music.endTempoPlaceholder")}
                             value={endTempo}
                             onChange={(e) => setEndTempo(e.target.value)}
@@ -241,7 +228,7 @@ const NewTempoGroupForm = React.forwardRef<
                 >
                     <Label
                         className={clsx(
-                            "text-sm",
+                            "text-body",
                             tooManyMixedMeterBeats ? "text-red" : "",
                         )}
                     >
@@ -279,7 +266,7 @@ const NewTempoGroupForm = React.forwardRef<
                     name="repeats"
                     className={clsx("col-span-3 flex flex-col gap-2")}
                 >
-                    <Label className="text-sm">
+                    <Label className="text-body">
                         <T keyName="music.numberOfMeasures" />
                     </Label>
                     <Input

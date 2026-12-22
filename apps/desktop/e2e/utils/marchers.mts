@@ -6,14 +6,14 @@ export const createMarchers = async (
     section: string = "Piccolo",
 ) => {
     await page.locator("#sidebar-launcher-marchers").click();
-    await page.getByRole("button", { name: "Add" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("combobox", { name: "Other" }).click();
     await page.getByLabel(section).getByText(section).click();
     await page.getByRole("spinbutton", { name: "Quantity" }).click();
     await page
         .getByRole("spinbutton", { name: "Quantity" })
         .fill(numberOfMarchers.toString());
-    await page.getByRole("button", { name: "Create Marcher Button" }).click();
+    await page.getByTestId("create-marcher-button").click();
     await expect(page.getByText("List")).toBeVisible();
 
     await page

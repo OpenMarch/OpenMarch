@@ -16,11 +16,9 @@ import {
     AlertDialogCancel,
     AlertDialogAction,
 } from "@openmarch/ui";
-import { RegisteredActionsObjects } from "@/utilities/RegisteredActionsHandler";
-import RegisteredActionButton from "../RegisteredActionButton";
+import ActionButton from "@/shortcuts/ActionButton";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
-import { toast } from "sonner";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
 
 export default function AudioSelector() {
     const [audioFiles, setAudioFiles] = useState<AudioFile[]>([]);
@@ -29,7 +27,7 @@ export default function AudioSelector() {
         selectedAudioFileContext?.selectedAudioFile ?? null;
     const setSelectedAudioFile =
         selectedAudioFileContext?.setSelectedAudioFile ?? (() => {});
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     const refreshAudioFiles = useCallback(() => {
         AudioFile.getAudioFilesDetails().then((audioFiles) => {
@@ -57,18 +55,8 @@ export default function AudioSelector() {
                 }
                 refreshAudioFiles();
             });
-            toast.success(
-                t("music.deleteSuccess", {
-                    fileName: selectedAudioFile?.nickname,
-                }),
-            );
         },
-        [
-            refreshAudioFiles,
-            selectedAudioFile?.nickname,
-            setSelectedAudioFile,
-            t,
-        ],
+        [refreshAudioFiles, setSelectedAudioFile],
     );
 
     useEffect(() => {
@@ -117,7 +105,7 @@ export default function AudioSelector() {
                                 {audioFiles.map((audioFile) => (
                                     <div
                                         key={audioFile.id}
-                                        className="grid grid-cols-2 text-xs text-wrap"
+                                        className="text-sub grid grid-cols-2 text-wrap"
                                     >
                                         <SelectItem value={`${audioFile.id}`}>
                                             {audioFile.nickname}
@@ -130,15 +118,12 @@ export default function AudioSelector() {
                 </div>
             )}
             <div className="flex justify-center gap-8 py-8">
-                <RegisteredActionButton
-                    registeredAction={
-                        RegisteredActionsObjects.launchInsertAudioFileDialogue
-                    }
-                    showTooltip={false}
+                <ActionButton
+                    action="launchInsertAudioFileDialogue"
                     className="text-body bg-fg-2 text-text border-stroke flex h-[1.625rem] min-h-0 w-fit items-center justify-center gap-4 rounded-full border px-8 py-[4px] duration-150 ease-out focus-visible:outline-none enabled:hover:-translate-y-[2px] enabled:focus-visible:-translate-y-[2px] enabled:active:translate-y-4 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <PlusIcon /> <T keyName="music.importAudioFile" />
-                </RegisteredActionButton>
+                </ActionButton>
                 <AlertDialog>
                     <AlertDialogTrigger>
                         <Button
@@ -158,7 +143,7 @@ export default function AudioSelector() {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             <T keyName="music.deleteAudioFileDescription" />
-                            <div className="border-border bg-bg-1 border-stroke text-text overflow-auto rounded-md border p-16 font-mono text-wrap">
+                            <div className="border-border bg-bg-1 border-stroke text-text rounded-6 overflow-auto border p-16 font-mono text-wrap">
                                 {selectedAudioFile?.nickname}
                             </div>
                         </AlertDialogDescription>

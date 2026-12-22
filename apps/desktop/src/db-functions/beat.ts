@@ -2,10 +2,15 @@ import { eq, gt, asc, desc, inArray } from "drizzle-orm";
 import {
     DbConnection,
     DbTransaction,
-    ensureSecondBeatHasPage,
+    keepSecondBeatPageInTransaction,
     transactionWithHistory,
 } from "@/db-functions";
 import { schema } from "@/global/database/db";
+import { withTimelinePageRipple } from "./timelineRipple";
+import { realDatabaseBeatToDatabaseBeat } from "./rowMappers";
+import { carryItemChangesPastDeletedBeatsInTransaction } from "./itemBeatRemap";
+import { carryCuesPastDeletedBeatsInTransaction } from "./cues";
+import { carryCameraCutsPastDeletedBeatsInTransaction } from "./cameraCuts";
 
 export const FIRST_BEAT_ID = 0;
 
@@ -21,22 +26,17 @@ export interface DatabaseBeat {
     notes: string | null;
     /** Position of the beat in the sequence */
     position: number;
+    /** Tempo mode: 1 when a hold (fermata) */
+    tempo_hold?: number;
+    /** Tempo mode: 1 when a tempo change starts here */
+    tempo_change?: number;
     /** Timestamp when the beat was created */
     created_at: string;
     /** Timestamp when the beat was last updated */
     updated_at: string;
 }
 
-type RealDatabaseBeat = typeof schema.beats.$inferSelect;
-
-export const realDatabaseBeatToDatabaseBeat = (
-    beat: RealDatabaseBeat,
-): DatabaseBeat => {
-    return {
-        ...beat,
-        include_in_measure: beat.include_in_measure === 1,
-    };
-};
+export { realDatabaseBeatToDatabaseBeat };
 
 export interface NewBeatArgs {
     duration: number;
@@ -194,13 +194,14 @@ export async function shiftBeats({
     const transactionResult = await transactionWithHistory(
         db,
         "shiftBeats",
-        async (tx) => {
-            return await shiftBeatsInTransaction({
-                tx,
-                startingPosition,
-                shiftAmount,
-            });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, () =>
+                shiftBeatsInTransaction({
+                    tx,
+                    startingPosition,
+                    shiftAmount,
+                }),
+            ),
     );
     return transactionResult;
 }
@@ -264,9 +265,10 @@ export async function flattenOrder({
     const transactionResult = await transactionWithHistory(
         db,
         "flattenOrder",
-        async (tx) => {
-            return await flattenOrderInTransaction({ tx });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, () =>
+                flattenOrderInTransaction({ tx }),
+            ),
     );
     return transactionResult;
 }
@@ -325,19 +327,27 @@ export async function createBeats({
     const transactionResult = await transactionWithHistory(
         db,
         "createBeats",
-        async (tx) => {
-            const createdBeats = await createBeatsInTransaction({
-                tx,
-                newBeats,
-                startingPosition,
-            });
-            await flattenOrderInTransaction({ tx });
-            await ensureSecondBeatHasPage({ tx });
-            return createdBeats;
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () =>
+                keepSecondBeatPageInTransaction({
+                    tx,
+                    operation: async () => {
+                        const createdBeats = await createBeatsInTransaction({
+                            tx,
+                            newBeats,
+                            startingPosition,
+                        });
+                        await flattenOrderInTransaction({ tx });
+                        return createdBeats;
+                    },
+                }),
+            ),
     );
     return transactionResult;
 }
+
+/** Rows per insert statement, well under SQLite's 32,766 bound values */
+const INSERT_CHUNK_ROWS = 2000;
 
 /**
  * Creates beats within a transaction.
@@ -382,17 +392,29 @@ export const createBeatsInTransaction = async ({
         newBeatArgsToRealNewBeatArgs(beat, currentPosition + index),
     );
 
-    const createdBeats = await tx
-        .insert(schema.beats)
-        .values(realNewBeats)
-        .returning();
-    const createdBeatsIds = createdBeats.map((beat) => beat.id);
+    // In chunks: one statement binds at most 32,766 values, and endless counts can store
+    // thousands of beats in one edit
+    const createdBeatsIds: number[] = [];
+    for (let i = 0; i < realNewBeats.length; i += INSERT_CHUNK_ROWS) {
+        const created = await tx
+            .insert(schema.beats)
+            .values(realNewBeats.slice(i, i + INSERT_CHUNK_ROWS))
+            .returning({ id: schema.beats.id });
+        for (const beat of created) createdBeatsIds.push(beat.id);
+    }
 
     await flattenOrderInTransaction({ tx });
-    const actualCreatedBeats = await tx.query.beats.findMany({
-        where: inArray(schema.beats.id, createdBeatsIds),
-        orderBy: asc(schema.beats.position),
-    });
+    const actualCreatedBeats = [];
+    for (let i = 0; i < createdBeatsIds.length; i += INSERT_CHUNK_ROWS)
+        actualCreatedBeats.push(
+            ...(await tx.query.beats.findMany({
+                where: inArray(
+                    schema.beats.id,
+                    createdBeatsIds.slice(i, i + INSERT_CHUNK_ROWS),
+                ),
+            })),
+        );
+    actualCreatedBeats.sort((a, b) => a.position - b.position);
 
     return actualCreatedBeats.map(realDatabaseBeatToDatabaseBeat);
 };
@@ -424,12 +446,13 @@ export async function updateBeats({
     const transactionResult = await transactionWithHistory(
         db,
         "updateBeats",
-        async (tx) => {
-            return await updateBeatsInTransaction({
-                tx,
-                modifiedBeats: filteredBeats,
-            });
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, () =>
+                updateBeatsInTransaction({
+                    tx,
+                    modifiedBeats: filteredBeats,
+                }),
+            ),
     );
     return transactionResult;
 }
@@ -485,20 +508,45 @@ export async function deleteBeats({
         return [];
     }
 
-    const transactionResult = await transactionWithHistory(
+    return await transactionWithHistory(
         db,
         "deleteBeats",
-        async (tx) => {
-            const response = await deleteBeatsInTransaction({
-                tx,
-                beatIds,
-            });
-            await ensureSecondBeatHasPage({ tx });
-            return response;
-        },
+        async (tx) =>
+            await withTimelinePageRipple(tx, async () =>
+                keepSecondBeatPageInTransaction({
+                    tx,
+                    operation: () =>
+                        deleteBeatsCarryingItemChangesInTransaction({
+                            tx,
+                            beatIds,
+                        }),
+                }),
+            ),
     );
-    return transactionResult;
 }
+
+/**
+ * Deletes beats the user chose to delete (a beat, a measure, a tempo group): their item Outline
+ * changes, cues and camera lane cuts carry forward to the next beat first, in the same transaction
+ * (`carryCuesPastDeletedBeatsInTransaction`, ADR 0004 amendment of 2026-10-15;
+ * `carryCameraCutsPastDeletedBeatsInTransaction`, ADR 0021 D-3).
+ * Replacing every beat (an import, a tempo edit) uses {@link deleteBeatsInTransaction}; item
+ * changes and cues are first re-mapped onto the new beats by time
+ * (`remapItemChangesOntoReplacementBeatsInTransaction`,
+ * `remapCuesOntoReplacementBeatsInTransaction`).
+ */
+export const deleteBeatsCarryingItemChangesInTransaction = async ({
+    tx,
+    beatIds,
+}: {
+    tx: DbTransaction;
+    beatIds: Set<number>;
+}): Promise<DatabaseBeat[]> => {
+    await carryItemChangesPastDeletedBeatsInTransaction({ tx, beatIds });
+    await carryCuesPastDeletedBeatsInTransaction({ tx, beatIds });
+    await carryCameraCutsPastDeletedBeatsInTransaction({ tx, beatIds });
+    return await deleteBeatsInTransaction({ tx, beatIds });
+};
 
 /**
  * Deletes beats within a transaction and flattens positions.

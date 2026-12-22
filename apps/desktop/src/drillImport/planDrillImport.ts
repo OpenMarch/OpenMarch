@@ -1,0 +1,1349 @@
+/**
+ * Plans how a third-party drill ({@link DrillShow}, from `@openmarch/drill-interop`) becomes an
+ * OpenMarch show in the timeline model. Pure: no database. `writeDrillImport.ts` writes the plan.
+ *
+ * - Performers become marchers; props become items (with their box in meters).
+ * - Every count is a beat, timed from the source's audio sync (or its tempo); each set after the
+ *   first is a page on the beat it starts, subsets flagged, with the set's chart note.
+ * - Set 1's spots are the homes; every later set is one move over its page (C-11).
+ * - A drawn path becomes the marcher's own route: corners where it turns, smooth points along
+ *   its curves, and a few fitted smooth points along a curve sampled one point per count.
+ *   Follow-the-leader groups become one follow-the-leader move along their trail, when every
+ *   member is a marcher. Supplemental performers get no marcher and no route.
+ *
+ * Routes keep a steady pace and draw curves as Catmull–Rom splines, so the plan reports where a
+ * source path changes pace or where its curve and the route's differ by more than a tolerance.
+ */
+import {
+    drillPathToExactPath,
+    frontSidelineUnits,
+    type DrillFollowGroup,
+    type DrillGrid,
+    type DrillPath,
+    type DrillPerformer,
+    type DrillPoint,
+    type DrillSet,
+    type DrillShow,
+    type DrillTrailPoint,
+} from "@openmarch/drill-interop";
+import {
+    arcCircle,
+    generatePageNames,
+    exactPointAt,
+    routePath,
+    routePoint,
+    routePolyline,
+    TICKS_PER_BEAT,
+    type ExactPath,
+    type RoutePath,
+} from "@openmarch/core";
+import { SECTIONS } from "@/global/classes/Sections";
+import { PROP_DRILL_PREFIX } from "@/db-functions/items";
+import { firstInstruments, sectionOfInstrument } from "./drillInstruments";
+import { planDrillCues, type PlannedCue } from "./planDrillCues";
+import {
+    distanceToPolyline,
+    fitSmoothRouteIndices,
+    type PlannedRoutePoint,
+    type XY,
+} from "./smoothRoute";
+
+export type { PlannedRoutePoint, XY };
+
+/** Where the field's front center is and how big a step is, in canvas pixels. */
+export interface DrillImportField {
+    centerFront: XY;
+    pixelsPerStep: number;
+    /** The field's own step size; source distances are converted through real inches */
+    stepSizeInches: number;
+    /** The show's page numbering offset (page 0's number), to name pages in notices */
+    pageNumberOffset?: number;
+    /**
+     * When adding the drill after an existing show: that show's pages (page 0 first), as
+     * "is a lettered page" flags. The drill's first set becomes the page after them, so notices
+     * name pages as the whole show will.
+     */
+    pagesBefore?: boolean[];
+    /**
+     * The drill number the drill's first prop gets (`PROP<n>`), to name a prop with no label in
+     * notices as the show will: 1 in a new show, one past the show's last prop when adding to it
+     */
+    firstPropNumber?: number;
+}
+
+export interface PlannedMarcher {
+    /** The source performer id */
+    key: string;
+    name: string | null;
+    section: string;
+    drill_prefix: string;
+    drill_order: number;
+    home: XY;
+    /** Continuity phrases for this marcher that belong to no one set, one per line */
+    notes: string | null;
+}
+
+export interface PlannedItem {
+    key: string;
+    name: string;
+    home: XY;
+    color: string | null;
+    surfaceType: "floor" | "platform" | "obstacle";
+    /** Meters */
+    width: number;
+    depth: number;
+    height: number;
+    /** Degrees clockwise on screen, at page 0. */
+    rotation: number;
+    /** Rotation at the end of each page that changes it: [pageIndex, degrees]. */
+    turns: [number, number][];
+    /** The model it is drawn as (`library:<id>@<version hash>`); none draws it as a block */
+    model?: string;
+}
+
+export interface PlannedPage {
+    /** Index into the show's sets */
+    setIndex: number;
+    name: string;
+    /** Beat position the page starts on (1 for the first page after page 0) */
+    startBeat: number;
+    /** Exclusive */
+    endBeat: number;
+    isSubset: boolean;
+    notes: string | null;
+    /** Spots at the page's end, by source performer id */
+    spots: Map<string, XY>;
+}
+
+export interface PlannedRoute {
+    pageIndex: number;
+    key: string;
+    points: PlannedRoutePoint[];
+}
+
+export interface PlannedTrail {
+    pageIndex: number;
+    /** Tail first, leader last */
+    keys: string[];
+    /** The trail's drawn part after the leader's start, in walking order */
+    points: PlannedRoutePoint[];
+}
+
+/** A drawn walk as an exact path (ADR 0018), kept for when exact paths can be stored */
+export interface PlannedExactPath {
+    pageIndex: number;
+    key: string;
+    path: ExactPath;
+}
+
+export interface DrillImportNotice {
+    kind:
+        | "pace"
+        | "curve"
+        | "pause"
+        | "trail"
+        | "merged"
+        /** Added to an existing show: a performer it didn't have */
+        | "added"
+        /** Added to an existing show: a marcher the drill doesn't have, who holds */
+        | "absent"
+        /** An animation with no cue yet; `label` is its name, `amount` how many performers */
+        | "animation"
+        /** Equipment the source numbers but isn't known; `label` is its number */
+        | "equipment"
+        /** The show's props whose size the file doesn't hold (`amount` of them) */
+        | "sizeInferred"
+        /** A picture in the file that nothing uses (label: its role and number) */
+        | "pictureUnused"
+        /**
+         * A picture props wear that couldn't be put on them, so they stay blocks (label: the
+         * first such prop's name; `amount`: how many such props wear it)
+         */
+        | "pictureNotApplied"
+        /** March style changes no cue carries, for the whole show (`amount` of them) */
+        | "styleNotApplied"
+        /** Something the file holds that isn't carried (label: its code) */
+        | "notCarried"
+        /**
+         * A `.3dz` field picture that isn't drawn the usual way, so it was put on the field whole
+         * and its painted lines may not sit on the grid's (label: "field picture")
+         */
+        | "fieldPictureNotFitted"
+        /**
+         * The drill's music couldn't be stored in the show (refused or failed), so the show has
+         * none yet; it can be added from the Music panel (label: "music")
+         */
+        | "musicNotStored";
+    /** The page's name; `""` for a notice about the whole show */
+    page: string;
+    label: string;
+    /** How far off, in steps (curve) or share of the move (pace) */
+    amount: number;
+}
+
+export interface DrillImportPlan {
+    marchers: PlannedMarcher[];
+    items: PlannedItem[];
+    /** Section name -> rgba() fill, for sections whose members all share one color. */
+    sectionColors: Map<string, string>;
+    /** Duration of each beat from position 1 on, in seconds */
+    beatDurations: number[];
+    /** Page 0's note (the first set's chart note) */
+    firstPageNotes: string | null;
+    firstPageName: string;
+    pages: PlannedPage[];
+    lastPageCounts: number;
+    routes: PlannedRoute[];
+    trails: PlannedTrail[];
+    /** Every drawn walk, exactly: routes and trails approximate these */
+    exactPaths: PlannedExactPath[];
+    /** Where performers face, when they kneel and what they hold */
+    cues: PlannedCue[];
+    notices: DrillImportNotice[];
+    /** Seconds of audio before count 0, when the source synced audio */
+    audioLeadInSeconds: number;
+}
+
+/** `DrillGrid` steps are eight-to-five: 22.5 in */
+const SOURCE_STEP_INCHES = 22.5;
+const FEET_PER_STEP = SOURCE_STEP_INCHES / 12;
+const METERS_PER_FOOT = 0.3048;
+
+/** Allowed gap between a source curve and its route, in steps. */
+export const CURVE_TOLERANCE_STEPS = 0.25;
+/** Allowed pace change along a path, as a share of the move's counts. */
+export const PACE_TOLERANCE = 0.05;
+/** The depth a flat panel the file sizes (depth 0) is given so it draws, in steps. */
+export const PANEL_DEPTH_STEPS = 0.25;
+/**
+ * A prop's box in meters, as its item is sized: the file's size (a default without one), a flat
+ * panel the file sizes given a little depth so it draws.
+ */
+export function propItemSize(
+    p: Pick<DrillPerformer, "propSize" | "propSizeSource">,
+    grid: Pick<DrillGrid, "stepsPerUnitX" | "stepsPerUnitY">,
+): { width: number; depth: number; height: number } {
+    /** Source units to meters; a prop's depth runs along Y, so it takes the Y scale */
+    const unitsToMeters = (u: number, stepsPerUnit = grid.stepsPerUnitX) =>
+        u * stepsPerUnit * FEET_PER_STEP * METERS_PER_FOOT;
+    const size = p.propSize ?? { width: 0.5, depth: 0.5, height: 0 };
+    const depth =
+        size.depth === 0 && p.propSizeSource === "file"
+            ? PANEL_DEPTH_STEPS * FEET_PER_STEP * METERS_PER_FOOT
+            : unitsToMeters(size.depth, grid.stepsPerUnitY);
+    return {
+        width: unitsToMeters(size.width),
+        depth: Math.max(depth, 0.01),
+        height: unitsToMeters(size.height),
+    };
+}
+
+/** A prop lower than this is a Floor prop (a tarp, a mat), in meters */
+export const FLOOR_PROP_HEIGHT_M = 0.05;
+/** Whether a prop `height` meters tall is a Floor prop */
+export const isFloorProp = (height: number) => height < FLOOR_PROP_HEIGHT_M;
+
+/** A prop's turn from one page to the next smaller than this, in degrees, isn't written. */
+const TURN_TOLERANCE_DEGREES = 0.5;
+
+const KNOWN_SECTIONS = new Set(
+    Object.values(SECTIONS).map((s) => s.name.toLowerCase()),
+);
+const SECTION_BY_LOWER = new Map(
+    Object.values(SECTIONS).map((s) => [s.name.toLowerCase(), s.name]),
+);
+
+function sectionFor(section: string | undefined): string {
+    if (!section) return "Other";
+    const lower = section.toLowerCase();
+    if (KNOWN_SECTIONS.has(lower)) return SECTION_BY_LOWER.get(lower)!;
+    if (lower.includes("guard")) return "Color Guard";
+    return "Other";
+}
+
+/** Each performer's section: the source's, or the instrument it holds (`drillInstruments.ts`). */
+function sectionsOf(show: DrillShow): (p: DrillPerformer) => string {
+    const instruments = firstInstruments(show);
+    return (p) =>
+        sectionOfInstrument(sectionFor(p.section), instruments.get(p.id));
+}
+
+// One pass per part of the show (cast, beats, pages, paths), in the order the writer needs them
+// eslint-disable-next-line max-lines-per-function
+export function planDrillImport(
+    show: DrillShow,
+    field: DrillImportField,
+): DrillImportPlan {
+    const grid = show.grid;
+    const front = frontSidelineUnits(grid);
+    // The source's steps are eight-to-five; the field's may not be
+    const unitsToFieldSteps = (units: number, stepsPerUnit: number) =>
+        (units * stepsPerUnit * SOURCE_STEP_INCHES) / field.stepSizeInches;
+    // Canvas y grows toward the front: the back sideline is above the front one
+    const toCanvas = (p: DrillPoint): XY => [
+        field.centerFront[0] +
+            unitsToFieldSteps(p.x, grid.stepsPerUnitX) * field.pixelsPerStep,
+        field.centerFront[1] -
+            unitsToFieldSteps(front - p.y, grid.stepsPerUnitY) *
+                field.pixelsPerStep,
+    ];
+    const stepsPerUnit = grid.stepsPerUnitX;
+    const canvas: RouteCanvas = {
+        toCanvas,
+        pixelsPerStep:
+            (field.pixelsPerStep * SOURCE_STEP_INCHES) / field.stepSizeInches,
+    };
+
+    const first = show.sets[0];
+    if (!first) throw new Error("The drill has no sets");
+    // Supplemental performers get no marcher, but notices still name them by their label
+    const labelOf = new Map(
+        [...show.performers, ...show.props, ...show.supplemental].map((p) => [
+            p.id,
+            p.label,
+        ]),
+    );
+    /** Notices by page index (-1 is page 0); named as OpenMarch numbers the pages at the end */
+    const pending: (Omit<DrillImportNotice, "page"> & { pageIndex: number })[] =
+        [];
+    // Zero-count sets straight after the first can't have pages of their own: the homes are
+    // where they leave everyone
+    const homeSource: Record<string, DrillPoint> = { ...first.coordinates };
+    let firstMove = 1;
+    while (firstMove < show.sets.length && show.sets[firstMove]!.counts <= 0) {
+        Object.assign(homeSource, show.sets[firstMove]!.coordinates);
+        pending.push({ kind: "merged", pageIndex: -1, label: "", amount: 0 });
+        firstMove++;
+    }
+    const homeOf = (id: string) => toCanvas(homeSource[id] ?? { x: 0, y: 0 });
+    /** Degrees a prop has turned by `count`: its last record at or before it, 0 before its first */
+    const turnAt = (id: string, count: number): number => {
+        const turns = show.propTurns?.[id] ?? [];
+        for (let c = Math.min(count, turns.length - 1); c >= 0; c--) {
+            const turn = turns[c];
+            if (turn !== null && turn !== undefined) return turn;
+        }
+        return 0;
+    };
+    const angleOf = new Map(show.props.map((p) => [p.id, p.propAngle ?? 0]));
+    /** Degrees a prop's x axis points by `count`: its angle on its first frame plus its turn since */
+    const rotationAt = (id: string, count: number): number =>
+        (angleOf.get(id) ?? 0) + turnAt(id, count);
+    const homeCount = show.sets[firstMove - 1]!.startCount;
+
+    // Marchers: unique drill numbers, in cast order
+    const sectionOf = sectionsOf(show);
+    const taken = new Set<string>();
+    const marchers: PlannedMarcher[] = [];
+    for (const p of show.performers) {
+        const prefix = p.drill_prefix || "M";
+        let order = p.drill_order;
+        while (taken.has(`${prefix}\u0000${order}`)) order += 1000;
+        taken.add(`${prefix}\u0000${order}`);
+        marchers.push({
+            key: p.id,
+            name: p.name ?? null,
+            section: sectionOf(p),
+            drill_prefix: prefix,
+            drill_order: order,
+            home: homeOf(p.id),
+            notes: null,
+        });
+    }
+
+    const items: PlannedItem[] = show.props.map((p) => {
+        const { width, depth, height } = propItemSize(p, grid);
+        return {
+            key: p.id,
+            name: p.label,
+            home: homeOf(p.id),
+            color: cssToRgba(p.color),
+            surfaceType: isFloorProp(height)
+                ? "floor"
+                : height <= 0.5 && Math.min(width, depth) >= 0.5
+                  ? "platform"
+                  : "obstacle",
+            width,
+            depth,
+            height,
+            rotation: rotationAt(p.id, homeCount),
+            turns: [],
+        };
+    });
+
+    const pages: PlannedPage[] = [];
+    /** Set index -> page index; a zero-count set shares the page before it */
+    const pageOfSet = new Map<number, number>();
+    /** Page index -> performers whose end spot a merged zero-count set moved */
+    const movedByMerge = new Map<number, Set<string>>();
+    for (let i = firstMove; i < show.sets.length; i++) {
+        const set = show.sets[i]!;
+        const spots = new Map<string, XY>();
+        for (const [id, p] of Object.entries(set.coordinates)) {
+            spots.set(id, toCanvas(p));
+        }
+        const previous = pages[pages.length - 1];
+        if (set.counts <= 0 && previous) {
+            // Two pages can't start on one beat: the move before lands on this set's spots,
+            // so a path drawn to the old spot no longer fits
+            const index = pages.length - 1;
+            const moved = movedByMerge.get(index) ?? new Set<string>();
+            for (const [id, at] of spots) {
+                const was = previous.spots.get(id);
+                if (!was || was[0] !== at[0] || was[1] !== at[1]) moved.add(id);
+                previous.spots.set(id, at);
+            }
+            movedByMerge.set(index, moved);
+            pageOfSet.set(i, index);
+            pending.push({
+                kind: "merged",
+                pageIndex: index,
+                label: "",
+                amount: 0,
+            });
+            continue;
+        }
+        const startBeat = show.sets[i - 1]!.startCount + 1;
+        pageOfSet.set(i, pages.length);
+        pages.push({
+            setIndex: i,
+            name: set.name,
+            startBeat,
+            endBeat: startBeat + set.counts,
+            isSubset: set.isSubset,
+            notes: set.notes ?? null,
+            spots,
+        });
+    }
+    const lastPage = pages[pages.length - 1];
+    const trailing = show.trailingCounts ?? 0;
+    if (trailing > 0) {
+        // The closing hold after the last set: a lettered page where everyone stays put, so
+        // playback and exports keep it
+        const lastSet = show.sets[show.sets.length - 1]!;
+        const startBeat = lastPage?.endBeat ?? 1;
+        pages.push({
+            setIndex: show.sets.length - 1,
+            name: nextSubsetName(lastSet.name),
+            startBeat,
+            endBeat: startBeat + trailing,
+            isSubset: true,
+            notes: null,
+            spots: new Map(
+                lastPage?.spots ??
+                    Object.entries(lastSet.coordinates).map(
+                        ([id, p]) => [id, toCanvas(p)] as const,
+                    ),
+            ),
+        });
+    }
+
+    // Beats: one per count the pages cover, page 0 alone on beat 0. None past the last page's
+    // end: a stored beat no page covers would be pushed to the end by a later add-a-drill
+    const beatCount = (pages.at(-1)?.endBeat ?? 1) - 1;
+    const timestamps = show.audioSync?.timestamps;
+    // The tempo of each count: the tempo of the move it belongs to
+    const tempoOfCount: number[] = [];
+    for (let i = 1; i < show.sets.length; i++) {
+        const set = show.sets[i]!;
+        for (let c = 0; c < set.counts; c++)
+            tempoOfCount.push(set.tempo ?? 120);
+    }
+    while (tempoOfCount.length < beatCount) {
+        tempoOfCount.push(tempoOfCount.at(-1) ?? 120);
+    }
+    const beatDurations: number[] = [];
+    for (let c = 0; c < beatCount; c++) {
+        const synced =
+            timestamps && c + 1 < timestamps.length
+                ? timestamps[c + 1]! - timestamps[c]!
+                : NaN;
+        beatDurations.push(
+            Number.isFinite(synced) && synced > 0
+                ? synced
+                : 60 / tempoOfCount[c]!,
+        );
+    }
+
+    // Props turn over a page to their turn at its set; a page that barely turns them writes nothing
+    for (const item of items) {
+        if (!show.propTurns?.[item.key]) continue;
+        let was = item.rotation;
+        pages.forEach((page, pageIndex) => {
+            const turn = rotationAt(
+                item.key,
+                show.sets[page.setIndex]!.startCount,
+            );
+            if (Math.abs(turn - was) < TURN_TOLERANCE_DEGREES) return;
+            item.turns.push([pageIndex, turn]);
+            was = turn;
+        });
+    }
+
+    // Paths and trails, for the marchers and items the writer makes
+    const planned = new Set([
+        ...marchers.map((m) => m.key),
+        ...items.map((m) => m.key),
+    ]);
+    const routes: PlannedRoute[] = [];
+    const trails: PlannedTrail[] = [];
+    const exactPaths: PlannedExactPath[] = [];
+    show.sets.forEach((set, i) => {
+        if (i === 0 || !set.paths || set.counts <= 0) return;
+        const pageIndex = pageOfSet.get(i)!;
+        const moved = movedByMerge.get(pageIndex) ?? new Set<string>();
+        for (const [key, drawn] of Object.entries(set.paths)) {
+            if (moved.has(key)) continue;
+            // The canvas keeps the source's y direction, so arcs keep their bend (no flip)
+            const exact = drillPathToExactPath(drawn, set.counts, toCanvas);
+            if (!exact) continue;
+            exactPaths.push({
+                pageIndex,
+                key,
+                path: exact,
+            });
+        }
+        const inGroup = new Set<string>();
+        for (const group of set.followTheLeader ?? []) {
+            if (group.performerIds.some((id) => moved.has(id))) continue;
+            // A member with no marcher (a supplemental performer) can't join a trail the writer
+            // draws, so the marchers in the group walk their own routes
+            const trail = group.performerIds.every((id) => planned.has(id))
+                ? trailPoints(group, show.sets[i - 1]!.coordinates, canvas)
+                : null;
+            if (!trail) {
+                pending.push({
+                    kind: "trail",
+                    pageIndex,
+                    label: labelOf.get(group.performerIds.at(-1)!) ?? "",
+                    amount: group.performerIds.length,
+                });
+                continue;
+            }
+            group.performerIds.forEach((id) => inGroup.add(id));
+            trails.push({
+                pageIndex,
+                keys: group.performerIds,
+                points: trail,
+            });
+        }
+        for (const [id, path] of Object.entries(set.paths)) {
+            if (moved.has(id) || !planned.has(id)) continue;
+            const label = labelOf.get(id) ?? "";
+            // Routes and trails both walk at a steady pace, so a change of pace is reported
+            // for trail members too
+            const pace = paceNotice(path, stepsPerUnit);
+            if (pace) pending.push({ ...pace, pageIndex, label });
+            if (inGroup.has(id)) continue;
+            const exact = drillPathToExactPath(path, set.counts, toCanvas);
+            const { points, worstGap } = routePointsOf(path, stepsPerUnit, {
+                ...canvas,
+                ...(exact && {
+                    timing: {
+                        counts: set.counts,
+                        sourceAt: (c) =>
+                            exactPointAt(exact, c * TICKS_PER_BEAT) as XY,
+                    },
+                }),
+            });
+            if (worstGap > CURVE_TOLERANCE_STEPS) {
+                pending.push({
+                    kind: "curve",
+                    pageIndex,
+                    label,
+                    amount: worstGap,
+                });
+            }
+            if (points.length === 0) continue;
+            routes.push({
+                pageIndex,
+                key: id,
+                points: points.map((p) => ({
+                    at: toCanvas(p.at),
+                    ...(p.smooth ? { tension: 1 } : {}),
+                })),
+            });
+        }
+    });
+
+    // Cues, with a notice on the page of each change no cue carries
+    const { cues, skipped } = planDrillCues(show, {
+        sectionOf: new Map(marchers.map((m) => [m.key, m.section])),
+        beats: beatDurations.length,
+        appending: field.pagesBefore !== undefined,
+    });
+    for (const s of skipped) {
+        const at = pages.findIndex(
+            (p) => p.startBeat <= s.beat && s.beat < p.endBeat,
+        );
+        pending.push({
+            kind: s.kind,
+            pageIndex: s.beat === 0 ? -1 : at === -1 ? pages.length - 1 : at,
+            label: s.label,
+            amount: s.amount,
+        });
+    }
+
+    const before = field.pagesBefore ?? [];
+    const names = generatePageNames(
+        [...before, false, ...pages.map((p) => p.isSubset)],
+        field.pageNumberOffset ?? 0,
+    );
+    /** Page index (-1 is page 0) -> its name as OpenMarch numbers it */
+    const nameOf = (pageIndex: number) =>
+        names[before.length + pageIndex + 1] ?? "";
+    const notices: DrillImportNotice[] = [
+        ...pending.map(({ pageIndex, ...n }) => ({
+            ...n,
+            page: nameOf(pageIndex),
+        })),
+        ...showNotices(show, field.firstPropNumber ?? 1),
+    ];
+
+    // Continuity: a phrase within one move goes to that move's page (a merged set's to the page
+    // it was merged into), any other to each of its marchers
+    const continuity = new Map<number, string[]>();
+    const marcherNotes = new Map<string, string[]>();
+    const marcherKeys = new Set(marchers.map((m) => m.key));
+    const add = <K>(to: Map<K, string[]>, key: K, line: string) =>
+        to.set(key, [...(to.get(key) ?? []), line]);
+    for (const phrase of show.continuity ?? []) {
+        const ids = phrase.performerIds.filter((id) => planned.has(id));
+        if (ids.length === 0) continue;
+        if (phrase.setIndex === undefined) {
+            for (const id of ids)
+                if (marcherKeys.has(id)) add(marcherNotes, id, phrase.text);
+            continue;
+        }
+        const pageIndex =
+            phrase.setIndex < firstMove ? -1 : pageOfSet.get(phrase.setIndex);
+        if (pageIndex === undefined) continue;
+        const labels = ids.map((id) => labelOf.get(id) ?? "").join(", ");
+        add(continuity, pageIndex, `${labels}: ${phrase.text}`);
+    }
+    for (const m of marchers)
+        m.notes = marcherNotes.get(m.key)?.join("\n") ?? null;
+    /** A page's notes: its set's name when it isn't the page's own, the set's note, continuity */
+    const notesOf = (set: DrillSet, pageIndex: number): string | null => {
+        const lines: string[] = [];
+        if (
+            set.name !== "" &&
+            // The reader's own set at the drill's end has a name no one gave it
+            !set.added &&
+            set.name !== nameOf(pageIndex)
+        )
+            lines.push(set.name);
+        if (set.notes) lines.push(set.notes);
+        lines.push(...(continuity.get(pageIndex) ?? []));
+        return lines.length > 0 ? lines.join("\n") : null;
+    };
+    pages.forEach((page, pageIndex) => {
+        // The closing hold has no set of its own
+        if (pageOfSet.get(page.setIndex) !== pageIndex) return;
+        page.notes = notesOf(show.sets[page.setIndex]!, pageIndex);
+    });
+
+    return {
+        marchers,
+        items,
+        sectionColors: sectionColorsOf(show.performers, sectionOf),
+        beatDurations,
+        firstPageNotes: notesOf(first, -1),
+        firstPageName: first.name,
+        pages,
+        lastPageCounts: Math.max(
+            1,
+            (pages.at(-1)?.endBeat ?? 1) - (pages.at(-1)?.startBeat ?? 0),
+        ),
+        routes,
+        trails,
+        exactPaths,
+        cues,
+        notices,
+        audioLeadInSeconds: Math.max(0, timestamps?.[0] ?? 0),
+    };
+}
+
+/**
+ * Each section's fill, for sections whose members all have one color. "Other" collects
+ * performers of any section, so it gets none.
+ */
+function sectionColorsOf(
+    performers: readonly DrillPerformer[],
+    sectionOf: (p: DrillPerformer) => string,
+): Map<string, string> {
+    const colors = new Map<string, string>();
+    const mixed = new Set<string>();
+    for (const p of performers) {
+        const section = sectionOf(p);
+        if (section === "Other" || mixed.has(section)) continue;
+        const color = cssToRgba(p.color);
+        const had = colors.get(section);
+        if (color === null || (had !== undefined && had !== color)) {
+            mixed.add(section);
+            colors.delete(section);
+        } else colors.set(section, color);
+    }
+    return colors;
+}
+
+/** The notice for the props whose size the file doesn't hold, if any. */
+export function sizeInferredNotices(
+    props: readonly DrillPerformer[],
+): DrillImportNotice[] {
+    const amount = props.filter(
+        (p) => !p.propSize || p.propSizeSource === "inferred",
+    ).length;
+    return amount > 0
+        ? [{ kind: "sizeInferred", page: "", label: "props", amount }]
+        : [];
+}
+
+/**
+ * A notice per picture in the package: the props that wear it and don't show it (all but
+ * `shown`, by prop id), named by the first of them, or that nothing wears it. A picture every
+ * wearer shows gets none.
+ */
+export function pictureNotices(
+    show: DrillShow,
+    firstPropNumber: number,
+    shown: ReadonlySet<string> = new Set(),
+): DrillImportNotice[] {
+    // A prop with no label is known by the drill number the import gives it
+    const propName = (i: number) =>
+        show.props[i]!.label || `${PROP_DRILL_PREFIX}${firstPropNumber + i}`;
+    return (show.images ?? []).flatMap((image, i): DrillImportNotice[] => {
+        const wears = (p: DrillPerformer) => p.propImage === image.name;
+        if (!show.props.some(wears))
+            return [
+                {
+                    kind: "pictureUnused",
+                    page: "",
+                    label: `${image.role} picture ${i + 1}`,
+                    amount: 0,
+                },
+            ];
+        const first = show.props.findIndex((p) => wears(p) && !shown.has(p.id));
+        if (first < 0) return [];
+        return [
+            {
+                kind: "pictureNotApplied",
+                page: "",
+                label: propName(first),
+                amount: show.props.filter((p) => wears(p) && !shown.has(p.id))
+                    .length,
+            },
+        ];
+    });
+}
+
+/**
+ * `plan` with its props drawn as the models their pictures were made into (prop id -> the
+ * `items.model` value, from `drillPropPictures.ts`), and its picture notices saying so: a prop
+ * with a model drops out of them. The models are made once the plan has succeeded, so a drill
+ * that can't be planned stores none. `firstPropNumber` as the plan was made with.
+ */
+export function withPropModels(
+    plan: DrillImportPlan,
+    show: DrillShow,
+    propModels: ReadonlyMap<string, string>,
+    firstPropNumber = 1,
+): DrillImportPlan {
+    if (propModels.size === 0) return plan;
+    const isPicture = (n: DrillImportNotice) => n.kind.startsWith("picture");
+    const others = plan.notices.filter((n) => !isPicture(n));
+    const first = plan.notices.findIndex(isPicture);
+    const at = first < 0 ? others.length : first;
+    const pictures = pictureNotices(
+        show,
+        firstPropNumber,
+        new Set(propModels.keys()),
+    );
+    return {
+        ...plan,
+        items: plan.items.map((item) => {
+            const model = propModels.get(item.key);
+            return model ? { ...item, model } : item;
+        }),
+        // Where the picture notices were, as the plan ordered them
+        notices: [...others.slice(0, at), ...pictures, ...others.slice(at)],
+    };
+}
+
+/**
+ * Notices about the whole show: prop sizes, pictures (worn by props
+ * or unused), march styles, what isn't carried. No prop shows its picture yet: {@link withPropModels} gives them theirs.
+ */
+function showNotices(
+    show: DrillShow,
+    firstPropNumber: number,
+): DrillImportNotice[] {
+    const performers = new Set(show.performers.map((p) => p.id));
+    const styles = (show.changes ?? []).filter(
+        (c) => c.kind === "style" && performers.has(c.performerId),
+    ).length;
+    return [
+        ...sizeInferredNotices(show.props),
+        ...pictureNotices(show, firstPropNumber),
+        ...(styles > 0
+            ? [
+                  {
+                      kind: "styleNotApplied",
+                      page: "",
+                      label: "march style",
+                      amount: styles,
+                  } satisfies DrillImportNotice,
+              ]
+            : []),
+        ...(show.notCarried ?? []).map(
+            (code): DrillImportNotice => ({
+                kind: "notCarried",
+                page: "",
+                label: code,
+                amount: 0,
+            }),
+        ),
+    ];
+}
+
+/** "rgb(255, 0, 255)" -> "rgba(255, 0, 255, 1)"; anything else is left out. */
+function cssToRgba(css: string | undefined): string | null {
+    const m = css?.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+    if (!m) return null;
+    return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${m[4] ?? 1})`;
+}
+
+// ---------------------------------------------------------------------------
+// Paths to routes
+// ---------------------------------------------------------------------------
+
+type RouteDraft = { at: DrillPoint; smooth: boolean };
+
+/** A drawn segment that isn't straight: a cubic or a circular arc. */
+type CurveSegment = Extract<
+    DrillPath["segments"][number],
+    { kind: "cubic" | "arc" }
+>;
+
+const cubicAt = (
+    p0: DrillPoint,
+    c1: DrillPoint,
+    c2: DrillPoint,
+    p3: DrillPoint,
+    u: number,
+): DrillPoint => {
+    const v = 1 - u;
+    const a = v * v * v;
+    const b = 3 * v * v * u;
+    const c = 3 * v * u * u;
+    const d = u * u * u;
+    return {
+        x: a * p0.x + b * c1.x + c * c2.x + d * p3.x,
+        y: a * p0.y + b * c1.y + c * c2.y + d * p3.y,
+    };
+};
+
+const near = (a: DrillPoint, b: DrillPoint, eps = 1e-6) =>
+    Math.hypot(a.x - b.x, a.y - b.y) <= eps;
+
+/** An arc's circle in source axes; null when its chord or bend is out of range. */
+const circleOf = (
+    from: DrillPoint,
+    s: Extract<CurveSegment, { kind: "arc" }>,
+) => arcCircle([from.x, from.y], [s.to.x, s.to.y], s.bend);
+
+/** The point at parameter `u` (0 to 1) of a curve; along an arc, `u` is the share of its length. */
+function curveAt(from: DrillPoint, s: CurveSegment, u: number): DrillPoint {
+    if (s.kind === "cubic") return cubicAt(from, s.c1, s.c2, s.to, u);
+    const circle = circleOf(from, s);
+    if (!circle) {
+        return {
+            x: from.x + (s.to.x - from.x) * u,
+            y: from.y + (s.to.y - from.y) * u,
+        };
+    }
+    const angle = circle.startAngle + circle.sweep * u;
+    return {
+        x: circle.center[0] + circle.radius * Math.cos(angle),
+        y: circle.center[1] + circle.radius * Math.sin(angle),
+    };
+}
+
+/** Points along a curve, evenly spaced by length (interior only). */
+function curveSamples(
+    from: DrillPoint,
+    s: CurveSegment,
+    count: number,
+): DrillPoint[] {
+    const fine: DrillPoint[] = [];
+    const lengths = [0];
+    const N = 128;
+    for (let i = 0; i <= N; i++) {
+        fine.push(curveAt(from, s, i / N));
+        if (i > 0) {
+            lengths.push(
+                lengths[i - 1]! +
+                    Math.hypot(
+                        fine[i]!.x - fine[i - 1]!.x,
+                        fine[i]!.y - fine[i - 1]!.y,
+                    ),
+            );
+        }
+    }
+    const total = lengths[N]!;
+    const out: DrillPoint[] = [];
+    for (let k = 1; k < count; k++) {
+        const target = (total * k) / count;
+        let j = 1;
+        while (j < N && lengths[j]! < target) j++;
+        const span = lengths[j]! - lengths[j - 1]!;
+        const f = span > 0 ? (target - lengths[j - 1]!) / span : 0;
+        out.push({
+            x: fine[j - 1]!.x + (fine[j]!.x - fine[j - 1]!.x) * f,
+            y: fine[j - 1]!.y + (fine[j]!.y - fine[j - 1]!.y) * f,
+        });
+    }
+    return out;
+}
+
+/**
+ * A drawn path as route points (inner points only, walking order): a corner at each turn, and
+ * smooth points along each curve, more on longer curves. A run of straight legs that barely turn
+ * (a curve sampled one point per count) becomes a few smooth points fitted on `canvas`, when
+ * the whole route stays within the curve tolerance of the source (and, with `canvas.timing`, of
+ * where it is at each count). `worstGap` is how far, in steps, the route strays from the source.
+ */
+export function routePointsOf(
+    path: DrillPath,
+    stepsPerUnit: number,
+    canvas: RouteCanvas = {
+        toCanvas: (p) => [p.x * stepsPerUnit, p.y * stepsPerUnit],
+        pixelsPerStep: 1,
+    },
+): { points: RouteDraft[]; worstGap: number } {
+    /** Each draft with whether the piece arriving at it is a straight `line` segment */
+    const drafts: (RouteDraft & { line: boolean })[] = [];
+    let from = path.from;
+    for (const s of path.segments) {
+        if (s.kind !== "line") {
+            const lengthSteps = curveLength(from, s) * stepsPerUnit;
+            const count = Math.max(2, Math.min(16, Math.ceil(lengthSteps / 2)));
+            for (const p of curveSamples(from, s, count)) {
+                drafts.push({ at: p, smooth: true, line: false });
+            }
+        }
+        if (!near(from, s.to))
+            drafts.push({
+                at: s.to,
+                smooth: s.kind !== "line",
+                line: s.kind === "line",
+            });
+        from = s.to;
+    }
+    // The last point is the destination, not an inner point
+    const end = drafts.pop();
+    if (
+        end &&
+        drafts.length > 0 &&
+        near(drafts[drafts.length - 1]!.at, end.at)
+    ) {
+        drafts.pop();
+    }
+    // A curve's end joins the next piece smoothly only when the next piece is a curve too
+    const kept = drafts.filter(
+        (d, i) => i === 0 || !near(d.at, drafts[i - 1]!.at),
+    );
+    if (!end) return { points: [], worstGap: curveGap(path, [], stepsPerUnit) };
+    const walk = [{ at: path.from, smooth: false, line: false }, ...kept, end];
+    return fitSampledCurves(path, walk, stepsPerUnit, canvas);
+}
+
+/**
+ * A walk's route points (its inner points) with each sampled curve (a run of short straight
+ * legs that barely turn) replaced by a few smooth points, when the whole route stays as close
+ * to the source as the plain points do. `walk` runs from the path's start to its end; `line` is
+ * whether the leg arriving at a point is a straight segment.
+ */
+function fitSampledCurves(
+    path: DrillPath,
+    walk: readonly (RouteDraft & { line: boolean })[],
+    stepsPerUnit: number,
+    canvas: RouteCanvas,
+): { points: RouteDraft[]; worstGap: number } {
+    const xy = walk.map((d) => canvas.toCanvas(d.at));
+    const pointsWith = (fate: RunFate): RouteDraft[] => {
+        const out: RouteDraft[] = [];
+        for (let i = 1; i + 1 < walk.length; i++) {
+            const f = fate.get(i);
+            if (f === false) continue;
+            out.push({ at: walk[i]!.at, smooth: f ?? walk[i]!.smooth });
+        }
+        return out;
+    };
+    const drawn = (points: RouteDraft[]) =>
+        routePath(
+            xy[0]!,
+            points.map((p) => ({
+                at: canvas.toCanvas(p.at),
+                tension: p.smooth ? 1 : 0,
+            })),
+            xy[xy.length - 1]!,
+        );
+    /** Steps between the steady walker and the source at the move's counts (0 with no timing) */
+    const countGap = (route: RoutePath) => {
+        const timing = canvas.timing;
+        if (!timing) return 0;
+        let worst = 0;
+        for (let c = 1; c < timing.counts; c++) {
+            const [x, y] = routePoint(route, c / timing.counts);
+            const [wx, wy] = timing.sourceAt(c);
+            worst = Math.max(worst, Math.hypot(x - wx, y - wy));
+        }
+        return worst / canvas.pixelsPerStep;
+    };
+    const plain = pointsWith(new Map());
+    const plainGap = curveGap(path, plain, stepsPerUnit);
+    const runs = fitGentleRuns(
+        xy,
+        (i) => walk[i]!.line,
+        CURVE_TOLERANCE_STEPS * canvas.pixelsPerStep,
+    );
+    if (runs.length === 0) return { points: plain, worstGap: plainGap };
+    const plainCountGap = countGap(drawn(plain));
+    const fate = keepFits(runs, (trial) => {
+        const points = pointsWith(trial);
+        const route = drawn(points);
+        return (
+            shapeGap(xy, route) / canvas.pixelsPerStep <=
+                CURVE_TOLERANCE_STEPS &&
+            curveGap(path, points, stepsPerUnit) <=
+                Math.max(CURVE_TOLERANCE_STEPS, plainGap) &&
+            countGap(route) <= Math.max(CURVE_TOLERANCE_STEPS, plainCountGap)
+        );
+    });
+    const points = pointsWith(fate);
+    if (fate.size === 0) return { points, worstGap: plainGap };
+    return {
+        points,
+        worstGap: Math.max(
+            curveGap(path, points, stepsPerUnit),
+            shapeGap(xy, drawn(points)) / canvas.pixelsPerStep,
+        ),
+    };
+}
+
+/** How a walk's source points are drawn on the canvas, to fit smooth routes there. */
+export interface RouteCanvas {
+    toCanvas: (p: DrillPoint) => XY;
+    /** Canvas pixels per source (eight-to-five) step */
+    pixelsPerStep: number;
+    /**
+     * The move's counts and where the source walk is at each count, on the canvas. With it, a
+     * fit is kept only when the route walked at a steady pace is within the curve tolerance of
+     * the source at every count, or no further off than the plain points leave it.
+     */
+    timing?: { counts: number; sourceAt: (count: number) => XY };
+}
+
+/** The farthest any of `points` is from a drawn route, in canvas pixels. */
+function shapeGap(points: readonly XY[], route: RoutePath): number {
+    const line = routePolyline(route);
+    let worst = 0;
+    for (const p of points)
+        worst = Math.max(worst, distanceToPolyline(p, line));
+    return worst;
+}
+
+/** The most a sampled curve turns at one of its points, in canvas space. */
+const GENTLE_TURN_RADIANS = Math.PI / 6;
+/** The fewest straight legs in a row that are read as a sampled curve. */
+const GENTLE_RUN_LEGS = 4;
+
+/**
+ * The runs of a walk (canvas points, first and last its ends) that are a sampled curve: at
+ * least {@link GENTLE_RUN_LEGS} straight legs in a row whose joints each turn by less than
+ * {@link GENTLE_TURN_RADIANS}. `lineInto(i)` is whether the leg arriving at point `i` is straight.
+ * Runs are walk indices, both ends included; a sharp corner ends one run and starts the next.
+ */
+function gentleRuns(
+    xy: readonly XY[],
+    lineInto: (i: number) => boolean,
+): { first: number; last: number }[] {
+    const runs: { first: number; last: number }[] = [];
+    const close = (first: number, last: number) => {
+        if (last - first >= GENTLE_RUN_LEGS) runs.push({ first, last });
+    };
+    const turn = (a: XY, b: XY, c: XY) => {
+        const ux = b[0] - a[0];
+        const uy = b[1] - a[1];
+        const vx = c[0] - b[0];
+        const vy = c[1] - b[1];
+        return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+    };
+    let first = 0;
+    for (let k = 1; k < xy.length; k++) {
+        if (!lineInto(k)) {
+            close(first, k - 1);
+            first = k;
+        } else if (
+            k - 1 > first &&
+            turn(xy[k - 2]!, xy[k - 1]!, xy[k]!) >= GENTLE_TURN_RADIANS
+        ) {
+            close(first, k - 1);
+            first = k - 1;
+        }
+    }
+    close(first, xy.length - 1);
+    return runs;
+}
+
+/** Walk indices inside fitted runs: kept as a smooth point (true) or left out (false). */
+type RunFate = Map<number, boolean>;
+
+/**
+ * Fits a smooth route to each sampled-curve run of a walk ({@link gentleRuns}), each on its own
+ * with its ends as the route's: for each run, its {@link RunFate}s from the loosest fit (within
+ * `tolerancePx`) to the tightest (an eighth of it), fewest points first. A run the fit gives up
+ * on is left out. The runs' ends are never in a fate: they always stay.
+ */
+function fitGentleRuns(
+    xy: readonly XY[],
+    lineInto: (i: number) => boolean,
+    tolerancePx: number,
+): RunFate[][] {
+    const fits: RunFate[][] = [];
+    for (const run of gentleRuns(xy, lineInto)) {
+        const samples = xy.slice(run.first, run.last + 1);
+        const tries: RunFate[] = [];
+        let previous: string | undefined;
+        for (const share of [1, 1 / 2, 1 / 4, 1 / 8]) {
+            const inner = fitSmoothRouteIndices(samples, tolerancePx * share);
+            if (!inner) break;
+            if (inner.join() === previous) continue;
+            previous = inner.join();
+            const fate: RunFate = new Map();
+            for (let k = run.first + 1; k < run.last; k++) fate.set(k, false);
+            for (const i of inner) fate.set(run.first + i, true);
+            tries.push(fate);
+        }
+        if (tries.length > 0) fits.push(tries);
+    }
+    return fits;
+}
+
+/**
+ * The runs' fits that hold up in the whole walk, in walk order: each run's tries are put on top
+ * of the fits already kept, and the first that `holds` accepts is kept; a run none holds for
+ * keeps its plain points. A run fitted on its own can stray in place, where a corner or a curve
+ * beside it changes its ends' tangents, and a steady walk along it can drift off the counts.
+ */
+function keepFits(
+    fits: readonly RunFate[][],
+    holds: (fate: RunFate) => boolean,
+): RunFate {
+    let kept: RunFate = new Map();
+    for (const tries of fits) {
+        for (const fit of tries) {
+            const trial: RunFate = new Map([...kept, ...fit]);
+            if (holds(trial)) {
+                kept = trial;
+                break;
+            }
+        }
+    }
+    return kept;
+}
+
+/** A curve's length in source units: exact for an arc, from 32 chords for a cubic. */
+function curveLength(from: DrillPoint, s: CurveSegment): number {
+    if (s.kind === "arc") {
+        const circle = circleOf(from, s);
+        return circle
+            ? circle.radius * Math.abs(circle.sweep)
+            : Math.hypot(s.to.x - from.x, s.to.y - from.y);
+    }
+    let len = 0;
+    let prev = from;
+    for (let i = 1; i <= 32; i++) {
+        const p = cubicAt(from, s.c1, s.c2, s.to, i / 32);
+        len += Math.hypot(p.x - prev.x, p.y - prev.y);
+        prev = p;
+    }
+    return len;
+}
+
+/** Largest distance (steps) from the source curve's samples to the route polyline's. */
+function curveGap(
+    path: DrillPath,
+    points: RouteDraft[],
+    stepsPerUnit: number,
+): number {
+    if (!path.segments.some((s) => s.kind !== "line")) return 0;
+    const lastTo = path.segments[path.segments.length - 1]!.to;
+    const route = [path.from, ...points.map((p) => p.at), lastTo].map(
+        (p): XY => [p.x, p.y],
+    );
+    let worst = 0;
+    let from = path.from;
+    for (const s of path.segments) {
+        if (s.kind !== "line") {
+            for (let i = 1; i < 16; i++) {
+                const p = curveAt(from, s, i / 16);
+                worst = Math.max(worst, distanceToPolyline([p.x, p.y], route));
+            }
+        }
+        from = s.to;
+    }
+    return worst * stepsPerUnit;
+}
+
+/**
+ * How far the source's timing strays from a steady pace: at each segment end, the share of the
+ * move by length minus the share by time. A pause (a segment that takes time but goes nowhere)
+ * is reported on its own. `length` is the path's length in source units, so `worst × length` is
+ * how far along the path the steady walker is off.
+ */
+export function paceDeviation(path: DrillPath): {
+    worst: number;
+    pause: boolean;
+    length: number;
+} {
+    const lengths: number[] = [];
+    let from = path.from;
+    for (const s of path.segments) {
+        lengths.push(
+            s.kind === "line"
+                ? Math.hypot(s.to.x - from.x, s.to.y - from.y)
+                : curveLength(from, s),
+        );
+        from = s.to;
+    }
+    const total = lengths.reduce((a, b) => a + b, 0);
+    if (total <= 0) return { worst: 0, pause: false, length: 0 };
+    let acc = 0;
+    let worst = 0;
+    let pause = false;
+    let prevAt = 0;
+    path.segments.forEach((s, i) => {
+        if (lengths[i]! < 1e-9 && s.at - prevAt > 1e-6) pause = true;
+        acc += lengths[i]!;
+        worst = Math.max(worst, Math.abs(acc / total - s.at));
+        prevAt = s.at;
+    });
+    return { worst, pause, length: total };
+}
+
+/**
+ * The notice for a path a steady walk can't keep: a pause, or a change of pace over
+ * {@link PACE_TOLERANCE} of the move or that puts the walker over {@link CURVE_TOLERANCE_STEPS}
+ * off along the path (a small share of a long move). Null when the pace is kept.
+ */
+function paceNotice(
+    path: DrillPath,
+    stepsPerUnit: number,
+): { kind: "pause" | "pace"; amount: number } | null {
+    const pace = paceDeviation(path);
+    if (pace.pause) return { kind: "pause", amount: pace.worst };
+    if (
+        pace.worst > PACE_TOLERANCE ||
+        pace.worst * pace.length * stepsPerUnit > CURVE_TOLERANCE_STEPS
+    ) {
+        return { kind: "pace", amount: pace.worst };
+    }
+    return null;
+}
+
+/**
+ * The trail's drawn part for OpenMarch, on the canvas: the points after the leader's start, in
+ * walking order. A sampled curve along it becomes a few smooth points, as in a route; its ends
+ * and the trail's corners stay where they are. Null when the leader's start isn't on the trail
+ * (the group can't be written as one trail).
+ */
+function trailPoints(
+    group: DrillFollowGroup,
+    starts: Record<string, DrillPoint>,
+    canvas: RouteCanvas,
+): PlannedRoutePoint[] | null {
+    // A trail that comes back over itself (a conveyor belt, a loop) has no single place along
+    // it for each spot, so it's walked as each marcher's own path instead
+    if (selfCrossing(group.trail)) return null;
+    const leader = group.performerIds[group.performerIds.length - 1]!;
+    const leaderStart = starts[leader];
+    if (!leaderStart) return null;
+    const at = group.trail.findIndex((p) => near(p, leaderStart, 1e-4));
+    if (at < 0) return null;
+    // From the leader's start, which the drawn part is walked from
+    const walk: DrillTrailPoint[] = group.trail.slice(at);
+    const xy = walk.map(canvas.toCanvas);
+    const pointsWith = (fate: RunFate): PlannedRoutePoint[] => {
+        const out: PlannedRoutePoint[] = [];
+        for (let i = 1; i < walk.length; i++) {
+            const f = fate.get(i);
+            if (f === false) continue;
+            out.push({
+                at: xy[i]!,
+                ...((f ?? walk[i]!.smooth) ? { tension: 1 } : {}),
+            });
+        }
+        return out;
+    };
+    const fits = fitGentleRuns(
+        xy,
+        (i) => !walk[i]!.smooth,
+        CURVE_TOLERANCE_STEPS * canvas.pixelsPerStep,
+    );
+    // Each fit is kept only when every trail point stays within the tolerance of the trail as
+    // it is drawn: from the leader's start through the points to the last one
+    const fate = keepFits(fits, (trial) => {
+        const points = pointsWith(trial);
+        const route = routePath(xy[0]!, points.slice(0, -1), points.at(-1)!.at);
+        return (
+            shapeGap(xy, route) / canvas.pixelsPerStep <= CURVE_TOLERANCE_STEPS
+        );
+    });
+    return pointsWith(fate);
+}
+
+/** Whether a polyline revisits a point or crosses itself. */
+export function selfCrossing(line: readonly DrillPoint[]): boolean {
+    for (let i = 0; i < line.length; i++) {
+        for (let j = i + 2; j < line.length; j++) {
+            if (near(line[i]!, line[j]!, 1e-4)) return true;
+        }
+    }
+    const cross = (a: DrillPoint, b: DrillPoint, c: DrillPoint) =>
+        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    for (let i = 0; i + 1 < line.length; i++) {
+        for (let j = i + 2; j + 1 < line.length; j++) {
+            const [a, b, c, d] = [
+                line[i]!,
+                line[i + 1]!,
+                line[j]!,
+                line[j + 1]!,
+            ];
+            const d1 = cross(a, b, c);
+            const d2 = cross(a, b, d);
+            const d3 = cross(c, d, a);
+            const d4 = cross(c, d, b);
+            if (d1 * d2 < -1e-12 && d3 * d4 < -1e-12) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The next lettered page after `name`: "72" -> "72A", "56E" -> "56F", "9Z" -> "9AA", "72a" ->
+ * "72b". Only letters after a number are a subset's; any other name gets "A" added.
+ */
+export function nextSubsetName(name: string): string {
+    const m = name.match(/^(.*\d)([A-Za-z]*)$/);
+    if (!m || !m[2]) return `${name}A`;
+    const lower = m[2] === m[2].toLowerCase();
+    const chars = m[2].toUpperCase().split("");
+    let i = chars.length - 1;
+    while (i >= 0 && chars[i] === "Z") chars[i--] = "A";
+    if (i < 0) chars.unshift("A");
+    else chars[i] = String.fromCharCode(chars[i]!.charCodeAt(0) + 1);
+    const letters = chars.join("");
+    return m[1] + (lower ? letters.toLowerCase() : letters);
+}

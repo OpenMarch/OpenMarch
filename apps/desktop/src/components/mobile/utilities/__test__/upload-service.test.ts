@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadDatabaseToServer } from "../upload-service";
 import type { DB } from "../../../../global/database/db";
+import { EditorApiError, editorApiStatus } from "@/api/editor-client";
 
 const fieldPropertiesJson = () =>
     JSON.stringify({
@@ -46,12 +47,12 @@ const workspaceJson = (otmProductionId?: number) =>
         ...(otmProductionId != null && { otmProductionId }),
     });
 
-const mockToCompressedOpenMarchBytes = vi.fn();
+const mockToCompressedOpenMarchExport = vi.fn();
 const mockCreateRevision = vi.fn();
 
 vi.mock("../dots-to-om", () => ({
-    toCompressedOpenMarchBytes: (db: unknown) =>
-        mockToCompressedOpenMarchBytes(db),
+    toCompressedOpenMarchExport: (db: unknown) =>
+        mockToCompressedOpenMarchExport(db),
 }));
 
 vi.mock("@/api/generated/production-revisions/production-revisions", () => ({
@@ -70,7 +71,12 @@ function fakeDb({
 }: {
     workspaceFindFirst: () => Promise<{ json_data: string } | null>;
     marchersFindMany: () => Promise<
-        { section: string | null; drill_prefix: string; drill_order: number }[]
+        {
+            section: string | null;
+            drill_prefix: string;
+            drill_order: number;
+            type?: string;
+        }[]
     >;
     fieldPropertiesFindFirst?: () => Promise<{ json_data: string } | null>;
 }) {
@@ -92,7 +98,10 @@ function fakeDb({
 describe("upload-service", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockToCompressedOpenMarchBytes.mockResolvedValue(FAKE_GZIPPED_BLOB);
+        mockToCompressedOpenMarchExport.mockResolvedValue({
+            bytes: FAKE_GZIPPED_BLOB,
+            simplified: [],
+        });
         mockCreateRevision.mockResolvedValue({
             revision: { ensemble_id: 456 },
         });
@@ -108,7 +117,7 @@ describe("upload-service", () => {
             await expect(uploadDatabaseToServer(db)).rejects.toThrow(
                 "No OTM production linked",
             );
-            expect(mockToCompressedOpenMarchBytes).not.toHaveBeenCalled();
+            expect(mockToCompressedOpenMarchExport).not.toHaveBeenCalled();
             expect(mockCreateRevision).not.toHaveBeenCalled();
         });
 
@@ -129,8 +138,9 @@ describe("upload-service", () => {
                 success: true,
                 ensembleId: 456,
                 message: "Revision created successfully",
+                simplified: [],
             });
-            expect(mockToCompressedOpenMarchBytes).toHaveBeenCalledWith(db);
+            expect(mockToCompressedOpenMarchExport).toHaveBeenCalledWith(db);
             expect(mockCreateRevision).toHaveBeenCalledWith(
                 123,
                 expect.objectContaining({
@@ -149,6 +159,66 @@ describe("upload-service", () => {
                     canvas_performer_text_color: "rgba(49, 50, 51, 0.52)",
                 }),
             );
+        });
+
+        it("uploads when new parts were left out, and says whose", async () => {
+            const simplified = [
+                { kind: "prop" as const, id: "9", name: "Tarp" },
+                { kind: "performer" as const, id: "2", name: "T2" },
+            ];
+            mockToCompressedOpenMarchExport.mockResolvedValue({
+                bytes: FAKE_GZIPPED_BLOB,
+                simplified,
+            });
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [],
+            });
+
+            const result = await uploadDatabaseToServer(db, "Title");
+
+            expect(result).toMatchObject({ success: true, simplified });
+            expect(mockCreateRevision).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the server's 403 status and message when the ensemble has expired", async () => {
+            const message =
+                "This ensemble expired on Dec 31, 2026. Contact sales@openmarch.com to extend it.";
+            mockCreateRevision.mockRejectedValue(
+                new EditorApiError(message, 403),
+            );
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [],
+            });
+
+            const error = await uploadDatabaseToServer(db, "Title").catch(
+                (e: unknown) => e,
+            );
+
+            expect(editorApiStatus(error)).toBe(403);
+            expect((error as Error).message).toContain(message);
+        });
+
+        it("has no status when the server never answered", async () => {
+            mockCreateRevision.mockRejectedValue(new Error("Network Error"));
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [],
+            });
+
+            const error = await uploadDatabaseToServer(db, "Title").catch(
+                (e: unknown) => e,
+            );
+
+            expect(editorApiStatus(error)).toBeUndefined();
+            expect((error as Error).message).toContain("Network Error");
         });
 
         it("includes most common section per prefix in prefix_map", async () => {
@@ -175,6 +245,44 @@ describe("upload-service", () => {
                         T: "Trumpet",
                         C: "Clarinet",
                     }),
+                }),
+            );
+        });
+
+        it("leaves items out of the labels and prefix map", async () => {
+            const db = fakeDb({
+                workspaceFindFirst: async () => ({
+                    json_data: workspaceJson(123),
+                }),
+                marchersFindMany: async () => [
+                    {
+                        section: "Trumpet",
+                        drill_prefix: "T",
+                        drill_order: 1,
+                        type: "marcher",
+                    },
+                    {
+                        section: "Prop",
+                        drill_prefix: "PROP",
+                        drill_order: 1,
+                        type: "item",
+                    },
+                    {
+                        section: "Equipment",
+                        drill_prefix: "EQUIP",
+                        drill_order: 1,
+                        type: "item",
+                    },
+                ],
+            });
+
+            await uploadDatabaseToServer(db);
+
+            expect(mockCreateRevision).toHaveBeenCalledWith(
+                123,
+                expect.objectContaining({
+                    labels: JSON.stringify(["T1"]),
+                    prefix_map: JSON.stringify({ T: "Trumpet" }),
                 }),
             );
         });

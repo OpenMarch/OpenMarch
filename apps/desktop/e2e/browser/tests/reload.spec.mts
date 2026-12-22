@@ -1,22 +1,23 @@
 import { test, expect } from "../fixtures.mjs";
 import {
+    addPageAt,
     createMarchers,
-    createTempoGroup,
     drawnMarchers,
     expectCanvasMatchesShow,
+    waitForField,
 } from "../app.mjs";
+import { fourFourShowSql } from "../seed.mjs";
+import { savedPosition } from "../positions.mjs";
+
+// 8 measures of 4/4 to add pages on
+test.use({ seedSql: fourFourShowSql(8) });
 
 test("a show built in the app looks the same after a reload", async ({
     show,
 }) => {
     const { page } = show;
-    await createTempoGroup(page, {
-        tempo: 120,
-        beatsPerMeasure: 4,
-        measures: 8,
-    });
     await createMarchers(page, { quantity: 6, section: "Trumpet" });
-    await page.locator("#pages").getByRole("button").click();
+    await addPageAt(page, 5);
     await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
     await expectCanvasMatchesShow(show);
 
@@ -29,25 +30,31 @@ test("a show built in the app looks the same after a reload", async ({
     });
     await page.mouse.up();
     await expect
-        .poll(
-            async () =>
-                (
-                    await show.query(
-                        "SELECT x FROM marcher_pages WHERE marcher_id = ? AND page_id = 1",
-                        marcher.id,
-                    )
-                )[0],
-        )
-        .not.toEqual({ x: marcher.x });
+        .poll(async () => (await savedPosition(show, marcher.id, 1)).x)
+        .not.toEqual(marcher.x);
     await expectCanvasMatchesShow(show);
+    // A reload clears the selection, which the timeline marks
+    await page.keyboard.press("Escape");
 
-    const timeline = await page.locator("#pages").textContent();
+    // The timeline's pages and their flags, by their labels
+    const timeline = () =>
+        page
+            .getByTestId("timeline-viewport")
+            .getByRole("button", { name: /^Page / })
+            .evaluateAll((buttons) =>
+                buttons.map((button) => button.getAttribute("aria-label")),
+            );
+    const before = await timeline();
+    expect(before).toContain("Page 1");
     await page.reload();
-    await page.waitForFunction(() => !!window.canvas);
+    await waitForField(page);
 
-    await expect(page.locator("#pages")).toHaveText(timeline!);
+    await expect.poll(timeline).toEqual(before);
+    // A reopened show starts at the show's start (page 0)
     await expectCanvasMatchesShow(show);
-    await page.keyboard.press("Shift+E");
+    // To page 1's end with End (last page). Not Shift+E: since #178 it steps one beat, which stops
+    // partway through page 1's move, where the saved end-of-page spots don't apply (#256)
+    await page.keyboard.press("End");
     await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
     await expectCanvasMatchesShow(show);
 });

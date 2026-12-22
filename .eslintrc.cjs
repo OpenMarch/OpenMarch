@@ -1,4 +1,36 @@
 /* eslint-env node */
+
+/**
+ * Class names that bypass the theme's tokens (docs/conventions/ui-styling.md), as
+ * no-restricted-syntax entries for string literals and template strings.
+ */
+function uiStyleRestrictions() {
+    const checks = [
+        {
+            // text-[11px], text-[0.8rem]: use text-micro / text-sub / text-body / text-h*
+            pattern: String.raw`(^|[\s:"'\x60])text-\[\d`,
+            message:
+                "Use a theme font size (text-sub, text-body, text-h5..h1; text-micro only for timeline/tempo lane labels), not text-[Npx]. See docs/conventions/ui-styling.md.",
+        },
+        {
+            // text-xs, text-sm, text-lg: Tailwind's sizes are removed in apps/desktop/src/styles/index.css
+            pattern: String.raw`(^|[\s:"'\x60])text-(xs|sm|base|lg|\d*xl)($|[\s"'\x60])`,
+            message:
+                "Use a theme font size (text-sub, text-body, text-h5..h1; text-micro only for timeline/tempo lane labels). Tailwind's text-xs/sm/base/lg/xl don't exist in this app. See docs/conventions/ui-styling.md.",
+        },
+        {
+            // rounded-[3px], rounded-t-[5px]; rounded-2 / rounded-sm etc. aren't the theme's radii
+            pattern: String.raw`(^|[\s:"'\x60])rounded(-(t|b|l|r|s|e|tl|tr|bl|br|ss|se|es|ee))?-(\[|(2|xs|sm|md|lg|xl|2xl|3xl)($|[\s"'\x60]))`,
+            message:
+                "Use a theme radius (rounded-4, rounded-6, rounded-8, ..., rounded-full), not rounded-[..] or Tailwind's default names; rounded-2 does not exist. See docs/conventions/ui-styling.md.",
+        },
+    ];
+    return checks.flatMap(({ pattern, message }) => [
+        { selector: `Literal[value=/${pattern}/]`, message },
+        { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+    ]);
+}
+
 module.exports = {
     extends: [
         "eslint:recommended",
@@ -12,6 +44,7 @@ module.exports = {
         "**/dist-electron/*",
         "**/dist-browser/*",
         "**/dist-browser-host/*",
+        "**/dist-web/**",
         "**/build/*",
         "**/src/styles/**/*.css",
         ".eslintrc.cjs",
@@ -57,6 +90,31 @@ module.exports = {
     },
     overrides: [
         {
+            // The root tsconfig has no `include`, so its program is the whole
+            // monorepo; type-checking the UI package against it took over 4 GB.
+            // The package's own tsconfig covers every file it lints.
+            files: ["packages/ui/**"],
+            parserOptions: {
+                project: "./packages/ui/tsconfig.json",
+            },
+        },
+        {
+            // UI style tokens (docs/conventions/ui-styling.md): font sizes and corner radii
+            // come from the theme in packages/ui/src/tailwind.css, never one-off values
+            files: [
+                "apps/desktop/src/**/*.{ts,tsx}",
+                "packages/ui/src/**/*.{ts,tsx}",
+            ],
+            excludedFiles: ["**/__test__/**", "**/*.test.*", "**/*.stories.*"],
+            rules: {
+                "no-restricted-syntax": [
+                    "error",
+                    "WithStatement",
+                    ...uiStyleRestrictions(),
+                ],
+            },
+        },
+        {
             // Disable for tests and React components
             files: ["*.test.ts*", "**/*.tsx"],
             rules: {
@@ -73,14 +131,21 @@ module.exports = {
             parserOptions: {
                 parser: "@typescript-eslint/parser",
                 extraFileExtensions: [".astro"],
+                // Without type information: building it for an .astro file runs ESLint out of
+                // memory (over 8 GB for packages/ui's few components), which fails CI's lint
+                project: null,
             },
-            rules: Object.keys(require("eslint-plugin-react").rules).reduce(
-                (acc, rule) => {
-                    acc[`react/${rule}`] = "off";
-                    return acc;
-                },
-                {},
-            ),
+            rules: {
+                ...Object.keys(require("eslint-plugin-react").rules).reduce(
+                    (acc, rule) => {
+                        acc[`react/${rule}`] = "off";
+                        return acc;
+                    },
+                    {},
+                ),
+                // Needs type information
+                "@typescript-eslint/no-floating-promises": "off",
+            },
         },
     ],
     settings: {

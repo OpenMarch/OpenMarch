@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { useNewShowValidation } from "../hooks/useNewShowValidation";
+import {
+    newShowStepBlocker,
+    useNewShowValidation,
+} from "../hooks/useNewShowValidation";
 import { renderHook } from "@testing-library/react";
 import {
     DEFAULT_NEW_SHOW_WIZARD_STATE,
@@ -117,5 +120,69 @@ describe("useNewShowValidation", () => {
             useNewShowValidation(state, "field"),
         );
         expect(result.current).toBe(true);
+    });
+
+    it("holds the field step while a custom floor number is out of range", () => {
+        const state: NewShowWizardState = {
+            ...DEFAULT_NEW_SHOW_WIZARD_STATE,
+            ensemble: { activity: "Winter Guard" },
+            field: {
+                template: FieldPropertiesTemplates.INDOOR_60x90_8to5,
+                isCustom: false,
+                incomplete: true,
+            },
+        };
+        const { result } = renderHook(() =>
+            useNewShowValidation(state, "field"),
+        );
+        expect(result.current).toBe(false);
+    });
+
+    it("requires the activity on the field step, where a blank show picks it", () => {
+        const state: NewShowWizardState = {
+            ...DEFAULT_NEW_SHOW_WIZARD_STATE,
+            ensemble: null,
+            field: {
+                template:
+                    FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+                isCustom: false,
+            },
+        };
+        const { result } = renderHook(() =>
+            useNewShowValidation(state, "field"),
+        );
+        expect(result.current).toBe(false);
+    });
+
+    it("names what Next waits for, for its greyed-out reason", () => {
+        const base = DEFAULT_NEW_SHOW_WIZARD_STATE;
+        expect(newShowStepBlocker(base, "start")).toBe(
+            "launchpage.newShow.blocked.start",
+        );
+        expect(
+            newShowStepBlocker(
+                { ...base, project: { projectName: " ", fileLocation: "/x" } },
+                "project",
+            ),
+        ).toBe("launchpage.newShow.blocked.showName");
+        expect(
+            newShowStepBlocker(
+                { ...base, project: { projectName: "Fall", fileLocation: "" } },
+                "project",
+            ),
+        ).toBe("launchpage.newShow.blocked.fileLocation");
+        expect(
+            newShowStepBlocker(
+                { ...base, tempo: { method: "tempo_only", tempo: 400 } },
+                "tempo",
+            ),
+        ).toBe("launchpage.newShow.blocked.tempo");
+        expect(
+            newShowStepBlocker(
+                { ...base, tempo: { method: "tempo_only", tempo: 120 } },
+                "tempo",
+            ),
+        ).toBe("launchpage.newShow.blocked.timeSignature");
+        expect(newShowStepBlocker(base, "audio")).toBeNull();
     });
 });

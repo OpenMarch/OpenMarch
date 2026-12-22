@@ -1,12 +1,14 @@
 import type { Page } from "@playwright/test";
-import { test, expect, type Show } from "../fixtures.mjs";
+import { test, expect } from "../fixtures.mjs";
 import {
+    addPageAt,
     canvasScale,
     createMarchers,
-    createTempoGroup,
     drawnMarchers,
     expectCanvasMatchesShow,
 } from "../app.mjs";
+import { fourFourShowSql } from "../seed.mjs";
+import { savedPosition, savedPositions } from "../positions.mjs";
 
 /** Drags a marcher's dot by a distance in screen pixels. */
 async function dragMarcher(
@@ -26,15 +28,6 @@ async function dragMarcher(
     await page.mouse.up();
 }
 
-const savedPosition = async (show: Show, marcherId: number, pageId = 0) =>
-    (
-        await show.query<{ x: number; y: number }>(
-            "SELECT x, y FROM marcher_pages WHERE marcher_id = ? AND page_id = ?",
-            marcherId,
-            pageId,
-        )
-    )[0];
-
 /**
  * New marchers line up from the field's top-left corner, and how many of them
  * the default view shows depends on the window size. Picks one that is in it.
@@ -47,15 +40,14 @@ async function visibleMarcher(page: Page) {
 
 test("dragging a marcher saves its new position", async ({ show }) => {
     const { page } = show;
+    // Snapping off: a free drop lands where it's dragged, not on a checkpoint near it (#585)
+    await page.keyboard.press("Shift+M");
     await createMarchers(page, { quantity: 8, section: "Baritone" });
     await expectCanvasMatchesShow(show);
     const marcher = await visibleMarcher(page);
     const before = await savedPosition(show, marcher.id);
-    const others = () =>
-        show.query(
-            "SELECT marcher_id, x, y FROM marcher_pages WHERE marcher_id != ? ORDER BY marcher_id",
-            marcher.id,
-        );
+    const others = async () =>
+        (await savedPositions(show, 0)).filter(({ id }) => id !== marcher.id);
     const othersBefore = await others();
 
     const drag = { x: 200, y: 150 };
@@ -104,29 +96,35 @@ test("undo and redo a move", async ({ show }) => {
     await expectCanvasMatchesShow(show);
 });
 
-test("a move on one page leaves the other pages alone", async ({ show }) => {
-    const { page } = show;
-    await createTempoGroup(page, {
-        tempo: 120,
-        beatsPerMeasure: 4,
-        measures: 8,
+test.describe("with measures", () => {
+    // 8 measures of 4/4 to add pages on
+    test.use({ seedSql: fourFourShowSql(8) });
+
+    test("a move on one page leaves the other pages alone", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await createMarchers(page, { quantity: 8, section: "Baritone" });
+        await addPageAt(page, 5);
+        await expect(
+            page.getByRole("heading", { name: "Page 1" }),
+        ).toBeVisible();
+        await expectCanvasMatchesShow(show);
+        const marcher = await visibleMarcher(page);
+        const onPage0 = await savedPosition(show, marcher.id, 0);
+
+        await dragMarcher(page, marcher.drillNumber, { x: 250, y: 100 });
+
+        await expect
+            .poll(() => savedPosition(show, marcher.id, 1))
+            .not.toEqual(onPage0);
+        expect(await savedPosition(show, marcher.id, 0)).toEqual(onPage0);
+
+        // Going back shows the marcher where page 0 has it.
+        await page.keyboard.press("q");
+        await expect(
+            page.getByRole("heading", { name: "Page 0" }),
+        ).toBeVisible();
+        await expectCanvasMatchesShow(show);
     });
-    await createMarchers(page, { quantity: 8, section: "Baritone" });
-    await page.locator("#pages").getByRole("button").click();
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
-    await expectCanvasMatchesShow(show);
-    const marcher = await visibleMarcher(page);
-    const onPage0 = await savedPosition(show, marcher.id, 0);
-
-    await dragMarcher(page, marcher.drillNumber, { x: 250, y: 100 });
-
-    await expect
-        .poll(() => savedPosition(show, marcher.id, 1))
-        .not.toEqual(onPage0);
-    expect(await savedPosition(show, marcher.id, 0)).toEqual(onPage0);
-
-    // Going back shows the marcher where page 0 has it.
-    await page.keyboard.press("q");
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
-    await expectCanvasMatchesShow(show);
 });

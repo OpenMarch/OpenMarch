@@ -1,60 +1,70 @@
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { RegisteredActionsObjects } from "@/utilities/RegisteredActionsHandler";
+import { useShallow } from "zustand/react/shallow";
 import {
     ArrowsHorizontalIcon,
     ArrowsVerticalIcon,
     ArrowsInCardinalIcon,
-    CaretDownIcon,
+    MagnetIcon,
 } from "@phosphor-icons/react";
-import RegisteredActionButton from "@/components/RegisteredActionButton";
+import ActionButton from "@/shortcuts/ActionButton";
 import ToolbarSection from "@/components/toolbar/ToolbarSection";
+import MarcherPositionsMenu from "@/components/toolbar/MarcherPositionsMenu";
 import { clsx } from "clsx";
-import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import CoordinateRoundingSettings from "@/components/field/CoordinateRoundingSettings";
-import { T, useTolgee } from "@tolgee/react";
+import { useTranslate } from "@tolgee/react";
 
 export default function AlignmentTab() {
-    const { t } = useTolgee();
-    const { uiSettings } = useUiSettingsStore();
+    const { t } = useTranslate();
+    const uiSettings = useUiSettingsStore(
+        useShallow((s) => ({
+            lockX: s.uiSettings.lockX,
+            lockY: s.uiSettings.lockY,
+            snap: s.uiSettings.snap,
+        })),
+    );
     return (
         <div className="flex w-full flex-wrap gap-8">
             <CoordinateRoundingSettings />
             <ToolbarSection
                 aria-label={t("toolbar.alignment.lockMarchersAriaLabel")}
             >
-                <RegisteredActionButton
-                    instructionalString={
-                        uiSettings.lockX
-                            ? RegisteredActionsObjects.lockX.getInstructionalStringToggleOff()
-                            : RegisteredActionsObjects.lockX.getInstructionalStringToggleOn()
-                    }
-                    registeredAction={RegisteredActionsObjects.lockX}
+                <ActionButton
+                    toggleState={uiSettings.lockX ? "off" : "on"}
+                    action="lockX"
                     className={clsx(
-                        "flex gap-6",
+                        "touch:min-h-44 flex items-center gap-6",
                         uiSettings.lockX ? "text-accent" : "text-text",
                     )}
                 >
                     <ArrowsVerticalIcon size={24} />
-                </RegisteredActionButton>
-                <RegisteredActionButton
-                    instructionalString={
-                        uiSettings.lockY
-                            ? RegisteredActionsObjects.lockY.getInstructionalStringToggleOff()
-                            : RegisteredActionsObjects.lockY.getInstructionalStringToggleOn()
-                    }
-                    registeredAction={RegisteredActionsObjects.lockY}
-                    className={`flex gap-6 ${uiSettings.lockY ? "text-accent" : "text-text"}`}
+                </ActionButton>
+                <ActionButton
+                    toggleState={uiSettings.lockY ? "off" : "on"}
+                    action="lockY"
+                    className={`touch:min-h-44 flex items-center gap-6 ${uiSettings.lockY ? "text-accent" : "text-text"}`}
                 >
                     <ArrowsHorizontalIcon size={24} />
-                </RegisteredActionButton>
-                <RegisteredActionButton
-                    registeredAction={
-                        RegisteredActionsObjects.snapToNearestCustomFraction
-                    }
-                    className={`flex gap-6`}
+                </ActionButton>
+                {/* The Snap toggle (modifier roles, version A): pressed while snapping is off, as
+                    on the floating editor, so a forgotten off state is in plain sight */}
+                <ActionButton
+                    toggleState={uiSettings.snap ? "off" : "on"}
+                    action="toggleSnap"
+                    aria-pressed={!uiSettings.snap}
+                    data-testid="toolbar-snap-toggle"
+                    className={clsx(
+                        "touch:min-h-44 flex items-center gap-6",
+                        uiSettings.snap ? "text-text" : "text-accent",
+                    )}
+                >
+                    <MagnetIcon size={24} />
+                </ActionButton>
+                <ActionButton
+                    action="snapToNearestCustomFraction"
+                    className="touch:min-h-44 flex items-center gap-6"
                 >
                     <ArrowsInCardinalIcon size={24} />
-                </RegisteredActionButton>
+                </ActionButton>
                 {/* -- */}
             </ToolbarSection>
             <SetMarcherPositionsDropdown />
@@ -62,36 +72,16 @@ export default function AlignmentTab() {
     );
 }
 function SetMarcherPositionsDropdown() {
+    const { t } = useTranslate();
     return (
-        <ToolbarSection aria-label="Set marcher positions">
-            <Dropdown.Root>
-                <Dropdown.Trigger className="hover:text-accent flex items-center gap-6 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:opacity-50">
-                    <T keyName="toolbar.alignment.placeAllMarchers" />{" "}
-                    <CaretDownIcon size={18} />
-                </Dropdown.Trigger>
-                <Dropdown.Portal>
-                    <Dropdown.Content className="bg-modal rounded-6 shadow-modal backdrop-blur-32 border-stroke flex flex-col items-start gap-0 border p-8">
-                        <RegisteredActionButton
-                            registeredAction={
-                                RegisteredActionsObjects.setAllMarchersToPreviousPage
-                            }
-                            className="text-text px-6 py-4"
-                            tooltipPosition="left"
-                        >
-                            <T keyName="toolbar.alignment.toPreviousPagePositions" />
-                        </RegisteredActionButton>
-                        <RegisteredActionButton
-                            registeredAction={
-                                RegisteredActionsObjects.setAllMarchersToNextPage
-                            }
-                            className="text-text px-6 py-4"
-                            tooltipPosition="left"
-                        >
-                            <T keyName="toolbar.alignment.toNextPagePositions" />
-                        </RegisteredActionButton>
-                    </Dropdown.Content>
-                </Dropdown.Portal>
-            </Dropdown.Root>
+        <ToolbarSection
+            aria-label={t("toolbar.alignment.setMarcherPositionsAriaLabel")}
+        >
+            <MarcherPositionsMenu
+                scope="all"
+                caretSize={18}
+                triggerClassName="hover:text-accent touch:min-h-44 flex items-center gap-6 outline-hidden duration-150 ease-out focus-visible:-translate-y-4 disabled:opacity-50"
+            />
         </ToolbarSection>
     );
 }

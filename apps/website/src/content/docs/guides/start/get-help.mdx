@@ -1,0 +1,139 @@
+---
+title: Get help and send feedback
+description: Get help in the app, from the user guide or an AI assistant such as ChatGPT or Claude; report a bug or send feedback; or ask on Discord, GitHub or by email.
+type: how-to
+covers:
+  - apps/desktop/src/components/help
+  - apps/desktop/src/components/titlebar/BugReport.tsx
+  - action:openHelp
+  - i18n:help
+  - apps/desktop/src/feedback
+  - apps/desktop/src/ErrorBoundary.tsx
+  - action:reportFeedback
+  - action:viewMyReports
+  - i18n:titlebar.bugReport
+  - i18n:feedback
+  - i18n:errorBoundary
+  - apps/desktop/src/drillImport/DrillImportNotices.tsx
+  - i18n:drillImport.check
+  - i18n:drillImport.failed
+  - apps/desktop/src/components/music/MusicXmlImportNotices.tsx
+  - i18n:music.importFailed
+  - i18n:music.importSomethingWrong
+sidebar:
+  order: 9
+---
+
+import Media from "@/components/docs/Media.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select the question mark in the title bar (on a tablet, the menu at the start of the title bar), or press <Kbd action="openHelp" />, to open the guide or ask an AI assistant. To report a problem, select <Ui k="titlebar.bugReport" />.</InShort>
+
+OpenMarch is free and built by volunteers, so hearing what goes wrong and what you need is how it gets better. The quickest way to tell us is from inside the app: a report goes straight to the team, with the details we need to find the problem.
+
+## Ask the guide or an AI assistant
+
+Select the question mark in the title bar, press <Kbd action="openHelp" />, or choose Help › <Ui k="menu.help.openHelp" plain /> in the menu bar. In the tablet layout the toolbar tabs take that room, so the question mark isn't in the title bar: in the web editor, open the menu at the start of the title bar (<Ui k="web.fileMenu" plain />) and choose <Ui k="actions.ui.openHelp" />; in the desktop app, choose <Ui k="titlebar.menu" /> › Help › <Ui k="menu.help.openHelp" plain />. Searching for "help" with the magnifying glass works too. The <Ui k="help.title" plain /> window has three parts:
+
+<Media id="start-help-window" alt="The Get help window: Read the user guide, with Open the guide; Ask an AI assistant, with a box asking what you're trying to do and a Copy message button; and Something not working?, with Submit bug or feedback." maxWidth={440} />
+
+- <Ui k="help.guide.open" /> opens this guide in your web browser.
+- <Ui k="help.ai.copy" /> copies a message to paste into ChatGPT, Claude or any other AI assistant. Type what you're trying to do first, or leave the box empty and the assistant asks. The message tells the assistant your version of OpenMarch, your computer or tablet, and whether you're in Basic or Expert, and has it read this guide before answering. It answers in short steps with a link to the guide page and its picture or clip, and asks whether it worked. If it sounds like a bug, it says so and writes a report for you to paste into <Ui k="titlebar.bugReport" />. Nothing about your show is in the message; select <Ui k="help.ai.whatIsCopied" /> to read it first.
+- <Ui k="titlebar.bugReport" /> opens the report form, below.
+
+If the assistant says it can't open the guide, it asks you to open a page of it and paste what you see: open the address it gives, select all, copy, and paste it into the chat. An assistant can still get things wrong; if its answer doesn't match what you see, check the guide page it links, or ask us.
+
+## Send a report from the app
+
+Select <Ui k="titlebar.bugReport" /> in the title bar. The report opens in a drawer over the editor, so you can keep using your show while you write. It's also in the Help menu and the command palette, as <Ui k="actions.ui.reportFeedback" />.
+
+You need to be signed in to your OpenMarch account, so you can follow your report and we can tell you what happens to it. Until you are, the drawer asks you to sign in, which opens OpenMarch's sign-in page in your browser. If you'd rather not, it links to GitHub and Discord instead. If signing in seems stuck, see [If sign-in doesn't work](/guides/files/on-the-move/#if-sign-in-doesnt-work).
+
+<Media id="start-report-drawer-form" alt="The report drawer, signed in: What's this about? with Something is broken chosen over Feature request, General feedback, A drill didn't import right and A score didn't import right, then Summary, What went wrong?, What did you expect to happen? and How can we make it happen again?" maxWidth={440} />
+
+<Steps>
+
+1. Under <Ui k="feedback.type.label" />, choose <Ui k="feedback.type.broken" />, <Ui k="feedback.type.feature" />, <Ui k="feedback.type.feedback" />, <Ui k="feedback.type.drill_import" /> (see [below](#report-a-drill-that-didnt-import-right)) or <Ui k="feedback.type.music_import" /> (see [below](#report-a-score-that-didnt-import-right)).
+2. Write a short summary, then answer the questions. For a bug, the steps that make it happen again are the most useful part.
+3. The open show goes with your report: <Ui k="feedback.attach.showFile" /> starts on, so turn it off to leave the show out. Marcher names and notes are removed from the copy, and its music isn't sent unless you turn on <Ui k="feedback.attach.music" />. 3D models you imported aren't sent either, only their sizes and details, unless you turn on <Ui k="feedback.attach.models" />; their names and credits are removed either way.
+4. To show us the problem, select <Ui k="feedback.record.start" />. The drawer steps aside while you record, so you can use the editor. <Ui k="feedback.record.microphone" /> is on, so you can talk us through it; turn it off to record without sound. Select <Ui k="feedback.record.stopAndReturn" /> when you're done.
+5. Play the recording in the drawer to check it. To record again, select <Ui k="feedback.record.discard" />.
+6. Under <Ui k="feedback.public.label" />, choose whether your recording and show may be posted publicly, and whether to be credited by name. Leave them off and they stay private.
+7. Select <Ui k="feedback.send" />.
+
+</Steps>
+
+We email you a copy of your report. If it becomes a GitHub issue, we email you its link so you can follow it. Your app's recent actions and errors go with every report, and files you send are deleted from our servers after 2 months.
+
+To see what you've sent, select <Ui k="actions.ui.viewMyReports" /> in the Help menu or the command palette.
+
+### Report a drill that didn't import right
+
+Importing drills from other apps (.3dz and .drl files) is in preview, so the drill itself is the most useful thing you can send us: we use it to fix the importer for drills like yours.
+
+After a drill comes in, from a new show or from <Ui k="fileTab.importDrill" />, a card in the corner asks <Ui k="drillImport.check.title" />. It stays until you answer, so you can compare a few pages with your charts from the other app first. Select <Ui k="drillImport.check.somethingWrong" /> to report it, or <Ui k="drillImport.check.looksRight" /> if it's fine. If the drill can't be imported at all, a message says why; select <Ui k="drillImport.failed.send" /> to report it, or <Ui k="drillImport.failed.notNow" />.
+
+Either way, the drawer opens on <Ui k="feedback.type.drill_import" /> with the drill you picked already attached. You can also choose that type yourself at any time; if the drawer doesn't know the drill, select <Ui k="feedback.drill.file.choose" />. To send a different one, select <Ui k="feedback.drill.file.change" />.
+
+<Media id="start-report-drawer-drill" alt="The report drawer with A drill didn't import right chosen. Under it, The drill file: Fall Show.3dz, with Choose another; What came in wrong? with eight boxes, Spots are off and Curved paths came in straight ticked; and Charts to compare against, with rows for Coordinate sheets and Drill charts." maxWidth={440} />
+
+- Under <Ui k="feedback.drill.problems.label" />, tick whatever looks wrong, then add anything else in the notes.
+- Under <Ui k="feedback.drill.charts.label" />, add the other app's coordinate sheets or drill charts if you have them: one file each, a PDF with all its pages or a picture of one page. They show us what the drill should look like.
+- What the import couldn't keep exactly, or why it failed, goes with the report too.
+- Under <Ui k="feedback.public.label" />, <Ui k="feedback.public.drillTest" /> lets us keep your drill as one of OpenMarch's tests, so drills like it keep importing right. The tests are part of OpenMarch's open-source code, so the drill becomes public. Leave it off and the drill stays private and is deleted after 2 months, like any file you send.
+
+The drill is sent under a plain name (drill.3dz or drill.drl), not its own file name.
+
+### Report a score that didn't import right
+
+If a MusicXML score (.mxl, .musicxml or .xml) came in wrong or wouldn't import, the score itself is the most useful thing you can send us: we use it to fix the importer for scores like yours.
+
+After you [import a score](/guides/music/musicxml/) in Edit music, the notice that says it worked has <Ui k="music.importSomethingWrong" />, and so does the list of things to check (<Ui k="music.importChecksTitle" />). If the score can't be imported at all, select <Ui k="music.importFailed.send" /> on the message that says so.
+
+While you set up a new show, a score that can't be imported brings up a message instead. <Ui k="music.importFailed.send" /> leaves the setup, so OpenMarch asks before it discards the new show; select <Ui k="music.importFailed.notNow" /> to carry on with the setup and send the score from the editor later.
+
+Either way, the drawer opens on <Ui k="feedback.type.music_import" /> with the score you picked last already attached, even one that wouldn't import. You can also choose that type yourself at any time; if the drawer doesn't know the score, select <Ui k="feedback.score.file.choose" />. To send a different one, select <Ui k="feedback.score.file.change" />.
+
+<Media id="start-report-drawer-score" alt="The report drawer with A score didn't import right chosen. Under it, The score file: Fall Show.mxl, with Choose another; What came in wrong? with seven boxes, Tempo wrong and Repeats or jumps played wrong ticked; then Summary, filled in as Fall Show.mxl didn't import right." maxWidth={440} />
+
+- Under <Ui k="feedback.score.problems.label" />, tick whatever looks wrong, then add anything else in the notes, such as the measure where it goes wrong.
+- Under <Ui k="feedback.public.label" />, <Ui k="feedback.public.scoreTest" /> lets us keep your score as one of OpenMarch's tests, so scores like it keep importing right. The tests are part of OpenMarch's open-source code, so the score becomes public. Leave it off and the score stays private and is deleted after 2 months, like any file you send.
+
+The score is sent under a plain name (score.mxl, score.musicxml or score.xml), not its own file name.
+
+### Keep your report while you work
+
+<Ui k="feedback.drawer.hide" /> (or Escape) tucks the drawer into a tab on the edge of the window, with what you've written kept. Select the tab to bring it back. The X closes the report; if you've written or recorded something, OpenMarch asks before throwing it away.
+
+### Recording on a computer and in the web editor
+
+In the desktop app, recording captures only OpenMarch's own windows, for up to 5 minutes. The video follows whichever OpenMarch window is in front, so you can show a problem in the 3D View or Settings: click into that window and carry on. Nothing else on your screen is recorded; while you're in another app, the video stays on the last OpenMarch window. To stop, go back to the editor and select <Ui k="feedback.record.stopAndReturn" />. The first time, macOS asks whether OpenMarch may record the screen and use the microphone; allow both in System Settings › Privacy & Security, then try again. If you'd rather not allow the microphone, turn off <Ui k="feedback.record.microphone" /> and record without sound.
+
+In the web editor, your browser asks what to share: choose the OpenMarch tab. Recording isn't available in every browser, for example on an iPad.
+
+### If sending fails
+
+The reason shows under <Ui k="feedback.send" />, and your report stays in the drawer so you can try again. If you were signed out, sign in again from the drawer and send it; what you wrote and recorded is kept.
+
+## Other places to get help
+
+- [Discord](https://discord.openmarch.com): ask a question, show your work, or talk something through with the team and other users. It's the quickest way to get an answer.
+- [GitHub issues](https://github.com/OpenMarch/OpenMarch/issues): report a bug or request a feature in public. An issue is tracked until it's fixed, other users can add to it, and you're told when it changes. You need a free GitHub account.
+- [The OpenMarch Facebook group](https://facebook-group.openmarch.com): community discussion.
+- Email [contact@openmarch.com](mailto:contact@openmarch.com) if you'd rather not use any of these.
+
+Before reporting a bug anywhere, check [Known issues](/troubleshooting/known-issues/), in case it's already there with a way around it. When you report it outside the app, give your OpenMarch version (shown next to the name in the title bar) and your system, for example macOS 15, Windows 11, or the web editor in Safari on an iPad.
+
+If OpenMarch stops with <Ui k="errorBoundary.title" />, select <Ui k="errorBoundary.copyErrorMessage" /> and paste the message into your report. <Ui k="errorBoundary.reportIssue" /> opens this page.
+
+## Suggest a feature
+
+Choose <Ui k="feedback.type.feature" /> in the report drawer, or open a [feature request on GitHub](https://github.com/OpenMarch/OpenMarch/issues/new?template=feature-request.yaml). Describe what you're trying to do in your show and what gets in the way, not only the button you'd like: there's often more than one way to solve it.
+
+## Related
+
+- [Known issues](/troubleshooting/known-issues/): problems in 0.2 and what to do about them.
+- [File errors](/troubleshooting/file-errors/): when a show won't open.

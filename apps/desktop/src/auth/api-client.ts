@@ -4,6 +4,20 @@
 
 import { OPENMARCH_API_ENDPOINT } from "@/global/Constants";
 import axios, { AxiosError, AxiosRequestConfig } from "axios";
+import tolgee from "@/global/singletons/Tolgee";
+import { EditorApiError } from "@/api/editor-client";
+
+// The app's own fallbacks; a message the server sends back is shown as it comes
+const statusFailure = (status: number, statusText: string | undefined) =>
+    tolgee
+        .t("auth.api.requestFailedStatus", {
+            status,
+            statusText: statusText ?? "",
+        })
+        .trim();
+const reasonFailure = (reason: string) =>
+    tolgee.t("auth.api.requestFailed", { reason });
+const tokenRequired = () => tolgee.t("auth.api.tokenRequired");
 
 function getApiEndpoint(): string {
     return OPENMARCH_API_ENDPOINT.endsWith("/")
@@ -21,7 +35,8 @@ const getAccessTokenFn = async (): Promise<string | null> => {
  * @param options - Fetch options (method, body, etc.)
  * @param token - The authentication token
  * @returns The response JSON
- * @throws {Error} If the request fails
+ * @throws {EditorApiError} If the request fails; carries the HTTP status
+ *   when the server answered
  */
 async function authenticatedFetch<T>(
     path: string,
@@ -30,7 +45,7 @@ async function authenticatedFetch<T>(
 ): Promise<T> {
     const token = await getAccessToken();
     if (!token) {
-        throw new Error("Authentication token is required");
+        throw new Error(tokenRequired());
     }
 
     const endpoint = getApiEndpoint();
@@ -57,7 +72,7 @@ async function authenticatedFetch<T>(
             return response.data;
         }
 
-        let errorMessage = `API request failed: ${response.status} ${response.statusText}`;
+        let errorMessage = statusFailure(response.status, response.statusText);
         if (response.data) {
             const errorData = response.data as {
                 error?: string;
@@ -68,7 +83,7 @@ async function authenticatedFetch<T>(
                     errorData.error || errorData.message || errorMessage;
             }
         }
-        throw new Error(errorMessage);
+        throw new EditorApiError(errorMessage, response.status);
     } catch (error) {
         if (axios.isAxiosError(error)) {
             const axiosError = error as AxiosError;
@@ -81,7 +96,7 @@ async function authenticatedFetch<T>(
                 message: axiosError.message,
             });
 
-            let errorMessage = `API request failed: ${axiosError.message}`;
+            let errorMessage = reasonFailure(axiosError.message);
             if (axiosError.response?.data) {
                 const errorData = axiosError.response.data as {
                     error?: string;
@@ -94,9 +109,12 @@ async function authenticatedFetch<T>(
                     errorMessage = axiosError.response.data;
                 }
             } else if (axiosError.response?.status) {
-                errorMessage = `API request failed: ${axiosError.response.status} ${axiosError.response.statusText || ""}`;
+                errorMessage = statusFailure(
+                    axiosError.response.status,
+                    axiosError.response.statusText,
+                );
             }
-            throw new Error(errorMessage);
+            throw new EditorApiError(errorMessage, axiosError.response?.status);
         } else {
             console.error("Unexpected error during API request:", {
                 url,
@@ -152,7 +170,7 @@ export async function apiPostFormData<T>(
 ): Promise<T> {
     const token = await getAccessToken();
     if (!token) {
-        throw new Error("Authentication token is required");
+        throw new Error(tokenRequired());
     }
 
     const endpoint = getApiEndpoint();
@@ -177,7 +195,7 @@ export async function apiPostFormData<T>(
             return response.data;
         }
 
-        let errorMessage = `API request failed: ${response.status} ${response.statusText}`;
+        let errorMessage = statusFailure(response.status, response.statusText);
         if (response.data) {
             const errorData = response.data as {
                 error?: string;
@@ -188,7 +206,7 @@ export async function apiPostFormData<T>(
                     errorData.error || errorData.message || errorMessage;
             }
         }
-        throw new Error(errorMessage);
+        throw new EditorApiError(errorMessage, response.status);
     } catch (error) {
         if (axios.isAxiosError(error)) {
             const axiosError = error as AxiosError;
@@ -201,7 +219,7 @@ export async function apiPostFormData<T>(
                 message: axiosError.message,
             });
 
-            let errorMessage = `API request failed: ${axiosError.message}`;
+            let errorMessage = reasonFailure(axiosError.message);
             if (axiosError.response?.data) {
                 const errorData = axiosError.response.data as {
                     error?: string;
@@ -214,9 +232,12 @@ export async function apiPostFormData<T>(
                     errorMessage = axiosError.response.data;
                 }
             } else if (axiosError.response?.status) {
-                errorMessage = `API request failed: ${axiosError.response.status} ${axiosError.response.statusText || ""}`;
+                errorMessage = statusFailure(
+                    axiosError.response.status,
+                    axiosError.response.statusText,
+                );
             }
-            throw new Error(errorMessage);
+            throw new EditorApiError(errorMessage, axiosError.response?.status);
         } else {
             console.error("Unexpected error during API request:", {
                 url,

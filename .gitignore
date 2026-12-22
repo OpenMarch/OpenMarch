@@ -16,6 +16,8 @@ dist-ssr
 dist-electron
 dist-browser
 dist-browser-host
+dist-web
+.wrangler
 release
 *.local
 
@@ -63,5 +65,6 @@ packages/metronome/
 *.tmp.dots
 *.tmp.dots-journal
 
-# Local development docs (not committed)
-docs/superpowers/
+# Claude Code work trees (claude --worktree, scripts/timeline)
+.claude/worktrees/
+__pycache__/

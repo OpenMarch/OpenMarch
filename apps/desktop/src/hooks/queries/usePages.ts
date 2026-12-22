@@ -1,8 +1,11 @@
+import { withTimelinePageRipple } from "@/db-functions/timelineRipple";
 import { db, schema } from "@/global/database/db";
 import { eq } from "drizzle-orm";
 import {
     queryOptions,
     mutationOptions,
+    notifyManager,
+    Query,
     QueryClient,
 } from "@tanstack/react-query";
 import { conToastError } from "@/utilities/utils";
@@ -10,14 +13,13 @@ import {
     DbConnection,
     DatabasePage,
     createPages,
+    getBeats,
     getPages,
+    getUtility,
     realDatabasePageToDatabasePage,
-    deletePages,
-    deletePageYank,
     transactionWithHistory,
     updatePagesInTransaction,
     updateLastPageCounts,
-    createLastPage,
     NewPageArgs,
     ModifiedPageArgs,
     getPagesInOrder,
@@ -25,10 +27,12 @@ import {
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { toast } from "sonner";
+import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
+import { getLatestUndoEntryToken } from "@/db-functions";
+import { undoIfStillLatest } from "./undoIfStillLatest";
+import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toastDurations";
 import tolgee from "@/global/singletons/Tolgee";
 import { utilityKeys } from "./useUtility";
-import { marcherPageKeys } from "./useMarcherPages";
-import { coordinateDataKeys } from "./useCoordinateData";
 import { beatKeys } from "./useBeats";
 
 const { pages } = schema;
@@ -46,23 +50,63 @@ export const pageKeys = {
     single: (pageId: number) => [KEY_BASE, "single", pageId] as const,
 };
 
-export const invalidatePageQueries = async (qc: QueryClient) => {
-    await qc.invalidateQueries({
-        queryKey: beatKeys.all(),
+/**
+ * After a page write. The beats, pages and `last_page_counts` are read first and land in the cache
+ * in one notification: fetched again one by one, the UI drew a frame with the new pages and the old
+ * last page length (a page added past the last flag showed the old length, past the playhead).
+ * `onShown` runs in that same notification, so state set from it (a selection of the new page)
+ * draws in the same frame. The narrower page and beat queries refetch after. This only helps while
+ * something observes the lists themselves (`useTimingObjects` does); otherwise it is a plain
+ * invalidation.
+ */
+export const invalidatePageQueries = async (
+    qc: QueryClient,
+    onShown?: () => void,
+) => {
+    const lists = [beatKeys.all(), pageKeys.all(), utilityKeys.all()];
+    const shown = lists.some(
+        (queryKey) =>
+            (qc
+                .getQueryCache()
+                .find({ queryKey, exact: true })
+                ?.getObserversCount() ?? 0) > 0,
+    );
+    // A fetch already running may have read the rows from before the write; once these land it
+    // would put them back
+    if (shown)
+        await Promise.all(
+            lists.map((queryKey) =>
+                qc.cancelQueries({ queryKey, exact: true }),
+            ),
+        );
+    const read = shown
+        ? Promise.all([
+              getBeats({ db }),
+              getPages({ db }),
+              getUtility({ db }),
+          ]).catch(() => null)
+        : null;
+    const rows = await read;
+    if (!rows) {
+        // Nothing draws them, or the read failed: refetch the usual way
+        await Promise.all(
+            lists.map((queryKey) => qc.invalidateQueries({ queryKey })),
+        );
+        onShown?.();
+        return;
+    }
+    const [beats, pageRows, utility] = rows;
+    notifyManager.batch(() => {
+        qc.setQueryData(beatKeys.all(), beats);
+        qc.setQueryData(pageKeys.all(), pageRows);
+        qc.setQueryData(utilityKeys.all(), utility);
+        if (onShown) notifyManager.schedule(onShown);
     });
-    await qc.invalidateQueries({
-        queryKey: pageKeys.all(),
-    });
-    const marcherPagePromise = qc.invalidateQueries({
-        queryKey: marcherPageKeys.all(),
-    });
-    const utilityPromise = qc.invalidateQueries({
-        queryKey: utilityKeys.all(),
-    });
-    await Promise.all([marcherPagePromise, utilityPromise]);
-    void qc.invalidateQueries({
-        queryKey: coordinateDataKeys.all,
-    });
+    const narrower = (query: Query) => query.queryKey.length > 1;
+    await Promise.all([
+        qc.invalidateQueries({ queryKey: beatKeys.all(), predicate: narrower }),
+        qc.invalidateQueries({ queryKey: pageKeys.all(), predicate: narrower }),
+    ]);
 };
 
 const pageQueries = {
@@ -120,19 +164,20 @@ const updatePagesAndLastPageCounts = async ({
         return await transactionWithHistory(
             db,
             "Update Page and Last Page Counts",
-            async (tx) => {
-                if (modifiedPages.modifiedPagesArgs.length > 0)
-                    await updatePagesInTransaction({
-                        modifiedPages: modifiedPages.modifiedPagesArgs,
-                        tx,
-                    });
-                if (modifiedPages.lastPageCounts != null) {
-                    await updateLastPageCounts({
-                        lastPageCounts: modifiedPages.lastPageCounts,
-                        tx,
-                    });
-                }
-            },
+            async (tx) =>
+                await withTimelinePageRipple(tx, async () => {
+                    if (modifiedPages.modifiedPagesArgs.length > 0)
+                        await updatePagesInTransaction({
+                            modifiedPages: modifiedPages.modifiedPagesArgs,
+                            tx,
+                        });
+                    if (modifiedPages.lastPageCounts != null) {
+                        await updateLastPageCounts({
+                            lastPageCounts: modifiedPages.lastPageCounts,
+                            tx,
+                        });
+                    }
+                }),
         );
 };
 
@@ -180,11 +225,7 @@ export const createPagesMutationOptions = (qc: QueryClient) => {
             void invalidatePageQueries(qc);
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("pages.createFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("pages.createFailed"), e, variables);
         },
     });
 };
@@ -197,67 +238,35 @@ export const updatePagesMutationOptions = (qc: QueryClient) => {
             void invalidatePageQueries(qc);
         },
         onError: (e, variables) => {
-            conToastError(
-                tolgee.t("pages.updateFailed", { error: e.message }),
-                e,
-                variables,
-            );
+            conToastError(tolgee.t("pages.updateFailed"), e, variables);
         },
     });
 };
 
-export const deletePagesMutationOptions = (qc: QueryClient) => {
-    return mutationOptions({
-        mutationFn: (pageIds: Set<number>) => deletePages({ db, pageIds }),
-        onSuccess: async (_, variables) => {
-            toast.success(tolgee.t("pages.deletedSuccessfully"));
-            // Invalidate all page queries
-            void invalidatePageQueries(qc);
-        },
-        onError: (e, variables) => {
-            conToastError(
-                tolgee.t("pages.deleteFailed", { error: e.message }),
-                e,
-                variables,
-            );
-        },
-    });
-};
-
-export const deletePageYankMutationOptions = (qc: QueryClient) => {
-    return mutationOptions({
-        mutationFn: (pageId: number) => deletePageYank({ db, pageId }),
-        onSuccess: async (_, variables) => {
-            toast.success(tolgee.t("pages.deletedSuccessfully"));
-            await invalidatePageQueries(qc);
-        },
-        onError: (e, variables) => {
-            conToastError(
-                tolgee.t("pages.deleteFailed", { error: e.message }),
-                e,
-                variables,
-            );
-        },
-    });
-};
-
-export const createLastPageMutationOptions = (qc: QueryClient) => {
-    return mutationOptions({
-        mutationFn: (newPageCounts: number) =>
-            createLastPage({ db, newPageCounts }),
-        onSuccess: (_, variables) => {
-            // Invalidate all page queries
-            void invalidatePageQueries(qc);
-        },
-        onError: (e, variables) => {
-            conToastError(
-                tolgee.t("pages.createLastPageFailed", { error: e.message }),
-                e,
-                variables,
-            );
-        },
-    });
-};
+/**
+ * The "page deleted" toast, with an Undo button that undoes that deletion
+ * only: it runs Undo only while the deletion is still the latest history
+ * entry (see getLatestUndoEntryToken), and otherwise says it can't.
+ */
+export const pageDeletedToastOptions = (undoToken: string | null) => ({
+    // Long enough to reach for Undo
+    duration: ACTION_TOAST_DURATION_MS,
+    action: {
+        label: tolgee.t("actions.edit.undo"),
+        onClick: () =>
+            void queueHistoryStep(
+                (perform) =>
+                    undoIfStillLatest({
+                        token: undoToken,
+                        getLatestToken: () => getLatestUndoEntryToken(db),
+                        undo: () => perform("undo"),
+                        unavailable: () =>
+                            toast.info(tolgee.t("pages.undoDeleteUnavailable")),
+                    }),
+                false,
+            ),
+    },
+});
 
 export const pagesInOrderQueryOptions = () => {
     return queryOptions<DatabasePageWithBeat[]>({

@@ -1,0 +1,105 @@
+---
+title: Import a MusicXML score
+description: Import a MusicXML score (from Finale, Sibelius, Dorico or MuseScore) to set the show's tempos, time signatures, measures and rehearsal marks, and check what the importer guessed.
+type: how-to
+covers:
+  - apps/desktop/src/tempo/TempoImport.tsx
+  - apps/desktop/src/tempo/scoreImport.ts
+  - apps/desktop/src/components/music/MusicXmlChecksDialog.tsx
+  - apps/desktop/src/components/music/musicXmlImportChecks.ts
+  - packages/musicxml-parser
+  - i18n:tempoMode.importScore
+  - i18n:music.importChecksTitle
+  - i18n:music.importSomethingWrong
+  - i18n:music.importFailed
+sidebar:
+  order: 4
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps, Aside } from "@astrojs/starlight/components";
+
+<InShort>In Edit music (<Kbd action="toggleTempoMode" />), select <Ui k="tempoMode.import.button" />, then <Ui k="tempoMode.import.score" />, then <Ui k="tempoMode.importScore.choose" />, and choose the exported file.</InShort>
+
+If you have the score in a notation program, export it as MusicXML and import it: OpenMarch reads the tempos, time signatures, measures and rehearsal marks and sets the show's counts to match. It's usually faster than setting each tempo by hand, and you then fix the spots where the recording differs from the score.
+
+Export from Finale, Sibelius, Dorico, MuseScore or any program that writes MusicXML. OpenMarch opens `.musicxml`, `.xml` and compressed `.mxl` files.
+
+## Import a score into a show
+
+<Steps>
+
+1. Select the music notes button, <Ui k="tempoMode.button.label" />, in the timeline's controls (<Kbd action="toggleTempoMode" />).
+2. Select <Ui k="tempoMode.import.button" /> at the right end of the header, then <Ui k="tempoMode.import.score" />.
+
+   <Media
+     id="music-import-menu"
+     alt="The right end of Edit music's header: Import with its menu open, listing Audio file… and MusicXML score…, beside Done."
+     maxWidth={480}
+   />
+
+3. Read what the import replaces, then select <Ui k="tempoMode.importScore.choose" />.
+4. Choose the file.
+
+</Steps>
+
+<Media
+  id="music-import-score"
+  alt="The dialog Use a score's timing?, saying the score's tempos, time signatures, measures and rehearsal marks replace the show's, and that pages, drill, cues and props stay on their counts. Buttons: Cancel and Choose a file."
+  maxWidth={480}
+/>
+
+The score's timing replaces the show's: its tempos, time signatures, measures and rehearsal marks, including any fermatas and tempo changes you made in Edit music. Pages, moves, cues and props stay on their counts, so they now play at the score's tempos. One undo (<Kbd action="performUndo" />) puts everything back.
+
+When you create a new show, you can also start from a score; see [Write your first show](/guides/start/first-show/).
+
+## What the importer reads
+
+- Every part of the score. A measure takes its tempo marks, rehearsal marks and repeats from whichever part has them, and its length from the longest part.
+- Tempo marks: metronome marks (including dotted beat units), tempo words with a number, and rit. or accel. up to the next tempo marking. "a tempo" and "Tempo I" go back to the earlier tempo.
+- Time signatures, counted the way a conductor beats them ([How counts and the music fit together](/guides/music/counts-and-music/#measures)); a 7/8 with no grouping in the score is counted 2+2+3.
+- Pickups and short measures get only the counts their music fills.
+- Repeats, first and second endings, D.C., D.S., To Coda and Fine are played out, so the counts follow the music as it's performed. A strain that repeats takes its measures twice on the timeline.
+- Rehearsal marks. In a section that's played more than once, each pass gets its own mark: A, then A-2 on the repeat.
+
+A score with no tempo marking at all gets a tempo of 120 throughout. A fermata in the score is counted as an ordinary count; add the fermata yourself afterwards (see [Set the tempo to match the music](/guides/music/tempo/#add-a-fermata)).
+
+Because repeats are played out, the timeline's measure numbers count every measure as it's played, and can differ from the score's after the first repeat. To match the score's numbers in a section, use <Ui k="tempoMode.band.menu.renumber" /> (see [Set the tempo to match the music](/guides/music/tempo/#renumber-measures)).
+
+## Check what the importer guessed
+
+When the importer had to guess, or couldn't read something, a notice at the bottom corner of the window says how many things there are to check. Select <Ui k="music.importChecksShow" /> on it to see the list. The notice stays until you close it.
+
+<Media
+  id="music-import-checks"
+  alt="The Check these in the score dialog for Opener - full score.musicxml, listing five jumps read from their words (D.C. al Fine at m12, D.C. al Coda at m13, D.S. al Fine at m14, D.S. al Coda and Fine at m19), each to check where it goes."
+  maxWidth={560}
+/>
+
+Each line names what to check and the measures it's in, numbered as the score numbers them. Common ones:
+
+- A jump such as "D.S. al Coda" read from its words only: check that the music goes where the importer sent it.
+- A tempo word such as "Allegro" with no metronome number: the tempo doesn't change there; set it in Edit music.
+- A rit. or accel. with no tempo marking after it: it isn't applied; make the gradual change yourself.
+- A measure longer or shorter than its time signature, or a pickup that isn't a whole number of counts: check that the counts match the music.
+- A time signature OpenMarch can't count, or one with no grouping (such as 7/8): check the counts in those measures, and fix them with the time signature menu.
+
+If the score came in wrong, or wouldn't import at all, send it to us with <Ui k="music.importSomethingWrong" /> (on the notice or in the list) or <Ui k="music.importFailed.send" />, so we can fix the importer: see [Report a score that didn't import right](/guides/start/get-help/#report-a-score-that-didnt-import-right).
+
+## After importing
+
+The score is how the music is written; the recording is how it was played. Before you write drill on the imported counts:
+
+1. Set the music offset so count 1 lands on the first note ([Add the show's music](/guides/music/audio/#set-where-the-music-starts)).
+2. Play through with the metronome on ([The metronome](/guides/music/metronome/)) and listen for spots where the clicks drift from the recording, especially at tempo changes, fermatas and the ends of rit.s.
+3. Fix those spots in Edit music: [Set the tempo to match the music](/guides/music/tempo/).
+
+<Aside type="caution">Importing a score again replaces everything you fixed by hand. Import first, then fix.</Aside>
+
+## Related
+
+- [How counts and the music fit together](/guides/music/counts-and-music/): what the import changes.
+- [Set the tempo to match the music](/guides/music/tempo/): fix tempos, fermatas and measures after the import.

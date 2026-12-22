@@ -8,6 +8,7 @@ import {
     goToProjectStep,
     openNewShowWizard,
 } from "../utils/new-show-wizard.mjs";
+import { timelinePageBox } from "../utils/timeline.mjs";
 
 test("Wizard opens from launch page", async ({ electronAppEmpty }) => {
     const { page } = electronAppEmpty;
@@ -34,7 +35,7 @@ test("Minimal completion lands in editor", async ({ electronAppNewFile }) => {
 
     await completeNewShowWizard(page, { projectName });
 
-    await expect(page.locator("canvas").nth(1)).toBeVisible();
+    await expect(page.getByTestId("fieldCanvas")).toBeVisible();
 });
 
 test("File written to playwright path", async ({ electronAppNewFile }) => {
@@ -52,9 +53,7 @@ test("Default pages created", async ({ electronAppNewFile }) => {
 
     await completeNewShowWizard(page, { projectName });
 
-    await expect(
-        page.locator("#pages").getByText("5", { exact: true }),
-    ).toBeVisible();
+    await expect(timelinePageBox(page, "5")).toBeVisible();
 });
 
 test("Back navigation returns to project step", async ({
@@ -70,7 +69,7 @@ test("Back navigation returns to project step", async ({
 
     await expect(
         dialog.getByRole("heading", {
-            name: "Activity",
+            name: "Activity and field",
             exact: true,
             level: 2,
         }),
@@ -115,7 +114,7 @@ test("Refresh during wizard discards draft and returns to launch page", async ({
 
     await expect(
         dialog.getByRole("heading", {
-            name: "Activity",
+            name: "Activity and field",
             exact: true,
             level: 2,
         }),
@@ -128,6 +127,6 @@ test("Refresh during wizard discards draft and returns to launch page", async ({
         // are recent files, and each test starts with none.
         page.getByRole("tab", { name: "Recent Files" }),
     ).toBeVisible();
-    await expect(page.getByText("Timeline")).not.toBeVisible();
+    await expect(page.getByTestId("timeline-page-ruler")).not.toBeVisible();
     await expect(dialog).not.toBeVisible();
 });

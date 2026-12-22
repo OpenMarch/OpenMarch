@@ -1,38 +1,37 @@
-import * as ToggleGroup from "@radix-ui/react-toggle-group";
-import { SunIcon, MoonIcon } from "@phosphor-icons/react";
-import { useTheme } from "@/context/ThemeContext";
 import { useTolgee, T } from "@tolgee/react";
 import { useState, useEffect } from "react";
 import {
-    Switch,
     Select,
     SelectContent,
     SelectItem,
     SelectTriggerButton,
     Button,
+    Switch,
 } from "@openmarch/ui";
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { VIEW3D_AUTO_OPEN_SETTING } from "@/view3d/sync/protocol";
+import { isWebBuild } from "@/utilities/webBuild";
+import SettingRow from "@/settings/SettingRow";
+import SettingsPanel from "@/settings/SettingsPanel";
+import { APP_LANGUAGES } from "@/utilities/languages";
+import TranslationHelpNote from "@/components/i18n/TranslationHelpNote";
+import UpdateSettingsRow from "@/updates/UpdateSettingsRow";
+import { useUpdateState } from "@/updates/useUpdateState";
+import WindowDisplaySettings from "./WindowDisplaySettings";
 
-const languages = [
-    { code: "en", name: "English" },
-    { code: "es", name: "Español" },
-    { code: "fr", name: "Français" },
-    { code: "pt-BR", name: "Português (Brasil)" },
-    { code: "ja", name: "日本語" },
-];
-
-// eslint-disable-next-line max-lines-per-function
 export default function GeneralSettings() {
-    const { theme, setTheme } = useTheme();
-    const tolgee = useTolgee();
+    const tolgee = useTolgee(["language"]);
+    // A Linux .deb installs updates only with Update now (fork #1731)
+    const updateState = useUpdateState();
     const [currentLanguage, setCurrentLanguage] = useState("en");
     const [automaticUpdatesEnabled, setAutomaticUpdatesEnabled] =
         useState(true);
-    const { uiSettings, setUiSettings } = useUiSettingsStore();
+    const [view3dAutoOpen, setView3dAutoOpen] = useState(false);
+    const [workingCopySaves, setWorkingCopySaves] = useState(true);
 
     const [defaultFilesFolder, setDefaultFilesFolder] = useState("");
 
     useEffect(() => {
+        if (isWebBuild) return;
         const loadDefaultFilesFolder = async () => {
             const stored = await window.electron.getDefaultFilesDirectory();
             setDefaultFilesFolder(stored ?? "");
@@ -72,8 +71,26 @@ export default function GeneralSettings() {
             if (isMounted) setAutomaticUpdatesEnabled(savedValue !== false);
         };
         void loadAutomaticUpdatesSetting();
+        void window.electron
+            .invoke("settings:get", "workingCopySaves")
+            .then((savedValue: unknown) => {
+                // On by default (ADR 0018), so only an explicit off reads as off
+                if (isMounted) setWorkingCopySaves(savedValue !== false);
+            });
+        // Never answered opens it too (the 3D View asks), so only an explicit off reads as off
+        void window.electron
+            .invoke("settings:get", VIEW3D_AUTO_OPEN_SETTING)
+            .then((savedValue: unknown) => {
+                if (isMounted) setView3dAutoOpen(savedValue !== false);
+            });
+        // The 3D View's answer, given while this is open
+        const unsubscribe = window.electron.onSettingsChanged?.((change) => {
+            if (VIEW3D_AUTO_OPEN_SETTING in change)
+                setView3dAutoOpen(change[VIEW3D_AUTO_OPEN_SETTING] !== false);
+        });
         return () => {
             isMounted = false;
+            unsubscribe?.();
         };
     }, []);
 
@@ -89,117 +106,156 @@ export default function GeneralSettings() {
     };
 
     const currentLanguageName =
-        languages.find((lang) => lang.code === currentLanguage)?.name ||
+        APP_LANGUAGES.find((lang) => lang.code === currentLanguage)?.name ||
         "English";
 
     return (
-        <div className="bg-fg-1 border-stroke rounded-6 flex h-[110%] flex-col gap-6 border p-12">
-            <div className="flex h-[2.5rem] items-center justify-between px-8">
-                <p className="text-body text-text-subtitle">
-                    <T keyName="settings.general.appearance" />
-                </p>
-
-                <ToggleGroup.Root
-                    type="single"
-                    value={theme}
-                    onValueChange={(theme) => {
-                        if (theme) setTheme(theme);
-                    }}
-                    className="flex h-fit w-fit gap-8"
-                >
-                    <ToggleGroup.Item
-                        value="light"
-                        className="text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4"
-                    >
-                        <SunIcon size={20} />
-                        <T keyName="settings.general.appearance.light" />
-                    </ToggleGroup.Item>
-                    <ToggleGroup.Item
-                        value="dark"
-                        className="text-text bg-fg-2 text-body border-stroke data-[state=on]:border-accent flex items-center gap-6 rounded-full border px-12 py-8 outline-hidden duration-150 ease-out focus-visible:-translate-y-4"
-                    >
-                        <MoonIcon size={20} />
-                        <T keyName="settings.general.appearance.dark" />
-                    </ToggleGroup.Item>
-                </ToggleGroup.Root>
-            </div>
-
-            <div className="flex h-[2.5rem] items-center justify-between px-8">
-                <p className="text-body text-text-subtitle">
-                    <T keyName="settings.general.language" />
-                </p>
-
-                <Select
-                    value={currentLanguage}
-                    onValueChange={handleLanguageChange}
-                >
-                    <SelectTriggerButton
-                        label={currentLanguageName}
-                        className="min-w-[120px]"
-                    />
-                    <SelectContent>
-                        {languages.map((language) => (
-                            <SelectItem
-                                key={language.code}
-                                value={language.code}
-                            >
-                                {language.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </div>
-
-            <div className="flex h-[2.5rem] items-center justify-between px-8">
-                <p className="text-body text-text-subtitle">
-                    <T keyName="settings.general.showFullDatabasePath" />
-                </p>
-                <Switch
-                    checked={uiSettings.showFullDatabasePath}
-                    onCheckedChange={(checked) =>
-                        setUiSettings({
-                            ...uiSettings,
-                            showFullDatabasePath: checked,
-                        })
+        <>
+            <SettingsPanel>
+                <SettingRow
+                    label={<T keyName="settings.general.language" />}
+                    htmlFor="language"
+                    description={
+                        <TranslationHelpNote language={currentLanguage} />
                     }
-                />
-            </div>
-
-            <div className="flex h-[2.5rem] items-center justify-between px-8">
-                <p className="text-body text-text-subtitle">
-                    <T keyName="settings.general.defaultFilesFolder" />
-                </p>
-                <div className="flex items-center gap-8">
-                    <span className="text-text-subtitle text-sub max-w-[220px] truncate">
-                        {defaultFilesFolder || (
-                            <T keyName="settings.general.defaultFilesFolder.notSet" />
-                        )}
-                    </span>
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="compact"
-                        onClick={() => void handleEditDefaultFilesFolder()}
+                >
+                    <Select
+                        value={currentLanguage}
+                        onValueChange={handleLanguageChange}
                     >
-                        <T keyName="settings.general.defaultFilesFolder.edit" />
-                    </Button>
-                </div>
-            </div>
+                        <SelectTriggerButton
+                            id="language"
+                            label={currentLanguageName}
+                            className="min-w-120"
+                        />
+                        <SelectContent>
+                            {APP_LANGUAGES.map((language) => (
+                                <SelectItem
+                                    key={language.code}
+                                    value={language.code}
+                                >
+                                    {language.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </SettingRow>
 
-            <div className="flex h-[2.5rem] items-center justify-between px-8">
-                <p className="text-body text-text-subtitle">
-                    <T keyName="settings.general.automaticUpdates" />
-                </p>
-                <Switch
-                    checked={automaticUpdatesEnabled}
-                    onCheckedChange={(checked) => {
-                        setAutomaticUpdatesEnabled(checked);
-                        window.electron.send("settings:set", {
-                            automaticUpdates: checked,
-                        });
-                    }}
-                />
-            </div>
-        </div>
+                {/* The web editor keeps its shows in the browser: there's no folder to choose */}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.defaultFilesFolder" />
+                        }
+                        description={
+                            <T keyName="settings.general.defaultFilesFolder.description" />
+                        }
+                    >
+                        <div className="flex items-center gap-8">
+                            <span
+                                className="text-text-subtitle text-sub max-w-[220px] truncate"
+                                title={defaultFilesFolder || undefined}
+                            >
+                                {defaultFilesFolder || (
+                                    <T keyName="settings.general.defaultFilesFolder.notSet" />
+                                )}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="compact"
+                                onClick={() =>
+                                    void handleEditDefaultFilesFolder()
+                                }
+                            >
+                                <T keyName="settings.general.defaultFilesFolder.edit" />
+                            </Button>
+                        </div>
+                    </SettingRow>
+                )}
+
+                {/* The web editor is always the latest version: nothing to install */}
+                {!isWebBuild && <UpdateSettingsRow />}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.automaticDownload" />
+                        }
+                        description={
+                            updateState?.installsOnQuit === false ? (
+                                <T keyName="settings.general.automaticDownload.descriptionUpdateNowOnly" />
+                            ) : (
+                                <T keyName="settings.general.automaticDownload.description" />
+                            )
+                        }
+                        htmlFor="automatic-updates"
+                    >
+                        <Switch
+                            id="automatic-updates"
+                            checked={automaticUpdatesEnabled}
+                            onCheckedChange={(checked) => {
+                                setAutomaticUpdatesEnabled(checked);
+                                window.electron.send("settings:set", {
+                                    automaticUpdates: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                )}
+
+                {/* Saving through a working copy (ADR 0018); the web editor saves in the browser */}
+                {!isWebBuild && (
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.workingCopySaves" />
+                        }
+                        description={
+                            <T keyName="settings.general.workingCopySaves.description" />
+                        }
+                        htmlFor="working-copy-saves"
+                    >
+                        <Switch
+                            id="working-copy-saves"
+                            checked={workingCopySaves}
+                            data-testid="settings-working-copy-saves"
+                            onCheckedChange={(checked) => {
+                                setWorkingCopySaves(checked);
+                                window.electron.send("settings:set", {
+                                    workingCopySaves: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                )}
+            </SettingsPanel>
+
+            {/* Desktop windows only: a browser blocks a window opened without a click, and a
+                tab can't choose its display */}
+            {!isWebBuild && (
+                <SettingsPanel
+                    heading={<T keyName="settings.general.windows" />}
+                >
+                    <SettingRow
+                        label={
+                            <T keyName="settings.general.openView3dWithShow" />
+                        }
+                        htmlFor="view3d-auto-open"
+                    >
+                        <Switch
+                            id="view3d-auto-open"
+                            checked={view3dAutoOpen}
+                            data-testid="settings-view3d-auto-open"
+                            onCheckedChange={(checked) => {
+                                setView3dAutoOpen(checked);
+                                window.electron.send("settings:set", {
+                                    [VIEW3D_AUTO_OPEN_SETTING]: checked,
+                                });
+                            }}
+                        />
+                    </SettingRow>
+                    <WindowDisplaySettings />
+                </SettingsPanel>
+            )}
+        </>
     );
 }

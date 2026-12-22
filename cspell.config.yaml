@@ -1,4 +1,188 @@
 words:
+  # the uniform pack file's extension (.omasset), used across code, docs and test names
+  - omasset
+  - autocheckpoint
+  # Payload storage plugin column (media._objectkey)
+  - objectkey
+  - FULLFSYNC
+  - fsyncs
+  - fstop
+  - xattr
+  # Xcode's asset catalog compiler and tool runner, which compile the macOS app icon
+  - actool
+  - xcrun
+  - retarget
+  - recents
+  - discordapp
+  - Nightpound
+  - Taydon
+  - fstop
+  - rehome
+  - rehomed
+  - rehoming
+  - CANTOPEN
+  - errcode
+  - onedrive
+  - googledrive
+  - iclouddrive
+  - Crossmen
+  - BORD
+  - COLR
+  - CTITL
+  - endline
+  - endlines
+  - HZHS
+  - HZMJ
+  - HZMN
+  - misaligns
+  - mojibake
+  - SRFC
+  - VTMJ
+  - VTMN
+  - ciphertext
+  - fflate
+  - overcounts
+  - PTBT
+  - RMAP
+  - setlist
+  - baselined
+  - CIEDE
+  - CIELAB
+  - deutan
+  - deutans
+  - Desmos
+  - dichromacy
+  - Guidepup
+  - hideable
+  - Hyperlegible
+  - keymaps
+  - Knowbility's
+  - Machado
+  - noninteractive
+  - numpad
+  - Okabe
+  - OSARA
+  - pickable
+  - pinnable
+  - proptypes
+  - protan
+  - Remappable
+  - rescan
+  - Sonification
+  - trichromats
+  - tritan
+  - unfocusable
+  - unpausable
+  - unrepresentable
+  - unwaived
+  - VPAT
+  - VPAT's
+  - WCAG
+  - xrrggbb
+  - bpms
+  - APPIMAGE
+  - pipefail
+  # The Linux password prompt the .deb updater runs installs through
+  - pkexec
+  # Snap permissions (plugs) the Snap asks for
+  - gsettings
+  - pulseaudio
+  - nyquist
+  - respace
+  - neighbours
+  - respaced
+  - retime
+  - retimed
+  - retimes
+  - segs
+  - allarg
+  - cresc
+  - dacapo
+  - dalsegno
+  - misura
+  - parsererror
+  - partwise
+  - Recordare
+  - riten
+  - rootfiles
+  - timewise
+  - tocoda
+  - Noteflight
+  - tuplet
+  - tuplets
+  - senza
+  - wsola
+  - ompose
+  - restep
+  - hann
+  - unstretched
+  - LANCZOS
+  - autocontrast
+  - blocklist
+  - actioned
+  - mattpocock
+  - wayfinder
+  - Wayfinding
+  - nightlies
+  - xattr
+  - Kagelok
+  - meshopt
+  - lods
+  - Sketchfab
+  - gltf
+  - glsl
+  - MSAA
+  - Felzenszwalb
+  - Huttenlocher
+  - swiftshader
+  - marktime
+  - Noto
+  - notdef
+  - cmap
+  - sublicensable
+  - subsetter
+  - unicodes
+  - stepoff
+  - menuitemradio
+  - menuitemcheckbox
+  - prefs
+  - frameloop
+  - powermetrics
+  - chargingchange
+  - PMREM
+  - metalness
+  - leadpipe
+  - mellophone
+  - mellophones
+  - scorewriter
+  - crossfade
+  - crossfades
+  - smootherstep
+  - bighs
+  - drei
+  - frameless
+  - headlessly
+  - llvmpipe
+  - llms
+  - softpipe
+  - jank
+  - janky
+  - webglcontextlost
+  - webglcontextrestored
+  - WEBGL
+  - libvips
+  - libuv
+  - sandboxed
+  - respawns
+  - dedup
+  - realpath
+  - basenames
+  - unrigged
+  - rrggbb
+  - toplevel
+  - worktree
+  - worktrees
+  - Ableton
   - acceelerandos
   - ADDME
   - aleksi
@@ -14,30 +198,37 @@ words:
   - barlines
   - bbox
   - behance
-  - Bézier
   - BFSL
   - Bilby
+  - Bitwig
   - blockmap
   - blockqoute
   - bostick
   - BRHS
+  - Bézier
   - canvas
+  - capi
   - Catmull
   - ccpa
   - Chakravarthi
   - CHANGEME
   - choco
+  - choreo
   - Cinnaminson
   - clsx
   - codegen
+  - contenteditable
   - colours
   - Configuración
   - cooldown
   - couldn
+  - Cubase
   - customizer
   - dbstat
+  - dedup
   - DELME
   - Dhruva
+  - domcontentloaded
   - DMEA
   - dorico
   - dorny
@@ -57,17 +248,23 @@ words:
   - flac
   - forwardslash
   - français
+  - FREEONCLOSE
   - frontfield
   - frontmatter
   - Geral
   - GLHF
   - hexdigest
   - Hipp
+  - Hoverable
   - idioma
   - importmap
   - Invalidators
+  - keycap
+  - keycaps
   - keyframed
+  - keymap
   - launchpage
+  - libsql
   - lightridge
   - localappdata
   - Loudoun
@@ -87,20 +284,26 @@ words:
   - musescore
   - musicxml
   - Nativewind
+  - NFHS
+  - noopener
+  - noreferrer
+  - nosniff
   - notarytool
   - NSIS
   - nums
   - NURBS
   - oklch
+  - ONTHEMOVE
   - openmarch
   - openmarchdev
+  - opfs
   - OTMDEMO
-  - ONTHEMOVE
   - overscan
   - pacman
   - pagewidth
   - paperplane
   - pfps
+  - playhead
   - PKCE
   - Português
   - posthog
@@ -109,14 +312,17 @@ words:
   - pwsh
   - Pyware
   - Rcoords
-  - rels
   - recents
+  - rels
+  - RESIZEABLE
   - rgba
   - ritardandos
   - rootfile
+  - rotr
   - rw-r
   - rwxr
   - saario
+  - sahpool
   - samuelmeuli
   - sandboxing
   - Schachner
@@ -145,9 +351,15 @@ words:
   - toks
   - tolgee
   - Tolgee
+  - ffprobe
+  - PSNR
+  - Tinykeys
+  - tinykeys
   - Topbar
+  - toplevel
   - trackpad
   - trackpads
+  - triaging
   - Tribbiani
   - turborepo
   - umami
@@ -155,10 +367,17 @@ words:
   - undoable
   - undocs
   - ungroup
+  - ungrouping
+  - ungroups
   - unistyles
   - unmaximize
+  - unmute
   - unpreview
   - unstub
+  - unstar
+  - unstarred
+  - unstarring
+  - unstars
   - uuidv
   - vertaal
   - viewbox
@@ -176,6 +395,8 @@ words:
   - Winterguard
   - Woodgrove
   - workerd
+  - worktree
+  - worktrees
   - xlink
   - XMLID
   - yeskunallumami
@@ -184,8 +405,35 @@ words:
   - Zingali
   - Zustand
   - 日本語
+  - laned
+  - lerp
+  - lerped
+  - slerp
+  - slerped
+  - texel
+  - texels
 ignorePaths:
+  # Color-vision simulation script and its output: hex codes and paper names
+  - docs/accessibility/assessment-2026-11/scripts/**
+  # Third-party MusicXML test files, their credits and their file names
+  - packages/musicxml-parser/src/__test__/corpus/ATTRIBUTION.md
+  - packages/musicxml-parser/src/__test__/corpus/expected.json
+  - packages/musicxml-parser/src/__test__/corpus/files/**
+  # Local drill files for smoke tests (gitignored, never committed) and their expected output
+  - packages/drill-interop/src/__test__/fixtures/**
+  # Third-party glTF sample models, kept verbatim
+  - apps/desktop/src/showAssets/modelImport/__test__/fixtures/*.gltf
+  # Timeline spec and reference suite: external documents, kept verbatim
+  - docs/timeline/spec.md
+  - docs/timeline/ref/**
   - node_modules/**
+  - docs/3d/ref/**
+  # Verbatim SIL Open Font License for the vendored text symbols fonts
+  - packages/ui/src/fonts/OFL.txt
+  - "**/view3d/assets/om-pose/**"
+  # Verbatim third-party license for the vendored front ensemble models
+  - "**/view3d/assets/pit/LICENSE"
+  - "**/view3d/assets/instruments/*.json"
   - "**/node_modules/**"
   - "**/dist/**"
   - dist/**
@@ -197,6 +445,7 @@ ignorePaths:
   - "**/locales/**"
   - locales/**
   - patreonMembers.json
+  - "**/*.LICENSE.txt"
   - "**/mock-databases/**"
   - "**/_journal.json"
   - pnpm-lock.yaml
@@ -207,6 +456,7 @@ ignorePaths:
   - "**/dist-electron/**"
   - "**/dist-browser/**"
   - "**/dist-browser-host/**"
+  - "**/dist-web/**"
   - "**/wasm/pkg/**"
   - "**/release/**"
   - "*.svg"
@@ -231,9 +481,14 @@ ignoreRegExpList:
   - \u[0-9A-Fa-f]{4}
   - ^import\s+.*$
   - "[a-zA-Z]+\\=\\{[a-zA-Z0-9_$]+\\}"
+  # Base64 payloads (a 16-byte key or IV encodes to 22 characters plus padding).
+  - '[`"][A-Za-z0-9+/]{20,}={0,2}[`"]'
 overrides:
   - filename:
       - "**/i18n/**"
+      # Words in every language: the glossary and the style guide for translators
+      - "**/i18n-meta/glossary.json"
+      - "**/i18n-meta/style.md"
     enabled: false
   - filename:
       - "**/i18n/en.json"

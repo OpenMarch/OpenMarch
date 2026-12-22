@@ -1,0 +1,133 @@
+---
+title: How shapes work
+description: What a shape is (a box, circle, line, curve or arc for a drill form), the kinds you can draw, and how OpenMarch decides who goes to which spot.
+type: concept
+covers:
+  - apps/desktop/src/shapes
+  - action:shapeBlock
+  - action:shapeCircle
+  - action:shapeLine
+  - action:shapeCurve
+  - action:shapeArc
+  - action:openShapeRing
+  - action:applyShape
+  - action:shapePickByHand
+  - i18n:shapes
+sidebar:
+  order: 0
+  label: How shapes work
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+
+A shape places the selected marchers at one count, the count the <Term id="playhead">playhead</Term> is on. You draw a box, circle, line, curve or arc on the field, it shows a spot for every selected marcher, and when you place it each marcher stands on a spot.
+
+<Media
+  id="shapes-open-box"
+  alt="A 4 × 3 box drawn on empty field and not yet placed: twelve spots labeled with trumpets' drill numbers inside a purple outline, square handles on its corners and sides, a yellow knob above it, a white dot in its middle, and under it the floating editor with the size, spacings and buttons, ending in Place."
+/>
+
+Placing writes ordinary positions, as if you'd dragged the marchers there, so the timeline walks them into the shape like any other move. The shape is kept with them, so you can select it later and change it.
+
+## Kinds
+
+| Kind                                       | Key                          | What it makes                                                         |
+| ------------------------------------------ | ---------------------------- | --------------------------------------------------------------------- |
+| <Ui k="shapes.kinds.block.label" plain />  | <Kbd action="shapeBlock" />  | A block in rows, round the edge of a rectangle, or spread inside one  |
+| <Ui k="shapes.kinds.circle.label" plain /> | <Kbd action="shapeCircle" /> | A ring an even interval apart, or a filled circle                     |
+| <Ui k="shapes.kinds.line.label" plain />   | <Kbd action="shapeLine" />   | A straight line, or a line with corners through points you click      |
+| <Ui k="shapes.kinds.curve.toolLabel" plain /> |                           | A line that bends smoothly through its points, or one drawn by hand   |
+| <Ui k="shapes.kinds.arc.label" plain />    |                              | Part of a circle or an ellipse, open or closed                        |
+
+Every kind is in the toolbar's <Ui k="inspector.shape.shapesTab" /> tab, greyed out until you select marchers. Curve / Draw and Arc have no key, but you can give them one in [Settings](/guides/reference/settings/).
+
+<Media
+  id="shapes-tab"
+  alt="The toolbar's Shapes tab: five small pictures for Box, Circle, Line, Curve / Draw and Arc, and the hint that holding R on the field opens the shape ring."
+/>
+
+To pick a kind without the toolbar, hold <Kbd action="openShapeRing" /> with the pointer over the field. The shape ring opens around the pointer: slide toward a kind and let go. Tap <Kbd action="openShapeRing" /> instead to keep the ring open until you click. In the tablet layout, tap <Ui k="shapes.tool.tab.ringCaption" /> in the <Ui k="inspector.shape.shapesTab" /> tab.
+
+<Media
+  id="shapes-ring"
+  alt="The shape ring open around the pointer on empty field: five buttons in a circle, Box, Circle, Line, Curve / Draw and Arc, each with its small picture, and the hint Click a shape, or anywhere else to close."
+  maxWidth={360}
+/>
+
+You can also type a shape: press <Kbd action="openCommandBar" /> or <Kbd action="openCommandPalette" /> to open the <Term id="command-palette">command palette</Term>, type its name, and answer its questions. See [Draw a box](/guides/shapes/draw-a-box/#type-a-box-instead).
+
+## A shape on the field
+
+A drawn shape stays open until you place it or discard it. While it's open, the field shows its outline and spots, each labeled with the marcher who will stand there; rings and faint dots showing where its marchers come from; handles to reshape, turn and move it; and its floating editor, with its numbers and buttons. Everyone else fades to a faint dot.
+
+A shape has exactly one spot for each marcher selected when you drew it, so more marchers make a bigger shape or a closer spacing. Changing the selection while it's open doesn't change who's in it.
+
+Select <Ui k="shapes.edit.place" /> or press <Kbd action="applyShape" /> to place it. <Kbd action="cancelAlignmentUpdates" /> discards it, and undo brings it back.
+
+The shape stays open if you go to another count. Away from its count it waits behind a notice on the field, <Ui k="shapes.edit.away.text" values={{ moment: "count 16" }} />, with <Ui k="shapes.edit.away.goBack" /> to return to it.
+
+## Spots, intervals and steps
+
+Spacings are intervals: steps from one marcher to the next. "2 steps" means each marcher is two steps from its neighbor. Every spot sits on the field's half-step grid unless you ask for something finer.
+
+To set a spacing, click the number in the floating editor and type it, or drag it. Typed spacings can be whole steps, halves or fractions: 2, 2.5, 2½, 1⅔ or 5/3, and the shape keeps them exactly. Dragged spacings, and Shrink and Expand, move in half steps. No spacing goes under half a step.
+
+A box or circle is filled: its spots fill an area, in rows, round the edge, or spread inside it ([Draw a box](/guides/shapes/draw-a-box/#choose-how-the-box-is-filled) lists the fills). A line, curve or arc is a path: its marchers stand along it, with one on each end. Its marchers can also stand in several rows alongside it ([Split a line into rows](/guides/shapes/split-into-rows/)).
+
+## Who goes where
+
+OpenMarch gives each marcher a spot by <Ui k="shapes.edit.order.fit" plain />: it turns the form the marchers stand in to face the new shape, then gives each marcher the shortest walk from there. It passes over answers where many marchers would walk through each other. A line that turns onto a line at a right angle to it stays in order. Walks are measured from where each marcher starts: at the <Term id="start-flag">start flag</Term> in Expert, at the start of the page in Basic. If the spots look crossed, check where the start flag is.
+
+A shape you placed with an earlier version of OpenMarch stays on <Ui k="shapes.edit.order.nearest" plain /> until you choose another option.
+
+A new line, curve or arc starts on <Ui k="shapes.edit.order.keep" plain /> instead when its marchers have an order: they all come from one placed line, or you chose <Ui k="actions.path.setOrder" plain /> for them in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab ([Set which end of a line leads](/guides/paths/follow-the-leader/#set-which-end-of-a-line-leads)).
+
+Who goes where is worked out when you draw the shape, and again when its spots are laid out differently, such as a different number across or deep. Moving, turning, stretching or flipping the shape keeps each marcher on their own spot, so a flipped form is the same form mirrored.
+
+To work it out again after a change, select <Ui k="shapes.edit.recalculate.label" /> in the floating editor (<Kbd action="shapeRecalculate" />). It follows the option chosen in the <Ui k="shapes.edit.order.label" plain /> menu. It's greyed out when nothing would change, and while who goes where is <Ui k="shapes.edit.order.hand" plain />.
+
+To check the walks before you place the shape, select the pathways button, beside <Ui k="shapes.edit.preview.label" plain /> on the editor's second row (its tip reads <Ui k="shapes.edit.pathways.show" plain />). It draws a line from where each marcher starts to their spot.
+
+<Media
+  id="shapes-pathways"
+  alt="An open 4 × 3 box with the pathways button on, looking pressed: a line runs from where each trumpet starts, in a row below, to its spot in the box, and none of the lines cross."
+/>
+
+To watch the walks, select <Ui k="shapes.edit.preview.label" />. The marchers walk from where they start to their spots once, then the shape shows as it was. Drag the slider beside it to hold them part way.
+
+### Choose how marchers are matched to spots
+
+The <Ui k="shapes.edit.order.label" plain /> menu on the editor's second row says how OpenMarch chooses. Point at an option to see what it does: a short picture of marchers walking to their spots, and a line saying what happens. On a tablet, press and hold the option. One that doesn't fit the marchers you selected is greyed out with a ? at its end, and its tip also says why. Under the options, a shape you're drawing gives the biggest step, how many paths cross and how many pairs of marchers pass within a step of each other, so you can compare.
+
+A box, circle or group has <Ui k="shapes.edit.order.fit" plain />, <Ui k="shapes.edit.order.nearest" plain /> and <Ui k="shapes.edit.order.hand" plain />. A line, curve or arc has all of these:
+
+| Option | Who goes where |
+| --- | --- |
+| <Ui k="shapes.edit.order.fit" plain /> | The form is turned to face the new shape, then each marcher takes the shortest walk. A new shape starts on it. |
+| <Ui k="shapes.edit.order.nearest" plain /> | Each marcher by the shortest walk from where they stand, as short and as even as the walks can be. Paths don't cross. |
+| <Ui k="shapes.edit.order.keep" plain /> | The first marcher takes the line's first spot, and so on. Needs an order, as above. |
+| <Ui k="shapes.edit.order.reverse" plain /> | The first marcher takes the line's last spot. |
+| <Ui k="shapes.edit.order.inside" plain /> | The middle of the line goes to the ends of the new one, and the ends meet in the middle. Needs an order, as Keep order does. |
+| <Ui k="shapes.edit.order.zipper" plain /> | Two lines merge into one, taking turns. Needs marchers from exactly two placed lines. |
+| <Ui k="shapes.edit.order.sections" plain /> | Each section stays together on a run of spots, by least travel inside it. Needs two sections or more. |
+| <Ui k="shapes.edit.order.hand" plain /> | You pick each marcher's spot yourself. See [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/). |
+
+<Ui k="shapes.edit.order.inside" plain />, <Ui k="shapes.edit.order.zipper" plain /> and <Ui k="shapes.edit.order.sections" plain /> work from where the marchers come from: the line they stand in at the start flag, and their sections. You can choose them while the line is open, or later on the placed line.
+
+## Placed shapes
+
+A placed shape remembers its kind and numbers: click any of its marchers to select the whole shape and change it. See [Change a placed shape](/guides/shapes/place-marchers/).
+
+## Related
+
+- [Draw a box](/guides/shapes/draw-a-box/): the most common shape, step by step.
+- [Draw a circle](/guides/shapes/draw-a-circle/), [Draw a line or curve](/guides/shapes/draw-a-line/) and [Draw an arc](/guides/shapes/draw-an-arc/): the other kinds.
+- [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/): choose each marcher's spot yourself.
+- [Split a line into rows](/guides/shapes/split-into-rows/): ranks behind a line, lanes along a curve, rings round an arc.
+- [Change a placed shape](/guides/shapes/place-marchers/): edit, group and ungroup shapes, and shapes on later pages.
+- [Copy a formation onto other marchers](/guides/shapes/copy-and-paste/): reuse a shape or a group's places with other marchers.
+- [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): half steps, yard lines, and the keys you hold while drawing.
+- [Select marchers](/guides/marchers/select-marchers/): choose who goes in the shape.

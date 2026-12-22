@@ -1,6 +1,6 @@
 import { describeDbTests } from "@/test/base";
 import { expect } from "vitest";
-import type { DB } from "@/global/database/db";
+import { schema, type DB } from "@/global/database/db";
 import { toOpenMarchSchema } from "../dots-to-om";
 import { safeValidateOpenMarchData, SCHEMA_VERSION } from "@openmarch/schema";
 import { generatePageNames } from "@/global/classes/Page";
@@ -13,7 +13,6 @@ import {
     createTagAppearances,
     createTags,
 } from "@/db-functions";
-import { updateMarcherPages } from "@/db-functions/marcherPage";
 import { updateWorkspaceSettingsParsed } from "@/db-functions/workspaceSettings";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
 
@@ -92,13 +91,14 @@ describeDbTests("dots-to-om", (it) => {
         }
     });
 
-    it("builds coordinates for every marcher_page", async ({
+    it("builds coordinates for every marcher on every page", async ({
         db,
-        marchersAndPages,
+        marchersAndPages: _,
     }) => {
         const result = await toOpenMarchSchema(db as unknown as DB);
-        const { expectedMarcherPages } = marchersAndPages;
-        expect(result.coordinates).toHaveLength(expectedMarcherPages.length);
+        expect(result.coordinates).toHaveLength(
+            result.pages.length * result.performers.length,
+        );
         for (const coord of result.coordinates) {
             expect(coord).toMatchObject({
                 marcherId: expect.any(String),
@@ -146,6 +146,30 @@ describeDbTests("dots-to-om", (it) => {
         const result = await toOpenMarchSchema(db as unknown as DB);
 
         expect(result.metadata.audioOffsetSeconds).toBe(1.25);
+    });
+
+    it("prefers the show's own audio offset (tempo mode), even with no workspace settings", async ({
+        db,
+    }) => {
+        await updateWorkspaceSettingsParsed({
+            db,
+            settings: workspaceSettingsSchema.parse({
+                audioOffsetSeconds: 1.25,
+            }),
+        });
+        await db
+            .insert(schema.tempo_settings)
+            .values({ id: 0, audio_offset_seconds: 2.5 });
+        expect(
+            (await toOpenMarchSchema(db as unknown as DB)).metadata
+                .audioOffsetSeconds,
+        ).toBe(2.5);
+
+        await db.delete(schema.workspace_settings);
+        expect(
+            (await toOpenMarchSchema(db as unknown as DB)).metadata
+                .audioOffsetSeconds,
+        ).toBe(2.5);
     });
 
     it("applies pageNumberOffset from workspace settings to page names", async ({
@@ -235,33 +259,5 @@ describeDbTests("dots-to-om", (it) => {
         );
         expect(override).toBeDefined();
         expect(override!.shape).toBe("triangle");
-    });
-
-    it("exports performer override when marcher page appearance differs from baseline", async ({
-        db,
-        marchersAndPages,
-    }) => {
-        const firstPageId = marchersAndPages.expectedPages[0].id;
-        const marcherId = 1;
-
-        await updateMarcherPages({
-            db,
-            modifiedMarcherPages: [
-                {
-                    marcher_id: marcherId,
-                    page_id: firstPageId,
-                    shape_type: "x",
-                },
-            ],
-        });
-
-        const result = await toOpenMarchSchema(db as unknown as DB);
-        const override = result.performerAppearance.performers.find(
-            (p) =>
-                p.marcherId === String(marcherId) &&
-                p.pageId === String(firstPageId),
-        );
-        expect(override).toBeDefined();
-        expect(override!.shape).toBe("cross");
     });
 });

@@ -63,3 +63,8 @@ export const contextBridge = {
         (window as unknown as Record<string, unknown>)[key] = api;
     },
 };
+
+/** The page has no Electron zoom of its own here, so its zoom is always 1. */
+export const webFrame = {
+    getZoomFactor: () => 1,
+};

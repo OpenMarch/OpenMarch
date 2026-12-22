@@ -1,0 +1,174 @@
+---
+title: Change a placed shape
+description: Select a shape you've already placed and change it, split a line, box or circle in two, take one marcher out of it, group marchers into a shape where they stand, or ungroup it.
+type: how-to
+covers:
+  - apps/desktop/src/shapes/placed
+  - apps/desktop/src/shapes/assign.ts
+  - apps/desktop/src/shapes/leastTravel.ts
+  - action:applyShape
+  - action:shapeRecalculate
+  - action:shapeExpand
+  - action:shapeShrink
+  - action:shapeGroup
+  - action:shapeUngroup
+  - action:shapeSplitHere
+  - action:shapeSplitFromHere
+  - action:shapeSplit
+  - i18n:shapes.placed
+  - i18n:shapes.box.left
+  - i18n:shapes.edit
+sidebar:
+  order: 7
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Click any marcher in the shape to select the whole shape, then drag its handles or change its numbers in the floating editor. Each change saves when you let go.</InShort>
+
+A placed shape keeps its kind and its numbers, so you can come back and change it as a shape rather than marcher by marcher. To draw one, see [How shapes work](/guides/shapes/).
+
+## Change a placed shape
+
+Selecting a placed shape brings back its outline, handles and <Term id="floating-editor">floating editor</Term>, with no Place button. Each change is one step you can undo.
+
+<Media
+  id="shapes-edit-placed"
+  alt="A placed box of trumpets. Clicking one trumpet selects the whole box, showing its outline, handles and floating editor; the box's right side handle is dragged out, the trumpets spread wider, and the change is saved when the button is let go."
+/>
+
+Drag inside the shape, or press the arrow keys, to move it. Its handles and numbers work as they did before you placed it; see [Draw a box](/guides/shapes/draw-a-box/#change-the-boxs-numbers) and the other draw pages.
+
+The editor's second row has <Ui k="shapes.edit.order.label" plain />, <Ui k="shapes.edit.recalculate.label" plain />, <Ui k="shapes.edit.preview.label" plain /> and the pathways button, as it had before you placed it. <Ui k="shapes.edit.order.label" plain /> offers the same options as before you placed the line, worked out from where the marchers stand at the start flag, so you can change the order later. To choose each marcher's spot yourself, see [Pick who goes where by hand](/guides/shapes/pick-who-goes-where/#on-a-placed-shape).
+
+## Select one marcher in a shape
+
+Double-click a marcher in the shape to select that marcher alone. <Kbd keys="Mod" gesture="click" /> does it in one click, and so does right-clicking the marcher and choosing <Ui k="actions.shape.enterBox" />. Press <Kbd action="cancelAlignmentUpdates" /> to go back to the whole shape.
+
+## Take a marcher out of a shape
+
+Move a marcher off their spot and they leave the shape; a notice says so, and their spot stays empty. In a closed shape, <Ui k="shapes.box.left.closeUp" /> in that notice, or in the floating editor while the shape is selected, lays the marchers left out in the shape again: a box in Grid takes the layout that fits the new count, or Short back, and an outline spreads round again. A box also offers <Ui k="shapes.box.left.resplit" />, which lays it out again for the marchers left. Undo puts the marcher back.
+
+<Media
+  id="shapes-take-out"
+  alt="A placed 4 × 3 box of trumpets with one spot empty: its trumpet stands outside, beside the box. Clicking the box selects it. The pointer rests on Close up at the right end of the floating editor until its tooltip reads “Close up: fill the 1 empty spot with the marchers left”, clicks it, and the eleven trumpets left fill the box again, the back row one short."
+/>
+
+## Split a line in two
+
+A placed line, curve or arc can be cut in two between any two of its marchers. Each piece is a shape of the same kind, and the split is one step you can undo.
+
+<Steps>
+
+1. Click a marcher in the line to select it.
+
+2. Move the pointer toward the line beside the gap where it should split, from either side. A small pair of scissors appears beside the line and grows as you come closer. On it, it becomes a button, with a dashed mark where the cut falls and how many marchers each piece gets. Move along the line to reach the next gap. Below the line, the floating editor moves out of the way while you're near.
+
+3. Click the scissors.
+
+</Steps>
+
+<Media
+  id="shapes-split-line"
+  alt="A placed straight line of marchers, selected. The pointer comes toward the line from above the gap between the second and third marchers; small scissors appear there and grow, then become a button with a dashed mark across the line and the marchers each piece gets beside it. The pointer clicks them and the line becomes two shapes, nobody moving. Clicking empty field, then the first marcher, selects the first piece alone: its two marchers, with handles of their own."
+/>
+
+You can also right-click the line between the two marchers and choose <Ui k="actions.shape.splitHere" />. Right-clicking a marcher splits right after them. On a tablet, tap the line midway between two marchers to show the scissors, then tap them; where marchers stand close, zoom in first. A long press there opens the same menu.
+
+On a straight line, a line with corners or an arc, nobody moves. A curve's pieces can't always follow it exactly, so on a tight curve its marchers can move a little to stand on the pieces. A piece with only one marcher isn't a line: that marcher leaves the shape.
+
+A closed line splits like a circle: see below. Lines with rows can't be split yet; <Ui k="actions.shape.splitHere" /> is greyed and says why.
+
+## Split a box in two
+
+A box filled as a <Ui k="shapes.edit.mode.files" plain /> can be split between any two of its files or ranks. Each piece is a box with the same fill and spacing, nobody moves, and the split is one step you can undo.
+
+<Steps>
+
+1. Click a marcher in the box to select it.
+
+2. Move the pointer toward the edge of the box where the cut should start, from outside it. Above or below the box, the cuts run between two files; to its left or right, between two ranks. Small scissors appear past the edge and grow as you come closer. On them, they become a button, with a dashed mark across the whole box where the cut falls and how many marchers each piece gets. Move along the edge to reach the next cut. Along the front edge, the floating editor moves out of the way while you're near.
+
+3. Click the scissors.
+
+</Steps>
+
+<Media
+  id="shapes-split-box"
+  alt="A placed box of four files and three ranks, selected. The pointer comes toward the box from above, over the gap between the first and second files; small scissors appear past the back edge and grow, then become a button with a dashed mark down between those files and the marchers each piece gets beside it. It clicks them and the box becomes two boxes, one file and three files, nobody moving. Clicking empty field, then a marcher of the first file, selects that box alone."
+/>
+
+You can also right-click between two marchers and choose <Ui k="actions.shape.splitHere" />: it cuts along the gap nearest where you clicked. On a tablet, tap between two marchers to show the scissors, then tap them, or long press there for the same menu.
+
+A box is only split where each piece is a shape you could draw, with its marchers standing where they are. Each piece takes whatever layout its marchers stand in, flipped if it needs to be:
+
+- Cut a <Ui k="shapes.distribute.layout.stagger" plain /> box between files and one piece stays Stagger, while the other, its rows the same length and half a step apart, becomes <Ui k="shapes.distribute.layout.full" plain /> with a half stagger. Cut it between rows and the pieces become <Ui k="shapes.distribute.layout.shortBack" plain />, flipped front to back where the short row ends up in front.
+- Cut a <Ui k="shapes.distribute.layout.shortBack" plain /> box down through its short row and each piece keeps its short row at the side by the cut.
+- Cut a <Ui k="shapes.distribute.layout.rounded" plain /> or <Ui k="shapes.distribute.layout.notched" plain /> box between rows and each piece becomes Short back, flipped where it needs to be.
+- Cut a box in <Ui k="shapes.edit.mode.outline" plain /> and each piece becomes a Line through its marchers, with a corner wherever it turns.
+
+Where no shape fits a piece with everyone where they stand, such as down through a short row whose marchers stand half a step off the files, its marchers leave the shape and stay where they are, as loose marchers. The count beside the scissors says how many go loose before you click. A piece with only one marcher goes loose too. Boxes in <Ui k="shapes.edit.mode.spread" plain /> can't be split.
+
+## Split a circle or a closed line in two
+
+A circle in <Ui k="shapes.edit.mode.outline" plain /> can be cut straight across between any two gaps between its marchers. Each piece becomes an Arc through its marchers, nobody moves, and the split is one step you can undo.
+
+A closed line (a line or curve joined back to its start, or an Arc closed by its chord or round to a whole circle) splits the same way. Each piece becomes an open line along the loop from its first marcher to its last: a Line, or an Arc where it's part of a circle. Nobody moves; a curved piece passes through each of its marchers where they stand.
+
+<Steps>
+
+1. Click a marcher in the circle to select it.
+
+2. Move the pointer toward the circle from outside it, beside the gap where the cut should start. Small scissors appear a little way off the circle and grow as you come closer. On them, they become a button, with a dashed mark straight across the circle where the cut falls and how many marchers each Arc gets. Move round the circle to reach the next gap.
+
+3. Click the scissors to cut the circle in half. For pieces of other sizes, press the scissors and drag round the circle instead: the far end of the cut moves from gap to gap and the counts change as you go. Let go to cut there. To cut nothing, let go back where you started or well away from the circle, or press <Kbd keys="Escape" /> first.
+
+</Steps>
+
+<Media
+  id="shapes-split-circle"
+  alt="A placed circle of marchers, selected. The pointer comes toward it from the left, over a gap between two marchers; small scissors appear a little way off the circle and grow, then become a button with a dashed mark straight across the circle and the marchers each half gets beside it, 6 and 6. It presses them and drags round the circle, up over the top: the far end of the cut moves from gap to gap and the counts change, to 4 and 8. It lets go and the circle becomes two Arcs, nobody moving. Clicking empty field, then a marcher next to the cut, selects that Arc alone."
+/>
+
+Cut in half, a circle with an odd number of marchers gives one Arc one marcher more. A piece with only one marcher leaves the shape and stays where it is. You can also right-click between two marchers (long press on a tablet) and choose <Ui k="actions.shape.splitHere" /> to cut in half there, or <Ui k="actions.shape.splitFromHere" /> to choose the other end without dragging: the cut then follows the pointer round the circle, and the next click (or tap) cuts where it points. <Kbd keys="Escape" /> cancels. On a tablet you can also tap between two marchers to show the scissors, and tap or drag them the same way. Circles in <Ui k="shapes.edit.mode.spread" plain />, and closed lines filled with marchers, can't be split.
+
+## Split a shape from the keyboard
+
+Lines, boxes, circles and closed lines can also be split without the pointer. Select the shape, open the command palette (<Kbd action="openCommandPalette" />) and choose <Ui k="actions.shape.split" />, or choose it in the field menu opened from the keyboard. Scissors appear on the split mark in the middle of the shape, showing where the cut falls and how many marchers each piece gets.
+
+- <Kbd keys="ArrowLeft" /> and <Kbd keys="ArrowRight" /> (or <Kbd keys="ArrowUp" /> and <Kbd keys="ArrowDown" />) move the scissors to the previous or next mark: along a line, across a box then down it, round a circle.
+- On a circle, <Kbd keys="Shift" /> with <Kbd keys="ArrowLeft" /> or <Kbd keys="ArrowRight" /> moves where the cut ends, so the pieces can be different sizes.
+- <Kbd keys="Enter" /> splits there. <Kbd keys="Escape" /> puts the scissors away without splitting.
+
+## Ungroup a shape
+
+To stop treating the marchers as a shape, select it and press <Kbd action="shapeUngroup" />, or right-click it and choose <Ui k="actions.shape.ungroup" />. Nobody moves.
+
+## Make a shape from where marchers stand
+
+Select the marchers, right-click one of them and choose <Ui k="actions.shape.group" /> (<Kbd action="shapeGroup" />). Nobody moves. From then on, clicking any of them selects them all, and you can move, turn, flip and scale them together with the shape's handles and floating editor. On a page whose move ends in the group, its editor also has <Ui k="shapes.edit.order.label" plain /> and <Ui k="shapes.edit.preview.label" plain />, so you can [pick who stands where by hand](/guides/shapes/pick-who-goes-where/) and watch the move.
+
+## Shapes on later pages
+
+On the pages after, the shape is there too for as long as every one of its marchers stays on its spot, but they're Not defined there until you hold them. You can select it on those pages. Changing it on a page where it isn't held gives that page its own copy of the shape; the earlier page keeps the one it had.
+
+## Marchers with a position in the middle of the page (Basic)
+
+In Basic, a shape placed at a page's flag holds only the marchers whose last [position in the middle of the page](/guides/timeline/moves/#set-a-position-in-the-middle-of-a-page-basic) is at the same count. Marchers whose last one is at another count still go to their spots, but aren't part of the shape, and a notice names them. They won't move with the shape when you change it later. To keep everyone in it, take away the positions that differ, or give everyone theirs at the same count, then place the shape again.
+
+The same notice appears when you later give marchers in a shape positions in the middle of the page at different counts: the shape keeps the marchers of one count, and names the others.
+
+To keep the shape the same over several pages, hold it there with <Ui k="timeline.terms.holdFromPrevious" />: changing it on any of those pages then changes it on the page it was placed or last changed on, and every Held page follows. Select the whole shape first: only the marchers you select are held. See [Make marchers stand still](/guides/timeline/holds/#hold-marchers-on-a-page).
+
+## Related
+
+- [How shapes work](/guides/shapes/): kinds, spots, intervals and who goes where.
+- [Draw a box](/guides/shapes/draw-a-box/): the floating editor's numbers and fills.
+- [Copy a formation onto other marchers](/guides/shapes/copy-and-paste/): paste a placed shape onto other marchers.
+- [Snapping and modifier keys](/guides/shapes/snapping-and-modifier-keys/): land a shape on yard lines and hashes.
+- [Make and change moves](/guides/timeline/moves/): how marchers get from one shape to the next.

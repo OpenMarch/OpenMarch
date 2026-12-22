@@ -1,4 +1,5 @@
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useShallow } from "zustand/react/shallow";
 import { Input } from "@openmarch/ui";
 import { useEffect, useState, useCallback } from "react";
 import clsx from "clsx";
@@ -6,17 +7,25 @@ import { ToggleGroup, ToggleGroupItem, UnitInput } from "@openmarch/ui";
 import * as Popover from "@radix-ui/react-popover";
 import ToolbarSection from "../toolbar/ToolbarSection";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { T, useTolgee } from "@tolgee/react";
+import { T, useTranslate } from "@tolgee/react";
+import InfoTip from "@/components/ui/InfoTip";
+import { useIsTouchMode } from "@/stores/InputModeStore";
 
 const STEP_OPTIONS = [0.25, 0.5, 1, 2];
-const ALL_STEP_OPTIONS = [0, ...STEP_OPTIONS]; // Include "None" option (0) first
+/** Rounding onto the field's lines (checkpoints and half lines), not a step size */
+const LINES = "lines";
+// "None" (0) first, the field's lines last: what the toolbar chips step through
+const ALL_STEP_OPTIONS: (number | typeof LINES)[] = [0, ...STEP_OPTIONS, LINES];
 
 interface AxisSettingsProps {
     axis: "X" | "Y";
     referencePoint: number | undefined;
     nearestSteps: number | undefined;
+    /** Rounded onto the field's lines instead of a step size */
+    toLines: boolean;
     onReferencePointChange: (value: number | undefined) => void;
     onStepsChange: (value: number) => void;
+    onLinesChange: () => void;
     showReferencePoint?: boolean;
 }
 
@@ -24,14 +33,16 @@ function AxisSettings({
     axis,
     referencePoint,
     nearestSteps,
+    toLines,
     onReferencePointChange,
     onStepsChange,
+    onLinesChange,
     showReferencePoint = true,
 }: AxisSettingsProps) {
     const [customSteps, setCustomSteps] = useState<string>("");
     const [customIsSelected, setCustomIsSelected] = useState(false);
 
-    const { t } = useTolgee();
+    const { t } = useTranslate();
 
     const handleReferencePointChange = (value: string) => {
         const numValue = value === "" ? undefined : parseFloat(value);
@@ -61,12 +72,16 @@ function AxisSettings({
                 <ToggleGroup
                     type="single"
                     value={
-                        customIsSelected
-                            ? "custom"
-                            : (nearestSteps?.toString() ?? "custom")
+                        toLines
+                            ? LINES
+                            : customIsSelected
+                              ? "custom"
+                              : (nearestSteps?.toString() ?? "custom")
                     }
                     onValueChange={(value: string) => {
-                        if (value === "custom") {
+                        if (value === LINES) {
+                            onLinesChange();
+                        } else if (value === "custom") {
                             setCustomIsSelected(true);
                             if (customSteps) {
                                 onStepsChange(parseFloat(customSteps));
@@ -88,15 +103,22 @@ function AxisSettings({
                             key={step}
                             value={step.toString()}
                             onClick={() => setCustomIsSelected(false)}
-                            title={`Round ${axis} to nearest ${
+                            title={
                                 step === 0.25
-                                    ? "quarter"
+                                    ? t(
+                                          "coordinateRoundingSettings.roundToQuarter",
+                                          { axis },
+                                      )
                                     : step === 0.5
-                                      ? "half"
-                                      : step === 0.33
-                                        ? "third"
-                                        : step
-                            } ${step <= 1 ? "step" : "steps"}`}
+                                      ? t(
+                                            "coordinateRoundingSettings.roundToHalf",
+                                            { axis },
+                                        )
+                                      : t(
+                                            "coordinateRoundingSettings.roundToSteps",
+                                            { axis, steps: step },
+                                        )
+                            }
                         >
                             {step === 0.25
                                 ? "¼"
@@ -107,6 +129,15 @@ function AxisSettings({
                                     : step}
                         </ToggleGroupItem>
                     ))}
+                    <ToggleGroupItem
+                        value={LINES}
+                        title={t("coordinateRoundingSettings.roundToLines", {
+                            axis,
+                        })}
+                        onClick={() => setCustomIsSelected(false)}
+                    >
+                        <T keyName="coordinateRoundingSettings.lines" />
+                    </ToggleGroupItem>
                     <ToggleGroupItem
                         value="custom"
                         title={t("coordinateRoundingSettings.custom")}
@@ -121,7 +152,7 @@ function AxisSettings({
                     pattern="[0-9]*\.?[0-9]*"
                     className="w-[6rem]"
                     value={customSteps}
-                    hidden={!customIsSelected}
+                    hidden={!customIsSelected || toLines}
                     onChange={(e) => {
                         setCustomSteps(e.target.value);
                     }}
@@ -133,9 +164,10 @@ function AxisSettings({
                             onStepsChange(parseFloat(customSteps));
                         }
                     }}
-                    placeholder="steps"
+                    placeholder={t("coordinateRoundingSettings.unit")}
                 />
-                {showReferencePoint && (
+                {/* The field's lines are where they are: no offset to round from */}
+                {showReferencePoint && !toLines && (
                     <div
                         className={
                             "flex h-fit w-full items-center justify-end gap-8 py-6"
@@ -166,32 +198,57 @@ function AxisSettings({
 }
 
 export default function CoordinateRoundingSettings() {
-    const { uiSettings, setUiSettings } = useUiSettingsStore();
+    const setUiSettings = useUiSettingsStore((s) => s.setUiSettings);
+    // Only the fields shown here; a change writes over the latest settings at that moment
+    const uiSettings = useUiSettingsStore(
+        useShallow((s) => ({
+            coordinateRounding: s.uiSettings.coordinateRounding,
+        })),
+    );
     const [showReferencePoint, setShowReferencePoint] = useState(() =>
         JSON.parse(
             localStorage.getItem("coordinateRounding.offsetEnabled") ?? "true",
         ),
     );
 
-    const { t } = useTolgee();
+    const { t } = useTranslate();
+    const isTouch = useIsTouchMode();
 
     const handleStepChange = (axis: "X" | "Y", value: number) => {
         setUiSettings({
-            ...uiSettings,
+            ...useUiSettingsStore.getState().uiSettings,
             coordinateRounding: {
                 ...uiSettings.coordinateRounding,
                 [`nearest${axis}Steps`]: value,
+                // Left out rather than false: a step size is the stored default
+                [`toLines${axis}`]: undefined,
             },
         });
     };
+
+    /** Rounds `axis` onto the field's lines; the step size goes to None */
+    const handleLinesChange = (axis: "X" | "Y") => {
+        setUiSettings({
+            ...useUiSettingsStore.getState().uiSettings,
+            coordinateRounding: {
+                ...uiSettings.coordinateRounding,
+                [`nearest${axis}Steps`]: 0,
+                [`toLines${axis}`]: true,
+            },
+        });
+    };
+
+    /** The axis's rounding as the chips show it: a step size, or the field's lines */
+    const roundingOf = (axis: "X" | "Y"): number | typeof LINES =>
+        uiSettings.coordinateRounding?.[`toLines${axis}`]
+            ? LINES
+            : (uiSettings.coordinateRounding?.[`nearest${axis}Steps`] ?? 0);
 
     const cycleStepOption = (
         axis: "X" | "Y",
         direction: "forward" | "backward" = "forward",
     ) => {
-        const currentValue =
-            uiSettings.coordinateRounding?.[`nearest${axis}Steps`] ?? 0;
-        const currentIndex = ALL_STEP_OPTIONS.indexOf(currentValue);
+        const currentIndex = ALL_STEP_OPTIONS.indexOf(roundingOf(axis));
 
         let nextIndex;
         if (direction === "forward") {
@@ -203,10 +260,12 @@ export default function CoordinateRoundingSettings() {
         }
 
         const nextValue = ALL_STEP_OPTIONS[nextIndex];
-        handleStepChange(axis, nextValue);
+        if (nextValue === LINES) handleLinesChange(axis);
+        else handleStepChange(axis, nextValue);
     };
 
-    const formatStepValue = (value: number | undefined) => {
+    const formatStepValue = (value: number | typeof LINES | undefined) => {
+        if (value === LINES) return t("coordinateRoundingSettings.lines");
         if (!value || value === 0) return t("coordinateRoundingSettings.none");
         if (value === 0.25) return "¼";
         if (value === 0.5) return "½";
@@ -219,7 +278,7 @@ export default function CoordinateRoundingSettings() {
                 uiSettings.coordinateRounding?.[`referencePoint${axis}`];
             if (currentValue !== value) {
                 setUiSettings({
-                    ...uiSettings,
+                    ...useUiSettingsStore.getState().uiSettings,
                     coordinateRounding: {
                         ...uiSettings.coordinateRounding,
                         [`referencePoint${axis}`]: value,
@@ -277,10 +336,6 @@ export default function CoordinateRoundingSettings() {
                                           )}
                                 </button>
                             </div>
-                            <p className="text-sub text-text-subtitle">
-                                <T keyName="coordinateRoundingSettings.groupNotice" />
-                            </p>
-
                             <AxisSettings
                                 axis="X"
                                 referencePoint={
@@ -290,12 +345,16 @@ export default function CoordinateRoundingSettings() {
                                 nearestSteps={
                                     uiSettings.coordinateRounding?.nearestXSteps
                                 }
+                                toLines={
+                                    !!uiSettings.coordinateRounding?.toLinesX
+                                }
                                 onReferencePointChange={(value) =>
                                     handleReferencePointChange("X", value)
                                 }
                                 onStepsChange={(value) =>
                                     handleStepChange("X", value)
                                 }
+                                onLinesChange={() => handleLinesChange("X")}
                                 showReferencePoint={showReferencePoint}
                             />
 
@@ -308,12 +367,16 @@ export default function CoordinateRoundingSettings() {
                                 nearestSteps={
                                     uiSettings.coordinateRounding?.nearestYSteps
                                 }
+                                toLines={
+                                    !!uiSettings.coordinateRounding?.toLinesY
+                                }
                                 onReferencePointChange={(value) =>
                                     handleReferencePointChange("Y", value)
                                 }
                                 onStepsChange={(value) =>
                                     handleStepChange("Y", value)
                                 }
+                                onLinesChange={() => handleLinesChange("Y")}
                                 showReferencePoint={showReferencePoint}
                             />
                         </div>
@@ -327,10 +390,15 @@ export default function CoordinateRoundingSettings() {
                     e.preventDefault();
                     cycleStepOption("X", "backward");
                 }}
-                title={t("coordinateRoundingSettings.xStepDescription")}
+                title={
+                    isTouch
+                        ? undefined
+                        : t("coordinateRoundingSettings.xStepDescription")
+                }
             >
-                X:{" "}
-                {formatStepValue(uiSettings.coordinateRounding?.nearestXSteps)}
+                {t("coordinateRoundingSettings.xStepValue", {
+                    value: formatStepValue(roundingOf("X")),
+                })}
             </button>
             <button
                 className="text-text-subtitle hover:text-accent cursor-pointer transition-colors select-none"
@@ -339,11 +407,26 @@ export default function CoordinateRoundingSettings() {
                     e.preventDefault();
                     cycleStepOption("Y", "backward");
                 }}
-                title={t("coordinateRoundingSettings.yStepDescription")}
+                title={
+                    isTouch
+                        ? undefined
+                        : t("coordinateRoundingSettings.yStepDescription")
+                }
             >
-                Y:{" "}
-                {formatStepValue(uiSettings.coordinateRounding?.nearestYSteps)}
+                {t("coordinateRoundingSettings.yStepValue", {
+                    value: formatStepValue(roundingOf("Y")),
+                })}
             </button>
+            {/* No hover or right-click on a tablet: the chips' description is a tip, in touch words */}
+            {isTouch && (
+                <InfoTip
+                    side="bottom"
+                    label={t("coordinateRoundingSettings.aboutSteps")}
+                    content={t(
+                        "coordinateRoundingSettings.touchStepDescription",
+                    )}
+                />
+            )}
         </ToolbarSection>
     );
 }

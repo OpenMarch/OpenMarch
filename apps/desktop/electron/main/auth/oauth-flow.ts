@@ -21,8 +21,10 @@ import {
     CLERK_CONFIG,
     getClerkAuthorizationEndpoint,
     getClerkTokenEndpoint,
+    getClerkRevocationEndpoint,
     getRedirectUri,
 } from "../../../src/global/auth/constants";
+import { TokenRefreshRejectedError, isRefreshRejected } from "./errors";
 
 /**
  * Gets the Clerk OAuth configuration.
@@ -38,6 +40,7 @@ function getClerkConfig(): ClerkOAuthConfig {
         clientId: CLERK_CONFIG.CLIENT_ID,
         authorizationEndpoint: getClerkAuthorizationEndpoint(),
         tokenEndpoint: getClerkTokenEndpoint(),
+        revocationEndpoint: getClerkRevocationEndpoint(),
         redirectUri: getRedirectUri(),
         scopes: OAUTH_SCOPES,
     };
@@ -82,46 +85,44 @@ async function fetchWithTimeout(
 }
 
 /**
- * Initiates the OAuth PKCE flow.
- * Generates PKCE values and opens the system browser to Clerk.
- * @returns The pending auth flow data to be stored
+ * Starts a new OAuth PKCE sign-in: fresh PKCE values and state, valid for
+ * AUTH_FLOW_TIMEOUT_MS. Opens nothing; see `authorizationUrl`.
  */
-export async function initiateOAuthFlow(): Promise<PendingAuthFlow> {
-    const config = getClerkConfig();
-
-    // Generate PKCE values
-    // 32 bytes = 256 bits of entropy for code verifier
-    const codeVerifier = generateRandomString(32);
-    const codeChallenge = generateCodeChallenge(codeVerifier);
-    // 16 bytes = 128 bits of entropy for state
-    const state = generateRandomString(16);
-
-    const now = Date.now();
-    const pendingFlow: PendingAuthFlow = {
-        codeVerifier,
-        state,
+export function createPendingFlow(now = Date.now()): PendingAuthFlow {
+    return {
+        // 32 bytes = 256 bits of entropy for code verifier
+        codeVerifier: generateRandomString(32),
+        // 16 bytes = 128 bits of entropy for state
+        state: generateRandomString(16),
         initiatedAt: now,
         expiresAt: now + AUTH_FLOW_TIMEOUT_MS,
     };
+}
 
-    // Build authorization URL
+/**
+ * The Clerk sign-in page for a pending flow. The same flow always gives the
+ * same link, so opening it again (or by hand) completes the same sign-in.
+ */
+export function authorizationUrl(flow: PendingAuthFlow): string {
+    const config = getClerkConfig();
     const authUrl = new URL(config.authorizationEndpoint);
     authUrl.searchParams.set("client_id", config.clientId);
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("redirect_uri", config.redirectUri);
     authUrl.searchParams.set("scope", config.scopes.join(" "));
-    authUrl.searchParams.set("state", state);
-    authUrl.searchParams.set("code_challenge", codeChallenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-
-    console.log(
-        "[Auth] Opening browser for OAuth authorization -",
-        authUrl.toString(),
+    authUrl.searchParams.set("state", flow.state);
+    authUrl.searchParams.set(
+        "code_challenge",
+        generateCodeChallenge(flow.codeVerifier),
     );
+    authUrl.searchParams.set("code_challenge_method", "S256");
+    return authUrl.toString();
+}
 
-    await shell.openExternal(authUrl.toString());
-
-    return pendingFlow;
+/** Opens a sign-in page in the system browser. */
+export async function openInBrowser(url: string): Promise<void> {
+    console.log("[Auth] Opening browser for OAuth authorization -", url);
+    await shell.openExternal(url);
 }
 
 /**
@@ -220,6 +221,10 @@ export async function refreshAccessToken(
             response.status,
             errorText,
         );
+        // invalid_grant (refresh token revoked or expired) or a rejected
+        // client: signing in again is the only way back.
+        if (isRefreshRejected(response.status, errorText))
+            throw new TokenRefreshRejectedError(response.status);
         throw new Error(`Token refresh failed: ${response.status}`);
     }
 
@@ -233,4 +238,42 @@ export async function refreshAccessToken(
         expiresAt: Date.now() + data.expires_in * 1000,
         tokenType: data.token_type,
     };
+}
+
+/**
+ * Tells Clerk to revoke the refresh token, so a copy of it (from a backup of
+ * the app's storage, say) can't keep getting new tokens after sign-out.
+ * The desktop app is a public client, so the request carries only its
+ * client ID. Best effort: offline, the token stays valid at Clerk until it
+ * expires, and sign-out on this computer goes ahead either way.
+ * Quitting the app straight after sign-out can drop the request too.
+ */
+export async function revokeRefreshToken(refreshToken: string): Promise<void> {
+    try {
+        const config = getClerkConfig();
+        const response = await fetchWithTimeout(
+            config.revocationEndpoint,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                body: new URLSearchParams({
+                    client_id: config.clientId,
+                    token: refreshToken,
+                    token_type_hint: "refresh_token",
+                }),
+            },
+            OAUTH_TOKEN_REQUEST_TIMEOUT_MS,
+        );
+        if (!response.ok) {
+            console.warn(
+                "[Auth] Clerk didn't revoke the refresh token:",
+                response.status,
+                await response.text(),
+            );
+        }
+    } catch (error) {
+        console.warn("[Auth] Couldn't revoke the refresh token:", error);
+    }
 }

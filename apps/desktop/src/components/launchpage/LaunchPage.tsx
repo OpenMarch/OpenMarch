@@ -1,7 +1,9 @@
 import { Button, ListItem } from "@openmarch/ui";
 import TitleBar from "../titlebar/TitleBar";
+import RecoverableShows from "./RecoverableShows";
 import clsx from "clsx";
 import {
+    BugIcon,
     DiscordLogoIcon,
     FolderIcon,
     GearSixIcon,
@@ -12,17 +14,26 @@ import {
     TShirtIcon,
 } from "@phosphor-icons/react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { useCallback, useEffect, useState } from "react";
-import SettingsContent from "./settings/SettingsContent";
-import { T } from "@tolgee/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { T, useTranslate } from "@tolgee/react";
+import { runAction } from "@/shortcuts/registry";
 import FilesContent from "./files/FilesContent";
+import WebShowLibrary from "../web/WebShowLibrary";
+import { isWebBuild } from "@/utilities/webBuild";
+import { canSendReports } from "@/feedback/openReport";
 import LearnContent from "./learn/LearnContent";
+import MacOS12Notice from "./MacOS12Notice";
 import Toaster from "../ui/Toaster";
 import NewShowDialog from "./NewShowDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { databaseReadyQueryOptions } from "@/hooks/useDatabaseReady";
+import WelcomeFlow from "../welcome/WelcomeFlow";
+import { shouldShowWelcomeFlow } from "../welcome/welcomeFlowSteps";
+import { useAnalyticsQuestionStore } from "@/stores/AnalyticsQuestionStore";
+import { useEditorModeStore } from "@/stores/EditorModeStore";
 import {
     clearNewShowDialogSessionFlag,
+    NEW_SHOW_DIALOG_SESSION_KEY,
     OPEN_NEW_SHOW_DIALOG_EVENT,
     requestOpenNewShowDialog,
     shouldOpenNewShowDialogFromSession,
@@ -37,9 +48,42 @@ export default function LaunchPage({ setDatabaseIsReady }: LaunchPageProps) {
     const [newShowOpen, setNewShowOpen] = useState(false);
     const queryClient = useQueryClient();
 
+    // First launch (UI-19): the welcome flow is the page until it's finished.
+    // While the mode is loading or the flow is showing, a request for the
+    // new-show wizard waits for it.
+    const editorModeLoaded = useEditorModeStore((state) => state.loaded);
+    const editorMode = useEditorModeStore((state) => state.mode);
+    const analytics = useAnalyticsQuestionStore((state) => state.status);
+    const welcomeOpen = shouldShowWelcomeFlow({
+        loaded: editorModeLoaded,
+        mode: editorMode,
+        analytics,
+    });
+    const welcomeBlocks = !editorModeLoaded || editorMode === null;
+    const welcomeBlocksRef = useRef(welcomeBlocks);
+    welcomeBlocksRef.current = welcomeBlocks;
+    const [newShowDeferred, setNewShowDeferred] = useState(false);
+
     const openNewShowDialog = useCallback(() => {
-        setNewShowOpen(true);
+        if (welcomeBlocksRef.current) setNewShowDeferred(true);
+        else setNewShowOpen(true);
     }, []);
+
+    useEffect(() => {
+        if (!welcomeBlocks && newShowDeferred) {
+            setNewShowDeferred(false);
+            setNewShowOpen(true);
+        }
+    }, [welcomeBlocks, newShowDeferred]);
+
+    const handleWelcomeFinish = useCallback(
+        ({ willReload }: { willReload: boolean }) => {
+            // The window reloads after an analytics answer; carry the request over.
+            if (willReload && newShowDeferred)
+                sessionStorage.setItem(NEW_SHOW_DIALOG_SESSION_KEY, "1");
+        },
+        [newShowDeferred],
+    );
 
     useEffect(() => {
         const tryOpenFromPending = async () => {
@@ -82,33 +126,36 @@ export default function LaunchPage({ setDatabaseIsReady }: LaunchPageProps) {
     }, [queryClient, setDatabaseIsReady]);
 
     return (
-        <div className="from-bg-1 to-accent flex h-screen w-screen flex-col bg-linear-to-br from-[60%] to-[150%]">
+        <div className="from-bg-1 to-accent flex h-full min-h-0 w-full flex-col bg-linear-to-br from-[60%] to-[150%]">
             <TitleBar />
-            <Tabs.Root
-                value={selectedTab}
-                onValueChange={setSelectedTab}
-                className={clsx(
-                    "text-text z-10 flex h-full min-h-0 w-full min-w-0 gap-8 p-8",
-                )}
-            >
-                <Sidebar
-                    setDatabaseIsReady={setDatabaseIsReady}
-                    onCreateNew={() => void requestOpenNewShowDialog()}
-                    selectedTab={selectedTab}
-                />
-                <FilesContent />
-                <LearnContent />
-                <Tabs.Content
-                    value="settings"
-                    className="flex w-full min-w-0 flex-col items-center overflow-y-auto p-6 select-text"
-                >
-                    <h3 className="text-h3 w-[512px] pb-16">
-                        <T keyName="settings.title" />
-                    </h3>
-                    <SettingsContent />
-                </Tabs.Content>
-            </Tabs.Root>
-
+            {/* Unpublished changes a crash left in working copies (ADR 0018) */}
+            {!isWebBuild && !welcomeOpen && (
+                <RecoverableShows onRecovered={handleCreated} />
+            )}
+            {/* First launch: the welcome flow is the whole page until it's
+                finished. Nothing shows while the stored mode is being read. */}
+            {welcomeOpen ? (
+                <WelcomeFlow onFinish={handleWelcomeFinish} />
+            ) : (
+                editorModeLoaded && (
+                    <Tabs.Root
+                        value={selectedTab}
+                        onValueChange={setSelectedTab}
+                        className={clsx(
+                            "text-text z-10 flex h-full min-h-0 w-full min-w-0 gap-8 p-8",
+                        )}
+                    >
+                        <Sidebar
+                            setDatabaseIsReady={setDatabaseIsReady}
+                            onCreateNew={() => void requestOpenNewShowDialog()}
+                            selectedTab={selectedTab}
+                        />
+                        {/* The web editor lists the shows kept in this browser */}
+                        {isWebBuild ? <WebShowLibrary /> : <FilesContent />}
+                        <LearnContent />
+                    </Tabs.Root>
+                )
+            )}
             <NewShowDialog
                 open={newShowOpen}
                 onOpenChange={setNewShowOpen}
@@ -127,6 +174,7 @@ function Sidebar({
     onCreateNew: () => void;
     selectedTab: string;
 }) {
+    const { t } = useTranslate();
     async function handleOpenExisting() {
         console.log("Opening existing file...");
         try {
@@ -172,7 +220,11 @@ function Sidebar({
                         <ListItem selected={selectedTab === "files"}>
                             <FolderIcon size={24} className="flex-shrink-0" />
                             <span className="min-w-0 break-words">
-                                <T keyName="launchpage.files.title" />
+                                {isWebBuild ? (
+                                    <T keyName="web.library.tab" />
+                                ) : (
+                                    <T keyName="launchpage.files.title" />
+                                )}
                             </span>
                         </ListItem>
                     </Tabs.Trigger>
@@ -191,11 +243,28 @@ function Sidebar({
             </section>
             <section className="flex flex-col gap-8">
                 <div className="flex flex-col">
+                    <MacOS12Notice />
+                    {canSendReports && (
+                        <button
+                            type="button"
+                            onClick={() => runAction("reportFeedback")}
+                            className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex min-h-[2.5rem] w-full min-w-0 items-center justify-start gap-8 overflow-hidden border px-12 duration-150 ease-out`}
+                        >
+                            <BugIcon size={24} className="flex-shrink-0" />
+                            <span className="min-w-0 break-words">
+                                <T keyName="actions.ui.reportFeedback" />
+                            </span>
+                        </button>
+                    )}
                     <div className="flex gap-8">
                         <a
                             href="https://discord.gg/eTsQ98uZzq"
                             target="_blank"
                             rel="noreferrer"
+                            aria-label={t("launchpage.social.link", {
+                                // i18n-ignore: service name, the same in every language
+                                service: "Discord",
+                            })}
                             className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
                         >
                             <DiscordLogoIcon size={24} />
@@ -204,6 +273,10 @@ function Sidebar({
                             href="https://github.com/OpenMarch/OpenMarch"
                             target="_blank"
                             rel="noreferrer"
+                            aria-label={t("launchpage.social.link", {
+                                // i18n-ignore: service name, the same in every language
+                                service: "GitHub",
+                            })}
                             className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
                         >
                             <GithubLogoIcon size={24} />
@@ -212,6 +285,10 @@ function Sidebar({
                             href="https://www.patreon.com/openmarch"
                             target="_blank"
                             rel="noreferrer"
+                            aria-label={t("launchpage.social.link", {
+                                // i18n-ignore: service name, the same in every language
+                                service: "Patreon",
+                            })}
                             className={`rounded-6 border-stroke text-text bg-fg-2 hover:border-accent relative mb-8 flex h-[2.5rem] w-full items-center justify-center gap-8 overflow-clip border px-12 duration-150 ease-out`}
                         >
                             <PatreonLogoIcon size={24} />
@@ -227,21 +304,26 @@ function Sidebar({
                         <span className="min-w-0 break-words">
                             <T keyName="launchpage.merch" />
                         </span>
-                        <div className="bg-accent absolute right-[5%] bottom-[-15%] -z-10 h-[1rem] w-[6rem] rounded-full opacity-75 blur-xl">
-                            a
-                        </div>
+                        {/* A decorative glow behind the button, sized by its classes */}
+                        <div
+                            aria-hidden="true"
+                            className="bg-accent absolute right-[5%] bottom-[-15%] -z-10 h-[1rem] w-[6rem] rounded-full opacity-75 blur-xl"
+                        />
                     </a>
                 </div>
                 <hr className="border-stroke w-full border" />
                 <div className="flex min-w-0 flex-col">
-                    <Tabs.Trigger value="settings">
-                        <ListItem selected={selectedTab === "settings"}>
+                    <button
+                        type="button"
+                        onClick={() => void runAction("openSettings")}
+                    >
+                        <ListItem>
                             <GearSixIcon size={24} className="flex-shrink-0" />
                             <span className="min-w-0 break-words">
                                 <T keyName="launchpage.settings.title" />
                             </span>
                         </ListItem>
-                    </Tabs.Trigger>
+                    </button>
                 </div>
             </section>
         </Tabs.List>

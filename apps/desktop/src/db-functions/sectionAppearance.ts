@@ -153,7 +153,7 @@ export async function createSectionAppearances({
     return transactionResult;
 }
 
-const createSectionAppearancesInTransaction = async ({
+export const createSectionAppearancesInTransaction = async ({
     newItems,
     tx,
 }: {

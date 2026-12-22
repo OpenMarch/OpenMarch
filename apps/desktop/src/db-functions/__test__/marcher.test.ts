@@ -5,17 +5,78 @@ import {
     deleteMarchers,
     getMarchers,
 } from "../marcher";
-import { describeDbTests, schema } from "@/test/base";
+import { DbConnection, describeDbTests, schema } from "@/test/base";
 import { getTestWithHistory } from "@/test/history";
-import { inArray } from "drizzle-orm";
+import { performRedo, performUndo, transactionWithHistory } from "../history";
+import { eq, inArray } from "drizzle-orm";
+import { createResolver, type XY } from "@openmarch/core";
+import { timelineHistoryTables } from "@/test/timelineMode";
+import { readShowTiming } from "@/timeline/showTiming";
+import { pageEndBeat } from "@/timeline/timelineCanvas";
+import { readTimelineTables } from "@/timeline/timelineRows";
+
+/** Every row of the timeline data tables. */
+const timelineRows = async (db: DbConnection) =>
+    await Promise.all(
+        timelineHistoryTables().map((table) => db.select().from(table).all()),
+    );
+
+/** A fresh resolver over the file's timeline rows. */
+const resolverOf = async (db: DbConnection) =>
+    createResolver((await readTimelineTables(db)).snapshot);
+
+/** Each page's flag beat: 0 for page 0, else where the page ends. */
+const flagBeats = async (db: DbConnection) =>
+    (await readShowTiming(db)).pages.map((p) =>
+        p.id === 0 ? 0 : pageEndBeat(p),
+    );
+
+/** Every marcher's position at each page's flag, keyed by marcher id. */
+const positionsAtFlags = async (db: DbConnection) => {
+    const resolver = await resolverOf(db);
+    const beats = await flagBeats(db);
+    return new Map<number, XY[]>(
+        resolver
+            .marcherIds()
+            .map((id) => [id, beats.map((b) => resolver.positionAt(id, b))]),
+    );
+};
+
+/**
+ * New marchers get a home of their own and no moves (UI-9 New marchers, C-12): every marcher
+ * has a different home, the new ones have no assignments, and they stand at home at every flag.
+ */
+const expectNewMarchersAtHome = async (
+    db: DbConnection,
+    newMarcherIds: readonly number[],
+) => {
+    const marchers = await db.select().from(schema.marchers).all();
+    expect(new Set(marchers.map((m) => `${m.home_x},${m.home_y}`)).size).toBe(
+        marchers.length,
+    );
+    const assignments = await db
+        .select()
+        .from(schema.timeline_assignments)
+        .where(
+            inArray(schema.timeline_assignments.marcher_id, [...newMarcherIds]),
+        )
+        .all();
+    expect(assignments).toEqual([]);
+    const positions = await positionsAtFlags(db);
+    for (const id of newMarcherIds) {
+        const m = marchers.find((row) => row.id === id)!;
+        for (const position of positions.get(id)!)
+            expect(position, `marcher ${id}`).toEqual([m.home_x, m.home_y]);
+    }
+};
 
 describeDbTests("marchers", (it) => {
     describe("database interactions", () => {
         const testWithHistory = getTestWithHistory(it, [
             schema.marchers,
-            schema.marcher_pages,
             schema.pages,
             schema.beats,
+            ...timelineHistoryTables(),
         ]);
 
         describe("getMarchers", () => {
@@ -37,8 +98,17 @@ describeDbTests("marchers", (it) => {
                     expect(result).toHaveLength(
                         marchers.expectedMarchers.length,
                     );
+                    // Converting the show sets each home from the marcher's page 0 position,
+                    // which is where the timeline has each marcher at beat 0
+                    const resolver = await resolverOf(db);
                     expect(result.sort(sort)).toMatchObject(
-                        marchers.expectedMarchers.sort(sort),
+                        marchers.expectedMarchers.sort(sort).map((m) => {
+                            const [home_x, home_y] = resolver.positionAt(
+                                m.id,
+                                0,
+                            );
+                            return { ...m, home_x, home_y };
+                        }),
                     );
                     await expectNumberOfChanges.test(db, 0);
                 },
@@ -46,6 +116,44 @@ describeDbTests("marchers", (it) => {
         });
 
         describe("createMarchers", () => {
+            testWithHistory(
+                "creating a batch is one history action, undone and redone together",
+                async ({ db, expectNumberOfChanges }) => {
+                    await createMarchers({
+                        newMarchers: [
+                            {
+                                section: "Trumpet",
+                                drill_prefix: "T",
+                                drill_order: 1,
+                            },
+                            {
+                                section: "Flute",
+                                drill_prefix: "F",
+                                drill_order: 1,
+                            },
+                            {
+                                section: "Trumpet",
+                                drill_prefix: "T",
+                                drill_order: 2,
+                            },
+                            {
+                                section: "Snare",
+                                drill_prefix: "S",
+                                drill_order: 1,
+                            },
+                        ],
+                        db,
+                    });
+                    await expectNumberOfChanges.test(db, 1);
+
+                    await performUndo(db);
+                    expect(await db.query.marchers.findMany()).toHaveLength(0);
+
+                    await performRedo(db);
+                    expect(await db.query.marchers.findMany()).toHaveLength(4);
+                },
+            );
+
             describe("insert with no existing marchers", () => {
                 describe.each([
                     {
@@ -372,45 +480,23 @@ describeDbTests("marchers", (it) => {
                         "%# - $description",
                         async (
                             { newMarchersArgs },
-                            { db, pages, expectNumberOfChanges },
+                            { db, pages: _, expectNumberOfChanges },
                         ) => {
-                            const beforeMarcherPages =
-                                await db.query.marcher_pages.findMany();
-                            expect(beforeMarcherPages).toHaveLength(0);
+                            const timelineBefore = await timelineRows(db);
 
-                            await createMarchers({
+                            const created = await createMarchers({
                                 newMarchers: newMarchersArgs,
                                 db,
                             });
 
-                            const afterMarcherPages =
-                                await db.query.marcher_pages.findMany();
-                            const expectedNumberOfMarcherPages =
-                                newMarchersArgs.length *
-                                pages.expectedPages.length;
-                            expect(afterMarcherPages).toHaveLength(
-                                expectedNumberOfMarcherPages,
+                            // No moves: the timeline rows stay as they were
+                            expect(await timelineRows(db)).toEqual(
+                                timelineBefore,
                             );
-
-                            const allMarchers =
-                                await db.query.marchers.findMany();
-                            const allPages = await db.query.pages.findMany();
-
-                            // Assert there is a marcherPage for every marcher and page combination
-                            for (const marcher of allMarchers) {
-                                for (const page of allPages) {
-                                    const marcherPage = afterMarcherPages.find(
-                                        (marcherPage) =>
-                                            marcherPage.marcher_id ===
-                                                marcher.id &&
-                                            marcherPage.page_id === page.id,
-                                    );
-                                    expect(
-                                        marcherPage,
-                                        `marcherPage for marcher ${marcher.id} and page ${page.id} should be defined`,
-                                    ).toBeDefined();
-                                }
-                            }
+                            await expectNewMarchersAtHome(
+                                db,
+                                created.map((m) => m.id),
+                            );
                             await expectNumberOfChanges.test(db, 1);
                         },
                     );
@@ -486,7 +572,7 @@ describeDbTests("marchers", (it) => {
                         "%# - $description",
                         async (
                             { existingMarchersArgs, newMarchersArgs },
-                            { db, pages, expectNumberOfChanges },
+                            { db, pages: _, expectNumberOfChanges },
                         ) => {
                             // Create existing marchers first
                             await createMarchers({
@@ -494,15 +580,8 @@ describeDbTests("marchers", (it) => {
                                 db,
                             });
 
-                            // Verify existing marcher pages were created
-                            const beforeMarcherPages =
-                                await db.query.marcher_pages.findMany();
-                            const expectedExistingMarcherPages =
-                                existingMarchersArgs.length *
-                                pages.expectedPages.length;
-                            expect(beforeMarcherPages).toHaveLength(
-                                expectedExistingMarcherPages,
-                            );
+                            const timelineBefore = await timelineRows(db);
+                            const positionsBefore = await positionsAtFlags(db);
 
                             const databaseState =
                                 await expectNumberOfChanges.getDatabaseState(
@@ -510,41 +589,24 @@ describeDbTests("marchers", (it) => {
                                 );
 
                             // Create new marchers
-                            await createMarchers({
+                            const created = await createMarchers({
                                 newMarchers: newMarchersArgs,
                                 db,
                             });
 
-                            // Verify all marcher pages were created
-                            const afterMarcherPages =
-                                await db.query.marcher_pages.findMany();
-                            const expectedTotalMarcherPages =
-                                (existingMarchersArgs.length +
-                                    newMarchersArgs.length) *
-                                pages.expectedPages.length;
-                            expect(afterMarcherPages).toHaveLength(
-                                expectedTotalMarcherPages,
+                            expect(await timelineRows(db)).toEqual(
+                                timelineBefore,
                             );
-
-                            const allMarchers =
-                                await db.query.marchers.findMany();
-                            const allPages = await db.query.pages.findMany();
-
-                            // Assert there is a marcherPage for every marcher and page combination
-                            for (const marcher of allMarchers) {
-                                for (const page of allPages) {
-                                    const marcherPage = afterMarcherPages.find(
-                                        (marcherPage) =>
-                                            marcherPage.marcher_id ===
-                                                marcher.id &&
-                                            marcherPage.page_id === page.id,
-                                    );
-                                    expect(
-                                        marcherPage,
-                                        `marcherPage for marcher ${marcher.id} and page ${page.id} should be defined`,
-                                    ).toBeDefined();
-                                }
-                            }
+                            await expectNewMarchersAtHome(
+                                db,
+                                created.map((m) => m.id),
+                            );
+                            // The existing marchers stay where they were
+                            const positionsAfter = await positionsAtFlags(db);
+                            for (const [id, positions] of positionsBefore)
+                                expect(positionsAfter.get(id)).toEqual(
+                                    positions,
+                                );
                             await expectNumberOfChanges.test(
                                 db,
                                 1,
@@ -845,6 +907,43 @@ describeDbTests("marchers", (it) => {
             );
         });
 
+        describe("marcher homes", () => {
+            // The history fixture undoes and redoes every change here and
+            // compares whole `marchers` rows, so this covers home_x/home_y.
+            testWithHistory(
+                "records a home change so undo and redo restore it",
+                async ({ db, expectNumberOfChanges }) => {
+                    await createMarchers({
+                        newMarchers: [
+                            {
+                                section: "Trumpet",
+                                drill_prefix: "T",
+                                drill_order: 1,
+                            },
+                        ],
+                        db,
+                    });
+                    const databaseState =
+                        await expectNumberOfChanges.getDatabaseState(db);
+
+                    await transactionWithHistory(
+                        db,
+                        "updateMarcherHome",
+                        async (tx) => {
+                            await tx
+                                .update(schema.marchers)
+                                .set({ home_x: 12.5, home_y: -3 })
+                                .where(eq(schema.marchers.id, 1));
+                        },
+                    );
+
+                    const [marcher] = await db.select().from(schema.marchers);
+                    expect(marcher).toMatchObject({ home_x: 12.5, home_y: -3 });
+                    await expectNumberOfChanges.test(db, 1, databaseState);
+                },
+            );
+        });
+
         describe("deleteMarchers", () => {
             describe.each([
                 {
@@ -1067,7 +1166,7 @@ describeDbTests("marchers", (it) => {
                 },
             );
 
-            describe("deleteMarchers with existing marcher pages", () => {
+            describe("deleteMarchers in a show with moves", () => {
                 testWithHistory.for([
                     {
                         description: "delete single marcher with pages",
@@ -1094,12 +1193,19 @@ describeDbTests("marchers", (it) => {
                             ),
                         );
 
-                        // Verify marcher pages were created
-                        const beforeMarcherPages =
-                            await db.query.marcher_pages.findMany();
-                        expect(beforeMarcherPages).toHaveLength(
-                            marchersAndPages.expectedMarcherPages.length,
-                        );
+                        const positionsBefore = await positionsAtFlags(db);
+                        expect(
+                            await db
+                                .select()
+                                .from(schema.timeline_assignments)
+                                .where(
+                                    inArray(
+                                        schema.timeline_assignments.marcher_id,
+                                        [...idsToDelete],
+                                    ),
+                                )
+                                .all(),
+                        ).not.toEqual([]);
 
                         const databaseState =
                             await expectNumberOfChanges.getDatabaseState(db);
@@ -1118,25 +1224,29 @@ describeDbTests("marchers", (it) => {
                                 marcherIndexesToDelete.length,
                         );
 
-                        // Verify marcher pages for deleted marchers were also deleted
-                        const afterMarcherPages =
-                            await db.query.marcher_pages.findMany();
-                        expect(afterMarcherPages).toHaveLength(
-                            marchersAndPages.expectedMarcherPages.length -
-                                marcherIndexesToDelete.length *
-                                    marchersAndPages.expectedPages.length,
+                        // Their moves went with them; everyone else moves as before
+                        expect(
+                            await db
+                                .select()
+                                .from(schema.timeline_assignments)
+                                .where(
+                                    inArray(
+                                        schema.timeline_assignments.marcher_id,
+                                        [...idsToDelete],
+                                    ),
+                                )
+                                .all(),
+                        ).toEqual([]);
+                        const positionsAfter = await positionsAtFlags(db);
+                        expect([...positionsAfter.keys()].sort()).toEqual(
+                            [...positionsBefore.keys()]
+                                .filter((id) => !idsToDelete.has(id))
+                                .sort(),
                         );
-
-                        // Verify no marcher pages exist for deleted marchers
-                        for (const marcherId of idsToDelete) {
-                            const marcherPagesForDeletedMarcher =
-                                afterMarcherPages.filter(
-                                    (mp) => mp.marcher_id === marcherId,
-                                );
-                            expect(marcherPagesForDeletedMarcher).toHaveLength(
-                                0,
+                        for (const [id, positions] of positionsAfter)
+                            expect(positions, `marcher ${id}`).toEqual(
+                                positionsBefore.get(id),
                             );
-                        }
 
                         await expectNumberOfChanges.test(db, 1, databaseState);
                     },

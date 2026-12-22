@@ -1,7 +1,5 @@
 import Marcher from "@/global/classes/Marcher";
 import Page from "@/global/classes/Page";
-import MarcherPageMap from "@/global/classes/MarcherPageIndex";
-import CanvasMarcher from "@/global/classes/canvasObjects/CanvasMarcher";
 import {
     MarcherIdsByTagId,
     SectionAppearance,
@@ -28,10 +26,14 @@ function resolveTagAppearancesForPage(
     );
 }
 
+/**
+ * Each page's appearance stack per marcher: tag, then section and field theme (there are no
+ * per-marcher-page overrides, P7.14), for the drill charts. The video export draws the field's
+ * appearance steps instead (`appearanceSteps.ts`), the same rule by flag beat.
+ */
 export function buildMarcherAppearancesByPageId({
     sortedPages,
     marchers,
-    marcherPagesMap,
     sectionAppearances,
     marcherIdsByTagId,
     allTagAppearances,
@@ -40,7 +42,6 @@ export function buildMarcherAppearancesByPageId({
 }: {
     sortedPages: Page[];
     marchers: Marcher[];
-    marcherPagesMap: MarcherPageMap;
     sectionAppearances: SectionAppearance[];
     marcherIdsByTagId: MarcherIdsByTagId;
     allTagAppearances: TagAppearance[];
@@ -50,7 +51,6 @@ export function buildMarcherAppearancesByPageId({
     const appearancesByPageId: MarcherAppearancesByPageId = new Map();
 
     for (const page of sortedPages) {
-        const marcherPages = marcherPagesMap.marcherPagesByPage[page.id] ?? {};
         const tagAppearances = resolveTagAppearancesForPage(
             page.id,
             allTagAppearances,
@@ -64,75 +64,10 @@ export function buildMarcherAppearancesByPageId({
                 sectionAppearances,
                 marcherIdsByTagId,
                 tagAppearances,
-                marcherPages,
                 fieldProperties,
             }),
         );
     }
 
     return appearancesByPageId;
-}
-
-export function applyMarcherAppearancesForPage({
-    pageId,
-    marcherAppearancesByPageId,
-    canvasMarchersById,
-    fieldProperties,
-}: {
-    pageId: number;
-    marcherAppearancesByPageId: MarcherAppearancesByPageId;
-    canvasMarchersById: Record<number, CanvasMarcher>;
-    fieldProperties: FieldProperties;
-}) {
-    const appearancesByMarcherId = marcherAppearancesByPageId.get(pageId);
-    if (!appearancesByMarcherId) return;
-
-    const labelColor = fieldProperties.theme.defaultMarcher.label;
-    for (const [marcherId, appearances] of Object.entries(
-        appearancesByMarcherId,
-    )) {
-        const canvasMarcher = canvasMarchersById[Number(marcherId)];
-        if (!canvasMarcher) continue;
-        canvasMarcher.setAppearance(
-            appearances,
-            { requestRenderAll: false },
-            labelColor,
-        );
-    }
-}
-
-/**
- * Resolves which page's appearances apply at a playback timestamp.
- * Matches the interval logic used during live animation in useAnimation.
- */
-export function getPlaybackPageForTimeMs(
-    sortedPages: Page[],
-    timeMs: number,
-): Page {
-    if (sortedPages.length === 0) {
-        throw new Error("Cannot resolve playback page without pages");
-    }
-
-    const pagesById = Object.fromEntries(
-        sortedPages.map((page) => [page.id, page]),
-    );
-    const firstPage = sortedPages[0];
-    const firstPageEndMs = (firstPage.timestamp + firstPage.duration) * 1000;
-
-    if (timeMs < firstPageEndMs) {
-        return firstPage;
-    }
-
-    const currentPage = sortedPages.find((page) => {
-        const nextPage = page.nextPageId ? pagesById[page.nextPageId] : null;
-        if (nextPage == null) return false;
-        return (
-            timeMs >= (page.timestamp + page.duration) * 1000 &&
-            timeMs < (nextPage.timestamp + nextPage.duration) * 1000
-        );
-    });
-
-    if (currentPage) return currentPage;
-
-    return sortedPages[sortedPages.length - 1];
 }

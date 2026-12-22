@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
     generateDrillChartExportSVGs,
-    getFieldPropertiesImageElement,
+    getFieldImageForExport,
 } from "@/components/exporting/utils/svg-generator";
 import { buildMarcherAppearancesByPageId } from "@/components/exporting/utils/exportAppearances";
 import {
-    allMarcherPagesQueryOptions,
     allMarchersQueryOptions,
     allSectionAppearancesQueryOptions,
     allTagAppearancesQueryOptions,
@@ -13,12 +12,18 @@ import {
     marcherIdsForAllTagIdsQueryOptions,
     tagAppearanceByPageIdMapQueryOptions,
 } from "@/hooks/queries";
-import type MarcherPageMap from "@/global/classes/MarcherPageIndex";
+import type { PagePositionMap } from "@/components/exporting/utils/exportPagePositions";
 import type Page from "@/global/classes/Page";
 import type Marcher from "@/global/classes/Marcher";
 import type { FieldProperties } from "@openmarch/core";
 import { useTimingObjects } from "@/hooks";
 import { useQuery } from "@tanstack/react-query";
+import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import { timelinePreviewPositions } from "./svgPreviewPositions";
+import { useShowFieldItems } from "@/hooks/useShowFieldItems";
+import type { DrillChartItems } from "@/components/exporting/utils/drillChartProps";
+import { useOffFieldAt } from "@/cues/useFieldPresence";
+import type { OffFieldAt } from "@/cues/offField";
 
 const SVG_GENERATION_ERROR = "ERROR: Failed to generate SVG";
 
@@ -29,12 +34,11 @@ const SvgPreviewHandler: React.FC = () => {
     const handlerRegisteredRef = useRef(false);
 
     const { data: fieldProperties } = useQuery(fieldPropertiesQueryOptions());
-    const { pages = [] } = useTimingObjects() ?? {};
-    const { data: marcherPages } = useQuery(
-        allMarcherPagesQueryOptions({
-            pinkyPromiseThatYouKnowWhatYouAreDoing: true,
-        }),
-    );
+    const { pages = [], beats } = useTimingObjects() ?? {};
+    // The props, drawn on the thumbnail as on the drill charts (#1589)
+    const showItems = useShowFieldItems(beats);
+    // Who a Visible cue takes off the field, left off the thumbnail as off the drill charts
+    const offFieldAt = useOffFieldAt();
     const { data: marchers } = useQuery(allMarchersQueryOptions());
     const { data: sectionAppearances } = useQuery(
         allSectionAppearancesQueryOptions(),
@@ -54,7 +58,6 @@ const SvgPreviewHandler: React.FC = () => {
             !fieldProperties ||
             !marchers?.length ||
             !sectionAppearances ||
-            !marcherPages ||
             !marcherIdsByTagId ||
             !allTagAppearances ||
             !tagAppearanceIdsByPageId ||
@@ -66,7 +69,6 @@ const SvgPreviewHandler: React.FC = () => {
         return buildMarcherAppearancesByPageId({
             sortedPages: pages,
             marchers,
-            marcherPagesMap: marcherPages,
             sectionAppearances,
             marcherIdsByTagId,
             allTagAppearances,
@@ -77,7 +79,6 @@ const SvgPreviewHandler: React.FC = () => {
         fieldProperties,
         marchers,
         sectionAppearances,
-        marcherPages,
         marcherIdsByTagId,
         allTagAppearances,
         tagAppearanceIdsByPageId,
@@ -85,18 +86,25 @@ const SvgPreviewHandler: React.FC = () => {
     ]);
 
     const fieldPropertiesRef = useRef(fieldProperties);
-    const marcherPagesRef = useRef<MarcherPageMap | undefined>(marcherPages);
     const marchersRef = useRef(Array.isArray(marchers) ? marchers : []);
     const pagesRef = useRef(pages);
     const marcherAppearancesByPageIdRef = useRef(marcherAppearancesByPageId);
+    const itemsRef = useRef<DrillChartItems | undefined>(undefined);
+    const offFieldAtRef = useRef<OffFieldAt | null | undefined>(undefined);
+
+    const { isLoading, hasError, data: itemsData, labels } = showItems;
+    useEffect(() => {
+        itemsRef.current =
+            isLoading || hasError ? undefined : { data: itemsData, labels };
+    }, [isLoading, hasError, itemsData, labels]);
+
+    useEffect(() => {
+        offFieldAtRef.current = offFieldAt;
+    }, [offFieldAt]);
 
     useEffect(() => {
         fieldPropertiesRef.current = fieldProperties;
     }, [fieldProperties]);
-
-    useEffect(() => {
-        marcherPagesRef.current = marcherPages;
-    }, [marcherPages]);
 
     useEffect(() => {
         marchersRef.current = Array.isArray(marchers) ? marchers : [];
@@ -114,7 +122,7 @@ const SvgPreviewHandler: React.FC = () => {
         async (
             fieldProps: FieldProperties,
             page: Page,
-            marcherPagesMap: MarcherPageMap | undefined,
+            marcherPagesMap: PagePositionMap | undefined,
             allMarchers: Marcher[],
         ): Promise<string> => {
             try {
@@ -132,7 +140,7 @@ const SvgPreviewHandler: React.FC = () => {
                     );
                 }
 
-                const backgroundImage = await getFieldPropertiesImageElement();
+                const backgroundImage = await getFieldImageForExport();
                 const { SVGs } = await generateDrillChartExportSVGs({
                     fieldProperties: fieldProps,
                     sortedPages: [page],
@@ -146,6 +154,8 @@ const SvgPreviewHandler: React.FC = () => {
                     halfLines: true,
                     individualCharts: false,
                     useImagePlaceholder: false,
+                    items: itemsRef.current,
+                    offFieldAt: offFieldAtRef.current,
                 });
 
                 const svg = SVGs?.[0]?.[0];
@@ -167,7 +177,6 @@ const SvgPreviewHandler: React.FC = () => {
         window.electron.onGetSvgForClose(async () => {
             const currentFieldProps = fieldPropertiesRef.current;
             const currentPages = pagesRef.current;
-            const currentMarcherPages = marcherPagesRef.current;
             const currentMarchers = marchersRef.current;
 
             const firstPage =
@@ -181,6 +190,13 @@ const SvgPreviewHandler: React.FC = () => {
                 );
                 return SVG_GENERATION_ERROR;
             }
+
+            // Sample the live resolver, only when it is ready and without the write lock (P7.7)
+            const currentMarcherPages = await timelinePreviewPositions(
+                useTimelineResolverStore.getState(),
+                firstPage,
+            );
+            if (!currentMarcherPages) return SVG_GENERATION_ERROR;
 
             const svg = await generateSvgPreview(
                 currentFieldProps,

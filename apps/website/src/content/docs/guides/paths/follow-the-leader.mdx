@@ -1,0 +1,188 @@
+---
+title: Follow the leader
+description: Make a line of marchers follow its leader along a trail (follow the leader, FTL, a file), ripple a line into its next form, and set which end of a line leads.
+type: how-to
+covers:
+  - apps/desktop/src/pathways/PathsTab.tsx
+  - apps/desktop/src/pathways/PathPenButton.tsx
+  - apps/desktop/src/pathways/OrderButtons.tsx
+  - apps/desktop/src/pathways/followTool.ts
+  - apps/desktop/src/pathways/followDrag.ts
+  - apps/desktop/src/pathways/useMarcherOrder.tsx
+  - apps/desktop/src/pathways/marcherOrderStore.ts
+  - apps/desktop/src/pathways/MarcherOrderOverlay.tsx
+  - apps/desktop/src/db-functions/timelineTrailDrag.ts
+  - apps/desktop/src/db-functions/timelineTrailRipple.ts
+  - apps/desktop/src/db-functions/rememberedOrder.ts
+  - action:followTrail
+  - action:followPreview
+  - action:followEndsTrail
+  - action:followEndsKeep
+  - action:followEndsRipple
+  - action:reverseTrail
+  - action:toggleMarcherOrder
+  - action:setMarcherOrder
+  - action:reverseMarcherOrder
+  - action:clearMarcherOrder
+  - i18n:pathways.toolbar
+  - i18n:pathways.editor
+  - i18n:pathways.order
+  - i18n:pathways.trail
+  - i18n:fieldDisplay.lineOrder
+sidebar:
+  order: 1
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Select the marchers of a line, select <Ui k="actions.path.follow" /> in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab (<Kbd action="followTrail" />), then drag a trail out of the end that leads and double-click where it ends.</InShort>
+
+In follow the leader, the marcher at one end of a line leads, and everyone behind walks the same trail, turning at the same corners. You draw the trail once, and OpenMarch walks the whole line along it at an even speed.
+
+**Before you start:** the line's marchers stand in a line, curve or arc where the trail starts. In Expert, a trail fills the time from the <Term id="start-flag">start flag</Term> to the <Term id="playhead">playhead</Term>, so put the start flag where the line stands and the playhead where the move ends; selecting a page does both. In Basic, it fills the page the playhead is on.
+
+<Media
+  id="paths-toolbar"
+  alt="The toolbar's Paths tab: Path and Follow, then Record, then Set order with two buttons after it, Reverse order (two arrows) and Clear order (an eraser)."
+  maxWidth={524}
+/>
+
+## Drag out a trail
+
+<Steps>
+
+1. Select the marchers of the line, two or more.
+
+2. In the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, select <Ui k="actions.path.follow" />, or press <Kbd action="followTrail" />. The line shows where it stands when the trail starts, and its two ends pulse.
+
+3. Drag out of the end that leads. The marcher at that end is the leader, and the first leg of the trail runs from it to where you let go.
+
+4. Click to add a corner, or drag to draw a bend by hand. A right-click (or <Kbd keys="Backspace" />) takes back the last point.
+
+5. Double-click where the trail ends, or press <Kbd keys="Enter" />, or select <Ui k="pathways.editor.finish" />.
+
+</Steps>
+
+<Media
+  id="paths-follow-trail"
+  alt="Page 3 with flags F1 to F8 selected. Shift+L is pressed and the line's ends pulse where it stood at Page 2's set. A drag out of F8's end draws a leg up the field, with the line strung along behind F8; a double-click farther right adds a corner and finishes, and the flags end in a line along the trail with F8 in front."
+/>
+
+Where the line stops along the trail becomes its spots at the end of the move. Each marcher walks the trail at its own steady speed. The whole trail is one step to undo.
+
+To leave without drawing, press <Kbd keys="Escape" />: the first press throws away what you've drawn and the ends pulse again, the second leaves.
+
+### Choose the spacing and the ends
+
+While you draw, the bar under the trail sets how the line arrives:
+
+<Media
+  id="paths-follow-bar"
+  alt="The bar under a trail being drawn: a Turns between counts warning, Keep spacing (chosen) and Even, Preview, then From trail (chosen), Keep end spots and a greyed Ripple in, and at the end buttons to remove the last point and cancel, and Finish."
+/>
+
+- <Ui k="pathways.editor.keepSpacing" />: each marcher keeps its distance to the next along the way.
+- <Ui k="pathways.editor.even" />: every marcher ends the same number of steps from the next. Choose the steps with <Ui k="pathways.editor.evenCloser" plain /> and <Ui k="pathways.editor.evenFarther" plain />. It's greyed out when the trail is too short for even steps or someone would have to walk backward.
+- <Ui k="pathways.editor.preview" />: the marchers walk the trail from start to end, again and again, until you select it again. It's off while your system asks for less motion.
+- <Ui k="pathways.editor.endsFromTrail" />: the line stops along the trail, and those become its end spots.
+- <Ui k="pathways.editor.endsKeep" />: the line follows the trail into the end spots it already has on this page.
+- <Ui k="pathways.editor.endsRipple" />: see [Ripple into the next form](#ripple-into-the-next-form).
+
+<Ui k="pathways.editor.endsKeep" plain /> and <Ui k="pathways.editor.endsRipple" plain /> need end spots the line already has on the page: place them first with a shape or by moving the marchers, then select <Ui k="actions.path.follow" plain />.
+
+### Check the corners and the step size
+
+Each corner of the trail shows the counts its marchers turn on. Select a corner's counts to see who turns when. When some turns fall between counts, the bar says <Ui k="pathways.corners.offCountShort" plain />: move the corner, change the spacing, or change the move's counts to put every turn on a count.
+
+When the steps are too big to march, the bar warns about big steps; point at the warning to see who has the farthest to go. Make the move longer or the trail shorter.
+
+## Ripple into the next form
+
+Ripple in walks the line into a form its end spots already make, a line, curve or arc: the leader goes straight to the near end of the form and along it to the far end, and each marcher behind it follows the same way and stops on its own spot.
+
+<Steps>
+
+1. Place the marchers' end spots on the page first, in a line, curve or arc. See [Draw a line or curve](/guides/shapes/draw-a-line/) and [Place marchers into a shape](/guides/shapes/place-marchers/).
+
+2. With the same marchers selected, select <Ui k="actions.path.follow" /> (<Kbd action="followTrail" />).
+
+3. On the bar, select <Ui k="pathways.editor.endsRipple" />.
+
+4. Select the end of the line that leads.
+
+5. Click the end of the form where the line goes in. To go round something first, click corners on the way, then click the form's end.
+
+</Steps>
+
+<Media
+  id="paths-ripple-in"
+  alt="Flags F1 to F8 already placed in a straight line higher up the field at Page 3's set. Shift+L is pressed, Ripple in is selected on the bar, and F8's end is pressed where the line stood at Page 2's set. The pointer moves to the near end of the placed line, and a click there finishes: the trail runs straight from F8's end to the form, and F8 ends at its far end."
+/>
+
+While you draw, the bar says when the leader reaches the form, such as <Ui k="pathways.editor.rippleArrival" values={{ count: "5" }} plain />. <Ui k="pathways.editor.endsRipple" plain /> is greyed out when the end spots don't stand in a line, curve or arc, or the form closes on itself; point at it (or press it on a tablet) to see why.
+
+## Change or remove a trail
+
+With the line selected, its trail shows on the field. The label at the leader's end reads <Ui k="pathways.trail.leader" values={{ marcher: "F8" }} plain />, and the bar under it has:
+
+- <Ui k="actions.path.edit" />: shows the trail's points to drag. Clicking the trail does it too.
+- <Ui k="actions.path.reverse" /> (<Kbd action="reverseTrail" />): the other end of the line leads, and everyone keeps their end spot. It's off for a trail dragged out of the line with <Ui k="pathways.editor.endsFromTrail" plain />; drag a new trail out of the other end instead.
+- <Ui k="actions.path.removeTrail" />, in the ··· menu: the marchers walk straight to the same end spots.
+
+To draw the trail again, select the whole line, and nobody else, and select <Ui k="actions.path.follow" plain /> (<Kbd action="followTrail" />).
+
+## Set which end of a line leads
+
+A line's order says who is first and who is last. <Ui k="actions.path.follow" plain /> uses it to know the line, and a new line, curve or arc of those marchers keeps it ([Who goes where](/guides/shapes/#who-goes-where)). OpenMarch remembers the order a trail or a placed line or arc gives its marchers, and otherwise guesses it from where they stand. An order holds until a later shape takes the marchers, such as a box or a circle.
+
+To set it yourself:
+
+<Steps>
+
+1. Select the marchers of the line, and put the playhead where they stand in it.
+
+2. In the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, select <Ui k="actions.path.setOrder" />, or press <Kbd action="setMarcherOrder" />. Numbers show the order the line has now.
+
+3. Drag through the marchers from the leader to the last one, and let go. Or click the leader, move the pointer over the rest in order, and click again.
+
+</Steps>
+
+<Media
+  id="paths-set-order"
+  alt="Flags F1 to F8 in a straight line at Page 2's set, with F1 numbered 1. Shift+O is pressed, and a drag from F8 toward F1 numbers them 1, 2, 3 from F8 as it passes; once it reaches F1, the line's band is dark at F8, the leader, and pale at F1."
+/>
+
+The order is kept when you let go or click again. Anyone you didn't pass comes after the ones you did, in the order they had. Before that, <Kbd keys="Backspace" /> takes back the last one, <Ui k="pathways.order.doneButton" /> (or <Kbd keys="Enter" />) keeps what you've picked so far, and <Kbd keys="Escape" /> cancels. With nothing picked, <Ui k="pathways.order.doneButton" plain /> keeps the order shown.
+
+The two buttons after <Ui k="actions.path.setOrder" plain /> change the order of the selected marchers at the playhead:
+
+- <Ui k="actions.path.reverseOrder" />: the last marcher leads.
+- <Ui k="actions.path.clearOrder" />: forgets the order you set, and guesses it from where the marchers stand again.
+
+## See a line's order
+
+Turn on <Ui k="fieldDisplay.lineOrder" /> in <Ui k="fieldDisplay.overlays" plain /> on the field's display bar, or press <Kbd action="toggleMarcherOrder" />. Choose <Ui k="fieldDisplay.selected" plain /> for the selected line only, or <Ui k="fieldDisplay.all" plain /> for every line with an order. A band runs under the line's dots, dark at the leader and pale at the last marcher.
+
+<Media
+  id="paths-line-order"
+  alt="Flags F1 to F8 selected in a straight line, with a gray band under their dots that is dark at F8, the leader, and fades to pale at F1."
+  maxWidth={640}
+/>
+
+To check an order for a moment, hold <Kbd keys="Alt" /> with the line selected, or point at <Ui k="actions.path.follow" plain />, <Ui k="actions.path.setOrder" plain /> or the buttons after it: each marcher shows its place in the line. A guessed order shows hollow and dashed.
+
+## On a tablet
+
+<Ui k="actions.path.follow" plain /> and <Ui k="actions.path.setOrder" plain /> are buttons in the <Ui k="toolbar.pathsTab" plain /> tab: tap them, then drag a trail with your finger or Apple Pencil as with the mouse. In <Ui k="actions.path.setOrder" plain />, tap the marchers one at a time from the leader; the order is kept when you've tapped everyone or select <Ui k="pathways.order.doneButton" plain />. See [On a tablet](/guides/workspace/on-a-tablet/).
+
+## Related
+
+- [Draw a line or curve](/guides/shapes/draw-a-line/): place the line a trail starts from, or the form it ripples into.
+- [How shapes work](/guides/shapes/#who-goes-where): how a shape uses the line's order.
+- [See where marchers go](/guides/timeline/see-where-marchers-go/): show every marcher's path.
+- [How the timeline works](/guides/timeline/how-the-timeline-works/): the start flag and the playhead.
