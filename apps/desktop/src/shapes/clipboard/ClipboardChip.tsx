@@ -122,6 +122,8 @@ function ChipOrCard({
     useEffect(() => {
         if (!hovered) return;
         const onMove = (e: PointerEvent) => {
+            // Only the mouse hovers (`onPointerEnter`): a finger or pen elsewhere says nothing of it
+            if (e.pointerType !== "mouse") return;
             if (!box.current?.contains(e.target as Node | null))
                 setHovered(false);
         };
