@@ -97,6 +97,8 @@ export interface Crowd {
     reset(): void;
     /** Number of people currently shown. */
     visibleCount(): number;
+    /** Scales everyone's colors: 1 as painted, less for a dimmer stand. */
+    setLevel(level: number): void;
     dispose(): void;
 }
 
@@ -408,9 +410,12 @@ const LIFT_NORMAL_GLSL = /* glsl */ `
     objectNormal = normalize(objectNormal + vec3(0.0, 0.45, 0.0));
 `;
 
+/** The blocks' shared tint, under each person's own color. */
+const BLOCK_TINT = 0xd2d2d2;
+
 function crowdMaterial(uniforms: CrowdUniforms): MeshStandardMaterial {
     const material = new MeshStandardMaterial({
-        color: 0xd2d2d2,
+        color: BLOCK_TINT,
         roughness: 0.92,
         metalness: 0,
         side: DoubleSide,
@@ -1418,6 +1423,8 @@ export function buildCrowd(
             },
             reset: () => void apply(null, 0),
             visibleCount: () => total - hidden,
+            setLevel: (level) =>
+                void material.color.setHex(BLOCK_TINT).multiplyScalar(level),
             dispose() {
                 geometry.dispose();
                 material.dispose();
@@ -1597,6 +1604,10 @@ export function buildCrowd(
         },
         reset: () => void clear(null, 0),
         visibleCount: () => total - hidden,
+        setLevel(level) {
+            cardMat.color.setScalar(level);
+            nearMat.color.setScalar(level);
+        },
         dispose() {
             cardGeometry.dispose();
             cardMat.dispose();

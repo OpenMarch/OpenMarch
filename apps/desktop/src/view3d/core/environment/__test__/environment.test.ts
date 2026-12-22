@@ -422,6 +422,25 @@ describe("buildCrowd", () => {
         expect(p.away[0]).toBe(0xc23b3b);
     });
 
+    it("setLevel dims every style from its own colors, and back", () => {
+        for (const style of ["blocks", "people"] as const) {
+            const crowd = buildCrowd(straightRows(3, 20), {
+                density: 1,
+                style,
+            });
+            const colors = [crowd.mesh, crowd.near]
+                .filter((m) => m !== null)
+                .map((m) => (m.material as MeshStandardMaterial).color);
+            const full = colors.map((c) => c.r);
+            crowd.setLevel(0.5);
+            crowd.setLevel(0.5);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i] / 2, 6));
+            crowd.setLevel(1);
+            colors.forEach((c, i) => expect(c.r).toBeCloseTo(full[i], 6));
+            crowd.dispose();
+        }
+    });
+
     it("clearAround hides people in range and the latest call wins", () => {
         const crowd = buildCrowd(straightRows(10, 60), { density: 1 });
         const total = crowd.count;

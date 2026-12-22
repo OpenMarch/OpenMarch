@@ -40,7 +40,7 @@ import {
 import { FIELD_SURFACE_Y } from "@/view3d/core/field";
 
 /** The most any point under a performer darkens, all blobs together. */
-export const BLOB_MAX_OPACITY = 0.45;
+export const BLOB_MAX_OPACITY = 0.6;
 /** The round contact blob's radius, meters at height class 1. */
 export const CORE_RADIUS = 0.42;
 /**
@@ -66,8 +66,8 @@ export const STREAK_MAX_LAMP = 2.0;
 /** The sun's streak opacity. */
 export const SUN_STREAK_OPACITY = 0.42;
 /** The lamps' streaks share this much opacity, each at most `LAMP_STREAK_MAX`. */
-export const LAMP_STREAK_TOTAL = 1;
-export const LAMP_STREAK_MAX = 0.3;
+export const LAMP_STREAK_TOTAL = 1.6;
+export const LAMP_STREAK_MAX = 0.5;
 /** The height whose shadow a streak draws, meters (a performer, class 1). */
 export const SHADOW_HEIGHT = 1.75;
 /** Just above the field surface, under the selection rings. */

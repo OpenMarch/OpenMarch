@@ -52,6 +52,13 @@ export interface LightingValues {
     sky: SkyLook;
     /** What the environment map sees below the horizon, sRGB hex. */
     envGround: number;
+    /**
+     * How bright the stands and their crowd are drawn, against their own
+     * colors; 1 when absent. Stadium lamps are shielded and aimed at the
+     * field, which the spots alone don't show: their beams cross the field
+     * and land on the far stand at full strength.
+     */
+    standsLevel?: number;
     kit: KitLightingValues;
 }
 
@@ -223,6 +230,13 @@ const dusk: LightingValues = {
 };
 
 /**
+ * The stadium lamps' color, sRGB hex: a modern LED sports light, about
+ * 5000 K. A warmer lamp turns white uniforms and yard lines cream and the
+ * turf olive.
+ */
+export const LAMP_WHITE = 0xfffaf2;
+
+/**
  * Bloom for the shared night (fork #1267, item 5): the pole heads, light
  * banks, boards and ribbons glow, at high quality only. The threshold is
  * well over 1 after exposure, so white uniforms and yard lines under the
@@ -293,6 +307,7 @@ const night: LightingValues = {
         landSpill: 0.05,
     },
     envGround: 0x6f8058,
+    standsLevel: 0.5,
     kit: {
         ...kitOff,
         lampsOn: true,
@@ -389,6 +404,8 @@ const dieselRoofClosed: LightingValues = {
     },
     sky: { ...night.sky, landSpill: 0.03 },
     envGround: 0x737068,
+    // The hall's own spots stop at the field's edge.
+    standsLevel: 1,
     kit: {
         ...kitOff,
         lampsOn: true,
@@ -483,6 +500,8 @@ const nightpoundHouse: LightingValues = {
 const VENUE_LIGHTING: Readonly<
     Record<string, Partial<Record<LightingPreset, LightingValues>>>
 > = {
+    // The roof already shades the dome's stands from its lights.
+    pro: { night: { ...night, standsLevel: 1 } },
     markDiesel: {
         roofClosed: dieselRoofClosed,
         night: dieselNight,
