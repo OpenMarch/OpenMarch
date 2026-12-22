@@ -100,6 +100,12 @@ export function withStatement<T>(
         }
     }
 
+    // A write sent with no values has them in its text, as each undo statement does, so the same
+    // text won't come again
+    const reads = keyword === "SELECT" || keyword === "WITH";
+    if (!reads && paramSets.every((params) => params.length === 0))
+        return use(db.prepare(sql));
+
     const { schema_version: version } = cache.readSchemaVersion.get() as {
         schema_version: unknown;
     };

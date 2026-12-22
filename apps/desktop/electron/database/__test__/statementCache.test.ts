@@ -154,6 +154,14 @@ describe("prepared statement cache", () => {
         expect(keptStatements(db)).toContain(sql);
     });
 
+    it("doesn't keep a write with its values in its text, as undo sends", () => {
+        const kept = "UPDATE t SET name = ? WHERE id = ?";
+        all(db, kept, "x", 1);
+        all(db, "UPDATE t SET name = 'y' WHERE id = 1");
+        expect(keptStatements(db)).toEqual([kept]);
+        expect(all(db, "SELECT name FROM t WHERE id = 1")).toEqual([["y"]]);
+    });
+
     it("answers in arrays and leaves no value behind for the next call", async () => {
         const sql = "SELECT ? AS a, ? AS b";
         expect(await handleSqlProxyWithDb(db, sql, [1, "x"], "get")).toEqual({
