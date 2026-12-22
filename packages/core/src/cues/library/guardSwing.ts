@@ -1,10 +1,10 @@
 /**
  * The swing flags' Position values: a swing flag's positions, then its
  * circles and its toss. One set for a swing flag and for double swing
- * flags: a pair plays the moves with a flag in each hand, one following
- * the other, and throws the right one (the 3D View's `swing.ts`). Modern
- * color guard names (WGI and DCI), first takes (2026-12-21). The 6 ft flag's values don't
- * fit a swing flag: its poses are two hands on a long pole.
+ * flags: a pair plays the moves with a flag in each hand and throws the
+ * right one (the 3D View's `swing.ts`). Modern color guard names (WGI and
+ * DCI), first takes (2026-12-21). The 6 ft flag's values don't fit a swing
+ * flag: its poses are two hands on a long pole.
  */
 import type { CueSettingField, CueValue, PerformerCarry } from "../types";
 import { TOSS_TURNS, position, toss } from "./define";

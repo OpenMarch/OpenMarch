@@ -140,6 +140,47 @@ describe("swing flags playing their circles", () => {
                 }
             });
 
+    // The owner, 2026-12-22, of the low sweep and the reverse circle:
+    // "Momentum looks all wrong". The silk jumped to its other side as the
+    // pole turned back, folded in half (18% open).
+    for (const family of FAMILIES)
+        for (const name of FIGURES)
+            it(`${family} ${name}: a silk goes round its pole as one sheet, and hangs soon after the stop`, () => {
+                const stage = swing(family, figure(name, 4));
+                for (const i of silksOf(family)) {
+                    let open = Infinity;
+                    let jump = 0;
+                    let last: THREE.Vector3 | null = null;
+                    const fly = () => {
+                        const s = stage.silk(i);
+                        return s
+                            .point(1, 0.5)
+                            .sub(
+                                s
+                                    .point(0, 0)
+                                    .add(s.point(0, 1))
+                                    .multiplyScalar(0.5),
+                            )
+                            .divideScalar(s.fly);
+                    };
+                    for (let c = 8; c <= 13; c += 1 / 16) {
+                        stage.set(c);
+                        const out = fly();
+                        open = Math.min(open, out.length());
+                        out.normalize();
+                        if (last) jump = Math.max(jump, last.angleTo(out));
+                        last = out;
+                    }
+                    expect(open, `${i} open`).toBeGreaterThan(0.45);
+                    expect(jump * (180 / Math.PI), `${i} jump`).toBeLessThan(
+                        50,
+                    );
+                    // a count and a half after, it is below its pole's middle
+                    stage.set(13.5);
+                    expect(fly().y, `${i} hangs`).toBeLessThan(-0.1);
+                }
+            });
+
     for (const family of FAMILIES)
         for (const turns of [1, 2])
             it(`${family} toss, a ${turns}: both poles and silks clear of the body and the ground`, () => {

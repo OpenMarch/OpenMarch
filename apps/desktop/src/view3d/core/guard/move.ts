@@ -147,6 +147,15 @@ export interface GuardMove {
     ends?: string;
     /** spin only: counts per loop. A cue spins whole loops and holds for what is left. */
     loop?: number;
+    /**
+     * spin only, and only without `enters` or `ways`: the keys of a whole
+     * run of `loops` loops, 0 to `loops * loop`, played in place of `keys`
+     * over and over. For a figure with momentum (the swing flags'): it
+     * gathers from rest, speeds up as it falls, and slows to its stop, so
+     * its first loop and its last aren't like the ones between. It starts
+     * and ends in the first of `keys`. The same `loops` gives the same array.
+     */
+    run?: (loops: number) => readonly MoveKey[];
     /** spin only: the plane it turns in, for the silk. Absent: toaster. */
     plane?: Plane;
     /**

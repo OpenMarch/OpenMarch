@@ -263,6 +263,11 @@ and is still on the catch grips on time.
   (absent: toaster). `keys` run from 0 to `loop` and the last key is the same
   frame as the first. A cue spins whole loops and holds the first key's pose
   for what is left. A cue shorter than a loop does not spin at all.
+- `run(loops)`, when a spin has it, gives the keys of the whole run, played in
+  place of `keys` over and over: for a figure with momentum, whose first loop
+  gathers and whose last slows (the swing flags', [swing.md](swing.md#momentum)).
+  It starts and ends in the first of `keys`, and can't go with `enters` or
+  `ways`.
 - A spin's `plane` only labels the turn, for the silk and for
   `MoveSample.turnRate`. It does not turn anything: the keys alone turn the
   piece, so they must be in the plane they name.

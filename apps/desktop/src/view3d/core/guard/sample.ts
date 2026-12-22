@@ -1686,14 +1686,20 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     const [starts, ends] = [changeIn, length - changeOut];
     const room = ends - starts;
     // whole loops only, so it stops as it started; what is left of the cue it holds
-    const spun = loopsIn(room, loop) * loop;
+    const loops = loopsIn(room, loop);
+    const spun = loops * loop;
+    const run = loops > 0 ? move.run?.(loops) : undefined;
     const spinning = t > starts && t < starts + spun;
     const slide = changeIn === 0 ? slideCounts(move, spun) : 0;
     const sample = (hold: Hold, on: Pose["on"]): MoveSample =>
         spinSample(
             hold,
             on,
-            spinning ? loopRate(move, loop, plane, t - starts) : 0,
+            !spinning
+                ? 0
+                : run
+                  ? trackRate(run, plane, t - starts)
+                  : loopRate(move, loop, plane, t - starts),
             plane,
         );
     const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
@@ -1701,10 +1707,11 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     if (t >= length) return sample(ctx.to, to.on);
     // the loop's pose at count `x` of the cue: standing in its first key once the whole loops are done
     const track = (x: number) =>
-        trackPose(
-            move.keys,
-            x > starts && x < starts + spun ? (x - starts) % loop : 0,
-        );
+        x > starts && x < starts + spun
+            ? run
+                ? trackPose(run, x - starts)
+                : trackPose(move.keys, (x - starts) % loop)
+            : trackPose(move.keys, 0);
     const first = track(0);
     const change = endChange(ctx, [changeIn, changeOut], first, first, t);
     if (change) return sample(change.hold, change.on);

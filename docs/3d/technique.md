@@ -684,6 +684,12 @@ per height class, loaded only for a show with percussion.
   the audience sees the flag"). The pole turns in the plane parallel to the
   front sideline. The arm is long as the flag goes out and folds as it comes
   over and across the body.
+- **A swing flag has momentum** (owner, 2026-12-22, of the low sweep and the
+  reverse circle: "Momentum looks all wrong"). No figure turns at one speed:
+  it winds up, gathers from rest, whips through the bottom, floats over the
+  top and slows to its stop. The silk has a way of its own too: as the pole
+  brakes and turns back the silk carries on past it, goes round the pole as
+  one sheet and trails on the other side, and after the stop it falls to hang.
 - **A swing flag is as often one as two** (owner, 2026-12-21). One flag has
   work of its own, not half of a pair's: it crosses to the other side of the
   body, and the free arm finishes the line out to the side.
@@ -693,7 +699,8 @@ per height class, loaded only for a show with percussion.
   goes the same way round, one flag a quarter turn behind the other.
   (The owner, 2026-12-21, turned down the pair in opposition and the way its
   flags moved.) Both silks fly open and flat to the audience, behind their
-  poles, and never fold up edge on or wind round them. The 6 ft
+  poles, and never fold up edge on or wind round them. In the low sweep a
+  pair's two swing the same way side by side. The 6 ft
   flag's positions and moves don't fit a swing flag. Details and what is for
   the owner to look at: [guard/swing.md](guard/swing.md).
 - Flag and Color Guard sections carry the 6 ft flag and Rifle sections the

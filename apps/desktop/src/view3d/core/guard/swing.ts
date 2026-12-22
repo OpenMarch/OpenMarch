@@ -25,7 +25,15 @@ import { across, axisAngle, cross, rotate } from "./frame";
 import type { GuardFamily, HoldRef } from "./index";
 import { FOOT } from "./arc";
 import type { GuardFamilyId, GuardMove, HandKey, MoveKey } from "./move";
-import { PALM, SHOULDER, eased, holdOfPose, palmOf, poseOfKey } from "./pose";
+import {
+    PALM,
+    SHOULDER,
+    clamped,
+    eased,
+    holdOfPose,
+    palmOf,
+    poseOfKey,
+} from "./pose";
 
 const INCH = 0.0254;
 /**
@@ -262,19 +270,19 @@ const swingKey = (at: number, pose: SwingPose, left: HandKey): MoveKey => ({
     left,
 });
 
-/** Keys a figure plays a loop with: enough that the piece cuts no corner worth seeing. */
-const KEYS_PER_LOOP = 32;
+/** Keys a count of a figure is played with: enough that the piece cuts no corner worth seeing. */
+const KEYS_PER_COUNT = 16;
 
-/** The angle of each flag on its own side of the wheel, a share of the way round the loop (0 to 1). */
-interface Figure {
-    /** One flag. */
-    single: (phase: number) => number;
-    /** Two: the right's and the left's, each seen from its own side (0 out, 180 across the front). One's going up as the other's goes down is both turning the same way to the audience. */
-    pair: (phase: number) => [number, number];
-    /** How far the right flag of the two is the one that leads, 0 to 1. Absent: 1. */
-    rightLeads?: (phase: number) => number;
-    entersFor?: GuardMove["entersFor"];
+/** Where a figure has its flags at a moment. */
+interface FigurePose {
+    /** The right flag's angle on the wheel, and in a pair the left's, each seen from its own side (0 out, 180 across the front). One's going up as the other's goes down is both turning the same way to the audience. */
+    right: number;
+    left: number;
+    /** How far the right flag of the two is the one that leads, 0 to 1. */
+    rightLeads: number;
 }
+/** A figure over a whole run of `loops` loops: where it is at each count of it. */
+type Figure = (pair: boolean, loops: number) => (count: number) => FigurePose;
 
 /**
  * How far a pair's hands part as their poles come across the middle, meters:
@@ -302,32 +310,116 @@ function parted(angle: number, leads: number): SwingPose {
     };
 }
 
+/**
+ * A swing's momentum. Its speed goes as a pendulum's does, quickest through
+ * the bottom and slowest over the top: the square of it `GRAVITY` more than
+ * its middle at the bottom and as much less at the top. By eye from footage:
+ * a circle floats out and up, falls over and whips through the bottom.
+ */
+const GRAVITY = 0.5;
+/** Counts a turn takes to gather from rest, and to come to rest. */
+const GATHERS = 0.9;
+const SLOWS = 0.8;
+/** A turn winds up first: how far it goes back the other way, degrees, and over how many counts. */
+const WINDS_UP = 12;
+const WIND_UP = 0.8;
+/** The steps a turn is worked out in, a count. */
+const STEPS = 64;
+
+/**
+ * A turn of `degrees` (its sign the way round) from rest to rest over
+ * `counts`: how far round it is at each count. `heft` is the angle its
+ * weight is at when it starts, seen as the wheel is, and `weight` how much
+ * it feels it (a pair's two flags are a quarter turn apart, so together
+ * they hang and float less than one).
+ */
+function swungTurn(
+    degrees: number,
+    counts: number,
+    heft: number,
+    weight: number,
+): (count: number) => number {
+    const n = Math.round(counts * STEPS);
+    const total = Math.abs(degrees);
+    const way = Math.sign(degrees);
+    const short = Math.min(1, counts / (GATHERS + SLOWS));
+    const turned = (speed: number): number[] => {
+        const at = [0];
+        for (let i = 0; i < n; i++) {
+            const t = (i + 0.5) / STEPS;
+            const drive =
+                eased(t / (GATHERS * short)) *
+                eased((counts - t) / (SLOWS * short));
+            const high = Math.sin((heft + way * at[i]) * DEG);
+            const pace = Math.sqrt(1 - GRAVITY * weight * high);
+            at.push(at[i] + (speed * drive * pace) / STEPS);
+        }
+        return at;
+    };
+    // the speed that gets it there on the count
+    let [slow, fast] = [0, (8 * total) / counts];
+    for (let k = 0; k < 40; k++) {
+        const speed = (slow + fast) / 2;
+        if (turned(speed)[n] < total) slow = speed;
+        else fast = speed;
+    }
+    const at = turned(fast);
+    const scale = total / at[n];
+    return (count) => {
+        const x = clamped(count / counts) * n;
+        const i = Math.min(Math.floor(x), n - 1);
+        const round = scale * (at[i] + (x - i) * (at[i + 1] - at[i]));
+        const back = Math.sin(Math.PI * clamped(count / WIND_UP)) ** 2;
+        return way * (round - WINDS_UP * back);
+    };
+}
+
+/** A swing from side to side through the ends given, one each count: a pendulum, still at each end and quickest between them. */
+const swungBetween =
+    (ends: readonly number[]) =>
+    (count: number): number => {
+        const i = Math.min(Math.max(Math.floor(count), 0), ends.length - 2);
+        const u = clamped(count - i);
+        return (
+            ends[i] +
+            ((ends[i + 1] - ends[i]) * (1 - Math.cos(Math.PI * u))) / 2
+        );
+    };
+
 /** Counts a silk takes to come round to the side it trails on, and flat to the audience. */
 const SILK_COMES_ROUND = 0.5;
 
-/** A spin that plays `at` once a loop of `loop` counts. */
+/** A spin that plays `at`, a loop of `loop` counts. */
 function figure(
     id: string,
     family: GuardFamilyId,
     loop: number,
-    { single, pair, rightLeads = () => 1, entersFor }: Figure,
+    at: Figure,
+    entersFor: GuardMove["entersFor"],
 ): GuardMove {
-    const keys = Array.from({ length: KEYS_PER_LOOP + 1 }, (_, i) => {
-        const phase = i / KEYS_PER_LOOP;
-        if (family === "swingFlag")
-            return swingKey(
-                loop * phase,
-                wheelAt(single(phase)),
-                armKey(FREE_LEFT),
-            );
-        const [right, left] = pair(phase);
-        const leads = rightLeads(phase);
-        return swingKey(
-            loop * phase,
-            parted(right, leads),
-            leftOn(parted(left, 1 - leads)),
+    const pair = family === "doubleSwingFlag";
+    const runs = new Map<number, readonly MoveKey[]>();
+    const run = (loops: number): readonly MoveKey[] => {
+        const made = runs.get(loops);
+        if (made) return made;
+        const where = at(pair, loops);
+        const keys = Array.from(
+            { length: loops * loop * KEYS_PER_COUNT + 1 },
+            (_, i) => {
+                const count = i / KEYS_PER_COUNT;
+                const { right, left, rightLeads } = where(count);
+                return pair
+                    ? swingKey(
+                          count,
+                          parted(right, rightLeads),
+                          leftOn(parted(left, 1 - rightLeads)),
+                      )
+                    : swingKey(count, wheelAt(right), armKey(FREE_LEFT));
+            },
         );
-    });
+        runs.set(loops, keys);
+        return keys;
+    };
     return {
         id,
         family,
@@ -336,76 +428,129 @@ function figure(
         loop,
         plane: "toaster",
         silkInPlane: SILK_COMES_ROUND,
-        keys,
-        ...(entersFor ? { entersFor } : {}),
+        keys: run(1),
+        run,
+        entersFor,
     };
 }
 
 /**
- * The positions with the flag up are a quarter turn or more from where a
- * figure starts low or out to the side: they take half a count into it and
- * out of it, where the quarter-count blend would snap the pole round.
+ * The other positions are far from down 45, where every figure starts from
+ * rest: half a count into it and out of it, where the quarter-count blend
+ * would snap the pole there and stop it dead.
  */
-const FROM_HIGH: GuardMove["entersFor"] = {
+const FROM_REST: GuardMove["entersFor"] = {
     "swing.up45": 0.5,
+    "swing.side": 0.5,
     "swing.high": 0.5,
 };
 
-const TURN = 2 * Math.PI;
+/** Where a flag's weight is as it starts, and a pair's: straight down between the two, and the share of one flag's. */
+const HEFT = { one: DOWN45, pair: -90, share: Math.SQRT1_2 };
+/** A turn out of down 45: one flag's, or a pair's V as one. */
+const turnOf = (pair: boolean, degrees: number, counts: number, from = 0) =>
+    swungTurn(
+        degrees,
+        counts,
+        (pair ? HEFT.pair : HEFT.one) + from,
+        pair ? HEFT.share : 1,
+    );
+/** Both flags `turned` degrees round from the V: a quarter turn apart all the way. */
+const vAt = (turned: number, rightLeads: number): FigurePose => ({
+    right: DOWN45 + turned,
+    left: DOWN45 - turned,
+    rightLeads,
+});
+
 /**
- * The figures. A pair works the same way round, one flag a quarter turn
- * behind the other, out of the V both wait in at down 45: the V turns as
- * one, so neither flag has to change into a figure or out of it. Each silk
- * trails back over the flag that follows. (Half a turn apart, both forearms
- * crossed the chest at once and both silks hung in front of the performer;
- * owner, 2026-12-21.)
+ * The low sweep's ends, degrees: past down 45 on the far side and a little
+ * past it on the way back, as a swing carries on up. And the lift a pair's
+ * left flag has while it waits for the right one to come over.
  */
-const FIGURES: Readonly<Record<string, { loop: number; figure: Figure }>> = {
+const SWEEPS = { far: -145, near: -36, waits: -30 };
+
+/**
+ * The figures. A circle's pair works the same way round, one flag a quarter
+ * turn behind the other, out of the V both wait in at down 45: the V turns
+ * as one, so neither flag has to change into a figure or out of it. Each
+ * silk trails back over the flag that follows. (Half a turn apart, both
+ * forearms crossed the chest at once and both silks hung in front of the
+ * performer; owner, 2026-12-21.) Each gathers from rest, falls and floats
+ * with its weight, and slows to a stop (owner, 2026-12-22: the momentum
+ * looked wrong when they turned at one speed).
+ */
+const FIGURES: Readonly<
+    Record<
+        string,
+        { loop: number; figure: Figure; entersFor: GuardMove["entersFor"] }
+    >
+> = {
     /** Out, up, over the head, in across the front and down. */
     "swing.circle": {
         loop: 2,
-        figure: {
-            single: (p) => DOWN45 + 360 * p,
-            pair: (p) => [DOWN45 + 360 * p, DOWN45 - 360 * p],
-            entersFor: FROM_HIGH,
+        figure: (pair, loops) => {
+            const turned = turnOf(pair, 360 * loops, 2 * loops);
+            return (count) => vAt(turned(count), 1);
         },
+        entersFor: FROM_REST,
     },
     /** The same wheel the other way: down and in across the front first. */
     "swing.reverseCircle": {
         loop: 2,
-        figure: {
-            single: (p) => DOWN45 - 360 * p,
-            pair: (p) => [DOWN45 - 360 * p, DOWN45 + 360 * p],
-            rightLeads: () => 0,
-            entersFor: FROM_HIGH,
+        figure: (pair, loops) => {
+            const turned = turnOf(pair, -360 * loops, 2 * loops);
+            return (count) => vAt(turned(count), 0);
         },
+        entersFor: FROM_REST,
     },
-    /** A pendulum: down 45 on one side, through the bottom, to down 45 on the other and back. A pair's V rocks from side to side, neither flag crossing the other's side. */
+    /**
+     * A pendulum: from down 45 through the bottom, up on the other side and
+     * back, a count each way. A pair's two swing the same way, side by side:
+     * the right goes over on the first count while the left waits, they swing
+     * together from then on, and on the last count the right comes back alone
+     * and opens the V again.
+     */
     "swing.lowSweep": {
         loop: 2,
-        figure: {
-            single: (p) => -90 + 45 * Math.cos(TURN * p),
-            pair: (p) => {
-                const swing = 45 * Math.sin(TURN * p);
-                return [DOWN45 + swing, DOWN45 - swing];
-            },
-            // from straight up it is half a turn down
-            entersFor: { ...FROM_HIGH, "swing.high": 0.75 },
+        figure: (_, loops) => {
+            const { far, near, waits } = SWEEPS;
+            const n = 2 * loops;
+            const right = Array.from({ length: n + 1 }, (_, i) =>
+                i === 0 || i === n ? DOWN45 : i % 2 ? far : near,
+            );
+            const left = right.map((_, i) =>
+                i === 0 || i === n
+                    ? DOWN45
+                    : i % 2 === 0
+                      ? far
+                      : i === 1 || i === n - 1
+                        ? waits
+                        : near,
+            );
+            const [r, l] = [swungBetween(right), swungBetween(left)];
+            return (count) => ({
+                right: r(count),
+                left: l(count),
+                rightLeads: 1,
+            });
         },
+        entersFor: { ...FROM_REST, "swing.high": 0.75 },
     },
-    /** From down 45 up and over the head to down 45 on the other side, and back over. A pair's V goes over with it, and back. */
+    /** From down 45 up and over the head to down 45 on the other side, and back over, two counts each way. A pair's V goes over with it, and back. */
     "swing.overTop": {
         loop: 4,
-        figure: {
-            single: (p) => 90 - 135 * Math.cos(TURN * p),
-            pair: (p) => {
-                const over = 135 - 135 * Math.cos(TURN * p);
-                return [DOWN45 + over, DOWN45 - over];
-            },
-            // they trade as the two turn back, the left's hand up and out
-            rightLeads: (p) =>
-                1 - eased((p - 0.35) / 0.3) + eased((p - 0.95) / 0.05),
+        figure: (pair) => {
+            const over = turnOf(pair, 270, 2);
+            const back = turnOf(pair, -270, 2, 270);
+            return (count) => {
+                const x = count % 4;
+                // they trade as the two turn back, the left's hand up and out
+                const leads =
+                    1 - eased((x - 1.4) / 1.2) + eased((x - 3.8) / 0.2);
+                return vAt(x < 2 ? over(x) : 270 + back(x - 2), leads);
+            };
         },
+        entersFor: FROM_REST,
     },
 };
 
@@ -465,8 +610,8 @@ function swingFamily(family: "swingFlag" | "doubleSwingFlag"): GuardFamily {
     const position = (id: string, angle: number) =>
         swingPosition(id, family, angle);
     const moves = [
-        ...Object.entries(FIGURES).map(([id, { loop, figure: f }]) =>
-            figure(id, family, loop, f),
+        ...Object.entries(FIGURES).map(([id, f]) =>
+            figure(id, family, f.loop, f.figure, f.entersFor),
         ),
         swingToss(family),
     ];

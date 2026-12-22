@@ -230,8 +230,8 @@ describe("the swing flags' moves", () => {
         }
     });
 
-    it("keeps a pair's second flag a quarter turn from the first through every figure, out of the V they wait in", () => {
-        for (const id of FIGURES) {
+    it("keeps a pair's second flag a quarter turn from the first round every turn, out of the V they wait in", () => {
+        for (const id of FIGURES.filter((f) => f !== "swing.lowSweep")) {
             const { keys } = guardMoveIn(id, "doubleSwingFlag")!;
             for (const k of keys) {
                 const [r, l] = [k.piece.bellAxis, k.left.fingers!];
@@ -268,6 +268,77 @@ describe("the swing flags' moves", () => {
         const over = between("swing.overTop");
         expect(over[0]).toBeGreaterThan(0.08);
         expect(over.at(-1)).toBeLessThan(-0.08);
+    });
+
+    /** How fast the right pole turns to the audience, degrees a count, and its angle, every 1/16 count. */
+    const speeds = (
+        id: string,
+        family: (typeof FAMILIES)[number],
+        length = 4,
+    ) => {
+        const move = guardMoveIn(id, family)!;
+        const up = holdOf(family, "up");
+        const at = (t: number) => {
+            const [x, y] = sampleMove(move, { from: up, to: up, length }, t)
+                .hold.instrument.bellAxis;
+            return (Math.atan2(y, -x) * 180) / Math.PI;
+        };
+        return Array.from({ length: length * 16 }, (_, i) => {
+            const [a, b] = [at(i / 16), at((i + 1) / 16)];
+            const turned = ((b - a + 540) % 360) - 180;
+            return { t: i / 16, angle: a, speed: Math.abs(turned) * 16 };
+        });
+    };
+
+    // The owner, 2026-12-22: "Momentum looks all wrong". Every figure turned
+    // at one speed, from a dead start to a dead stop.
+    it("gathers every figure from rest and slows it to its stop", () => {
+        for (const family of FAMILIES)
+            for (const id of FIGURES) {
+                const s = speeds(id, family);
+                const most = Math.max(...s.map((x) => x.speed));
+                expect(s[0].speed, id).toBeLessThan(0.15 * most);
+                expect(s.at(-1)!.speed, id).toBeLessThan(0.15 * most);
+                // and never jumps: 60 degrees a count in a 16th at most
+                for (let i = 1; i < s.length; i++)
+                    expect(
+                        Math.abs(s[i].speed - s[i - 1].speed),
+                        `${family} ${id} ${s[i].t}`,
+                    ).toBeLessThan(60);
+            }
+    });
+
+    it("whips a circle through the bottom and floats it over the top, either way round", () => {
+        for (const id of ["swing.circle", "swing.reverseCircle"]) {
+            // the middle of a long run, clear of its start and stop
+            const s = speeds(id, "swingFlag", 8).filter(
+                (x) => x.t > 2 && x.t < 6,
+            );
+            const near = (angle: number) => {
+                const v = s.filter((x) => Math.abs(x.angle - angle) < 12);
+                return v.reduce((sum, x) => sum + x.speed, 0) / v.length;
+            };
+            expect(near(-90) / near(90), id).toBeGreaterThan(1.5);
+        }
+    });
+
+    it("swings a pair's low sweep the same way at once, side by side, still at each end", () => {
+        const move = guardMoveIn("swing.lowSweep", "doubleSwingFlag")!;
+        const keys = move.run!(2);
+        const at = (count: number) => {
+            const k = keys.find((x) => x.at === count)!;
+            return [k.piece.bellAxis, k.left.fingers!];
+        };
+        // through the bottom together, both poles near straight down
+        for (const count of [1.5, 2.5])
+            for (const pole of at(count)) expect(pole[1]).toBeLessThan(-0.9);
+        // at the ends both point to the same side: the performer's right, then their left
+        for (const pole of at(2)) expect(pole[0]).toBeLessThan(-0.7);
+        for (const pole of at(3)) expect(pole[0]).toBeGreaterThan(0.7);
+        // and it opens out of the V and closes into it
+        const [first, last] = [keys[0], keys.at(-1)!];
+        for (let i = 0; i < 3; i++)
+            expect(last.piece.origin[i]).toBeCloseTo(first.piece.origin[i], 6);
     });
 
     it("turns whole figures in the counts the planner takes for them", () => {
