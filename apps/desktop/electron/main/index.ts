@@ -111,9 +111,7 @@ import {
 import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
-import { PDFExportService } from "./services/export-service";
 import { exportShowName } from "./services/exportFileName";
-import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
     getRecentFiles,
@@ -1229,15 +1227,19 @@ ipcMain.handle(UPDATE_IPC_CHANNELS.moveToApplications, async () => {
     return moved;
 });
 
+// Loaded at the first export rather than at launch: the PDF writer and HTML sanitizer are large
+const pdfExport = async () =>
+    (await import("./services/export-service")).PDFExportService;
+const videoExport = async () =>
+    (await import("./services/video-export-service")).VideoExportService;
+
 function initGetters() {
     // Exports
     ipcMain.handle("export:pdf", async (_, params) => {
         await publishBeforeExport();
-        return await PDFExportService.export(
-            params.sheets,
-            params.organizeBySection,
-            params.quarterPages,
-        );
+        return await (
+            await pdfExport()
+        ).export(params.sheets, params.organizeBySection, params.quarterPages);
     });
 
     // Create Export Directory
@@ -1245,13 +1247,13 @@ function initGetters() {
         "export:createExportDirectory",
         async (_, defaultName: string) => {
             await publishBeforeExport();
-            return await PDFExportService.createExportDirectory(defaultName);
+            return await (await pdfExport()).createExportDirectory(defaultName);
         },
     );
 
     // Export SVG pages to PDF
     ipcMain.handle("export:generateDocForMarcher", async (_, args) => {
-        return await PDFExportService.generateDocForMarcher(args);
+        return await (await pdfExport()).generateDocForMarcher(args);
     });
 
     // Video export (streamed file writing)
@@ -1259,23 +1261,23 @@ function initGetters() {
         "export:videoStart",
         async (event, fileExtension: string) => {
             await publishBeforeExport();
-            return await VideoExportService.start(fileExtension, event.sender);
+            return await (
+                await videoExport()
+            ).start(fileExtension, event.sender);
         },
     );
     ipcMain.handle(
         "export:videoChunk",
         async (_, sessionId: string, data: Uint8Array, position: number) => {
-            return await VideoExportService.writeChunk(
-                sessionId,
-                data,
-                position,
-            );
+            return await (
+                await videoExport()
+            ).writeChunk(sessionId, data, position);
         },
     );
     ipcMain.handle(
         "export:videoEnd",
         async (_, sessionId: string, success: boolean) => {
-            return await VideoExportService.end(sessionId, success);
+            return await (await videoExport()).end(sessionId, success);
         },
     );
 
@@ -1286,7 +1288,7 @@ function initGetters() {
 
     // Opens the export directory
     ipcMain.handle("open-export-directory", async (_, exportDir: string) => {
-        return PDFExportService.openExportDirectory(exportDir);
+        return (await pdfExport()).openExportDirectory(exportDir);
     });
 
     // Export Full Charts
