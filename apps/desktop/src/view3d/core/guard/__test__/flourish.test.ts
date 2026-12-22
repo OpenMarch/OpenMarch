@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
-import { GUARD_FAMILIES, guardMoveOf, holdOf } from "../index";
+import { GUARD_FAMILIES, guardMoveOf } from "../index";
 import { sampleMove } from "../sample";
 import { checkMove } from "./checkMove";
 
@@ -13,16 +13,14 @@ const degreesApart = (a: Vec3, b: Vec3) =>
         180) /
     Math.PI;
 
-/** Figure eights a flourish of `length` counts turns: as many as fit at two counts each between its half-count ends, at least one. */
-const figuresIn = (length: number) => Math.max(1, Math.floor((length - 1) / 2));
+/** Figure eights a flourish of `length` counts turns: as many as fit at two counts each between its half-count ends. */
+const figuresIn = (length: number) => Math.max(0, Math.floor((length - 1) / 2));
 
 describe.each(["rifle", "sabre"] as const)(
     "a %s flourish fills its cue (sustained, 2026-12-19)",
     (family) => {
         const FLOURISH = guardMoveOf(`builtin:${family}.flourish`)!;
-        const positions: Hold[] = Object.keys(
-            GUARD_FAMILIES[family].positions,
-        ).map((id) => holdOf(family, id as never));
+        const positions = Object.values(GUARD_FAMILIES[family].positions);
         const LENGTHS = [3, 4, 5, 6, 8];
         const STEP = 1 / 64;
         const point = (length: number, from: Hold, to: Hold, t: number) =>
@@ -71,6 +69,68 @@ describe.each(["rifle", "sabre"] as const)(
                 expect(tops, `${length} counts`).toBe(2 * figuresIn(length));
             }
             expect([3, 4, 5, 6, 8].map(figuresIn)).toEqual([1, 1, 2, 2, 3]);
+        });
+
+        it("changes in and out without turning if even one figure won't fit", () => {
+            const [from, to] = positions;
+            for (const length of [1, 2, 2.99]) {
+                const at = (t: number) =>
+                    sampleMove(FLOURISH, { length, from, to }, t);
+                expect(at(-STEP).hold).toEqual(from);
+                expect(at(length + STEP).hold).toEqual(to);
+                for (let t = 0.5; t <= length - 0.5; t += 0.125)
+                    expect(at(t)).toEqual(at(0.5));
+            }
+        });
+
+        it("returns to the first key with zero turn rate as the change out starts", () => {
+            const [from, to] = positions;
+            // 32 counts share 31 counts among 15 figures. Multiplying
+            // the rounded duration of one figure by 15 overshoots 31.
+            for (const length of [4.5, 32, 256]) {
+                const at = (t: number) =>
+                    sampleMove(FLOURISH, { length, from, to }, t);
+                expect(at(length - 0.5)).toEqual(at(0.5));
+                expect(at(length - 0.5).turnRate).toBe(0);
+            }
+        });
+
+        it("has the first key's grips at each join between figures", () => {
+            const [from, to] = positions;
+            for (const length of [8, 32, 256]) {
+                const at = (t: number) =>
+                    sampleMove(FLOURISH, { length, from, to }, t);
+                const figures = figuresIn(length);
+                for (let i = 1; i < figures; i++)
+                    expect(at(0.5 + ((length - 1) * i) / figures).on).toEqual(
+                        at(0.5).on,
+                    );
+            }
+        });
+
+        it("scales the pose timing and turn rate together through the last figure", () => {
+            const [from, to] = positions;
+            for (const length of [4.5, 4.99, 5, 8, 32, 256]) {
+                const pace = (length - 1) / figuresIn(length);
+                const at = (length: number, t: number) =>
+                    sampleMove(FLOURISH, { length, from, to }, t);
+                for (const fraction of [0.125, 0.5, 0.875]) {
+                    const written = at(3, 0.5 + 2 * fraction);
+                    const last = at(
+                        length,
+                        length - 0.5 - pace * (1 - fraction),
+                    );
+                    expect(last.hold.instrument.bellAxis).toEqual(
+                        written.hold.instrument.bellAxis.map((v) =>
+                            expect.closeTo(v, 8),
+                        ),
+                    );
+                    expect(last.turnRate).toBeCloseTo(
+                        (written.turnRate * 2) / pace,
+                        8,
+                    );
+                }
+            }
         });
 
         it("is never faster than its written pace", () => {
