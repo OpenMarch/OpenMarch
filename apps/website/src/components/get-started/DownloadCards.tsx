@@ -6,6 +6,7 @@ import {
     DialogTitle,
     DialogDescription,
     DialogClose,
+    getButtonClassName,
 } from "@openmarch/ui";
 import { LogoWindows, LogoMacOS, LogoLinux } from "@/components/Logos";
 import { HeartIcon } from "@phosphor-icons/react";
@@ -81,19 +82,25 @@ export default function DownloadCards() {
                                     href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-x86_64.AppImage`}
                                     onClick={handleDownloadClick}
                                     download
+                                    aria-label="Download AppImage for x64"
+                                    className={getButtonClassName({
+                                        variant: "secondary",
+                                        size: "compact",
+                                    })}
                                 >
-                                    <Button variant="secondary" size="compact">
-                                        x64
-                                    </Button>
+                                    x64
                                 </a>
                                 <a
                                     href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.AppImage`}
                                     onClick={handleDownloadClick}
                                     download
+                                    aria-label="Download AppImage for ARM"
+                                    className={getButtonClassName({
+                                        variant: "secondary",
+                                        size: "compact",
+                                    })}
                                 >
-                                    <Button variant="secondary" size="compact">
-                                        ARM
-                                    </Button>
+                                    ARM
                                 </a>
                             </div>
                         </div>
@@ -107,25 +114,25 @@ export default function DownloadCards() {
                                         href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-amd64.deb`}
                                         onClick={handleDownloadClick}
                                         download
+                                        aria-label="Download Debian package for x64"
+                                        className={getButtonClassName({
+                                            variant: "secondary",
+                                            size: "compact",
+                                        })}
                                     >
-                                        <Button
-                                            variant="secondary"
-                                            size="compact"
-                                        >
-                                            x64
-                                        </Button>
+                                        x64
                                     </a>
                                     <a
                                         href={`${LATEST_RELEASE_DOWNLOAD_URL}/OpenMarch-linux-arm64.deb`}
                                         onClick={handleDownloadClick}
                                         download
+                                        aria-label="Download Debian package for ARM"
+                                        className={getButtonClassName({
+                                            variant: "secondary",
+                                            size: "compact",
+                                        })}
                                     >
-                                        <Button
-                                            variant="secondary"
-                                            size="compact"
-                                        >
-                                            ARM
-                                        </Button>
+                                        ARM
                                     </a>
                                 </div>
                             </div>

@@ -123,6 +123,33 @@ describe.each(FIXTURE_NAMES)("keyframe export of %s", (name) => {
 });
 
 describe("keyframe export details", () => {
+    it("subdivides an arc that follows a hold over a zero-length beat", () => {
+        // beat 2 lasts no time, so the hold [2, 3] ends at the show time it starts
+        const beats = makeBeats(4, (b) => (b === 2 ? 0 : 1));
+        const angle = (beat: number) => (Math.max(0, beat - 3) * Math.PI) / 2;
+        const { keyframes, maxErrorAboveTolerance } = buildKeyframes(
+            {
+                marcherIds: () => [1],
+                positionAt: (_, beat) => [
+                    10 * Math.cos(angle(beat)),
+                    10 * Math.sin(angle(beat)),
+                ],
+                spanInfos: () =>
+                    [
+                        { start: 1, end: 2, kind: "join" },
+                        { start: 2, end: 3, kind: "hold" },
+                        { start: 3, end: 4, kind: "join" },
+                    ] as ReturnType<Resolver["spanInfos"]>,
+            } as Resolver,
+            beats,
+            { float32: false },
+        )[0]!;
+        const times = keyframes.map((k) => k.time);
+        expect(new Set(times).size).toBe(times.length);
+        expect(times.filter((t) => t > 1 && t < 2).length).toBeGreaterThan(2);
+        expect(maxErrorAboveTolerance).toBe(0);
+    });
+
     it("emits two keyframes for a direct move at a steady tempo, and many for an arc", () => {
         const beats = makeBeats(30);
         const direct = buildKeyframes(createResolver(fixture("G1")), beats, {

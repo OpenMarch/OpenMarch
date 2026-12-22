@@ -88,6 +88,10 @@ export function marcherHoldState(
 ): HoldState | null {
     const index = flags.findIndex((f) => f.beat === current);
     if (index <= 0) return null;
+    // The span that brought it to the flag (a move starting there hasn't moved it yet)
+    const at = spans.find((s) => s.start < current && current <= s.end);
+    // A move passing the flag, even when another ended earlier in the page
+    if (at && at.kind !== "hold" && at.end > current) return null;
     const previous = flags[index - 1]!.beat;
     if (
         spans.some(
@@ -95,8 +99,6 @@ export function marcherHoldState(
         )
     )
         return { kind: "movesHere" };
-    // The span that brought it to the flag (a move starting there hasn't moved it yet)
-    const at = spans.find((s) => s.start < current && current <= s.end);
     if (!at || at.kind !== "hold") return null;
     // Held since the move before it ended: the first flag at or after that end (home's for none)
     const since = flags.findIndex((f) => f.beat >= at.start);

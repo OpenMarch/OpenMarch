@@ -90,6 +90,19 @@ describe("one marcher's state on the current page", () => {
         });
     });
 
+    it("says nothing when a second move passes the flag after one ended in the page", () => {
+        const back = [
+            hold(-Infinity, 1),
+            own(1, 12),
+            own(12, 25),
+            hold(25, Infinity),
+        ];
+        expect(marcherHoldState(back, 17, FLAGS)).toBeNull();
+        expect(marcherHoldState(back, 25, FLAGS)).toEqual({
+            kind: "movesHere",
+        });
+    });
+
     it("says nothing on the first page, partway through a move passing the flag, or off a flag", () => {
         expect(marcherHoldState(spans, 0, FLAGS)).toBeNull();
         const passing = [hold(-Infinity, 9), own(9, 25), hold(25, Infinity)];

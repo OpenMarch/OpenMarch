@@ -6,7 +6,9 @@ interface Props {
     align?: "top" | "bottom";
     className?: string;
     bgImageSrc?: ImageMetadata;
-    title: string | ImageMetadata;
+    title: string;
+    /** Shown in place of the title, which becomes its text alternative */
+    logo?: ImageMetadata;
     author?: string;
     href?: string;
 }
@@ -15,6 +17,7 @@ const {
     bgImageSrc,
     align = "bottom",
     title,
+    logo,
     author,
     href,
 } = Astro.props;
@@ -63,10 +66,10 @@ const optimizedImg = bgImageSrc
             >
                 <div class="w-full flex justify-between items-center">
                     <h3 class="text-h4">
-                        {typeof title !== "string" ? (
+                        {logo ? (
                             <Image
-                                src={title}
-                                alt="Logo"
+                                src={logo}
+                                alt={title}
                                 class="h-20 w-auto dark:invert"
                             />
                         ) : (
@@ -85,10 +88,10 @@ const optimizedImg = bgImageSrc
             <div class="relative z-10 bg-modal backdrop-blur-32 shadow-lg p-16 max-[1200px]:p-8 flex flex-col gap-8 border border-stroke rounded-6">
                 <div class="w-full flex justify-between items-center">
                     <h3 class="text-h4">
-                        {typeof title !== "string" ? (
+                        {logo ? (
                             <Image
-                                src={title}
-                                alt=""
+                                src={logo}
+                                alt={title}
                                 class="h-20 w-auto dark:invert"
                             />
                         ) : (

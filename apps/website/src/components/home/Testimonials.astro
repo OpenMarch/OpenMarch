@@ -12,7 +12,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
 
 <section
     id="testimonials"
-    class="grid h-[95vh] grid-cols-3 grid-rows-3 gap-8 max-[1200px]:h-auto max-[1200px]:grid-cols-2 max-[1200px]:grid-rows-none max-[1200px]:auto-rows-[320px] max-[760px]:grid-cols-1 max-[760px]:gap-8"
+    class="grid min-h-[95vh] grid-cols-3 grid-rows-[repeat(3,minmax(min-content,1fr))] gap-8 max-[1200px]:min-h-0 max-[1200px]:grid-cols-2 max-[1200px]:grid-rows-none max-[1200px]:auto-rows-[320px] max-[760px]:grid-cols-1 max-[760px]:gap-8"
 >
     <Testimonial
         bgImageSrc={carolineSrc}
@@ -28,7 +28,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
         school band. I’ve tried every program we could afford, and OpenMarch has
         been the most accessible and easy to use. It’s been a lifesaver.
     </Testimonial>
-    <Testimonial title="James Madison University" title={jmuLogo}>
+    <Testimonial title="James Madison University" logo={jmuLogo}>
         Drill writing is now being taught in classrooms at JMU, empowering the
         next generation of band directors.
     </Testimonial>
@@ -62,7 +62,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
     </Testimonial>
     <Testimonial
         title="Gardner Webb University"
-        title={gwuLogo}
+        logo={gwuLogo}
         author="Sarah Fabian"
     >
         We truly enjoyed the experience and can’t wait to see what the new

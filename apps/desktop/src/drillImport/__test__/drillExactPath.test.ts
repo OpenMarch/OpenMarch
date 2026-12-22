@@ -56,6 +56,20 @@ describe("drillPathToExact (ADR 0018)", () => {
         expect(at(6)[1]).toBeCloseTo(-20, 9);
     });
 
+    it("keeps an arc, on the same side of its chord once the y axis is flipped", () => {
+        // a half turn from (0, 0) to (2, 0) whose apex is at (1, 1)
+        const path: DrillPath = {
+            from: { x: 0, y: 0 },
+            segments: [{ kind: "arc", to: { x: 2, y: 0 }, bend: 0.5, at: 1 }],
+        };
+        const exact = drillPathToExact(path, 8, toCanvas, true)!;
+        expect(checkExactPath(exact)).toEqual([]);
+        expect(exact.shapes.map((s) => s.kind)).toEqual(["arc"]);
+        const apex = exactPointAt(exact, 4 * TICKS_PER_BEAT);
+        expect(apex[0]).toBeCloseTo(10, 6);
+        expect(apex[1]).toBeCloseTo(-10, 6);
+    });
+
     it("has no exact path for a walk that goes nowhere (EP-6)", () => {
         const still: DrillPath = {
             from: { x: 1, y: 1 },

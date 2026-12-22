@@ -1,5 +1,5 @@
 ---
-import { Button } from "@openmarch/ui";
+import { getButtonClassName } from "@openmarch/ui";
 import { ArrowUpRightIcon, GlobeSimpleIcon } from "@phosphor-icons/react";
 ---
 
@@ -22,11 +22,13 @@ import { ArrowUpRightIcon, GlobeSimpleIcon } from "@phosphor-icons/react";
         <p class="text-body text-text-subtitle min-[800px]:hidden">
             Only available on desktop or tablets.
         </p>
-        <a href="https://editor.openmarch.com" target="_blank">
-            <Button>
-                Web app
-                <ArrowUpRightIcon size={18} weight="regular" />
-            </Button>
+        <a
+            href="https://editor.openmarch.com"
+            target="_blank"
+            class={getButtonClassName({})}
+        >
+            Web app
+            <ArrowUpRightIcon size={18} weight="regular" />
         </a>
     </div>
 </section>

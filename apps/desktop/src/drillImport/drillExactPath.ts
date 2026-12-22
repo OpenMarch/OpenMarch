@@ -21,11 +21,15 @@ type XY = [number, number];
  * nowhere is a pause: no shape, just a key that stays in place while time passes. Segment ends
  * that fall within one tick of the one before are dropped (ticks must increase). A walk that
  * goes nowhere has no exact path (EP-6): null.
+ *
+ * An arc's `bend` is signed in the path's own axes, so it is negated when `toCanvas` reverses the
+ * y direction (`flipsY`).
  */
 export function drillPathToExact(
     path: DrillPath,
     counts: number,
     toCanvas: (p: DrillPoint) => XY,
+    flipsY = false,
 ): ExactPath | null {
     const totalTicks = Math.round(counts * TICKS_PER_BEAT);
     const shapes: ExactShape[] = [];
@@ -45,6 +49,12 @@ export function drillPathToExact(
                 const last = shapes[shapes.length - 1];
                 if (last?.kind === "points") last.points.push(to);
                 else shapes.push({ kind: "points", points: [to] });
+            } else if (s.kind === "arc") {
+                shapes.push({
+                    kind: "arc",
+                    to,
+                    bend: flipsY ? -s.bend : s.bend,
+                });
             } else {
                 shapes.push({
                     kind: "cubic",

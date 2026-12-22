@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import placeholderImage from "@/content/blog/placeholder.jpg";
 import NewsletterForm from "@/components/ui/NewsletterForm";
-import { Button } from "@openmarch/ui";
+import { getButtonClassName } from "@openmarch/ui";
 import {
     getPayloadPosts,
     isPayloadCmsEnabled,
@@ -48,7 +48,7 @@ const blogs: BlogListItem[] = [
 <section id="blogs" class="flex flex-col gap-16">
     <div class="flex justify-between w-full items-center flex-wrap">
         <h1 class="text-h2">The latest updates from us</h1>
-        <a href="/blog"><Button>See all posts</Button></a>
+        <a href="/blog" class={getButtonClassName({})}>See all posts</a>
     </div>
     <div
         class="grid grid-cols-3 grid-rows-2 gap-8 max-[850px]:col-span-1 max-[850px]:row-span-1 max-[650px]:grid-cols-1 max-[650px]:grid-rows-4"

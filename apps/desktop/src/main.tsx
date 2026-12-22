@@ -44,8 +44,6 @@ import { watchKeyboardLayout } from "@/shortcuts/keyboardLayout";
 
 installClickFocusMarker();
 
-installClickFocusMarker();
-
 const isSettingsWindow = window.location.hash === "#settings";
 
 // The 3D View window loads this bundle with `?view=3d` (ADR 0010 D-3). It

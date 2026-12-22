@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
 import { Switch } from "@openmarch/ui";
 
-import fieldDark from "@/assets/editor/field.dark.png";
-import fieldLight from "@/assets/editor/field.light.png";
-import threeDsideline from "@/assets/editor/3d/sideline.png";
+interface Props {
+    /** The editor in the dark theme, resized for the page (Landing.astro) */
+    editorDarkSrc: string;
+    /** The editor in the light theme */
+    editorLightSrc: string;
+    /** The show in the 3D View */
+    previewSrc: string;
+}
 
-export default function LandingImages() {
+export default function LandingImages({
+    editorDarkSrc,
+    editorLightSrc,
+    previewSrc,
+}: Props) {
     const [showFullscreen, setShowFullscreen] = useState(false);
 
     useEffect(() => {
@@ -18,7 +27,7 @@ export default function LandingImages() {
             <div className="motion-preset-fade-lg motion-duration-300 flex items-center gap-12">
                 <h3 className="text-h4">Editor</h3>
                 <Switch
-                    aria-label="Show fullscreen view"
+                    aria-label="Show 3D preview"
                     checked={showFullscreen}
                     onCheckedChange={setShowFullscreen}
                 />
@@ -30,14 +39,14 @@ export default function LandingImages() {
                     className={`absolute inset-0 transition-opacity duration-400 ease-out ${showFullscreen ? "opacity-0" : "opacity-100"}`}
                 >
                     <img
-                        src={fieldDark.src}
+                        src={editorDarkSrc}
                         alt="Editor Screenshot"
                         width={1578}
                         height={950}
                         className="border-stroke rounded-6 z-30 hidden aspect-1578/950 w-full border dark:block"
                     />
                     <img
-                        src={fieldLight.src}
+                        src={editorLightSrc}
                         alt="Editor Screenshot"
                         width={1578}
                         height={950}
@@ -49,7 +58,7 @@ export default function LandingImages() {
                     className={`absolute inset-0 transition-opacity duration-400 ease-out ${showFullscreen ? "opacity-100" : "opacity-0"}`}
                 >
                     <img
-                        src={threeDsideline.src}
+                        src={previewSrc}
                         alt="3D stadium screenshot"
                         width={1578}
                         height={950}

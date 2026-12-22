@@ -152,8 +152,12 @@ function marcherKeyframes(
     for (let i = 1; i < sorted.length; i++) {
         const beat = sorted[i]!;
         const time = timeAtBeat(beats, beat);
-        // Beats that share a show time (a zero-length beat) leave nothing to interpolate across
-        if (!(time > prevTime)) continue;
+        // Beats that share a show time (a zero-length beat) leave nothing to interpolate across,
+        // but the next interval starts from the later one, and so in the span after it
+        if (!(time > prevTime)) {
+            prevBeat = beat;
+            continue;
+        }
         const pos = at(beat);
 
         // The interval lies inside one span (every span edge is a boundary); a hold is constant

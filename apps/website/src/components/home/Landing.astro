@@ -1,9 +1,19 @@
 ---
-import { Image } from "astro:assets";
+import { getImage, Image } from "astro:assets";
 import { Badge, Button, Switch } from "@openmarch/ui";
 import LandingImages from "@/components/home/LandingImages.tsx";
 import otmViewDark from "@/assets/otm/viewdark.png";
 import otmViewLight from "@/assets/otm/viewlight.png";
+import fieldDark from "@/assets/editor/field.dark.png";
+import fieldLight from "@/assets/editor/field.light.png";
+import sideline from "@/assets/editor/3d/sideline.png";
+
+// LandingImages is a React island, so its pictures are resized here
+const [editorDark, editorLight, preview] = await Promise.all(
+    [fieldDark, fieldLight, sideline].map((src) =>
+        getImage({ src, width: 1578, format: "webp", quality: 85 }),
+    ),
+);
 ---
 
 <section
@@ -39,7 +49,12 @@ import otmViewLight from "@/assets/otm/viewlight.png";
     <div
         class="relative col-span-3 flex w-full flex-col gap-8 max-[1200px]:col-span-1 max-[1200px]:pb-48 max-[580px]:pb-32"
     >
-        <LandingImages client:load />
+        <LandingImages
+            client:load
+            editorDarkSrc={editorDark.src}
+            editorLightSrc={editorLight.src}
+            previewSrc={preview.src}
+        />
         <div
             class="absolute -right-[5%] top-[65%] z-50 flex rotate-6 flex-col gap-4 motion-preset-fade-lg motion-delay-300 max-[1200px]:static max-[1200px]:mt-16 max-[1200px]:w-full max-[1200px]:rotate-0 max-[1200px]:scale-100 max-[1200px]:items-center"
         >
