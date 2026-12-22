@@ -5,6 +5,7 @@ import { measureRangeString } from "@/global/classes/Page";
 import { ReadableCoords } from "@/global/classes/ReadableCoords";
 import tolgee from "@/global/singletons/Tolgee";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
+import { getSectionObjectByName } from "@/global/classes/Sections";
 import {
     type PagePosition,
     type PagePositionMap,
@@ -60,7 +61,7 @@ export function compactMeasureFormat(measureStr: string): string {
 /**
  * The marchers that get coordinate sheets, named and sorted for the export: performers, from the
  * marchers query, as items (props and equipment) have no sheet. An unnamed marcher is called by its section and the
- * number in its drill number; sorted by section, then drill number.
+ * number in its drill number; sorted in score order by section, then by drill number.
  */
 export function coordinateSheetMarchers(
     marchers: readonly Marcher[],
@@ -79,15 +80,18 @@ export function coordinateSheetMarchers(
                         String(marcher.drill_order),
                 }),
         }))
-        .sort((a, b) => {
-            const sectionCompare = (a.section || "").localeCompare(
-                b.section || "",
-            );
-            if (sectionCompare !== 0) return sectionCompare;
-            return a.drill_number.localeCompare(b.drill_number, undefined, {
-                numeric: true,
-            });
-        });
+        .sort(
+            (a, b) =>
+                // Score order: woodwinds, brass, percussion, guard. Sections the
+                // app doesn't know stay together, by name
+                getSectionObjectByName(a.section).compareTo(
+                    getSectionObjectByName(b.section),
+                ) ||
+                (a.section || "").localeCompare(b.section || "") ||
+                a.drill_number.localeCompare(b.drill_number, undefined, {
+                    numeric: true,
+                }),
+        );
 }
 
 /** The table's column headings, in the app's language. */

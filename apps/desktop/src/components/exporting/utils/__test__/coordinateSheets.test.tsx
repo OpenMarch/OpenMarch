@@ -15,6 +15,7 @@ import {
 import {
     buildCoordinateSheets,
     coordinateSheetHeaders,
+    coordinateSheetMarchers,
     type CoordinateSheetOptions,
 } from "../coordinateSheets";
 import type { CoordinateSheetRow } from "../coordinateSheetPdf";
@@ -302,5 +303,36 @@ describe("buildCoordinateSheets", () => {
 
             expect(after).not.toEqual(before);
         });
+    });
+});
+
+describe("coordinateSheetMarchers", () => {
+    it("puts the sheets in score order, then by drill number", () => {
+        const marcher = (section: string, drill_number: string) =>
+            ({
+                section,
+                drill_number,
+                drill_order: Number(drill_number.match(/\d+/)![0]),
+                name: `${section} ${drill_number}`,
+            }) as Marcher;
+        const order = coordinateSheetMarchers([
+            marcher("Color Guard", "G1"),
+            marcher("Snare", "S1"),
+            marcher("Tuba", "U1"),
+            marcher("Trumpet", "T10"),
+            marcher("Trumpet", "T2"),
+            marcher("Alto Sax", "A1"),
+            marcher("Flute", "F1"),
+            marcher("Kazoo", "K1"),
+            marcher("Banjo", "J1"),
+        ]).map((m) => m.drill_number);
+        expect(order.indexOf("F1")).toBeLessThan(order.indexOf("A1"));
+        expect(order.indexOf("A1")).toBeLessThan(order.indexOf("T2"));
+        expect(order.indexOf("T2")).toBeLessThan(order.indexOf("T10"));
+        expect(order.indexOf("T10")).toBeLessThan(order.indexOf("U1"));
+        expect(order.indexOf("U1")).toBeLessThan(order.indexOf("S1"));
+        expect(order.indexOf("S1")).toBeLessThan(order.indexOf("G1"));
+        // Sections the app doesn't know stay together, by name
+        expect(order.slice(-2)).toEqual(["J1", "K1"]);
     });
 });
