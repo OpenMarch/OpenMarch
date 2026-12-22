@@ -47,6 +47,7 @@ describe("resolveDefaultFilesDirectory", () => {
 
     it("returns an empty string when nothing is stored", () => {
         expect(resolveDefaultFilesDirectory(undefined)).toBe("");
+        expect(resolveDefaultFilesDirectory(null)).toBe("");
         expect(resolveDefaultFilesDirectory("   ")).toBe("");
     });
 

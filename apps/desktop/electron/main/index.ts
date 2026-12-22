@@ -642,11 +642,16 @@ ipcMain.handle("settings:setDefaultFilesDirectory", (_event, dir: string) => {
 
 ipcMain.handle("dialog:selectDirectory", async () => {
     if (!win) return null;
-    const result = await dialog.showOpenDialog(win, {
-        properties: ["openDirectory", "createDirectory"],
-    });
-    if (result.canceled || result.filePaths.length === 0) return null;
-    return result.filePaths[0];
+    try {
+        const result = await dialog.showOpenDialog(win, {
+            properties: ["openDirectory", "createDirectory"],
+        });
+        if (result.canceled || result.filePaths.length === 0) return null;
+        return result.filePaths[0];
+    } catch (error) {
+        console.error("Failed to open the folder dialog:", error);
+        return null;
+    }
 });
 
 // file management
