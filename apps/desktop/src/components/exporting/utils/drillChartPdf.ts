@@ -15,6 +15,13 @@ import SVGtoPDF from "svg-to-pdfkit";
 import sanitizeHtml from "sanitize-html";
 import { measureRangeString as _measureRangeString } from "../../../global/classes/Page.utils";
 import logoSvgRaw from "../../../assets/open-march-logo.svg?raw";
+import {
+    pdfFontRuns,
+    type PdfFontFace,
+    type PdfFontRun,
+    type PdfTextStyle,
+} from "./pdfFonts";
+import { svgTextInPdfFonts } from "./pdfFontsSvg";
 
 // Kept apart so the web page can use them without loading PDFKit
 export { drillChartPdfFileName, fieldImageDataUri } from "./drillChartPdfFiles";
@@ -44,6 +51,11 @@ export interface DrillChartPdfArgs {
     fieldImageDataUri?: string | null;
     /** The date in the footer. Defaults to now. */
     exportedOn?: Date;
+    /**
+     * Font pieces for text Helvetica can't draw, from `loadPdfFonts`, in the
+     * order to try them. Without them that text draws as junk.
+     */
+    fonts?: PdfFontFace[];
 }
 
 // Modified from Page.ts for export purposes
@@ -142,6 +154,7 @@ export async function renderDrillChartPdf(
         notesAppendixPages = [],
         fieldImageDataUri = null,
         exportedOn = new Date(),
+        fonts = [],
     } = args;
 
     // Replace the placeholder in all SVG pages with the actual image data
@@ -150,9 +163,10 @@ export async function renderDrillChartPdf(
     // so we need to match any URL that contains the placeholder
     const processedSvgPages = svgPages.map((svg) => {
         if (fieldImageDataUri && svg.includes(PLACEHOLDER)) {
-            return svg.replace(PLACEHOLDER, fieldImageDataUri);
+            svg = svg.replace(PLACEHOLDER, fieldImageDataUri);
         }
-        return svg;
+        // Labels Helvetica can't draw switch to the Noto pieces
+        return svgTextInPdfFonts(svg, fonts);
     });
     const doc = new PDFDocument({
         size: "LETTER",
@@ -167,6 +181,131 @@ export async function renderDrillChartPdf(
         doc.on("error", reject);
     });
 
+    // Text Helvetica can't draw goes in the Noto pieces, registered with
+    // PDFKit the first time they're used (unused ones stay out of the file)
+    const registeredFonts = new Set<string>();
+    const registerFace = (face: PdfFontFace) => {
+        if (!registeredFonts.has(face.id)) {
+            doc.registerFont(face.id, face.data);
+            registeredFonts.add(face.id);
+        }
+        return face.id;
+    };
+    const helvetica = ({ bold, italic }: PdfTextStyle) =>
+        bold && italic
+            ? "Helvetica-BoldOblique"
+            : bold
+              ? "Helvetica-Bold"
+              : italic
+                ? "Helvetica-Oblique"
+                : "Helvetica";
+    // PDFKit keeps these to itself
+    const state = doc as unknown as {
+        _fontSize: number;
+        _fillColor?: [PDFKit.Mixins.ColorValue, number?];
+    };
+    // Helvetica's ascender: other fonts sit on its baseline, not their own
+    const HELVETICA_ASCENDER = 718;
+
+    /**
+     * `doc.text` in Helvetica in the given style. Characters Helvetica can't
+     * draw switch to the Noto pieces, in runs on the same line; text without
+     * any draws exactly as `doc.font(…).text(…)` always has.
+     */
+    function write(
+        text: string,
+        style: PdfTextStyle,
+        x?: number,
+        y?: number,
+        options: PDFKit.Mixins.TextOptions = {},
+    ): void {
+        const runs = fonts.length ? pdfFontRuns(text, fonts, style) : [];
+        if (!runs.some((run) => run.face)) {
+            doc.font(helvetica(style));
+            if (x === undefined) doc.text(text, options);
+            else doc.text(text, x, y, options);
+            return;
+        }
+        const size = state._fontSize;
+        const setFont = (run: PdfFontRun) =>
+            doc.font(run.face ? registerFace(run.face) : helvetica(style));
+        // Every run says its baseline and fill, or it'd keep the last run's
+        const runOptions = (run: PdfFontRun): PDFKit.Mixins.TextOptions =>
+            run.face
+                ? {
+                      baseline: (-HELVETICA_ASCENDER / 1000) * size,
+                      fill: true,
+                      stroke: run.fakeBold,
+                  }
+                : { baseline: "top", fill: true, stroke: false };
+        const draw = (
+            run: PdfFontRun,
+            runOpts: PDFKit.Mixins.TextOptions,
+            at?: { x: number; y?: number },
+        ) => {
+            setFont(run);
+            if (run.fakeBold) {
+                // Bold where the font only has regular: outline it too
+                doc.save();
+                doc.lineWidth(size * 0.03);
+                if (state._fillColor) doc.strokeColor(...state._fillColor);
+            }
+            if (at) doc.text(run.text, at.x, at.y, runOpts);
+            else doc.text(run.text, runOpts);
+            if (run.fakeBold) doc.restore();
+        };
+
+        // Centered or right-aligned text that fits on one line: place the runs
+        // by hand, since PDFKit aligns each run on its own
+        if (
+            x !== undefined &&
+            options.width &&
+            (options.align === "center" || options.align === "right")
+        ) {
+            const widths = runs.map((run) => {
+                setFont(run);
+                return doc.widthOfString(run.text);
+            });
+            const total = widths.reduce((sum, width) => sum + width, 0);
+            if (total <= options.width) {
+                let runX =
+                    x +
+                    (options.align === "center"
+                        ? (options.width - total) / 2
+                        : options.width - total);
+                runs.forEach((run, i) => {
+                    draw(
+                        run,
+                        { ...runOptions(run), lineBreak: false },
+                        {
+                            x: runX,
+                            y,
+                        },
+                    );
+                    runX += widths[i]!;
+                });
+                doc.x = x;
+                return;
+            }
+        }
+
+        runs.forEach((run, i) => {
+            const last = i === runs.length - 1;
+            draw(
+                run,
+                {
+                    ...options,
+                    ...runOptions(run),
+                    continued: last ? (options.continued ?? false) : true,
+                },
+                i === 0 && x !== undefined ? { x, y } : undefined,
+            );
+        });
+    }
+
+    const regular: PdfTextStyle = { bold: false, italic: false };
+    const bold: PdfTextStyle = { bold: true, italic: false };
+
     // Helper to draw bold header and value with proper wrapping and y advancement
     function drawLabelValue(
         doc: InstanceType<typeof PDFDocument>,
@@ -177,14 +316,13 @@ export async function renderDrillChartPdf(
         width: number,
         fontSize: number = 11,
     ): number {
-        doc.fontSize(fontSize).font("Helvetica-Bold");
-        doc.text(label, x, y, {
+        doc.fontSize(fontSize);
+        write(label, bold, x, y, {
             width: width,
             continued: true,
         });
 
-        doc.font("Helvetica");
-        doc.text(` ${value}`, {
+        write(` ${value}`, regular, undefined, undefined, {
             width: width,
             continued: false,
         });
@@ -348,8 +486,8 @@ export async function renderDrillChartPdf(
                     (h) => h.placeholder === placeholder,
                 );
                 if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.5).font("Helvetica-Bold");
-                    doc.text(heading.content, x, currentY, { width });
+                    doc.fontSize(baseFontSize * 1.5);
+                    write(heading.content, bold, x, currentY, { width });
                     currentY = doc.y + baseFontSize * 0.3;
                 }
                 continue;
@@ -359,8 +497,8 @@ export async function renderDrillChartPdf(
                     (h) => h.placeholder === placeholder,
                 );
                 if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.3).font("Helvetica-Bold");
-                    doc.text(heading.content, x, currentY, { width });
+                    doc.fontSize(baseFontSize * 1.3);
+                    write(heading.content, bold, x, currentY, { width });
                     currentY = doc.y + baseFontSize * 0.3;
                 }
                 continue;
@@ -370,8 +508,8 @@ export async function renderDrillChartPdf(
                     (h) => h.placeholder === placeholder,
                 );
                 if (heading && heading.content) {
-                    doc.fontSize(baseFontSize * 1.1).font("Helvetica-Bold");
-                    doc.text(heading.content, x, currentY, { width });
+                    doc.fontSize(baseFontSize * 1.1);
+                    write(heading.content, bold, x, currentY, { width });
                     currentY = doc.y + baseFontSize * 0.3;
                 }
                 continue;
@@ -457,8 +595,8 @@ export async function renderDrillChartPdf(
                 }).trim();
 
                 if (plainText) {
-                    doc.fontSize(baseFontSize).font("Helvetica");
-                    doc.text(plainText, x, currentY, { width });
+                    doc.fontSize(baseFontSize);
+                    write(plainText, regular, x, currentY, { width });
                     currentY = doc.y + baseFontSize * 0.2;
                 }
             } else {
@@ -470,18 +608,9 @@ export async function renderDrillChartPdf(
                     const part = parts[i];
                     if (!part.text) continue;
 
-                    let font = "Helvetica";
-                    if (part.bold && part.italic) {
-                        font = "Helvetica-BoldOblique";
-                    } else if (part.bold) {
-                        font = "Helvetica-Bold";
-                    } else if (part.italic) {
-                        font = "Helvetica-Oblique";
-                    }
-
-                    doc.font(font);
-                    doc.text(
+                    write(
                         part.text,
+                        { bold: part.bold, italic: part.italic },
                         isFirst ? x : startX,
                         isFirst ? currentY : doc.y,
                         {
@@ -529,16 +658,16 @@ export async function renderDrillChartPdf(
         );
         const titleBarY = margin + topBarHeight / 2 - 6;
 
-        doc.fillColor("black").fontSize(16).font("Helvetica-Bold");
-        doc.fillColor("black").text(`${drillNumber}`, margin + 10, titleBarY, {
+        doc.fillColor("black").fontSize(16);
+        write(`${drillNumber}`, bold, margin + 10, titleBarY, {
             width: pageWidth * 0.15,
             align: "left",
         });
-        doc.text(showName, pageWidth * 0.15, titleBarY, {
+        write(showName, bold, pageWidth * 0.15, titleBarY, {
             width: pageWidth * 0.65,
             align: "center",
         });
-        doc.text(`Set: ${setNumber}`, pageWidth * 0.8, titleBarY, {
+        write(`Set: ${setNumber}`, bold, pageWidth * 0.8, titleBarY, {
             width: pageWidth * 0.2,
             align: "center",
         });
@@ -547,7 +676,19 @@ export async function renderDrillChartPdf(
         const maxSVGHeight = 425;
         const maxSVGWidth = pageWidth - 2 * margin;
         try {
-            SVGtoPDF(doc, processedSvgPages[i], margin, 65, {
+            // svg-to-pdfkit finds a font by its family name, then by the name
+            // plus -Bold, -Italic or -BoldItalic
+            for (const face of processedSvgPages[i]!.faces) {
+                registerFace(face);
+                const suffix =
+                    (face.weight === 700 ? "Bold" : "") +
+                    (face.italic ? "Italic" : "");
+                if (suffix && !registeredFonts.has(`${face.id}-${suffix}`)) {
+                    doc.registerFont(`${face.id}-${suffix}`, face.data);
+                    registeredFonts.add(`${face.id}-${suffix}`);
+                }
+            }
+            SVGtoPDF(doc, processedSvgPages[i]!.svg, margin, 65, {
                 height: maxSVGHeight,
                 width: maxSVGWidth,
                 preserveAspectRatio: "xMidYMid meet",
@@ -687,16 +828,16 @@ export async function renderDrillChartPdf(
             );
             const titleBarY = margin + topBarHeight / 2 - 6;
 
-            doc.fillColor("black").fontSize(16).font("Helvetica-Bold");
-            doc.text(`${drillNumber}`, margin + 10, titleBarY, {
+            doc.fillColor("black").fontSize(16);
+            write(`${drillNumber}`, bold, margin + 10, titleBarY, {
                 width: pageWidth * 0.2,
                 align: "left",
             });
-            doc.text(showName, pageWidth * 0.2, titleBarY, {
+            write(showName, bold, pageWidth * 0.2, titleBarY, {
                 width: pageWidth * 0.6,
                 align: "center",
             });
-            doc.text("Notes", pageWidth * 0.8, titleBarY, {
+            write("Notes", bold, pageWidth * 0.8, titleBarY, {
                 width: pageWidth * 0.2,
                 align: "center",
             });
@@ -736,8 +877,8 @@ export async function renderDrillChartPdf(
             const startPageIndex = rangeStart.start + rangeStart.count - 1;
 
             const title = `Set ${entry.pageName}`;
-            doc.fillColor("black").fontSize(12).font("Helvetica-Bold");
-            doc.text(title, margin, startY, {
+            doc.fillColor("black").fontSize(12);
+            write(title, bold, margin, startY, {
                 width: contentWidth,
             });
             const notesStartY = doc.y + 4;

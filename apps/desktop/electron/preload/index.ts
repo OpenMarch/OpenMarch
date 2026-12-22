@@ -5,6 +5,7 @@ import type {
 } from "../database/performerFigures";
 import type { ModifiedAudioFileArgs } from "@/global/classes/AudioFile";
 import type Page from "@/global/classes/Page";
+import type { PdfFontFace } from "@/components/exporting/utils/pdfFonts";
 import {
     contextBridge,
     ipcRenderer,
@@ -732,6 +733,8 @@ const APP_API = {
             exportDir: string;
             individualCharts: boolean;
             notesAppendixPages?: { pageName: string; notes: string }[];
+            /** Fonts for text Helvetica can't draw (see `loadPdfFonts`) */
+            fonts?: PdfFontFace[];
         }) => ipcRenderer.invoke("export:generateDocForMarcher", args),
 
         videoStart: (

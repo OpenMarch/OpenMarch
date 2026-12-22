@@ -1,0 +1,207 @@
+/**
+ * Picks and loads the Noto Sans pieces a drill chart export needs for text
+ * Helvetica can't draw (see `pdfFonts.ts`). Runs in the page, on desktop and
+ * the web alike; the drawing code gets the bytes.
+ *
+ * The fonts come from Fontsource, already split by character range. Only the
+ * pieces the show's text uses are fetched, so a Japanese show name costs a few
+ * small files rather than a whole font. Latin, Greek, Cyrillic and Vietnamese
+ * (Noto Sans) come in regular, bold and italic; Japanese, Chinese, Korean and
+ * Thai only in regular, drawn heavier where bold is asked for.
+ *
+ * Load it with `import()`: the file lists hundreds of font pieces.
+ */
+import { helveticaHas, needsPdfFonts, type PdfFontFace } from "./pdfFonts";
+
+// cspell:words fontsource woff hangul
+
+const NODE_MODULES = "../../../../node_modules/@fontsource";
+
+/** Each family's pieces and their characters, from Fontsource's unicode.json */
+const unicodeFiles = import.meta.glob<Record<string, string>>(
+    "../../../../node_modules/@fontsource/noto-sans{,-jp,-sc,-tc,-kr,-thai}/unicode.json",
+    { eager: true, import: "default" },
+);
+
+/** The font files' URLs, by path */
+const fontUrls = {
+    ...import.meta.glob<string>(
+        "../../../../node_modules/@fontsource/noto-sans/files/*-{400,700}-{normal,italic}.woff",
+        { eager: true, query: "?url", import: "default" },
+    ),
+    ...import.meta.glob<string>(
+        "../../../../node_modules/@fontsource/noto-sans-{jp,sc,tc,kr,thai}/files/*-400-normal.woff",
+        { eager: true, query: "?url", import: "default" },
+    ),
+};
+
+type CjkFamily =
+    | "noto-sans-jp"
+    | "noto-sans-sc"
+    | "noto-sans-tc"
+    | "noto-sans-kr";
+
+const CJK_FAMILIES: CjkFamily[] = [
+    "noto-sans-jp",
+    "noto-sans-sc",
+    "noto-sans-tc",
+    "noto-sans-kr",
+];
+
+const isKana = (cp: number) =>
+    (cp >= 0x3040 && cp <= 0x30ff) || (cp >= 0x31f0 && cp <= 0x31ff);
+const isHangul = (cp: number) =>
+    (cp >= 0xac00 && cp <= 0xd7af) ||
+    (cp >= 0x1100 && cp <= 0x11ff) ||
+    (cp >= 0x3130 && cp <= 0x318f);
+
+/**
+ * The order to try the Chinese, Japanese and Korean fonts in. Their Han
+ * characters look different in each, so kana in the show means Japanese and
+ * hangul Korean; otherwise the app's language decides, and Simplified Chinese
+ * when that says nothing.
+ */
+export function cjkOrder(codePoints: Iterable<number>, language: string) {
+    let first: CjkFamily = "noto-sans-sc";
+    const lang = language.toLowerCase();
+    if (lang.startsWith("ja")) first = "noto-sans-jp";
+    else if (lang.startsWith("ko")) first = "noto-sans-kr";
+    else if (/^zh-(hant|tw|hk|mo)/.test(lang)) first = "noto-sans-tc";
+    for (const cp of codePoints) {
+        if (isKana(cp)) {
+            first = "noto-sans-jp";
+            break;
+        }
+        if (isHangul(cp)) first = "noto-sans-kr";
+    }
+    return [first, ...CJK_FAMILIES.filter((family) => family !== first)];
+}
+
+/** "U+0460-052F,U+20B4" → [[0x460, 0x52f], [0x20b4, 0x20b4]] */
+export function parseUnicodeRange(range: string): [number, number][] {
+    return range.split(",").map((part) => {
+        const [from, to] = part.trim().replace(/^U\+/i, "").split("-");
+        const start = parseInt(from!, 16);
+        return [start, to ? parseInt(to, 16) : start];
+    });
+}
+
+interface FontPiece {
+    family: string;
+    /** The Fontsource subset, e.g. `latin-ext` or `119` */
+    subset: string;
+    ranges: [number, number][];
+}
+
+let piecesByFamily: Map<string, FontPiece[]> | undefined;
+function pieces(family: string): FontPiece[] {
+    if (!piecesByFamily) {
+        piecesByFamily = new Map();
+        for (const [path, subsets] of Object.entries(unicodeFiles)) {
+            const name = path.split("/").at(-2)!;
+            piecesByFamily.set(
+                name,
+                Object.entries(subsets).map(([subset, range]) => ({
+                    family: name,
+                    subset: subset.replace(/[[\]]/g, ""),
+                    ranges: parseUnicodeRange(range),
+                })),
+            );
+        }
+    }
+    return piecesByFamily.get(family) ?? [];
+}
+
+const fetched = new Map<string, Promise<Uint8Array | undefined>>();
+function fetchFont(url: string): Promise<Uint8Array | undefined> {
+    let bytes = fetched.get(url);
+    if (!bytes) {
+        bytes = fetch(url)
+            .then((response) =>
+                response.ok ? response.arrayBuffer() : Promise.reject(),
+            )
+            .then((buffer) => new Uint8Array(buffer))
+            .catch(() => {
+                // Try again next time; this export draws without it
+                fetched.delete(url);
+                console.warn(`Drill charts: couldn't load the font ${url}`);
+                return undefined;
+            });
+        fetched.set(url, bytes);
+    }
+    return bytes;
+}
+
+/**
+ * The font pieces these strings need, loaded, in the order the drawing code
+ * should try them. Empty when Helvetica draws everything. A piece that fails
+ * to load is left out, and its characters draw as they did before.
+ */
+export async function loadPdfFonts(
+    texts: Iterable<string>,
+    language: string,
+): Promise<PdfFontFace[]> {
+    const list = [...texts];
+    if (!needsPdfFonts(list)) return [];
+
+    const codePoints = new Set<number>();
+    for (const text of list) {
+        for (const char of text.normalize("NFC")) {
+            const cp = char.codePointAt(0)!;
+            if (!helveticaHas(cp)) codePoints.add(cp);
+        }
+    }
+
+    const families = [
+        "noto-sans",
+        "noto-sans-thai",
+        ...cjkOrder(codePoints, language),
+    ];
+    const wanted = new Map<string, FontPiece>();
+    for (const cp of codePoints) {
+        for (const family of families) {
+            const piece = pieces(family).find((p) =>
+                p.ranges.some(([from, to]) => cp >= from && cp <= to),
+            );
+            if (piece) {
+                wanted.set(`${piece.family}-${piece.subset}`, piece);
+                break;
+            }
+        }
+    }
+
+    const styles: { weight: 400 | 700; italic: boolean }[] = [
+        { weight: 400, italic: false },
+        { weight: 700, italic: false },
+        { weight: 400, italic: true },
+        { weight: 700, italic: true },
+    ];
+    const loads: Promise<PdfFontFace | undefined>[] = [];
+    for (const piece of wanted.values()) {
+        for (const { weight, italic } of styles) {
+            const id = `${piece.family}-${piece.subset}-${weight}-${italic ? "italic" : "normal"}`;
+            const url =
+                fontUrls[`${NODE_MODULES}/${piece.family}/files/${id}.woff`];
+            if (!url) continue;
+            loads.push(
+                fetchFont(url).then(
+                    (data) =>
+                        data && {
+                            id,
+                            family: piece.family,
+                            weight,
+                            italic,
+                            ranges: piece.ranges,
+                            data,
+                        },
+                ),
+            );
+        }
+    }
+    const faces = (await Promise.all(loads)).filter(
+        (face): face is PdfFontFace => !!face,
+    );
+    return faces.sort(
+        (a, b) => families.indexOf(a.family) - families.indexOf(b.family),
+    );
+}

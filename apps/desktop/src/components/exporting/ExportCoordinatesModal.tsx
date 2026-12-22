@@ -15,6 +15,7 @@ import {
     drillChartWorkerCount,
     makeDrillChartFiles,
 } from "./utils/drillChartFiles";
+import { needsPdfFonts } from "./utils/pdfFonts";
 import {
     buildCoordinateSheets,
     coordinateSheetMarchers,
@@ -782,6 +783,25 @@ function DrillChartExport() {
                       }))
                 : [];
 
+            // Fonts for text Helvetica can't draw (Japanese, Chinese, Korean, Thai,
+            // Greek, Cyrillic, most of Central Europe), loaded once for the export
+            const fontTexts = [
+                exportName,
+                ...marchers.map((marcher) => marcher.drill_number),
+                ...exportPages.flatMap((page) => [page.name, page.notes ?? ""]),
+                ...notesAppendixPages.map((entry) => entry.notes),
+                ...readableCoords.flat(),
+                ...(svgPages[0] ?? []),
+            ];
+            const fonts = needsPdfFonts(fontTexts)
+                ? await (
+                      await import("./utils/pdfFontFiles")
+                  ).loadPdfFonts(
+                      fontTexts,
+                      tolgee.getLanguage() ?? navigator.language,
+                  )
+                : undefined;
+
             // One PDF per marcher, or one combined "MAIN" chart. Throws when the combined
             // chart fails, at the first save error, or when no individual chart was made,
             // so the export shows as failed
@@ -816,6 +836,7 @@ function DrillChartExport() {
                         showName: exportName,
                         exportDir,
                         individualCharts,
+                        fonts,
                     }),
                 onAttempted: (marcher) => {
                     attempted += 1;

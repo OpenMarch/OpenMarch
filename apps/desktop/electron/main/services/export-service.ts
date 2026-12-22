@@ -10,6 +10,7 @@ import {
     fieldImageDataUri,
     renderDrillChartPdf,
 } from "../../../src/components/exporting/utils/drillChartPdf";
+import type { PdfFontFace } from "../../../src/components/exporting/utils/pdfFonts";
 
 import Store from "electron-store";
 import { getOrmConnection } from "../../database/database.services";
@@ -523,6 +524,7 @@ export class PDFExportService {
         exportDir: string;
         individualCharts: boolean;
         notesAppendixPages?: { pageName: string; notes: string }[];
+        fonts?: PdfFontFace[];
     }) {
         const {
             svgPages,
@@ -533,6 +535,7 @@ export class PDFExportService {
             exportDir,
             individualCharts,
             notesAppendixPages = [],
+            fonts = [],
         } = args;
         // Debug: Confirm this is drill chart export
         console.debug(
@@ -551,6 +554,7 @@ export class PDFExportService {
             individualCharts,
             notesAppendixPages,
             fieldImageDataUri: fieldImage,
+            fonts,
         });
         await fs.promises.writeFile(
             path.join(exportDir, drillChartPdfFileName(showName, drillNumber)),
