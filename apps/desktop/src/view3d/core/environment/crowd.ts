@@ -1136,14 +1136,15 @@ const CARD_SHAPE_GLSL = /* glsl */ `
             * (1.0 - 0.22 * pow(clamp(abs(p.x) / max(hw, 0.05), 0.0, 1.0), 2.0));
         // From high above the tops of the shoulders catch the light.
         vec3 c = diffuseColor.rgb * shade * mix(1.0, 1.12, above);
-        if (lower > torso && p.y < 0.14) c = vCardLegs * 0.68;
+        // The material's color carries setLevel: the shirt has it already.
+        if (lower > torso && p.y < 0.14) c = vCardLegs * diffuse * 0.68;
         if (head > max(neck, body)) {
             // The face from the front, the hair from behind and on top.
             float face = front * step(p.y, 0.7) * step(abs(p.x), 0.07);
             // Lit from above like the full figure's crown.
-            c = mix(vCardHair, vCardSkin, face)
+            c = mix(vCardHair * diffuse, vCardSkin * diffuse, face)
                 * mix(0.8, 1.25, smoothstep(0.58, 0.76, p.y));
-        } else if (neck > body) c = vCardSkin * 0.8;
+        } else if (neck > body) c = vCardSkin * diffuse * 0.8;
         diffuseColor.rgb = c;
     }
 `;

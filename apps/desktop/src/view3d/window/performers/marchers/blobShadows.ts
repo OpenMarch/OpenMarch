@@ -39,8 +39,16 @@ import {
 } from "@/view3d/core/environment";
 import { FIELD_SURFACE_Y } from "@/view3d/core/field";
 
-/** The most any point under a performer darkens, all blobs together. */
-export const BLOB_MAX_OPACITY = 0.6;
+/**
+ * The most any point under a performer darkens, all blobs together. Higher
+ * under the lamps, whose crossing streaks are all that grounds the feet.
+ */
+export const BLOB_MAX_OPACITY = {
+    ambient: 0.45,
+    contact: 0.45,
+    sun: 0.45,
+    lamps: 0.6,
+} as const;
 /** The round contact blob's radius, meters at height class 1. */
 export const CORE_RADIUS = 0.42;
 /**
@@ -96,7 +104,7 @@ const capTexture = new Float32Array(CAP_AT.length * MAX_BLOB_LAMPS);
 /**
  * Scales a performer's streak opacities (`alphas`, the first `n`; streaks
  * `lengths` m long) by one shared factor, so the round blob (`core`) and
- * every streak together darken at most `BLOB_MAX_OPACITY` near the feet,
+ * every streak together darken at most `max` near the feet,
  * where they overlap. It checks a few points out from the feet as if every
  * streak ran through them, which holds near the feet; further out the
  * streaks part and the round blob has faded. Writes in place.
@@ -106,12 +114,12 @@ export function capStreaks(
     alphas: Float32Array,
     lengths: Float32Array,
     n: number,
+    max: number,
 ): void {
     let scale = 1;
     for (let p = 0; p < CAP_AT.length; p++) {
         const d = CAP_AT[p];
-        const keep =
-            (1 - BLOB_MAX_OPACITY) / (1 - core * roundAlpha(d / CORE_RADIUS));
+        const keep = (1 - max) / (1 - core * roundAlpha(d / CORE_RADIUS));
         const tex = p * MAX_BLOB_LAMPS;
         let through = 1;
         for (let k = 0; k < n; k++) {
@@ -292,7 +300,13 @@ export function writeBlobFrame(
             streakLengths[0] = streakLength(sunRise, sunRun, s, STREAK_MAX_SUN);
         } else if (light.kind === "lamps")
             lampStreaks(light.lamps, streaks, x, y, z, s);
-        capStreaks(core, streakAlphas, streakLengths, streaks);
+        capStreaks(
+            core,
+            streakAlphas,
+            streakLengths,
+            streaks,
+            BLOB_MAX_OPACITY[light.kind],
+        );
         for (let k = 0; k < streaks; k++) {
             if (streakAlphas[k] <= 0) {
                 collapse(matrices, first + k);

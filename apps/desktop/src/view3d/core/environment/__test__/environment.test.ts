@@ -524,6 +524,29 @@ describe("buildCrowd", () => {
         crowd.dispose();
     });
 
+    it("dims a card's legs, hair and skin with its shirt", () => {
+        const crowd = buildCrowd(straightRows(2, 10), {
+            density: 1,
+            style: "people",
+        });
+        const material = crowd.mesh.material as MeshStandardMaterial;
+        const shader = {
+            uniforms: {},
+            vertexShader: "",
+            fragmentShader: "#include <color_fragment>",
+        } as unknown as Parameters<typeof material.onBeforeCompile>[0];
+        material.onBeforeCompile(shader, undefined as never);
+        const body = shader.fragmentShader.split(
+            "#include <color_fragment>",
+        )[1];
+        for (const part of ["vCardLegs", "vCardHair", "vCardSkin"]) {
+            const uses = body.split(part).slice(1);
+            expect(uses.length).toBeGreaterThan(0);
+            for (const after of uses) expect(after).toMatch(/^ \* diffuse\b/);
+        }
+        crowd.dispose();
+    });
+
     it("keeps its block within the triangle budget", () => {
         expect(triangles(crowdBlockGeometry())).toBeLessThanOrEqual(12);
     });
