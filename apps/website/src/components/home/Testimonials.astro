@@ -3,54 +3,54 @@ import Testimonial from "@/components/home/components/Testimonial.astro";
 
 import carolineSrc from "@/assets/testimonials/caroline.jpg";
 import citrusSrc from "@/assets/testimonials/citrus.png";
-import vmeaSrc from "@/assets/testimonials/vmea2025.jpg";
-import midwestSrc from "@/assets/testimonials/midwest2025.jpg";
-import ashburnSrc from "@/assets/testimonials/ashburn26.png";
-import jmuLogo from "@/assets/unis/jmu.png";
 import gwuLogo from "@/assets/unis/gwu.png";
 ---
 
-<section
-    id="testimonials"
-    class="grid grid-cols-3 grid-rows-2 gap-8 max-[1200px]:h-auto max-[1200px]:grid-cols-2 max-[1200px]:grid-rows-none max-[1200px]:auto-rows-[320px] max-[760px]:grid-cols-1 max-[760px]:gap-8"
->
-    <Testimonial
-        bgImageSrc={carolineSrc}
-        title="Caroline HS"
-        author="Carter King, Outdoor"
-        href="/blog/2025-11-10-caroline-hss-visit"
-        linkTitle="Watch interview"
+<section id="testimonials" class="flex flex-col items-center gap-16">
+    <h1 class="text-h2 text-center">
+        Changing how ensembles design and perform
+    </h1>
+    <div
+        class="grid grid-cols-3 grid-rows-2 gap-8 max-[1200px]:h-auto max-[1200px]:grid-cols-2 max-[1200px]:grid-rows-none max-[1200px]:auto-rows-[320px] max-[760px]:grid-cols-1 max-[760px]:gap-8"
     >
-        OpenMarch suited every need I had. It was easy to use, free to use, and
-        powerful enough for my program.
-    </Testimonial>
-    <Testimonial title="Sunbright HS" author="Brandon Wright, Outdoor">
-        OpenMarch has been the most accessible and easy to use. It’s been a
-        lifesaver.
-    </Testimonial>
-    <Testimonial title="Bettendorf HS" author="Aubrey Weber, Outdoor">
-        Do it. Just try it. It's free. There's no disadvantage.
-    </Testimonial>
-    <Testimonial title="Sweetwater HS" author="Darwin Cervantes, Outdoor">
-        It saved the program, honestly.
-    </Testimonial>
-    <Testimonial
-        bgImageSrc={citrusSrc}
-        title="Citrus Hill HS"
-        author="Randy Nguyen, Outdoor"
-        align="top"
-        href="/blog/2026-2-1_citrus-hs"
-    >
-        I cannot recommend it enough to any educator looking to empower
-        themselves and their students.
-    </Testimonial>
-    <Testimonial
-        title="Gardner Webb University"
-        logo={gwuLogo}
-        author="Sarah Fabian"
-    >
-        We truly enjoyed the experience and can’t wait to see what the new
-        updates bring! It’s truly great, cost-effective software for educators
-        and students learning to write drill.
-    </Testimonial>
+        <Testimonial
+            bgImageSrc={carolineSrc}
+            title="Caroline HS"
+            author="Carter King, Outdoor"
+            href="/blog/2025-11-10-caroline-hss-visit"
+            linkTitle="Watch interview"
+        >
+            OpenMarch suited every need I had. It was easy to use, free to use,
+            and powerful enough for my program.
+        </Testimonial>
+        <Testimonial title="Sunbright HS" author="Brandon Wright, Outdoor">
+            OpenMarch has been the most accessible and easy to use. It’s been a
+            lifesaver.
+        </Testimonial>
+        <Testimonial title="Bettendorf HS" author="Aubrey Weber, Outdoor">
+            Do it. Just try it. It's free. There's no disadvantage.
+        </Testimonial>
+        <Testimonial title="Sweetwater HS" author="Darwin Cervantes, Outdoor">
+            It saved the program, honestly.
+        </Testimonial>
+        <Testimonial
+            bgImageSrc={citrusSrc}
+            title="Citrus Hill HS"
+            author="Randy Nguyen, Outdoor"
+            align="top"
+            href="/blog/2026-2-1_citrus-hs"
+        >
+            I cannot recommend it enough to any educator looking to empower
+            themselves and their students.
+        </Testimonial>
+        <Testimonial
+            title="Gardner Webb University"
+            logo={gwuLogo}
+            author="Sarah Fabian"
+        >
+            We truly enjoyed the experience and can’t wait to see what the new
+            updates bring! It’s truly great, cost-effective software for
+            educators and students learning to write drill.
+        </Testimonial>
+    </div>
 </section>

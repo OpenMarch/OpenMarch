@@ -77,7 +77,7 @@ const blogs: BlogListItem[] = [
                         />
                     )}
                     <div class="flex w-full flex-col gap-8 p-16 h-fit">
-                        <h2 class="w-full text-h4">{blog.title}</h2>
+                        <h2 class="w-full text-h5">{blog.title}</h2>
                         <div class="flex gap-16 flex-wrap items-center align-top">
                             {blog.source === "payload" &&
                             blog.authorProfileImageUrl ? (
@@ -107,10 +107,10 @@ const blogs: BlogListItem[] = [
                 </a>
             ))
         }<div
-            class="bg-fg-1 border relative overflow-clip border-stroke rounded-6 p-16 flex max-[850px]:h-fit justify-center items-center flex-col gap-8"
+            class="bg-fg-1 border relative overflow-clip border-stroke rounded-6 p-16 flex max-[850px]:h-fit justify-end items-start flex-col gap-8"
         >
             <h2 class="text-h4">Subscribe to our newsletter</h2>
-            <p class="text-body text-text-subtitle leading-[150%] text-center">
+            <p class="text-body text-text-subtitle leading-[150%]">
                 We’re always improving and sharing. Never miss an update from
                 the team!
             </p>
