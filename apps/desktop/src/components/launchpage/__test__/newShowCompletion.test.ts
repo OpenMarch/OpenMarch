@@ -864,7 +864,10 @@ describeDbTests("completeNewShow", (it) => {
     });
 
     for (const [problem, message] of [
-        ["blockedByWindows", /Windows blocked OpenMarch.*Controlled folder/],
+        [
+            "blockedByWindows",
+            /Windows blocked OpenMarch.*Controlled folder.*restart/,
+        ],
         ["folderNotWritable", /permission to save in/],
         ["targetInUse", /Another program may be using it/],
     ] as const)

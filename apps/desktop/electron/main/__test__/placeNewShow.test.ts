@@ -110,6 +110,32 @@ describe("placeNewShow", () => {
         },
     );
 
+    it.each([
+        ["ENOENT", "blockedByWindows"],
+        ["EPERM", "folderNotWritable"],
+    ])(
+        "says so when the folder has to be made in one that refuses it (%s)",
+        async (code, problem) => {
+            // What Electron gives for a new folder in blocked Documents (Windows 11 VM)
+            const mkdir = vi
+                .spyOn(fs.promises, "mkdir")
+                .mockRejectedValue(errno(code));
+            const nested = join(documents, "2027", "Fall", "Opener.dots");
+
+            expect(
+                await placeNewShow(draft, nested, { platform: "win32" }),
+            ).toMatchObject({
+                ok: false,
+                problem,
+                step: "makeFolder",
+                errorCode: code,
+            });
+            expect(mkdir).toHaveBeenCalledOnce();
+            expect(fs.readFileSync(draft, "utf8")).toBe("new show");
+            expect(fs.readdirSync(documents)).toEqual([]);
+        },
+    );
+
     it("works in another folder after the first was blocked", async () => {
         blockFolder();
         expect(

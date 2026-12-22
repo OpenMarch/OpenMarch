@@ -38,7 +38,7 @@ OpenMarch isn't allowed to read or write the file. You might see:
 - A spinner that never stops.
 - An error such as <Ui k="pages.updateFailed" /> when you change something, or changes that are gone the next time you open the show.
 
-Give your user account permission to read and write the file, or move the file to a folder of your own, such as Documents, and open it from there.
+Give your user account permission to read and write the file, or move the file to a folder of your own and open it from there. On Windows, a new folder in your user folder (`C:\Users\` and your name) is safest: Windows can block OpenMarch in Documents. See [Windows blocked OpenMarch from saving](#windows-blocked-openmarch-from-saving).
 
 ### Windows
 
@@ -83,8 +83,8 @@ To save in Documents, allow OpenMarch:
 1. Open **Windows Security** from the Start menu and select **Virus & threat protection**.
 2. Under **Virus & threat protection settings**, select **Manage settings**.
 3. Under **Controlled folder access**, select **Manage Controlled folder access**, then **Allow an app through Controlled folder access**.
-4. Select **Add an allowed app**, then **Recently blocked apps**, and add OpenMarch.
-5. Quit OpenMarch and open it again: Windows allows it from the next start. You'll need to enter the new show's details again.
+4. Select **Add an allowed app**, then **Recently blocked apps**, and add OpenMarch. If Windows asks for permission, select **Yes**.
+5. Go back to OpenMarch and try again. If it's still blocked, quit OpenMarch and open it again. A new show you haven't saved yet has to be entered again after that.
 
 On a school's computer, the school may manage this setting. Choose another folder, or ask whoever manages the computer.
 
