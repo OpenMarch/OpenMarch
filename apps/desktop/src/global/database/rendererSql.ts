@@ -1,6 +1,8 @@
 import type { AsyncBatchRemoteCallback } from "drizzle-orm/sqlite-proxy";
 import type {
     SqlBatchQuery,
+    SqlExecBatchOptions,
+    SqlExecStatement,
     SqlProxyMethod,
     SqlReadBatchResult,
 } from "@om-electron/database/sqlProxy";
@@ -9,6 +11,7 @@ import {
     createSerialQueue,
 } from "./sqlProxyQueue";
 import { createSqlReadBatch } from "./sqlReadBatch";
+import type { SqlExecBatch } from "./transactionBatch";
 
 type SqlProxyResult = { rows: any[] | any };
 
@@ -24,6 +27,10 @@ export type RendererSqlApi =
           sqlReadBatch: (
               queries: SqlBatchQuery[],
           ) => Promise<SqlReadBatchResult>;
+          sqlExecBatch: (
+              statements: SqlExecStatement[],
+              options?: SqlExecBatchOptions,
+          ) => Promise<SqlProxyResult[]>;
       }
     | {
           /** Only reads, all of them as batches (#243). */
@@ -34,7 +41,7 @@ export type RendererSqlApi =
       };
 
 /**
- * Drizzle's proxy and batch callbacks for a renderer. `getApi` is asked on every call, so the
+ * Drizzle's proxy and batch callbacks for a renderer, and the exec batch beside them. `getApi` is asked on every call, so the
  * window's preload decides each time (the 3D View window has no `window.electron`).
  */
 export function createRendererSqlCallbacks(
@@ -47,6 +54,8 @@ export function createRendererSqlCallbacks(
         method: SqlProxyMethod,
     ) => Promise<SqlProxyResult>;
     batch: AsyncBatchRemoteCallback;
+    /** Several statements of the transaction this renderer has open (`registerExecBatch`) */
+    execBatch: SqlExecBatch;
 } {
     // One queue for statements and batches, so each runs after the calls made before it
     const serially = createSerialQueue();
@@ -79,5 +88,13 @@ export function createRendererSqlCallbacks(
             ? queuedSqlProxy(sql, params, method)
             : (await batch([{ sql, params, method }]))[0];
 
-    return { proxy, batch };
+    const execBatch: SqlExecBatch = (statements, batchOptions) =>
+        serially(async () => {
+            const api = getApi();
+            if (api.kind !== "editor")
+                throw new Error("Only the editor sends a transaction's batch");
+            return api.sqlExecBatch(statements, batchOptions);
+        });
+
+    return { proxy, batch, execBatch };
 }

@@ -13,6 +13,7 @@ import {
     type XY,
 } from "@openmarch/core";
 import * as schema from "@om-electron/database/migrations/schema";
+import { batchInTransaction } from "@/global/database/transactionBatch";
 import { DbTransaction } from "./types";
 import {
     assertValid,
@@ -576,38 +577,66 @@ export const setTimelineSlotDestinationsInTransaction = async ({
     return await getTimelineSlotDestinations({ tx, transitionId });
 };
 
-/** Moves one slot's individual destination. */
-export const updateTimelineSlotDestinationInTransaction = async ({
-    transitionId,
-    slotIndex,
-    point,
-    tx,
-}: {
+/** Where one slot's individual destination goes. */
+export interface TimelineSlotDestinationMove {
     transitionId: number;
     slotIndex: number;
     point: XY;
+}
+
+/** Moves one slot's individual destination. */
+export const updateTimelineSlotDestinationInTransaction = async ({
+    tx,
+    ...move
+}: TimelineSlotDestinationMove & {
     tx: DbTransaction;
-}): Promise<DatabaseTimelineSlotDestination> => {
-    assertValid(validateDestination(point), "destination");
+}): Promise<DatabaseTimelineSlotDestination> =>
+    (
+        await updateTimelineSlotDestinationsInTransaction({ tx, moves: [move] })
+    )[0]!;
+
+/**
+ * Moves many slots' individual destinations, in order, in one round trip. The first `moves` entry
+ * with an invalid point or no destination to move is refused, as moving them one at a time would.
+ */
+export const updateTimelineSlotDestinationsInTransaction = async ({
+    moves,
+    tx,
+}: {
+    moves: readonly TimelineSlotDestinationMove[];
+    tx: DbTransaction;
+}): Promise<DatabaseTimelineSlotDestination[]> => {
+    const invalid = moves.findIndex((m) => !validateDestination(m.point).ok);
+    const valid = invalid === -1 ? moves : moves.slice(0, invalid);
     const d = schema.timeline_slot_destinations;
-    const row = await mapDbErrors(() =>
-        tx
-            .update(d)
-            .set({ x: point[0], y: point[1] })
-            .where(
-                and(
-                    eq(d.transition_id, transitionId),
-                    eq(d.slot_index, slotIndex),
-                ),
-            )
-            .returning()
-            .get(),
+    const results = await mapDbErrors(() =>
+        batchInTransaction(
+            tx,
+            valid.map(({ transitionId, slotIndex, point }) =>
+                tx
+                    .update(d)
+                    .set({ x: point[0], y: point[1] })
+                    .where(
+                        and(
+                            eq(d.transition_id, transitionId),
+                            eq(d.slot_index, slotIndex),
+                        ),
+                    )
+                    .returning(),
+            ),
+            { stopAtMissingRow: true },
+        ),
     );
-    if (!row)
-        refuse(
-            `transition ${transitionId} has no destination at slot ${slotIndex}`,
-        );
-    return row;
+    const updated = results.map(([row], i) => {
+        if (!row)
+            refuse(
+                `transition ${valid[i]!.transitionId} has no destination at slot ${valid[i]!.slotIndex}`,
+            );
+        return row;
+    });
+    if (invalid !== -1)
+        assertValid(validateDestination(moves[invalid]!.point), "destination");
+    return updated;
 };
 
 /**

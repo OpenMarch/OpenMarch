@@ -27,8 +27,11 @@ import { drizzle as drizzleSqliteProxy } from "drizzle-orm/sqlite-proxy";
 import type { JSX } from "react";
 import { createRendererSqlProxyQueue } from "@/global/database/sqlProxyQueue";
 import { createSqlReadBatch } from "@/global/database/sqlReadBatch";
+import { registerExecBatch } from "@/global/database/transactionBatch";
 import {
+    handleSqlExecBatchWithDb,
     handleSqlReadBatchWithDb,
+    parseSqlExecBatch,
     type SqlBatchQuery,
     type SqlReadBatchResult,
 } from "@/../electron/database/sqlProxy";
@@ -434,20 +437,27 @@ const betterSqliteTestWithProxy: TestAPI<DbTestAPI> = baseFixture.extend<{
             handleSqlProxyWithDbBetterSqlite,
             handleSqlReadBatchWithDb,
         );
-        await use(
-            sqliteProxyDrizzle(
-                async (sql, params, method) =>
-                    handleSqlProxyWithDbBetterSqlite(db, sql, params, method),
-                createSqlReadBatch(async (queries) =>
-                    handleSqlReadBatchWithDb(db, queries),
-                ),
-                {
-                    schema,
-                    casing: "snake_case",
-                    logger: true,
-                },
-            ) as unknown as DbConnection,
+        const orm = sqliteProxyDrizzle(
+            async (sql, params, method) =>
+                handleSqlProxyWithDbBetterSqlite(db, sql, params, method),
+            createSqlReadBatch(async (queries) =>
+                handleSqlReadBatchWithDb(db, queries),
+            ),
+            {
+                schema,
+                casing: "snake_case",
+                logger: true,
+            },
         );
+        // An edit's transaction sends batches, as in the app
+        registerExecBatch(orm, async (statements, options) =>
+            handleSqlExecBatchWithDb(
+                db,
+                parseSqlExecBatch(statements),
+                options,
+            ),
+        );
+        await use(orm as unknown as DbConnection);
         db.close();
     },
 });

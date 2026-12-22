@@ -1,5 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
+import { batchInTransaction } from "@/global/database/transactionBatch";
 import { DbTransaction } from "./types";
 import { mapDbErrors, refuse } from "./timelineErrors";
 
@@ -117,33 +118,29 @@ export const updateTimelineAssignmentsInTransaction = async ({
     modifiedAssignments: ModifiedTimelineAssignmentArgs[];
     tx: DbTransaction;
 }): Promise<DatabaseTimelineAssignment[]> => {
-    const updated: DatabaseTimelineAssignment[] = [];
-    for (const m of modifiedAssignments) {
-        const set: Partial<typeof schema.timeline_assignments.$inferInsert> =
-            {};
-        if (m.marcherId !== undefined) set.marcher_id = m.marcherId;
-        if (m.slotIndex !== undefined) set.slot_index = m.slotIndex;
-        if (m.startBeat !== undefined) set.start_beat = m.startBeat;
-        if (m.endBeat !== undefined) set.end_beat = m.endBeat;
-        if (m.layer !== undefined) set.layer = m.layer;
-        const row = await mapDbErrors(async () =>
-            Object.keys(set).length === 0
-                ? await tx
-                      .select()
-                      .from(schema.timeline_assignments)
-                      .where(eq(schema.timeline_assignments.id, m.id))
-                      .get()
-                : await tx
-                      .update(schema.timeline_assignments)
-                      .set(set)
-                      .where(eq(schema.timeline_assignments.id, m.id))
-                      .returning()
-                      .get(),
-        );
-        if (!row) refuse(`assignment ${m.id} does not exist`);
-        updated.push(row);
-    }
-    return updated;
+    const A = schema.timeline_assignments;
+    const results = await mapDbErrors(() =>
+        batchInTransaction(
+            tx,
+            modifiedAssignments.map((m) => {
+                const set: Partial<typeof A.$inferInsert> = {};
+                if (m.marcherId !== undefined) set.marcher_id = m.marcherId;
+                if (m.slotIndex !== undefined) set.slot_index = m.slotIndex;
+                if (m.startBeat !== undefined) set.start_beat = m.startBeat;
+                if (m.endBeat !== undefined) set.end_beat = m.endBeat;
+                if (m.layer !== undefined) set.layer = m.layer;
+                return Object.keys(set).length === 0
+                    ? tx.select().from(A).where(eq(A.id, m.id))
+                    : tx.update(A).set(set).where(eq(A.id, m.id)).returning();
+            }),
+            { stopAtMissingRow: true },
+        ),
+    );
+    return results.map(([row], i) => {
+        if (!row)
+            refuse(`assignment ${modifiedAssignments[i]!.id} does not exist`);
+        return row;
+    });
 };
 
 export const deleteTimelineAssignmentsInTransaction = async ({
