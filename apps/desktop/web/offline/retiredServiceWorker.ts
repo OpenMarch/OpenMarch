@@ -1,5 +1,5 @@
 /**
- * The off switch (ADR 0027). A build with offline use turned off serves this as its `sw.js`, so
+ * The off switch (ADR 0028). A build with offline use turned off serves this as its `sw.js`, so
  * a browser that kept an earlier version lets go of it and loads the site again. The page removes
  * the stored files once it has loaded from the site (`renderer/appUpdates.ts`).
  */

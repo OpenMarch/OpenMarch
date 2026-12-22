@@ -51,7 +51,7 @@ if (isLab && !/^[a-z0-9-]+$/.test(labTestId))
         "WEB_CHANNEL=lab needs LAB_TEST_ID, the lab test's id (a-z, 0-9 and -)",
     );
 /**
- * Channels whose builds keep themselves on the person's device and work offline (ADR 0027).
+ * Channels whose builds keep themselves on the person's device and work offline (ADR 0028).
  * Taking a channel out is the off switch: its next build removes what earlier ones stored.
  */
 const OFFLINE_CHANNELS = ["nightly"];

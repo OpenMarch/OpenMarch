@@ -48,12 +48,18 @@ describe("the stored app", () => {
     let served: string;
     let broken: Set<string>;
     const fetched: string[] = [];
-    const fetch = vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        fetched.push(url);
-        if (broken.has(url)) throw new TypeError("Failed to fetch");
-        return new Response(url === scope ? `<html>${served}</html>` : url);
-    });
+    /** Files the browser remembers as "not found", until asked to go past its own cache */
+    let missed: Set<string>;
+    const fetch = vi.fn(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (missed.has(url) && init?.cache !== "reload")
+                return new Response(null, { status: 404 });
+            fetched.push(url);
+            if (broken.has(url)) throw new TypeError("Failed to fetch");
+            return new Response(url === scope ? `<html>${served}</html>` : url);
+        },
+    );
     const deps = () => ({ caches, fetch, scope });
     const files = () => [
         ...(opened.get(cacheNames(scope).files)?.entries.keys() ?? []),
@@ -72,6 +78,7 @@ describe("the stored app", () => {
         } as unknown as CacheStorage;
         served = "one";
         broken = new Set();
+        missed = new Set();
         fetched.length = 0;
     });
 
@@ -118,6 +125,12 @@ describe("the stored app", () => {
         fetched.length = 0;
         await installBuild(deps(), one);
         expect(fetched).toEqual([`${scope}assets/b.js`, scope]);
+    });
+
+    it("asks the site again for a file the browser remembers as missing", async () => {
+        missed.add(`${scope}assets/a.js`);
+        await installBuild(deps(), build("one", "a.js"));
+        expect(files()).toEqual([`${scope}assets/a.js`]);
     });
 
     it("keeps the running version and drops the new files when the device is full", async () => {

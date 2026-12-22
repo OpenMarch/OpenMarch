@@ -9,6 +9,10 @@ export const queryClient = new QueryClient({
         queries: {
             networkMode: "always",
         },
+        // The show is on this device: without this, an edit made offline waits for a connection
+        mutations: {
+            networkMode: "always",
+        },
     },
     queryCache: new QueryCache({
         onError: (_error, query) => {

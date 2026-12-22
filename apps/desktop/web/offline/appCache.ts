@@ -50,7 +50,11 @@ export async function installBuild(
             const next = queue.shift();
             if (!next) return;
             try {
-                const response = await fetch(next.url);
+                let response = await fetch(next.url);
+                // The browser may keep a "not found" from the middle of a deploy for as long as
+                // the file itself (a year), so ask the site
+                if (!response.ok)
+                    response = await fetch(next.url, { cache: "reload" });
                 if (!response.ok || response.redirected)
                     throw new Error(`${next.url} answered ${response.status}`);
                 attempted.push(next.url);

@@ -65,7 +65,7 @@ Sentry is stubbed, and the opt-in prompt never shows.
 
 On the channels in `OFFLINE_CHANNELS` (`vite.web.config.mts`; `nightly` for now), a service worker
 keeps a whole version of the app on the device, so the editor opens without a connection. See
-[ADR 0027](../../../docs/adr/0027-web-editor-offline-versions.md).
+[ADR 0028](../../../docs/adr/0028-web-editor-offline-versions.md).
 
 - `vite.webOffline.mts` gives each build an id and writes its service worker, `sw.js`, with the
   list of files it needs. The 3D View's models and the welcome videos aren't among them.

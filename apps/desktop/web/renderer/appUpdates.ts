@@ -1,5 +1,5 @@
 /**
- * The web editor's updater (ADR 0027): the page's side of the service worker that keeps the app
+ * The web editor's updater (ADR 0028): the page's side of the service worker that keeps the app
  * on this device (`../offline/serviceWorker.ts`). It answers the `updates:*` channels the desktop
  * app's main process does (`src/global/updates.ts`), so the title bar's update pill, Settings and
  * "Check for updates" are the same on both.
@@ -38,7 +38,7 @@ export interface AppUpdatesDeps {
     onState: (state: UpdateState) => void;
     /** Gets the show ready for a reload; false if the person would rather stay */
     prepareReload: () => Promise<boolean>;
-    reload: () => void;
+    reload: () => void | Promise<void>;
 }
 
 export interface AppUpdates {
@@ -87,6 +87,9 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
     let requested = false;
     let downloadStarted = 0;
     let installing = false;
+    /** How many downloads have failed, so a check can tell that its own did */
+    let failures = 0;
+    const followed = new WeakSet<EventTarget>();
 
     const set = (change: Partial<UpdateState>) => {
         state = { ...state, ...change };
@@ -94,41 +97,75 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
     };
     const setPhase = (phase: UpdatePhase) => set({ phase });
 
-    /** What's stored on this device, once nothing is downloading */
-    const readStored = async () => {
+    /** Offers the version stored on this device if it's another one, or else says `otherwise` */
+    const offerStored = async (otherwise: () => UpdatePhase) => {
         const worker = registration?.waiting ?? registration?.active;
         const stored = worker ? await buildOf(worker) : null;
-        if (stored && stored.id !== runningId)
-            setPhase({ kind: "downloaded", version: stored.version });
-        else
-            setPhase(
-                lastCheck
-                    ? { kind: "upToDate", checkedAt: lastCheck }
-                    : { kind: "idle" },
-            );
+        setPhase(
+            stored && stored.id !== runningId
+                ? { kind: "downloaded", version: stored.version }
+                : otherwise(),
+        );
     };
+
+    /** What's stored on this device, once nothing is downloading */
+    const readStored = () =>
+        offerStored(() =>
+            lastCheck
+                ? { kind: "upToDate", checkedAt: lastCheck }
+                : { kind: "idle" },
+        );
 
     /**
      * Quiet unless the person asked for it: the running version still works, and the next check
-     * tries again
+     * tries again. An update that was already waiting is still ready.
      */
     const downloadFailed = () =>
-        setPhase(
+        offerStored(() =>
             requested
                 ? { kind: "error", message: "The download failed" }
                 : { kind: "idle" },
         );
 
-    const follow = (worker: ServiceWorker) =>
+    const follow = (worker: ServiceWorker) => {
+        if (followed.has(worker)) return;
+        followed.add(worker);
+        // One that was stored also ends up redundant, once a newer version replaces it
+        let stored = false;
         worker.addEventListener("statechange", () => {
-            if (worker.state === "installed" || worker.state === "activated")
+            if (worker.state === "installed" || worker.state === "activated") {
+                stored = true;
                 void readStored();
-            else if (
-                worker.state === "redundant" &&
-                state.phase.kind === "downloading"
-            )
-                downloadFailed();
+            } else if (worker.state === "redundant" && !stored) {
+                failures++;
+                void downloadFailed();
+            }
         });
+    };
+
+    /** Asks the browser to keep the app here. It looks at the site's sw.js too. */
+    const register = async () => {
+        const found = await serviceWorkers.register(
+            new URL("sw.js", deps.scope),
+            { scope: deps.scope, updateViaCache: "none" },
+        );
+        registration = found;
+        if (!followed.has(found)) {
+            followed.add(found);
+            found.addEventListener("updatefound", () => {
+                if (found.installing) follow(found.installing);
+            });
+        }
+        if (found.installing) follow(found.installing);
+    };
+
+    /** The browser drops a registration whose first download failed: it has to start over */
+    const isRegistered = () =>
+        !!(
+            registration?.active ||
+            registration?.waiting ||
+            registration?.installing
+        );
 
     const onProgress = (message: FromServiceWorker) => {
         const { build, transferred, total } = message;
@@ -148,13 +185,14 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
     };
 
     const check = async (asked: boolean): Promise<UpdateState> => {
-        if (!registration) return state;
         requested = asked;
+        const failuresBefore = failures;
         const before = state.phase;
         if (asked && before.kind !== "downloading")
             setPhase({ kind: "checking" });
         try {
-            await registration.update();
+            if (isRegistered()) await registration?.update();
+            else await register();
             lastCheck = Date.now();
         } catch (error) {
             // Offline, or the site is down
@@ -173,14 +211,14 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                 );
             return state;
         }
-        const found = registration.installing;
+        const found = registration?.installing;
         const build = found ? await buildOf(found) : null;
-        if (found?.state === "redundant") {
-            downloadFailed();
+        if (failures > failuresBefore || found?.state === "redundant") {
+            await downloadFailed();
         } else if (
             build &&
             build.id !== runningId &&
-            registration.installing === found
+            registration?.installing === found
         ) {
             // Its progress may have come first
             if (state.phase.kind !== "downloading")
@@ -199,23 +237,18 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         async start() {
             serviceWorkers.addEventListener("message", (event) => {
                 const message = event.data as FromServiceWorker;
+                // Progress can arrive after its download failed
+                const sender = event.source as ServiceWorker | null;
+                if (sender && sender.state !== "installing") return;
                 if (message?.type === "download-progress") onProgress(message);
             });
-            registration = await serviceWorkers.register(
-                new URL("sw.js", deps.scope),
-                { scope: deps.scope, updateViaCache: "none" },
-            );
-            registration.addEventListener("updatefound", () => {
-                if (registration?.installing) follow(registration.installing);
-            });
-            if (registration.installing) follow(registration.installing);
-            // Registering looks at the site's sw.js too
+            setInterval(() => void check(false), CHECK_EVERY_MS);
+            await register();
             lastCheck = navigator.onLine ? Date.now() : 0;
-            if (registration.active) {
+            if (registration?.active) {
                 send(registration.active, { type: "started" });
                 if (!registration.installing) await readStored();
             }
-            setInterval(() => void check(false), CHECK_EVERY_MS);
         },
         check: () => check(true),
         checkIfDue() {
@@ -238,7 +271,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                         setTimeout(resolve, TAKE_OVER_TIMEOUT_MS);
                         send(waiting, { type: "activate" });
                     });
-                deps.reload();
+                await deps.reload();
             } finally {
                 installing = false;
             }

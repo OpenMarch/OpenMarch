@@ -15,7 +15,7 @@ interface ImportMetaEnv {
     readonly VITE_PUBLIC_WEB_BUILD?: string;
     /** The web build's channel: "stable", "nightly", "preview", "dev", "examples" or "lab". */
     readonly VITE_PUBLIC_WEB_CHANNEL?: string;
-    /** Web build: "true" where the app keeps itself on the device and works offline (ADR 0027) */
+    /** Web build: "true" where the app keeps itself on the device and works offline (ADR 0028) */
     readonly VITE_PUBLIC_WEB_OFFLINE?: string;
     /** "true" when the web build's `WEB_CHANNEL` was set, "false" when it fell back to "dev". */
     readonly VITE_PUBLIC_WEB_CHANNEL_NAMED?: string;

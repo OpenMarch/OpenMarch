@@ -5,7 +5,7 @@ import { build as viteBuild, type Plugin } from "vite";
 import { BUILD_META_NAME, type AppBuild } from "./web/offline/protocol";
 
 /**
- * Offline use of the web editor (ADR 0027): gives each build an id, lists its files, and writes
+ * Offline use of the web editor (ADR 0028): gives each build an id, lists its files, and writes
  * the service worker that keeps them on the person's device as `sw.js`.
  *
  * With `enabled` false, `sw.js` is the retired one, which removes an earlier build's. Every build

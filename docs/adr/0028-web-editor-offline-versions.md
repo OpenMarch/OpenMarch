@@ -1,4 +1,4 @@
-# 0027: The web editor keeps a version of itself on the device
+# 0028: The web editor keeps a version of itself on the device
 
 - Status: accepted
 - Date: 2026-12-22
@@ -20,14 +20,21 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - **Files are shared between versions.** Their names hold their content's hash, so an update
   downloads only what changed. A version's page is stored last: a version is whole once its page is
   there. A failed download keeps the files it got, and the next check goes on from them. On a full
-  device they are removed.
+  device they are removed. A file that answers "not found" is asked for again past the browser's own
+  cache, which would otherwise keep a "not found" from the middle of a deploy for a year. If the first
+  download fails, the browser drops the service worker, so the next check registers it again.
 - **The same updater UI as the desktop app** ([ADR 0014](0014-desktop-updates.md)).
   `web/renderer/appUpdates.ts` answers the `updates:*` channels in the page. It checks at launch,
   every hour, and when the page comes back into view or online after an hour.
 - **An update takes over** when the person chooses Update now, or once every window has closed.
-  Update now stores the show first (or hands a memory-only one to the next page), then reloads. The
+  Update now stores the show first, letting an edit that's being saved finish (or hands a memory-only
+  one to the next page), then reloads. The
   3D View window reloads when its editor comes back as another version. Other editor tabs aren't
   reloaded: their files stay until they close, and they are offered the update.
+- **Edits don't wait for a connection.** The query client runs mutations with `networkMode:
+  "always"`, as it does queries: by default they pause while the browser says it's offline.
+- **Written by hand, not with Workbox.** Versions share files, a cut-off download resumes, and the
+  update pill needs its progress in bytes.
 - **What's left out:** the 3D View's models and the welcome videos. They load from the site.
   Offline without them, the 3D View draws its stand-in performers.
 - **By channel.** `OFFLINE_CHANNELS` in `vite.web.config.mts` lists the channels that do this:

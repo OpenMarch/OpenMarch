@@ -1,5 +1,5 @@
 /**
- * The web editor's service worker (ADR 0027): keeps a whole version of the app on this device
+ * The web editor's service worker (ADR 0028): keeps a whole version of the app on this device
  * and answers from it, online or offline. The version changes only when the person chooses
  * Update now, or when every window has closed.
  *

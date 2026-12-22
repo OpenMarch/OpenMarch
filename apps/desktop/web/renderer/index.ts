@@ -14,7 +14,7 @@ import {
     isReloadingOnPurpose,
     markChanged,
     prepareReload,
-    reloadPage,
+    reloadForUpdate,
     setStoredInBrowser,
     storageLost,
 } from "./handlers";
@@ -279,7 +279,7 @@ async function reopenHandedOffShow() {
 const isOfflineBuild = import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
 
 /**
- * The updater, for a build that keeps itself on this device (ADR 0027). Null where it can't: a
+ * The updater, for a build that keeps itself on this device (ADR 0028). Null where it can't: a
  * dev server, or a page that isn't on HTTPS, which has no service workers.
  */
 function createUpdates(): AppUpdates | null {
@@ -292,7 +292,7 @@ function createUpdates(): AppUpdates | null {
         channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
         onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
         prepareReload,
-        reload: reloadPage,
+        reload: reloadForUpdate,
     });
 }
 
@@ -300,12 +300,12 @@ function createUpdates(): AppUpdates | null {
 async function keepAppOnDevice(updates: AppUpdates | null) {
     try {
         if (updates) {
-            await updates.start();
             document.addEventListener("visibilitychange", () => {
                 if (document.visibilityState === "visible")
                     updates.checkIfDue();
             });
             window.addEventListener("online", () => updates.checkIfDue());
+            await updates.start();
         } else if (!isOfflineBuild && !isLabBuild && navigator.serviceWorker)
             await removeStoredApp(
                 navigator.serviceWorker,

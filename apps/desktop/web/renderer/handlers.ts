@@ -9,7 +9,7 @@
  * window controls do nothing. Everything else goes to the worker.
  */
 import { WEB_CHANNELS, type FlushResult } from "../protocol";
-import { leaveDecision, leaveQuestion } from "./leave";
+import { flushOnceSettled, leaveDecision, leaveQuestion } from "./leave";
 import { workerErrorText } from "./workerErrors";
 import { emit, handleInPage, invokeWorker, listenInPage } from "./ipc";
 import { STORAGE_NAMESPACE, storageKey } from "./channel";
@@ -116,10 +116,21 @@ window.addEventListener("pageshow", (event) => {
  * can't be), and a memory-only tab's show is handed to the next page.
  */
 export async function prepareReload(): Promise<boolean> {
-    if (storedInBrowser) return (await confirmLeave()).go;
+    if (storedInBrowser) return (await confirmLeave(flushOnceSettled)).go;
     if (!(await invokeWorker<boolean>("database:isReady"))) return true;
     return keepAcrossReload(changedInPage, !changedInPage);
 }
+
+/** Reloads for an update, with any edit made since `prepareReload` stored too */
+export async function reloadForUpdate(): Promise<void> {
+    if (storedInBrowser)
+        await flushOnceSettled(flushShow).catch((error) =>
+            console.error("Couldn't store the show's latest changes:", error),
+        );
+    reloadPage();
+}
+
+const flushShow = () => invokeWorker<FlushResult>(WEB_CHANNELS.flush);
 
 /** Whether the page is reloading itself, so leaving loses nothing. */
 export const isReloadingOnPurpose = () => reloading;
@@ -385,10 +396,13 @@ const errorText = (error: unknown) =>
  * changes since the last download). `go`: whether to go ahead; `force`:
  * the person chose to go on without the latest changes.
  */
-async function confirmLeave(): Promise<{ go: boolean; force: boolean }> {
+async function confirmLeave(
+    store: (flush: typeof flushShow) => Promise<FlushResult> = (flush) =>
+        flush(),
+): Promise<{ go: boolean; force: boolean }> {
     let flush: FlushResult | null = null;
     try {
-        flush = await invokeWorker<FlushResult>(WEB_CHANNELS.flush);
+        flush = await store(flushShow);
     } catch (error) {
         console.error("Couldn't store the show's latest changes:", error);
     }

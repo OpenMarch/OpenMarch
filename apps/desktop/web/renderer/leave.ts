@@ -2,7 +2,7 @@
  * Whether to ask before the open show is closed or replaced (Close, Open,
  * New): only when its latest changes aren't safely kept.
  */
-import type { FlushResult } from "../protocol";
+import { WORKER_ERRORS, type FlushResult } from "../protocol";
 import { workerErrorText } from "./workerErrors";
 import tolgee from "../../src/global/singletons/Tolgee";
 
@@ -32,6 +32,23 @@ export function leaveDecision({
         reason: "unsaved",
         error: flush?.error ?? null,
     };
+}
+
+/** An edit takes up to a few seconds to save on a slow device */
+const EDIT_SETTLES_WITHIN_MS = 5_000;
+const TRY_AGAIN_AFTER_MS = 100;
+
+/** Stores the show's latest changes, first letting an edit that's still being saved finish */
+export async function flushOnceSettled(
+    flush: () => Promise<FlushResult>,
+): Promise<FlushResult> {
+    const giveUpAt = Date.now() + EDIT_SETTLES_WITHIN_MS;
+    for (;;) {
+        const result = await flush();
+        const saving = result.error === WORKER_ERRORS.midChange.messageKey;
+        if (!saving || Date.now() >= giveUpAt) return result;
+        await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_AFTER_MS));
+    }
 }
 
 export function leaveQuestion(decision: LeaveDecision): string | null {

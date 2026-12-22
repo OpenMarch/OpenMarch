@@ -5,7 +5,7 @@
  *
  * One updater, electron-updater, finds, downloads and installs every update; the renderer
  * only shows its state and asks it to act. The web editor answers the same channels in the page
- * (`web/renderer/appUpdates.ts`, ADR 0027).
+ * (`web/renderer/appUpdates.ts`, ADR 0028).
  */
 
 export const UPDATE_IPC_CHANNELS = {

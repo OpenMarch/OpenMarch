@@ -12,6 +12,10 @@ class FakeWorker extends EventTarget {
     constructor(readonly build: BuildName) {
         super();
     }
+    become(state: ServiceWorkerState) {
+        this.state = state;
+        this.dispatchEvent(new Event("statechange"));
+    }
     postMessage(message: ToServiceWorker, ports?: MessagePort[]) {
         this.sent.push(message.type);
         if (message.type === "which-build") ports?.[0].postMessage(this.build);
@@ -49,6 +53,32 @@ function setup({
     });
     return { updates, registration, container, reload };
 }
+
+/** What the browser does with a new version it found: a worker that starts downloading */
+function found(
+    registration: ReturnType<typeof setup>["registration"],
+    build: BuildName,
+) {
+    const worker = new FakeWorker(build);
+    worker.state = "installing";
+    registration.installing = worker;
+    registration.dispatchEvent(new Event("updatefound"));
+    return {
+        worker,
+        fail: () => {
+            registration.installing = null;
+            worker.become("redundant");
+        },
+    };
+}
+
+const progressOf = (build: BuildName, source?: FakeWorker) => {
+    const event = new MessageEvent("message", {
+        data: { type: "download-progress", build, transferred: 5, total: 10 },
+    });
+    if (source) Object.defineProperty(event, "source", { value: source });
+    return event;
+};
 
 describe("the web editor's updater", () => {
     it("has nothing to say when the stored version is the running one", async () => {
@@ -91,20 +121,9 @@ describe("the web editor's updater", () => {
     it("shows an update's download, and not the first visit's", async () => {
         const { updates, container } = setup();
         await updates.start();
-        const progress = (build: BuildName) =>
-            container.dispatchEvent(
-                new MessageEvent("message", {
-                    data: {
-                        type: "download-progress",
-                        build,
-                        transferred: 5,
-                        total: 10,
-                    },
-                }),
-            );
-        progress(one);
+        container.dispatchEvent(progressOf(one));
         expect(updates.getState().phase.kind).toBe("upToDate");
-        progress(two);
+        container.dispatchEvent(progressOf(two));
         expect(updates.getState().phase).toMatchObject({
             kind: "downloading",
             requested: false,
@@ -125,5 +144,49 @@ describe("the web editor's updater", () => {
             setTimeout(() => (registration.installing = null));
         });
         expect((await updates.check()).phase.kind).toBe("error");
+    });
+
+    it("still offers a ready update when a newer one fails to download", async () => {
+        const { updates, registration } = setup({ waiting: two });
+        await updates.start();
+        let newer: ReturnType<typeof found>;
+        registration.update.mockImplementationOnce(async () => {
+            newer = found(registration, { id: "3", version: "0.2.3" });
+        });
+        expect((await updates.check()).phase.kind).toBe("downloading");
+        newer!.fail();
+        await vi.waitFor(() =>
+            expect(updates.getState().phase).toEqual({
+                kind: "downloaded",
+                version: "0.2.2",
+            }),
+        );
+    });
+
+    it("ignores progress that arrives after its download failed", async () => {
+        const { updates, registration, container } = setup();
+        await updates.start();
+        let update: ReturnType<typeof found>;
+        registration.update.mockImplementationOnce(async () => {
+            update = found(registration, two);
+        });
+        await updates.check();
+        update!.fail();
+        await vi.waitFor(() =>
+            expect(updates.getState().phase.kind).toBe("error"),
+        );
+        container.dispatchEvent(progressOf(two, update!.worker));
+        expect(updates.getState().phase.kind).toBe("error");
+    });
+
+    it("starts over after the first download failed", async () => {
+        const { updates, registration, container } = setup();
+        registration.active = null as unknown as FakeWorker;
+        const first = found(registration, one);
+        await updates.start();
+        first.fail();
+        await updates.check();
+        expect(container.register).toHaveBeenCalledTimes(2);
+        expect(registration.update).not.toHaveBeenCalled();
     });
 });

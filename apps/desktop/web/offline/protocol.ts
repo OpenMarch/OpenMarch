@@ -1,6 +1,6 @@
 /**
  * What the page and the service worker that keeps the app on this device say to each other
- * (ADR 0027). The build writes each version's `AppBuild` into its service worker
+ * (ADR 0028). The build writes each version's `AppBuild` into its service worker
  * (`vite.webOffline.mts`).
  */
 
