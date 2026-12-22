@@ -492,7 +492,10 @@ count or so, and goes around the performer where a pole brings it to them.
 - Toss: the silk trails the pole up and down, and comes into the catch above
   it and falls forward over the next count.
 - 45 toss: the silk comes down over the raised hand and in front of the head
-  before the catch, and the fingers show through it for a few frames.
+  before the catch. In that review the fingers showed through for a few
+  frames. The springs now check the free hands again after drawing the strips
+  together. See [the measured gaps](../props-spec.md) for the remaining
+  contacts on the two mesh sizes.
 - Parallel toss and pop: the silk goes over with the pole and hangs below it
   again at the catch, with no flip over the pole.
 

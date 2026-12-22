@@ -159,12 +159,12 @@ export interface GuardMove {
     /** spin only: the plane it turns in, for the silk. Absent: toaster. */
     plane?: Plane;
     /**
-     * spin only: its pole keeps to one plane and so its silk is flung out
-     * flat in that plane: seen from the side, a drop spin's is in line with
+     * Its pole keeps to one plane and so its silk is flung out flat in that
+     * plane: seen from the side, a drop spin's or a toss's is in line with
      * the pole. Where the pole turns back (a swing flag's sweep) the silk
      * comes loose and rolls over to its other side. The counts it takes to get
-     * there from the move's start, while the cloth comes round to the side
-     * it trails on.
+     * there from the move's first click (a toss's release), while the cloth
+     * comes round to the side it trails on.
      */
     silkInPlane?: number;
     /**

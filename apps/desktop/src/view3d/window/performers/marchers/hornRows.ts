@@ -211,9 +211,9 @@ export function hornPlay(
 
 /** How far `event`'s move holds its silk in the plane the pole turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`). */
 export function silkInPlaneAt(event: HornEvent, count: number): number {
-    const { work, from } = event;
+    const { work } = event;
     const over = work && guardMoveById(work.move)?.silkInPlane;
-    return over ? Math.min(Math.max((count - from) / over, 0), 1) : 0;
+    return over ? Math.min(Math.max((count - work.release) / over, 0), 1) : 0;
 }
 
 /**

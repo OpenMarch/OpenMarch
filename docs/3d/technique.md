@@ -560,6 +560,11 @@ per height class, loaded only for a show with percussion.
   parallel with the sideline"). The silk stays in the plane the pole turns
   in, a line from the side and open from the front. Double time does the
   same (the builder's reading).
+- **In a toss the silk is parallel with the sideline** (owner, 2026-12-22):
+  "in a toss the fabric is almost entirely parallel with the sideline", not
+  moving "forward and backwards towards the front and back". It stays in the
+  plane the pole turns in; in a 45 toss that plane is the tilted one (the
+  builder's reading).
 - **A flag's silk has momentum** (owner, 2026-12-15): it "needs some
   movement and should have some physics". It carries on past a stop, swings
   back and settles, and it isn't to look "a bit stiff". "If it ever hits the

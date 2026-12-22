@@ -735,6 +735,16 @@ How it is built:
   The cloth can't tell from the pole alone: a carve and a slam start as a spin does. Every
   other move is as it was. The page that scrubs one move reads the same
   (`silkInPlaneAt`).
+- **In a toss** (owner, 2026-12-22: "in a toss the fabric is almost entirely parallel with
+  the sideline"; it blew up to 3.6 ft toward the front and back). The toss and the 45 toss
+  say `silkInPlane` too, counted from the release, and their silk stays in the plane the
+  pole turns in: a line from the side in a toss, along the tilted pole in a 45. While no
+  hand holds the pole the cloth trails it whichever way that is, and nothing pushes it
+  away from the performer. Before, it fell across its own pole once the pole was past the
+  top. It bends around a hand that reaches through it (`bend`, `bends`). From half a count
+  after the release to three quarters of one before the catch no cloth is more than 10
+  inches from the plane, 18 in a 45, where it goes over the raised hand; at the catch, 18.
+  A parallel toss, its pole level, is as it was.
 - **A swing flag's sleeve goes round its pole** (owner, 2026-12-22: "Momentum looks all
   wrong"; `SilkSpec.loose`). The side the cloth is pulled to is one the sleeve has of its
   own (`roll`): the side away from where the pole goes, swung on ahead as the pole brakes
@@ -793,8 +803,12 @@ How it is built:
   (upper arm, forearm and hand, round along the bones they are posed with). It loses the
   speed it came in with and goes around on the side it comes from. An arm is thin, so
   each remembers which side of it the cloth is on. A hand that holds the pole is no
-  obstacle: the cloth starts there. The surface is then kept out vertex by vertex. A
-  hoist the pole carries through the performer stays on its pole.
+  obstacle. The grip follows the pole from tip to butt even when the baked frame
+  shortens between poses. Drawing the strips together can pull them back into a
+  raised hand, so each free hand pushes the cloth back to its side once more
+  (about 5% more work a silk). Together the hands can move a point at most 1.6 m/s
+  in this last pass. The surface is then kept out vertex by vertex. A hoist the
+  pole carries through the performer stays on its pole.
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. The surface bends up from it and stays
   0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
@@ -870,9 +884,13 @@ How it is built:
   more than a tenth.
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
-  - A 45 toss comes down over the hand raised to catch it, and its fingers show through
-    the cloth for up to 9 frames. Its performer stepping off under it, on the count
-    halfway, it is drawn out 13% for a moment.
+  - The hands that come to catch a toss go through its flat silk just before the catch:
+    up to five frames of 60 a second in a single over two counts, a double and a triple,
+    one in a quad. The tests count the bone of the hand, not its fingers. At low detail
+    the bone is through for one frame of a marching single 45 toss over two counts, at 1.47.
+    The coarser sweep flags one frame of a marching 45 from left angle at 1.60
+    counts, clear on the drawn grids. Stepping off halfway through a four-count
+    45 toss draws the silk out 13% for a moment.
   - A flutter out of the front angle narrows to 26% from the front for a moment.
   - The cloth is pushed away from the performer well before it reaches them, so it
     seldom drapes over them unless the pole brings it there.

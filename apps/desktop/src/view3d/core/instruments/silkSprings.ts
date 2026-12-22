@@ -104,6 +104,13 @@ export const SILK_SPRINGS = {
     looseYields: 14,
     /** And its springs' `rate`: the pull of a swing on the cloth holds it straighter, so the fly comes round with the sleeve. */
     looseRate: [64, 54, 47, 41, 36],
+    /**
+     * In the air it bends around a hand reaching through that plane, on past it the
+     * way the hand reaches: how far a segment leans out of the plane, and
+     * from how near the hand it starts to and does wholly, m.
+     */
+    bend: 0.5,
+    bends: [0.6, 0.3],
     /** How light the pulls on the cloth are when it goes slack, gravities: it then keeps the way it was going. */
     slack: 1.94,
     /** How near its pole's line a segment may lie (the sine of the angle between), the sleeve's first. */
@@ -149,7 +156,9 @@ export const SILK_SPRINGS = {
     /** How far outside the body the springs' own cloth is kept, m: the surface between them bends nearer. */
     skin: 0.045,
     /** The fastest the body moves cloth out of itself, m/s: cloth caught on the far side slides around, it doesn't jump. */
-    yields: 3.2,
+    yields: 2.2,
+    /** The fastest a free hand's last push moves it, m/s: any faster kinks cloth a spin has flung out. */
+    handYields: 1.6,
     /** How far off its own pole each segment's end is kept, m, the sleeve's first. */
     clear: [0, 0.16, 0.27, 0.35, 0.43],
     /** The fastest that moves it, m/s: cloth caught across the pole slides around, it doesn't jump. */
@@ -463,6 +472,9 @@ function nearest(
 
 /** Floats a limb takes in {@link limbsOf}: the way to the cloth's side of it, square to the bone (3); how far along that way the bone is; how much of it is along the pole; the bone's middle (3), half its length; and its radius, 0 for one the cloth doesn't go around. */
 const LIMB = 10;
+/** Where the two hands are among the limbs. */
+const HAND_L = 2 * LIMB;
+const HAND_R = 5 * LIMB;
 
 /**
  * Writes the six limbs of the arms read at `o` of `to` into `out` for
@@ -518,6 +530,22 @@ function limbsOf(
     }
 }
 
+/** The square of how near limb `l` of `limbs` ({@link limbsOf}) a point `reach` off it can be, from its middle; -1 for one the cloth doesn't go around. */
+function nearSq(limbs: Float64Array, l: number, reach: number): number {
+    const r = limbs[l + 9];
+    return r > 0 ? sq(reach + limbs[l + 8] + r) : -1;
+}
+
+/** Whether {@link OFF}'s point is farther than the root of `near` from the middle of limb `l` of `limbs` ({@link limbsOf}). */
+function far(limbs: Float64Array, l: number, near: number): boolean {
+    return (
+        sq(OFF.x - limbs[l + 5]) +
+            sq(OFF.y - limbs[l + 6]) +
+            sq(OFF.z - limbs[l + 7]) >
+        near
+    );
+}
+
 /** Half the way from `a` to {@link OFF}'s point. */
 function halfOf(ax: number, ay: number, az: number): number {
     return 0.5 * Math.sqrt(sq(OFF.x - ax) + sq(OFF.y - ay) + sq(OFF.z - az));
@@ -539,6 +567,8 @@ function offArms(
     limbs: Float64Array,
     above: number,
     below: number,
+    /** Only the hands. */
+    hands = false,
 ): void {
     const { past: PAST } = SILK_LIMBS;
     const most = Math.max(above, below);
@@ -546,7 +576,7 @@ function offArms(
     for (let i = 0; i < 6; i++) {
         const l = i * LIMB;
         const r = limbs[l + 9];
-        if (r === 0) continue;
+        if (r === 0 || (hands && i % 3 !== 2)) continue;
         const nx = limbs[l];
         const ny = limbs[l + 1];
         const nz = limbs[l + 2];
@@ -1247,9 +1277,6 @@ export class SilkSprings {
         gy = gy * most - 1;
         gz *= most;
 
-        const arms = cloth.arms === true && tall > 0;
-        if (arms) this.freeHands(cloth, to, oB);
-
         // how the pole turns, rad/s, and the spin the cloth has gathered of it
         const al = 1 / (Math.sqrt(aYx * aYx + aYy * aYy + aYz * aYz) || 1);
         const turnX = ((aYy * Yz - aYz * Yy) * al) / h;
@@ -1284,10 +1311,19 @@ export class SilkSprings {
 
         // toward its own side of the pole, but never up: the sleeve turns
         // freely on a pole that leans, and the cloth falls to its low side
+        // (but in the air a flat silk trails its pole whichever way that is,
+        // and nothing pushes it away from the performer)
+        const arms = cloth.arms === true && tall > 0;
+        if (arms) this.freeHands(cloth, to, oB);
+        const held =
+            1 - (arms ? to[oB + 13] * Math.min(this.free[0], this.free[1]) : 0);
         const lean = 1 - Yy * Yy;
         const climbs =
             lean > 1e-6
-                ? (Math.max(Xy, 0) * ramp(P.leans[0], P.leans[1], lean)) / lean
+                ? (held *
+                      Math.max(Xy, 0) *
+                      ramp(P.leans[0], P.leans[1], lean)) /
+                  lean
                 : 0;
         let ownX = Xx + climbs * Yy * Yx;
         let ownY = Xy - climbs * lean;
@@ -1376,7 +1412,7 @@ export class SilkSprings {
                     1 -
                     Math.min(Math.max(at, 0), 1) *
                         ramp(P.through[0], P.through[1], far);
-                out = P.away / Math.sqrt(far * far + 0.04);
+                out = (held * P.away) / Math.sqrt(far * far + 0.04);
             }
             let px = side * ownX + out * x;
             let pz = side * ownZ + out * z;
@@ -1542,17 +1578,21 @@ export class SilkSprings {
                 let sz =
                     (state[i + 5] + firm * (Tz - Td * dz)) * dies +
                     goes * (Wx * dy - Wy * dx);
-                const held =
+                const slows =
                     1 / (1 + (h * (sx * sx + sy * sy + sz * sz)) / P.drag);
-                sx *= held;
-                sy *= held;
-                sz *= held;
+                sx *= slows;
+                sy *= slows;
+                sz *= slows;
                 // (what of its swing and its way leaves the plane the pole sweeps dies)
                 const swings = stays * (sx * Nx + sy * Ny + sz * Nz);
                 sx -= swings * Nx;
                 sy -= swings * Ny;
                 sz -= swings * Nz;
-                const leaves = stays * (dx * Nx + dy * Ny + dz * Nz);
+                const bent =
+                    held < 1
+                        ? (1 - held) * this.bendAt(state, i, to, oB, Nx, Ny, Nz)
+                        : 0;
+                const leaves = stays * (dx * Nx + dy * Ny + dz * Nz - bent);
                 let ex = dx + h * sx - leaves * Nx;
                 let ey = dy + h * sy - leaves * Ny;
                 let ez = dz + h * sz - leaves * Nz;
@@ -1831,24 +1871,159 @@ export class SilkSprings {
                 state[i + 7] = ay + (whole * ey) / e;
                 state[i + 8] = az + (whole * ez) / e;
             }
+            // and that tightening never draws one back into a hand: cloth
+            // there has only the hand's side to go to
+            if (arms) this.offHandsAfter(k, state, to, oB, cB, sB, H, whole, h);
         }
         if (arms) this.sideOf(cloth, to, oB, state);
+    }
+
+    /**
+     * Takes segment `k` of each strip of `state` back off the free hands, after
+     * the strips have been drawn together: a hand reaching up into falling
+     * cloth would otherwise end up between two strips, or in one. Only to
+     * the hand's side of the cloth, as fast as cloth slides around it.
+     */
+    private offHandsAfter(
+        k: number,
+        state: Float64Array,
+        to: Float64Array,
+        oB: number,
+        cB: number,
+        sB: number,
+        H: number,
+        whole: number,
+        h: number,
+    ): void {
+        const { rows, segments } = this.net;
+        const { limbs } = this;
+        const apart = (H / (rows - 1)) * 1.03;
+        const reach = whole + apart / 2 + SILK_LIMBS.past;
+        const nearL = nearSq(limbs, HAND_L, reach);
+        const nearR = nearSq(limbs, HAND_R, reach);
+        if (nearL < 0 && nearR < 0) return;
+        const bTx = cB * to[oB] + sB * to[oB + 2];
+        const bTy = to[oB + 1];
+        const bTz = -sB * to[oB] + cB * to[oB + 2];
+        const bYx = cB * to[oB + 3] + sB * to[oB + 5];
+        const bYy = to[oB + 4];
+        const bYz = -sB * to[oB + 3] + cB * to[oB + 5];
+        for (let r = 0; r < rows; r++) {
+            const i = (r * segments + k) * 9;
+            const down = (r / (rows - 1)) * H;
+            const ax = k ? state[i - 3] : bTx - down * bYx;
+            const ay = k ? state[i - 2] : bTy - down * bYy;
+            const az = k ? state[i - 1] : bTz - down * bYz;
+            let x = state[i + 6];
+            let y = state[i + 7];
+            let z = state[i + 8];
+            OFF.x = cB * x - sB * z;
+            OFF.y = y;
+            OFF.z = sB * x + cB * z;
+            if (far(limbs, HAND_L, nearL) && far(limbs, HAND_R, nearR))
+                continue;
+            OFF.by = 0;
+            offArms(
+                cB * ax - sB * az,
+                ay,
+                sB * ax + cB * az,
+                to,
+                oB,
+                this.limbs,
+                r > 0 ? apart / 2 : 0,
+                r < rows - 1 ? apart / 2 : 0,
+                true,
+            );
+            if (!(OFF.by > 0)) continue;
+            // (OFF.by is the larger push; two hands can add up to more)
+            const dx = cB * OFF.x + sB * OFF.z - x;
+            const dy = OFF.y - y;
+            const dz = -sB * OFF.x + cB * OFF.z - z;
+            const by = Math.max(OFF.by, Math.sqrt(dx * dx + dy * dy + dz * dz));
+            const part = Math.min(1, (SILK_SPRINGS.handYields * h) / by);
+            x += part * dx;
+            y += part * dy;
+            z += part * dz;
+            this.stop(
+                state,
+                i,
+                cB * OFF.nx + sB * OFF.nz,
+                OFF.ny,
+                -sB * OFF.nx + cB * OFF.nz,
+            );
+            const ex = x - ax;
+            const ey = y - ay;
+            const ez = z - az;
+            const e = Math.sqrt(ex * ex + ey * ey + ez * ez);
+            if (e < 1e-6) continue;
+            const l = Math.min(e, whole) / e;
+            state[i] = ex / e;
+            state[i + 1] = ey / e;
+            state[i + 2] = ez / e;
+            state[i + 6] = ax + l * ex;
+            state[i + 7] = ay + l * ey;
+            state[i + 8] = az + l * ez;
+        }
+    }
+
+    /**
+     * How far out of the plane square to `N` the segment at `i` of `state`
+     * bends around a free hand that reaches through it, the arms as they are
+     * at `o` of `to`: the way the hand reaches.
+     */
+    private bendAt(
+        state: Float64Array,
+        i: number,
+        to: Float64Array,
+        o: number,
+        Nx: number,
+        Ny: number,
+        Nz: number,
+    ): number {
+        const { bend, bends } = SILK_SPRINGS;
+        const c = to[o + 9];
+        const s = to[o + 10];
+        const nx = c * Nx - s * Nz;
+        const nz = s * Nx + c * Nz;
+        const x = c * state[i + 6] - s * state[i + 8];
+        const z = s * state[i + 6] + c * state[i + 8];
+        let most = 0;
+        for (let arm = 0; arm < 2; arm++) {
+            const p = o + ARMS + arm * ARM;
+            const far = Math.sqrt(
+                sq(x - to[p + 9]) +
+                    sq(state[i + 7] - to[p + 10]) +
+                    sq(z - to[p + 11]),
+            );
+            const near = this.free[arm] * (1 - ramp(bends[1], bends[0], far));
+            if (near <= Math.abs(most)) continue;
+            const through =
+                (to[p + 9] - to[p]) * nx +
+                (to[p + 10] - to[p + 1]) * Ny +
+                (to[p + 11] - to[p + 2]) * nz;
+            most = near * Math.sign(through);
+        }
+        return bend * most;
     }
 
     /** Which hands hold the pole read at `o` of `to`, into {@link free}. */
     private freeHands(cloth: SilkCloth, to: Float64Array, o: number): void {
         const long = cloth.header + cloth.bare;
+        // The baked pole axis need not be unit length. Project into the
+        // pole's own coordinates before clamping to its tip and butt.
+        const ux = to[o + 3];
+        const uy = to[o + 4];
+        const uz = to[o + 5];
+        const lengthSq = ux * ux + uy * uy + uz * uz || 1;
         for (let arm = 0; arm < 2; arm++) {
             const h = o + ARMS + arm * ARM + 9;
             const x = to[h] - to[o];
             const y = to[h + 1] - to[o + 1];
             const z = to[h + 2] - to[o + 2];
-            const down = -(x * to[o + 3] + y * to[o + 4] + z * to[o + 5]);
+            const down = -(x * ux + y * uy + z * uz) / lengthSq;
             const at = Math.min(Math.max(down, 0), long);
             const off = Math.sqrt(
-                sq(x + at * to[o + 3]) +
-                    sq(y + at * to[o + 4]) +
-                    sq(z + at * to[o + 5]),
+                sq(x + at * ux) + sq(y + at * uy) + sq(z + at * uz),
             );
             const { holds } = SILK_LIMBS;
             this.free[arm] = ramp(holds[0], holds[1], off);
