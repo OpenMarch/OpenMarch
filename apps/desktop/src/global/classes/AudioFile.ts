@@ -134,6 +134,21 @@ export default class AudioFile {
     }
 
     /**
+     * The selected audio file without the audio data, which can be many megabytes. With no file
+     * selected it goes through `getSelectedAudioFile`, which selects the first one, or makes the
+     * silent placeholder when the show has none.
+     */
+    public static async getSelectedAudioFileDetails(): Promise<
+        Omit<AudioFile, "data"> & { data: undefined }
+    > {
+        const files = await AudioFile.getAudioFilesDetails();
+        const selected =
+            files.find((file) => file.selected) ??
+            (await AudioFile.getSelectedAudioFile());
+        return { ...selected, data: undefined };
+    }
+
+    /**
      * Deletes an audio file from the database.
      *
      * @param audioFileId The id of the audio file to delete

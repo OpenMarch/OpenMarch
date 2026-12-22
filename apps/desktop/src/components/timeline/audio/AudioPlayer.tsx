@@ -8,6 +8,7 @@ import AudioFile, {
 } from "@/global/classes/AudioFile";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useTimingObjects } from "@/hooks";
+import { useDatabaseReady } from "@/hooks/useDatabaseReady";
 import { toast } from "sonner";
 import { useMetronomeStore } from "@/stores/MetronomeStore";
 import { useTranslate } from "@tolgee/react";
@@ -22,11 +23,8 @@ import {
 import { measuresThrough, metronomeBeats } from "@/timeline/endlessTimeline";
 import { usePlaybackStopBeat } from "@/timeline/usePlaybackStopBeat";
 import AudioOffsetWorker from "@/workers/audioOffset.worker.ts?worker";
-import {
-    audioEnvelope,
-    useAudioEnvelopeStore,
-    type AudioEnvelope,
-} from "@/timeline/timelineWaveform";
+import type { AudioEnvelope } from "@/timeline/audioEnvelope";
+import { useAudioEnvelopeStore } from "@/timeline/timelineWaveform";
 import timeStretchWorkletUrl from "@/timeline/timeStretch.worklet.ts?worker&url";
 import {
     TIME_STRETCH_PROCESSOR,
@@ -157,7 +155,11 @@ export default function AudioPlayer() {
         measures: storedMeasures,
         pages,
         countGrid,
+        isLoading: timingLoading,
     } = useTimingObjects();
+    // The music is padded to the show's length, so reading it before the counts and pages are in
+    // would read and decode it twice as a show opens
+    const timingLoaded = useDatabaseReady() && !timingLoading;
     // The metronome counts on past the stored counts, up to where playing on stops (EC-6)
     const stopBeat = usePlaybackStopBeat();
     const beats = useMemo(
@@ -343,7 +345,8 @@ export default function AudioPlayer() {
 
     // Populate audio data when selectedAudioFile changes
     useEffect(() => {
-        if (!audioContext || !engine || !selectedAudioFile) return;
+        if (!audioContext || !engine || !selectedAudioFile || !timingLoaded)
+            return;
         let isCancelled = false;
         let worker: Worker | null = null;
 
@@ -392,7 +395,7 @@ export default function AudioPlayer() {
                         if (isCancelled) return;
 
                         if (e.data.type === "audioProcessed") {
-                            const { audioBuffer: bufferData, musicLength } =
+                            const { audioBuffer: bufferData, envelope } =
                                 e.data as {
                                     audioBuffer: {
                                         numberOfChannels: number;
@@ -400,20 +403,11 @@ export default function AudioPlayer() {
                                         sampleRate: number;
                                         channelData: Float32Array[];
                                     };
-                                    musicLength: number;
+                                    envelope: AudioEnvelope;
                                 };
                             const channels = bufferData.channelData;
 
-                            // The envelope first: the channels then move to the engine. Its
-                            // length is the music's, not the silence padded after it
-                            setAudioEnvelopeState({
-                                ...audioEnvelope({
-                                    ...bufferData,
-                                    getChannelData: (channel) =>
-                                        channels[channel]!,
-                                }),
-                                seconds: musicLength / bufferData.sampleRate,
-                            });
+                            setAudioEnvelopeState(envelope);
                             engine.send(
                                 { type: "music", channels },
                                 channels.map((c) => c.buffer as ArrayBuffer),
@@ -483,6 +477,7 @@ export default function AudioPlayer() {
         selectedAudioFile,
         audioOffsetSeconds,
         minimumAudioDuration,
+        timingLoaded,
         t,
     ]);
 
