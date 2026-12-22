@@ -4,6 +4,23 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 echo "Running pre-commit checks. Check the output of this command for more information."
 
+run_lint_staged() {
+    # nvm.sh defines nvm as a shell function; nvm-windows is an nvm.exe with no working "exec"
+    # (it prints an error and returns 0), and its "nvm use" switches Node for the whole machine
+    if [ "$(command -v nvm)" = "nvm" ]; then
+        # With no version given, nvm reads .nvmrc itself, whatever its line endings
+        nvm exec --silent pnpm exec lint-staged
+        return
+    fi
+    wanted="$(tr -d '[:space:]' < .nvmrc)"
+    active="$(node --version)"
+    case "$active" in
+        "v$wanted" | "v$wanted".*) ;;
+        *) echo "⚠️ Node $active is active, but this repo uses Node $wanted. Checking with $active." ;;
+    esac
+    pnpm exec lint-staged
+}
+
 # This should only print or be visible if the pre-commit hooks fail.
-nvm exec "$(cat .nvmrc)" pnpm exec lint-staged || (echo "❌ Linting failed. Please fix the issues and try again." && exit 1)
+run_lint_staged || (echo "❌ Linting failed. Please fix the issues and try again." && exit 1)
 echo "✅ Pre-commit checks passed."
