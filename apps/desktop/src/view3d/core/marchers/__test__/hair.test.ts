@@ -17,7 +17,7 @@ import { SKIN_TONES, defaultPerformerBody, sectionUniform } from "../looks";
 const FRAMES = ["feminine", "masculine"] as const;
 const DETAILS: HairDetail[] = ["high", "low", "block"];
 /** The styles with nothing that hangs. */
-const TIGHT = HAIR_STYLES.slice(0, 10);
+const TIGHT = HAIR_STYLES.slice(0, HAIR_STYLES.indexOf("lowPony"));
 
 /** A shape's vertices that ride the head, not a strand. */
 function onHead(style: HairStyle, detail: HairDetail) {
@@ -40,7 +40,7 @@ describe("whose hair is whose", () => {
           [
             "highPony",
             "crop",
-            "curls",
+            "swept",
             "highPony",
             "braid",
             "crop",

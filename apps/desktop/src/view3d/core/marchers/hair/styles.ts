@@ -23,7 +23,6 @@ export const HAIR_STYLES = [
     "lowBun",
     "highBun",
     "puff",
-    "crownBraid",
     // hanging
     "lowPony",
     "highPony",
@@ -67,7 +66,6 @@ const WEIGHTS: Record<HairStyle, readonly [number, number, Texture]> = {
     lowBun: [14, 2, "any"],
     highBun: [9, 2.5, "any"],
     puff: [6, 1.5, "textured"],
-    crownBraid: [4, 0.3, "any"],
     lowPony: [10, 2, "straight"],
     highPony: [10, 0.8, "straight"],
     curlyPony: [6, 1, "any"],

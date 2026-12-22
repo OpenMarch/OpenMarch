@@ -351,16 +351,12 @@ function fixedTube(
     section: Section,
     rings: number,
     sides: number,
-    closed = false,
 ): void {
     const point = (t: number): Vec3 => {
         const n = path.length - 1;
         const x = Math.min(Math.max(t, 0), 1) * n;
         const i = Math.min(Math.floor(x), n - 1);
-        const at = (j: number) =>
-            closed
-                ? path[((j % n) + n) % n]
-                : path[Math.min(Math.max(j, 0), n)];
+        const at = (j: number) => path[Math.min(Math.max(j, 0), n)];
         const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
         const u = x - i;
         return [0, 1, 2].map(
@@ -735,26 +731,6 @@ const BUILD: Record<HairStyle, Build> = {
             {
                 lumpy: 0.1,
             },
-        );
-    },
-    crownBraid: (m, d) => {
-        shell(m, d, { pole: 0, thick: 0.007, part: 0, through: true });
-        const n = 16;
-        const lift = d === "block" ? 0.014 : 0.006;
-        const path = Array.from({ length: n + 1 }, (_, i) => {
-            const a = ((i % n) / n) * 360 + 180;
-            // over the brow, behind the ears, low across the back
-            return overScalp([[a, 25 + 17 * Math.cos(a * DEG)]], lift)[0];
-        });
-        fixedTube(
-            m,
-            path,
-            outOfHead,
-            () => 0.02,
-            d === "high" ? plait(15) : locks(4),
-            d === "high" ? 45 : 14,
-            d === "high" ? 6 : 4,
-            true,
         );
     },
     lowPony: (m, d) => {

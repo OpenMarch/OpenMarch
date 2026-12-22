@@ -2,7 +2,7 @@
 /**
  * The hair of everyone who wears no hat (`core/marchers/hair`), drawn apart
  * from the bodies: one instanced mesh per detail for every head in the band,
- * whatever the style, so twenty styles on 300 heads add one draw call near the
+ * whatever the style, so nineteen styles on 300 heads add one draw call near the
  * camera and one far from it. The styles lie in one small float texture, a
  * style after a style; an instance says which is its own, and the vertex
  * shader fetches its triangles there. A style with fewer triangles than the

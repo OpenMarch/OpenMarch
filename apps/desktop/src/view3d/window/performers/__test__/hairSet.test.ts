@@ -29,7 +29,7 @@ const BODIES: BodyType[] = [
     "feminine-average",
     "masculine-full",
 ];
-const HANGING = HAIR_STYLES.slice(10);
+const HANGING = HAIR_STYLES.slice(HAIR_STYLES.indexOf("lowPony"));
 /** An 8-to-5 step, m. */
 const STEP = 0.5715;
 
