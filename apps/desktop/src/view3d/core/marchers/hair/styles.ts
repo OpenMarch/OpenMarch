@@ -33,7 +33,13 @@ export const HAIR_STYLES = [
     "boxBraids",
     "locs",
     "halfUp",
+    // all the way down
     "loose",
+    "wavy",
+    "curlyDown",
+    "braidsDown",
+    "locsDown",
+    "shoulderCut",
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
 
@@ -76,6 +82,11 @@ const WEIGHTS: Record<HairStyle, readonly [number, number, Texture]> = {
     locs: [3, 5, "textured"],
     halfUp: [4, 0.7, "straight"],
     loose: [4, 1, "straight"],
+    wavy: [5, 1.2, "straight"],
+    curlyDown: [5, 1.6, "any"],
+    braidsDown: [5, 0.8, "textured"],
+    locsDown: [3, 3, "textured"],
+    shoulderCut: [5, 1.4, "straight"],
 };
 
 /** How much a texture's weights count by skin tone, `SKIN_TONES`' order (light to dark). */

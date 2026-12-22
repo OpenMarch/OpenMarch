@@ -272,7 +272,7 @@ the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
 
 **Hair** (`core/marchers/hair/`, `hairSet.ts`) shows on every head without a
 hat: the guard and the front ensemble. A performer's marcher ID draws one of
-nineteen styles, a natural color, and a little length and fullness either side
+twenty-four styles, a natural color, and a little length and fullness either side
 of the style's own (`styles.ts`: the weights by frame, skin tone and texture;
 every style turns up on both frames). It is `PerformerBody.hair`, so a show's
 or a performer's own choice, when there is one, only has to replace that
