@@ -1,4 +1,4 @@
-import { isWebBuild } from "@/utilities/webBuild";
+import { hasUpdater, isWebBuild } from "@/utilities/webBuild";
 /**
  * Where an action's key works. `canvas` keys beat `global` ones on the same key; `fieldEdit` keys
  * work only in the Edit field mode (#824), whose handlers exist only while it's on, and beat both
@@ -1186,15 +1186,15 @@ const STATIC_ACTIONS = {
         scope: "global",
         defaultBindings: [],
     },
-    // Fork #404: looks for a desktop update now and says what it found. Not in the web
-    // editor, which is always the latest version.
+    // Fork #404: looks for an update now and says what it found. Not in web builds without an
+    // updater, which are the latest version on each load.
     checkForUpdates: {
         labelKey: "actions.ui.checkForUpdates",
         keywordsKey: "actions.ui.checkForUpdatesKeywords",
         category: "ui",
         scope: "global",
         defaultBindings: [],
-        hiddenFromPalette: isWebBuild,
+        hiddenFromPalette: !hasUpdater,
     },
     // Opens the 3D View window, or focuses it (3D View UI-1). Unbound by default.
     openView3d: {

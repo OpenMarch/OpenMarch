@@ -246,7 +246,7 @@ function EditorTitleBar({
                                         {t("titlebar.webBadge")}
                                     </button>
                                 )}
-                                {!isWebBuild && <UpdatePill />}
+                                <UpdatePill />
                                 {!isWebBuild && <AgentIndicator />}
                                 {showControls && <FileControls />}
                             </>

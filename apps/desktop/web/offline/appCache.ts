@@ -1,0 +1,130 @@
+/**
+ * Keeps versions of the app on this device, for the service worker (`serviceWorker.ts`).
+ *
+ * A version is its page (index.html) and the files it names. File names hold their content's
+ * hash, so versions share the files they have in common and an update downloads only what
+ * changed. The page is stored last: a version is whole once its page is there.
+ */
+import { cacheNames, type AppBuild } from "./protocol";
+
+export interface AppCacheDeps {
+    caches: CacheStorage;
+    fetch: typeof fetch;
+    /** The service worker's scope, an absolute URL ending in "/" */
+    scope: string;
+}
+
+const PARALLEL_DOWNLOADS = 6;
+
+const pageKey = (scope: string, id: string) => `${scope}?build=${id}`;
+
+const fileUrls = (scope: string, build: AppBuild) =>
+    build.files.map(({ url, bytes }) => ({
+        url: new URL(url, scope).href,
+        bytes,
+    }));
+
+/**
+ * Downloads what `build` needs and this device doesn't have. If it fails, the files already
+ * downloaded are kept, so the next try goes on from there. If the device is full, they are
+ * removed: the room is better left to the person's shows.
+ */
+export async function installBuild(
+    { caches, fetch, scope }: AppCacheDeps,
+    build: AppBuild,
+    onProgress: (transferred: number, total: number) => void = () => {},
+): Promise<void> {
+    const names = cacheNames(scope);
+    const files = await caches.open(names.files);
+    const have = new Set((await files.keys()).map((request) => request.url));
+    const missing = fileUrls(scope, build).filter(({ url }) => !have.has(url));
+    const total = missing.reduce((sum, { bytes }) => sum + bytes, 0);
+    let transferred = 0;
+    const attempted: string[] = [];
+    onProgress(0, total);
+
+    const queue = [...missing];
+    let failed = false;
+    const download = async () => {
+        while (!failed) {
+            const next = queue.shift();
+            if (!next) return;
+            try {
+                const response = await fetch(next.url);
+                if (!response.ok || response.redirected)
+                    throw new Error(`${next.url} answered ${response.status}`);
+                attempted.push(next.url);
+                await files.put(next.url, response);
+            } catch (error) {
+                failed = true;
+                throw error;
+            }
+            transferred += next.bytes;
+            onProgress(transferred, total);
+        }
+    };
+
+    try {
+        const results = await Promise.allSettled(
+            Array.from({ length: PARALLEL_DOWNLOADS }, download),
+        );
+        for (const result of results)
+            if (result.status === "rejected") throw result.reason;
+
+        const page = await fetch(scope, { cache: "no-store" });
+        // A deploy can land between the service worker and the page: a page of another version
+        // names files this one doesn't have
+        if (!page.ok || !(await page.clone().text()).includes(build.id))
+            throw new Error(`The site isn't serving version ${build.id}`);
+        const pages = await caches.open(names.pages);
+        await pages.put(pageKey(scope, build.id), page);
+    } catch (error) {
+        if (error instanceof Error && error.name === "QuotaExceededError")
+            await Promise.all(attempted.map((url) => files.delete(url)));
+        throw error;
+    }
+}
+
+/**
+ * The stored answer to a request, or undefined to let it go to the network. Opening the editor
+ * always gets this version's page, whatever the query; other pages (`auth-done.html`) aren't kept.
+ */
+export async function storedResponse(
+    { caches, scope }: Omit<AppCacheDeps, "fetch">,
+    build: Pick<AppBuild, "id">,
+    request: Pick<Request, "url" | "mode" | "method">,
+): Promise<Response | undefined> {
+    const names = cacheNames(scope);
+    if (request.mode === "navigate") {
+        const url = new URL(request.url);
+        if (url.origin + url.pathname !== scope) return undefined;
+        const pages = await caches.open(names.pages);
+        return pages.match(pageKey(scope, build.id));
+    }
+    const files = await caches.open(names.files);
+    return files.match(request.url, { ignoreVary: true });
+}
+
+/** Whether the service worker looks a request up at all */
+export function isAppRequest(
+    scope: string,
+    request: Pick<Request, "url" | "method">,
+): boolean {
+    return request.method === "GET" && request.url.startsWith(scope);
+}
+
+/** Removes the pages and files only other versions need */
+export async function pruneOtherBuilds(
+    { caches, scope }: Omit<AppCacheDeps, "fetch">,
+    build: AppBuild,
+): Promise<void> {
+    const names = cacheNames(scope);
+    const keep = new Set(fileUrls(scope, build).map(({ url }) => url));
+    const files = await caches.open(names.files);
+    for (const request of await files.keys())
+        if (!keep.has(request.url)) await files.delete(request);
+    const pages = await caches.open(names.pages);
+    for (const request of await pages.keys())
+        if (request.url !== pageKey(scope, build.id))
+            await pages.delete(request);
+}

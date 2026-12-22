@@ -1,0 +1,55 @@
+# 0027: The web editor keeps a version of itself on the device
+
+- Status: accepted
+- Date: 2026-12-22
+
+## Context
+
+The web editor keeps shows on the person's device ([ADR 0002](0002-web-show-library.md)), but the
+app itself loaded from the site on every visit. Without a connection it didn't open, and after a
+deploy an open tab could ask for files the site no longer had. People who use the web editor as
+their only copy of OpenMarch, often as an installed or Home Screen app, need it to open anywhere.
+
+## Decision
+
+- **A service worker stores one whole version of the app** and answers from it, online or offline.
+  The person runs that version until they update, as with the desktop app.
+- **The build names each version.** `vite.webOffline.mts` hashes the page and its file names into an
+  id, writes the id and the readable version into `index.html`, and puts the file list in `sw.js`.
+  A commit that changes no file has the same id, so it isn't an update.
+- **Files are shared between versions.** Their names hold their content's hash, so an update
+  downloads only what changed. A version's page is stored last: a version is whole once its page is
+  there. A failed download keeps the files it got, and the next check goes on from them. On a full
+  device they are removed.
+- **The same updater UI as the desktop app** ([ADR 0014](0014-desktop-updates.md)).
+  `web/renderer/appUpdates.ts` answers the `updates:*` channels in the page. It checks at launch,
+  every hour, and when the page comes back into view or online after an hour.
+- **An update takes over** when the person chooses Update now, or once every window has closed.
+  Update now stores the show first (or hands a memory-only one to the next page), then reloads. The
+  3D View window reloads when its editor comes back as another version. Other editor tabs aren't
+  reloaded: their files stay until they close, and they are offered the update.
+- **What's left out:** the 3D View's models and the welcome videos. They load from the site.
+  Offline without them, the 3D View draws its stand-in performers.
+- **By channel.** `OFFLINE_CHANNELS` in `vite.web.config.mts` lists the channels that do this:
+  `nightly` for now.
+- **The off switch.** Every other channel's build (but the lab's) serves a `sw.js` that unregisters
+  itself, and its page removes the stored files. Taking a channel out of the list and deploying
+  turns offline use off for everyone who has it, the next time they are online.
+
+## Consequences
+
+- A deploy no longer reaches people on their next load. They get it on their next launch, or with
+  Update now.
+- Every deploy must include a `sw.js`. A browser keeps the service worker it has when the file is
+  missing, so a release from before this decision can't switch it off. `stable` ships the retired one for
+  at least one release before it joins `OFFLINE_CHANNELS`, so there is a version to roll back to.
+- The app takes about 23 MB of the storage the shows share.
+- Service workers need HTTPS or localhost. Elsewhere the editor loads from the site as before.
+
+## Verification
+
+- `web/offline/__test__/appCache.test.ts`: storing, resuming, a full device, a deploy in between,
+  removing old versions. `web/renderer/__test__/appUpdates.test.ts`: the updater's states.
+- By hand, with two builds and a server that can be stopped: open a show offline, cut an update off
+  and resume it, Update now with the 3D View open, a second tab, closing every window, a full
+  device, and the off switch.

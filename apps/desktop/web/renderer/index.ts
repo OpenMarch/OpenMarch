@@ -13,6 +13,8 @@ import {
     changedSinceDownload,
     isReloadingOnPurpose,
     markChanged,
+    prepareReload,
+    reloadPage,
     setStoredInBrowser,
     storageLost,
 } from "./handlers";
@@ -31,8 +33,22 @@ import { isAppleTouchDevice } from "./filePicking";
 import { startTouchGestureGuard } from "./touchGestures";
 import tolgee from "../../src/global/singletons/Tolgee";
 import { useWebWelcomeStore } from "../../src/stores/WebWelcomeStore";
-import { storageKey } from "./channel";
-import { invokeWorker, ipcRenderer, startWorker } from "./ipc";
+import { storageKey, WEB_CHANNEL } from "./channel";
+import {
+    createAppUpdates,
+    registerUpdateHandlers,
+    removeStoredApp,
+    type AppUpdates,
+} from "./appUpdates";
+import { runningBuild } from "../offline/runningBuild";
+import { UPDATE_IPC_CHANNELS } from "../../src/global/updates";
+import {
+    emit,
+    handleInPage,
+    invokeWorker,
+    ipcRenderer,
+    startWorker,
+} from "./ipc";
 import { installView3dApi, registerView3dHost } from "./view3d";
 import { initVariants, mountVariantSwitch } from "../variants";
 import { isLabBuild, keepLabWidgetOut, startLabBuild } from "./lab";
@@ -260,6 +276,47 @@ async function reopenHandedOffShow() {
     );
 }
 
+const isOfflineBuild = import.meta.env.VITE_PUBLIC_WEB_OFFLINE === "true";
+
+/**
+ * The updater, for a build that keeps itself on this device (ADR 0027). Null where it can't: a
+ * dev server, or a page that isn't on HTTPS, which has no service workers.
+ */
+function createUpdates(): AppUpdates | null {
+    const running = runningBuild();
+    if (!isOfflineBuild || !running || !navigator.serviceWorker) return null;
+    return createAppUpdates({
+        serviceWorkers: navigator.serviceWorker,
+        scope: new URL(import.meta.env.BASE_URL, window.location.href).href,
+        running,
+        channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
+        onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
+        prepareReload,
+        reload: reloadPage,
+    });
+}
+
+/** Once the app is up, so storing it doesn't slow the start */
+async function keepAppOnDevice(updates: AppUpdates | null) {
+    try {
+        if (updates) {
+            await updates.start();
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "visible")
+                    updates.checkIfDue();
+            });
+            window.addEventListener("online", () => updates.checkIfDue());
+        } else if (!isOfflineBuild && !isLabBuild && navigator.serviceWorker)
+            await removeStoredApp(
+                navigator.serviceWorker,
+                caches,
+                new URL(import.meta.env.BASE_URL, window.location.href).href,
+            );
+    } catch (error) {
+        console.error("Couldn't keep the app on this device:", error);
+    }
+}
+
 async function start() {
     window.__openmarchPlatform = detectPlatform();
     suppressBrowserContextMenu();
@@ -274,6 +331,8 @@ async function start() {
     }
     const isSettingsTab = window.location.hash === "#settings";
     registerPageHandlers({ isSettingsTab });
+    const updates = isSettingsTab ? null : createUpdates();
+    registerUpdateHandlers(handleInPage, updates);
 
     if (!isSettingsTab) {
         // A lab test comparing versions (../LAB.md); nothing otherwise
@@ -303,6 +362,7 @@ async function start() {
 
     await import("@om-electron/preload/index");
     await import("@/main");
+    if (!isSettingsTab) void keepAppOnDevice(updates);
 }
 
 void start();

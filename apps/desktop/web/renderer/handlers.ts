@@ -111,6 +111,16 @@ window.addEventListener("pageshow", (event) => {
     if (event.persisted) reloading = false;
 });
 
+/**
+ * Before Update now reloads the page: a stored show's latest changes are stored (asking if they
+ * can't be), and a memory-only tab's show is handed to the next page.
+ */
+export async function prepareReload(): Promise<boolean> {
+    if (storedInBrowser) return (await confirmLeave()).go;
+    if (!(await invokeWorker<boolean>("database:isReady"))) return true;
+    return keepAcrossReload(changedInPage, !changedInPage);
+}
+
 /** Whether the page is reloading itself, so leaving loses nothing. */
 export const isReloadingOnPurpose = () => reloading;
 

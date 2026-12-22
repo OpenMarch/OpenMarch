@@ -52,7 +52,7 @@ main-process code and at `renderer/electron.ts` for the preload.
 
 In the app's own code, `isWebBuild` (`src/utilities/webBuild.ts`) turns off
 what has no meaning in a browser: the window buttons and native menu in the
-title bar (replaced by `WebFileMenu`), the update check, and the new-show
+title bar (replaced by `WebFileMenu`), the update check (on channels without offline use), and the new-show
 wizard's file location, every export but video and mobile upload, and the
 settings for privacy, developer tools and file repair. "Save a copy" backs up the file;
 ⌘/Ctrl+S and ⌘/Ctrl+O are bound, since there is no native menu to bind
@@ -60,6 +60,23 @@ them, so swapping marchers moves to ⌘/Ctrl+Shift+S.
 
 There is no analytics or error reporting on the web: PostHog has no key,
 Sentry is stubbed, and the opt-in prompt never shows.
+
+### Offline use and updates
+
+On the channels in `OFFLINE_CHANNELS` (`vite.web.config.mts`; `nightly` for now), a service worker
+keeps a whole version of the app on the device, so the editor opens without a connection. See
+[ADR 0027](../../../docs/adr/0027-web-editor-offline-versions.md).
+
+- `vite.webOffline.mts` gives each build an id and writes its service worker, `sw.js`, with the
+  list of files it needs. The 3D View's models and the welcome videos aren't among them.
+- A new version downloads beside the running one and shows in the title bar's update pill, as on
+  the desktop. It takes over with **Update now**, or once every window has closed. A deploy
+  therefore doesn't change an open editor, nor its next reload.
+- **To turn it off**, take the channel out of `OFFLINE_CHANNELS` and deploy. That build's `sw.js`
+  unregisters itself and the page removes the stored files. Don't leave `sw.js` out of a build:
+  browsers keep the one they have when it's missing.
+- `web:dev` has no service worker. To try it, build with `WEB_CHANNEL=nightly` and run
+  `web:preview`.
 
 ### Sign-in
 
@@ -243,7 +260,7 @@ unavailable:
 - Mobile upload where sign-in can't run: off openmarch.com (the examples
   build, a branch's `workers.dev` URL) and in dev without a development key
   (see "Sign-in")
-- Automatic updates, analytics
+- Analytics, and automatic updates on channels without offline use
 - Recent files, repairing a file, and backups before migrating
 
 ## Deploying

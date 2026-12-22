@@ -122,8 +122,8 @@ export default function GeneralSettings() {
                     </Select>
                 </SettingRow>
 
-                {/* The web editor is always the latest version: nothing to install */}
-                {!isWebBuild && <UpdateSettingsRow />}
+                {/* Nothing where there's no updater (a web build that isn't kept offline) */}
+                <UpdateSettingsRow />
                 {!isWebBuild && (
                     <SettingRow
                         label={

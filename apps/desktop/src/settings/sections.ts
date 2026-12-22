@@ -26,7 +26,7 @@ import PrivacySettings from "@/components/launchpage/settings/PrivacySettings";
 import DeveloperSettings from "@/components/launchpage/settings/DeveloperSettings";
 import DatabaseRepairSettings from "@/components/launchpage/settings/DatabaseRepairSettings";
 import ExperimentalSettings from "@/components/launchpage/settings/ExperimentalSettings";
-import { isWebBuild } from "@/utilities/webBuild";
+import { hasUpdater, isWebBuild } from "@/utilities/webBuild";
 import { SETTINGS_SECTION_STORAGE_KEY } from "./openSettingsAt";
 
 export type SettingsSectionId =
@@ -82,12 +82,16 @@ export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
         descriptionKey: "settings.general.description",
         searchKeys: [
             "settings.general.language",
-            // Not in the web build, where there's nothing to update
+            ...(hasUpdater
+                ? [
+                      "settings.general.updates",
+                      "settings.general.checkForUpdates",
+                  ]
+                : []),
+            // Desktop only
             ...(isWebBuild
                 ? []
                 : [
-                      "settings.general.updates",
-                      "settings.general.checkForUpdates",
                       "settings.general.automaticDownload",
                       "settings.general.openView3dWithShow",
                       "settings.general.editorDisplay",

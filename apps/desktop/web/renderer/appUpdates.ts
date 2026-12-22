@@ -1,0 +1,284 @@
+/**
+ * The web editor's updater (ADR 0027): the page's side of the service worker that keeps the app
+ * on this device (`../offline/serviceWorker.ts`). It answers the `updates:*` channels the desktop
+ * app's main process does (`src/global/updates.ts`), so the title bar's update pill, Settings and
+ * "Check for updates" are the same on both.
+ *
+ * The browser finds an update by comparing the site's `sw.js` with the one it has. The new
+ * version downloads beside the running one and waits. It takes over with Update now, or once
+ * every window has closed.
+ */
+import {
+    UPDATE_IPC_CHANNELS,
+    type UpdatePhase,
+    type UpdateState,
+} from "../../src/global/updates";
+import {
+    cacheNames,
+    type BuildName,
+    type FromServiceWorker,
+    type ToServiceWorker,
+} from "../offline/protocol";
+
+/** How often an open editor looks for an update, as the desktop app does */
+const CHECK_EVERY_MS = 60 * 60 * 1000;
+/** A service worker that doesn't say which version it is (an old or retired one) */
+const ANSWER_TIMEOUT_MS = 3_000;
+/** Update now reloads by then even if the new version never says it took over */
+const TAKE_OVER_TIMEOUT_MS = 5_000;
+
+export interface AppUpdatesDeps {
+    serviceWorkers: ServiceWorkerContainer;
+    /** Where the site serves the editor, an absolute URL ending in "/" */
+    scope: string;
+    /** The version this page is (`runningBuild`) */
+    running: BuildName;
+    channel: UpdateState["channel"];
+    /** Tells the app about a new state */
+    onState: (state: UpdateState) => void;
+    /** Gets the show ready for a reload; false if the person would rather stay */
+    prepareReload: () => Promise<boolean>;
+    reload: () => void;
+}
+
+export interface AppUpdates {
+    getState: () => UpdateState;
+    start: () => Promise<void>;
+    check: () => Promise<UpdateState>;
+    /** Checks at most once an hour, for when the page comes back into view */
+    checkIfDue: () => void;
+    install: () => Promise<void>;
+}
+
+function send(worker: ServiceWorker, message: ToServiceWorker) {
+    worker.postMessage(message);
+}
+
+/** Which version a service worker holds, or null if it doesn't say */
+function buildOf(worker: ServiceWorker): Promise<BuildName | null> {
+    return new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        const timer = setTimeout(() => resolve(null), ANSWER_TIMEOUT_MS);
+        port1.onmessage = (event: MessageEvent<BuildName>) => {
+            clearTimeout(timer);
+            port1.close();
+            resolve(event.data);
+        };
+        worker.postMessage({ type: "which-build" } satisfies ToServiceWorker, [
+            port2,
+        ]);
+    });
+}
+
+// eslint-disable-next-line max-lines-per-function -- one updater, one closure over its state
+export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
+    const { serviceWorkers } = deps;
+    const runningId = deps.running.id;
+    let registration: ServiceWorkerRegistration | null = null;
+    let state: UpdateState = {
+        currentVersion: deps.running.version,
+        channel: deps.channel,
+        phase: { kind: "idle" },
+        needsMoveToApplications: false,
+        automaticDownload: true,
+    };
+    let lastCheck = 0;
+    /** The person asked for the check that's running, so its download says so */
+    let requested = false;
+    let downloadStarted = 0;
+    let installing = false;
+
+    const set = (change: Partial<UpdateState>) => {
+        state = { ...state, ...change };
+        deps.onState(state);
+    };
+    const setPhase = (phase: UpdatePhase) => set({ phase });
+
+    /** What's stored on this device, once nothing is downloading */
+    const readStored = async () => {
+        const worker = registration?.waiting ?? registration?.active;
+        const stored = worker ? await buildOf(worker) : null;
+        if (stored && stored.id !== runningId)
+            setPhase({ kind: "downloaded", version: stored.version });
+        else
+            setPhase(
+                lastCheck
+                    ? { kind: "upToDate", checkedAt: lastCheck }
+                    : { kind: "idle" },
+            );
+    };
+
+    /**
+     * Quiet unless the person asked for it: the running version still works, and the next check
+     * tries again
+     */
+    const downloadFailed = () =>
+        setPhase(
+            requested
+                ? { kind: "error", message: "The download failed" }
+                : { kind: "idle" },
+        );
+
+    const follow = (worker: ServiceWorker) =>
+        worker.addEventListener("statechange", () => {
+            if (worker.state === "installed" || worker.state === "activated")
+                void readStored();
+            else if (
+                worker.state === "redundant" &&
+                state.phase.kind === "downloading"
+            )
+                downloadFailed();
+        });
+
+    const onProgress = (message: FromServiceWorker) => {
+        const { build, transferred, total } = message;
+        // The first visit stores the version already running: nothing to say
+        if (build.id === runningId) return;
+        if (state.phase.kind !== "downloading") downloadStarted = Date.now();
+        const seconds = Math.max((Date.now() - downloadStarted) / 1000, 0.1);
+        setPhase({
+            kind: "downloading",
+            version: build.version,
+            requested,
+            percent: total ? (transferred / total) * 100 : 100,
+            bytesPerSecond: transferred / seconds,
+            transferred,
+            total,
+        });
+    };
+
+    const check = async (asked: boolean): Promise<UpdateState> => {
+        if (!registration) return state;
+        requested = asked;
+        const before = state.phase;
+        if (asked && before.kind !== "downloading")
+            setPhase({ kind: "checking" });
+        try {
+            await registration.update();
+            lastCheck = Date.now();
+        } catch (error) {
+            // Offline, or the site is down
+            if (asked)
+                setPhase(
+                    before.kind === "downloaded" ||
+                        before.kind === "downloading"
+                        ? before
+                        : {
+                              kind: "error",
+                              message:
+                                  error instanceof Error
+                                      ? error.message
+                                      : String(error),
+                          },
+                );
+            return state;
+        }
+        const found = registration.installing;
+        const build = found ? await buildOf(found) : null;
+        if (found?.state === "redundant") {
+            downloadFailed();
+        } else if (
+            build &&
+            build.id !== runningId &&
+            registration.installing === found
+        ) {
+            // Its progress may have come first
+            if (state.phase.kind !== "downloading")
+                onProgress({
+                    type: "download-progress",
+                    build,
+                    transferred: 0,
+                    total: 0,
+                });
+        } else await readStored();
+        return state;
+    };
+
+    return {
+        getState: () => state,
+        async start() {
+            serviceWorkers.addEventListener("message", (event) => {
+                const message = event.data as FromServiceWorker;
+                if (message?.type === "download-progress") onProgress(message);
+            });
+            registration = await serviceWorkers.register(
+                new URL("sw.js", deps.scope),
+                { scope: deps.scope, updateViaCache: "none" },
+            );
+            registration.addEventListener("updatefound", () => {
+                if (registration?.installing) follow(registration.installing);
+            });
+            if (registration.installing) follow(registration.installing);
+            // Registering looks at the site's sw.js too
+            lastCheck = navigator.onLine ? Date.now() : 0;
+            if (registration.active) {
+                send(registration.active, { type: "started" });
+                if (!registration.installing) await readStored();
+            }
+            setInterval(() => void check(false), CHECK_EVERY_MS);
+        },
+        check: () => check(true),
+        checkIfDue() {
+            if (Date.now() - lastCheck >= CHECK_EVERY_MS) void check(false);
+        },
+        async install() {
+            if (installing || state.phase.kind !== "downloaded") return;
+            installing = true;
+            try {
+                if (!(await deps.prepareReload())) return;
+                const waiting = registration?.waiting;
+                // No one waiting: another window already updated, and this page is behind
+                if (waiting)
+                    await new Promise<void>((resolve) => {
+                        serviceWorkers.addEventListener(
+                            "controllerchange",
+                            () => resolve(),
+                            { once: true },
+                        );
+                        setTimeout(resolve, TAKE_OVER_TIMEOUT_MS);
+                        send(waiting, { type: "activate" });
+                    });
+                deps.reload();
+            } finally {
+                installing = false;
+            }
+        },
+    };
+}
+
+/** Answers the desktop updater's channels from `updates`, or with no state without one */
+export function registerUpdateHandlers(
+    handleInPage: (
+        channel: string,
+        handler: (...args: any[]) => unknown,
+    ) => void,
+    updates: AppUpdates | null,
+) {
+    handleInPage(
+        UPDATE_IPC_CHANNELS.getState,
+        () => updates?.getState() ?? null,
+    );
+    handleInPage(UPDATE_IPC_CHANNELS.check, () => updates?.check() ?? null);
+    // Updates download by themselves; asking again looks again
+    handleInPage(UPDATE_IPC_CHANNELS.download, async () => {
+        await updates?.check();
+    });
+    handleInPage(UPDATE_IPC_CHANNELS.install, () => updates?.install());
+    handleInPage(UPDATE_IPC_CHANNELS.moveToApplications, () => false);
+}
+
+/**
+ * A build with offline use off: lets go of the service worker and files an earlier build left.
+ * This page came from the site, or its service worker is already the retired one.
+ */
+export async function removeStoredApp(
+    serviceWorkers: ServiceWorkerContainer,
+    caches: CacheStorage,
+    scope: string,
+): Promise<void> {
+    for (const registration of await serviceWorkers.getRegistrations())
+        if (registration.scope === scope) await registration.unregister();
+    const names = cacheNames(scope);
+    await caches.delete(names.files);
+    await caches.delete(names.pages);
+}
