@@ -119,6 +119,24 @@ describe("renderDrillChartPdf", () => {
             expect(text).toContain(expected);
     });
 
+    it("keeps the spaces around bold and italic words in notes", async () => {
+        const text = drawnText(
+            await renderDrillChartPdf(
+                args({
+                    pages: [
+                        page("0"),
+                        page(
+                            "1",
+                            "<p><strong>Big</strong> hit, <em>then</em> <b>hold</b> &amp; turn</p>",
+                        ),
+                    ],
+                }),
+            ),
+        ).replace(/\n/g, "");
+
+        expect(text).toContain("Big hit, then hold & turn");
+    });
+
     it("leaves out coordinates on the overview chart", async () => {
         const text = drawnText(
             await renderDrillChartPdf(

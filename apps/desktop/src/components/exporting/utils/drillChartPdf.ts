@@ -141,6 +141,14 @@ function drawPdfFooter(
  * title bar, the field and the set/counts/measures, coordinates (individual
  * charts) and notes, then the notes appendix, then the footer on every page.
  */
+const HTML_TEXT_ENTITIES: Record<string, string> = {
+    "&amp;": "&",
+    "&lt;": "<",
+    "&gt;": ">",
+    "&quot;": '"',
+    "&#39;": "'",
+};
+
 export async function renderDrillChartPdf(
     args: DrillChartPdfArgs,
 ): Promise<Uint8Array> {
@@ -331,6 +339,14 @@ export async function renderDrillChartPdf(
         return afterY + 2;
     }
 
+    // The text inside some HTML, tags dropped. sanitize-html escapes what's
+    // left for HTML, but this text goes in a PDF, so it's decoded again
+    const plainText = (html: string): string =>
+        sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} }).replace(
+            /&(?:amp|lt|gt|quot|#39);/g,
+            (entity) => HTML_TEXT_ENTITIES[entity]!,
+        );
+
     const renderHtmlText = (
         doc: InstanceType<typeof PDFDocument>,
         html: string,
@@ -426,10 +442,7 @@ export async function renderDrillChartPdf(
             headingPlaceholders.push({
                 placeholder,
                 type: "h1",
-                content: sanitizeHtml(content, {
-                    allowedTags: [],
-                    allowedAttributes: {},
-                }).trim(),
+                content: plainText(content).trim(),
             });
             return placeholder;
         });
@@ -439,10 +452,7 @@ export async function renderDrillChartPdf(
             headingPlaceholders.push({
                 placeholder,
                 type: "h2",
-                content: sanitizeHtml(content, {
-                    allowedTags: [],
-                    allowedAttributes: {},
-                }).trim(),
+                content: plainText(content).trim(),
             });
             return placeholder;
         });
@@ -452,10 +462,7 @@ export async function renderDrillChartPdf(
             headingPlaceholders.push({
                 placeholder,
                 type: "h3",
-                content: sanitizeHtml(content, {
-                    allowedTags: [],
-                    allowedAttributes: {},
-                }).trim(),
+                content: plainText(content).trim(),
             });
             return placeholder;
         });
@@ -547,10 +554,11 @@ export async function renderDrillChartPdf(
                         lastIndex,
                         match.index,
                     );
-                    const cleanText = sanitizeHtml(textBefore, {
-                        allowedTags: [],
-                        allowedAttributes: {},
-                    }).trim();
+                    // Spaces count: they sit between bold and plain words
+                    const cleanText = plainText(textBefore).replace(
+                        /\s+/g,
+                        " ",
+                    );
                     if (cleanText) {
                         parts.push({
                             text: cleanText,
@@ -574,10 +582,7 @@ export async function renderDrillChartPdf(
                 const textAfter = blockWithoutPlaceholders.substring(lastIndex);
                 // Strip all HTML tags completely to prevent injection vulnerabilities
                 // We handle formatting separately via the regex parsing above
-                const cleanText = sanitizeHtml(textAfter, {
-                    allowedTags: [],
-                    allowedAttributes: {},
-                }).trim();
+                const cleanText = plainText(textAfter).replace(/\s+/g, " ");
                 if (cleanText) {
                     parts.push({
                         text: cleanText,
@@ -587,16 +592,22 @@ export async function renderDrillChartPdf(
                 }
             }
 
-            if (parts.length === 0) {
-                // Use sanitizeHtml to strip tags instead of regex
-                const plainText = sanitizeHtml(blockWithoutPlaceholders, {
-                    allowedTags: [],
-                    allowedAttributes: {},
-                }).trim();
+            // The line itself starts and ends without spaces
+            while (parts.length > 0 && !parts[0].text.trim()) parts.shift();
+            while (parts.length > 0 && !parts[parts.length - 1].text.trim())
+                parts.pop();
+            if (parts.length > 0) {
+                parts[0].text = parts[0].text.trimStart();
+                parts[parts.length - 1].text =
+                    parts[parts.length - 1].text.trimEnd();
+            }
 
-                if (plainText) {
+            if (parts.length === 0) {
+                const line = plainText(blockWithoutPlaceholders).trim();
+
+                if (line) {
                     doc.fontSize(baseFontSize);
-                    write(plainText, regular, x, currentY, { width });
+                    write(line, regular, x, currentY, { width });
                     currentY = doc.y + baseFontSize * 0.2;
                 }
             } else {
