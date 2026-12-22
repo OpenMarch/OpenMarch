@@ -44,7 +44,8 @@ import {
     type UniformPresetId,
 } from "./uniformPresets";
 import type { FlatsArtworkKey, FlatsWear } from "./uniformArtwork";
-import { hairFor, type Hair } from "./hair/styles";
+import { chosenHair, type HairChoice } from "./hair/choice";
+import type { Hair } from "./hair/styles";
 
 const withOptions = (
     carry: Carry | null,
@@ -146,7 +147,7 @@ export interface PerformerBody {
     heightClass: HeightClass;
     /**
      * Their hair, where no hat covers it. Drawn from the marcher ID like the
-     * rest (`hairFor`); a show's or a performer's own choice would go here.
+     * rest, in the way the show has their group wear it (`chosenHair`).
      */
     hair?: Hair;
 }
@@ -193,7 +194,10 @@ export const VARIED_HEIGHTS: readonly HeightClass[] = [0.95, 1, 1, 1.05];
  */
 export function defaultPerformerBody(
     marcherId: number,
-    { varyHeight = false }: { varyHeight?: boolean } = {},
+    {
+        varyHeight = false,
+        hair = "varied",
+    }: { varyHeight?: boolean; hair?: HairChoice } = {},
 ): PerformerBody {
     const a = hash32(marcherId);
     const b = hash32(a ^ 0x9e3779b9);
@@ -208,7 +212,7 @@ export function defaultPerformerBody(
         heightClass: varyHeight
             ? VARIED_HEIGHTS[(c >>> 16) % VARIED_HEIGHTS.length]
             : 1,
-        hair: hairFor(marcherId, frame, tone),
+        hair: chosenHair(hair, marcherId, frame, tone),
     };
 }
 

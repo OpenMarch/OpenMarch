@@ -25,6 +25,12 @@ import {
     type GuardUniformPresetId,
     type UniformPresetId,
 } from "@/view3d/core/marchers/uniformPresets";
+import {
+    HAIR_GROUPS,
+    hairChoiceOf,
+    type HairChoice,
+    type HairGroup,
+} from "@/view3d/core/marchers/hair";
 import type { FlatsArtworkKey } from "@/view3d/core/marchers/uniformArtwork";
 
 export type VenueChange =
@@ -39,7 +45,8 @@ export type VenueChange =
     | { kind: "brassFinish"; brassFinish: Finish }
     | { kind: "tuba"; tuba: TubaModelId }
     | { kind: "silkShape"; silkShape: SilkShapeId }
-    | { kind: "fieldLines"; fieldLines: FieldLines };
+    | { kind: "fieldLines"; fieldLines: FieldLines }
+    | { kind: "hair"; group: HairGroup; hair: HairChoice };
 
 /**
  * Applies one change to the current settings and validates the result.
@@ -114,6 +121,11 @@ export function applyVenueChange(
                 ...current,
                 silkShape: change.silkShape,
             });
+        case "hair":
+            return parseVenueSettings({
+                ...current,
+                hair: { ...current.hair, [change.group]: change.hair },
+            });
         case "params":
             return parseVenueSettings({
                 ...current,
@@ -136,6 +148,9 @@ export function venueChanged(a: VenueSettings, b: VenueSettings): boolean {
         brassFinishOf(a.brassFinish) !== brassFinishOf(b.brassFinish) ||
         tubaModelOf(a.tuba) !== tubaModelOf(b.tuba) ||
         silkShapeOf(a.silkShape) !== silkShapeOf(b.silkShape) ||
+        HAIR_GROUPS.some(
+            (g) => hairChoiceOf(a.hair?.[g]) !== hairChoiceOf(b.hair?.[g]),
+        ) ||
         (a.fieldLines ?? "show") !== (b.fieldLines ?? "show") ||
         a.params.homeColor !== b.params.homeColor ||
         a.params.awayColor !== b.params.awayColor ||

@@ -63,6 +63,12 @@ import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
+import {
+    HAIR_GROUPS,
+    hairChoiceOf,
+    hairGroupOf,
+    type HairChoice,
+} from "@/view3d/core/marchers/hair";
 import { cueSectionsOf } from "./cueSections";
 import {
     guardUniformPresetOf,
@@ -269,6 +275,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // the brass line's finish and the tubas' horn, from the same settings
     const brassFinish = brassFinishOf(venue?.brassFinish);
     const tuba = tubaModelOf(venue?.tuba);
+    // how each group wears its hair, as text: the settings are read anew on every change
+    const hairKey = JSON.stringify(
+        HAIR_GROUPS.map((g) => hairChoiceOf(venue?.hair?.[g])),
+    );
     // om-pose marchers (ADR 0010 D-7); the cylinders stand in until they load.
     // Keyed on what a look depends on (marcher IDs and sections), not on the
     // positions: a drill edit must not rebuild every mesh. A section's 2D fill
@@ -317,15 +327,19 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     ]);
     const marcherLooks = useMemo<MarcherSlotLook[] | null>(() => {
         if (!looksKey || !uniformOf) return null;
-        const ids = (JSON.parse(looksKey) as [number][]).map((r) => r[0]);
-        return ids.map((id, i) => ({
+        const rows = JSON.parse(looksKey) as [number, string][];
+        const hair = JSON.parse(hairKey) as HairChoice[];
+        return rows.map(([id, section], i) => ({
             // varied heights at high quality; one height (one bake class) at low
-            body: defaultPerformerBody(id, { varyHeight: quality === "high" }),
+            body: defaultPerformerBody(id, {
+                varyHeight: quality === "high",
+                hair: hair[HAIR_GROUPS.indexOf(hairGroupOf(section))],
+            }),
             uniform: uniformOf(i),
             // no Silk cues yet: the silks take the uniform's carry (a show
             // flag's design, else the preset's color and pattern)
         }));
-    }, [looksKey, quality, uniformOf]);
+    }, [looksKey, quality, uniformOf, hairKey]);
     const heightClasses = useMemo(
         () => [...new Set((marcherLooks ?? []).map((l) => l.body.heightClass))],
         [marcherLooks],

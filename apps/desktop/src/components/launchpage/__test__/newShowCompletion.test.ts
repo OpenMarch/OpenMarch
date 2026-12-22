@@ -20,6 +20,9 @@ import { allDatabaseBeatsQueryOptions } from "@/hooks/queries/useBeats";
 import { allDatabasePagesQueryOptions } from "@/hooks/queries/usePages";
 import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries/useMeasures";
 import { getUtility } from "@/db-functions/utility";
+import { getStoredVenueSettings } from "@/db-functions/view3dVenue";
+import { defaultVenueForKit } from "@/view3d/core/venueSettings";
+import { saveLookDefaults } from "@/view3d/window/lookDefaults";
 import { getMarchers } from "@/db-functions/marcher";
 import { getPagesInOrder } from "@/db-functions/page";
 import { getSectionAppearances } from "@/db-functions/sectionAppearance";
@@ -105,6 +108,58 @@ describe("newShowCompletion helpers", () => {
             timeSignature: "4/4",
         });
         expect(form.defaultTempo).toBe(96);
+    });
+});
+
+describeDbTests("the looks new shows start with", (it) => {
+    const make = async () => {
+        window.electron ??= {} as typeof window.electron;
+        window.electron.log = vi.fn();
+        window.electron.databaseIsReady = vi.fn().mockResolvedValue(true);
+        window.electron.finalizeNewShowDraft = vi.fn().mockResolvedValue(200);
+        await completeNewShow(
+            wizardStateToFormState({
+                start: { mode: "blank" },
+                project: {
+                    projectName: "Fall Show 2026",
+                    fileLocation: "/tmp/looks.dots",
+                },
+                ensemble: { activity: "Marching Band" },
+                field: {
+                    template:
+                        FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES,
+                    isCustom: false,
+                },
+                performers: { method: "skip", marchers: [] },
+                audio: { method: "skip" },
+                tempo: {
+                    method: "tempo_only",
+                    tempo: 100,
+                    timeSignature: "4/4",
+                },
+                draftFilePath: "/tmp/draft.dots",
+            }),
+            new QueryClient(),
+        );
+    };
+
+    it("copies the saved ones onto the field's own venue", async ({ db }) => {
+        saveLookDefaults({ tuba: "sousaphone", hair: { guard: "up" } });
+        try {
+            await make();
+        } finally {
+            saveLookDefaults(null);
+        }
+        expect(await getStoredVenueSettings({ db })).toEqual({
+            ...defaultVenueForKit("hs"),
+            tuba: "sousaphone",
+            hair: { guard: "up" },
+        });
+    });
+
+    it("stores no venue without any", async ({ db }) => {
+        await make();
+        expect(await getStoredVenueSettings({ db })).toBeUndefined();
     });
 });
 

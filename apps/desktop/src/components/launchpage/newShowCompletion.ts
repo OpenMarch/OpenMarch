@@ -36,6 +36,9 @@ import {
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
 import { templateIdOf } from "@/field/edits";
+import { updateVenueSettings } from "@/db-functions/view3dVenue";
+import { defaultVenueForField } from "@/view3d/core/venueSettings";
+import { loadLookDefaults } from "@/view3d/window/lookDefaults";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -370,6 +373,19 @@ async function applyPreviousDotsCoordinates(
 
     await queryClient.invalidateQueries({
         queryKey: allMarchersQueryOptions().queryKey,
+    });
+}
+
+/**
+ * The looks the user starts new shows with, if they saved any, on the venue the show's field
+ * gets. A show without them keeps no venue of its own until someone changes one.
+ */
+async function applyLookDefaults(field: FieldProperties): Promise<void> {
+    const looks = loadLookDefaults();
+    if (!looks) return;
+    await updateVenueSettings({
+        db,
+        settings: { ...defaultVenueForField(field), ...looks },
     });
 }
 
@@ -859,6 +875,7 @@ export async function completeNewShow(
     await applyProjectSettings(form);
     await applyMusicSettings(form.audio, form.tempo);
     await updateFieldProperties(withTemplateId(form.fieldTemplate));
+    await applyLookDefaults(form.fieldTemplate);
     await applyFieldImage(form, queryClient);
     const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);

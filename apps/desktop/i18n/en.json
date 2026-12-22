@@ -4521,6 +4521,59 @@
             "contra": "Marching tuba",
             "sousaphone": "Sousaphone"
         },
+        "hair": {
+            "styleLabel": "{group}: style",
+            "group": {
+                "guard": "Guard hair",
+                "frontEnsemble": "Front ensemble hair",
+                "band": "Band hair"
+            },
+            "choice": {
+                "varied": "Varied",
+                "up": "In a bun",
+                "down": "Down",
+                "one": "One style"
+            },
+            "note": {
+                "varied": "Everyone has their own style.",
+                "up": "Long hair goes up in a bun or a puff. Short hair stays as it is.",
+                "down": "Long hair hangs loose. Short hair stays as it is.",
+                "one": "Everyone wears this style, in their own hair color."
+            },
+            "style": {
+                "crop": "Crop",
+                "swept": "Swept over",
+                "curls": "Short curls",
+                "fade": "Fade",
+                "afro": "Afro",
+                "twists": "Short twists",
+                "lowBun": "Low bun",
+                "highBun": "High bun",
+                "puff": "Puff",
+                "lowPony": "Low ponytail",
+                "highPony": "High ponytail",
+                "curlyPony": "Curly ponytail",
+                "bubblePony": "Bubble ponytail",
+                "braid": "Braid",
+                "twinBraids": "Two braids",
+                "boxBraids": "Box braids, tied back",
+                "locs": "Locs, tied back",
+                "halfUp": "Half up",
+                "loose": "Straight, down",
+                "wavy": "Wavy, down",
+                "curlyDown": "Curly, down",
+                "braidsDown": "Box braids, down",
+                "locsDown": "Locs, down",
+                "shoulderCut": "Shoulder length"
+            }
+        },
+        "lookDefaults": {
+            "use": "Use these looks for new shows",
+            "saved": "New shows on this computer start with these looks.",
+            "other": "New shows on this computer start with other looks you saved.",
+            "stop": "Stop",
+            "customUniform": "Your custom uniform stays with this show."
+        },
         "uniformPreset": {
             "fade": "Ultraviolet Fade",
             "flatsSample": "Sample flats (preview)",

@@ -274,9 +274,11 @@ the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
 hat: the guard and the front ensemble. A performer's marcher ID draws one of
 twenty-four styles, a natural color, and a little length and fullness either side
 of the style's own (`styles.ts`: the weights by frame, skin tone and texture;
-every style turns up on both frames). It is `PerformerBody.hair`, so a show's
-or a performer's own choice, when there is one, only has to replace that
-field. The styles are flat-shaded shapes built in code (`shapes.ts`) and kept
+every style turns up on both frames). It is `PerformerBody.hair`. A show
+chooses how each group (guard, front ensemble, everyone else) wears it in the
+venue settings' `hair` (`choice.ts`): varied, long hair in a bun, long hair
+down, or one style. That changes the style only, and holds for the whole show:
+no cue changes hair. The band's choice shows while its uniform has no hat. The styles are flat-shaded shapes built in code (`shapes.ts`) and kept
 in one float texture, which the vertex shader reads by vertex number, so
 all the hair in the band is one instanced draw near the camera and one far
 from it, whatever the styles. The low tier's block heads have shapes of their

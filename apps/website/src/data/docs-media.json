@@ -59,6 +59,12 @@
         "width": 996,
         "height": 280
     },
+    "3d-hair-settings": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 704,
+        "height": 556
+    },
     "3d-lens-type": {
         "chapter": "3d-view",
         "kind": "clip",

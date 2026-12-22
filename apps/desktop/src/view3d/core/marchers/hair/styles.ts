@@ -2,8 +2,8 @@
  * Whose hair is whose: the styles, the natural colors, and what each
  * performer draws from them (`hairFor`). A performer's hair hangs on their
  * marcher ID alone, like their body and skin tone, so it is the same every
- * time the show opens. Nothing is stored: a show's or a performer's own
- * choice, when there is one, replaces the `hair` of their `PerformerBody`.
+ * time the show opens. A show can choose how a group wears it (`choice.ts`),
+ * which changes the style only.
  * Pure: no three.js.
  */
 
@@ -176,6 +176,18 @@ export const styleWeights = (
                 BY_TONE[texture][tone],
         ];
     });
+
+/** A style for performer `id` from `among`, by the same weights as their own. */
+export const drawHairStyle = (
+    id: number,
+    frame: "feminine" | "masculine",
+    tone: number,
+    among: readonly HairStyle[],
+): HairStyle =>
+    pick(
+        styleWeights(frame, tone).filter(([style]) => among.includes(style)),
+        draw(id, 0x3d4a90c7),
+    );
 
 const channel = (x: number) => Math.min(255, Math.max(0, Math.round(x)));
 function lighter(color: number, by: number): number {
