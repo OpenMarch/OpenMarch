@@ -327,7 +327,10 @@ describe("instrument color and material", () => {
             for (const preset of LIGHTING_PRESET_IDS) {
                 const { bloom, exposure } = lightingValues(preset, venue);
                 if (!bloom) continue;
-                expect(MAX_GLINT * exposure).toBeLessThan(bloom.threshold);
+                // bloom fades in from the knee, below the threshold
+                expect(MAX_GLINT * exposure).toBeLessThan(
+                    bloom.threshold - bloom.knee,
+                );
             }
     });
 });

@@ -329,10 +329,10 @@ export const ENVIRONMENT_BOOST = 1.7;
  * The brightest an instrument draws, before exposure. A lamp mirrored in a
  * chrome rim is many times white, and at night the bloom spread that glint
  * over the whole player. This is white on the screen, and under every
- * venue's bloom threshold after exposure, so a glint still sparkles but only
+ * venue's bloom (threshold less knee) after exposure, so a glint still sparkles but only
  * the lamps glow.
  */
-export const MAX_GLINT = 1.6;
+export const MAX_GLINT = 1.55;
 
 /**
  * Patches a physical material's shaders so each vertex draws with its own
