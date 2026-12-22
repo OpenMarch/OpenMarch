@@ -45,11 +45,12 @@ export default defineConfig({
     build: {
         outDir: "dist",
         emptyOutDir: true,
-        // the preview, and the guard move scrub page at /scrub/
+        // the preview, the guard move scrub page at /scrub/ and the hair page at /hair/
         rollupOptions: {
             input: {
                 main: path.join(__dirname, "index.html"),
                 scrub: path.join(__dirname, "scrub", "index.html"),
+                hair: path.join(__dirname, "hair", "index.html"),
             },
         },
         chunkSizeWarningLimit: 4000,

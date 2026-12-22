@@ -1,5 +1,5 @@
 /**
- * The show as the silks need it (`silkNets.ts`): the clock and each
+ * The show as the silks and the hair need it (`silkNets.ts`, `hairSet.ts`): the clock and each
  * carrier's distance covered at a count, and how every carrier stood,
  * faced and traveled at any earlier moment. Read from the drill the plans
  * were made from and from the plans' headings, at the plan clock the bodies
@@ -38,13 +38,14 @@ export class SilkMotion {
         seconds: number;
         distance: Float64Array;
         history: SilkHistory;
+        closed: boolean;
     };
     private readonly tracks: (GroundTrack | null)[];
 
     constructor(
         private readonly plans: ShowPlans,
         private readonly clock: CountClock,
-        /** The slots that carry a silk. */
+        /** The slots that carry a silk or whose hair swings. */
         private readonly slots: readonly number[],
         /** Without it the hands have always been as they are now. */
         motion: Played | null = null,
@@ -62,6 +63,7 @@ export class SilkMotion {
             seconds: 0,
             distance: new Float64Array(n),
             history: this.historyOf(motion),
+            closed: false,
         };
     }
 
@@ -99,10 +101,11 @@ export class SilkMotion {
     /**
      * The silks' moment at show count clock `count`. A performer who stands
      * closed for a paused show keeps the silk they march with, so it doesn't
-     * move for a pause.
+     * move for a pause; with `closed`, their hair hangs still.
      */
-    update(count: number): SilkMotionFrame {
+    update(count: number, closed = false): SilkMotionFrame {
         const f = this.frame;
+        f.closed = closed;
         f.seconds = msAtCount(this.clock, count) / 1000;
         for (const slot of this.slots) {
             const track = this.tracks[slot];

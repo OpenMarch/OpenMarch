@@ -4,7 +4,7 @@ import path from "node:path";
 import type * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Manifest } from "@/view3d/render/step-blend.js";
-import type { HeightClass } from "@/view3d/core/marchers/looks";
+import type { BodyType, HeightClass } from "@/view3d/core/marchers/looks";
 import { restoreStillPose } from "../marchers/stillPose";
 import type { StageAssets } from "./silkStage";
 
@@ -18,21 +18,26 @@ async function glb(file: string) {
     return new GLTFLoader().parseAsync(ab, "");
 }
 
-export async function stageAssets(
-    height: HeightClass = 1,
-): Promise<StageAssets> {
-    const body = await glb("bodies/neutral-average.glb");
+/** One body type, as the window loads it. */
+export async function bodyAsset(type: BodyType): Promise<StageAssets["body"]> {
+    const body = await glb(`bodies/${type}.glb`);
     let mesh: THREE.SkinnedMesh | null = null;
     body.scene.traverse((o) => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh)
             mesh = o as THREE.SkinnedMesh;
     });
+    return { scene: body.scene, mesh: mesh! };
+}
+
+export async function stageAssets(
+    height: HeightClass = 1,
+): Promise<StageAssets> {
     const tag = `h${String(Math.round(height * 100)).padStart(3, "0")}`;
     const clips = restoreStillPose(
         (await glb(`clips/clips-${tag}.glb`)).animations,
     );
     return {
-        body: { scene: body.scene, mesh: mesh! },
+        body: await bodyAsset("neutral-average"),
         clips: new Map(clips.map((c) => [c.name, c])),
         manifest: JSON.parse(
             fs.readFileSync(path.join(root, "manifest.json"), "utf8"),

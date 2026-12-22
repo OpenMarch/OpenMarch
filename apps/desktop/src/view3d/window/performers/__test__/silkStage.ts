@@ -362,7 +362,7 @@ export class SilkStage {
         this.silkMotion = new SilkMotion(
             plans,
             clock,
-            this.bodies.silkSlots,
+            this.bodies.swingSlots,
             past,
         );
     }
