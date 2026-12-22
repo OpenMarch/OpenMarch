@@ -121,22 +121,22 @@ other, and it curves toward the back, 0.085 m off straight at the point.
   vertical as it turns moves the blade 18 degrees in a sample, and the move
   checks allow 17.
 - **Flourish** (first take, 2026-12-14; rebuilt the same day after a
-  review): a figure eight in one hand, two counts a loop pair. The reference
-  pack names a sabre flourish and describes none; the figure eight is the
-  one flourish it describes, for the flag (a continuous loop, a loose wrist,
-  one hand). What is built, as sampled:
+  review): a figure eight in one hand, two counts a loop pair at the
+  written pace. The reference pack names a sabre flourish without
+  describing it. The only flourish it describes is a flag figure eight
+  (a continuous loop, a loose wrist, one hand). What is built, as sampled:
   - The left hand, which has the hilt in every position, holds it 4 ft off
     the ground and 1 ft in front of the body. It is in front of the left
     hip (10 in. left of center) for the left loop and across the center
     line (5 in. right of center, as far as the left arm reaches) for the
     right loop, and crosses between them at the top of each loop.
-  - One loop a count, the left first. In each the blade turns once about
-    the hand: forward, down, back, up. On the count it points forward and
-    across the body, toward the other side. A quarter count later it points
+  - The left loop comes first. In each the blade turns once about the
+    hand, forward, down, back and up. Each loop starts with the blade
+    pointing forward and across the body. A quarter of the way around it points
     down and out, the tip outside the hip: 2.6 ft left of the center line on
     the left loop and 2.1 ft right of it on the right, 19 in. off the
     ground, level with the hand front to back (1 ft in front of the body).
-    On the half count it points back and further out, at the hand's height:
+    Halfway around it points back and further out, at the hand's height:
     the tip 3.2 ft left or 2.8 ft right of the center line and 8 in. behind
     the body. At three quarters it is upright near the center line, the tip
     6 ft 10 in. up, and the hand crosses to the other side.

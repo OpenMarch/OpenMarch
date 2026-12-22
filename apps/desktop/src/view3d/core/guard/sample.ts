@@ -993,12 +993,8 @@ interface SpinPlan {
     wayOut?: readonly MoveKey[];
     /** Whole loops between. */
     loops: number;
-    /**
-     * Counts each of those loops plays over: the move's `loop`, or for a
-     * spin that fills its cue (`GuardMove.fills`) the room between its
-     * ends shared out among them. Absent: `loop`.
-     */
-    pace?: number;
+    /** For a sustained spin, the exact span shared by all its whole loops. */
+    loopSpan?: number;
     /**
      * A way that is the only one and meets the loop partway
      * (`SpinWays.positions[].inAlone`, `outAlone`): the count of the loop
@@ -1040,8 +1036,8 @@ function spinPlan(
         if (loops === 0 && ((wayIn && toHome) || (wayOut && fromHome)))
             return null;
         // a sustained move spreads its whole loops over all of the room
-        const pace = move.fills && loops > 0 ? room / loops : undefined;
-        return { changeIn, changeOut, wayIn, wayOut, loops, pace };
+        const loopSpan = move.fills && loops > 0 ? room : undefined;
+        return { changeIn, changeOut, wayIn, wayOut, loops, loopSpan };
     };
     // with no room for its ways it changes in and out, which always fits
     return (move.ways && plan(move.ways)) || plan(undefined)!;
@@ -1309,15 +1305,12 @@ function sampleEnteredSpin(
     if (t <= 0) return spinSample(ctx.from, poseOfHold(ctx.from).on, 0, plane);
     if (t >= ctx.length)
         return spinSample(ctx.to, poseOfHold(ctx.to).on, 0, plane);
-    const { changeIn, changeOut, wayIn, wayOut, loops, pace } = spinPlan(
-        move,
-        enters,
-        ctx,
-    );
-    const { begins, settles } = spinTracks(move, { wayIn, wayOut, loops });
+    const plan = spinPlan(move, enters, ctx);
+    const { changeIn, changeOut } = plan;
+    const { begins, settles } = spinTracks(move, plan);
     const change = endChange(ctx, [changeIn, changeOut], begins, settles, t);
     if (change) return spinSample(change.hold, change.on, 0, plane);
-    const turn = turningAt(move, { wayIn, wayOut, loops, pace }, t - changeIn);
+    const turn = turningAt(move, plan, t - changeIn);
     return spinSample(
         holdOfPose(turn.pose, ctx.to),
         turn.pose.on,
@@ -1333,17 +1326,11 @@ function sampleEnteredSpin(
  */
 function turningAt(
     move: GuardMove,
-    plan: Pick<
-        SpinPlan,
-        "wayIn" | "wayOut" | "loops" | "joins" | "leaves" | "waits" | "pace"
-    >,
+    plan: SpinPlan,
     x: number,
 ): { pose: Pose; rate: number } {
     const { wayIn, wayOut, loops, joins, leaves, waits = 0 } = plan;
     const loop = move.loop ?? 0;
-    // counts each loop plays over, and how much faster than written that is
-    const pace = plan.pace ?? loop;
-    const speed = pace > 0 ? loop / pace : 1;
     const plane = move.plane ?? "toaster";
     const { loopKeys, begins, settles } = spinTracks(move, plan);
     /** The loop's own keys at count `at` of the loop. */
@@ -1367,20 +1354,28 @@ function turningAt(
         if (x < loop - joins) return own(joins + x);
         x -= loop - joins;
     }
-    if (x < loops * pace) {
-        const i = Math.floor(x / pace);
-        const keys = loopKeys(i);
-        // where in the loop's own keys, which run from 0 to `loop`
-        const at = plan.pace === undefined ? x % loop : (x - i * pace) * speed;
+    // Compare against the original span. Multiplying a rounded loop
+    // duration back up can put the change out inside the last figure.
+    const span = plan.loopSpan ?? loops * loop;
+    if (x < span) {
+        const speed = (loops * loop) / span;
+        let elapsed = x * speed;
+        if (plan.loopSpan !== undefined) {
+            // The rifle takes the fore-end only on the exact seam.
+            const seam = Math.round(elapsed / loop) * loop;
+            if (Math.abs(elapsed - seam) < 1e-9) elapsed = seam;
+        }
+        const keys = loopKeys(Math.floor(elapsed / loop));
+        const at = elapsed % loop;
         return {
             pose: trackPose(keys, at),
             rate:
                 (keys === move.keys
-                    ? loopRate(move, loop, plane, at)
+                    ? loopRate(move, loop, plane, elapsed)
                     : trackRate(keys, plane, at)) * speed,
         };
     }
-    x -= loops * pace;
+    x -= span;
     if (leaves !== undefined) {
         // the loop up to where the way out leaves it
         if (x < leaves) return own(x);
@@ -1499,10 +1494,11 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
  * is caught, exactly in `ctx.to`, and stays there. A cue shorter than a
  * count plays at a count.
  *
- * A spin of length L loops its keys from 0 for as many whole loops as fit
- * in L, leaving `ctx.from` over the first quarter count and reaching
- * `ctx.to` over the last. In those two blends a hand the piece would carry
- * out of reach lets go and takes the piece again at the blend's end.
+ * A spin turns as many whole loops as fit, spreading them over the
+ * available time when it fills its cue. By default it blends from `ctx.from`
+ * over the first quarter count and into `ctx.to` over the last. In those
+ * blends a hand the piece would carry out of reach lets go and takes the
+ * piece again at the blend's end.
  */
 export function sampleMove(
     move: GuardMove,

@@ -247,8 +247,8 @@ and is still on the catch grips on time.
 
 - `lead` is 0. `loop` is counts per loop and `plane` the plane it turns in
   (absent: toaster). `keys` run from 0 to `loop` and the last key is the same
-  frame as the first. A cue spins whole loops and holds the first key's pose
-  for what is left. A cue shorter than a loop does not spin at all.
+  frame as the first. By default a cue spins whole loops and holds the first
+  key's pose for what is left. A cue shorter than a loop does not spin at all.
 - `fills`: optional, only with `enters`, for a sustained move rather than a
   counted spin (the rifle's and the sabre's flourish, 2026-12-19). Its loops
   spread over all the time between its two changes, so the piece never
@@ -344,8 +344,9 @@ and is still on the catch grips on time.
 
 **At the ends.** A toss leaves the position before through its prep keys
 (from `-lead`) and ends at its catch, in its catch position: there is no
-settle. A spin blends from the position before over its first quarter
-count and into the position after over its last.
+settle. By default a spin blends from the position before over its first
+quarter count and into the position after over its last. A flourish uses a
+half-count change at each end instead (`enters`).
 
 For a spin the position after is usually the position before. It is another
 one when a Position cue brings one in as the spin ends (see Timing), so a
@@ -763,6 +764,6 @@ it so in a comment on the move and with a dated line in
   whatever transition its cue asked for: the compile leaves the planner no
   length for a transition the toss covered.
 - **A spin's arriving position is not played by its own transition.** The
-  spin's last quarter count takes its place.
+  spin's final blend, change or way out takes its place.
 - **A toss or spin value with no move** would keep the hold underneath.
   There is none now.

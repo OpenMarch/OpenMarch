@@ -288,10 +288,10 @@ owner ruling. It should be the first thing replaced when someone who
 teaches rifle says what a flourish is.
 
 - A figure eight in the right hand, which has the rifle at its balance
-  point (the bolt plate), two counts a figure: a loop on the performer's
-  right, then a loop on their left, one turn of the rifle about the hand
-  in each. In a loop the muzzle starts up and goes forward, down, back and
-  up.
+  point (the bolt plate). At the written pace a figure takes two counts.
+  The performer makes a loop on their right, then one on their left. In
+  each the rifle turns once about the hand. The muzzle goes forward,
+  down, back and up.
 - Each loop is in an upright plane turned 50 degrees out from
   front-to-back, so the two planes cross in front of the performer: the
   end that points forward points across the body, and the end that points
@@ -310,9 +310,9 @@ teaches rifle says what a flourish is.
   the rifle; the rifle turns in a loose grip.
 - **The left hand is not by the side the whole time.** The figure starts
   and ends with the left hand under the fore-end, as left flat has it. It
-  lets go as the muzzle drops, is by the side from 5/16 of a count in
-  until 5/16 from the end, and comes back up for the fore-end to come down
-  into. The call asked for the left arm by the side; with the rifle in one
+  lets go as the muzzle drops, reaches the side 5/32 of the way through
+  the figure and stays there until the last 5/32, when it comes back up
+  under the fore-end. The call asked for the left arm by the side; with the rifle in one
   hand on the figure's first click, a performer coming from left flat had
   no hand on the rifle for half a count (the right hand trades faces, and
   the left had already gone). With both hands under it there, one hand
@@ -446,7 +446,7 @@ way up with no prep, which is what the least prep is for.
    half a count from the change or spin before it, or is left out behind
    a catch.
 8. Flourish: what the move really is; this one is invented. And the left
-   hand coming back to the fore-end every two counts.
+   hand coming back to the fore-end after each figure.
 9. Overhead flat: both hands under the rifle, and 8 inches forward of
    straight up.
 
