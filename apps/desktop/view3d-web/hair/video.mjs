@@ -122,7 +122,7 @@ const CLIPS = {
         from: 0,
         to: 21,
         guards: Array.from({ length: 12 }, (_, i) => ({
-            id: 101 + i,
+            id: 12 + i,
             piece: "rifle",
             path: walk(spread(i, 12, 0.72), 0, [
                 [4, 0, 0],

@@ -8,7 +8,8 @@
 > Before any PR to `OpenMarch/OpenMarch` that carries the 3D View, delete:
 >
 > - `apps/desktop/view3d-web/` (including `public/demos/`, which holds real shows,
->   `bench/`, the GPU benchmark, and `scrub/`, the guard move scrub page)
+>   `bench/`, the GPU benchmark, `scrub/`, the guard move scrub page, and `hair/`,
+>   the hair page)
 > - the `view3d-web:dev`, `view3d-web:build`, `view3d-web:deploy`,
 >   `view3d-bench` and `view3d-scrub:sheet` scripts in `apps/desktop/package.json`
 
@@ -123,3 +124,18 @@ ends. `--step 0.25` shoots quarter counts, `--start` and `--end` cut the range,
 sets a frame's size, and `--url` uses a page that is already being served
 instead of serving it for the run. `--move` also takes a position, and `--to`
 is the position a spin settles into when it is not the one underneath.
+
+## Hair page
+
+`hair/` is a third page, at `/hair/`: any lineup of guards in any hair, drawn
+and moved by the window's own `MarcherBodies`. It has no controls; two scripts
+drive it, with `pnpm run view3d-web:dev` running:
+
+```bash
+node view3d-web/hair/sheet.mjs --out hair-sheet.png  # every style, four views, both frames
+node view3d-web/hair/video.mjs --out hair.mp4        # marching, a turn, a rifle 6, a line of twelve
+```
+
+`--styles lowBun,braid` and `--quality low` narrow the sheet, `--clips
+march,toss` the video, and `--strip 16` makes a sheet of stills of each clip
+instead. `--url` names the page when it isn't on port 5173.

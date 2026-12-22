@@ -103,7 +103,18 @@ export interface HairReplay {
     newer: Float64Array;
     reads: Float64Array;
     readAt: Float64Array;
+    /** Both replays as they were every {@link MARK_EVERY} steps, so a scrub back doesn't start over. */
+    marks: Float64Array;
+    /** The step each mark is of, the older replay's marks first; NaN for none. */
+    markAt: Float64Array;
 }
+/** Steps between marks, and how many are kept of a replay: those of this start and the one before. */
+const MARK_EVERY = 10;
+const MARKS = (2 * HAIR_PHYSICS.stay) / MARK_EVERY;
+
+/** Where the mark of step `i` (a multiple of {@link MARK_EVERY}) of a replay is kept. */
+const markOf = (i: number, which: 0 | 1) =>
+    which * MARKS + ((((i / MARK_EVERY) % MARKS) + MARKS) % MARKS);
 
 const P: Vec3 = [0, 0, 0];
 
@@ -263,6 +274,8 @@ export class HairStrands {
             newer: new Float64Array(n),
             reads: new Float64Array(READS * HAIR_READ_FLOATS),
             readAt: new Float64Array(READS).fill(NaN),
+            marks: new Float64Array(n * MARKS * 2),
+            markAt: new Float64Array(MARKS * 2).fill(NaN),
         };
     }
 
@@ -273,6 +286,7 @@ export class HairStrands {
     static forget(r: HairReplay): void {
         r.at = NaN;
         r.readAt.fill(NaN);
+        r.markAt.fill(NaN);
     }
 
     /** Forgets what `r` read from show time `seconds` on: the performer did something else from there. */
@@ -281,6 +295,8 @@ export class HairStrands {
         if (r.at >= first) r.at = NaN;
         for (let i = 0; i < READS; i++)
             if (r.readAt[i] >= first) r.readAt[i] = NaN;
+        for (let i = 0; i < MARKS * 2; i++)
+            if (r.markAt[i] >= first) r.markAt[i] = NaN;
     }
 
     /**
@@ -336,8 +352,11 @@ export class HairStrands {
         const { steps, stay } = HAIR_PHYSICS;
         if (r.at === m) return;
         const was = Math.floor(r.at / stay) * stay - steps;
-        const on = (after: number, state: Float64Array) => {
-            for (let i = after + 1; i <= m; i++)
+        const base = start + steps;
+        // `which`: 0 the older replay, 1 the newer
+        const on = (after: number, which: 0 | 1) => {
+            const state = which ? r.newer : r.older;
+            for (let i = after + 1; i <= m; i++) {
                 this.advance(
                     r.strands,
                     r.back,
@@ -346,8 +365,14 @@ export class HairStrands {
                     at(i),
                     state,
                 );
+                if (i < base || i % MARK_EVERY !== 0) continue;
+                const k = markOf(i, which);
+                r.marks.set(state, k * state.length);
+                r.markAt[k] = i;
+            }
         };
-        const from = (first: number, state: Float64Array) => {
+        const from = (first: number, which: 0 | 1) => {
+            const state = which ? r.newer : r.older;
             const o = at(first);
             this.lay(r.strands, r.reads, o, state);
             this.rest(
@@ -358,20 +383,32 @@ export class HairStrands {
                 state,
                 HAIR_PHYSICS.settle,
             );
-            on(first, state);
+            on(first, which);
         };
+        const mark = Math.floor(m / MARK_EVERY) * MARK_EVERY;
+        const marked =
+            mark >= base &&
+            r.markAt[markOf(mark, 0)] === mark &&
+            r.markAt[markOf(mark, 1)] === mark;
         if (r.at < m && was === start) {
-            on(r.at, r.older);
-            on(r.at, r.newer);
+            on(r.at, 0);
+            on(r.at, 1);
+        } else if (marked) {
+            for (const which of [0, 1] as const) {
+                const state = which ? r.newer : r.older;
+                const o = markOf(mark, which) * state.length;
+                state.set(r.marks.subarray(o, o + state.length));
+                on(mark, which);
+            }
         } else if (r.at < m && was === start - stay) {
             const spare = r.older;
             r.older = r.newer;
             r.newer = spare;
-            on(r.at, r.older);
-            from(start + stay, r.newer);
+            on(r.at, 0);
+            from(start + stay, 1);
         } else {
-            from(start, r.older);
-            from(start + stay, r.newer);
+            from(start, 0);
+            from(start + stay, 1);
         }
         r.at = m;
     }
