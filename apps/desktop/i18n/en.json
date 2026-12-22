@@ -1744,6 +1744,7 @@
                 "activity": "Choose an activity first",
                 "field": "Choose a field first",
                 "fileLocation": "Choose where to save the show first",
+                "folder": "Choose another folder first",
                 "floorSize": "Fix the floor's size first",
                 "showName": "Name the show first",
                 "start": "Choose how to start first",
@@ -1772,6 +1773,10 @@
                 "confirm": "Discard",
                 "description": "You have unsaved changes in this setup flow. If you leave now, your draft will be deleted and nothing will be saved.",
                 "title": "Discard new show?"
+            },
+            "folderProblem": {
+                "blockedByWindows": "Windows is blocking OpenMarch from saving in {folder}. Choose another folder. Or allow OpenMarch in Windows Security under Controlled folder access. If it's still blocked, restart OpenMarch.",
+                "folderNotWritable": "You don't have permission to save in {folder}. Choose another folder."
             },
             "fileExistsWarning": "A file with this name already exists at this location. It will be replaced when you finish creating the show.",
             "next": "Next",

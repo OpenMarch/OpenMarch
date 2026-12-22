@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { SealWarningIcon } from "@phosphor-icons/react";
 import NewShowProgressIndicator from "./components/NewShowProgressIndicator";
 import NewShowNavigationButtons from "./components/NewShowNavigationButtons";
+import NewShowProblem from "./components/NewShowProblem";
 import { NewShowStepId } from "../newShowTypes";
 import { WIZARD_AUTOFOCUS } from "./wizardKeys";
 
@@ -99,18 +99,7 @@ export default function NewShowModalLayout({
             >
                 {children}
             </div>
-            {errorMessage && (
-                <div
-                    role="alert"
-                    className="bg-red/10 border-red/30 rounded-6 text-body flex items-start gap-8 border px-12 py-8 leading-tight"
-                >
-                    <SealWarningIcon
-                        size={16}
-                        className="text-red mt-[2px] shrink-0"
-                    />
-                    <p className="min-w-0 break-words">{errorMessage}</p>
-                </div>
-            )}
+            {errorMessage && <NewShowProblem>{errorMessage}</NewShowProblem>}
             <NewShowNavigationButtons
                 isFirstStep={isFirstStep}
                 isLastStep={isLastStep}

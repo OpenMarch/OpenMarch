@@ -23,6 +23,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import NewShowDialog from "../NewShowDialog";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import type { NewShowEnsembleData, NewShowFieldData } from "../newShowTypes";
+import type { FolderProblem } from "@om-electron/database/atomicFile";
 import {
     completeNewShow,
     ensureHistoryTriggers,
@@ -79,6 +80,13 @@ const electron = {
     databaseGetPath: vi.fn(async () => ""),
     getDefaultDocumentsPath: vi.fn(async () => "/shows"),
     fileExists: vi.fn(async () => false),
+    getNewShowFolderProblem: vi.fn(
+        async (_folder: string): Promise<FolderProblem | null> => null,
+    ),
+    showSaveDialog: vi.fn(async () => ({
+        canceled: false,
+        filePath: "/other/Fall Show.dots",
+    })),
     databaseIsReady: vi.fn(async () => true),
     getAudioFilesDetails: vi.fn(async () => []),
     choosePreviousDotsFile: vi.fn(async () => null),
@@ -101,6 +109,7 @@ describe("New show dialog keys", () => {
     });
     beforeEach(() => {
         vi.clearAllMocks();
+        electron.getNewShowFolderProblem.mockReset().mockResolvedValue(null);
         (window as unknown as { electron: unknown }).electron = electron;
     });
     afterEach(cleanup);
@@ -273,6 +282,125 @@ describe("New show dialog keys", () => {
         await waitFor(() =>
             expect(within(dialog).queryByRole("alert")).toBeNull(),
         );
+    });
+
+    /** Start setup → Project details, where /shows can't be saved in */
+    const toBlockedProject = async (
+        user: ReturnType<typeof userEvent.setup>,
+    ) => {
+        electron.getNewShowFolderProblem.mockImplementation(async (folder) =>
+            folder === "/shows" ? "blockedByWindows" : null,
+        );
+        render(
+            <NewShowDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />,
+            { wrapper: Providers },
+        );
+        await user.click(
+            await screen.findByRole("radio", { name: /Start blank show/ }),
+        );
+        await user.click(
+            screen.getByRole("button", { name: "Next", exact: true }),
+        );
+        await heading("Project details");
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Windows is blocking OpenMarch from saving in /shows.",
+        );
+    };
+    const next = () =>
+        screen.getByRole("button", { name: "Next", exact: true });
+
+    it("says a folder can't be saved in as soon as it's chosen, and goes on with another", async () => {
+        const user = userEvent.setup();
+        await toBlockedProject(user);
+        await user.type(screen.getByPlaceholderText("Show name"), "Fall Show");
+        expect(next()).toHaveAccessibleDescription(
+            "Choose another folder first",
+        );
+        await user.click(next());
+        expect(stepTitle()).toBe("Project details");
+        expect(electron.createNewShowDraft).not.toHaveBeenCalled();
+        // Typing the name doesn't try the folder again for each letter
+        expect(electron.getNewShowFolderProblem).toHaveBeenCalledTimes(1);
+
+        await user.click(screen.getByRole("button", { name: "Browse" }));
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        await user.click(next());
+        await heading("Activity and field");
+    });
+
+    it("tries the folder again when the window gets focus", async () => {
+        const user = userEvent.setup();
+        await toBlockedProject(user);
+        await user.type(screen.getByPlaceholderText("Show name"), "Fall Show");
+        // Allowed in Windows Security, then back to OpenMarch
+        electron.getNewShowFolderProblem.mockResolvedValue(null);
+        fireEvent.focus(window);
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        await user.click(next());
+        await heading("Activity and field");
+    });
+
+    it("doesn't go on when the folder got blocked since it was chosen", async () => {
+        const user = userEvent.setup();
+        render(
+            <NewShowDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />,
+            { wrapper: Providers },
+        );
+        await toNamedProject(user);
+        electron.getNewShowFolderProblem.mockResolvedValue("folderNotWritable");
+        await user.click(next());
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "You don't have permission to save in /shows.",
+        );
+        expect(stepTitle()).toBe("Project details");
+        expect(electron.createNewShowDraft).not.toHaveBeenCalled();
+    });
+
+    it("says a folder problem from creating the show only once at Project details", async () => {
+        vi.mocked(completeNewShow).mockRejectedValueOnce(
+            new NewShowError("Windows blocked OpenMarch.", true),
+        );
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const user = userEvent.setup();
+        render(
+            <NewShowDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />,
+            { wrapper: Providers },
+        );
+        const press = async (name: string) =>
+            user.click(
+                await screen.findByRole("button", { name, exact: true }),
+            );
+        await toNamedProject(user);
+        await press("Next");
+        await heading("Activity and field");
+        await press("Marching Band");
+        for (const [button, step] of [
+            ["Next", "Performers"],
+            ["Skip", "Front ensemble"],
+            ["Next", "Audio"],
+            ["Skip", "Tempo data"],
+        ]) {
+            await press(button);
+            await heading(step);
+        }
+        electron.getNewShowFolderProblem.mockResolvedValue("blockedByWindows");
+        await press("Create show");
+        await screen.findByRole("alert");
+        for (let i = 0; i < 5; i++) await press("Back");
+        await heading("Project details");
+        await waitFor(() =>
+            expect(screen.getByRole("alert")).toHaveTextContent(
+                "Windows is blocking OpenMarch from saving in /shows.",
+            ),
+        );
+
+        // Allowed: the way forward doesn't bring the old message back
+        electron.getNewShowFolderProblem.mockResolvedValue(null);
+        fireEvent.focus(window);
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        await press("Next");
+        await heading("Activity and field");
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("throws the draft away when the dialog closes while it's being made", async () => {

@@ -17,7 +17,8 @@ vi.mock("node:fs", async (importOriginal) => {
         },
     };
 });
-const { folderAllowsOpen } = await import("../showFolderCheck");
+const { folderAllowsOpen, newShowFolderProblem } =
+    await import("../showFolderCheck");
 
 describe("folderAllowsOpen", () => {
     let folder: string;
@@ -54,5 +55,47 @@ describe("folderAllowsOpen", () => {
     ] as const)("refuses on %s (%s)", (code, platform) => {
         refuse.code = code;
         expect(folderAllowsOpen(show, platform)).toBe(false);
+    });
+});
+
+describe("newShowFolderProblem", () => {
+    let folder: string;
+    beforeEach(() => {
+        folder = realFs.mkdtempSync(join(tmpdir(), "new-show-folder-"));
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        realFs.rmSync(folder, { recursive: true, force: true });
+    });
+    const refuseWith = (code: string) =>
+        vi
+            .spyOn(realFs.promises, "writeFile")
+            .mockRejectedValue(
+                Object.assign(new Error(`${code}: refused`), { code }),
+            );
+
+    it("finds nothing wrong with a folder that takes new files, and leaves nothing there", async () => {
+        expect(await newShowFolderProblem(folder)).toBeNull();
+        await vi.waitFor(() => expect(realFs.readdirSync(folder)).toEqual([]));
+    });
+
+    it.each([
+        ["ENOENT", "win32", "blockedByWindows"],
+        ["EPERM", "win32", "folderNotWritable"],
+        ["EACCES", "linux", "folderNotWritable"],
+        // Not about the folder: saving the show says what's wrong
+        ["ENOSPC", "win32", null],
+    ] as const)("%s on %s is %s", async (code, platform, problem) => {
+        refuseWith(code);
+        expect(await newShowFolderProblem(folder, platform)).toBe(problem);
+    });
+
+    it("says nothing about a folder that isn't there: saving makes it", async () => {
+        const write = refuseWith("ENOENT");
+        expect(
+            await newShowFolderProblem(join(folder, "Later"), "win32"),
+        ).toBeNull();
+        expect(write).not.toHaveBeenCalled();
     });
 });

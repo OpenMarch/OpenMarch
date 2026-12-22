@@ -6,6 +6,7 @@ import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates
 import {
     completeNewShow,
     ensureHistoryTriggers,
+    folderOfPath,
     resolveNewShowFilePath,
     sanitizeFilename,
 } from "../newShowCompletion";
@@ -885,8 +886,21 @@ describeDbTests("completeNewShow", (it) => {
                     wizardStateToFormState(importedTrumpets(task.id)),
                     queryClient,
                 ),
-            ).rejects.toThrow(message);
+            ).rejects.toMatchObject({
+                message: expect.stringMatching(message),
+                aboutFolder: problem !== "targetInUse",
+            });
         });
+
+    it.each([
+        ["C:/Users/Sam/Documents/Fall Show.dots", "C:/Users/Sam/Documents"],
+        ["C:\\Shows\\Fall Show.dots", "C:\\Shows"],
+        ["C:/Fall Show.dots", "C:/"],
+        ["/Fall Show.dots", "/"],
+        ["Fall Show.dots", ""],
+    ])("the folder of %s is %s", (path, folder) => {
+        expect(folderOfPath(path)).toBe(folder);
+    });
 
     it("a drill from another app brings its cast, pages, page numbering and music lead-in", async ({
         task,

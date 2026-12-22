@@ -97,20 +97,32 @@ import type { DatabaseMeasure } from "@/db-functions/measures";
  * error from creating a show is internal: the dialog shows a general failure and logs it.
  */
 export class NewShowError extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        /** The show's folder is what's wrong, so Project details says it by itself */
+        readonly aboutFolder = false,
+    ) {
         super(message);
         this.name = "NewShowError";
     }
 }
 
+/** The folder of a file's path, with either kind of slash. Empty when the path has none. */
+export function folderOfPath(filePath: string): string {
+    const path = filePath.trim();
+    const end = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+    if (end < 0) return "";
+    const folder = path.slice(0, end);
+    // "/" and "C:/" keep their slash: without it they aren't folders
+    return folder === "" || /^[a-z]:$/i.test(folder)
+        ? path.slice(0, end + 1)
+        : folder;
+}
+
 /** Why the new show couldn't be saved, and what the person can do about it. */
 function saveFailedMessage(status: number, targetPath: string): string {
     const path = targetPath.trim();
-    const lastSeparator = Math.max(
-        path.lastIndexOf("/"),
-        path.lastIndexOf("\\"),
-    );
-    const folder = path.slice(0, lastSeparator);
+    const folder = folderOfPath(path);
     switch (status) {
         case NEW_SHOW_SAVE_STATUS.blockedByWindows:
             return tolgee.t("launchpage.newShow.errors.blockedByWindows", {
@@ -927,7 +939,11 @@ export async function completeNewShow(
     if (finalizeResult !== 200) {
         forgetNewShow();
         takeDrillImportReport();
-        throw new NewShowError(saveFailedMessage(finalizeResult, targetPath));
+        throw new NewShowError(
+            saveFailedMessage(finalizeResult, targetPath),
+            finalizeResult === NEW_SHOW_SAVE_STATUS.blockedByWindows ||
+                finalizeResult === NEW_SHOW_SAVE_STATUS.folderNotWritable,
+        );
     }
 
     await queryClient.invalidateQueries({

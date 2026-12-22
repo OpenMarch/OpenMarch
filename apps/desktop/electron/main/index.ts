@@ -53,7 +53,7 @@ import {
 import { describeLocation } from "./fileLocation";
 import { withoutPaths } from "../database/logSafe";
 import { placeNewShow } from "./placeNewShow";
-import { folderAllowsOpen } from "./showFolderCheck";
+import { folderAllowsOpen, newShowFolderProblem } from "./showFolderCheck";
 import {
     NEW_SHOW_SAVE_STATUS,
     type NewShowSaveProblem,
@@ -870,6 +870,9 @@ function initDatabaseIpcHandlers() {
     ipcMain.handle("newShow:clearPending", () => {
         store.set("pendingNewShowDialog", false);
     });
+    ipcMain.handle("newShow:folderProblem", async (_, folder: string) =>
+        newShowFolderProblem(folder),
+    );
     ipcMain.handle("newShow:createDraft", async () => createNewShowDraft());
     ipcMain.handle(
         "newShow:finalizeDraft",
