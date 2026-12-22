@@ -564,6 +564,10 @@ export class Library {
     keepVersion(id: string, reason: VersionReason): Promise<void> {
         return this.enqueue(async () => {
             if (this.readOnly) return;
+            // Checked before the show is read: an unchanged one, which can be many megabytes,
+            // is read once as it opens rather than twice
+            const show = findShow(this.index, id);
+            if (!show || !shouldKeepVersion(show, reason, this.now())) return;
             const bytes = await readGeneration(
                 await this.showDir(id),
                 "show",
