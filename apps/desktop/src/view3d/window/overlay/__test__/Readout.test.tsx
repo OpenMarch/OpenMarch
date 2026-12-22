@@ -6,11 +6,29 @@ import type { CountClock } from "@/timeline/countGrid";
 import { useLivePageCount } from "../Readout";
 import type { ReadoutPage } from "../readoutMath";
 
-const pages: ReadoutPage[] = [];
-const countClock: CountClock = {
-    timeAtBeat: (beat) => beat * 500,
-    beatAtTime: (ms) => ms / 500,
-};
+/** An 8-count page at 120 bpm: 4 seconds, starting at `timestamp` (seconds). */
+const page = (
+    id: number,
+    name: string,
+    order: number,
+    timestamp: number,
+): ReadoutPage => ({
+    id,
+    name,
+    order,
+    counts: 8,
+    timestamp,
+    duration: 4,
+    beats: Array.from({ length: 8 }, (_, i) => ({
+        timestamp: timestamp + i * 0.5,
+    })),
+});
+const pages = [page(1, "1", 0, 0), page(2, "2", 1, 4)];
+/** A count grid at this many counts a second. */
+const countGrid = (perSecond: number): CountClock => ({
+    timeAtBeat: (beat) => beat / perSecond,
+    beatAtTime: (seconds) => seconds * perSecond,
+});
 
 const sync = () => useView3dSyncStore.getState();
 /** Runs a store change inside `act`, so React settles before the next line. */
@@ -56,18 +74,25 @@ describe("useLivePageCount", () => {
         vi.stubGlobal("cancelAnimationFrame", (id: number) => {
             pending.delete(id);
         });
-        useView3dSyncStore.setState({ clock: null });
+        useView3dSyncStore.setState({
+            clock: null,
+            selection: { selectedPageId: null, selectedMarcherIds: [] },
+        });
     });
 
     afterEach(() => {
         vi.unstubAllGlobals();
-        useView3dSyncStore.setState({ clock: null });
+        useView3dSyncStore.setState({
+            clock: null,
+            selection: { selectedPageId: null, selectedMarcherIds: [] },
+        });
     });
 
     const mount = () => {
         const timeRef = { current: document.createElement("span") };
-        const hook = renderHook(() =>
-            useLivePageCount(pages, timeRef, countClock),
+        const hook = renderHook(
+            (props) => useLivePageCount(props.pages, timeRef, props.grid),
+            { initialProps: { pages, grid: countGrid(2) } },
         );
         return { timeRef, ...hook };
     };
@@ -81,6 +106,45 @@ describe("useLivePageCount", () => {
         // a seek while paused is read at once, still with no frame loop
         change(() => sync().receiveClock(clock(false, 61_500)));
         expect(timeRef.current.textContent).toBe("1:01.500");
+        expect(requested).toBe(0);
+    });
+
+    it("follows seeks and page selections while paused", () => {
+        change(() => sync().receiveClock(clock(false, 1_000)));
+        const { result } = mount();
+        expect(result.current).toMatchObject({ pageId: 1, count: 2 });
+
+        change(() => sync().receiveClock(clock(false, 5_500)));
+        expect(result.current).toMatchObject({ pageId: 2, count: 3 });
+
+        // selecting a page the time is outside of shows that page's set
+        change(() =>
+            sync().receiveSelection({
+                selectedPageId: 1,
+                selectedMarcherIds: [],
+            }),
+        );
+        expect(result.current).toMatchObject({ pageId: 1, count: 8 });
+        expect(requested).toBe(0);
+    });
+
+    it("follows edits to the pages and the count grid while paused", () => {
+        change(() => sync().receiveClock(clock(false, 10_000)));
+        const { result, rerender } = mount();
+        expect(result.current).toEqual({ pastEnd: 4 });
+
+        rerender({ pages, grid: countGrid(3) });
+        expect(result.current).toEqual({ pastEnd: 6 });
+
+        rerender({
+            pages: [...pages, page(3, "2A", 2, 8)],
+            grid: countGrid(3),
+        });
+        expect(result.current).toMatchObject({
+            pageId: 3,
+            pageName: "2A",
+            count: 4,
+        });
         expect(requested).toBe(0);
     });
 
