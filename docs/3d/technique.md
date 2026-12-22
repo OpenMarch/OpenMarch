@@ -690,9 +690,16 @@ their channels.
   on 7. A change can be given as its start count or as its length.
 - **A state lands on its count.** "Horns up on 7" means in position on 7; the
   motion comes before it.
-- **Moves count the same way.** A spin turns whole loops from its first
+- **Spin timing.** By default a spin turns whole loops from its first
   click, holds its first pose for what is left of the cue, and blends from
-  and to the position underneath in a quarter count at each end.
+  and to the position underneath in a quarter count at each end. Some
+  spins have their own changes or ways in and out ([guard/README.md](guard/README.md)).
+- **Rifle and sabre flourishes** (first take, 2026-12-19). A flourish
+  takes half a count to enter and half a count to leave. It fits as many
+  whole figure eights as it can at two counts each, then divides the time
+  between the changes evenly among them. A four-count cue plays one figure
+  over three counts. A five-count cue plays two at the written pace. Under
+  three counts the performer changes in and back without turning.
 - **A toss counts from its release to its catch** (owner, 2026-12-12). A
   toss of length L on count c is released on the click of c and caught on
   the click of c + L: L whole counts in the air, the catch always on a

@@ -360,6 +360,23 @@ const expectNoPop = (steps: ReturnType<typeof stepsOver>, where: string) => {
 };
 
 describe("planHornChannel: moves", () => {
+    it.each([4, 8])(
+        "joins a %i-count flourish to another on count 8, even when the second cuts the first short",
+        (length) => {
+            const move = "builtin:rifle.flourish";
+            const events = eventsOf([
+                cue(1, 4, move, { length }),
+                cue(2, 8, move, { length: 6 }),
+            ]);
+            expect(works(events).map((e) => e.work)).toMatchObject([
+                { release: 4, length: 4 },
+                { release: 8, length: 6 },
+            ]);
+            expect(holdAt(events, 8)).toEqual(holdOf("rifle", "up"));
+            expectNoPop(stepsOver(events, 7, 9), "flourish into flourish");
+        },
+    );
+
     it("plays a toss from its prep to its catch, then holds the position it is caught in", () => {
         const events = eventsOf([toss(1, 5)]);
         // a count and a half of prep (the dip is on 4), released on 5, caught on 7
