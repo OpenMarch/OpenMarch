@@ -839,9 +839,9 @@ const TimelineSurface = memo(function TimelineSurface({
         ? TIMELINE_INITIAL_PAGE_WIDTH
         : 0;
     const surfaceWidth = width + initialPageWidth + TIMELINE_END_INSET;
-    const showWaveform = model.waveform.peaksByBeat.some(
-        (peaks) => peaks.length > 0,
-    );
+    const showWaveform =
+        model.waveform.loading === true ||
+        model.waveform.peaksByBeat.some((peaks) => peaks.length > 0);
     // A focused band (tempo mode) has its own measure row, so the timeline leaves its own out
     const measureRow = basic || !props.band?.focus;
     const rowsLayout = getTimelineRows({

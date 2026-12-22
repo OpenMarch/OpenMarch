@@ -333,6 +333,7 @@ const useTimelineWaveform = (beatCount: number): TimelineWaveform => {
                 { length: beatCount },
                 (_, i) => peaks[i] ?? NO_PEAKS,
             ),
+            loading: injected?.loading,
         };
     }, [beatCount, injected]);
 };

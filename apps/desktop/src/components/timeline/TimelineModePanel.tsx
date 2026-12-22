@@ -60,6 +60,7 @@ import {
 import {
     peaksByBeat,
     useAudioEnvelopeStore,
+    waveformBeforeEnvelope,
 } from "@/timeline/timelineWaveform";
 import {
     createTimelineBeatAxis,
@@ -242,13 +243,15 @@ export default function TimelineModePanel() {
     // full: past the stored counts on the counts that go on (endless counts), to the music's end.
     // Hidden in settings, the lane goes away as it does with no audio.
     const envelope = useAudioEnvelopeStore((s) => s.envelope);
+    const envelopeLoading = useAudioEnvelopeStore((s) => s.loading);
     const waveformHidden = useUiSettingsStore(
         (s) => s.uiSettings.timelineWaveformStyle === "hidden",
     );
     const musicEnd = useMusicEndSeconds();
     const waveform = useMemo(() => {
         // Tempo mode draws the music in its own lane: one waveform, not two
-        if (!envelope || waveformHidden || tempoMode) return null;
+        if (waveformHidden || tempoMode) return null;
+        if (!envelope) return waveformBeforeEnvelope(envelopeLoading, basic);
         const through =
             musicEnd === null ? 0 : musicEndBeat(countGrid, musicEnd);
         const peaks = peaksByBeat(
@@ -263,6 +266,7 @@ export default function TimelineModePanel() {
         return { peaksByBeat: peaks };
     }, [
         envelope,
+        envelopeLoading,
         beats,
         countGrid,
         musicEnd,

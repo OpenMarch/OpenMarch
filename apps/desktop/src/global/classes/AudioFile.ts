@@ -3,6 +3,9 @@ import tolgee from "@/global/singletons/Tolgee";
 /** Max length for generated silent-audio placeholders (avoids OOM from bad beat durations). */
 export const MAX_PLACEHOLDER_AUDIO_SECONDS = 1800;
 
+/** The id of the silent placeholder a show with no audio plays; never in the database. */
+export const SILENT_AUDIO_ID = -1;
+
 /**
  * An audio file object that represents an audio file in the database.
  *
@@ -121,7 +124,7 @@ export default class AudioFile {
             const duration = capPlaceholderAudioDuration(minDuration ?? 10);
             const silentAudio = createSilentAudio(duration);
             const silentAudioFile = new AudioFile({
-                id: -1,
+                id: SILENT_AUDIO_ID,
                 data: silentAudio,
                 path: "silent-audio.wav",
                 nickname: tolgee.t("audio.silentPlaceholder"),

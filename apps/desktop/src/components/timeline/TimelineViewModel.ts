@@ -131,6 +131,8 @@ export interface TimelineWaveform {
      * beat (the music ends); the beats after it have none.
      */
     readonly peaksByBeat: readonly (readonly number[])[];
+    /** The music is still being read: its lane keeps its place, empty, so nothing moves after */
+    readonly loading?: boolean;
 }
 
 /**

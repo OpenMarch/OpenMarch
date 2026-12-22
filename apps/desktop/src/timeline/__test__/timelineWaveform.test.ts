@@ -7,6 +7,7 @@ import {
     WAVEFORM_PEAKS_PER_BEAT,
     WAVEFORM_PRECISE_BARS_PER_BEAT,
     waveformBarLevel,
+    waveformBeforeEnvelope,
     waveformLevelDb,
     type WaveformStyle,
 } from "../timelineWaveform";
@@ -236,5 +237,22 @@ describe("the waveform's bar layout", () => {
 
     it("lays out no bars when the waveform is hidden", () => {
         expect(layout("hidden")).toEqual([]);
+    });
+});
+
+describe("waveformBeforeEnvelope", () => {
+    it("keeps the lane's place, empty, while the music is read", () => {
+        const lane = { peaksByBeat: [], loading: true };
+        expect(waveformBeforeEnvelope("music", true)).toEqual(lane);
+        expect(waveformBeforeEnvelope("music", false)).toEqual(lane);
+    });
+
+    it("gives silence a lane only where it will have one", () => {
+        expect(waveformBeforeEnvelope("silence", false)?.loading).toBe(true);
+        expect(waveformBeforeEnvelope("silence", true)).toBeNull();
+    });
+
+    it("has no lane with nothing on its way, as when the music can't be read", () => {
+        expect(waveformBeforeEnvelope(null, false)).toBeNull();
     });
 });

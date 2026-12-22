@@ -47,10 +47,32 @@ export function waveformLevelDb(level: number): number {
 export const useAudioEnvelopeStore = create<{
     readonly envelope: AudioEnvelope | null;
     readonly setEnvelope: (envelope: AudioEnvelope | null) => void;
+    /**
+     * What the player is reading for the first envelope since the show opened: its music, or the
+     * silence that stands in for none. `null` once it's in, or can't be read.
+     */
+    readonly loading: "music" | "silence" | null;
+    readonly setLoading: (loading: "music" | "silence" | null) => void;
 }>((set) => ({
     envelope: null,
     setEnvelope: (envelope) => set({ envelope }),
+    loading: null,
+    setLoading: (loading) => set({ loading }),
 }));
+
+const LOADING_WAVEFORM = { peaksByBeat: [], loading: true };
+
+/**
+ * The lane before there is an envelope: empty but in place while one is on its way, so the pane
+ * under the field doesn't grow once it lands. With `inBoxes` (Basic) silence has no lane (UI-19).
+ */
+export function waveformBeforeEnvelope(
+    loading: "music" | "silence" | null,
+    inBoxes: boolean,
+): { peaksByBeat: number[][]; loading: boolean } | null {
+    if (loading === null || (inBoxes && loading === "silence")) return null;
+    return LOADING_WAVEFORM;
+}
 
 /**
  * The waveform's peaks for each beat on the timeline's view axis (`offset` hidden beats first,

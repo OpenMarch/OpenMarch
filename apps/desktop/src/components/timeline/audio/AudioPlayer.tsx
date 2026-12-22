@@ -4,6 +4,7 @@ import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import AudioFile, {
+    SILENT_AUDIO_ID,
     computePlaceholderAudioDurationFromPages,
 } from "@/global/classes/AudioFile";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
@@ -195,6 +196,8 @@ export default function AudioPlayer() {
     const [audioLoaded, setAudioLoaded] = useState<boolean>(false);
     const [audioEnvelopeState, setAudioEnvelopeState] =
         useState<AudioEnvelope | null>(null);
+    /** The music couldn't be read, or there is nothing to play it: no envelope is coming */
+    const [envelopeFailed, setEnvelopeFailed] = useState<boolean>(false);
     const [isAudioProcessing, setIsAudioProcessing] = useState<boolean>(false);
     const [metronomeLoaded, setMetronomeLoaded] = useState<boolean>(false);
 
@@ -228,6 +231,7 @@ export default function AudioPlayer() {
                 setAudioContext(ctx);
                 audioContextRef = ctx;
             } catch (e) {
+                setEnvelopeFailed(true);
                 toast.error(t("audio.context.error"));
             }
         } else {
@@ -273,6 +277,7 @@ export default function AudioPlayer() {
             .catch((error) => {
                 if (cancelled) return;
                 console.error("Audio worklet error", error);
+                setEnvelopeFailed(true);
                 toast.error(t("audio.context.error"));
             });
         return () => {
@@ -324,15 +329,27 @@ export default function AudioPlayer() {
         return largestMinimumDuration.current;
     }, [pages]);
 
-    // The timeline's waveform lane (UI-12) reads the offset audio's envelope
+    // The timeline's waveform lane (UI-12) reads the offset audio's envelope. Until the first one
+    // is in, the lane keeps its place
+    const envelopeLoading =
+        !selectedAudioFile || audioEnvelopeState || envelopeFailed
+            ? null
+            : selectedAudioFile.id === SILENT_AUDIO_ID
+              ? "silence"
+              : "music";
     useEffect(() => {
-        const { setEnvelope } = useAudioEnvelopeStore.getState();
+        // In one effect, so the lane never goes away between the two
+        const { setEnvelope, setLoading } = useAudioEnvelopeStore.getState();
         setEnvelope(
             audioEnvelopeState && selectedAudioFile ? audioEnvelopeState : null,
         );
-    }, [audioEnvelopeState, selectedAudioFile]);
+        setLoading(envelopeLoading);
+    }, [audioEnvelopeState, envelopeLoading, selectedAudioFile]);
     useEffect(
-        () => () => useAudioEnvelopeStore.getState().setEnvelope(null),
+        () => () => {
+            useAudioEnvelopeStore.getState().setEnvelope(null);
+            useAudioEnvelopeStore.getState().setLoading(null);
+        },
         [],
     );
 
@@ -361,6 +378,7 @@ export default function AudioPlayer() {
             loadedFileId.current = selectedAudioFile.id;
             engine.send({ type: "music", channels: [] });
             setAudioEnvelopeState(null);
+            setEnvelopeFailed(true);
             setAudioLoaded(true);
             setIsAudioProcessing(false);
         };
