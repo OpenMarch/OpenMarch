@@ -123,7 +123,7 @@ describe("a guard move", () => {
     });
 
     it("plays its row once, and the hold it started from until that row is baked", () => {
-        expect(hornPlay(toss, "rifle", rows)).toMatchObject({
+        expect(hornPlay(toss, "rifle", rows, toss.from)).toMatchObject({
             row: 5,
             once: true,
             rate: 1,
@@ -131,7 +131,7 @@ describe("a guard move", () => {
             phase: -3.5,
         });
         const { [work]: _, ...holds } = rows;
-        expect(hornPlay(toss, "rifle", holds)).toMatchObject({
+        expect(hornPlay(toss, "rifle", holds, toss.from)).toMatchObject({
             row: 3,
             once: false,
         });

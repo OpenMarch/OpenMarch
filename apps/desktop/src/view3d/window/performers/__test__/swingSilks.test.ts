@@ -254,3 +254,47 @@ describe("swing flags playing their circles", () => {
         }
     });
 });
+
+// The owner, 2026-12-22: "keep spinning low circle" until we change it.
+describe("swing flags that keep on until the next cue", () => {
+    for (const family of FAMILIES)
+        for (const name of FIGURES)
+            it(`${family} ${name}: each time round is the same, with no jump between`, () => {
+                const stage = swing(family, [
+                    { from: 8, to: 8, value: name, kind: "lasting" },
+                    { from: 48, to: 48, value: "down45", kind: "lasting" },
+                ]);
+                const points = (c: number) => {
+                    stage.set(c);
+                    return silksOf(family).flatMap((i) =>
+                        [0, 0.5, 1].flatMap((u) =>
+                            [0, 1].map((v) => stage.silk(i).point(u, v)),
+                        ),
+                    );
+                };
+                const most = (a: THREE.Vector3[], b: THREE.Vector3[]) =>
+                    Math.max(...a.map((p, k) => p.distanceTo(b[k])));
+                // four counts are whole times round of every figure; the
+                // breeze alone moves the cloth 4 cm from one to the next
+                for (let c = 20; c < 24; c += 0.25)
+                    expect(
+                        most(points(c), points(c + 12)),
+                        `${c}`,
+                    ).toBeLessThan(0.06);
+                /** The furthest any point moves in a 32nd of a count. */
+                const quickest = (from: number, to: number) => {
+                    let [far, last] = [0, points(from)];
+                    for (let c = from + 1 / 32; c <= to; c += 1 / 32) {
+                        const now = points(c);
+                        far = Math.max(far, most(now, last));
+                        last = now;
+                    }
+                    return far;
+                };
+                // its row starts to repeat 8 counts in, on count 16: no point
+                // jumps there, against the time round before it
+                expect(quickest(16, 24)).toBeLessThan(1.1 * quickest(12, 16));
+                // and it hangs once they are back at down 45
+                expect(most(points(52), points(53))).toBeLessThan(0.06);
+            });
+});
