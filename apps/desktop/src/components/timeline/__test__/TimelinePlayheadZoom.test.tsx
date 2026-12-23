@@ -37,14 +37,20 @@ afterEach(() => {
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-function Playing({ live = 10.5 }: { live?: number }) {
+function Playing({
+    live = 10.5,
+    isPlaying = true,
+}: {
+    live?: number;
+    isPlaying?: boolean;
+}) {
     const [pixelsPerBeat, setPixelsPerBeat] = useState(16);
     return (
         <ExpandedTimeline
             model={timelineStoryModel}
             positionBeat={10}
-            isPlaying
-            livePositionBeat={() => live}
+            isPlaying={isPlaying}
+            livePositionBeat={isPlaying ? () => live : undefined}
             pixelsPerBeat={pixelsPerBeat}
             onPixelsPerBeatChange={setPixelsPerBeat}
             showTransport={false}
@@ -84,5 +90,66 @@ describe("the playhead while playing", () => {
             parseFloat(surface.style.width) / timelineStoryModel.beatCount;
         expect(pixelsPerBeat).toBeGreaterThan(16);
         expect(drawnLeft(playhead)).toBeCloseTo(10.5 * pixelsPerBeat, 0);
+    });
+
+    it("moves by a paused animation where the browser has them, until playback stops", () => {
+        const animation = {
+            currentTime: 0,
+            pause: vi.fn(),
+            cancel: vi.fn(),
+        };
+        const animate = vi.fn((..._args: unknown[]) => animation);
+        const original = Object.getOwnPropertyDescriptor(
+            HTMLElement.prototype,
+            "animate",
+        );
+        Object.defineProperty(HTMLElement.prototype, "animate", {
+            configurable: true,
+            value: animate,
+        });
+        try {
+            const { rerender } = render(<Playing live={10.5} />);
+            const playhead = screen.getByTestId("timeline-playhead");
+            expect(animate.mock.contexts).toEqual([playhead]);
+            expect(animation.pause).toHaveBeenCalledOnce();
+
+            // The animation's time is the way along from its first keyframe to its last
+            const [keyframes, { duration }] = animate.mock
+                .calls[0] as unknown as [
+                { transform: string[] },
+                { duration: number },
+            ];
+            const [from, to] = keyframes.transform.map((transform) =>
+                Number(/^translateX\((.+)px\)$/.exec(transform)![1]),
+            );
+            const drawn = () =>
+                parseFloat(playhead.style.left) +
+                from +
+                ((to - from) * animation.currentTime) / duration;
+            expect(drawn()).toBe(10.5 * 16);
+
+            rerender(<Playing live={13.25} />);
+            act(() => runFrame());
+            expect(drawn()).toBe(13.25 * 16);
+            // Behind where it rests, as after a loop
+            rerender(<Playing live={2} />);
+            act(() => runFrame());
+            expect(drawn()).toBe(2 * 16);
+            expect(animate).toHaveBeenCalledOnce();
+            expect(playhead.style.transform).toBe("");
+
+            expect(animation.cancel).not.toHaveBeenCalled();
+            rerender(<Playing isPlaying={false} />);
+            expect(animation.cancel).toHaveBeenCalledOnce();
+        } finally {
+            if (original)
+                Object.defineProperty(
+                    HTMLElement.prototype,
+                    "animate",
+                    original,
+                );
+            else
+                delete (HTMLElement.prototype as { animate?: unknown }).animate;
+        }
     });
 });

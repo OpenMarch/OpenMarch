@@ -3132,6 +3132,43 @@ const useScrubStretch = (
     useLayoutEffect(() => scrubLine?.subscribe(apply), [apply, scrubLine]);
 };
 
+/** How far a live playhead can be from where it rests: wider than any timeline, and a power of 2 */
+const LIVE_REACH_PX = 2 ** 20;
+
+/**
+ * Moves an element sideways every frame without laying the page out. The offset is held by a
+ * paused animation, stepped by hand: the browser then moves the element's layer alone, where an
+ * offset written as a style makes it work out every layer of the page again.
+ */
+const createLiveOffset = (element: HTMLElement) => {
+    const translate = (px: number) => `translateX(${px}px)`;
+    // Without animations (jsdom) the style does
+    const animation =
+        typeof element.animate === "function"
+            ? element.animate(
+                  {
+                      transform: [
+                          translate(-LIVE_REACH_PX),
+                          translate(LIVE_REACH_PX),
+                      ],
+                  },
+                  { duration: 2 * LIVE_REACH_PX, fill: "both" },
+              )
+            : null;
+    animation?.pause();
+    return {
+        set: (px: number) => {
+            // One millisecond of the animation is one pixel
+            if (animation) animation.currentTime = LIVE_REACH_PX + px;
+            else element.style.transform = translate(px);
+        },
+        clear: () => {
+            if (animation) animation.cancel();
+            else element.style.transform = "";
+        },
+    };
+};
+
 export const TimelinePlayhead = memo(function TimelinePlayhead({
     model,
     positionBeat,
@@ -3153,7 +3190,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     positionBeat: BeatPosition;
     /**
      * While playing, the live position (view beats, fractional). The line follows it every
-     * animation frame by a transform, without re-rendering the timeline.
+     * animation frame (`createLiveOffset`), without re-rendering the timeline.
      */
     livePositionBeat?: () => number | null;
     pixelsPerBeat: number;
@@ -3198,23 +3235,36 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         pixelsPerBeat,
         !livePositionBeat,
     );
+    // Where React last put the line, which the live offset is measured from
+    const restingLeft = useRef(left);
+    restingLeft.current = left;
+    const liveOffset = useRef<ReturnType<typeof createLiveOffset> | null>(null);
+    const following = livePositionBeat !== undefined;
+    useLayoutEffect(() => {
+        const element = anchorRef.current;
+        if (!following || !element) return;
+        const offset = createLiveOffset(element);
+        liveOffset.current = offset;
+        return () => {
+            liveOffset.current = null;
+            offset.clear();
+        };
+    }, [anchorRef, following]);
     // While playing, puts the line at the live position; while the pointer is down on the
     // timeline (a press that may still be a click, a scrub not yet suspended), under it
     const placeLive = useCallback(() => {
-        const element = anchorRef.current;
         const beat = scrubLine?.get() ?? livePositionBeat?.() ?? null;
-        if (!element || beat === null) return;
+        if (beat === null) return;
         // Device pixels while playing: crisp, and still smooth on a high-density screen
         const ratio = window.devicePixelRatio || 1;
         const x = Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio;
-        element.style.transform = `translateX(${x - left}px)`;
-    }, [anchorRef, left, livePositionBeat, pixelsPerBeat, scrubLine]);
+        liveOffset.current?.set(x - restingLeft.current);
+    }, [livePositionBeat, pixelsPerBeat, scrubLine]);
     // Layout effects, as the played waveform's: a commit (a new `positionBeat`, or a zoom's
     // flushSync inside an animation frame) writes the resting `left`, so the line is put back at
     // the live position before that commit paints rather than in the next frame
     useLayoutEffect(() => {
-        const element = anchorRef.current;
-        if (!livePositionBeat || !element) return;
+        if (!livePositionBeat) return;
         let frame = 0;
         const follow = () => {
             placeLive();
@@ -3225,9 +3275,13 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         return () => {
             cancelAnimationFrame(frame);
             unsubscribe?.();
-            element.style.transform = "";
         };
-    }, [anchorRef, livePositionBeat, placeLive, scrubLine]);
+    }, [livePositionBeat, placeLive, scrubLine]);
+    // After any other commit while playing, such as a new `positionBeat`, React may have written
+    // a new resting `left`
+    useLayoutEffect(() => {
+        if (livePositionBeat) placeLive();
+    });
 
     return (
         <AddPageFlagMenu
@@ -3280,12 +3334,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
                 }}
                 onBlur={keySteps.end}
                 className="focus-visible:ring-accent pointer-events-auto absolute top-0 z-50 w-12 -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
-                style={{
-                    left,
-                    height: grabHeight ?? height,
-                    // Its own layer while it moves every frame, so the timeline isn't painted again
-                    willChange: livePositionBeat ? "transform" : undefined,
-                }}
+                style={{ left, height: grabHeight ?? height }}
             >
                 {/* UI-20: a 2px line from the headroom strip down, and a head in the strip, centered on
                 the line, so its tip runs into the line */}
