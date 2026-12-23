@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { ReactNode } from "react";
 import { T } from "@tolgee/react";
 import { useMobileUploadDraftStore } from "@/components/mobile/mobileUploadDraftStore";
+import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
 
 type SidebarModalStore = {
     isOpen: boolean;
@@ -12,6 +13,12 @@ type SidebarModalStore = {
     setOpen: (open: boolean) => void;
     setContent: (content: ReactNode, id: string) => void;
     setHighlightSelection: (highlight: boolean) => void;
+};
+
+/** Drops what a panel holds unsaved once the sidebar closes */
+const resetOnClose = () => {
+    useMobileUploadDraftStore.getState().reset();
+    usePendingMarcherDeletionsStore.getState().reset();
 };
 
 // stores its open state and the content inside
@@ -28,18 +35,21 @@ export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
     toggleOpen: () =>
         set((state) => {
             const nextOpen = !state.isOpen;
-            if (!nextOpen) useMobileUploadDraftStore.getState().reset();
+            if (!nextOpen) resetOnClose();
             return { isOpen: nextOpen };
         }),
     setOpen: (open) =>
         set(() => {
-            if (!open) useMobileUploadDraftStore.getState().reset();
+            if (!open) resetOnClose();
             return { isOpen: open };
         }),
     setContent: (newContent, id) =>
         set(() => {
             if (id !== "mobile-export")
                 useMobileUploadDraftStore.getState().reset();
+            // The Marchers panel's own views share its id
+            if (id !== "marchers")
+                usePendingMarcherDeletionsStore.getState().reset();
             return {
                 content: newContent,
                 contentId: id,

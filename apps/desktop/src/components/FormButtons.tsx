@@ -105,6 +105,8 @@ export default function FormButtons({
                     )}
                     <Button
                         {...rest}
+                        // Inside a form, a button with no type submits it
+                        type="button"
                         variant="secondary"
                         onClick={handleCancel}
                     >
