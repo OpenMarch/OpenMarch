@@ -4,13 +4,10 @@ import { asc } from "drizzle-orm";
 import { schema } from "@/global/database/db";
 import { withTimelineWriteLock } from "@/db-functions/history";
 import { timelineDisplayVersion } from "@/db-functions/timelineDisplay";
-import {
-    subscribeTimelineChanges,
-    timelineBatchesDelivered,
-} from "@/db-functions/timelineChanges";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import type { TimelineInput } from "@/components/timeline/Timeline";
 import { assignmentFromRow } from "./timelineRows";
+import { timelineRowsEpoch } from "./timelineRowsEpoch";
 import { resolverSpans, useTimelineResolverStore } from "./timelineStore";
 import { useTimelineViewVersions } from "./useTimelineViewVersions";
 import {
@@ -102,33 +99,17 @@ let lastRead: {
 } | null = null;
 
 /**
- * The change-log tables none of the rows read here come from. A batch that only touches these
- * moves the resolver version but leaves the rows as they were, as an undo or redo of moved
- * positions does (#1119).
+ * Moves whenever the rows read here may have changed. An edit that only touches the other logged
+ * tables (slot destinations, routes, lanes), as an undo or redo of moved positions does, moves the
+ * resolver version but leaves these rows as they were (#1119). Names and the timelines' own rows
+ * aren't in the change log: the display version covers those.
  */
-const TABLES_NOT_READ: ReadonlySet<string> = new Set([
-    "slot_destinations",
-    "routes",
-    "lanes",
+const rowsEpoch = timelineRowsEpoch([
+    "marchers",
+    "shapes",
+    "transitions",
+    "assignments",
 ]);
-
-/**
- * Moves on every delivered batch that touches a table read here, and on a reset. While it hasn't
- * moved since the last read, that read's rows are the tables' rows, whatever the resolver version.
- *
- * Batches are delivered synchronously inside the write lock, before any view effect can run for
- * the version they bump, so a read under the lock and this epoch always agree.
- */
-let rowsEpoch = 0;
-subscribeTimelineChanges((event) => {
-    if (
-        event.kind === "reset" ||
-        // A batch before this one never came: what it touched is anyone's guess
-        !timelineBatchesDelivered() ||
-        event.batch.changes.some((change) => !TABLES_NOT_READ.has(change.table))
-    )
-        rowsEpoch++;
-});
 
 /**
  * The last read, tagged with the store's version now, while its rows are still the tables' rows;
@@ -140,7 +121,7 @@ const currentRead = (database: DbConnection): VersionedTables | null => {
         lastRead?.database !== database ||
         resolver === null ||
         lastRead.resolver !== resolver ||
-        lastRead.rowsEpoch !== rowsEpoch ||
+        lastRead.rowsEpoch !== rowsEpoch.now() ||
         lastRead.read.displayVersion !== timelineDisplayVersion()
     )
         return null;
@@ -183,6 +164,7 @@ export const readVersionedTimelineViewTables = (
         started: false,
         promise: withTimelineWriteLock(async () => {
             entry.started = true;
+            const epoch = rowsEpoch.now();
             const tables = await readTimelineViewTables(database);
             const { version, resolver } = useTimelineResolverStore.getState();
             const read = {
@@ -190,7 +172,7 @@ export const readVersionedTimelineViewTables = (
                 displayVersion: timelineDisplayVersion(),
                 tables,
             };
-            lastRead = { database, resolver, rowsEpoch, read };
+            lastRead = { database, resolver, rowsEpoch: epoch, read };
             return read;
         }),
     };
