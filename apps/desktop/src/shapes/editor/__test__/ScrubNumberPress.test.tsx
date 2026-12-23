@@ -350,3 +350,26 @@ describe.each(["touch", "mouse"] as const)(
         });
     },
 );
+
+describe("a number typed in the Rows menu", () => {
+    it("is applied by Place in the editor", async () => {
+        const params = () =>
+            JSON.stringify(useShapeToolStore.getState().tool!.params);
+        fireEvent.click(screen.getByTestId("shape-rows"));
+        fireEvent.click(screen.getAllByTestId(/^shape-rows-add/)[0]!);
+        const before = params();
+        const number = [
+            ...screen
+                .getByTestId("shape-rows-content")
+                .querySelectorAll<HTMLElement>("button[data-scrub-number]"),
+        ].at(-1)!;
+        const { testid } = number.dataset;
+        fireEvent.click(number, { detail: 0 });
+        const input = screen.getByTestId(`${testid}-input`);
+        act(() => input.focus());
+        fireEvent.change(input, { target: { value: "3" } });
+        pressButton(screen.getByTestId("shape-editor-place"), "touch");
+        await vi.waitFor(() => expect(placed.calls).toHaveLength(1));
+        expect(params()).not.toBe(before);
+    });
+});
