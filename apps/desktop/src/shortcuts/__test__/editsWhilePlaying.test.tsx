@@ -6,6 +6,7 @@ import {
     positionsOn,
     setUpFeature,
 } from "@/test/featureHarness";
+import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import tolgee from "@/global/singletons/Tolgee";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 import { EditorActionHandlers } from "@/shortcuts/ActionHandlers";
@@ -20,7 +21,19 @@ import {
     clearPicture,
     useCopiedPictureStore,
 } from "@/shapes/clipboard/pictureStore";
-import { PICTURE_VERSION } from "@/shapes/clipboard/picture";
+import {
+    PICTURE_VERSION,
+    pictureOf,
+    pictureSummary,
+} from "@/shapes/clipboard/picture";
+import { lineTool } from "@/shapes/line/lineTool";
+import { placementOf } from "@/shapes/tool/shapePlacement";
+import {
+    openTool,
+    pointerMove,
+    press,
+    release,
+} from "@/shapes/tool/toolMachine";
 
 /**
  * Edits are refused while the show plays (#1550, owner decision): the arrow nudges, fine and
@@ -58,6 +71,44 @@ const PASTES = [
     "pasteFormationInPlace",
     "pasteMirrored",
 ] as const satisfies readonly ActionId[];
+
+/** A copied placed line of two marchers: what Paste as can switch */
+function copiedLine() {
+    // The show's own field: a shape from another step size pastes as positions
+    const stepPx =
+        FieldPropertiesTemplates.HIGH_SCHOOL_FOOTBALL_FIELD_NO_END_ZONES
+            .pixelsPerStep;
+    const ctx = { stepPx, snapPoint: (p: { x: number; y: number }) => p };
+    const env = {
+        stepPx,
+        snap: false,
+        constrain: false,
+        gridSnap: (p: { x: number; y: number }) => p,
+        hitRadius: 3,
+    };
+    let tool = openTool(
+        lineTool,
+        [0, 1].map((i) => ({
+            id: i + 1,
+            at: { x: i * stepPx, y: 0 },
+            drillRank: i,
+        })),
+    );
+    tool = press(tool, { x: 100, y: 100 }, env);
+    tool = pointerMove(tool, { x: 148, y: 100 }, env);
+    const { recipe, members } = placementOf(release(tool, ctx), ctx)!;
+    const { spots: _spots, ...params } = recipe.params as { spots: number };
+    const picture = pictureOf({
+        positions: members,
+        shape: {
+            recipe: { ...recipe, id: 1, timelineId: 1, members: [] },
+            params,
+        },
+        stepPx,
+    })!;
+    expect(pictureSummary(picture, stepPx).type).toBe("shape");
+    return picture;
+}
 
 describeDbTests("edits while the show plays", (it) => {
     it("every nudge is off while playing, says to pause, and moves nobody; pausing turns them back on", async ({
@@ -136,5 +187,39 @@ describeDbTests("edits while the show plays", (it) => {
             setIsPlaying(false);
         });
         for (const id of PASTES) expect(isActionEnabled(id), id).toBe(true);
+    });
+
+    it("Paste as is off while playing and leaves the stored choice alone; pausing turns it back on", async ({
+        // The show's database is set up through this fixture
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        db,
+        marchersAndPages,
+    }) => {
+        const ids = marchersAndPages.expectedMarchers
+            .slice(0, 2)
+            .map((m) => m.id);
+        await setUpFeature(<EditorActionHandlers />, PAGE, ids);
+        act(() => {
+            useCopiedPictureStore.setState({
+                picture: copiedLine(),
+                pasteAs: "shape",
+            });
+        });
+        await waitFor(() =>
+            expect(isActionEnabled("pasteAsPositions")).toBe(true),
+        );
+
+        act(() => {
+            setIsPlaying(true);
+        });
+        expect(isActionEnabled("pasteAsPositions")).toBe(false);
+        expect(actionDisabledReason("pasteAsPositions")).toBe("Pause to paste");
+        expect(runAction("pasteAsPositions")).toBe(false);
+        expect(useCopiedPictureStore.getState().pasteAs).toBe("shape");
+
+        act(() => {
+            setIsPlaying(false);
+        });
+        expect(isActionEnabled("pasteAsPositions")).toBe(true);
     });
 });

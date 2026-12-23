@@ -132,22 +132,28 @@ export function useClipboardActions(): void {
             reopenPaste();
         },
         {
-            enabled: ready && shapeCopied,
+            // Switching reopens an open paste, which waits like any other paste
+            enabled: ready && shapeCopied && !isPlaying,
             ignoreRepeat: true,
             disabledReason: () =>
                 !ready
                     ? undefined
-                    : !picture
+                    : isPlaying
                       ? tolgee.t(
-                            "shapes.clipboard.reasonNothingCopied",
-                            "Copy marchers first",
+                            "shapes.clipboard.reasonPlaying",
+                            "Pause to paste",
                         )
-                      : !shapeCopied
+                      : !picture
                         ? tolgee.t(
-                              "shapes.clipboard.reasonNotAShape",
-                              "Copy a whole shape first",
+                              "shapes.clipboard.reasonNothingCopied",
+                              "Copy marchers first",
                           )
-                        : undefined,
+                        : !shapeCopied
+                          ? tolgee.t(
+                                "shapes.clipboard.reasonNotAShape",
+                                "Copy a whole shape first",
+                            )
+                          : undefined,
             // Names what it does now: the way back once positions are picked
             label: asPositions
                 ? tolgee.t("actions.edit.pasteAsShape")
