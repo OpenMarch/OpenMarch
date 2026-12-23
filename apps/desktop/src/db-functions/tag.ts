@@ -545,6 +545,19 @@ export async function createMarcherTags({
         console.warn("No new marcher_tags to create");
         return [];
     }
+    const tagged = await db.query.marcher_tags.findMany({
+        where: inArray(schema.marcher_tags.tag_id, [
+            ...new Set(newMarcherTags.map((t) => t.tag_id)),
+        ]),
+    });
+    newMarcherTags = newMarcherTags.filter(
+        (t) =>
+            !tagged.some(
+                (row) =>
+                    row.tag_id === t.tag_id && row.marcher_id === t.marcher_id,
+            ),
+    );
+    if (newMarcherTags.length === 0) return [];
 
     const transactionResult = await transactionWithHistory(
         db,
@@ -569,12 +582,6 @@ export const _createMarcherTagsInTransaction = async ({
     const createdMarcherTags = await tx
         .insert(schema.marcher_tags)
         .values(newMarcherTags)
-        .onConflictDoNothing({
-            target: [
-                schema.marcher_tags.marcher_id,
-                schema.marcher_tags.tag_id,
-            ],
-        })
         .returning();
 
     return createdMarcherTags;
