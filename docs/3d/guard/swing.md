@@ -5,8 +5,10 @@ A swing flag's and double swing flags' positions and moves as built in
 How the move system works is in [README.md](README.md). Everything here is
 dated 2026-12-21, and the momentum 2026-12-22. The owner set its direction:
 circular work, parallel to the front sideline, with arms that bend, for one flag as much as
-for two. The names, sizes and counts are a **first take** until the owner or
-a guard instructor has checked them. The names are modern color guard
+for two. The owner settled the move names, the circle's
+counts, the low sweep and the free arm on 2026-12-22; the sizes, the toss and
+the other counts are a **first take** until the owner or a guard instructor
+has checked them. The names are modern color guard
 (WGI and DCI). Directions are the performer's own: "right" is the
 performer's right.
 
@@ -188,12 +190,14 @@ or low sweeps, one trip over the top and back.
 - The two silks of a pair don't know of each other: where the leading one
   trails over the other it can pass through it.
 
+## Settled with the owner (2026-12-22)
+
+- The names: circle, reverse circle, low sweep, over the top and toss.
+- A circle takes 2 counts.
+- A pair swings side by side in the low sweep.
+- A single flag's free arm is out to the side while the flag works.
+
 ## For the owner to look at
 
-- The vocabulary: whether circle, reverse circle, low sweep and over the top
-  are the names a guard uses, and what's missing.
-- The circle's speed (2 counts) and size.
-- A pair following each other a quarter turn apart, not mirrored or in
-  opposition, and side by side in the low sweep.
-- The single flag's free arm: how high, and whether it should move.
-- The toss's heights, and whether a swing flag is thrown higher than a 2.
+- The toss's heights (8 and 11 ft), and whether a swing flag is thrown higher
+  than a 2.
