@@ -1,3 +1,4 @@
+import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
 import { db, schema } from "@/global/database/db";
 import { reportMilestone } from "@/analytics/usageEvents";
 import { eq } from "drizzle-orm";
@@ -158,6 +159,9 @@ export const deleteMarchersMutationOptions = (qc: QueryClient) => {
         mutationFn: (marcherIds: Set<number>) =>
             deleteMarchers({ db, marcherIds }),
         onSuccess: (_, variables) => {
+            // Here, not in the list, which may be gone by now: an undo must not bring them back
+            // still marked for deletion
+            usePendingMarcherDeletionsStore.getState().forget(variables);
             // Invalidate all marcher queries
             void qc.invalidateQueries({
                 queryKey: [KEY_BASE],

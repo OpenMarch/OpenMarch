@@ -15,12 +15,6 @@ type SidebarModalStore = {
     setHighlightSelection: (highlight: boolean) => void;
 };
 
-/** Drops what a panel holds unsaved once the sidebar closes */
-const resetOnClose = () => {
-    useMobileUploadDraftStore.getState().reset();
-    usePendingMarcherDeletionsStore.getState().reset();
-};
-
 // stores its open state and the content inside
 
 export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
@@ -35,21 +29,18 @@ export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
     toggleOpen: () =>
         set((state) => {
             const nextOpen = !state.isOpen;
-            if (!nextOpen) resetOnClose();
+            if (!nextOpen) useMobileUploadDraftStore.getState().reset();
             return { isOpen: nextOpen };
         }),
     setOpen: (open) =>
         set(() => {
-            if (!open) resetOnClose();
+            if (!open) useMobileUploadDraftStore.getState().reset();
             return { isOpen: open };
         }),
     setContent: (newContent, id) =>
         set(() => {
             if (id !== "mobile-export")
                 useMobileUploadDraftStore.getState().reset();
-            // The Marchers panel's own views share its id
-            if (id !== "marchers")
-                usePendingMarcherDeletionsStore.getState().reset();
             return {
                 content: newContent,
                 contentId: id,
@@ -60,3 +51,10 @@ export const useSidebarModalStore = create<SidebarModalStore>((set) => ({
             highlightSelection: highlight,
         })),
 }));
+
+// Performer deletions still waiting for Save go when the Marchers panel does, however that
+// happens: the Field panel takes its place through `setState`. The panel's own views share its id
+useSidebarModalStore.subscribe(({ isOpen, contentId }) => {
+    if (!isOpen || contentId !== "marchers")
+        usePendingMarcherDeletionsStore.getState().reset();
+});

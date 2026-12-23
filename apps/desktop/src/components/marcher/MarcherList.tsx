@@ -22,7 +22,10 @@ import {
     deleteMarchersMutationOptions,
     allMarchersQueryOptions,
 } from "@/hooks/queries";
-import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
+import {
+    markedAmong,
+    usePendingMarcherDeletionsStore,
+} from "@/stores/PendingMarcherDeletionsStore";
 import { MarcherFormContents } from "@/components/marcher/MarchersModal";
 import {
     Tooltip,
@@ -62,7 +65,7 @@ export default function MarcherList({
         isError: marchersError,
     } = useQuery(allMarchersQueryOptions()); // Performers: items are not edited as marchers
 
-    const pendingIds = usePendingMarcherDeletionsStore((s) => s.ids);
+    const marked = usePendingMarcherDeletionsStore((s) => s.marked);
     const addPendingDeletion = usePendingMarcherDeletionsStore((s) => s.add);
     const keepPendingDeletions = usePendingMarcherDeletionsStore(
         (s) => s.keepOnly,
@@ -71,15 +74,15 @@ export default function MarcherList({
         (s) => s.reset,
     );
     /** The marchers about to be deleted, in the order they were marked */
-    const pendingMarchers = useMemo(() => {
-        const byId = new Map(marchers?.map((marcher) => [marcher.id, marcher]));
-        return pendingIds.flatMap((id) => byId.get(id) ?? []);
-    }, [marchers, pendingIds]);
+    const pendingMarchers = useMemo(
+        () => markedAmong(marked, marchers ?? []),
+        [marchers, marked],
+    );
     /** The marchers in the table: all but the ones about to be deleted */
     const shownMarchers = useMemo(() => {
-        const pending = new Set(pendingIds);
-        return marchers?.filter((marcher) => !pending.has(marcher.id));
-    }, [marchers, pendingIds]);
+        const pending = new Set(pendingMarchers);
+        return marchers?.filter((marcher) => !pending.has(marcher));
+    }, [marchers, pendingMarchers]);
     /** Their drill numbers, as a list */
     const deletedMarchersText = () =>
         formatList(
@@ -90,10 +93,7 @@ export default function MarcherList({
 
     // A marcher that is gone (saved, undone, deleted elsewhere) is no longer pending
     useEffect(() => {
-        if (marchers)
-            keepPendingDeletions(
-                new Set(marchers.map((marcher) => marcher.id)),
-            );
+        if (marchers) keepPendingDeletions(marchers);
     }, [marchers, keepPendingDeletions]);
 
     function handleSubmit() {
@@ -259,7 +259,7 @@ export default function MarcherList({
 
 interface VirtualizedMarcherRowsProps {
     marchers: Marcher[];
-    handleDeleteMarcher: (marcherId: number) => void;
+    handleDeleteMarcher: (marcher: Marcher) => void;
 }
 
 const ROW_HEIGHT = 34;
@@ -318,7 +318,7 @@ function VirtualizedMarcherRows({
 
 interface MarcherRowProps {
     marcher: Marcher;
-    onDelete: (marcherId: number) => void;
+    onDelete: (marcher: Marcher) => void;
 }
 
 function MarcherRow({ marcher, onDelete }: MarcherRowProps) {
@@ -421,7 +421,7 @@ function MarcherRow({ marcher, onDelete }: MarcherRowProps) {
                                 size="compact"
                                 content="text"
                                 type="button"
-                                onClick={() => onDelete(marcher.id)}
+                                onClick={() => onDelete(marcher)}
                             >
                                 <TrashIcon size={18} />
                                 <T keyName="marchers.list.deleteButton" />

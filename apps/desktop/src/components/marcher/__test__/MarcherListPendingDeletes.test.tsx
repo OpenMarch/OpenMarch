@@ -1,14 +1,16 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
-import { describeDbTests, type DbConnection } from "@/test/base";
+import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { harnessQueryClient, setUpFeature } from "@/test/featureHarness";
 import tolgee from "@/global/singletons/Tolgee";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 import { deleteMarchers, getMarchers } from "@/db-functions";
+import { deleteMarchersMutationOptions } from "@/hooks/queries";
 import { showClosed, showOpened } from "@/agents/openShow";
 import SidebarModal from "@/components/sidebar/SidebarModal";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
+import { usePendingMarcherDeletionsStore } from "@/stores/PendingMarcherDeletionsStore";
 import { MarcherListContents } from "../MarchersModal";
 
 /** Performer deletions waiting for Save live through the panel's own screens (#1087) */
@@ -265,5 +267,92 @@ describeDbTests("Performer list pending deletions", (it) => {
         const left = await ids(db);
         expect(left).toHaveLength(panel.count - 2);
         expect(left).not.toContain(panel.second.id);
+    });
+
+    it("drops them when the Field panel takes the sidebar over", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        await panel.markForDeletion(panel.first.number);
+        // As `useFieldEditPanel` shows it, without `setContent`
+        act(() => {
+            useSidebarModalStore.setState({
+                content: <p>Field</p>,
+                contentId: "field-edit",
+                isOpen: true,
+            });
+        });
+        openPanel();
+
+        await waitFor(() => expect(row(panel.first.number)).not.toBeNull());
+        expectNothingPending(panel.first.number);
+    });
+
+    it("never passes a deletion on to a new performer given the same id", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        const last = (await getMarchers({ db })).reduce((a, b) =>
+            a.id > b.id ? a : b,
+        );
+        // Its row is below the ones the virtual list draws: marked as the row's Delete does
+        act(() => {
+            usePendingMarcherDeletionsStore.getState().add(last);
+        });
+        expect(saveButton()).not.toBeNull();
+        await panel.edit(panel.second.number);
+        // Gone and somebody else added while the list isn't showing, as an undo and an agent's
+        // or an import's add can do. The database gives the new one the highest free id
+        await act(async () => {
+            await deleteMarchers({ db, marcherIds: new Set([last.id]) });
+            await db.insert(schema.marchers).values({
+                section: last.section,
+                drill_prefix: "NEW",
+                drill_order: 1,
+                created_at: "2099-01-01 00:00:00",
+            });
+            await harnessQueryClient()!.invalidateQueries();
+        });
+        expect(
+            (await getMarchers({ db })).find((m) => m.id === last.id)
+                ?.drill_prefix,
+        ).toBe("NEW");
+        await panel.back();
+
+        // The new one's row is below the ones drawn too, so this looks at the buttons
+        await waitFor(() => expect(row(panel.second.number)).not.toBeNull());
+        expectNothingPending(panel.second.number);
+    });
+
+    it("a deletion that finishes after the list is gone doesn't come back marked after an undo", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        await panel.markForDeletion(panel.first.number);
+        const { drill_number: _number, ...deleted } = (
+            await getMarchers({ db })
+        ).find((m) => m.id === panel.first.id)!;
+        await panel.edit(panel.second.number);
+        // Save's own mutation, ending only now that the form has taken the list's place
+        const client = harnessQueryClient()!;
+        await act(async () => {
+            await client
+                .getMutationCache()
+                .build(client, deleteMarchersMutationOptions(client))
+                .execute(new Set([panel.first.id]));
+        });
+        expect(await ids(db)).not.toContain(panel.first.id);
+        // What an undo writes back: the same row
+        await act(async () => {
+            await db.insert(schema.marchers).values(deleted);
+            await client.invalidateQueries();
+        });
+        await panel.back();
+
+        await waitFor(() => expect(row(panel.first.number)).not.toBeNull());
+        expectNothingPending(panel.first.number);
     });
 });
