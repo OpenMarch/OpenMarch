@@ -767,6 +767,120 @@ test("change: after typing 2*3+4*2 and Enter, a second Enter on the focused grou
     await expect.poll(() => onSpots(show, spaced.spots)).toBe(true);
 });
 
+// The list is focused only when the menu is opened from the keyboard (or pressed)
+for (const [name, placed] of [
+    ["clicking away", false],
+    ["pressing the menu's own button", false],
+    ["dragging the line", false],
+    ["dragging the placed line", true],
+] as const)
+    test(`change: a group list typed in the group menu is kept when ${name}`, async ({
+        show,
+    }) => {
+        const { page } = show;
+        const grid = await fieldGrid(show);
+        const S = grid.pixelsPerStep;
+        const cf = grid.centerFront;
+        await page.keyboard.press("ControlOrMeta+a");
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(ALL);
+        await page.keyboard.press("l");
+        const y = cf.y - 20 * S;
+        await drag(
+            page,
+            await toScreen(page, { x: cf.x - 14 * S, y }),
+            await toScreen(page, { x: cf.x - 3.5 * S, y }),
+        );
+        let editor = page.getByTestId("shape-tool-readout");
+        await editor.getByTestId("shape-editor-interval").click();
+        await page.getByTestId("shape-editor-interval-input").fill("2*3+4*2");
+        await page.keyboard.press("Enter");
+        await expect(editor.getByTestId("shape-groups-menu")).toBeFocused();
+        if (placed) {
+            await page.keyboard.press("Enter");
+            await expect(editor).toBeHidden();
+            await waitForIdle(page);
+            await page.keyboard.press("Escape");
+            await expect
+                .poll(async () => (await readField(page)).selection)
+                .toEqual([]);
+            const t3 = (await drawnMarchers(page)).find((m) => m.id === 3)!;
+            await page.mouse.click(t3.screen.x, t3.screen.y);
+            editor = page.getByTestId("placed-box-readout");
+        }
+
+        const menuButton = editor.getByTestId("shape-groups-menu");
+        const menu = page.getByTestId("shape-groups-content");
+        const list = menu.getByTestId("shape-groups-list");
+        await menuButton.focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(list).toBeFocused();
+        await list.fill("2*3+3*2+4");
+        const steps = await undoSteps(show);
+        if (name === "clicking away")
+            await page.getByText("Inspector", { exact: true }).click();
+        else if (name === "pressing the menu's own button")
+            await menuButton.click();
+        else {
+            // By its middle, between two marchers
+            const from = { x: cf.x - 9.4 * S, y };
+            await drag(
+                page,
+                await toScreen(page, from),
+                await toScreen(page, { x: from.x + 4 * S, y: y - 8 * S }),
+            );
+        }
+        await waitForIdle(page);
+        if (!(await menu.isVisible())) await menuButton.click();
+        // Dragged there, a placed line stretches: the same groups, their intervals to scale
+        await expect(list).toHaveValue(
+            placed ? /^2\*[\d.]+\+3\*[\d.]+\+[\d.]+$/ : "2*3+3*2+4",
+        );
+        // The list, then the drag: a step each. A line not placed yet has none
+        expect(await undoSteps(show)).toBe(steps + (placed ? 2 : 0));
+    });
+
+test("change: Place pressed with a list typed in the group menu places the line with it, though the editor changes shape", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    await page.keyboard.press("l");
+    const y = cf.y - 20 * S;
+    await drag(
+        page,
+        await toScreen(page, { x: cf.x - 14 * S, y }),
+        await toScreen(page, { x: cf.x - 3.5 * S, y }),
+    );
+    const editor = page.getByTestId("shape-tool-readout");
+    await editor.getByTestId("shape-editor-interval").click();
+    await page.getByTestId("shape-editor-interval-input").fill("2*3+4*2");
+    await page.keyboard.press("Enter");
+    await expect(editor.getByTestId("shape-groups-menu")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    const list = page.getByTestId("shape-groups-list");
+    await expect(list).toBeFocused();
+    // Everyone at 2: the menu's button gives way to the interval's number
+    await list.fill("2");
+    await editor.getByRole("button", { name: "Place" }).click({ delay: 150 });
+    await expect(editor).toBeHidden();
+    await waitForIdle(page);
+    const [recipe] = await recipes(show);
+    const xs = (await savedPositions(show, 0))
+        .map((p) => p.x)
+        .sort((a, b) => a - b);
+    expect(recipe).toBeDefined();
+    for (let i = 1; i < xs.length; i++)
+        expect(Math.abs(xs[i]! - xs[i - 1]! - 2 * S)).toBeLessThan(CLOSE);
+});
+
 test("change: the group menu takes a whole list, edits a row in place, and removing down to one group brings the interval back", async ({
     show,
 }) => {
