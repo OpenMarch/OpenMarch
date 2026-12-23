@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Batal",
         "createButtonWithSection": "{quantity, plural, =1 {Buat pemain {section}} other {Buat {quantity} pemain {section}}}",
-        "createInfo": "Pemain baru mungkin belum muncul sebelum aplikasi dimuat ulang",
         "csv": {
             "chooseFile": "Pilih file CSV",
             "copySections": "Salin",

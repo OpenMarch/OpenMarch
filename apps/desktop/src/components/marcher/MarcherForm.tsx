@@ -16,7 +16,6 @@ import {
     SelectContent,
     SelectItem,
     SelectTriggerButton,
-    InfoNote,
     Button,
     Input,
     TextArea,
@@ -44,6 +43,7 @@ export type MarcherAddMethod = "manual" | "csv";
 
 export interface MarcherFormProps {
     disabledProp?: boolean;
+    /** Leaves out the CSV tab's note on undoing an import */
     hideInfoNote?: boolean;
     skipSidebarContent?: boolean;
     onMarchersCreate?: (newMarchers: NewMarcherArgs[]) => void;
@@ -464,11 +464,6 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         getTranslatedSectionName(section || "Other", t),
                     )}
                 </Button>
-                {!hideInfoNote && (
-                    <InfoNote>
-                        <T keyName="marchers.createInfo" />
-                    </InfoNote>
-                )}
             </div>
         </Form.Root>
     );

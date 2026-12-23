@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "取消",
         "createButtonWithSection": "{quantity, plural, =1 {建立{section}隊員} other {建立{quantity}位{section}隊員}}",
-        "createInfo": "新隊員可能需要重新整理後才會顯示",
         "csv": {
             "chooseFile": "選擇CSV檔案",
             "copySections": "複製",

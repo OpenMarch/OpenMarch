@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Annuler",
         "createButtonWithSection": "{quantity, plural, =1 {Créer un marcheur {section}} one {Créer {quantity} marcheur {section}} other {Créer {quantity} marcheurs {section}}}",
-        "createInfo": "Les nouveaux marcheurs peuvent n’apparaître qu’après une actualisation",
         "csv": {
             "chooseFile": "Choisir un fichier CSV",
             "copySections": "Copier",

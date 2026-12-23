@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Cancelar",
         "createButtonWithSection": "{quantity, plural, =1 {Crear integrante de {section}} other {Crear {quantity} integrantes de {section}}}",
-        "createInfo": "Es posible que los nuevos integrantes no aparezcan hasta que recargues",
         "csv": {
             "chooseFile": "Elegir archivo CSV",
             "copySections": "Copiar",
