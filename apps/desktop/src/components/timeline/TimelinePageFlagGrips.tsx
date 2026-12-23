@@ -20,7 +20,7 @@ import {
     TIMELINE_PAGE_ROW_HEIGHT,
     TIMELINE_PAGE_ROW_TOP,
 } from "./TimelineGeometry";
-import { useIsOffScreen } from "./timelineNearBeats";
+import { PARKED_PX, useIsOffScreen } from "./timelineNearBeats";
 import { useLatestCallback } from "./useLatestCallback";
 import type {
     BeatPosition,
@@ -624,7 +624,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     dragging: boolean;
     ofSelected: boolean;
     underLine: boolean;
-    /** Null while the grip is off screen (`useIsOffScreen`): it isn't laid out */
+    /** Null while the grip is off screen (`useIsOffScreen`): it is parked */
     pixelsPerBeat: number | null;
     onPointerDown: (
         event: ReactPointerEvent<HTMLElement>,
@@ -673,9 +673,11 @@ const PageFlagGrip = memo(function PageFlagGrip({
             // owner 2026-10-14), so move the line off to drag the flag
             className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
             style={{
-                display: drawnPixelsPerBeat === null ? "none" : undefined,
                 width: gripWidth(range, nextRange, pixelsPerBeat),
-                left: Math.round(beatToX(beat, pixelsPerBeat)),
+                left:
+                    drawnPixelsPerBeat === null
+                        ? PARKED_PX
+                        : Math.round(beatToX(beat, pixelsPerBeat)),
                 top: GRIP_TOP,
                 height: GRIP_HEIGHT,
             }}

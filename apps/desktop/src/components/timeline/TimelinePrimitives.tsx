@@ -29,7 +29,11 @@ import {
     TransportPlayButton,
 } from "./TransportButtons";
 import { TransportTooltipProvider } from "./ShortcutTooltip";
-import { useIsOffScreen, useKeepAllDrawn } from "./timelineNearBeats";
+import {
+    PARKED_PX,
+    useIsOffScreen,
+    useKeepAllDrawn,
+} from "./timelineNearBeats";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
@@ -1268,7 +1272,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
     selected: boolean;
     /** The box has the "…" chip in the touch layout (tablet 3.4): its label keeps clear of it */
     hasMenuChip: boolean;
-    /** Null while it is off screen (`useIsOffScreen`): the box isn't laid out */
+    /** Null while it is off screen (`useIsOffScreen`): the box is parked */
     pixelsPerBeat: number | null;
     initialPageWidth: number;
     scrub: RulerScrub;
@@ -1304,8 +1308,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
                 hasMenuChip && "touch:pr-48",
             )}
             style={{
-                display: drawnPixelsPerBeat === null ? "none" : undefined,
-                left: boxLeft,
+                left: drawnPixelsPerBeat === null ? PARKED_PX : boxLeft,
                 width: boxWidth,
             }}
         >
@@ -1732,7 +1735,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
 }: {
     track: TimelineTrack;
     pixelsPerBeat: number;
-    /** Away from the view while the timeline zooms (`useIsOffScreen`): it isn't laid out */
+    /** Away from the view while the timeline zooms (`useIsOffScreen`): it is parked */
     offScreen?: boolean;
     top: number;
     height: number;
@@ -2252,8 +2255,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                     micro ? "rounded-full" : "rounded-4",
                 )}
                 style={{
-                    display: offScreen ? "none" : undefined,
-                    left,
+                    left: offScreen ? PARKED_PX : left,
                     top: drop.y,
                     width,
                     height,
@@ -2362,8 +2364,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                         data-testid="timeline-clip-menu-anchor"
                         className="pointer-events-none absolute z-[45] flex justify-end"
                         style={{
-                            display: offScreen ? "none" : undefined,
-                            left: menuSpan.left,
+                            left: offScreen ? PARKED_PX : menuSpan.left,
                             width: menuSpan.width,
                             top: top + (height - menuHeight) / 2,
                             height: menuHeight,

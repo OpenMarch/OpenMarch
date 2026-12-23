@@ -106,8 +106,9 @@ const measureNumber = (measure: number) =>
             textContent === String(measure) &&
             parseFloat(style.left) === (measure - 1) * 4 * zoomLevel() + 3,
     ) ?? null;
-const isLeftOut = (element: HTMLElement) => element.style.display === "none";
-/** How many page boxes, grips and clips aren't laid out */
+const isLeftOut = (element: HTMLElement) =>
+    parseFloat(element.style.left) < -1e5;
+/** How many page boxes, grips and clips are parked off screen */
 const leftOut = () =>
     [...document.querySelectorAll<HTMLElement>("button")].filter(isLeftOut)
         .length;
@@ -288,6 +289,45 @@ describe("zooming by a gesture", () => {
         expect(box(40)).toHaveFocus();
     });
 
+    it("keeps everything that takes the focus in the page, so it can take it", () => {
+        render(<Timeline />);
+        pinch();
+        expect(leftOut()).toBeGreaterThan(0);
+        // jsdom focuses what isn't displayed, a browser doesn't
+        for (const button of viewport().querySelectorAll("button"))
+            expect(button).toBeVisible();
+    });
+
+    it("gives the focus back to a button off screen, and leaves the view", () => {
+        render(<Timeline />);
+        layOut();
+        viewport().scrollLeft = 3000;
+        pinch();
+        const scrollLeft = viewport().scrollLeft;
+        expect(isLeftOut(grip(PAGES))).toBe(true);
+        // As a closing menu does
+        act(() => grip(PAGES).focus({ preventScroll: true }));
+        expect(grip(PAGES)).toHaveFocus();
+        expect(leftOut()).toBe(0);
+        expect(viewport().scrollLeft).toBe(scrollLeft);
+    });
+
+    it("shows a button off screen that something else focuses", () => {
+        const shown = vi.fn();
+        Element.prototype.scrollIntoView = function (this: Element) {
+            shown(this, viewport().scrollLeft, leftOut());
+        };
+        render(<Timeline />);
+        layOut();
+        viewport().scrollLeft = 3000;
+        pinch();
+        const scrollLeft = viewport().scrollLeft;
+        // The browser scrolls towards where the button waits, then focuses it
+        viewport().scrollLeft = 0;
+        act(() => grip(PAGES).focus());
+        expect(shown).toHaveBeenCalledWith(grip(PAGES), scrollLeft, 0);
+    });
+
     it("goes on through the zoom's own scroll and its modifier key", () => {
         render(<Timeline />);
         pinch();
@@ -429,11 +469,7 @@ describe("what draws past its beats", () => {
             ]
                 .filter(({ style }) => {
                     const x = parseFloat(style.left) - viewport().scrollLeft;
-                    return (
-                        style.display !== "none" &&
-                        x > -60 &&
-                        x < VIEW_WIDTH + 60
-                    );
+                    return x > -60 && x < VIEW_WIDTH + 60;
                 })
                 .map(
                     ({ style, textContent }) => `${textContent}@${style.left}`,
