@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { heldKeysOf } from "@/input/modifierRoles";
+import { editorPartOf } from "./menuFocus";
 import { holdGesture, type HeldGesture } from "../field/heldGesture";
 import { Tip } from "@/components/ui/Tip";
 import tolgee from "@/global/singletons/Tolgee";
@@ -12,6 +13,8 @@ import {
 } from "./scrub";
 
 export type { ScrubMove };
+
+type PointerEventNative = globalThis.PointerEvent;
 
 const CURSORS: Record<ScrubAxis | "both", string> = {
     x: "ew-resize",
@@ -34,6 +37,45 @@ const TYPE_INTO = "scrub-number-type";
  * typed, it drops what's typed rather than applying it, and is never blocked by a bad value
  */
 const DROPS_TYPED = "data-drops-typed";
+
+/** A press's click can follow its release by this long (a finger's comes in a later task) */
+const CLICK_AFTER_RELEASE_MS = 700;
+
+/**
+ * Keeps a refused press from doing anything in the editor: it starts no drag of the control it's
+ * on (another number, −/+), and its click presses no button. Only that press: one that ends
+ * without a click (cancelled, or slid off the button) mustn't block a later click. The field
+ * still hears the press on its way down, so a second finger can make it a pinch. Returns the
+ * stop.
+ */
+function blockPress(press: PointerEventNative, target: Element): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The box keeps the focus, to fix what's typed
+    press.preventDefault();
+    const blockDown = (e: Event) => e.stopPropagation();
+    const blockClick = (e: Event) => {
+        e.stopPropagation();
+        e.preventDefault();
+        stop();
+    };
+    const onEnd = (e: PointerEventNative) => {
+        if (e.pointerId !== press.pointerId) return;
+        if (e.type === "pointercancel") stop();
+        else timer = setTimeout(stop, CLICK_AFTER_RELEASE_MS);
+    };
+    const stop = () => {
+        clearTimeout(timer);
+        target.removeEventListener("pointerdown", blockDown);
+        document.removeEventListener("click", blockClick, true);
+        document.removeEventListener("pointerup", onEnd, true);
+        document.removeEventListener("pointercancel", onEnd, true);
+    };
+    target.addEventListener("pointerdown", blockDown);
+    document.addEventListener("click", blockClick, true);
+    document.addEventListener("pointerup", onEnd, true);
+    document.addEventListener("pointercancel", onEnd, true);
+    return stop;
+}
 
 export function ScrubNumber({
     display,
@@ -113,7 +155,7 @@ export function ScrubNumber({
 
     // A press on the editor's other controls doesn't take focus (`keepFocus`, so Enter still
     // places the shape), so the box never blurs: it applies what was typed first, as Enter does
-    // (#878). A value that doesn't apply stays in the box, marked, and the press does nothing;
+    // (#878). The editor's menus count as the editor, from either side: a group's number is in one. A value that doesn't apply stays in the box, marked, and the press does nothing;
     // except Discard (`DROPS_TYPED`), which drops the typed text and always goes ahead: a
     // tablet has no Escape to get out (owner review of #1704)
     const typed = useRef<string | null>(null);
@@ -122,16 +164,18 @@ export function ScrubNumber({
     typedApplies.current = onType;
     useEffect(() => {
         if (!typingNow) return;
-        let stopClick: (() => void) | null = null;
-        const onPress = (e: Event) => {
-            stopClick?.();
+        let stopBlock: (() => void) | null = null;
+        const onPress = (e: PointerEventNative) => {
+            stopBlock?.();
+            stopBlock = null;
             const own = wrapper.current;
             const target = e.target;
             if (
                 !own ||
                 !(target instanceof Element) ||
                 own.contains(target) ||
-                !own.closest("[data-shape-editor]")?.contains(target)
+                !editorPartOf(own) ||
+                !editorPartOf(target)
             )
                 return;
             const text = typed.current;
@@ -145,22 +189,13 @@ export function ScrubNumber({
                 return;
             }
             setRefused(true);
-            // The press's click would run its button on the old value
-            const block = (click: Event) => {
-                click.stopPropagation();
-                click.preventDefault();
-                stopClick?.();
-            };
-            document.addEventListener("click", block, true);
-            stopClick = () => {
-                document.removeEventListener("click", block, true);
-                stopClick = null;
-            };
+            // Only the main button drags and clicks: a middle button still pans the field
+            if (e.button === 0) stopBlock = blockPress(e, target);
         };
         document.addEventListener("pointerdown", onPress, true);
         return () => {
             document.removeEventListener("pointerdown", onPress, true);
-            stopClick?.();
+            stopBlock?.();
         };
     }, [typingNow]);
 
