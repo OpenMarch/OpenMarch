@@ -244,9 +244,10 @@ const snapsRadius = (p: CircleParams, env: ToolEnv): boolean =>
 
 /**
  * The circle stepped by `by` field units from its current size: an Outline circle's radius
- * moves in half steps and the interval follows (#1627), so scrubbing and the size shortcut never
- * leave the grid. A Spread circle, or one with snapping off, steps its interval by the same
- * amount instead. Unchanged (the same object) when the step lands where it was.
+ * moves in half steps and the interval follows (#1627), so scrubbing and the size shortcut keep
+ * it on the grid, down to the least interval (`intervalForRim`). A Spread circle, or one with
+ * snapping off, steps its interval by the same amount instead. Unchanged (the same object) when
+ * the step lands where it was, or rounding would take it the other way.
  */
 export function steppedCircle(
     p: CircleParams,
@@ -256,15 +257,16 @@ export function steppedCircle(
 ): CircleParams {
     if (!snapsRadius(p, env)) return withInterval(p, n, p.interval + by, env);
     const interval = intervalForRim(p, radiusOf(p, n) + by, n, env);
-    return Math.abs(interval - p.interval) < 1e-9
+    return (interval - p.interval) * Math.sign(by) < 1e-9
         ? p
         : grownFromPivot(p, { ...p, interval }, n, env);
 }
 
 /**
- * One Expand (`by` 1) or Shrink (-1) of an Outline circle with snapping on: its radius half a step
- * bigger or smaller, back on the half-step grid, the interval whatever that takes (#1627). Null
- * where it can't go; undefined for a circle whose interval takes the step instead.
+ * One Expand (`by` 1) or Shrink (-1) of an Outline circle with snapping on: its radius to the next
+ * half step that way, the interval whatever that takes (#1627). A Shrink that reaches the least
+ * interval stops there, its radius off the grid (`intervalForRim`). Null where it can't go;
+ * undefined for a circle whose interval takes the step instead.
  */
 export function expandedCircle(
     p: CircleParams,
@@ -273,7 +275,12 @@ export function expandedCircle(
     env: ToolEnv,
 ): CircleParams | null | undefined {
     if (n <= 1 || !snapsRadius(p, env)) return undefined;
-    const next = steppedCircle(p, n, by * halfStep(env), env);
+    const r = radiusOf(p, n);
+    const halves = r / halfStep(env);
+    // Off the grid, the next half step is less than a whole one away
+    const to =
+        by > 0 ? Math.floor(halves + 1e-6) + 1 : Math.ceil(halves - 1e-6) - 1;
+    const next = steppedCircle(p, n, to * halfStep(env) - r, env);
     return next === p ? null : next;
 }
 
@@ -283,7 +290,8 @@ export function expandedCircle(
  * marchers at its extremes stand on the grid too (on a yard line, or midway between two), the
  * interval whatever that takes (#1465, #1466). A Spread circle's marchers don't stand on its edge,
  * so it keeps its interval in half steps instead, and with snapping off (`fine` or the Snap
- * toggle) any circle's interval is in hundredths. Never under half a step.
+ * toggle) any circle's interval is in hundredths. Never under half a step, which wins over the
+ * grid: a circle too small for its marchers takes the radius that interval gives.
  */
 function intervalForRim(
     p: CircleParams,

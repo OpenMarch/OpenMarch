@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { boxTool } from "../box/boxTool";
 import { boxFrame, type BoxParams } from "../box/boxGeometry";
 import { circleTool } from "../circle/circleTool";
-import { radiusOf, type CircleParams } from "../circle/circleGeometry";
+import {
+    intervalFor,
+    radiusOf,
+    steppedCircle,
+    type CircleParams,
+} from "../circle/circleGeometry";
 import { pivotPoint, type PivotKey } from "../frame/frame";
 import {
     expandStep,
@@ -260,6 +265,49 @@ describe("expanding a circle", () => {
             expect(onHalfSteps(radiusSteps(next))).toBe(true);
             expect(Math.sign(radiusSteps(next) - radiusSteps(p))).toBe(by);
         }
+    });
+
+    it("goes to the next half step from a radius off the grid, skipping none", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 40, y: 0 });
+        const at = (r: number) => ({
+            ...(t.params as CircleParams),
+            interval: intervalFor(r * STEP, N),
+        });
+        const to = (r: number, by: -1 | 1) =>
+            radiusSteps(
+                scaleKeepingRatio(circleTool, at(r), N, by, "c", env()),
+            );
+        for (const r of [11.59, 11.8]) {
+            expect(to(r, 1)).toBeCloseTo(12, 9);
+            expect(to(r, -1)).toBeCloseTo(11.5, 9);
+        }
+    });
+
+    it("never grows on a Shrink: it stops at the least interval", () => {
+        const t = drawn(circleTool, N, { x: 0, y: 0 }, { x: 10, y: 0 });
+        const least = scaleKeepingRatio(
+            circleTool,
+            t.params,
+            N,
+            -1,
+            "c",
+            env(),
+        );
+        const [interval] = circleTool.params;
+        expect(interval!.value!(least, N, STEP)).toBeCloseTo(0.5, 9);
+        expect(
+            scaleKeepingRatio(circleTool, least, N, -1, "c", env()),
+        ).toBeNull();
+
+        // Two marchers half a step apart: the least radius on the grid is bigger than theirs
+        const two = drawn(circleTool, 2, { x: 0, y: 0 }, { x: 40, y: 0 });
+        const tiny = interval!.set!(two.params, 2, 0.5, env())!;
+        expect(
+            scaleKeepingRatio(circleTool, tiny, 2, -1, "c", env()),
+        ).toBeNull();
+        expect(steppedCircle(tiny as CircleParams, 2, -STEP / 2, env())).toBe(
+            tiny,
+        );
     });
 
     it("with snapping off, still moves the interval to the next half step", () => {
