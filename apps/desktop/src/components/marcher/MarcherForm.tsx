@@ -61,6 +61,22 @@ const defaultDrillPrefix = "-";
 const defaultDrillOrder = 1;
 const defaultQuantity = 1;
 
+/** Ties an input to its {@link FieldError} while there's something wrong with it */
+const errorProps = (id: string, message: string) =>
+    message ? { "aria-invalid": true, "aria-describedby": id } : {};
+
+/** What's wrong with the field above it, which keeps the button disabled */
+const FieldError = ({ id, message }: { id: string; message: string }) =>
+    message && (
+        <p
+            id={id}
+            role="alert"
+            className="text-sub text-red -mt-8 px-12 text-right"
+        >
+            {message}
+        </p>
+    );
+
 // eslint-disable-next-line react/prop-types, max-lines-per-function
 const MarcherForm: React.FC<MarcherFormProps> = ({
     disabledProp = false,
@@ -194,6 +210,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     };
 
     const handleSectionChange = (value: string) => {
+        // The Select reports "" when its section is set before its options are there, as when a
+        // marcher already loaded is opened: nobody chose anything
+        if (!value) return;
         const selectedSectionObject = getSectionObjectByName(value);
         if (selectedSectionObject) {
             const prevSection = section;
@@ -296,9 +315,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
         if (drillPrefix && drillPrefix.length > 0) {
             setDrillPrefixError("");
         } else if (drillPrefixTouched) {
-            setDrillPrefixError("Please enter a drill prefix");
+            setDrillPrefixError(t("formField.valueMissing"));
         }
-    }, [drillPrefix, drillPrefixTouched, resetDrillOrder]);
+    }, [drillPrefix, drillPrefixTouched, resetDrillOrder, t]);
 
     useEffect(() => {
         validateDrillOrder(resetDrillOrder());
@@ -423,10 +442,16 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         placeholder="-"
                         onChange={handlePrefixChange}
                         value={drillPrefix}
-                        required
+                        // Not `required`: FormField would say it's missing a second time
+                        aria-required
                         maxLength={3}
+                        {...errorProps("drill-prefix-error", drillPrefixError)}
                     />
                 </FormField>
+                <FieldError
+                    id="drill-prefix-error"
+                    message={drillPrefixError}
+                />
                 <FormField label={t("marchers.drillOrder")}>
                     <Input
                         type="number"
@@ -435,8 +460,10 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                         value={drillOrder}
                         required
                         maxLength={3}
+                        {...errorProps("drill-order-error", drillOrderError)}
                     />
                 </FormField>
+                <FieldError id="drill-order-error" message={drillOrderError} />
                 {isEditMode && existingMarcher && (
                     <FormField label={t("marchers.notes")}>
                         <TextArea
