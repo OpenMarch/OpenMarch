@@ -191,7 +191,16 @@ const useTimelineZoom = ({
                   TIMELINE_MAX_PX_PER_BEAT,
               )
             : null;
-    const minimum = fitValue ?? TIMELINE_MIN_PX_PER_BEAT;
+    /** The zoom the show opened at, unless that is Fit */
+    const openedAt = useRef(rememberedFitted ? Infinity : pixelsPerBeat);
+    // Before the music is read the show may turn out longer, and its fit smaller. The zoom the show
+    // opened at is allowed until then: held to the counts' fit, zooming in from it would end fitted
+    const minimum =
+        fitValue === null
+            ? TIMELINE_MIN_PX_PER_BEAT
+            : fitPending
+              ? Math.min(fitValue, openedAt.current)
+              : fitValue;
     const isFitted =
         fitValue !== null && Math.abs(pixelsPerBeat - fitValue) < 0.01;
     const latest = useRef({ pixelsPerBeat, minimum, onPixelsPerBeatChange });
@@ -214,6 +223,11 @@ const useTimelineZoom = ({
      * remounts it, and a second Fit then zooms in from the fit instead.
      */
     const zoomBeforeFit = useRef<number | null>(null);
+    /**
+     * The person has zoomed or fitted the timeline: from then on that is what to remember, however
+     * much of the show is still loading
+     */
+    const zoomedByPerson = useRef(false);
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
@@ -247,6 +261,7 @@ const useTimelineZoom = ({
             if (!viewport || !change) return;
             const bounded = clamp(next, floor, TIMELINE_MAX_PX_PER_BEAT);
             if (Math.abs(bounded - current) < 0.001) return;
+            zoomedByPerson.current = true;
             const beat =
                 anchorBeat ??
                 (viewport.scrollLeft + anchorPx - leadingInset) / current;
@@ -360,7 +375,9 @@ const useTimelineZoom = ({
             return;
         }
         if (fitValue === null || rememberedFitted === isFitted) return;
-        if (fitPending) return;
+        // The show opens at a zoom that may only look fitted, against the counts alone. A zoom of
+        // the person's own is remembered at once, or the music arriving would fit over it
+        if (fitPending && !zoomedByPerson.current) return;
         onFittedChange?.(isFitted);
     }, [fitPending, fitValue, isFitted, onFittedChange, rememberedFitted]);
 
@@ -376,6 +393,7 @@ const useTimelineZoom = ({
             return;
         }
         zoomBeforeFit.current = pixelsPerBeat;
+        zoomedByPerson.current = true;
         onPixelsPerBeatChange(fitValue);
         viewport.scrollLeft = 0;
     })!;

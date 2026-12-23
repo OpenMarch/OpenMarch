@@ -21,6 +21,7 @@ import { Timeline, TimelineWaveformProvider } from "../Timeline";
 import ShortcutDispatcher from "@/shortcuts/ShortcutDispatcher";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { getActionDefinition } from "@/shortcuts/definitions";
+import { runAction } from "@/shortcuts/registry";
 import { findConflicts, type ShortcutOverrides } from "@/shortcuts/keymap";
 import * as platform from "@/shortcuts/platform";
 import {
@@ -2175,6 +2176,76 @@ describe("Fit (UI-12 review)", () => {
             // The music runs on to twice the counts, which fit at 10
             rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
             expect(onZoom).not.toHaveBeenCalled();
+            expect(onFittedChange).not.toHaveBeenCalled();
+        });
+
+        const viewport = () => screen.getByTestId("timeline-viewport");
+        const wheel = (deltaY: number) =>
+            act(async () => {
+                fireEvent.wheel(viewport(), { ctrlKey: true, deltaY });
+                await new Promise((done) => requestAnimationFrame(done));
+            });
+        const lastZoom = (onZoom: ReturnType<typeof vi.fn>) =>
+            onZoom.mock.lastCall![0] as number;
+
+        it.each([
+            ["the wheel", () => wheel(-240)],
+            [
+                "the zoom action",
+                async () => act(() => void runAction("timelineZoomIn")),
+            ],
+            ["Fit's way back", async () => shiftZ()],
+        ])(
+            "keeps a zoom the person made meanwhile with %s, from a remembered Fit",
+            async (_, zoomIn) => {
+                const { rerender, zoomed, onZoom, onFittedChange } = open(
+                    true,
+                    16,
+                );
+                await zoomIn();
+                const mine = lastZoom(onZoom);
+                expect(mine).toBeGreaterThan(20);
+                expect(onFittedChange).toHaveBeenLastCalledWith(false);
+                rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+                expect(lastZoom(onZoom)).toBe(mine);
+                expect(onFittedChange).toHaveBeenCalledTimes(1);
+            },
+        );
+
+        it("fits the whole show for a person who zoomed all the way out meanwhile", async () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(
+                false,
+                40,
+            );
+            await wheel(2400);
+            expect(lastZoom(onZoom)).toBe(20);
+            expect(onFittedChange).toHaveBeenLastCalledWith(true);
+            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+            expect(lastZoom(onZoom)).toBe(10);
+        });
+
+        it("fits the whole show for a person who pressed Fit meanwhile", () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(
+                false,
+                40,
+            );
+            shiftZ();
+            expect(onFittedChange).toHaveBeenLastCalledWith(true);
+            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+            expect(lastZoom(onZoom)).toBe(10);
+        });
+
+        it("keeps a small zoom in, under what fits the counts alone", async () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(
+                false,
+                12,
+            );
+            await wheel(-40);
+            const mine = lastZoom(onZoom);
+            expect(mine).toBeGreaterThan(12);
+            expect(mine).toBeLessThan(20);
+            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+            expect(lastZoom(onZoom)).toBe(mine);
             expect(onFittedChange).not.toHaveBeenCalled();
         });
 
