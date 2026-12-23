@@ -746,6 +746,22 @@ describeDbTests("split_move and merge_move_into_page", (it) => {
         const call = agentOverMcp();
         const group = await getCurrentUndoGroup(db);
         const before = await showState(db, [...MARCHERS, prop]);
+        // Only the split finds it, so the dry run has to try one
+        const dry = await runCommand(
+            splitMoveCommand,
+            {
+                performer: 1,
+                at: { page: await pageStarting(db, 9), count: 4 },
+            },
+            { surface: "agent", db, dryRun: true },
+        );
+        expect(dry.result).toMatchObject({
+            ok: false,
+            code: "locked",
+            param: "performer",
+            ids: [prop],
+        });
+        expect(await showState(db, [...MARCHERS, prop])).toEqual(before);
         expect(
             await call("split_move", {
                 performer: "m_1",

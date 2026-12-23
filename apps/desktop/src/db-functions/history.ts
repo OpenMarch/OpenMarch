@@ -66,6 +66,8 @@ export interface TransactionWithHistoryOptions<T> {
     readonly step?: StepDescription<T>;
     readonly onStep?: (step: HistoryStep) => void;
     readonly signal?: AbortSignal;
+    /** Runs last inside the transaction, after every check; a throw rolls the edit back */
+    readonly beforeCommit?: () => void;
 }
 
 /**
@@ -257,6 +259,8 @@ export function afterHistoryCommit(callback: () => void): void {
  * @param options.signal - Cancels the edit: checked before `func` runs and as the last thing
  *   before the commit. An abort throws there and rolls the whole edit back (ADR 0022, Calls).
  *   A command made of several steps checks it between them too.
+ * @param options.beforeCommit - Runs after every check, last before the commit; a throw rolls the
+ *   edit back (`rehearseWithHistory`)
  * @returns The result of the function
  */
 // eslint-disable-next-line max-lines-per-function
@@ -395,6 +399,7 @@ export const transactionWithHistory = async <T>(
                 bounds = await readHistoryBounds(tx);
                 // Last before the commit: a cancel up to here leaves nothing applied
                 options.signal?.throwIfAborted();
+                options.beforeCommit?.();
             } catch (err: any) {
                 // Remove the items from the history tables that were added by the transaction
                 error = err as Error;
@@ -442,6 +447,48 @@ export const transactionWithHistory = async <T>(
 
     return withTransactionWithHistoryLock(runLockedTransactionWithHistory);
 };
+
+/** Thrown where a rehearsal would commit, so its transaction rolls back */
+class RehearsalDone extends Error {
+    constructor() {
+        super("A rehearsed edit never commits");
+        this.name = "RehearsalDone";
+    }
+}
+
+/**
+ * Runs `func` as `transactionWithHistory` does, through the Held marks' upkeep and the commit-time
+ * checks, then always rolls it back: a dry run that is refused exactly where the edit would be.
+ * Returns what `func` returned, or throws what the edit would throw. Nothing is kept: no rows, no
+ * undo step, no change notice, and no `afterHistoryCommit` callback runs.
+ */
+export async function rehearseWithHistory<T>(
+    db: DbConnection,
+    funcName: string,
+    func: (tx: DbTransaction) => Promise<T>,
+    { signal }: { signal?: AbortSignal } = {},
+): Promise<T> {
+    let output: { result: T } | undefined;
+    try {
+        await transactionWithHistory(
+            db,
+            funcName,
+            async (tx) => {
+                output = { result: await func(tx) };
+            },
+            {
+                signal,
+                beforeCommit: () => {
+                    throw new RehearsalDone();
+                },
+            },
+        );
+    } catch (error) {
+        if (!(error instanceof RehearsalDone)) throw error;
+    }
+    assert(output !== undefined, "A rehearsal ended without running the edit");
+    return output.result;
+}
 
 function describeStep<T>(
     operation: string,
