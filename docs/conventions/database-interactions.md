@@ -548,6 +548,26 @@ return results.map(([row], i) => {
 - Don't use a batch to skip a check. `transactionWithHistory` runs every commit-time check on every edit.
 - An edit that needs to know where marchers are before it writes calls `readEditPositions(tx)`. It asks the resolver in memory only when that is proven to match the tables, and reads them otherwise.
 
+#### **Showing Timeline Rows After an Edit**
+
+The timeline's views follow what each edit commits, through the change log, rather than having
+their queries invalidated. Pick the narrowest signal that covers what the view shows:
+
+- **A position**, or anything worked out from one: `version` of the resolver store. It moves with
+  every edit.
+- **Who moves when** (`resolverSpans`: holds, keyframes, keep states): `spansVersion`. An edit that
+  only changes where people go leaves it, so the view keeps what it worked out.
+- **Rows of logged tables:** `timelineRowsEpoch(tables)`. While it hasn't moved since a read under
+  `withTimelineWriteLock`, those rows are the tables' rows and needn't be read again. It moves for
+  every batch after one that was lost.
+- **Names, the `timelines` rows and Held marks** aren't in the change log: add the display version
+  (`useTimelineViewVersions`).
+
+What a view keeps is for drawing. An edit reads what it decides from inside its own transaction;
+`viewStateBoundary.test.ts` stops the code that writes from importing these modules. Development
+builds read the show again after each edit and log an error when a view is behind it
+(`timelineViewsCheck.ts`).
+
 ## 🚫 **What NOT to Do**
 
 - ❌ Don't put database logic directly in React Query hooks
