@@ -140,8 +140,9 @@ export function expandStep(
 /**
  * The shape one Expand (`by` 1) or Shrink (-1) scales to, around `pivot`, keeping its across:deep
  * ratio (#489, `expandStep`); null where it can't go. An interval kind's spacings take the step
- * (one or two of them: a single file, a circle and a spread have one); a footprint kind's size
- * does. Counts never change.
+ * (one or two of them: a single file, a circle and a spread have one), unless the kind steps
+ * itself (`ToolKind.expand`: an Outline circle's radius, #1627); a footprint kind's size does.
+ * Counts never change.
  */
 export function scaleKeepingRatio(
     kind: AnyToolKind,
@@ -151,6 +152,15 @@ export function scaleKeepingRatio(
     pivot: Pivot,
     env: ToolEnv,
 ): unknown {
+    const own = kind.expand?.(params, n, by, {
+        ...env,
+        ratioLocked: false,
+        pivot,
+    });
+    if (own !== undefined)
+        return own === null || own === params
+            ? null
+            : keepPivot(kind, params, carryPivot(params, own), n, pivot);
     return scaledBy(kind, params, n, pivot, env, (steps) =>
         expandStep(steps, by),
     );

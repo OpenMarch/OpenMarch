@@ -262,6 +262,22 @@ export function steppedCircle(
 }
 
 /**
+ * One Expand (`by` 1) or Shrink (-1) of an Outline circle with snapping on: its radius half a step
+ * bigger or smaller, back on the half-step grid, the interval whatever that takes (#1627). Null
+ * where it can't go; undefined for a circle whose interval takes the step instead.
+ */
+export function expandedCircle(
+    p: CircleParams,
+    n: number,
+    by: -1 | 1,
+    env: ToolEnv,
+): CircleParams | null | undefined {
+    if (n <= 1 || !snapsRadius(p, env)) return undefined;
+    const next = steppedCircle(p, n, by * halfStep(env), env);
+    return next === p ? null : next;
+}
+
+/**
  * The interval that puts the circle's rim `r` from its center, as drawn, stretched, scrubbed or
  * made from a frame: an Outline circle's radius in half steps, so with the center on the grid the
  * marchers at its extremes stand on the grid too (on a yard line, or midway between two), the

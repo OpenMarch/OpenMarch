@@ -15,6 +15,7 @@ import {
     circleRegionOf,
     dragRadius,
     drawCircle,
+    expandedCircle,
     keepingRadius,
     insideCircle,
     moveCircle,
@@ -96,6 +97,7 @@ export const circleTool: ToolKind<CircleParams> = {
     shape: circleShape,
     params: [INTERVAL],
     scaling: "interval",
+    expand: (params, n, by, env) => expandedCircle(params, n, by, env),
     draw: (from, to, n, env) => drawCircle(from, to, n, env),
     atCount: (params, from, n) => circleAtCount(params, from, n),
     handles(params, n) {

@@ -693,6 +693,17 @@ export interface ToolKind<P> {
      * ({@link ToolEnv.ratioLocked})
      */
     readonly ratioLock?: boolean;
+    /**
+     * One Expand (`by` 1) or Shrink (-1) the kind works out itself instead of stepping its
+     * spacings (an Outline circle steps its radius, #1627); the caller keeps the pivot. Undefined:
+     * the spacings take the step as usual. Null: it can't go that way.
+     */
+    expand?(
+        params: P,
+        n: number,
+        by: -1 | 1,
+        env: ToolEnv,
+    ): P | null | undefined;
     /** Whether this shape offers the ratio lock, when the kind does; always when absent */
     ratioLockFor?(params: P, n: number): boolean;
     /**
