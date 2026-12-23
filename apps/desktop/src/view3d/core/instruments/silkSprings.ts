@@ -166,6 +166,8 @@ export const SILK_SPRINGS = {
     /** How far above the ground it lies, m, and how fast the turf takes its sliding, per second. */
     ground: 0.045,
     grip: 14,
+    /** The fastest cloth that comes down on it moves out along it, m/s: it slides out, it doesn't jump. */
+    spreads: 3,
 } as const;
 
 /**
@@ -1813,9 +1815,14 @@ export class SilkSprings {
                             lz += grip * (wasZ - az - lz);
                         }
                         const ll = Math.sqrt(lx * lx + lz * lz) || 1;
-                        x = ax + (reach * lx) / ll;
+                        // (no faster than cloth slides out along it)
+                        const ex = ax + (reach * lx) / ll - x;
+                        const ez = az + (reach * lz) / ll - z;
+                        const e = Math.sqrt(ex * ex + ez * ez) || 1;
+                        const part = Math.min(1, (P.spreads * h) / e);
+                        x += part * ex;
                         y = P.ground;
-                        z = az + (reach * lz) / ll;
+                        z += part * ez;
                         this.stop(state, i, 0, 1, 0);
                         state[i + 3] *= 1 - grip;
                         state[i + 5] *= 1 - grip;

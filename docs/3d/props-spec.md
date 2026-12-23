@@ -810,7 +810,8 @@ How it is built:
   in this last pass. The surface is then kept out vertex by vertex. A hoist the
   pole carries through the performer stays on its pole.
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
-  was going, loses its speed there and drags. The surface bends up from it and stays
+  was going, loses its speed there and drags. Where it comes down it slides out to
+  that place at most 3 m/s, so it doesn't jump. The surface bends up from it and stays
   0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
   at flat right and flat left, and its fly is 4 ft 6 in, so 7 in of it lie on the turf.
 - **Surface (`silkNet.ts`).** A smooth sheet through the segments' ends, with folds where

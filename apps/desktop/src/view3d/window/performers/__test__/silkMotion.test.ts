@@ -1094,6 +1094,30 @@ describe("a silk over the ground", () => {
         expect(long / s.fly).toBeLessThan(1.05);
         expect(lying).toBeGreaterThan(0.1);
     });
+
+    it("slides out along the turf where it comes down, without a jump", () => {
+        const stage = stageOf({
+            family: "swingFlag",
+            look: flagLook("swingFlag"),
+            cues: [{ from: 4, to: 8, value: "circle" }],
+        });
+        const at = (c: number) => {
+            stage.set(c);
+            return gridOf(stage.silk(), 4)
+                .flat()
+                .map((p) => p.clone());
+        };
+        // the circle's way through the bottom, a thousandth of a second at a time
+        let before = at(4.18);
+        for (let c = 4.182; c < 4.32; c += 0.002) {
+            const now = at(c);
+            const most = Math.max(
+                ...now.map((p, i) => p.distanceTo(before[i])),
+            );
+            expect(most, `count ${c.toFixed(3)}`).toBeLessThan(0.08);
+            before = now;
+        }
+    });
 });
 
 describe("a silk through a direction change", () => {
