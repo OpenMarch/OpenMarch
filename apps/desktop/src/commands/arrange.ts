@@ -3,11 +3,10 @@ import type { FieldProperties } from "@openmarch/core";
 import tolgee from "@/global/singletons/Tolgee";
 import { queryClient } from "@/global/queryClient";
 import { idSchema } from "@/agents/agentIds";
-import { nearestLine } from "@/field/editor/linePull";
 import { fieldPropertiesQueryOptions } from "@/hooks/queries/useFieldProperties";
 import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { getSelectedMarchers } from "@/stores/SelectedMarchersStore";
-import { useUiSettingsStore } from "@/stores/UiSettingsStore";
+import { useUiSettingsStore, type UiSettings } from "@/stores/UiSettingsStore";
 import * as CoordinateActions from "@/utilities/CoordinateActions";
 import type { CoordinateRecord } from "@/utilities/CoordinateActions";
 import {
@@ -87,7 +86,7 @@ const arrangeParams = z
         op: z
             .enum(ARRANGE_OPS)
             .describe(
-                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically). mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings.",
+                "line_side_to_side: everyone the same distance from the front (the app's Align vertically). line_front_to_back: everyone at the same side-to-side spot (Align horizontally). space_side_to_side / space_front_to_back: even spacing between the outermost two (Distribute horizontally / vertically). mirror_side_to_side / mirror_front_to_back: flipped about their center or `pivot` (Flip horizontal / vertical). round_to_grid: onto the nearest grid step, by the person's Coordinate rounding settings (whole steps on an axis set to None).",
             ),
         pivot: z
             .object({ x_steps: z.number(), y_steps: z.number() })
@@ -102,46 +101,45 @@ const arrangeParams = z
 
 export type ArrangeParams = z.infer<typeof arrangeParams>;
 
-/** The positions rounded as the person's Round to grid does (Coordinate rounding settings) */
-function roundedToGrid(
-    records: CoordinateRecord[],
+/**
+ * Coordinate Rounding as Snap to grid reads it: an axis set to None rounds to whole steps, since
+ * the arrow keys move exactly one step there and Snap to grid is how marchers get onto the grid
+ * (fork #1661). Lines and the offset stay as they are.
+ */
+export function snapRounding(
+    rounding: UiSettings["coordinateRounding"],
+): NonNullable<UiSettings["coordinateRounding"]> {
+    return {
+        ...rounding,
+        nearestXSteps: rounding?.nearestXSteps || 1,
+        nearestYSteps: rounding?.nearestYSteps || 1,
+    };
+}
+
+/**
+ * The positions rounded as the person's Snap to grid does: each marcher on its own onto the
+ * Coordinate Rounding grid, offset included, with the same rounding as a drag
+ * (`getRoundCoordinates2`), or onto the nearest line on an axis set to Lines. A locked axis
+ * (Lock X / Lock Y) stays put.
+ */
+export function roundedToGrid(
+    records: readonly CoordinateRecord[],
     field: FieldProperties,
+    uiSettings: Pick<UiSettings, "coordinateRounding" | "lockX" | "lockY">,
 ): NewPosition[] {
-    const { uiSettings } = useUiSettingsStore.getState();
-    const rounding = uiSettings.coordinateRounding;
-    const denominator = (steps: number | undefined) =>
-        steps === 0 || steps === undefined ? 0 : 1 / steps;
-    const { toLinesX, toLinesY } = rounding ?? {};
-    const rounded = CoordinateActions.getRoundCoordinates({
-        marcherPages: records,
-        fieldProperties: field,
-        denominatorX: toLinesX ? 0 : denominator(rounding?.nearestXSteps),
-        denominatorY: toLinesY ? 0 : denominator(rounding?.nearestYSteps),
-        xAxis: !uiSettings.lockX,
-        yAxis: !uiSettings.lockY,
+    const coordinateRounding = snapRounding(uiSettings.coordinateRounding);
+    return records.map(({ marcher_id, x, y }) => {
+        const rounded = CoordinateActions.getRoundCoordinates2({
+            coordinate: { xPixels: x, yPixels: y },
+            uiSettings: { coordinateRounding },
+            fieldProperties: field,
+        });
+        return {
+            marcher_id,
+            x: uiSettings.lockX ? x : rounded.xPixels,
+            y: uiSettings.lockY ? y : rounded.yPixels,
+        };
     });
-    // An axis rounded to the field's lines: each marcher onto the nearest one
-    const lines =
-        toLinesX || toLinesY ? CoordinateActions.roundingLinesOf(field) : null;
-    return positionsOf(
-        lines
-            ? rounded.map((change) => ({
-                  ...change,
-                  x:
-                      toLinesX && !uiSettings.lockX
-                          ? CoordinateActions.roundToThousandths(
-                                nearestLine(change.x, lines.x),
-                            )
-                          : change.x,
-                  y:
-                      toLinesY && !uiSettings.lockY
-                          ? CoordinateActions.roundToThousandths(
-                                nearestLine(change.y, lines.y),
-                            )
-                          : change.y,
-              }))
-            : rounded,
-    );
 }
 
 /** A point in steps from the center front, in pixels */
@@ -190,7 +188,11 @@ function arranged(
         case "mirror_front_to_back":
             return positionsOf(CoordinateActions.flipVertical(records, pivot));
         case "round_to_grid":
-            return roundedToGrid(records, field);
+            return roundedToGrid(
+                records,
+                field,
+                useUiSettingsStore.getState().uiSettings,
+            );
     }
 }
 

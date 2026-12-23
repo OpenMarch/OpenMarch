@@ -137,6 +137,8 @@
         },
         "labelWithVariant": "{label} ({variant})",
         "movement": {
+            "lockedX": "Lock X is on: marchers keep their side-to-side position",
+            "lockedY": "Lock Y is on: marchers keep their front-to-back position",
             "moveDown": "Nudge down",
             "moveLeft": "Nudge left",
             "moveRight": "Nudge right",
