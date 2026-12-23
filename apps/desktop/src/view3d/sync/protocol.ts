@@ -205,6 +205,11 @@ export interface View3dVenueChangeRequest {
      */
     cut?: unknown;
     /**
+     * How the show's groups look (a `GroupLooksChange`, unchecked: the editor validates it
+     * against `groupLooksChangeSchema`). Stored with history, apart from the venue.
+     */
+    looks?: unknown;
+    /**
      * A silk Artwork import (unchecked: the editor validates it against
      * `silkArtworkImportSchema`), or null to remove the show's Artwork
      * (fork #973). The editor stores it with history.

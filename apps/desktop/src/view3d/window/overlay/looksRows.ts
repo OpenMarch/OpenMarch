@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { peopleQueryOptions } from "@/hooks/queries/usePeople";
+import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
 import {
     hairChoiceOf,
     hairColorFor,
@@ -15,7 +16,6 @@ import {
 } from "@/view3d/core/marchers/looks";
 import type { PersonPicks } from "@/view3d/core/marchers/person";
 import { useHairGroups } from "./HairControls";
-import { useVenueRequest } from "./VenueControls";
 
 /** One performer as the panel shows them. */
 export interface LooksRow {
@@ -35,9 +35,9 @@ export interface LooksRow {
 export function useLooksRows(): LooksRow[] {
     const { data: marchers } = useQuery(allMarchersQueryOptions());
     const { data: people } = useQuery(peopleQueryOptions());
-    const { settings } = useVenueRequest();
+    const { data: groupLooks } = useQuery(groupLooksQueryOptions());
     const groups = useHairGroups().join();
-    const choices = settings?.hair;
+    const choices = groupLooks?.hair;
     return useMemo(
         () =>
             (marchers ?? []).map((m) => {

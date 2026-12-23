@@ -1,17 +1,27 @@
 /**
  * The looks this user's new shows start with: the built-in uniforms, the
- * brass finish, the tubas and how each group wears its hair. Saved on this computer from a show's 3D View settings, and copied
- * into each new show when it is made (`newShowCompletion.ts`), so changing
+ * brass finish, the tubas and how each group wears its hair. Saved on this
+ * computer from a show's 3D View settings, and copied into each new show when it is made (`newShowCompletion.ts`), so changing
  * them never changes a show that exists. What lives inside one show, an
  * imported uniform or silk Artwork, isn't among them.
  */
 import { useSyncExternalStore } from "react";
 import * as z from "zod";
 import {
+    brassFinishOf,
+    tubaModelOf,
     venueSettingsSchema,
     type VenueSettings,
 } from "@/view3d/core/venueSettings";
-import { venueChanged } from "./overlay/venueChange";
+import {
+    guardUniformPresetOf,
+    uniformPresetOf,
+} from "@/view3d/core/marchers/uniformPresets";
+import {
+    groupLooksSchema,
+    sameHair,
+    type GroupLooks,
+} from "@/view3d/core/marchers/groupLooks";
 
 const shape = venueSettingsSchema.shape;
 // field by field, so a uniform only a later build has doesn't lose the rest
@@ -20,23 +30,25 @@ const looksSchema = z.object({
     guardUniforms: shape.guardUniforms.catch(undefined),
     brassFinish: shape.brassFinish.catch(undefined),
     tuba: shape.tuba.catch(undefined),
-    hair: shape.hair,
+    hair: groupLooksSchema.shape.hair,
 });
 export type Looks = z.infer<typeof looksSchema>;
 
 export const LOOK_DEFAULTS_STORAGE_KEY = "view3d.lookDefaults";
 
 /** A show's looks, as new ones would start with them. */
-export const looksOf = (settings: VenueSettings): Looks =>
-    looksSchema.parse(settings);
+export const looksOf = (
+    { uniforms, guardUniforms, brassFinish, tuba }: VenueSettings,
+    { hair }: GroupLooks,
+): Looks => ({ uniforms, guardUniforms, brassFinish, tuba, hair });
 
-/** Whether a show with `settings` already looks as `looks` would have it. */
-export const wearsLooks = (settings: VenueSettings, looks: Looks): boolean => {
-    const none = Object.fromEntries(
-        Object.keys(looksSchema.shape).map((key) => [key, undefined]),
-    );
-    return !venueChanged(settings, { ...settings, ...none, ...looks });
-};
+export const sameLooks = (a: Looks, b: Looks): boolean =>
+    uniformPresetOf(a.uniforms) === uniformPresetOf(b.uniforms) &&
+    guardUniformPresetOf(a.guardUniforms) ===
+        guardUniformPresetOf(b.guardUniforms) &&
+    brassFinishOf(a.brassFinish) === brassFinishOf(b.brassFinish) &&
+    tubaModelOf(a.tuba) === tubaModelOf(b.tuba) &&
+    sameHair(a.hair, b.hair);
 
 /** The text saved, or null with none or storage blocked. */
 function read(): string | null {

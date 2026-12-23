@@ -340,6 +340,25 @@ export const view3d_silk_artwork = sqliteTable("view3d_silk_artwork", {
 });
 
 /**
+ * How the show's groups look in the 3D View, apart from its venue (ADR 0010
+ * amendment 2026-12-22): each group's hair. A single row with `id = 1`, whose
+ * `json_data` is read by `parseGroupLooksJson` in
+ * `src/view3d/core/marchers/groupLooks.ts`; no row means nothing was picked.
+ * In the undo history.
+ */
+export const view3d_looks = sqliteTable(
+    "view3d_looks",
+    {
+        id: integer().primaryKey(),
+        json_data: text().notNull(),
+    },
+    () => [
+        check("view3d_looks_id_check", sql`id = 1`),
+        check("view3d_looks_json_data_check", isJsonObject("json_data")),
+    ],
+);
+
+/**
  * What the show picked by hand for a performer's own looks in the 3D View
  * (ADR 0010 amendment 2026-12-22): hair, skin tone, body, height. `json_data`
  * is read by `parsePersonJson` in `src/view3d/core/marchers/person.ts`. A

@@ -276,8 +276,10 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
     30: (db) => dropTables(db, ["performer_figures"]),
     // Camera sequences and their shots (ADR 0021): shots first, they name the sequences
     31: (db) => dropTables(db, ["cinema_shots", "cinema_sequences"]),
+    // How groups look in the 3D View (ADR 0010): a new table only.
+    32: (db) => dropTables(db, ["view3d_looks"]),
     // Looks picked for performers (ADR 0010): a new table only.
-    32: (db) => dropTables(db, ["view3d_people"]),
+    33: (db) => dropTables(db, ["view3d_people"]),
 };
 
 /**
