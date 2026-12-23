@@ -49,6 +49,7 @@ export default function PropsModal() {
             newContentId="props"
             buttonLabel={<CubeIcon size={24} />}
             testId="sidebar-props"
+            action="sidebarProps"
         />
     );
 }

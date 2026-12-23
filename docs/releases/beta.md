@@ -80,7 +80,7 @@ First check that there's only one draft for the tag and that it has every platfo
 
 On the [releases page](https://github.com/OpenMarch/OpenMarch/releases), edit the draft:
 
-- Write the notes: what changed since the last beta, what to test, known problems.
+- Write the notes: what changed since the last beta, what to test, known problems. Follow [Writing the notes](#writing-the-notes): the app's update dialog shows them.
 - Tick **Set as a pre-release**. Leave **Set as the latest release** off.
 - Publish.
 
@@ -92,6 +92,15 @@ The draft starts as a normal release. **If it's published without the pre-releas
 - A beta install from the previous beta offers the update.
 - A 0.1.7 install doesn't show a "new version" notice.
 - Post the notes in #beta-testers on Discord.
+
+## Writing the notes
+
+The update dialog in the app lists the changes from the release notes, one short line each. This goes for every release, not only betas.
+
+- **Put each change in a bullet under `## New`, `## Changed` or `## Fixed`** (`## What's new` counts as New). The dialog skips every other section, such as "Updating" or "Known problems".
+- **Start each bullet with a short line in bold that makes sense alone.** The dialog shows only that line: "**Fix the field not drawing in the Linux Snap.** On Intel and AMD graphics…", not "**The field in the Linux Snap.** It now draws…". Keep it under about 45 characters so it fits on one line.
+- A bullet with no bold start shows its first sentence.
+- The dialog reads the notes when it finds the update, so write them before publishing. Someone who skips versions sees the changes from all of them, except that an update to a full release leaves out the betas before it. Write a full release's notes to cover its betas.
 
 ## When something goes wrong
 
@@ -180,7 +189,7 @@ For 0.3:
 
 6. **Push the `0.2-history` tag** at the pull request's head so the full history can be found from the main repository: `git push origin "$HEAD_SHA":refs/tags/0.2-history`. Only org admins can create tags there.
 7. **Check nothing was closed**: every issue in `issues-to-check.txt` (from step 3) should still be open. For 0.2.0 the list is #300, #379, #392, #393, #514, #634, #876, #980, #990 and #1084. Reopen any that closed.
-8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them.
+8. **Tag `v0.2.0`** on the squash commit and publish it as a normal release with **Set as the latest release** ticked. Beta installs (beta.3 and later) update to it on their own; 0.1.7 installs see the "new version" notice (see [Who gets updates](#who-gets-updates)), so write the notes for them, following [Writing the notes](#writing-the-notes).
 9. `web-editor.yaml` deploys editor.openmarch.com. The `v0.2.0` tag already released the Snap to `stable`, `candidate`, `beta` and `edge` when it built.
 10. openmarch.com should switch to the 0.2 guide at the same time (fork issue #746).
 
