@@ -334,7 +334,7 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
     sized from the median body), amended 2026-11-24: see
     [uniform-artwork.md](uniform-artwork.md). Floor props use the floor resolution.
   - Cut outlines come from traced vendor silhouettes (research
-    `research/silk-cuts`); low-confidence shapes carry a "shape from vendor
+    [silk-cuts](../research/silk-cuts/silk-cuts.md)); low-confidence shapes carry a "shape from vendor
     photo" note. Templates mark the pole sleeve strip (about 3 in) with a
     dashed guide line. When a fixed safe-area inset doesn't fit a small
     item, it shrinks to a quarter of the shorter side, with a quiet note
