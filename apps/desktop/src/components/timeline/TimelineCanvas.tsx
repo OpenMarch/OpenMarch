@@ -167,6 +167,32 @@ const prepareCanvas = (
 const overscanFor = (visibleWidth: number) =>
     Math.max(128, Math.round(visibleWidth / 2));
 
+/** What the scroller shows; null without one */
+interface CanvasView {
+    readonly scrollLeft: number;
+    readonly width: number;
+}
+const readView = (viewport: HTMLElement | null | undefined) =>
+    viewport
+        ? { scrollLeft: viewport.scrollLeft, width: viewport.clientWidth }
+        : null;
+
+/**
+ * The canvases waiting to be drawn, each as a read of its view that returns its draw. They are
+ * read together before any is drawn: a draw places its canvas, and a read after that would make
+ * the browser lay the page out again for each one.
+ */
+const queuedDraws = new Set<() => () => void>();
+const queueDraw = (readThenDraw: () => () => void) => {
+    queuedDraws.add(readThenDraw);
+    if (queuedDraws.size > 1) return;
+    queueMicrotask(() => {
+        const reads = [...queuedDraws];
+        queuedDraws.clear();
+        for (const draw of reads.map((read) => read())) draw();
+    });
+};
+
 type PaintCanvas = (
     context: CanvasRenderingContext2D,
     span: TimelineSpan,
@@ -198,20 +224,17 @@ const useViewportCanvas = ({
     const drawn = useRef<TimelineSpan | null>(null);
     /** The viewport width the last draw sized its window for */
     const drawnForWidth = useRef<number | null>(null);
-    const queued = useRef(false);
 
     /** Draws the window around the viewport; unless `force`, only if the viewport nears its edge */
     const draw = useCallback(
-        (force: boolean) => {
+        (force: boolean, view: CanvasView | null) => {
             const canvas = canvasRef.current;
             if (!canvas) return;
-            const { viewportRef, layerLeft, width, height, paint } =
-                latest.current;
-            const viewport = viewportRef?.current;
+            const { layerLeft, width, height, paint } = latest.current;
             const visible = {
                 layerWidth: width,
-                visibleLeft: viewport ? viewport.scrollLeft - layerLeft : 0,
-                visibleWidth: viewport ? viewport.clientWidth : width,
+                visibleLeft: view ? view.scrollLeft - layerLeft : 0,
+                visibleWidth: view ? view.width : width,
             };
             const overscan = overscanFor(visible.visibleWidth);
             // Redrawn once the view comes within half the overscan of an edge, not once it has
@@ -232,14 +255,14 @@ const useViewportCanvas = ({
         [canvasRef, color],
     );
 
-    const invalidate = useCallback(() => {
-        if (queued.current) return;
-        queued.current = true;
-        queueMicrotask(() => {
-            queued.current = false;
-            draw(true);
-        });
+    const readThenDraw = useCallback(() => {
+        const view = readView(latest.current.viewportRef?.current);
+        return () => draw(true, view);
     }, [draw]);
+    const invalidate = useCallback(
+        () => queueDraw(readThenDraw),
+        [readThenDraw],
+    );
 
     useLayoutEffect(
         () => invalidate(),
@@ -254,7 +277,7 @@ const useViewportCanvas = ({
         const viewport = viewportRef?.current;
         if (!viewport) return;
         // Scroll events come once a frame, before its animation frames and paint
-        const onScroll = () => draw(false);
+        const onScroll = () => draw(false, readView(viewport));
         viewport.addEventListener("scroll", onScroll, { passive: true });
         let observer: ResizeObserver | undefined;
         if (typeof ResizeObserver !== "undefined") {
