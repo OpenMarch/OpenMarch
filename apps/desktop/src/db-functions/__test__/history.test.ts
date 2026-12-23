@@ -1,4 +1,4 @@
-import { describe, expect } from "vitest";
+import { describe, expect, vi } from "vitest";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
 import {
     calculateHistorySize,
@@ -2962,4 +2962,56 @@ describeDbTests("transaction with history", (itWithDb) => {
             await validateStateDidNotChange("transaction with manual error");
         },
     );
+});
+
+describeDbTests("history logging", (it) => {
+    // Every message to the main process is an IPC round trip on the channel the show's SQL takes,
+    // so rapid undo and redo queued eight of them a step (#1119)
+    it("sends nothing to the main process for an edit, undo and redo that succeed", async ({
+        db,
+    }) => {
+        await db.run(
+            sql.raw(
+                "CREATE TABLE test_table (id INTEGER PRIMARY KEY, value TEXT);",
+            ),
+        );
+        await createUndoTriggers(db, "test_table");
+        await db.run(sql.raw("INSERT INTO test_table (value) VALUES ('a');"));
+        await incrementUndoGroup(db);
+        const log = vi.spyOn(window.electron, "log");
+        try {
+            await transactionWithHistory(db, "edit", (tx) =>
+                tx.run(sql.raw("UPDATE test_table SET value = 'b';")),
+            );
+            expect((await performUndo(db)).success).toBe(true);
+            expect((await performRedo(db)).success).toBe(true);
+            expect(log).not.toHaveBeenCalled();
+        } finally {
+            log.mockRestore();
+        }
+    });
+
+    it("still sends a failed undo's error to the main process", async ({
+        db,
+    }) => {
+        await db.run(
+            sql.raw(
+                "CREATE TABLE test_table (id INTEGER PRIMARY KEY, value TEXT);",
+            ),
+        );
+        await db.insert(schema.history_undo).values({
+            sequence: 1,
+            history_group: 1,
+            sql: 'UPDATE "missing_table" SET value = 1;',
+        });
+        const log = vi.spyOn(window.electron, "log");
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            expect((await performUndo(db)).success).toBe(false);
+            expect(log).toHaveBeenCalledTimes(1);
+            expect(log.mock.calls[0]![0]).toBe("error");
+        } finally {
+            vi.restoreAllMocks();
+        }
+    });
 });
