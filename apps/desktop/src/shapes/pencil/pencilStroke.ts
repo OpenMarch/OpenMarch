@@ -10,8 +10,8 @@ import {
     thresholdsFor,
     type PointerKind,
 } from "@/field/editor/pointerThresholds";
-import { simplifyPath } from "@/items/itemOutlines";
-import { SMOOTH } from "@/shapes/line/lineGeometry";
+import { lineSegments, SMOOTH } from "@/shapes/line/lineGeometry";
+import type { Segment } from "@/shapes/geometry/path";
 import type { XY } from "@/shapes/types";
 
 /** A point a stroke places: where, and its roundness (smooth) */
@@ -132,12 +132,87 @@ export function strokeBends(
     return samples.some((p) => toSegment(p, a, b) > limit);
 }
 
+/** The most points a stroke adds: a guard, a hand never needs near this many */
+const MOST_STROKE_POINTS = 200;
+
+/** A drawn segment (a line or a cubic) as a fine polyline, its chords about `chord` long */
+function flatten(seg: Segment, chord: number): XY[] {
+    if (seg.type === "line") return [seg.a, seg.b];
+    if (seg.type !== "cubic") return [];
+    const { a, c1, c2, b } = seg;
+    const reach =
+        Math.hypot(c1.x - a.x, c1.y - a.y) +
+        Math.hypot(c2.x - c1.x, c2.y - c1.y) +
+        Math.hypot(b.x - c2.x, b.y - c2.y);
+    const n = Math.min(48, Math.max(4, Math.ceil(reach / chord)));
+    const out: XY[] = [a];
+    for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        const u = 1 - t;
+        const w0 = u * u * u;
+        const w1 = 3 * u * u * t;
+        const w2 = 3 * u * t * t;
+        const w3 = t * t * t;
+        out.push({
+            x: w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x,
+            y: w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y,
+        });
+    }
+    return out;
+}
+
+/**
+ * How far `p` is from a polyline, looking outward from the chord at `guess` (0 to 1 along it) and
+ * giving up, with a distance that's no use, once one is within `enough`: the caller only wants
+ * distances past that
+ */
+function offPolyline(
+    p: XY,
+    line: readonly XY[],
+    guess: number,
+    enough: number,
+): number {
+    const chords = line.length - 1;
+    const mid = Math.min(chords - 1, Math.floor(guess * chords));
+    let best = Infinity;
+    for (let k = 0; k < chords; k++) {
+        for (const i of k === 0 ? [mid] : [mid - k, mid + k]) {
+            if (i < 0 || i >= chords) continue;
+            best = Math.min(best, toSegment(p, line[i]!, line[i + 1]!));
+            if (best <= enough) return best;
+        }
+    }
+    return best;
+}
+
+/** The samples, none closer than `spacing` to the one before (a pointer gives a few a pixel); the end stays */
+function thinned(samples: readonly XY[], spacing: number): XY[] {
+    const run: XY[] = [];
+    samples.forEach(({ x, y }, i) => {
+        const last = run[run.length - 1];
+        if (
+            i === samples.length - 1 ||
+            !last ||
+            Math.hypot(x - last.x, y - last.y) >= spacing
+        )
+            run.push({ x, y });
+    });
+    return run;
+}
+
 /**
  * The points one stroke adds after `from` (the last point placed, or where the path starts): the
- * samples simplified to within `PENCIL_TOLERANCE_STEPS`, none closer than `strokeGap` to the one
- * before (the stroke's end always kept), every one smooth. Samples still near `from`
- * at the stroke's start are dropped, so a stroke begun on the last point carries on from it.
- * Empty when the stroke never left `from`.
+ * samples' own points, chosen by how far the curve actually drawn through them strays (#1419), not
+ * by the polyline between them. Starting from `from` and the stroke's end, the sample furthest off
+ * the drawn curve is added until every sample is within `PENCIL_TOLERANCE_STEPS` (corners are the
+ * furthest off, so they stay). No point is closer than `strokeGap` to its neighbors, so dragging
+ * one never makes a spike; the stroke's end is always kept and every point is smooth. Samples
+ * still near `from` at the stroke's start are dropped, so a stroke begun on the last point carries
+ * on from it. Empty when the stroke never left `from`.
+ *
+ * It runs on every frame of a stroke, so each sample is measured only against the stretch of the
+ * curve between its two neighbors, and only the stretches an added point changes (it and the
+ * Catmull-Rom neighbors on each side) are measured again.
  */
 export function pencilPoints(
     from: XY,
@@ -148,17 +223,73 @@ export function pencilPoints(
     const near = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y) < gap;
     const firstAway = samples.findIndex((p) => !near(p, from));
     if (firstAway < 0) return [];
-    const kept = simplifyPath(
-        [from, ...samples.slice(firstAway)].map(({ x, y }) => ({ x, y })),
-        PENCIL_TOLERANCE_STEPS * scale.stepPx,
-    ).slice(1);
-    const end = kept[kept.length - 1]!;
-    const spaced: XY[] = [];
-    let prev = from;
-    for (const p of kept) {
-        if (p !== end && (near(p, prev) || near(p, end))) continue;
-        spaced.push(p);
-        prev = p;
+    const tolerance = PENCIL_TOLERANCE_STEPS * scale.stepPx;
+    const run = thinned(samples.slice(firstAway), tolerance / 3);
+    const chord = scale.stepPx / 4;
+    // Indexes into `run` of the points kept, in order; the end first, always
+    const kept = [run.length - 1];
+    /** The point `j` along the drawn line: `from`, then the kept ones */
+    const pointAt = (j: number): XY => (j === 0 ? from : run[kept[j - 1]!]!);
+    /** Per stretch (the samples between point j and j + 1), its sample furthest off, or none */
+    const worstOf: { off: number; index: number }[] = [];
+    const measure = (j: number, seg: Segment) => {
+        const before = pointAt(j);
+        const after = pointAt(j + 1);
+        const line = flatten(seg, chord);
+        let off = tolerance;
+        let index = -1;
+        const lo = j === 0 ? 0 : kept[j - 1]! + 1;
+        for (let i = lo; i < kept[j]!; i++) {
+            const p = run[i]!;
+            if (near(p, before) || near(p, after)) continue;
+            const d = offPolyline(p, line, (i - lo) / (kept[j]! - lo), off);
+            if (d > off) {
+                off = d;
+                index = i;
+            }
+        }
+        worstOf[j] = { off, index };
+    };
+    const segmentsNow = () =>
+        lineSegments({
+            points: Array.from({ length: kept.length + 1 }, (_, j) => ({
+                ...pointAt(j),
+                tension: SMOOTH,
+            })),
+            spacing: { mode: "fit" },
+        });
+    let segments = segmentsNow();
+    measure(0, segments[0]!);
+    for (let n = 0; n < MOST_STROKE_POINTS; n++) {
+        let at = -1;
+        let off = tolerance;
+        worstOf.forEach((w, j) => {
+            if (w.index >= 0 && w.off > off) {
+                off = w.off;
+                at = j;
+            }
+        });
+        if (at < 0) break;
+        const index = worstOf[at]!.index;
+        kept.splice(at, 0, index);
+        // The stretch splits in two; the segments from two before it to one after it have new
+        // neighbors, the rest are as they were
+        worstOf.splice(
+            at,
+            1,
+            { off: tolerance, index: -1 },
+            {
+                off: tolerance,
+                index: -1,
+            },
+        );
+        segments = segmentsNow();
+        for (
+            let j = Math.max(0, at - 2);
+            j <= Math.min(at + 2, kept.length - 1);
+            j++
+        )
+            measure(j, segments[j]!);
     }
-    return spaced.map((at) => ({ at, tension: SMOOTH }));
+    return kept.map((k) => ({ at: run[k]!, tension: SMOOTH }));
 }

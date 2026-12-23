@@ -1,7 +1,7 @@
 /**
  * The looks a show's performer figures need (ADR 0019): each performer's uniform as the 3D View
- * dresses them (the show's uniform preset, their section's color on drum shells and flag silks,
- * what they carry), on the figures' one body (`figureDress.ts`), and each look's fingerprint.
+ * dresses them (the show's uniform preset, its color on flag silks, purple drum shells, what they
+ * carry), on the figures' one body (`figureDress.ts`), and each look's fingerprint.
  * A performer whose cues change how they look (`performerLook`, the description the 3D View draws
  * from too) gets a figure for each look they take, the same uniform dressed in it, and when each
  * starts (fork #1368). This file doesn't know which cues those are: a new cue that changes how
@@ -61,8 +61,6 @@ export interface FigureSettings {
 export interface FigurePerformer {
     id: number;
     section: string | null | undefined;
-    /** sRGB: the section's 2D fill, which colors its drum shells and flag silks as in the 3D View */
-    fill?: number | null;
 }
 
 /** Each performer's look over the show, given the piece their uniform carries (`performerLook`) */
@@ -159,7 +157,7 @@ export function showFigureLooks(
     // performers dressed from the same inputs share a look: worked out and written once
     const dressed = new Map<string, string>();
     performers.forEach((p, i) => {
-        const inputs = `${sections[i]}\u0000${p.fill ?? ""}\u0000${JSON.stringify(options[i] ?? null)}`;
+        const inputs = `${sections[i]}\u0000${JSON.stringify(options[i] ?? null)}`;
         const keepDressed = (state: LookState) => {
             const key = `${inputs}\u0000${JSON.stringify(state)}`;
             let fingerprint = dressed.get(key);
@@ -174,7 +172,6 @@ export function showFigureLooks(
                 sections[i],
                 state?.hold ?? DEFAULT_HOLD,
                 options[i],
-                p.fill ?? undefined,
                 undefined,
                 preset,
                 guardPreset,

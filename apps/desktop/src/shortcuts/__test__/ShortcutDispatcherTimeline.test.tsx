@@ -3,9 +3,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { spaceStaysPlay } from "@/components/timeline/timelineHotkeys";
 import ShortcutDispatcher from "../ShortcutDispatcher";
 import { registerActionHandler, runAction } from "../registry";
-import { useActionHandler } from "../useActionHandler";
+import { useActionHandler, useActionHandlerGroup } from "../useActionHandler";
+import { ACTION_IDS, getActionDefinition, type ActionId } from "../definitions";
 import { useTimelineActionEffects } from "../handlers/useTimelineActionEffects";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+
+/** #1500: the buttons that became commands only change what's on screen around the show */
+const VIEW_ONLY: readonly ActionId[] = [
+    "fieldZoomIn",
+    "fieldZoomOut",
+    "fieldZoomReset",
+    "toggleInspector",
+    "sidebarMarchers",
+    "sidebarMetronome",
+    "sidebarAppearance",
+    "sidebarProps",
+    "sidebarShowSettings",
+    "toolbarTabFile",
+    "toolbarTabAlignment",
+    "toolbarTabShapes",
+    "toolbarTabPaths",
+    "toolbarTabSelect",
+];
 
 /**
  * The timeline's rules in the shortcut dispatcher (UI-14 round-2 review, UI-17): on a move
@@ -193,8 +212,43 @@ describe("a held preview frame (UI-11)", () => {
         useTimelineActionEffects();
         useActionHandler("lockX", () => {});
         useActionHandler("playPage", () => {});
+        useActionHandlerGroup(VIEW_ONLY, () => {});
         return null;
     }
+
+    it("stays where it is for a command that only changes what's on screen (#1500)", () => {
+        // Each new button command, and no other action, leaves the frame alone
+        expect(
+            ACTION_IDS.filter(
+                (id) => getActionDefinition(id).leavesPreviewFrame,
+            ).sort(),
+        ).toEqual([...VIEW_ONLY].sort());
+
+        const original = useTimelineSelectionStore.getState();
+        render(<Effects />);
+        try {
+            for (const id of VIEW_ONLY) {
+                useTimelineSelectionStore.setState({
+                    playback: null,
+                    cursorBeat: 6,
+                });
+                expect(runAction(id, undefined, "button"), id).toBe(true);
+                expect(runAction(id, undefined, "palette"), id).toBe(true);
+                expect(
+                    useTimelineSelectionStore.getState().cursorBeat,
+                    id,
+                ).toBe(6);
+            }
+            // An edit still puts the field back on the playhead
+            runAction("lockX");
+            expect(useTimelineSelectionStore.getState().cursorBeat).toBeNull();
+        } finally {
+            useTimelineSelectionStore.setState({
+                playback: original.playback,
+                cursorBeat: original.cursorBeat,
+            });
+        }
+    });
 
     it("goes back to the playhead for an edit, not for the transport", () => {
         const clearCursor = vi.fn();
