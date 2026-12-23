@@ -1194,6 +1194,7 @@ const TimelineSurface = memo(function TimelineSurface({
                     <TimelineTransport
                         model={model}
                         clock={props.transportClock}
+                        pageDetails={props.transportPageDetails}
                         accessories={props.transportAccessories}
                         secondary={props.transportSecondary}
                         viewControls={props.transportViewControls}

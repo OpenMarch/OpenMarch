@@ -3,7 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { equipmentCatalog, whoHasValue } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { editCuesMutationOptions, type CueEdit } from "@/hooks/queries/useCues";
+import {
+    cueKeys,
+    editCuesMutationOptions,
+    type CueEdit,
+} from "@/hooks/queries/useCues";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { isPerformer } from "@/global/classes/Marcher";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
@@ -27,22 +31,25 @@ import {
     planAddToCue,
     planCueChange,
     planCuesMove,
-    planEquipmentSet,
     equipmentSetIsEmpty,
     type CueChange,
     withRecent,
     type EquipmentChoice,
 } from "./equipment";
 import { itemKeyOf } from "./equipmentItems";
-import { planVisibleSet, visibleAlready } from "./visible";
+import { visibleAlready } from "./visible";
 import { endAtCount, type EndRefusal } from "./cueEdges";
-import {
-    facingAlready,
-    planFacingSet,
-    facingValueOf,
-    type FacingChoice,
-} from "./facing";
+import { facingAlready, facingValueOf, type FacingChoice } from "./facing";
 import { partOf, planFacingEdit, useFacingSplitStore } from "./facingSplit";
+import {
+    choiceInEffect,
+    choiceSetting,
+    choiceTarget,
+    editableCue,
+    planCueChoice,
+    type CueChoice,
+    type CueKind,
+} from "./cueChoice";
 
 import { playheadCueBeat, playheadCueCount } from "./cueBeat";
 
@@ -158,8 +165,26 @@ export interface CueCommands {
     readonly editTurn: (edit: {
         readonly choice?: FacingChoice;
         readonly transition?: number | null;
+        /** From the turn popover, which reopens on the cue the change lands in */
+        readonly popover?: boolean;
     }) => void;
     readonly deleteCue: () => void;
+    /**
+     * The cue a choice in a cue tab changes, or null when it adds one for the selection at the
+     * playhead (`editableCue`).
+     */
+    readonly editing: DatabaseCue | null;
+    /** Whether a choice of `kind` can be made now: someone it reaches, at a count. */
+    readonly canChoose: (kind: CueKind) => boolean;
+    /** Whether everyone the choice would reach does it already. */
+    readonly chosen: (choice: CueChoice) => boolean;
+    /** What the choice would write, for the field's preview; null when it changes nothing. */
+    readonly planChoice: (choice: CueChoice) => CueEdit | null;
+    /**
+     * Makes the choice, as one undo step: changes the cue being edited, or sets the selection at
+     * the playhead. The cue it makes is picked, so its settings are at hand.
+     */
+    readonly choose: (choice: CueChoice) => void;
 }
 
 /** A cue's name for these performers, after its performers change: who they are. */
@@ -341,6 +366,82 @@ export function useCueCommands(): CueCommands {
             edit(plan);
         };
 
+        const editing = show
+            ? editableCue({ show, cue: picked, selectedIds: facingIds, count })
+            : null;
+        const editingOf = (kind: CueKind) =>
+            editing?.type === kind ? editing : null;
+        const reachedBy = (kind: CueKind) =>
+            kind === "equipment" ? selectedIds : facingIds;
+        const planOf = (choice: CueChoice, target: DatabaseCue | null) =>
+            show
+                ? planCueChoice({
+                      cues: show.cues,
+                      choice,
+                      ids: reachedBy(choice.kind),
+                      beatId: beat?.id ?? null,
+                      editing: target,
+                      labelFor: (ids) =>
+                          describePerformers({
+                              ids,
+                              marchers: show.marchers,
+                              words,
+                              // Equipment names who by what they hold ("Rifles")
+                              ...(choice.kind === "equipment" && {
+                                  holders: labelHolders(),
+                              }),
+                          }),
+                      relabelFor: relabelIn(show, words),
+                  })
+                : null;
+        /**
+         * The one write behind every choice: setting the selection at the playhead (`target` null),
+         * or changing `target`. `then` runs once it's saved.
+         */
+        const write = (
+            choice: CueChoice,
+            target: DatabaseCue | null,
+            then?: () => void,
+        ) => {
+            // Setting replaces: the selection leaves the beat's other cues and joins the cue of
+            // that value, or a new one is made, in one undo step (#992)
+            const plan = planOf(choice, target);
+            if (!plan || !show) return;
+            const { kind } = choice;
+            if (kind === "equipment") rememberChoice(choice.choice);
+            // A kind's first cue makes its lane appear, even one hidden before (#992)
+            if (!show.cues.some((c) => c.type === kind)) revealLane(kind);
+            // Its lane shows itself once the cue is drawn, below the fold or not (#1315)
+            edit(plan, {
+                onSuccess: () => {
+                    requestLaneReveal(kind);
+                    then?.();
+                },
+            });
+        };
+        /** Picks the cue `choice` just made or joined, for everyone in `ids` */
+        const pickMade = (choice: CueChoice, ids: readonly number[]) => {
+            const { value, settings } = choiceSetting(choice);
+            const wanted = JSON.stringify(settings);
+            const made = queryClient
+                .getQueryData<DatabaseCue[]>(cueKeys.all())
+                ?.filter(
+                    (c) =>
+                        c.type === choice.kind &&
+                        c.value === value &&
+                        JSON.stringify(c.settings) === wanted &&
+                        ids.every((id) => c.marcherIds.includes(id)) &&
+                        // Past the stored counts the beat is stored under a new id
+                        (c.beatId === beat?.id ||
+                            !show?.countOfBeat.has(beat?.id ?? -1)),
+                )
+                .reduce<DatabaseCue | null>(
+                    (newest, c) => (newest && newest.id > c.id ? newest : c),
+                    null,
+                );
+            if (made) useCueSelectionStore.getState().pick(made);
+        };
+
         const moveTo = (beatId: number) => {
             if (!cue || !show) return;
             if (cue.type === "facing" && partOf(cue, facingIds)) {
@@ -362,34 +463,8 @@ export function useCueCommands(): CueCommands {
             holdsAlready,
             canSet: () =>
                 beat !== null && count !== null && selectedIds.length > 0,
-            setEquipment: (choice) => {
-                if (!beat || !show) return;
-                // Setting replaces: the selection leaves the beat's other cues and joins the
-                // cue of that value, or a new one is made, in one undo step (#992)
-                const plan = planEquipmentSet({
-                    cues: show.cues,
-                    choice,
-                    marcherIds: selectedIds,
-                    beatId: beat.id,
-                    labelFor: (ids) =>
-                        describePerformers({
-                            ids,
-                            marchers: show.marchers,
-                            words,
-                            holders: labelHolders(),
-                        }),
-                    relabelFor: relabelIn(show, words),
-                });
-                if (equipmentSetIsEmpty(plan)) return;
-                rememberChoice(choice);
-                // A first Equipment cue makes its lane appear, even one hidden before (#992)
-                if (!show.cues.some((c) => c.type === "equipment"))
-                    revealLane("equipment");
-                // Its lane shows itself once the cue is drawn, below the fold or not (#1315)
-                edit(plan, {
-                    onSuccess: () => requestLaneReveal("equipment"),
-                });
-            },
+            setEquipment: (choice) =>
+                write({ kind: "equipment", choice }, null),
             holders,
             selectHolding,
             selectSameHolding: (add) =>
@@ -473,27 +548,7 @@ export function useCueCommands(): CueCommands {
                     marcherIds: facingIds,
                     count,
                 }),
-            setFacing: (choice) => {
-                if (!beat || !show) return;
-                const plan = planFacingSet({
-                    cues: show.cues,
-                    choice,
-                    marcherIds: facingIds,
-                    beatId: beat.id,
-                    labelFor: (ids) =>
-                        describePerformers({
-                            ids,
-                            marchers: show.marchers,
-                            words,
-                        }),
-                    relabelFor: relabelIn(show, words),
-                });
-                if (equipmentSetIsEmpty(plan)) return;
-                // A first Facing cue makes its lane appear, even one hidden before
-                if (!show.cues.some((c) => c.type === "facing"))
-                    revealLane("facing");
-                edit(plan, { onSuccess: () => requestLaneReveal("facing") });
-            },
+            setFacing: (choice) => write({ kind: "facing", choice }, null),
             visibleAlready: (on) =>
                 show !== null &&
                 count !== null &&
@@ -503,34 +558,53 @@ export function useCueCommands(): CueCommands {
                     marcherIds: facingIds,
                     count,
                 }),
-            setVisible: (on) => {
-                if (!beat || !show) return;
-                const plan = planVisibleSet({
-                    cues: show.cues,
-                    on,
-                    marcherIds: facingIds,
-                    beatId: beat.id,
-                    labelFor: (ids) =>
-                        describePerformers({
-                            ids,
-                            marchers: show.marchers,
-                            words,
-                        }),
-                    relabelFor: relabelIn(show, words),
-                });
-                if (equipmentSetIsEmpty(plan)) return;
-                // A first Visible cue makes its lane appear, even one hidden before
-                if (!show.cues.some((c) => c.type === "visible"))
-                    revealLane("visible");
-                edit(plan, { onSuccess: () => requestLaneReveal("visible") });
-            },
-            editTurn: ({ choice, transition }) => {
+            setVisible: (on) => write({ kind: "visible", on }, null),
+            editTurn: ({ choice, transition, popover = false }) => {
                 if (!cue || !show || cue.type !== "facing") return;
                 facingEdit(
                     cue,
                     transition !== undefined ? { transition } : {},
                     choice ? facingValueOf(choice) : undefined,
-                    true,
+                    popover,
+                );
+            },
+            editing,
+            canChoose: (kind) =>
+                beat !== null &&
+                count !== null &&
+                (editingOf(kind) !== null || reachedBy(kind).length > 0),
+            chosen: (choice) =>
+                show !== null &&
+                choiceInEffect({
+                    show,
+                    choice,
+                    usualValue: show.usualValue,
+                    ...choiceTarget({
+                        show,
+                        editing: editingOf(choice.kind),
+                        ids: reachedBy(choice.kind),
+                        count,
+                    }),
+                }),
+            planChoice: (choice) => planOf(choice, editingOf(choice.kind)),
+            choose: (choice) => {
+                const target = editingOf(choice.kind);
+                if (target && choice.kind === "facing") {
+                    facingEdit(
+                        target,
+                        choice.transition !== undefined
+                            ? { transition: choice.transition }
+                            : {},
+                        choiceSetting(choice),
+                        false,
+                    );
+                    return;
+                }
+                const ids = reachedBy(choice.kind);
+                write(
+                    choice,
+                    target,
+                    target ? undefined : () => pickMade(choice, ids),
                 );
             },
             deleteCue: () => {
@@ -553,6 +627,7 @@ export function useCueCommands(): CueCommands {
         pickedAt,
         edit,
         t,
+        queryClient,
     ]);
 }
 

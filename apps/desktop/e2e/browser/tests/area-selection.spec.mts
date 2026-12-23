@@ -4,7 +4,7 @@ import {
     clickMarcher,
     drawnMarchers,
     expectCanvasMatchesShow,
-    inspectorMarchers,
+    readoutMarchers,
     readField,
     selectedDrillNumbers,
     waitForIdle,
@@ -154,7 +154,7 @@ const lasso = (page: Page, rect: Rect, gap: number, options?: DragOptions) =>
 const expectSelected = async (page: Page, drillNumbers: string[]) => {
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(drillNumbers);
     // Inspector and field agree
-    await expect.poll(() => inspectorMarchers(page)).toEqual(drillNumbers);
+    await expect.poll(() => readoutMarchers(page)).toEqual(drillNumbers);
 };
 
 test.beforeEach(async ({ show }) => {

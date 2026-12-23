@@ -1,6 +1,12 @@
 import { test, expect, type Show } from "../fixtures.mjs";
 import type { Locator, Page } from "@playwright/test";
-import { emulateTouchScreen, tap, waitForField, waitForIdle } from "../app.mjs";
+import {
+    emulateTouchScreen,
+    tap,
+    waitForField,
+    waitForSettledField,
+    waitForIdle,
+} from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 // The Equipment lane (fork #992): a cue's bar has edges like a move's clip. Dragging the end edge
@@ -140,9 +146,12 @@ test("a finger's tap on empty lane space moves the playhead there; a tap on the 
     show,
 }) => {
     const { page } = show;
-    const { bar, box, perCount, empty } = await laneSpots(page);
     const stop = await emulateTouchScreen(page);
     try {
+        // Measured in the touch layout, whose inspector narrows the timeline
+        await expect(page.locator("#inspector-dock")).toBeVisible();
+        await waitForSettledField(page);
+        const { bar, box, perCount, empty } = await laneSpots(page);
         await tap(page, empty);
         await expectPlayheadNear(page, empty.x, perCount / 2 + 1);
 

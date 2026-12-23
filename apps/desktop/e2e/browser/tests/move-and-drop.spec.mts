@@ -188,6 +188,8 @@ test("dragging from empty field inside a selection's box moves the selection (ow
     show,
 }) => {
     const { page } = show;
+    // Snapping off: the drop lands where it's dragged, not on a line near it (#585)
+    await page.keyboard.press("Shift+M");
     await clickMarcher(page, "T1");
     await clickMarcher(page, "T4", { add: true });
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T1", "T4"]);
@@ -226,6 +228,8 @@ test("change: a quick 19 px flick moves the marcher (rules table: Click vs drag)
     target,
 }) => {
     const { page } = show;
+    // Snapping off: the drop lands where it's dragged, not on a line near it (#585)
+    await page.keyboard.press("Shift+M");
     await clickMarcher(page, "T2");
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["T2"]);
     const drag = { x: 19, y: 0 };
@@ -256,6 +260,8 @@ test("a drop at home edits the homes, and leaves later pages alone", async ({
     show,
 }) => {
     const { page } = show;
+    // Snapping off: the drop lands where it's dragged, not on a line near it (#585)
+    await page.keyboard.press("Shift+M");
     const drag = { x: 90, y: 40 };
     await dragMarcher(page, "T3", drag);
     const by = await inField(page, drag);

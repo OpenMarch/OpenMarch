@@ -190,7 +190,9 @@ test("flip mirrors about the selection's pivot once it's moved", async ({
     const xs = PAGE_0.map(([, x]) => x);
     const left = Math.min(...xs);
     // The pivot on the left side's middle: Flip side to side mirrors across that line
+    await page.getByRole("button", { name: "Pivot", exact: true }).click();
     await page.getByTestId("arrange-pivot-w").click();
+    await page.keyboard.press("Escape");
     await press(page, "Alt+F");
     for (const [id, x, y] of PAGE_0)
         await expectAt(show, id, { x: 2 * left - x, y });

@@ -3,6 +3,7 @@ import {
     clickMarcher,
     expectCanvasMatchesShow,
     selectedDrillNumbers,
+    pageShown,
 } from "../app.mjs";
 import { savedPositions, type Position } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
@@ -41,9 +42,7 @@ test.use({
 async function goToPage1(show: Show) {
     await expectCanvasMatchesShow(show);
     await show.page.keyboard.press("e");
-    await expect(
-        show.page.getByRole("heading", { name: "Page 1" }),
-    ).toBeVisible();
+    await expect(pageShown(show.page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
 }
 

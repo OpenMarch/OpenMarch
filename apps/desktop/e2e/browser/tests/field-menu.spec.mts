@@ -213,18 +213,12 @@ test("offers Clear this page, not Remove keyframe, and Clear is unavailable wher
     await expect(cleared).toHaveAttribute("aria-checked", "true");
     await expect(cleared).toHaveAttribute("data-disabled", "");
     // Swap needs two marchers
-    // (unavailable with a reason: the entry stays focusable for its tip, so it's aria-disabled)
-    await expect(entry(page, "Swap two marchers")).toHaveAttribute(
-        "aria-disabled",
-        "true",
-    );
-    await expect(entry(page, "Align horizontally")).not.toHaveAttribute(
-        "aria-disabled",
-        "true",
-    );
+    await expect(entry(page, "Swap two marchers")).toHaveCount(0);
+    // Nothing to line up with one selected
+    await expect(page.getByTestId("field-menu-tab-alignment")).toHaveCount(0);
 });
 
-test("a selection action runs from the menu: Align horizontally", async ({
+test("Align and space… opens the Alignment tab with the selection kept: Align horizontally", async ({
     show,
 }) => {
     const { page } = show;
@@ -232,7 +226,11 @@ test("a selection action runs from the menu: Align horizontally", async ({
     await clickMarcher(page, "T2");
     await clickMarcher(page, "T3", { add: true });
     await rightClickMarcher(page, "T3");
-    await entry(page, "Align horizontally").click();
+    await page.getByTestId("field-menu-tab-alignment").click();
+    await page
+        .getByTestId("arrange-bar")
+        .getByRole("button", { name: "Align horizontally" })
+        .click();
     // T2 and T3 share the average x on page 2, as the shortcut does
     await expect
         .poll(async () => {

@@ -62,6 +62,11 @@ import {
 } from "@/shortcuts/registry";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useIsTouchMode } from "@/stores/InputModeStore";
+import {
+    isCueTab,
+    useToolbarTabStore,
+    type MouseToolbarTab,
+} from "@/stores/ToolbarTabStore";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import type { FieldMarchers } from "./fieldMarchers";
 import SelectByMenuItems, { addPickProps, pickAdds } from "./SelectByMenuItems";
@@ -126,6 +131,9 @@ import {
  *   **Tag ›**, named and picked as the tab picks them (`useSelectBy`; Shift, or Add on the touch
  *   pill, adds to the selection), then, in timeline mode, **Holding ›**: who holds a piece of
  *   equipment at the playhead (each family, the show's flags, nothing).
+ * With a mouse the menu is shorter (`MOUSE_GROUPS`): what the toolbar has a tab or the who button
+ * for is one entry that goes there, not a submenu.
+ *
  * - **Edit field**, which puts the canvas into the Edit field mode (#824).
  *
  * Each entry shows its shortcut, except in the touch layout before a hardware keyboard has been
@@ -185,10 +193,49 @@ const HOLD_STYLE_GROUP: readonly ActionId[] = [
     "timelineHoldStyleHighMarkTime",
 ];
 
+/** Their names in the Hold style submenu, in the same order */
+const HOLD_STYLE_NAMES = [
+    "default",
+    "stand",
+    "markTime",
+    "highMarkTime",
+] as const;
+
+/** A line's order (pathways step 4g) */
+const ORDER_GROUP: readonly ActionId[] = [
+    "setMarcherOrder",
+    "reverseMarcherOrder",
+    "clearMarcherOrder",
+];
+
+/** What Align and space… stands for in the mouse layout's menu */
+const ARRANGE_ACTIONS: readonly ActionId[] = [
+    "alignHorizontally",
+    "alignVertically",
+    "evenlyDistributeHorizontally",
+    "evenlyDistributeVertically",
+];
+
 /** Where the Select submenu goes among the entries (`selectMenu`) */
 const SELECT_MENU = "submenu:select";
-type MenuEntry = ActionId | typeof SELECT_MENU;
-const isAction = (id: MenuEntry): id is ActionId => id !== SELECT_MENU;
+/** The mouse layout's entries that go to the toolbar tab with everything of that kind */
+const TAB_ENTRIES = {
+    "tab:equipment": "equipment",
+    "tab:facing": "facing",
+    "tab:alignment": "alignment",
+} as const satisfies Record<string, MouseToolbarTab>;
+type TabEntry = keyof typeof TAB_ENTRIES;
+/** The mouse layout's small submenus: a group used now and then, one entry in the menu */
+const HOLD_STYLE_MENU = "submenu:holdStyle";
+const ORDER_MENU = "submenu:order";
+type MenuEntry =
+    | ActionId
+    | typeof SELECT_MENU
+    | typeof HOLD_STYLE_MENU
+    | typeof ORDER_MENU
+    | TabEntry;
+const isTabEntry = (id: MenuEntry): id is TabEntry => id in TAB_ENTRIES;
+const isAction = (id: MenuEntry): id is ActionId => !id.includes(":");
 
 const GROUPS: readonly (readonly MenuEntry[])[] = [
     // An item right-clicked: its edit view, its handles and its lock (props epic step 2). A
@@ -217,7 +264,7 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
     HOLD_STYLE_GROUP,
     ["splitSelectedIntoNewMove", "timelineSplitMoveAtPlayhead"],
     // A line's order (pathways step 4g), shown with two or more selected
-    ["setMarcherOrder", "reverseMarcherOrder", "clearMarcherOrder"],
+    ORDER_GROUP,
     [
         "alignHorizontally",
         "alignVertically",
@@ -229,6 +276,53 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
     // #824: the field's own lines and settings, from where you're looking at it
     ["fieldEditMode"],
 ];
+
+/**
+ * The mouse layout's menu. What the toolbar has a tab for isn't listed again here: Equipment…,
+ * Facing… and Align and space… open the tab, where every choice is in sight at once, with the
+ * keyboard in its typed box. Selecting by section, tag or equipment is the who button's. The touch
+ * layout has no such tabs, and keeps `GROUPS`.
+ */
+const MOUSE_GROUPS: readonly (readonly MenuEntry[])[] = [
+    ["editSelectedItem", "resizeSelectedItem", "lockSelectedItem"],
+    ["tab:equipment", "tab:facing", "hideFromPlayhead", "showFromPlayhead"],
+    [
+        "copyFormation",
+        "pasteFormation",
+        "pasteFormationInPlace",
+        "pasteMirrored",
+    ],
+    ["selectSameSection", "selectSameEquipment", "selectAllMarchers"],
+    [
+        "shapeGroup",
+        "shapeUngroup",
+        "shapeEnterBox",
+        "shapeSplitHere",
+        "shapeSplitFromHere",
+        "shapeSplit",
+    ],
+    PATH,
+    PATH_END,
+    [...STATE_GROUP, HOLD_STYLE_MENU],
+    ["splitSelectedIntoNewMove", "timelineSplitMoveAtPlayhead"],
+    [
+        "tab:alignment",
+        ORDER_MENU,
+        "swapMarchers",
+        "setSelectedMarchersToNextPage",
+    ],
+    ["fieldEditMode"],
+];
+
+/**
+ * In the mouse layout's menu only while they can run, to keep it short: Paste stays, greyed out
+ * with its reason, for the other pastes, and Swap is for two marchers
+ */
+const MOUSE_WHILE_AVAILABLE: ReadonlySet<ActionId> = new Set([
+    "pasteFormationInPlace",
+    "pasteMirrored",
+    "swapMarchers",
+]);
 
 /** Where the Equipment entries go among `GROUPS`: after the hold styles */
 const EQUIPMENT_AT = GROUPS.indexOf(HOLD_STYLE_GROUP) + 1;
@@ -347,11 +441,7 @@ const MOVES: ReadonlySet<ActionId> = new Set([
 ]);
 
 /** A line's order (pathways step 4g): only with a line selected, two or more marchers */
-const ORDER: ReadonlySet<ActionId> = new Set([
-    "setMarcherOrder",
-    "reverseMarcherOrder",
-    "clearMarcherOrder",
-]);
+const ORDER: ReadonlySet<ActionId> = new Set(ORDER_GROUP);
 
 /** Shown only while available, as Group is: Hold over the window in Expert with a window (#476) */
 const WHILE_AVAILABLE: ReadonlySet<ActionId> = new Set([
@@ -462,6 +552,8 @@ export default function FieldContextMenu({
     const showHints = useShowShortcutHints();
     const sides = useSideNamesStore();
     const open = at !== null;
+    /** Chosen: a cue tab, whose typed box takes the keyboard once the menu has closed */
+    const typeAfterClose = useRef(false);
     useSyncExternalStore(
         subscribeToActionHandlers,
         open ? handlerSnapshot : closedSnapshot,
@@ -517,13 +609,37 @@ export default function FieldContextMenu({
         isActionChecked(id) ||
         ((selectedCount > 0 || SHOWN_WITHOUT_SELECTION.has(id)) &&
             actionDisabledReason(id) !== undefined);
+    const entryShown = (id: MenuEntry): boolean => {
+        if (isTabEntry(id)) return tabEntryShown(id);
+        if (id === HOLD_STYLE_MENU) return holdStyles;
+        if (id === ORDER_MENU)
+            return ORDER_GROUP.some(
+                (order) => shown(order) && explained(order),
+            );
+        if (id === SELECT_MENU) return true;
+        // With a mouse, the who button picks groups with nobody selected, and Hide and Show are
+        // for the one of them that changes something
+        if (!touch && SHOWN_WITHOUT_SELECTION.has(id) && selectedCount === 0)
+            return false;
+        if (!touch && MOUSE_WHILE_AVAILABLE.has(id) && !enabled(id))
+            return false;
+        if (id === "selectSameEquipment" && !timelineMode) return false;
+        if (VISIBLE_ACTIONS.includes(id))
+            return timelineMode && selectedCount > 0 && enabled(id);
+        return shown(id) && explained(id);
+    };
+    const tabEntryShown = (id: TabEntry) =>
+        id === "tab:alignment"
+            ? selectedCount >= 2 && ARRANGE_ACTIONS.some(explained)
+            : timelineMode &&
+              selectedCount > 0 &&
+              (id === "tab:equipment"
+                  ? [USUAL, NOTHING]
+                  : FACING_DIRECTIONS
+              ).some(explained);
     const shownGroups = (list: readonly (readonly MenuEntry[])[]) =>
         list
-            .map((group) =>
-                group.filter(
-                    (id) => !isAction(id) || (shown(id) && explained(id)),
-                ),
-            )
+            .map((group) => group.filter(entryShown))
             .filter((group) => group.length > 0);
     // A path's entries show only where they apply, as on a marcher; Detach all and Remove path
     // after a line. A path's menu is only its own: no Equipment
@@ -537,10 +653,13 @@ export default function FieldContextMenu({
               )
               .filter((group) => group.length > 0)
         : null;
-    const before = modeGroups ?? shownGroups(GROUPS.slice(0, EQUIPMENT_AT));
-    const after = modeGroups ? [] : shownGroups(GROUPS.slice(EQUIPMENT_AT));
+    const before =
+        modeGroups ??
+        shownGroups(touch ? GROUPS.slice(0, EQUIPMENT_AT) : MOUSE_GROUPS);
+    const after =
+        modeGroups || !touch ? [] : shownGroups(GROUPS.slice(EQUIPMENT_AT));
     // Equipment needs a selection and the timeline; the picked cue's entries show while they run
-    const equipment = !actions && timelineMode && selectedCount > 0;
+    const equipment = touch && !actions && timelineMode && selectedCount > 0;
     /** A direction's short name in the Facing submenu */
     const facingName = (id: ActionId) =>
         id === "facingSide1"
@@ -814,13 +933,67 @@ export default function FieldContextMenu({
             )}
         </SubMenu>
     );
+    /** Opens the toolbar tab, with a cue tab's typed box next to take the keyboard */
+    const tabEntry = (id: TabEntry) => {
+        const tab = TAB_ENTRIES[id];
+        return (
+            <DropdownMenu.Item
+                key={id}
+                data-testid={`field-menu-tab-${tab}`}
+                onSelect={() => {
+                    useToolbarTabStore.getState().setTab(tab);
+                    typeAfterClose.current = isCueTab(tab);
+                }}
+                className={MENU_ITEM_CLASS}
+            >
+                {t(`field.menu.${tab}Tab`)}
+            </DropdownMenu.Item>
+        );
+    };
+    const holdStyleMenu = (
+        <SubMenu
+            key={HOLD_STYLE_MENU}
+            testId="field-menu-hold-style"
+            label={t("inspector.marcher.timeline.holdStyle.label")}
+        >
+            {HOLD_STYLE_GROUP.map((id, i) =>
+                entry(
+                    id,
+                    "",
+                    t(
+                        `inspector.marcher.timeline.holdStyle.${HOLD_STYLE_NAMES[i]!}`,
+                    ),
+                ),
+            )}
+        </SubMenu>
+    );
+    const orderMenu = (
+        <SubMenu
+            key={ORDER_MENU}
+            testId="field-menu-order"
+            label={t("field.menu.lineOrder")}
+            checkSlot={false}
+        >
+            {ORDER_GROUP.map((id) => entry(id))}
+        </SubMenu>
+    );
+    const menuEntry = (id: MenuEntry) =>
+        isTabEntry(id)
+            ? tabEntry(id)
+            : id === SELECT_MENU
+              ? selectMenu
+              : id === HOLD_STYLE_MENU
+                ? holdStyleMenu
+                : id === ORDER_MENU
+                  ? orderMenu
+                  : entry(id);
     const separatedGroups = (list: readonly (readonly MenuEntry[])[]) =>
         list.map((group, i) => (
             <Fragment key={group[0]}>
                 {i > 0 && (
                     <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
                 )}
-                {group.map((id) => (isAction(id) ? entry(id) : selectMenu))}
+                {group.map(menuEntry)}
             </Fragment>
         ));
 
@@ -851,7 +1024,13 @@ export default function FieldContextMenu({
                     // Focus isn't returned to the anchor, a hidden div: it falls to the page
                     // body. The shortcuts listen on the window, so the field's
                     // keys still work
-                    onCloseAutoFocus={(event) => event.preventDefault()}
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        // Now the closed menu no longer holds the focus
+                        if (typeAfterClose.current)
+                            useToolbarTabStore.getState().setTypeNext(true);
+                        typeAfterClose.current = false;
+                    }}
                     {...KEEP_MENU_EVENTS}
                     className={
                         actions

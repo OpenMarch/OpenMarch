@@ -1,3 +1,4 @@
+import { pageShown } from "../browser/app.mjs";
 import { test } from "../fixtures.mjs";
 import { expect } from "@playwright/test";
 import { createMarchers } from "../utils/marchers.mjs";
@@ -30,9 +31,7 @@ test("Create new file from launch page", async ({ electronAppNewFile }) => {
     await completeNewShowWizard(page, { projectName });
 
     await expect(page.getByTestId("fieldCanvas")).toBeVisible();
-    await expect(
-        page.getByRole("heading", { name: "Page 0", exact: true }),
-    ).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
     await expect(page.getByTestId("timeline-initial-page")).toBeVisible();
     expect(fs.existsSync(newFilePath)).toBe(true);
 });

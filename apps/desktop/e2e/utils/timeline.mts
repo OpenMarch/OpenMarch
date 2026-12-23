@@ -1,3 +1,4 @@
+import { pageShown } from "../browser/app.mjs";
 import { expect, type Page } from "@playwright/test";
 
 /** Steps in the editor's timeline (TimelineModePanel), shared by the Electron specs. */
@@ -43,9 +44,7 @@ export async function selectTimelinePage(page: Page, name: string) {
     await timelinePageBox(page, name).click({
         position: await clearPointInPageBox(page, name),
     });
-    await expect(
-        page.getByRole("heading", { name: `Page ${name}`, exact: true }),
-    ).toBeVisible();
+    await expect(pageShown(page, `Page ${name}`)).toBeVisible();
 }
 
 /**

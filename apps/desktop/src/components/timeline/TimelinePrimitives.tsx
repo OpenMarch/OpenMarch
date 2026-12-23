@@ -176,6 +176,7 @@ const TRANSPORT_TIGHT_PX = 500;
 export const TimelineTransport = memo(function TimelineTransport({
     model,
     clock,
+    pageDetails,
     positionBeat,
     isPlaying,
     onPlayingChange,
@@ -198,6 +199,8 @@ export const TimelineTransport = memo(function TimelineTransport({
     model: TimelineViewModel;
     /** The playback clock; the app passes its audio clock */
     clock?: ReactNode;
+    /** The button for the page's details, after the readout */
+    pageDetails?: ReactNode;
     positionBeat: BeatPosition;
     isPlaying: boolean;
     onPlayingChange?: (isPlaying: boolean) => void;
@@ -446,6 +449,7 @@ export const TimelineTransport = memo(function TimelineTransport({
                 <div className="text-text-subtitle flex min-w-0 items-center gap-8">
                     {!folded && clock}
                     {readout}
+                    {pageDetails}
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                     {folded ? (

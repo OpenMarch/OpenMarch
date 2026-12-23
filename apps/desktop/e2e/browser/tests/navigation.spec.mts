@@ -302,8 +302,11 @@ async function landsOnView(page: Page, expected: () => Promise<View>) {
 function glided(zooms: number[], from: number) {
     const to = zooms.at(-1)!;
     const [low, high] = from < to ? [from, to] : [to, from];
+    // A share of the way: the editor's fit and Preview's can be close
+    const margin = (high - low) * 0.02;
+    expect(margin).toBeGreaterThan(0);
     const between = zooms.filter(
-        (zoom) => zoom > low + 0.005 && zoom < high - 0.005,
+        (zoom) => zoom > low + margin && zoom < high - margin,
     );
     expect(between.length).toBeGreaterThanOrEqual(3);
     const direction = Math.sign(to - from);

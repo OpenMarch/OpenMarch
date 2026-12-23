@@ -1,3 +1,4 @@
+import { pageShown } from "../browser/app.mjs";
 import { test } from "../fixtures.mjs";
 import { expect } from "playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -52,9 +53,7 @@ const pageStarts = (show: Show) =>
 test("First page is visible", async ({ electronApp }) => {
     const { page } = electronApp;
 
-    await expect(
-        page.getByRole("heading", { name: "Page 0", exact: true }),
-    ).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
     await expect(page.getByTestId("timeline-initial-page")).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -100,13 +99,9 @@ test.describe("with music", () => {
         await expect(page.getByTestId("timeline-page-ruler")).toBeVisible();
 
         await addPageFlagAt(page, 3);
-        await expect(
-            page.getByRole("heading", { name: "Page 1", exact: true }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1")).toBeVisible();
         await addPageFlagAt(page, 5);
-        await expect(
-            page.getByRole("heading", { name: "Page 2", exact: true }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 2")).toBeVisible();
     });
 });
 
@@ -121,9 +116,7 @@ test.describe("with pages", () => {
 
         await selectTimelinePage(page, "2");
         await selectTimelinePage(page, "0");
-        await expect(
-            page.getByRole("heading", { name: "Page 2", exact: true }),
-        ).toBeHidden();
+        await expect(pageShown(page, "Page 2")).toBeHidden();
         await selectTimelinePage(page, "1");
     });
 
@@ -133,26 +126,20 @@ test.describe("with pages", () => {
 
         await selectTimelinePage(page, "1");
         await subset.click();
-        await expect(
-            page.getByRole("heading", { name: "Page 0A", exact: true }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 0A")).toBeVisible();
         await expect
             .poll(() => timelinePageNames(page))
             .toEqual(["0", "0A", "1", "2"]);
 
         await subset.click();
-        await expect(
-            page.getByRole("heading", { name: "Page 1", exact: true }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1")).toBeVisible();
         await expect
             .poll(() => timelinePageNames(page))
             .toEqual(["0", "1", "2", "3"]);
 
         await selectTimelinePage(page, "2");
         await subset.click();
-        await expect(
-            page.getByRole("heading", { name: "Page 1A", exact: true }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1A")).toBeVisible();
         await expect
             .poll(() => timelinePageNames(page))
             .toEqual(["0", "1", "1A", "2"]);

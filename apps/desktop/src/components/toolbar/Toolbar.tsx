@@ -21,6 +21,19 @@ import {
     useToolbarPanelStore,
 } from "@/stores/ToolbarPanelStore";
 import { usePanelInsets } from "./touchPanelInsets";
+import { useQuery } from "@tanstack/react-query";
+import type { CueKind } from "@/cues/cueChoice";
+import { pickedCueIn, useCueSelectionStore } from "@/cues/cueSelectionStore";
+import { allCuesQueryOptions } from "@/hooks/queries/useCues";
+import {
+    CUE_TABS,
+    isCueTab,
+    MOUSE_TOOLBAR_TABS,
+    useToolbarTabStore,
+    type MouseToolbarTab,
+} from "@/stores/ToolbarTabStore";
+import CueTab from "./cues/CueTab";
+import WhoButton from "./who/WhoButton";
 
 /**
  * Touch layout: each tab's controls wrap onto another line where the panel is too narrow for
@@ -147,7 +160,9 @@ function ToolbarEnd({
                 narrowest window (the shortcut and ⌘K still open the 3D View) */}
             <View3dButton
                 className={touch ? undefined : "@max-[480px]:hidden"}
-                labelClassName="@max-[600px]:sr-only"
+                labelClassName={
+                    touch ? "@max-[600px]:sr-only" : "@max-[1000px]:sr-only"
+                }
             />
             <WorkspaceViewSwitch />
         </div>
@@ -212,24 +227,110 @@ export function PreviewToolbar() {
     );
 }
 
+/**
+ * The mouse toolbar, in the order it's read: who is selected, then what they do. The first tabs
+ * place them (Alignment, Shapes, Paths); after the line, one tab for each kind of cue, the same
+ * list as the timeline's cue lanes. A cue picked on the timeline opens its kind's tab.
+ */
 function MouseToolbar() {
-    const [activeTab, setActiveTab] = useState("alignment");
+    const { t } = useTranslate();
+    const tab = useToolbarTabStore((s) => s.tab);
+    const { setTab, setMounted } = useToolbarTabStore.getState();
+    useEffect(() => {
+        setMounted(true);
+        return () => setMounted(false);
+    }, [setMounted]);
+    const picked = usePickedCueKind();
+    useEffect(() => {
+        if (picked.kind) setTab(picked.kind);
+    }, [picked.kind, picked.cueId, setTab]);
+    const tabRow = useSelectedTabInView(tab);
     // The Collisions tab (CollisionsTab.tsx) is hidden for now, with collision detection
     // unmounted (TimelineResolverHost): the field never drew the markers it reviews.
 
     return (
-        <div className="group @container relative">
-            <ToolbarEnd className="absolute top-0 right-0 z-10 flex items-center gap-8" />
-            <Tabs
-                value={activeTab}
-                onValueChange={setActiveTab}
-                className="flex flex-col gap-0 overflow-hidden"
-            >
-                <ToolbarTabsList />
-                <ToolbarTabContents />
-            </Tabs>
-        </div>
+        <Tabs
+            value={tab}
+            onValueChange={(value) => {
+                if (isMouseTab(value)) setTab(value);
+            }}
+            className="group @container flex flex-col gap-0"
+        >
+            <div className="flex min-w-0 items-center gap-8">
+                <WhoButton />
+                <div
+                    ref={tabRow}
+                    className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]"
+                >
+                    <TabsList className="w-max gap-0 border-none @max-[900px]:[&>button]:px-6">
+                        <TabItem value="file">
+                            <T keyName="inspector.shape.fileTab" />
+                        </TabItem>
+                        <TabItem value="alignment">
+                            <T keyName="inspector.shape.alignmentTab" />
+                        </TabItem>
+                        <TabItem
+                            value="shapes"
+                            data-testid="toolbar-shapes-tab"
+                        >
+                            <T keyName="inspector.shape.shapesTab" />
+                        </TabItem>
+                        {/* Pathways: how a marcher walks its move, apart from shapes */}
+                        <TabItem value="paths" data-testid="toolbar-paths-tab">
+                            <T
+                                keyName="toolbar.pathsTab"
+                                defaultValue="Paths"
+                            />
+                        </TabItem>
+                        <span
+                            aria-hidden
+                            className="bg-stroke mx-8 h-16 w-px shrink-0 self-center"
+                        />
+                        {CUE_TABS.map((kind) => (
+                            <TabItem
+                                key={kind}
+                                value={kind}
+                                data-testid={`toolbar-${kind}-tab`}
+                            >
+                                {t(`cues.lane.${kind}`)}
+                            </TabItem>
+                        ))}
+                    </TabsList>
+                </div>
+                <ToolbarEnd className="flex shrink-0 items-center gap-8" />
+            </div>
+            <ToolbarTabContents />
+            {CUE_TABS.map((kind) => (
+                <TabContent key={kind} value={kind}>
+                    <CueTab kind={kind} />
+                </TabContent>
+            ))}
+        </Tabs>
     );
+}
+
+/** The tab row scrolls when it's narrow: this keeps the selected tab in view */
+function useSelectedTabInView(tab: string) {
+    const tabRow = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const selected = tabRow.current?.querySelector<HTMLElement>(
+            '[role="tab"][data-state="active"]',
+        );
+        selected?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }, [tab]);
+    return tabRow;
+}
+
+const isMouseTab = (value: string): value is MouseToolbarTab =>
+    (MOUSE_TOOLBAR_TABS as readonly string[]).includes(value);
+
+/** The kind of the cue picked on the timeline, when a tab changes it */
+function usePickedCueKind(): { kind: CueKind | null; cueId: number | null } {
+    const cueId = useCueSelectionStore((s) => s.cueId);
+    const createdAt = useCueSelectionStore((s) => s.createdAt);
+    const cues = useQuery(allCuesQueryOptions()).data;
+    const type = pickedCueIn(cues ?? [], { cueId, createdAt })?.type;
+    return { kind: type && isCueTab(type) ? type : null, cueId };
 }
 
 /**
@@ -277,14 +378,7 @@ function TouchToolbar({
         },
     });
 
-    // The tab row scrolls when the title bar is narrow: keep the selected tab in view
-    const tabRow = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        const selected = tabRow.current?.querySelector<HTMLElement>(
-            '[role="tab"][data-state="active"]',
-        );
-        selected?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    }, [tab]);
+    const tabRow = useSelectedTabInView(tab);
 
     return (
         // Takes no height: the panel floats over the field

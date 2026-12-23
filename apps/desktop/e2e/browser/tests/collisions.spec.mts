@@ -1,5 +1,10 @@
 import { test, expect } from "../fixtures.mjs";
-import { drawnMarchers, expectCanvasMatchesShow, readField } from "../app.mjs";
+import {
+    drawnMarchers,
+    expectCanvasMatchesShow,
+    readField,
+    pageShown,
+} from "../app.mjs";
 import { savedPosition } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
@@ -96,7 +101,7 @@ test.skip("marchers dragged onto the same spot are a collision to review", async
     // open and lists that pair instead
     await page.keyboard.press("Escape");
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
     await expect(collisionsTab).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Review" }).first().click();
@@ -107,7 +112,7 @@ test.skip("marchers dragged onto the same spot are a collision to review", async
     // Back on the home page, undo puts T1 back, and the collision goes
     await page.keyboard.press("Escape");
     await page.keyboard.press("q");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeHidden();
+    await expect(pageShown(page, "Page 1")).toBeHidden();
     await expectCanvasMatchesShow(show);
     await expect(page.getByText("T1 ↔ T2")).toBeHidden();
     await expect(collisionsTab).toHaveAttribute("aria-selected", "true");

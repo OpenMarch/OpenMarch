@@ -42,6 +42,7 @@ import {
 import { useTimelineTracksState } from "@/timeline/useTimelineTracks";
 import { musicEndBeat } from "@/timeline/countsPastEnd";
 import { AudioClock } from "./Clock";
+import PageDetailsButton from "./PageDetailsButton";
 import {
     TimelineCompactButton,
     TimelineLoopButton,
@@ -717,6 +718,8 @@ export default function TimelineModePanel() {
     );
 }
 
+const PAGE_DETAILS = <PageDetailsButton />;
+
 /**
  * The timeline fed by the audio playback, with its zoom, its window and **Create page at playhead**. The playback
  * position changes once a beat while playing or scrubbing, the window (from the start flag to the
@@ -870,6 +873,7 @@ export function PlayingTimeline({
             onViewportExtent={endless.onViewportExtent}
             selection={selection}
             transportClock={clock}
+            transportPageDetails={PAGE_DETAILS}
             onAddPageFlag={addPageFlag.insertion ? addPageFlag.add : undefined}
             addPageNames={addPageFlag.names ?? undefined}
             appendAtPlayhead={appendAtPlayhead}

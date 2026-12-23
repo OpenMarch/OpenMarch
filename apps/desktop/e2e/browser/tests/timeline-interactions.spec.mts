@@ -2,7 +2,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { test, expect, type Show } from "../fixtures.mjs";
-import { drawnMarchers, readField, waitForField } from "../app.mjs";
+import {
+    drawnMarchers,
+    readField,
+    readoutMarchers,
+    waitForField,
+} from "../app.mjs";
 import { goToPage, isolate, pageBox, splitMoveIntoClip } from "../timeline.mjs";
 
 // The timeline's interactions on the field (#202; #189 user stories 18, 20,
@@ -33,7 +38,7 @@ const isolationBar = (page: Page) => page.getByTestId("timeline-isolation-bar");
 
 /**
  * Selects every marcher that can be selected, and waits for `count` of them
- * on the field and in the inspector: keys like B act on the app's
+ * on the field and in its readout: keys like B act on the app's
  * selection, which reaches the app's state a render after the field's.
  */
 async function selectAll(page: Page, count: number) {
@@ -41,9 +46,9 @@ async function selectAll(page: Page, count: number) {
     await expect
         .poll(async () => (await readField(page)).selection.length)
         .toBe(count);
-    await expect(
-        page.getByText(new RegExp(`^${count} Marchers$`)).first(),
-    ).toBeVisible();
+    await expect
+        .poll(async () => (await readoutMarchers(page)).length)
+        .toBe(count);
 }
 
 // A converted demo show: every page is a move. The move over the page box

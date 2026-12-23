@@ -5,6 +5,7 @@ import {
     drawnMarchers,
     expectCanvasMatchesShow,
     selectedDrillNumbers,
+    pageShown,
 } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 import type { DrawnMarcher } from "../app.mjs";
@@ -90,7 +91,7 @@ test("draws each marcher in its appearance at the page shown", async ({
         outline: css(defaultMarcher.outline),
     };
 
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
     await expectCanvasMatchesShow(show);
     await expect
         .poll(() => looks(page))
@@ -103,7 +104,7 @@ test("draws each marcher in its appearance at the page shown", async ({
         });
 
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
     await expect
         .poll(() => looks(page))
@@ -121,7 +122,7 @@ test("draws each marcher in its appearance at the page shown", async ({
         });
 
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 2" })).toBeVisible();
+    await expect(pageShown(page, "Page 2")).toBeVisible();
     await expectCanvasMatchesShow(show);
     await expect
         .poll(async () => (await looks(page)).F2)
@@ -131,7 +132,7 @@ test("draws each marcher in its appearance at the page shown", async ({
 
     // Back on page 1, F2 shows again
     await page.keyboard.press("q");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expect.poll(async () => (await looks(page)).F2).toEqual(flute);
 });
 
@@ -139,7 +140,7 @@ test("a click goes through a hidden marcher", async ({ show }) => {
     const { page } = show;
     await page.keyboard.press("e");
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 2" })).toBeVisible();
+    await expect(pageShown(page, "Page 2")).toBeVisible();
     await expectCanvasMatchesShow(show);
     await expect.poll(async () => (await looks(page)).F2?.visible).toBe(false);
 
@@ -154,7 +155,7 @@ test("undo and redo select a marcher hidden only on the page they leave", async 
 }) => {
     const { page } = show;
     const onPage = (n: number) =>
-        expect(page.getByRole("heading", { name: `Page ${n}` })).toBeVisible();
+        expect(pageShown(page, `Page ${n}`)).toBeVisible();
     await page.keyboard.press("e");
     await onPage(1);
     await expectCanvasMatchesShow(show);

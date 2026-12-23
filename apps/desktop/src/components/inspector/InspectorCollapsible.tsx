@@ -1,6 +1,6 @@
 import * as RadixCollapsible from "@radix-ui/react-collapsible";
 import { CollapsibleProps } from "@radix-ui/react-collapsible";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 
@@ -13,6 +13,9 @@ interface InspectorCollapsibleProps extends CollapsibleProps {
         parameters?: Record<string, string | number>;
     };
 }
+
+/** True in a popover, which is opened for one section: it never folds, so it has no arrow */
+export const UnfoldedSections = createContext(false);
 
 export const InspectorCollapsible = ({
     children,
@@ -30,7 +33,8 @@ export const InspectorCollapsible = ({
         defaultOpen || false,
     );
     // Controlled when `open` is given
-    const open = controlledOpen ?? uncontrolledOpen;
+    const unfolded = useContext(UnfoldedSections);
+    const open = unfolded || (controlledOpen ?? uncontrolledOpen);
     const setOpen = (next: boolean) => {
         if (controlledOpen === undefined) setUncontrolledOpen(next);
         onOpenChange?.(next);
@@ -56,10 +60,18 @@ export const InspectorCollapsible = ({
             onOpenChange={setOpen}
             defaultOpen={defaultOpen}
         >
-            <RadixCollapsible.Trigger className="focus-visible:text-accent flex h-fit w-full justify-between outline-hidden duration-150 ease-out">
+            {unfolded ? (
                 <h4 className="text-h4">{getTitleText()}</h4>
-                {open ? <CaretUpIcon size={24} /> : <CaretDownIcon size={24} />}
-            </RadixCollapsible.Trigger>
+            ) : (
+                <RadixCollapsible.Trigger className="focus-visible:text-accent flex h-fit w-full justify-between outline-hidden duration-150 ease-out">
+                    <h4 className="text-h4">{getTitleText()}</h4>
+                    {open ? (
+                        <CaretUpIcon size={24} />
+                    ) : (
+                        <CaretDownIcon size={24} />
+                    )}
+                </RadixCollapsible.Trigger>
+            )}
             <RadixCollapsible.Content
                 className={className}
                 forceMount={keepMounted ? true : undefined}

@@ -113,12 +113,18 @@ export function TurnPopover({
 
     const setAngle = (degrees: number) => {
         if (!Number.isFinite(degrees)) return;
-        commands.editTurn({ choice: { kind: "angle", degrees } });
+        commands.editTurn({
+            choice: { kind: "angle", degrees },
+            popover: true,
+        });
     };
     const setCounts = (value: number) => {
         if (!Number.isFinite(value) || value < 0) return;
         const whole = Math.round(value);
-        commands.editTurn({ transition: transitionForTurn(whole) });
+        commands.editTurn({
+            transition: transitionForTurn(whole),
+            popover: true,
+        });
     };
     const pointerAngle = (e: React.PointerEvent) => {
         const box = svg.current!.getBoundingClientRect();
@@ -332,7 +338,10 @@ export function TurnPopover({
                                 data-testid={`turn-chip-${key}`}
                                 aria-pressed={toDirection === key}
                                 onClick={() =>
-                                    commands.editTurn({ choice: { kind: key } })
+                                    commands.editTurn({
+                                        choice: { kind: key },
+                                        popover: true,
+                                    })
                                 }
                                 className={clsx(
                                     "text-sub touch:min-h-44 h-24 rounded-full border px-8 transition-colors duration-150",

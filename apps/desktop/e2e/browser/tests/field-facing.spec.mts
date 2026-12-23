@@ -98,8 +98,8 @@ test("Show facing turns each performer's caret through the turn, and a label the
     await clickMarcher(page, "T2", { add: true });
     const t1 = (await drawnMarchers(page)).find((m) => m.drillNumber === "T1")!;
     await page.mouse.click(t1.screen.x, t1.screen.y, { button: "right" });
-    await page.getByTestId("field-menu-facing").hover();
-    await page.getByTestId("field-menu-facingBack").click();
+    await page.getByTestId("field-menu-tab-facing").click();
+    await page.getByTestId("cue-chip-back").click();
     await waitForIdle(page);
     await expect.poll(() => savedFacing(show)).toHaveLength(1);
 
@@ -141,9 +141,10 @@ test("Show facing turns each performer's caret through the turn, and a label the
             T3: { facing: 0, labelMoved: STILL },
         });
 
-    // Show facing off: no carets, and every label back above its dot
+    // Show facing off, and the Facing tab (which shows them while it's open) left: no carets, and every label back above its dot
     await goTo(page, "m3");
     await setFacing(page, false);
+    await page.getByRole("tab", { name: "Alignment", exact: true }).click();
     await expect
         .poll(async () => (await facings(page)).T1)
         .toEqual({ facing: null, labelMoved: STILL });

@@ -13,7 +13,8 @@ import {
 } from "../app.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
-// The field menu's Select submenu (#1359): Select same section from one performer, the Select
+// The field menu's Select submenu (#1359), in the touch layout (with a mouse the toolbar's who
+// button has these lists, and Select same section is in the menu itself: the last test): Select same section from one performer, the Select
 // tab's Section, Family and Tag lists (Shift adds), and Holding, which took over from "Select by
 // equipment". Entries are found by their role and name, as a screen reader or the keyboard reaches
 // them; the selection is read from the field (`window.fieldTest`).
@@ -21,6 +22,7 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // Two trumpets, a flute and two guard. G1 holds a rifle from the first count on; G2 keeps the
 // guard's own flag.
 test.use({
+    touchScreen: true,
     seedSql: [
         ...seedShowSql({
             beats: 32,
@@ -287,4 +289,32 @@ test("on a tablet, a tap on an entry of a submenu that opened to the left runs i
     await tap(page, await middleOf(entry(page, "Select Rifles")));
     await expect(menu(page)).toBeHidden();
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(["G1"]);
+});
+
+test.describe("with a mouse", () => {
+    test.use({ touchScreen: false });
+
+    test("Select same section is one click in the menu; the who button finds who holds a rifle", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await waitForField(page);
+        await waitForIdle(page);
+        await rightClickMarcher(page, "T1");
+        await expect(page.getByTestId("field-menu-select")).toHaveCount(0);
+        await entry(page, "Select same section").click();
+        await expect
+            .poll(() => selectedDrillNumbers(page))
+            .toEqual(["T1", "T2"]);
+
+        // The who button has whoever holds a rifle at the playhead
+        await page.getByTestId("who-button").click();
+        await page
+            .getByTestId("who-panel")
+            .getByRole("button", { name: /^Rifles/ })
+            .click({ modifiers: ["Shift"] });
+        await expect
+            .poll(() => selectedDrillNumbers(page))
+            .toEqual(["G1", "T1", "T2"]);
+    });
 });

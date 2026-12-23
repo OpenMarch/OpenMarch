@@ -4,6 +4,7 @@ import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import type { FieldMarchers } from "@/field/three/fieldMarchers";
 import type { FieldDimming } from "@/field/three/fieldDimming";
 import { useShowCues, type EditorCues } from "./useShowCues";
+import { useCueTabOpen } from "@/stores/ToolbarTabStore";
 import { offFieldAt, type OffFieldAt } from "./offField";
 
 /**
@@ -18,9 +19,11 @@ export function useFieldPresence(
     show: EditorCues | null,
 ): void {
     const beats = useTimingObjects()?.beats;
-    const showHidden = useUiSettingsStore(
+    const setting = useUiSettingsStore(
         (s) => s.uiSettings.showHiddenOnField === true,
     );
+    // The Visible tab open shows who's hidden, so they can be picked and brought back
+    const showHidden = useCueTabOpen("visible") || setting;
     useEffect(() => {
         const offAt = show && beats ? offFieldAt(show, beats) : null;
         marchers.setPresence(offAt && { showHidden, offAt });

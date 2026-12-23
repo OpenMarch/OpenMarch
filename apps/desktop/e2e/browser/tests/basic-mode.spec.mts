@@ -365,7 +365,9 @@ test("Split page splits each move at the new flag, keeping every flag's spots; o
     const before = await allSpots(show);
     await selectPage(show, "Page 2");
 
+    await page.getByTestId("page-details").click();
     await page.getByRole("button", { name: "Split page" }).click();
+    await page.keyboard.press("Escape");
     await expect.poll(() => pageStarts(show)).toEqual([0, 1, 9, 13, 17]);
     // T1 and T2's page 2 moves split at the new flag (beat 13); T3 holds
     await expect
@@ -471,7 +473,9 @@ test.describe("Basic mode, a marcher with a move across a page flag", () => {
         const before = await allSpots(show);
         await selectPage(show, "Page 2");
 
+        await page.getByTestId("page-details").click();
         await page.getByRole("button", { name: "Split page" }).click();
+        await page.keyboard.press("Escape");
         await expect.poll(() => pageStarts(show)).toEqual([0, 1, 9, 13, 17]);
         await expect
             .poll(() => moves(show, 1))

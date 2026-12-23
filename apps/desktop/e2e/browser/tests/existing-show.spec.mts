@@ -1,5 +1,5 @@
 import { test, expect } from "../fixtures.mjs";
-import { drawnMarchers, expectCanvasMatchesShow } from "../app.mjs";
+import { drawnMarchers, expectCanvasMatchesShow, pageShown } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 // A show that already has music, two pages and two marchers who trade places.
@@ -30,7 +30,7 @@ test.use({
 test("opens a show and draws each page's positions", async ({ show }) => {
     const { page } = show;
 
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
     await expectCanvasMatchesShow(show);
     expect(
         (await drawnMarchers(page)).map(({ drillNumber, x, y }) => ({
@@ -44,7 +44,7 @@ test("opens a show and draws each page's positions", async ({ show }) => {
     ]);
 
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
     expect(
         (await drawnMarchers(page)).find((m) => m.drillNumber === "T1"),

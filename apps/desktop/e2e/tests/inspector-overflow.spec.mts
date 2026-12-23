@@ -12,6 +12,12 @@ test.describe("inspector layout", () => {
     }) => {
         const { page } = electronApp;
         await page.waitForSelector("#app", { timeout: 30000 });
+        // Only the touch layout has an inspector
+        await page.evaluate(() =>
+            localStorage.setItem("openmarch:inputMode", "touch"),
+        );
+        await page.reload();
+        await page.waitForSelector("#inspector-dock", { timeout: 30000 });
 
         const result = await page.evaluate(() => {
             const html = document.documentElement;

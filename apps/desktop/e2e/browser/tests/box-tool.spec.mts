@@ -2108,12 +2108,12 @@ test("change: a plain selection turns around its pivot, pulled out of the center
     const target = await marcherScreen(page, corner.id);
     const from = (await pivot())!.screen;
     await page.mouse.move(from.x, from.y);
-    await page.keyboard.down("Control");
+    await page.keyboard.down("ControlOrMeta");
     await page.mouse.down();
     await page.mouse.move((from.x + target.x) / 2, (from.y + target.y) / 2);
     await page.mouse.move(target.x + 2, target.y + 1);
     await page.mouse.up();
-    await page.keyboard.up("Control");
+    await page.keyboard.up("ControlOrMeta");
     await expect
         .poll(async () => {
             const p = await pivot();
@@ -2122,10 +2122,8 @@ test("change: a plain selection turns around its pivot, pulled out of the center
         .toBeLessThan(0.01);
     expect(await undoSteps(show)).toBe(steps);
 
-    // A quarter turn clockwise, typed in the Arrange section
-    const rotation = page
-        .getByTestId("arrange-section")
-        .getByRole("textbox", { name: "Rotation" });
+    // A quarter turn clockwise, typed in the Alignment tab
+    const rotation = page.getByRole("textbox", { name: "Rotation" });
     await rotation.fill("90");
     await rotation.blur();
     await expect
@@ -2363,7 +2361,7 @@ test("change: Expand twice and Shrink once keep the across:deep ratio and the pi
     );
 });
 
-test("change: in a narrow window the editor keeps its two rows inside the field, folding the turn into one button; unfolded when it fits (owner, 2026-12-01)", async ({
+test("change: in a narrow window the editor keeps its two rows inside the field, with every control in reach (owner, 2026-12-01)", async ({
     show,
 }) => {
     const { page } = show;
@@ -2384,8 +2382,9 @@ test("change: in a narrow window the editor keeps its two rows inside the field,
         });
     const wide = await boxes();
 
-    await page.setViewportSize({ width: 820, height: 800 });
-    await expect(bar).not.toHaveAttribute("data-fold", "0");
+    // The narrowest window the app runs in. The turn folds into one button only if the field is
+    // narrower still, as beside the tablet layout's inspector
+    await page.setViewportSize({ width: 768, height: 800 });
     await expect
         .poll(async () => {
             const { left, right } = await boxes();
@@ -2394,12 +2393,14 @@ test("change: in a narrow window the editor keeps its two rows inside the field,
         .toBeGreaterThanOrEqual(0);
     // Still two rows, not more
     expect((await boxes()).height).toBeLessThan(wide.height * 1.3);
-    // Every control is still there to press, Expand in the turn's panel
-    await page.getByTestId("shape-editor-turn-fold").click();
+    // Every control is still there to press, Expand in the turn's panel when that's folded
+    const turnFold = page.getByTestId("shape-editor-turn-fold");
+    const folded = await turnFold.isVisible();
+    if (folded) await turnFold.click();
     await expect(page.getByTestId("shape-editor-expand")).toBeInViewport({
         ratio: 1,
     });
-    await page.keyboard.press("Escape");
+    if (folded) await page.keyboard.press("Escape");
 
     await page.setViewportSize({ width: 1400, height: 900 });
     await expect(bar).toHaveAttribute("data-fold", "0");
@@ -2409,11 +2410,10 @@ test("change: a press that makes the editor too wide keeps its folds until let g
     show,
 }) => {
     const { page } = show;
-    // One row only just fits here (with the Snap and eye buttons), and a + that leaves marchers short
-    // widens it past the field. 1034 is the 1060 this was tuned at, less the 26 px the editor's
-    // Save button took before it was removed. Sized before the box is drawn: narrowed after, the
-    // pressed + moved.
-    await page.setViewportSize({ width: 1034, height: 1000 });
+    // The narrowest window the app runs in, where a + that leaves marchers short widens the editor
+    // the most against its field. Sized before the box is drawn: narrowed after, the pressed +
+    // moved.
+    await page.setViewportSize({ width: 768, height: 1000 });
     await drawBox(show);
     const bar = page.getByTestId("shape-tool-readout-bar");
     const before = await bar.getAttribute("data-fold");
@@ -4632,7 +4632,9 @@ test("change: the pivot of a box placed on a page and again on the next one chan
 const firstShapeItem = (menu: Locator) =>
     menu
         .getByRole("menuitem")
-        .filter({ hasNotText: /^(Copy|Paste|Select)/ })
+        .filter({
+            hasNotText: /^(Equipment|Facing|Hide|Show|Copy|Paste|Select)/,
+        })
         .first();
 
 test.describe("a box carried onto a page with no positions of its own (#485)", () => {

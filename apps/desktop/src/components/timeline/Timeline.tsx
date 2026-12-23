@@ -193,6 +193,8 @@ export interface TimelineProps {
     readonly playback?: TimelinePlayback;
     /** The playback clock shown in the transport */
     readonly transportClock?: ReactNode;
+    /** The button for the page's details, after the readout */
+    readonly transportPageDetails?: ReactNode;
     /** Extra transport controls, such as volume, the metronome and fullscreen */
     readonly transportAccessories?: ReactNode;
     /** Transport controls that fold into "⋯" on a narrow panel, such as Sound */
@@ -1091,6 +1093,7 @@ export function Timeline(props: TimelineProps) {
         transportViewControls: props.transportViewControls,
         showTransport: props.showTransport ?? true,
         transportClock: props.transportClock,
+        transportPageDetails: props.transportPageDetails,
         transportAccessories: props.transportAccessories,
         keyframes: viewKeyframes,
         keyframeMenu: viewKeyframeMenu,

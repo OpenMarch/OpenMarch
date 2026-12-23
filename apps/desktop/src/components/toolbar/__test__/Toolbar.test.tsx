@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TolgeeProvider } from "@tolgee/react";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import tolgee from "@/global/singletons/Tolgee";
@@ -23,10 +24,26 @@ vi.mock("@/shapes/tool/ShapesTab", () => ({
     default: () => <p>Shapes controls</p>,
 }));
 
+vi.mock("../who/WhoButton", () => ({ default: () => <p>Who</p> }));
+vi.mock("@/hooks/queries/useCues", async (original) => ({
+    ...(await original<object>()),
+    allCuesQueryOptions: () => ({ queryKey: ["cues"], queryFn: () => [] }),
+}));
+
 let slot: HTMLElement;
+
+const Providers = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+        <TolgeeProvider tolgee={tolgee} fallback="">
+            <TooltipProvider>{children}</TooltipProvider>
+        </TolgeeProvider>
+    </QueryClientProvider>
+);
+let queryClient: QueryClient;
 
 beforeEach(() => {
     localStorage.clear();
+    queryClient = new QueryClient();
     useToolbarPanelStore.setState(DEFAULT_TOOLBAR_PANEL);
     useInputModeStore.setState({ mode: "touch" });
     // Stands in for the title bar's slot
@@ -46,12 +63,7 @@ afterEach(() => {
     useInputModeStore.setState({ mode: "pointer" });
 });
 
-const renderWith = (ui: React.ReactNode) =>
-    render(
-        <TolgeeProvider tolgee={tolgee} fallback="">
-            <TooltipProvider>{ui}</TooltipProvider>
-        </TolgeeProvider>,
-    );
+const renderWith = (ui: React.ReactNode) => render(<Providers>{ui}</Providers>);
 
 const tab = (name: string) => screen.getByRole("tab", { name });
 
@@ -85,11 +97,9 @@ describe("touch toolbar", () => {
         expect(slot).toContainElement(row);
 
         rerender(
-            <TolgeeProvider tolgee={tolgee} fallback="">
-                <TooltipProvider>
-                    <Toolbar tempoMode={false} tempoModeClass="" />
-                </TooltipProvider>
-            </TolgeeProvider>,
+            <Providers>
+                <Toolbar tempoMode={false} tempoModeClass="" />
+            </Providers>,
         );
         expect(screen.getByTestId("touch-toolbar-row")).not.toHaveAttribute(
             "inert",

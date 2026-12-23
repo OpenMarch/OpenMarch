@@ -1555,7 +1555,9 @@ export function FacingLaneView({
                                 countToSpecBeat(count, show.beatIds, specOf),
                                 pageBoxes,
                             );
-                            return where ? translateTimelineText(where) : "";
+                            return where
+                                ? translateTimelineText(where)
+                                : t("timeline.readout.home");
                         }}
                         anchor={
                             popoverPiece

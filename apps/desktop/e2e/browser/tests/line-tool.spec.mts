@@ -5,6 +5,7 @@ import {
     expectCanvasMatchesShow,
     readField,
     waitForIdle,
+    pageShown,
 } from "../app.mjs";
 import { fieldGrid, savedPositions, type Position } from "../positions.mjs";
 import { seedShowSql, type SeedPosition } from "../seed.mjs";
@@ -1485,9 +1486,7 @@ test.describe("who goes where", () => {
 
     async function goToNextPage(show: Show, heading: string) {
         await show.page.keyboard.press("e");
-        await expect(
-            show.page.getByRole("heading", { name: heading }),
-        ).toBeVisible();
+        await expect(pageShown(show.page, heading)).toBeVisible();
         await expectCanvasMatchesShow(show);
     }
 
@@ -1860,7 +1859,7 @@ test("change: a placed Arc is outlined along its path however its marchers are s
     expect(drawn.length).toBeGreaterThan(8);
     const { zoom } = (await readField(page)).viewport;
     expect(bow(drawn)).toBeGreaterThan(2 * S * zoom);
-    await page.mouse.click(right + 150, bottom + 150);
+    await page.mouse.click(right + 150, topY - 100);
     await expect
         .poll(async () => (await readField(page)).selection)
         .toEqual([]);

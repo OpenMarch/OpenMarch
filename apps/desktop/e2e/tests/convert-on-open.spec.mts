@@ -1,3 +1,4 @@
+import { pageShown } from "../browser/app.mjs";
 /* eslint-disable no-console */
 /* eslint-disable no-empty-pattern */
 import { test, expect, _electron as electron } from "@playwright/test";
@@ -108,9 +109,7 @@ test("Confirm backs up an old show, converts it and opens it", async ({}, testIn
         await expect(page.locator("canvas").first()).toBeVisible({
             timeout: 30_000,
         });
-        await expect(
-            page.getByRole("heading", { name: "Page 0" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 0")).toBeVisible();
         await expect(dialog).toBeHidden();
     } finally {
         await app.close();

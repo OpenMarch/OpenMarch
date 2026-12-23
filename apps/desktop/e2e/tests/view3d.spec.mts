@@ -705,13 +705,8 @@ test("3D View follows the editor and saves the venue", async ({
     await expectVenue(view3d, kit, lighting, webgl);
     // The reopened window picks up the editor's selection.
     const selectedName = (
-        await editor
-            .getByRole("heading", { name: /^Page / })
-            .first()
-            .textContent()
-    )
-        ?.replace(/^Page /, "")
-        .trim();
+        await editor.getByTestId("page-details").getAttribute("aria-label")
+    )?.match(/^Page (.+) details$/)?.[1];
     expect(selectedName).toBeTruthy();
     await expectWindowPage(view3d, selectedName!);
     await expectPausedInSync(editor, view3d);

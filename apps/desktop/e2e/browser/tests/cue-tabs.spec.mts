@@ -1,0 +1,299 @@
+import { test, expect, type Show } from "../fixtures.mjs";
+import type { Page } from "@playwright/test";
+import {
+    drawnMarchers,
+    selectedDrillNumbers,
+    waitForField,
+    waitForIdle,
+    waitForSettledField,
+} from "../app.mjs";
+import { seedShowSql, type SeedPosition } from "../seed.mjs";
+
+// The toolbar's who button and cue tabs: pick who, choose what, and the timeline says when. The
+// field previews a choice while it's pointed at or typed; nothing is saved until it's chosen.
+//
+// Six guard and four trumpets over three pages of 8 counts.
+const GUARD = [1, 2, 3, 4, 5, 6];
+const TRUMPETS = [7, 8, 9, 10];
+const at = (dy: number): SeedPosition[] => [
+    ...GUARD.map((id): SeedPosition => [id, 480 + id * 50, 330 + dy]),
+    ...TRUMPETS.map((id): SeedPosition => [id, 230 + id * 50, 250 + dy]),
+];
+test.use({
+    seedSql: [
+        ...seedShowSql({
+            beats: 32,
+            measureStarts: [1, 5, 9, 13, 17, 21, 25, 29],
+            pageStarts: [1, 9, 17],
+            marchers: [
+                ...GUARD.map((id) => ({
+                    id,
+                    section: "Color Guard",
+                    prefix: "G",
+                    order: id,
+                })),
+                ...TRUMPETS.map((id) => ({
+                    id,
+                    section: "Trumpet",
+                    prefix: "T",
+                    order: id - 6,
+                })),
+            ],
+            positions: [at(0), at(20), at(40), at(60)],
+        }),
+        "UPDATE pages SET notes = '<p>Silks up on 5</p>' WHERE id = 1",
+    ],
+});
+
+type CueRow = {
+    type: string;
+    beat_id: number;
+    value: string;
+    length: number | null;
+    transition: number | null;
+    who: string;
+};
+const cues = (show: Show) =>
+    show.query<CueRow>(
+        `SELECT type, beat_id, value, length, transition,
+            (SELECT group_concat(marcher_id) FROM
+                (SELECT marcher_id FROM cue_marchers WHERE cue_id = c.id ORDER BY marcher_id)) AS who
+         FROM cues c ORDER BY id`,
+    );
+const chip = (page: Page, key: string) => page.getByTestId(`cue-chip-${key}`);
+const shot = (page: Page, name: string) =>
+    page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+
+/** Picks a group in the who panel */
+async function pickWho(page: Page, name: string, add = false) {
+    await page.getByTestId("who-button").click();
+    await page
+        .getByTestId("who-panel")
+        .getByRole("button", { name, exact: true })
+        .click({ modifiers: add ? ["Shift"] : [] });
+}
+/** Right-clicks a marcher, by the number drawn beside it */
+async function openFieldMenu(page: Page, drillNumber: string) {
+    const marcher = (await drawnMarchers(page)).find(
+        (m) => m.drillNumber === drillNumber,
+    )!;
+    await page.mouse.click(marcher.screen.x, marcher.screen.y, {
+        button: "right",
+    });
+    await expect(page.getByTestId("field-menu")).toBeVisible();
+}
+const openTab = (page: Page, name: string) =>
+    page.getByRole("tab", { name, exact: true }).click();
+
+test.beforeEach(async ({ show }) => {
+    await waitForSettledField(show.page);
+});
+
+test("who, then what: a section picked in the who panel takes rifles at the playhead, in one undo step", async ({
+    show,
+}) => {
+    const { page } = show;
+    await openTab(page, "Equipment");
+    await expect(chip(page, "rifle")).toHaveAttribute("aria-disabled", "true");
+    await pickWho(page, "Color Guard");
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
+    await expect(page.getByTestId("who-button")).toContainText("Color Guard");
+
+    await chip(page, "rifle").click();
+    await expect.poll(() => cues(show)).toHaveLength(1);
+    const [cue] = await cues(show);
+    expect(cue).toMatchObject({
+        type: "equipment",
+        value: "builtin:equipment.rifle",
+        length: null,
+        who: "1,2,3,4,5,6",
+    });
+    await expect(chip(page, "rifle")).toHaveAttribute("aria-pressed", "true");
+
+    // Its settings are at hand, and another choice changes it rather than adding a second
+    await expect(page.getByTestId("cue-settings")).toHaveAttribute(
+        "data-editing",
+        "true",
+    );
+    await chip(page, "sabre").click();
+    await expect
+        .poll(async () => (await cues(show)).map((c) => c.value))
+        .toEqual(["builtin:equipment.sabre"]);
+    await shot(page, "equipment");
+    await waitForIdle(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect
+        .poll(async () => (await cues(show)).map((c) => c.value))
+        .toEqual(["builtin:equipment.rifle"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => cues(show)).toEqual([]);
+});
+
+test("a typed turn previews on the field, and Enter saves it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await pickWho(page, "Trumpet");
+    await openTab(page, "Facing");
+    const box = page.getByTestId("cue-typed-box");
+    await box.fill("back 4");
+    await expect(page.getByTestId("cue-typed-says")).toHaveText(
+        "Back, turning over 4 counts",
+    );
+    await shot(page, "typing");
+    // Only previewed so far
+    expect(await cues(show)).toEqual([]);
+    await box.press("Enter");
+    await expect.poll(() => cues(show)).toHaveLength(1);
+    expect((await cues(show))[0]).toMatchObject({
+        type: "facing",
+        value: "builtin:facing.back",
+        transition: 5,
+        who: "7,8,9,10",
+    });
+    // The turn's counts are beside it
+    const turn = page.getByTestId("cue-settings-turn");
+    await expect(turn).toHaveValue("4");
+    await turn.fill("2");
+    await turn.press("Enter");
+    await expect.poll(async () => (await cues(show))[0]?.transition).toBe(3);
+    await shot(page, "facing");
+});
+
+test("pointing at a choice saves nothing", async ({ show }) => {
+    const { page } = show;
+    await pickWho(page, "Trumpet");
+    await openTab(page, "Facing");
+    await chip(page, "side2").hover();
+    await waitForIdle(page);
+    await shot(page, "hover");
+    expect(await cues(show)).toEqual([]);
+});
+
+test("after the playhead moves on, a choice adds a cue instead of changing the picked one", async ({
+    show,
+}) => {
+    const { page } = show;
+    await pickWho(page, "Color Guard");
+    await openTab(page, "Equipment");
+    await chip(page, "flag").click();
+    await expect.poll(() => cues(show)).toHaveLength(1);
+    const first = (await cues(show))[0]!;
+    await page.keyboard.press("g");
+    await page.getByTestId("timeline-go-to").fill("m5");
+    await page.getByTestId("timeline-go-to").press("Enter");
+    await expect(page.getByTestId("cue-settings")).not.toHaveAttribute(
+        "data-editing",
+        "true",
+    );
+    await chip(page, "rifle").click();
+    await expect.poll(() => cues(show)).toHaveLength(2);
+    expect((await cues(show))[0]).toEqual(first);
+    await expect(chip(page, "rifle")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "flag")).toHaveAttribute("aria-pressed", "false");
+    await waitForIdle(page);
+    await shot(page, "second-cue");
+});
+
+test("the who panel adds with Shift, finds by search, and clears", async ({
+    show,
+}) => {
+    const { page } = show;
+    await pickWho(page, "Trumpet");
+    await pickWho(page, "Color Guard", true);
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(10);
+    await shot(page, "who");
+    await page.getByTestId("who-search").fill("trum");
+    await page.getByTestId("who-search").press("Enter");
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(4);
+    await page.getByTestId("who-clear").click();
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(0);
+});
+
+test("what the inspector held is on the field's line, the Alignment tab and the page button", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expect(page.locator("#inspector-dock")).toHaveCount(0);
+    await expect(page.getByTestId("selection-readout")).toHaveCount(0);
+    await pickWho(page, "Trumpet");
+    await expect(page.getByTestId("selection-readout")).toHaveAttribute(
+        "data-drill-numbers",
+        "T1,T2,T3,T4",
+    );
+    await expect(page.getByTestId("arrange-bar")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Rotation" })).toBeVisible();
+    await shot(page, "alignment");
+    await page.getByTestId("selection-readout").click();
+    await expect(page.getByTestId("selection-details")).toContainText(
+        "4 Marchers",
+    );
+    await shot(page, "details");
+    await page.keyboard.press("Escape");
+
+    await page
+        .getByRole("button", { name: "Page 1", exact: true })
+        .and(page.locator("[data-timeline-range-page]"))
+        .click();
+    await expect(page.getByTestId("page-has-notes")).toBeVisible();
+    await page.getByTestId("page-details").click();
+    await expect(page.getByTestId("page-details-panel")).toContainText(
+        "Silks up on 5",
+    );
+    await shot(page, "page-details");
+});
+
+test("the right-click menu opens a tab ready to type, and Enter sets it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await pickWho(page, "Color Guard");
+    await expect.poll(() => selectedDrillNumbers(page)).toHaveLength(6);
+    await openFieldMenu(page, "G3");
+    await shot(page, "menu");
+    await page.getByTestId("field-menu-tab-equipment").click();
+    const box = page.getByTestId("cue-typed-box");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("rifle");
+    await page.keyboard.press("Enter");
+    await expect
+        .poll(async () => (await cues(show)).map((c) => [c.value, c.who]))
+        .toEqual([["builtin:equipment.rifle", "1,2,3,4,5,6"]]);
+});
+
+for (const [width, height] of [
+    [1600, 1000],
+    [1100, 720],
+    [800, 640],
+] as const)
+    test(`the toolbar fits a ${width} px window`, async ({ show }) => {
+        const { page } = show;
+        await page.setViewportSize({ width, height });
+        await waitForField(page);
+        await pickWho(page, "Color Guard");
+        await openTab(page, "Equipment");
+        // The cue's settings join the row: the field below doesn't move
+        const fieldTop = async () =>
+            (await page.locator("#sidebar-launcher-props").boundingBox())!.y;
+        const before = await fieldTop();
+        await chip(page, "flag").click();
+        await expect(page.getByTestId("cue-settings")).toBeVisible();
+        await waitForIdle(page);
+        expect(await fieldTop()).toBe(before);
+        await shot(page, `narrow-${width}`);
+        for (const id of ["cue-settings-delete", "who-button", "open-view3d"]) {
+            const box = await page.getByTestId(id).boundingBox();
+            if (id === "open-view3d" && !box) continue;
+            expect(box!.x).toBeGreaterThanOrEqual(0);
+            expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        }
+        // What doesn't fit is under More, and chosen from there
+        if (width >= 1600) return;
+        await page.getByTestId("cue-more").click();
+        await shot(page, `more-${width}`);
+        await chip(page, "trumpet").click();
+        await expect
+            .poll(async () => (await cues(show)).map((c) => c.value))
+            .toEqual(["builtin:equipment.trumpet"]);
+        await expect(page.getByTestId("cue-more")).toContainText("Trumpet");
+    });

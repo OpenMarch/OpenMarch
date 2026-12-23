@@ -257,6 +257,15 @@ export async function goTo(page: Page, where: string) {
 }
 
 /**
+ * Says page `name` ("Page 1") is the one being worked on: its details button by the timeline's
+ * readout, or the tablet layout's inspector heading.
+ */
+export const pageShown = (page: Page, name: string) =>
+    page
+        .getByRole("button", { name: `${name} details`, exact: true })
+        .or(page.getByRole("heading", { name, exact: true }));
+
+/**
  * Selects a page's box on the timeline ("Page 1"): the edit window is that
  * page's move, so drops and actions edit it.
  */
@@ -266,9 +275,7 @@ export async function selectPage(show: Show, pageName: string) {
         .getByRole("button", { name: pageName, exact: true })
         .and(show.page.locator("[data-timeline-range-page]"))
         .click();
-    await expect(
-        show.page.getByRole("heading", { name: pageName }),
-    ).toBeVisible();
+    await expect(pageShown(show.page, pageName)).toBeVisible();
     await expectCanvasMatchesShow(show);
 }
 
@@ -318,23 +325,29 @@ export const fieldCursorAt = (page: Page, at: { x: number; y: number }) =>
         return element ? getComputedStyle(element).cursor : null;
     }, at);
 
-/**
- * The drill numbers of the marchers the inspector shows as selected, sorted:
- * "Marcher T2" for one, "2 Marchers" and their list for several.
- */
-export async function inspectorMarchers(page: Page): Promise<string[]> {
+/** The tablet layout's inspector: "Marcher T2" for one, "2 Marchers" and their list for several */
+async function inspectorMarchers(page: Page): Promise<string[]> {
     const single = page.getByText(/^Marcher \S+$/);
     if (await single.isVisible())
         return [(await single.innerText()).replace(/^Marcher /, "")];
     const several = page.getByText(/^\d+ Marchers$/);
     if (!(await several.isVisible())) return [];
-    // The list of drill numbers under the heading
     const list = await page
         .locator("p.font-mono")
         .filter({ hasText: /^[^,]+(, [^,]+)+$/ })
         .first()
         .innerText();
     return list.split(", ").sort();
+}
+
+/**
+ * The drill numbers of the marchers the field's readout says are selected, sorted.
+ */
+export async function readoutMarchers(page: Page): Promise<string[]> {
+    const readout = page.getByTestId("selection-readout");
+    if (!(await readout.isVisible())) return inspectorMarchers(page);
+    const numbers = await readout.getAttribute("data-drill-numbers");
+    return (numbers ?? "").split(",").filter(Boolean).sort();
 }
 
 /**

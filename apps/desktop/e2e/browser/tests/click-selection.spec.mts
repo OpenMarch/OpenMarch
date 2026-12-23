@@ -5,7 +5,7 @@ import {
     drawnMarchers,
     expectCanvasMatchesShow,
     fieldCursorAt,
-    inspectorMarchers,
+    readoutMarchers,
     readField,
     selectedDrillNumbers,
     waitForIdle,
@@ -60,7 +60,7 @@ const emptyField = async (page: Page) => {
 const expectSelected = async (page: Page, drillNumbers: string[]) => {
     await expect.poll(() => selectedDrillNumbers(page)).toEqual(drillNumbers);
     // Inspector and field agree
-    await expect.poll(() => inspectorMarchers(page)).toEqual(drillNumbers);
+    await expect.poll(() => readoutMarchers(page)).toEqual(drillNumbers);
 };
 
 test.beforeEach(async ({ show }) => {
@@ -120,9 +120,9 @@ test("a selection made outside the field shows on the field", async ({
     show,
 }) => {
     const { page } = show;
-    await page.getByRole("tab", { name: "Select", exact: true }).click();
+    await page.getByTestId("who-button").click();
     await page
-        .getByRole("tabpanel", { name: "Select" })
+        .getByTestId("who-panel")
         .getByRole("button", { name: "Baritone", exact: true })
         .click();
     await expectSelected(page, ["B1", "B2"]);

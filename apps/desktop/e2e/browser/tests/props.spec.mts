@@ -335,8 +335,8 @@ test.describe("a riser that's the newest marcher", () => {
         const at = await insideRiser(page, 1);
         await page.mouse.click(at.x, at.y);
         await page.mouse.click(at.x, at.y, { button: "right" });
-        await page.getByTestId("field-menu-facing").hover();
-        await page.getByTestId("field-menu-facingSide2").click();
+        await page.getByTestId("field-menu-tab-facing").click();
+        await page.getByTestId("cue-chip-side2").click();
         await waitForIdle(page);
         await expect
             .poll(async () => (await drawnItems(page))[0].rotation)
@@ -423,8 +423,8 @@ test.describe("a riser made on measure 3, turned to side 2 there (#1242)", () =>
         const at = await insideRiser(page, 1);
         await page.mouse.click(at.x, at.y);
         await page.mouse.click(at.x, at.y, { button: "right" });
-        await page.getByTestId("field-menu-facing").hover();
-        await page.getByTestId("field-menu-facingSide1").click();
+        await page.getByTestId("field-menu-tab-facing").click();
+        await page.getByTestId("cue-chip-side1").click();
         await waitForIdle(page);
         // Side 1 from measure 1 on: the turn shows there, and it still faces side 2 once made
         await expect
@@ -448,8 +448,8 @@ test("faces a prop a direction from the field's right-click Facing menu, as a pe
     const at = await insideRiser(page, 1);
     await page.mouse.click(at.x, at.y);
     await page.mouse.click(at.x, at.y, { button: "right" });
-    await page.getByTestId("field-menu-facing").hover();
-    await page.getByTestId("field-menu-facingSide2").click();
+    await page.getByTestId("field-menu-tab-facing").click();
+    await page.getByTestId("cue-chip-side2").click();
     await waitForIdle(page);
     await expect
         .poll(() =>

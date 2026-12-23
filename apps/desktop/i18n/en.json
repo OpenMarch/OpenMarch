@@ -1300,7 +1300,11 @@
             "equipment": "Equipment",
             "select": "Select",
             "holding": "Holding",
-            "facing": "Facing"
+            "facing": "Facing",
+            "equipmentTab": "Equipment…",
+            "facingTab": "Facing…",
+            "alignmentTab": "Align and space…",
+            "lineOrder": "Line order"
         },
         "view3dCamera": {
             "name": "3D View camera",
@@ -1352,6 +1356,10 @@
             "performers": "Seen from the performers: the front sideline is at the top",
             "side1": "Seen from the side 1 end",
             "side2": "Seen from the side 2 end"
+        },
+        "readout": {
+            "label": "{name}: position and details",
+            "largest": "up to {step}"
         }
     },
     "fieldSelectTool": {
@@ -2472,7 +2480,7 @@
             "add": "Add flag…",
             "give": "Hand {name} to the selected performers",
             "empty": "Add a flag for each silk design the show uses.",
-            "hint": "Select performers, then pick a flag to hand it to them from the playhead. It's also in the field's right-click menu: Equipment › Guard equipment."
+            "hint": "Select performers, then pick a flag to hand it to them from the playhead. It's also with the rest of their equipment: right-click them on the field › Equipment."
         }
     },
     "frontEnsemble": {
@@ -4225,6 +4233,9 @@
             "moves": "Moves",
             "movesHidden": "Moves hidden",
             "showMoves": "Show Moves"
+        },
+        "pageDetails": {
+            "label": "Page {page} details"
         }
     },
     "titlebar": {
@@ -4302,7 +4313,55 @@
             "venueEdgeStadiumOnly": "Only stadiums have a turf edge."
         },
         "alignmentTabShort": "Align",
-        "pathsTab": "Paths"
+        "pathsTab": "Paths",
+        "cues": {
+            "choicesLabel": "What they do",
+            "pickWho": "Select performers first",
+            "typeLabel": "Type a change",
+            "typeEquipment": "Type: rifle 8",
+            "typeFacing": "Type: back 4",
+            "typeVisible": "Type: hide",
+            "typedLeft": "Left",
+            "typedRight": "Right",
+            "typedHide": "Hide",
+            "typedShow": "Show",
+            "typedTurn": "{name}, turning over {count, plural, one {# count} other {# counts}}",
+            "typedFor": "{name} for {count, plural, one {# count} other {# counts}}",
+            "typedUnknown": "Not something they can do",
+            "typedNoCounts": "Hiding and showing is instant: leave the counts off",
+            "settingsLabel": "Picked cue",
+            "addSelected": "Add selected",
+            "removeSelected": "Remove selected",
+            "more": "More",
+            "done": "Done with this cue",
+            "turnOver": "Turn over",
+            "turnCounts": "{count, plural, one {count} other {counts}}",
+            "turnLabel": "Counts the turn takes (0 is instant)",
+            "turnFewer": "One count shorter",
+            "turnMore": "One count longer",
+            "lastsLabel": "How long they hold it",
+            "untilNext": "Until their next change"
+        },
+        "who": {
+            "nobody": "Select",
+            "selectedCount": "{count, plural, one {# selected} other {# selected}}",
+            "clear": "Select nobody",
+            "search": "Find a section, group or equipment",
+            "addHint": "<keys></keys> adds",
+            "everyone": "Everyone",
+            "sameSection": "Same section",
+            "sameEquipment": "Same equipment",
+            "sections": "Sections",
+            "savedGroups": "Saved groups",
+            "holding": "Holding now",
+            "families": "Families",
+            "prefixes": "Drill prefixes",
+            "saveTitle": "Save the selected as a group"
+        },
+        "arrange": {
+            "pivot": "Pivot",
+            "stepsApart": "{label}: steps apart"
+        }
     },
     "updates": {
         "pill": {
@@ -5445,7 +5504,7 @@
         "lane": {
             "equipment": "Equipment",
             "foldedCount": "{groups, plural, one {# group} other {# groups}} · {count}",
-            "empty": "No equipment cues yet. Select performers, then right-click › Equipment.",
+            "empty": "No equipment cues yet. Select performers, then choose in the Equipment tab, or right-click › Equipment.",
             "selectRow": "Select these performers",
             "selectPerformers": "Select its performers",
             "markLabel": "{name}: {value}, {where}",
@@ -5466,9 +5525,9 @@
             "collapseRows": "Collapse rows",
             "expandRows": "Expand rows",
             "facing": "Facing",
-            "facingEmpty": "No facing cues yet. Select performers, then right-click › Facing.",
+            "facingEmpty": "No facing cues yet. Select performers, then choose in the Facing tab, or right-click › Facing.",
             "visible": "Visible",
-            "visibleEmpty": "No visible cues yet. Select marchers or props, then right-click › Hide from playhead.",
+            "visibleEmpty": "No visible cues yet. Select marchers or props, then choose in the Visible tab, or right-click › Hide from playhead.",
             "turnMark": "{name}: {value}, {where}",
             "dragTurnStart": "Drag to set where the turn starts",
             "turnLabel": "{icon} {amount} · {count, plural, one {# count} other {# counts}}",

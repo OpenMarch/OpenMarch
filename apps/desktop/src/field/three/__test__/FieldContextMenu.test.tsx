@@ -9,7 +9,15 @@ import {
 import { useFieldMenuPointStore } from "../fieldMenuPoint";
 import { TolgeeProvider } from "@tolgee/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
 import type { ActionId } from "@/shortcuts/definitions";
 import { registerActionHandler } from "@/shortcuts/registry";
@@ -26,6 +34,7 @@ import FieldContextMenu, {
 } from "../FieldContextMenu";
 import type { FieldMarchers } from "../fieldMarchers";
 import { useInputModeStore } from "@/stores/InputModeStore";
+import { useToolbarTabStore } from "@/stores/ToolbarTabStore";
 import { PATH_FIELD_MENU } from "@/pathways/pathPenMode";
 import { resetKeyboardSeen } from "@/stores/KeyboardSeenStore";
 import {
@@ -141,6 +150,7 @@ describe("FieldContextMenu", () => {
         await tolgee.run();
     });
     afterEach(() => {
+        useInputModeStore.getState().setPreference("auto");
         cleanup();
         handlers.splice(0).forEach((off) => off());
     });
@@ -345,19 +355,19 @@ describe("FieldContextMenu", () => {
     });
 
     it("shows an action that can't run with its reason, and running it does nothing", () => {
-        const run = handle("alignHorizontally", { enabled: false });
+        const run = handle("pasteFormation", { enabled: false });
         open();
-        const align = item("alignHorizontally")!;
-        expect(align).toHaveAttribute("aria-disabled", "true");
-        expect(item("alignHorizontally-reason-icon")).toBeTruthy();
-        fireEvent.click(align);
+        const paste = item("pasteFormation")!;
+        expect(paste).toHaveAttribute("aria-disabled", "true");
+        expect(item("pasteFormation-reason-icon")).toBeTruthy();
+        fireEvent.click(paste);
         expect(run).not.toHaveBeenCalled();
     });
 
     it("leaves out an action that can't run and can't say why, or has no handler", () => {
-        handle("alignHorizontally", { enabled: false, reason: null });
+        handle("pasteFormation", { enabled: false, reason: null });
         open();
-        expect(item("alignHorizontally")).toBeNull();
+        expect(item("pasteFormation")).toBeNull();
         expect(item("alignVertically")).toBeNull();
     });
 
@@ -404,7 +414,72 @@ describe("FieldContextMenu", () => {
         useFieldMenuPointStore.setState({ at: null });
     });
 
-    it("lists the actions in groups, with the page state commands together", () => {
+    it("with a mouse, is short: what the toolbar has a tab for is one entry that opens it", () => {
+        for (const id of FIELD_MENU_ACTIONS) handle(id);
+        for (const id of [
+            "shapeUngroup",
+            "shapeSplitHere",
+            "shapeSplit",
+        ] as const)
+            handle(id, { enabled: false, reason: null });
+        handle("shapeSplitFromHere", { enabled: false, reason: null });
+        for (const id of [...PATH_FIELD_MENU, "reverseTrail"] as const)
+            handle(id, { enabled: false, reason: null });
+        handle("showFromPlayhead", { enabled: false, checked: true });
+        open({ selectedCount: 2 });
+        const groups: string[][] = [[]];
+        for (const el of Array.from(screen.getByTestId("field-menu").children))
+            if (el.getAttribute("role") === "separator") groups.push([]);
+            else
+                groups[groups.length - 1]!.push(
+                    el.getAttribute("data-testid")!.replace("field-menu-", ""),
+                );
+        expect(groups).toEqual([
+            ["editSelectedItem", "resizeSelectedItem", "lockSelectedItem"],
+            // Hide or Show: only the one that changes something
+            ["tab-equipment", "tab-facing", "hideFromPlayhead"],
+            [
+                "copyFormation",
+                "pasteFormation",
+                "pasteFormationInPlace",
+                "pasteMirrored",
+            ],
+            ["selectSameSection", "selectSameEquipment", "selectAllMarchers"],
+            ["shapeGroup"],
+            [
+                "timelineHoldFromPrevious",
+                "timelineHoldOverWindow",
+                "setSelectedMarchersToPreviousPage",
+                "hold-style",
+            ],
+            ["splitSelectedIntoNewMove", "timelineSplitMoveAtPlayhead"],
+            [
+                "tab-alignment",
+                "order",
+                "swapMarchers",
+                "setSelectedMarchersToNextPage",
+            ],
+            ["fieldEditMode"],
+        ]);
+        openSub("hold-style");
+        expect(item("timelineHoldStyleMarkTime")).toHaveTextContent(
+            /^Mark time/,
+        );
+        fireEvent.click(screen.getByTestId("field-menu-tab-facing"));
+        expect(useToolbarTabStore.getState().tab).toBe("facing");
+    });
+
+    it("with a mouse and nobody selected, leaves picking groups to the who button", () => {
+        for (const id of FIELD_MENU_ACTIONS) handle(id);
+        open({ selectedCount: 0 });
+        expect(item("selectAllMarchers")).toBeTruthy();
+        expect(item("selectSameSection")).toBeNull();
+        expect(screen.queryByTestId("field-menu-tab-equipment")).toBeNull();
+        expect(screen.queryByTestId("field-menu-tab-alignment")).toBeNull();
+    });
+
+    it("lists the actions in groups, with the page state commands together (touch layout)", () => {
+        useInputModeStore.getState().setPreference("touch");
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         handle("shapeGroup", { enabled: false, reason: null });
         handle("shapeUngroup", { enabled: false, reason: null });
@@ -500,6 +575,7 @@ describe("FieldContextMenu", () => {
     });
 
     it("shows Hold style as a group while any of it can run, with the style in effect checked (#775)", () => {
+        useInputModeStore.getState().setPreference("touch");
         const styles = [
             "timelineHoldStyleDefault",
             "timelineHoldStyleStand",
@@ -537,6 +613,7 @@ describe("FieldContextMenu", () => {
     });
 
     it("keeps room for a check only in front of the page state commands", () => {
+        useInputModeStore.getState().setPreference("touch");
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         open();
         // The check slot is a fixed-width span ahead of the words
@@ -664,13 +741,13 @@ describe("FieldContextMenu", () => {
     });
 
     it("offers Swap only with two marchers selected", () => {
-        // Three selected: its handler says it can't, and why
+        // Three selected: its handler says it can't
         const off = handle("swapMarchers", {
             enabled: false,
             reason: "Select 2 marchers to swap them",
         });
         open({ selectedCount: 3 });
-        expect(item("swapMarchers")).toHaveAttribute("aria-disabled", "true");
+        expect(item("swapMarchers")).toBeNull();
         cleanup();
         handlers.splice(0).forEach((h) => h());
         void off;
@@ -773,7 +850,8 @@ describe("FieldContextMenu", () => {
         });
     });
 
-    describe("Select › (#1359)", () => {
+    describe("Select › (#1359), in the touch layout", () => {
+        beforeEach(() => useInputModeStore.getState().setPreference("touch"));
         /** The direct children of an open submenu, as test ids without the prefix */
         const entries = (testId: string) =>
             Array.from(
@@ -1005,6 +1083,7 @@ describe("FieldContextMenu", () => {
     });
 
     it("lists every action it offers by its label", () => {
+        useInputModeStore.getState().setPreference("touch");
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         open({ selectedCount: 2 });
         expect(

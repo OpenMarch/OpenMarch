@@ -418,7 +418,7 @@ test("the copied picture is the app's own: still there after a reload", async ({
     expect((await shapeOverlay(page))!.spots).toHaveLength(4);
 });
 
-test("the field menu offers Copy, Paste and Paste exactly: the pastes only once something is copied, saying why", async ({
+test("the field menu offers Copy, Paste and Paste exactly: the pastes only once something is copied, Paste saying why", async ({
     show,
 }) => {
     const { page } = show;
@@ -437,12 +437,11 @@ test("the field menu offers Copy, Paste and Paste exactly: the pastes only once 
     await openOn("T1");
     await expect(item("copyFormation")).toBeEnabled();
     await expect(item("pasteFormation")).toBeDisabled();
-    await expect(item("pasteFormationInPlace")).toBeDisabled();
-    // Greyed out, they say why behind a ?
-    for (const id of ["pasteFormation", "pasteFormationInPlace"])
-        await expect(page.getByTestId(`field-menu-${id}-reason`)).toHaveText(
-            "Copy marchers first",
-        );
+    // Greyed out, it says why behind a ?, for the other pastes too: they show once they can run
+    await expect(
+        page.getByTestId("field-menu-pasteFormation-reason"),
+    ).toHaveText("Copy marchers first");
+    await expect(item("pasteFormationInPlace")).toHaveCount(0);
     await item("copyFormation").click();
     await expect(menu).toBeHidden();
     await expect(chip(page)).toContainText("2 marchers");

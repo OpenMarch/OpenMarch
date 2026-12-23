@@ -166,6 +166,8 @@ import { useEquipmentIcons } from "@/cues/useEquipmentIcons";
 import { useFieldFacing } from "@/cues/useFieldFacing";
 import { useFieldPresence } from "@/cues/useFieldPresence";
 import { useShowCues } from "@/cues/useShowCues";
+import { usePreviewedCues } from "@/cues/cuePreview";
+import { useCueTabOpen } from "@/stores/ToolbarTabStore";
 import { useFlagPictures } from "./useFlagPictures";
 import OverlayLayer from "./layers/OverlayLayer";
 import StartFlagLayers from "./StartFlagLayers";
@@ -383,7 +385,8 @@ function ThreeFieldView() {
     );
     const numbersOnly = labelForm === "numbers";
     // The show's cues, compiled once for the equipment icons and the facing carets
-    const showCues = useShowCues();
+    // with a cue tab's choice previewed in them while it's pointed at or typed
+    const showCues = usePreviewedCues(useShowCues());
     // What a performer holds, by their drill number, when it isn't their section's usual (#992)
     const equipmentIcons = useEquipmentIcons(showCues);
     const flagPictures = useFlagPictures(equipmentIcons !== null);
@@ -398,9 +401,11 @@ function ThreeFieldView() {
     );
     // Which way each performer faces at the playhead (#1316): one source for the carets in front
     // of their dots, drawn while Show facing is on, and the figures, which turn with it (#1371)
-    const facingCarets = useUiSettingsStore(
+    const facingShown = useUiSettingsStore(
         (s) => s.uiSettings.facingArrows === true,
     );
+    // The Facing tab open shows which way everyone faces, as Show facing does
+    const facingCarets = useCueTabOpen("facing") || facingShown;
     const turning = useFieldFacing(
         showCues,
         facingCarets || performerFigures !== "off",

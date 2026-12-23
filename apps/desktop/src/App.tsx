@@ -103,6 +103,7 @@ import {
     type InspectorChoices,
 } from "./utilities/inspectorLayout";
 import InspectorDock from "@/components/layout/InspectorDock";
+import SelectionReadout from "@/components/canvas/display/SelectionReadout";
 import WindowTooSmallNotice from "@/components/layout/WindowTooSmallNotice";
 import { useWindowSize } from "./hooks/useWindowSize";
 import { siteUrl } from "@/global/siteUrl";
@@ -474,6 +475,11 @@ function App() {
                                                                         }
                                                                     />
                                                                     <FieldDisplayBar />
+                                                                    {/* The touch layout keeps its Inspector for this */}
+                                                                    {!preview &&
+                                                                        !isTouchMode && (
+                                                                            <SelectionReadout />
+                                                                        )}
                                                                 </>
                                                             )}
                                                         </div>
@@ -492,24 +498,30 @@ function App() {
                                                             </div>
                                                         </TimelineSplitter>
                                                     </div>
-                                                    {!preview && (
-                                                        <InspectorDock
-                                                            layout={inspector}
-                                                            onOpenChange={
-                                                                setInspectorOpen
-                                                            }
-                                                            className={clsx(
-                                                                tempoModeClass,
-                                                                recordModeClass,
-                                                            )}
-                                                            inert={
-                                                                tempoMode ||
-                                                                recordMode
-                                                            }
-                                                        >
-                                                            <Inspector />
-                                                        </InspectorDock>
-                                                    )}
+                                                    {/* Only the touch layout still has an Inspector: with a mouse, what it
+                                                        held is where it's used (the toolbar, the field's readout, the
+                                                        timeline's page details) */}
+                                                    {!preview &&
+                                                        !!isTouchMode && (
+                                                            <InspectorDock
+                                                                layout={
+                                                                    inspector
+                                                                }
+                                                                onOpenChange={
+                                                                    setInspectorOpen
+                                                                }
+                                                                className={clsx(
+                                                                    tempoModeClass,
+                                                                    recordModeClass,
+                                                                )}
+                                                                inert={
+                                                                    tempoMode ||
+                                                                    recordMode
+                                                                }
+                                                            >
+                                                                <Inspector />
+                                                            </InspectorDock>
+                                                        )}
                                                 </div>
                                             </>
                                             <Toaster />

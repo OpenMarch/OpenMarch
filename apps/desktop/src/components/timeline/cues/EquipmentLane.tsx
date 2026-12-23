@@ -89,6 +89,7 @@ import {
 import type { ActionId } from "@/shortcuts/definitions";
 import { getActionLabel } from "@/shortcuts/labels";
 import { useIsPlaying } from "@/context/IsPlayingContext";
+import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import {
     facingMarcherIds,
     useShowCues,
@@ -774,11 +775,21 @@ function EquipmentRow({
 }) {
     const { t } = useTranslate();
     const rowName = useRowNameWidth<HTMLButtonElement>();
+    // With performers selected, their rows stand out and the others step back
+    const selected = useSelectedMarchers()?.selectedMarchers;
+    const theirs =
+        selected && selected.length > 0
+            ? selected.some((m) => row.marcherIds.includes(m.id))
+            : null;
     return (
         <div
             data-testid={`${testId}-row`}
             data-marchers={row.marcherIds.join(",")}
-            className="relative"
+            data-selected={theirs || undefined}
+            className={clsx(
+                "relative transition-opacity duration-150",
+                theirs === false && "opacity-50 hover:opacity-100",
+            )}
             style={{ height: ROW }}
         >
             {children(rowName.width)}

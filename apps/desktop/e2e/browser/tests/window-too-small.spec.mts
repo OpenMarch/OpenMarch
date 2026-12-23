@@ -1,3 +1,4 @@
+import { pageShown } from "../app.mjs";
 import { test, expect } from "../fixtures.mjs";
 
 test("says when the window is too small, and comes back when it grows", async ({
@@ -5,7 +6,7 @@ test("says when the window is too small, and comes back when it grows", async ({
 }) => {
     const { page } = show;
     const notice = page.getByTestId("window-too-small");
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
     await expect(notice).toBeHidden();
 
     await page.setViewportSize({ width: 700, height: 800 });
@@ -20,7 +21,7 @@ test("says when the window is too small, and comes back when it grows", async ({
 
     await page.setViewportSize({ width: 768, height: 600 });
     await expect(notice).toBeHidden();
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
 });
 
 test("keeps focus and shortcuts away from the app behind it", async ({
@@ -28,7 +29,7 @@ test("keeps focus and shortcuts away from the app behind it", async ({
 }) => {
     const { page } = show;
     const notice = page.getByTestId("window-too-small");
-    await expect(page.getByRole("heading", { name: "Page 0" })).toBeVisible();
+    await expect(pageShown(page, "Page 0")).toBeVisible();
 
     await page.setViewportSize({ width: 700, height: 800 });
     await expect(notice).toBeVisible();

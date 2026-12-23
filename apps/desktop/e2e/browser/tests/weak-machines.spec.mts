@@ -6,6 +6,7 @@ import {
     expectCanvasMatchesShow,
     selectedDrillNumbers,
     waitForField,
+    pageShown,
 } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 import type { FieldTestQuality } from "../../../src/field/fieldTestApi";
@@ -214,13 +215,9 @@ test.describe("with no WebGL", () => {
             }),
         );
         // The rest of the app still works: the show is open and pages change
-        await expect(
-            page.getByRole("heading", { name: "Page 0" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 0")).toBeVisible();
         await page.keyboard.press("e");
-        await expect(
-            page.getByRole("heading", { name: "Page 1" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1")).toBeVisible();
 
         // Trying again without WebGL explains again, still without crashing
         await unavailable.getByRole("button", { name: "Try again" }).click();
@@ -243,7 +240,7 @@ test("a lost WebGL context comes back and the field draws the show again", async
     await expect.poll(async () => (await quality(page)).contextLost).toBe(true);
     // The show moves on while the context is gone
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
 
     await restoreContext(page);
     await expect
@@ -270,7 +267,7 @@ test("a WebGL context that doesn't come back is replaced, without reopening the 
     await loseContext(page);
     await expect.poll(async () => (await quality(page)).contextLost).toBe(true);
     await page.keyboard.press("e");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
 
     // Never restored: the field starts over on a new canvas
     await expect(page.locator(`${FIELD_CANVAS}[data-om-lost]`)).toHaveCount(0, {

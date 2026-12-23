@@ -6,6 +6,8 @@ import {
     createMarchers,
     drawnMarchers,
     expectCanvasMatchesShow,
+    pageShown,
+    readoutMarchers,
 } from "../app.mjs";
 import { fourFourShowSql } from "../seed.mjs";
 import { savedPosition, savedPositions } from "../positions.mjs";
@@ -69,9 +71,9 @@ test("dragging a marcher saves its new position", async ({ show }) => {
     ).toBeLessThan(1);
     expect(await others()).toEqual(othersBefore);
     await expectCanvasMatchesShow(show);
-    await expect(
-        page.getByRole("heading", { name: `Marcher ${marcher.drillNumber}` }),
-    ).toBeVisible();
+    await expect
+        .poll(() => readoutMarchers(page))
+        .toEqual([marcher.drillNumber]);
 });
 
 test("undo and redo a move", async ({ show }) => {
@@ -106,9 +108,7 @@ test.describe("with measures", () => {
         const { page } = show;
         await createMarchers(page, { quantity: 8, section: "Baritone" });
         await addPageAt(page, 5);
-        await expect(
-            page.getByRole("heading", { name: "Page 1" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1")).toBeVisible();
         await expectCanvasMatchesShow(show);
         const marcher = await visibleMarcher(page);
         const onPage0 = await savedPosition(show, marcher.id, 0);
@@ -122,9 +122,7 @@ test.describe("with measures", () => {
 
         // Going back shows the marcher where page 0 has it.
         await page.keyboard.press("q");
-        await expect(
-            page.getByRole("heading", { name: "Page 0" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 0")).toBeVisible();
         await expectCanvasMatchesShow(show);
     });
 });

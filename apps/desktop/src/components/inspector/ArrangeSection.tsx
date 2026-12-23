@@ -67,7 +67,7 @@ function RotateRow() {
  * and pointing at one shows where on the field. A pivot dragged onto a marcher or a free spot
  * lights none.
  */
-function SelectionPivotGrid() {
+export function SelectionPivotGrid() {
     const editor = useActiveEditor();
     return editor ? <EditorPivotGrid editor={editor} /> : null;
 }
@@ -77,7 +77,7 @@ function SelectionPivotGrid() {
  * there without a modifier key (taste: every action reachable without one); its tooltip names
  * the fast path, $mod-dragging the dot on the field.
  */
-function SelectionPivotPick() {
+export function SelectionPivotPick() {
     const editor = useActiveEditor();
     return editor ? <EditorPivotPick editor={editor} /> : null;
 }

@@ -5,6 +5,7 @@ import {
     drawnMarchers,
     expectCanvasMatchesShow,
     waitForField,
+    pageShown,
 } from "../app.mjs";
 import { fourFourShowSql } from "../seed.mjs";
 import { savedPosition } from "../positions.mjs";
@@ -18,7 +19,7 @@ test("a show built in the app looks the same after a reload", async ({
     const { page } = show;
     await createMarchers(page, { quantity: 6, section: "Trumpet" });
     await addPageAt(page, 5);
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
 
     // Move one marcher on page 1 so the pages differ.
@@ -55,6 +56,6 @@ test("a show built in the app looks the same after a reload", async ({
     // To page 1's end with End (last page). Not Shift+E: since #178 it steps one beat, which stops
     // partway through page 1's move, where the saved end-of-page spots don't apply (#256)
     await page.keyboard.press("End");
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await expectCanvasMatchesShow(show);
 });

@@ -9,12 +9,15 @@ import {
 import ActionButton from "@/shortcuts/ActionButton";
 import ToolbarSection from "@/components/toolbar/ToolbarSection";
 import MarcherPositionsMenu from "@/components/toolbar/MarcherPositionsMenu";
+import { useIsTouchMode } from "@/stores/InputModeStore";
+import ArrangeBar from "@/components/toolbar/ArrangeBar";
 import { clsx } from "clsx";
 import CoordinateRoundingSettings from "@/components/field/CoordinateRoundingSettings";
 import { useTranslate } from "@tolgee/react";
 
 export default function AlignmentTab() {
     const { t } = useTranslate();
+    const isTouch = useIsTouchMode();
     const uiSettings = useUiSettingsStore(
         useShallow((s) => ({
             lockX: s.uiSettings.lockX,
@@ -68,6 +71,8 @@ export default function AlignmentTab() {
                 {/* -- */}
             </ToolbarSection>
             <SetMarcherPositionsDropdown />
+            {/* The touch layout has these in its Inspector */}
+            {!isTouch && <ArrangeBar />}
         </div>
     );
 }

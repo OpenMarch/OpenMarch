@@ -1,5 +1,10 @@
 import { test, expect, type Show } from "../fixtures.mjs";
-import { addPageAt, createMarchers, expectCanvasMatchesShow } from "../app.mjs";
+import {
+    addPageAt,
+    createMarchers,
+    expectCanvasMatchesShow,
+    pageShown,
+} from "../app.mjs";
 import { fourFourShowSql } from "../seed.mjs";
 import { savedPositions } from "../positions.mjs";
 
@@ -15,7 +20,7 @@ test("adds a page that starts where the marchers already are", async ({
     await addPageAt(page, 5);
 
     // The new page is selected and starts on a later beat than page 0.
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     const pages = await show.query<{ id: number; start: number }>(
         `SELECT pages.id, beats.position AS start
          FROM pages INNER JOIN beats ON beats.id = pages.start_beat
@@ -42,13 +47,9 @@ test.describe("page shortcuts", () => {
         const { page } = show;
         await createMarchers(page, { quantity: 2, section: "Baritone" });
         await addPageAt(page, 3);
-        await expect(
-            page.getByRole("heading", { name: "Page 1" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 1")).toBeVisible();
         await addPageAt(page, 5);
-        await expect(
-            page.getByRole("heading", { name: "Page 2" }),
-        ).toBeVisible();
+        await expect(pageShown(page, "Page 2")).toBeVisible();
         await expectCanvasMatchesShow(show);
     };
 
@@ -56,7 +57,7 @@ test.describe("page shortcuts", () => {
     // timeline mode no longer shows. Fix the expectation before turning it back on.
     test.fixme("moves between pages with the keyboard", async ({ show }) => {
         const { page } = show;
-        const heading = (name: string) => page.getByRole("heading", { name });
+        const heading = (name: string) => pageShown(page, name);
         const expectPage = async (name: string) => {
             await expect(heading(name)).toBeVisible();
             await expectCanvasMatchesShow(show);
@@ -84,9 +85,7 @@ test.describe("page shortcuts", () => {
 
         await show.page.keyboard.press("q");
 
-        await expect(
-            show.page.getByRole("heading", { name: "Page 1" }),
-        ).toBeVisible();
+        await expect(pageShown(show.page, "Page 1")).toBeVisible();
     });
 });
 
@@ -96,9 +95,9 @@ test.describe("page shortcuts", () => {
 test("the page ruler names each page on its own box", async ({ show }) => {
     const { page } = show;
     await addPageAt(page, 3);
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
     await addPageAt(page, 5);
-    await expect(page.getByRole("heading", { name: "Page 2" })).toBeVisible();
+    await expect(pageShown(page, "Page 2")).toBeVisible();
     const ruler = page.getByTestId("timeline-page-ruler");
     const box = (name: string) =>
         ruler.getByRole("button", { name: `Page ${name}`, exact: true });
@@ -114,7 +113,7 @@ test("choosing where to place all marchers closes the menu", async ({
     const { page } = show;
     await createMarchers(page, { quantity: 2, section: "Baritone" });
     await addPageAt(page, 3);
-    await expect(page.getByRole("heading", { name: "Page 1" })).toBeVisible();
+    await expect(pageShown(page, "Page 1")).toBeVisible();
 
     await page.getByRole("tab", { name: "Alignment" }).click();
     await page

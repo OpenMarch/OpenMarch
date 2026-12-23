@@ -324,6 +324,8 @@ export interface TimelineCommonProps
     readonly showTransport?: boolean;
     /** The playback clock shown in the transport. The app passes its audio clock; stories pass none. */
     readonly transportClock?: ReactNode;
+    /** The button for the page's details, after the readout */
+    readonly transportPageDetails?: ReactNode;
     /**
      * A timeline that only navigates (Preview): page
      * boxes select and the ruler seeks, but nothing draws a range. The owner passes no editing
