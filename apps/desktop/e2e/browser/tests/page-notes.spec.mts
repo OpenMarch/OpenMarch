@@ -229,7 +229,9 @@ test.describe("when saving fails", () => {
 
     test("the notes are kept, and saved the next time the box or page is left", async ({
         show,
+        target,
     }) => {
+        test.skip(target !== "browser", "Fails the browser's own IPC call");
         const { page } = show;
         await selectPage(show, "Page 1");
         await page.evaluate(() => {
