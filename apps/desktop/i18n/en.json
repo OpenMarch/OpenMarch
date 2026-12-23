@@ -124,7 +124,6 @@
             "exportToMobileKeywords": "phone app upload",
             "exportVideo": "Export video…",
             "exportVideoKeywords": "mp4 movie render",
-            "importMusicXml": "Import MusicXML…",
             "insertAudio": "Add audio file…",
             "loadDialogue": "Open file…",
             "newDialogue": "New file…",
@@ -330,7 +329,17 @@
             "viewFromPerformers": "View field from performers",
             "viewFromAudience": "View field from audience",
             "rotateFieldViewClockwise": "Rotate field view clockwise",
-            "rotateFieldViewCounterclockwise": "Rotate field view counterclockwise"
+            "rotateFieldViewCounterclockwise": "Rotate field view counterclockwise",
+            "fieldZoomIn": "Zoom the field in",
+            "fieldZoomOut": "Zoom the field out",
+            "fieldZoomReset": "Reset field zoom and center",
+            "fieldZoomKeywords": "zoom magnify field closer farther scale plus minus fit whole 100 percent",
+            "sidebarPanel": "{item} panel",
+            "sidebarPanelKeywords": "sidebar panel open close show hide",
+            "toggleInspector": "Show or hide inspector",
+            "toggleInspectorKeywords": "inspector side panel drawer details selected marchers page",
+            "toolbarTab": "{item} tab",
+            "toolbarTabKeywords": "toolbar tab switch tools open"
         },
         "items": {
             "edit": "Edit selected prop or equipment",
@@ -546,6 +555,7 @@
         "offInPreview": "Not in Preview — exit Preview to edit",
         "previewUndoCutsOnly": "In Preview, Undo and Redo only take back changes to Director cameras",
         "offInEditMusic": "Not while editing music — select Done to go back",
+        "offInRecordMode": "Not in Record mode — select Done to go back",
         "shape": "Shape",
         "next": "Next",
         "done": "Done",
@@ -5145,6 +5155,8 @@
         "zoom": {
             "group": "Zoom",
             "in": "Zoom in",
+            "atMax": "The field is zoomed all the way in",
+            "atMin": "The field is zoomed all the way out",
             "out": "Zoom out",
             "reset": "Zoom {zoom}%, reset zoom and center",
             "resetAndCenter": "Reset Zoom and Center"

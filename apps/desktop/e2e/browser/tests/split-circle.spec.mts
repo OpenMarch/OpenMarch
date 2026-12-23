@@ -113,7 +113,7 @@ async function markSpots(
 }
 
 test.describe("a circle, cut across from every gap", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
@@ -294,7 +294,7 @@ async function expectArcs(
 }
 
 test.describe("a circle, cut unevenly with a mouse", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
@@ -375,7 +375,6 @@ test.describe("a circle, cut with a finger", () => {
         // A touch screen, in the touch layout; the circle is placed with the mouse
         touchScreen: true,
         initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
-        allowedPageErrors: [/Audio worklet error/],
     });
 
     test.beforeEach(async ({ show }) => {
@@ -428,7 +427,7 @@ test.describe("a circle, cut with a finger", () => {
 });
 
 test.describe("a circle, split from the keyboard", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
@@ -513,7 +512,7 @@ test.describe("a circle, split from the keyboard", () => {
 });
 
 test.describe("a closed Arc, split like a circle", () => {
-    test.use({ seedSql: SEED, allowedPageErrors: [/Audio worklet error/] });
+    test.use({ seedSql: SEED });
 
     test.beforeEach(async ({ show }) => {
         await expectCanvasMatchesShow(show);
