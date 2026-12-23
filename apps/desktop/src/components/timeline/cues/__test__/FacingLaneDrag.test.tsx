@@ -39,6 +39,7 @@ import { setActiveFieldEditor } from "@/field/editor/activeFieldEditor";
 import type { FieldEditor } from "@/field/editor/fieldEditor";
 import { useTimelinePointer } from "../../TimelinePrimitives";
 import type { TimelineBeatRange } from "../../TimelineViewModel";
+import { endlessIdOf } from "@/timeline/endlessTimeline";
 
 // The edits a drag writes, instead of the database
 const written: CueEdit[] = [];
@@ -47,6 +48,16 @@ vi.mock("@/hooks/queries/useCues", async (original) => ({
     editCuesMutationOptions: () => ({
         mutationFn: async (edit: CueEdit) => {
             written.push(edit);
+        },
+    }),
+}));
+
+// The count grid times the endless counts the timeline draws past the stored ones (#338)
+vi.mock("@/hooks/useTimingObjects", () => ({
+    useTimingObjects: () => ({
+        countGrid: {
+            durationAt: () => 0.5,
+            timeAtBeat: (beat: number) => Math.max(0, beat - 1) * 0.5,
         },
     }),
 }));
@@ -135,6 +146,8 @@ function renderLane(
         onSelectRange?: (range: TimelineBeatRange) => void;
         /** Who's selected: the lane draws their rows (both guard members unless said) */
         selectedIds?: readonly number[];
+        /** The beats the timeline draws: past the stored ones when more */
+        beatCount?: number;
     } = {},
 ) {
     const compiled = compileShowCues(marchers, beats, cues);
@@ -153,7 +166,7 @@ function renderLane(
                             top: 0,
                             width: 2000,
                             pixelsPerBeat: PPB,
-                            beatCount: beats.length,
+                            beatCount: timeline.beatCount ?? beats.length,
                             snapBeats,
                             pageBeats,
                             downbeats,
@@ -513,6 +526,24 @@ describe("one row of keyframes (#1315)", () => {
         ]);
         // A drag selects nobody
         expect(select).not.toHaveBeenCalled();
+    });
+});
+
+describe("dragging a cue past the stored counts (#338)", () => {
+    const keyAt = (container: HTMLElement, count: number) =>
+        container.querySelector(
+            `[data-testid="facing-lane-key"][data-count="${count}"]`,
+        )!;
+    it("moves it onto the endless count the timeline draws there, which the write stores", async () => {
+        const { container } = renderLane([cue(1, 44, "side2")], {
+            selectedIds: [],
+            beatCount: beats.length + 16,
+        });
+        // Count 44 is spec beat 45; 8 counts on is spec beat 53, 4 past the last stored (48)
+        await dragBy(keyAt(container, 44), 8 * PPB);
+        expect(written.at(-1)?.modifiedCues).toEqual([
+            { id: 1, beatId: endlessIdOf(53) },
+        ]);
     });
 });
 
