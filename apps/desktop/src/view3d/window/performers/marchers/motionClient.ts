@@ -28,10 +28,15 @@ export interface MotionWorkerLike {
 }
 
 /**
- * A worker that owes an answer and hasn't said anything for this long (ms) is
- * taken for hung: several times what the largest bake takes on a slow
- * Chromebook. Only the worker itself resets it: asking for more, or
- * cancelling, doesn't, so editing on can't put a hung worker's end off.
+ * A worker that owes work and hasn't delivered any for this long (ms) is taken
+ * for hung: several times what the largest bake takes on a slow Chromebook.
+ *
+ * Only a finished bake or change starts it over. Asking for more, cancelling,
+ * and the worker's word that it dropped or couldn't do a request don't, so
+ * editing on can't put off the end of a worker stuck on a download. A slow
+ * worker is safe from edits that keep replacing its bakes: it finishes the one
+ * it has started and delivers it though nobody waits for it any more, and
+ * that counts.
  */
 export const SILENT_MS = 60_000;
 
@@ -127,13 +132,13 @@ export class MotionClient {
     private receive(res: MotionResponse): void {
         const waiter = this.owed.get(res.id);
         this.owed.delete(res.id);
-        this.listen();
+        if ("reply" in res || this.owed.size === 0) this.listen();
         if (!waiter || "cancelled" in res) return;
         if ("error" in res) waiter.reject(new Error(res.error));
         else waiter.resolve(res.reply);
     }
 
-    /** Waits up to {@link SILENT_MS} for the worker's next message, while it owes one. */
+    /** Waits up to {@link SILENT_MS} from now for finished work, while the worker owes any. */
     private listen(): void {
         clearTimeout(this.watch);
         if (this.owed.size === 0) return;

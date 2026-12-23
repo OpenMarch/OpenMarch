@@ -163,22 +163,81 @@ describe("the motion worker's client", () => {
         expect(workers[0].terminate).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps a worker that answers late, or says what it dropped, through steady edits", () => {
-        let last: number | null = null;
-        const refused = editFor(SILENT_MS * 10, 17_000, (w) => {
-            // the bake before this one was at work when it was let go: its answer comes now
-            if (last !== null) {
-                const n = w.sent.length;
-                w.answer(
-                    last,
-                    n % 2 ? { reply: reply(n) } : { cancelled: true },
-                );
+    /**
+     * Answers as `motion.worker.ts` does: one request at a time, each taking
+     * `takesMs`; one cancelled before its turn is dropped with a word, one
+     * cancelled after it is finished and delivered all the same.
+     */
+    const work = (w: FakeWorker, takesMs: number) => {
+        const waiting: number[] = [];
+        let busy = false;
+        const next = () => {
+            const id = waiting.shift();
+            busy = id !== undefined;
+            if (id === undefined || takesMs === Infinity) return;
+            setTimeout(() => {
+                w.answer(id, { reply: reply(id) });
+                next();
+            }, takesMs);
+        };
+        w.postMessage = (m) => {
+            w.sent.push(m);
+            if (m.op !== "cancel") {
+                waiting.push(m.id);
+                if (!busy) next();
+                return;
             }
-            last = w.sent.at(-1)!.id;
-        });
-        expect(workers[0].terminate).not.toHaveBeenCalled();
-        expect(refused).toEqual([]);
+            const i = waiting.indexOf(m.id);
+            if (i < 0) return;
+            waiting.splice(i, 1);
+            setTimeout(() => w.answer(m.id, { cancelled: true }), 1);
+        };
+    };
+
+    it.each([5_000, 17_000, 59_000])(
+        "takes a worker stuck on a download for hung on time, though it confirms what edits cancel (every %i ms)",
+        async (everyMs) => {
+            let ended = 0;
+            const start = Date.now();
+            client.start();
+            work(workers[0], Infinity);
+            workers[0].terminate.mockImplementation(
+                () => (ended = Date.now() - start),
+            );
+            editFor(SILENT_MS * 2, everyMs);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ended).toBe(SILENT_MS);
+        },
+    );
+
+    it("doesn't take a refusal for work while more is owed", () => {
+        const a = client.row(ROW);
+        a.catch(() => undefined);
+        client.row(ROW).catch(() => undefined);
+        const [w] = workers;
+        vi.advanceTimersByTime(SILENT_MS - 1);
+        w.answer(w.sent[0].id, { error: "no clip" });
+        vi.advanceTimersByTime(1);
+        expect(w.terminate).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+        [5_000, 45_000],
+        [17_000, 45_000],
+        [17_000, 20_000],
+        [59_000, 59_000],
+    ])(
+        "keeps a slow worker whose bakes edits keep replacing (every %i ms, %i ms a bake)",
+        async (everyMs, takesMs) => {
+            client.start();
+            work(workers[0], takesMs);
+            const refused = editFor(SILENT_MS * 10, everyMs);
+            await vi.advanceTimersByTimeAsync(SILENT_MS * 3);
+            expect(workers[0].terminate).not.toHaveBeenCalled();
+            expect(refused).toEqual([]);
+            expect(vi.getTimerCount()).toBe(0);
+        },
+    );
 
     it("tells the worker when nobody waits for a bake any more", () => {
         const { cancel } = client.bake(BAKE);

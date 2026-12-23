@@ -40,7 +40,11 @@ export type MotionRequest =
 
 export type MotionReply = BakedChannels | RowReply;
 
-/** Every request gets exactly one, a cancelled one too: the client tells a hung worker by it. */
+/**
+ * Every request gets exactly one, a cancelled one too: the client keeps count of what's owed by it. A
+ * bake cancelled once it has started is still finished and delivered: that is
+ * how the client tells a slow worker from a hung one (`SILENT_MS`).
+ */
 export type MotionResponse =
     | { id: number; reply: MotionReply }
     | { id: number; error: string }
