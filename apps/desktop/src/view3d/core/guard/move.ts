@@ -285,9 +285,11 @@ export interface GuardMove {
          * Whether the last of the prep drives the throw (`DRIVE` in
          * `sample.ts`): the hands speed the piece up into the release and
          * follow through after it. Absent: true. False for a toss whose
-         * hands stay where they are.
+         * hands stay where they are. "right": the throwing hand alone, the
+         * left one waiting still (a swing flag's free arm, or a pair's
+         * other flag in it).
          */
-        drive?: boolean;
+        drive?: boolean | "right";
         /**
          * Whether the head follows the piece up and down by the toss's
          * height (`eyes.ts`). By default tracking sets pitch and neck,

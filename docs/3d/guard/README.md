@@ -577,7 +577,9 @@ the piece and the arms' swing round the shoulders inside the move
 checks' and the arms test's limits, with a margin, and no arm straighter
 in the follow-through than the toss itself makes it. Where they can give
 none, as in today's blade toss, the toss plays as its keys have it. A toss
-whose hands stay where they are sets `air.drive: false` (the flag pop).
+whose hands stay where they are sets `air.drive: false` (the flag pop), and
+one whose left hand waits while the right throws sets `"right"` (the swing
+toss).
 Authors don't key the drive: keying the push into a prep as well would
 drive it twice.
 

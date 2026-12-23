@@ -5,8 +5,10 @@ A swing flag's and double swing flags' positions and moves as built in
 How the move system works is in [README.md](README.md). Everything here is
 dated 2026-12-21, and the momentum 2026-12-22. The owner set its direction:
 circular work, parallel to the front sideline, with arms that bend, for one flag as much as
-for two. The names, sizes and counts are a **first take** until the owner or
-a guard instructor has checked them. The names are modern color guard
+for two. The owner settled the move names, the circle's
+counts, the low sweep and the free arm on 2026-12-22; the sizes, the toss and
+the other counts are a **first take** until the owner or a guard instructor
+has checked them. The names are modern color guard
 (WGI and DCI). Directions are the performer's own: "right" is the
 performer's right.
 
@@ -146,9 +148,14 @@ or low sweeps, one trip over the top and back.
 - **Into or out of up 45, side and high** a figure changes over half a
   count, and a low sweep three quarters out of high (`entersFor`): every figure
   starts at down 45 from rest, and a quarter count snapped the pole there. That time comes out of the cue: 4 counts from up 45 back to up 45
-  has room for one circle, and 5 has room for two.
-- **The swing toss** dips in for the first half of its count of prep, folds a
-  little, swings out and up, and lets the pole go at up 45. It turns in the
+  has room for one circle, and 5 has room for two. Over the top is one loop
+  of 4 counts, so from any of those it needs 5: a 4 count cue there goes to
+  down 45 and back without it (`HornPlan.short` says so).
+- **The swing toss** has a count and a half of prep: it dips in, folds a
+  little, swings out and up at an even pace and lets the pole go at up 45, no
+  faster than the air carries it on (2026-12-22: it used to snap the last
+  55 degrees in a fifth of a count and brake as it left the hand). A bigger
+  toss is driven harder by the right hand alone. It turns in the
   plane across the body about the middle of the pole (0.6 m from the fist,
   `TOSS_BALANCE`), to 8 ft for a 1 and 11 ft for a 2 (`TOSS_PEAKS`). The
   throwing hand waits out to the side, open.
@@ -188,12 +195,14 @@ or low sweeps, one trip over the top and back.
 - The two silks of a pair don't know of each other: where the leading one
   trails over the other it can pass through it.
 
+## Settled with the owner (2026-12-22)
+
+- The names: circle, reverse circle, low sweep, over the top and toss.
+- A circle takes 2 counts.
+- A pair swings side by side in the low sweep.
+- A single flag's free arm is out to the side while the flag works.
+
 ## For the owner to look at
 
-- The vocabulary: whether circle, reverse circle, low sweep and over the top
-  are the names a guard uses, and what's missing.
-- The circle's speed (2 counts) and size.
-- A pair following each other a quarter turn apart, not mirrored or in
-  opposition, and side by side in the low sweep.
-- The single flag's free arm: how high, and whether it should move.
-- The toss's heights, and whether a swing flag is thrown higher than a 2.
+- The toss's heights (8 and 11 ft), and whether a swing flag is thrown higher
+  than a 2.

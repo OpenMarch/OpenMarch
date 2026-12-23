@@ -52,6 +52,7 @@ import {
     useMarcherAssets,
     useMarcherBodies,
 } from "@/view3d/window/performers/marchers/useMarcherBodies";
+import { hornEventAt } from "@/view3d/core/marchers/hornChannel";
 import {
     BASE_COUNT,
     FEET_ROW,
@@ -373,7 +374,11 @@ export function ScrubPage() {
                 ? (count) => playOf(plan, bodies, count - BASE_COUNT)
                 : undefined,
             inPlaneAt: (count) =>
-                silkInPlaneAt(eventAt(plan, count - BASE_COUNT), count),
+                silkInPlaneAt(
+                    plan.events,
+                    hornEventAt(plan.events, count),
+                    count,
+                ),
         };
     }, []);
 
