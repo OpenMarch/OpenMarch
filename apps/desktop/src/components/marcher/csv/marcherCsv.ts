@@ -65,7 +65,8 @@ export const sectionPrefixTable = () =>
 
 const BOM = new RegExp(`^${String.fromCharCode(0xfeff)}`);
 const normalize = (value: string) => value.trim().toLowerCase();
-const normalizeHeader = (value: string) =>
+/** A column heading as it is matched: lowercase, with "_" for spaces and hyphens */
+export const normalizeCsvHeader = (value: string) =>
     normalize(value)
         .replace(BOM, "")
         .replace(/[\s-]+/g, "_");
@@ -82,7 +83,7 @@ const HEADER_ALIASES: Record<string, string> = {
 };
 
 const canonicalHeader = (raw: string) => {
-    const h = normalizeHeader(raw);
+    const h = normalizeCsvHeader(raw);
     return HEADER_ALIASES[h] ?? h;
 };
 

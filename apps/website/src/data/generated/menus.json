@@ -86,6 +86,9 @@
                     "label": "Add a Drill from Another App…"
                 },
                 {
+                    "label": "Import Pages from CSV…"
+                },
+                {
                     "label": "Save As Copy"
                 },
                 {
@@ -396,6 +399,9 @@
                 },
                 {
                     "label": "Add a Drill from Another App…"
+                },
+                {
+                    "label": "Import Pages from CSV…"
                 },
                 {
                     "label": "Save As Copy"

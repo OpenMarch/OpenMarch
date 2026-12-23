@@ -39,6 +39,11 @@
         "category": "file",
         "bindings": []
     },
+    "importPagesFromCsv": {
+        "label": "Import pages from CSV…",
+        "category": "file",
+        "bindings": []
+    },
     "launchInsertAudioFileDialogue": {
         "label": "Add audio file…",
         "category": "file",

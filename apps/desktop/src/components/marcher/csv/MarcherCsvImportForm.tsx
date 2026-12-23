@@ -27,30 +27,7 @@ import {
     type MarcherCsvMode,
 } from "./marcherCsv";
 import { formatList } from "@/utilities/formatList";
-
-/** `File.text()` is missing in some environments (jsdom), so read through FileReader */
-const readText = (f: File) =>
-    new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(f);
-    });
-
-function downloadExample(mode: MarcherCsvMode) {
-    const blob = new Blob([exampleMarcherCsv(mode)], {
-        type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download =
-        mode === "section"
-            ? "marchers-by-section.csv"
-            : "marchers-by-drill-number.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-}
+import { downloadCsv, readTextFile } from "@/utilities/csvFile";
 
 interface MarcherCsvImportFormProps {
     existing: ExistingDrillNumber[];
@@ -97,7 +74,7 @@ export default function MarcherCsvImportForm({
         setReadError(false);
         setFile(undefined);
         try {
-            const text = await readText(f);
+            const text = await readTextFile(f);
             if (readGeneration.current !== request) return;
             setFile({ name: f.name, text });
         } catch {
@@ -168,7 +145,14 @@ export default function MarcherCsvImportForm({
                     variant="secondary"
                     size="compact"
                     className="flex-1 whitespace-nowrap"
-                    onClick={() => downloadExample(mode)}
+                    onClick={() =>
+                        downloadCsv(
+                            mode === "section"
+                                ? "marchers-by-section.csv"
+                                : "marchers-by-drill-number.csv",
+                            exampleMarcherCsv(mode),
+                        )
+                    }
                 >
                     <DownloadSimpleIcon size={18} />
                     <T keyName="marchers.csv.downloadExample" />

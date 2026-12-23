@@ -9,12 +9,15 @@ covers:
   - apps/desktop/src/components/timeline/TimelineRangeMenu.tsx
   - apps/desktop/src/components/inspector/PageEditor.tsx
   - apps/desktop/src/db-functions/pageDelete.ts
+  - apps/desktop/src/components/pages
+  - action:importPagesFromCsv
   - action:timelineCreatePageAtPlayhead
   - action:timelineCreateSubsetAtPlayhead
   - i18n:timeline.appendAtPlayhead
   - i18n:timeline.pageFlag
   - i18n:timeline.rangeMenu
   - i18n:inspector.page
+  - i18n:pages.csv
 sidebar:
   order: 3
 ---
@@ -54,6 +57,10 @@ The menu shows the number the new page will get. Inside a page, the new flag cut
 Click the timeline past the last page. The counts after the last page are shaded gray, and a button such as <Ui k="timeline.appendAtPlayhead.label" values={{ counts: 5 }} /> appears over them. Select it to add a page from the last page's flag to the playhead. Hold <Kbd keys="Shift" /> to make it a subset instead.
 
 Marchers on a new page are [Not defined](/guides/timeline/defined-held-not-defined/): they stand where the last page left them until you move them.
+
+## Add pages from a spreadsheet
+
+To add many pages at once from a CSV file, choose **File › <Ui k="menu.file.importPages" plain />** (in the web editor, the item is in its <Ui k="web.fileMenu" /> menu). Give each page a row: `counts` is how many counts it has, from 1 to 256, and the optional `subset` (yes or no) and `notes` columns make it a subset and give it notes. <Ui k="pages.csv.downloadExample" /> downloads a file to start from. The window lists the pages before you add them, or the rows to fix first. The pages go after the last page, in the file's order, the show gets more counts if it needs them, and one <Kbd action="performUndo" /> takes them all away.
 
 ## Change how many counts a page has
 
