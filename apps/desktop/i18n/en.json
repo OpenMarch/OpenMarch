@@ -28,7 +28,7 @@
             "deleteMarchersNamed": "{count, plural, =1 {Delete {marcher}…} other {Delete {count} marchers…}}",
             "deleteMarchersOnlyItems": "Only marchers can be deleted here. Delete props and equipment in their panels",
             "deleteMarchersPaused": "Pause to delete marchers",
-            "deleteMarchersPointPicked": "Press Escape first to let go of the shape's point",
+            "deleteMarchersPointPicked": "Let go of the shape's point first",
             "deleteMarchersToolOpen": "Finish what's open on the field first",
             "clearPage": "Clear Page {page}",
             "clearPageAndLater": "{count, plural, =1 {Clear Page {page}, Page {first} moves back too} other {Clear Page {page}, Pages {first}–{last} move back too}}",
