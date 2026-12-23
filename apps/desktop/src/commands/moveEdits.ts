@@ -440,12 +440,6 @@ export const splitMoveCommand: CommandDefinition<SplitMoveParams> = {
         );
         if ("refusal" in written) return written.refusal;
         const { move, motionChanged, before } = written.result;
-        if (ctx.dryRun)
-            return succeed(tolgee.t("commands.splitMove.summaryDryRun"), {
-                target,
-                changed: { marchers: ids(move.marcherIds) },
-                dryRun: true,
-            });
         const warnings: CommandWarning[] =
             motionChanged.length === 0
                 ? []
@@ -459,6 +453,13 @@ export const splitMoveCommand: CommandDefinition<SplitMoveParams> = {
                           ids: motionChanged.map((m) => m.marcherId),
                       },
                   ];
+        if (ctx.dryRun)
+            return succeed(tolgee.t("commands.splitMove.summaryDryRun"), {
+                target,
+                changed: { marchers: ids(move.marcherIds) },
+                dryRun: true,
+                ...(warnings.length > 0 ? { warnings } : {}),
+            });
         return succeed(tolgee.t("commands.splitMove.summary"), {
             target,
             changed: {
