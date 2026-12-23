@@ -29,6 +29,11 @@ import {
     SETTINGS_SET_FROM_AGENT_CHANNEL,
 } from "../../src/settings/settingsChannels";
 import { checkAudioBytes } from "../../electron/main/audioBytes";
+import {
+    SHORTCUTS_OPEN_FILE_CHANNEL,
+    SHORTCUTS_SAVE_FILE_CHANNEL,
+} from "../../src/shortcuts/shortcutsFileProtocol";
+import { createShortcutsFileHandlers } from "./shortcutsFile";
 import { useWebLibraryStore } from "../../src/stores/WebLibraryStore";
 import { requestOpenSettings } from "../../src/utilities/settingsSheet";
 import tolgee from "../../src/global/singletons/Tolgee";
@@ -548,6 +553,30 @@ export function registerPageHandlers({ isSettingsTab = false } = {}) {
     handleInPage("newShow:getPending", () => false);
     handleInPage("newShow:clearPending", () => undefined);
     registerAuthHandlers(isSettingsTab);
+
+    // Settings › Keyboard shortcuts (ADR 0024), in the sheet or the settings tab: a download
+    // (or the share sheet on a tablet) and a file picker (./shortcutsFile.ts).
+    const shortcutsFile = createShortcutsFileHandlers({
+        save: saveToDevice,
+        pick: pickFile,
+        offerTap: (retry) =>
+            toast.info(tolgee.t("web.shortcutsReady"), {
+                duration: 60_000,
+                action: {
+                    label: tolgee.t("web.shortcutsSave"),
+                    onClick: () =>
+                        void retry().catch(() =>
+                            toast.error(
+                                tolgee.t("settings.shortcuts.exportFailed"),
+                            ),
+                        ),
+                },
+            }),
+        saved: (name) =>
+            toast.success(tolgee.t("settings.shortcuts.exported", { name })),
+    });
+    handleInPage(SHORTCUTS_SAVE_FILE_CHANNEL, shortcutsFile.save);
+    handleInPage(SHORTCUTS_OPEN_FILE_CHANNEL, shortcutsFile.open);
 
     if (isSettingsTab) return;
 

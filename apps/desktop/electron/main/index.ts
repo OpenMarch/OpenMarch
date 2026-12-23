@@ -61,6 +61,7 @@ import {
     WorkingCopyStorageError,
     removeStaleTempFiles,
 } from "../database/workingCopy/WorkingCopySession";
+import { isPreviewSvg, saveBeforeQuit } from "./saveBeforeQuit";
 import { createWorkingCopyTelemetry } from "./workingCopyTelemetry";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -75,6 +76,7 @@ import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
 import { checkAudioBytes } from "./audioBytes";
+import { registerShortcutsFileHandlers } from "./shortcutsFile";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
     createDiscordPresence,
@@ -583,17 +585,11 @@ async function createWindow(title?: string) {
         windowIsClosing = true;
         // A working copy publishes while the window is still visible, so a failed publish can
         // ask the person and they can cancel quitting (ADR 0018).
-        if (workingCopies.current) {
-            const proceed = await endWorkingCopy("quit").catch((error) => {
-                console.error("Error saving before quit:", error);
-                return true;
-            });
-            if (!proceed) {
-                windowIsClosing = false;
-                // The person kept the app open: it isn't quitting after all
-                appIsQuitting = false;
-                return;
-            }
+        if (workingCopies.current && !(await saveOpenShowBeforeQuit())) {
+            windowIsClosing = false;
+            // The person kept the app open: it isn't quitting after all
+            appIsQuitting = false;
+            return;
         }
         win!.hide(); // use non-null assertion now that we're inside the if-block
         closeView3dWindow();
@@ -1008,6 +1004,8 @@ function initIpcHandlers() {
     initWorkingCopyIpcHandlers();
     initLeftoverJournalIpcHandlers();
     initRecentFilesIpcHandlers();
+    // Settings › Keyboard shortcuts: Export… and Import… (ADR 0024)
+    registerShortcutsFileHandlers();
 }
 
 const startup = app.whenReady().then(async () => {
@@ -1215,11 +1213,7 @@ async function closeShowForRestart(): Promise<boolean> {
     const reopen = currentNewShowDraftPath ? "" : DatabaseServices.getDbPath();
     // A working copy publishes while the window is still visible, so a failed publish can ask
     // the person, and they can keep the show open instead (ADR 0018).
-    const proceed = await endWorkingCopy("quit").catch((error) => {
-        console.error("Error saving before restarting:", error);
-        return true;
-    });
-    if (!proceed) return false;
+    if (!(await saveOpenShowBeforeQuit())) return false;
     // Out of sight, as quitting does: nothing typed now could be saved
     win?.hide();
     try {
@@ -2176,11 +2170,18 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
         return 200;
     }
 
-    try {
-        const svgResult = await requestSvgBeforeClose(win);
-        updateRecentFileSvgPreview(DatabaseServices.getDbPath(), svgResult);
-    } catch (error) {
-        console.error("Error getting SVG on close:", error);
+    // On quit a working copy has ended already, with its thumbnail (`saveBeforeQuit`)
+    if (DatabaseServices.getDbPath()) {
+        try {
+            const svgResult = await requestSvgBeforeClose(win);
+            if (isPreviewSvg(svgResult))
+                updateRecentFileSvgPreview(
+                    DatabaseServices.getDbPath(),
+                    svgResult,
+                );
+        } catch (error) {
+            console.error("Error getting SVG on close:", error);
+        }
     }
 
     // Publish and release a working copy (ADR 0018); the person may cancel if that fails.
@@ -2696,8 +2697,32 @@ function initWorkingCopyIpcHandlers() {
 }
 
 /** Publishes and releases the open working copy; false if the person cancelled. */
-function endWorkingCopy(reason: string): Promise<boolean> {
-    return workingCopies.end(reason, () => DatabaseServices.closeDatabase());
+function endWorkingCopy(
+    reason: string,
+    beforeRelease?: (session: WorkingCopySession) => Promise<void>,
+): Promise<boolean> {
+    return workingCopies.end(
+        reason,
+        () => DatabaseServices.closeDatabase(),
+        beforeRelease,
+    );
+}
+
+/**
+ * Before quitting or restarting, while the window is still visible: publishes the open show,
+ * updates its Recent Files thumbnail and releases its working copy. False if the person
+ * cancelled.
+ */
+function saveOpenShowBeforeQuit(): Promise<boolean> {
+    return saveBeforeQuit({
+        endWorkingCopy: (beforeRelease) =>
+            endWorkingCopy("quit", beforeRelease),
+        requestPreview: () =>
+            win && !win.isDestroyed()
+                ? requestSvgBeforeClose(win)
+                : Promise.reject(new Error("No window to draw it")),
+        recordPreview: updateRecentFileSvgPreview,
+    });
 }
 
 /** Publishes the open show now (File ▸ Save Now, Ctrl/Cmd+S). */
