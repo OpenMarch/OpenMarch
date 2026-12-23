@@ -600,7 +600,7 @@ const goToParams = z
     .object({
         page: idSchema(
             "pg",
-            "The page id to jump to, like pg_31 (from get_show_summary). Selects that page and moves the playhead to its end flag (or Home for the first page).",
+            "The page id to jump to, like pg_31 (from get_show_summary). Selects that page and moves the playhead to its end flag (or Home for the first page). While a move is isolated, the playhead goes only as far toward it as the move allows, and the page it lands on is selected.",
         ).optional(),
         beat: z
             .number()
@@ -733,12 +733,20 @@ function validateGoToArgs(
     };
 }
 
-function moveTimelineToPage(target: PageFlag<GoToTimingPage>): void {
+function moveTimelineToPage(
+    target: PageFlag<GoToTimingPage>,
+    pages: Parameters<typeof pageAtPlayhead>[0],
+): void {
     const store = useTimelineSelectionStore.getState();
-    // Follow the same rules as `navigateTimelinePages` and `useTimelinePageBridge`
     if (store.isolation) {
+        // As `useTimelinePageBridge` does: the playhead goes as far toward the page as the isolated
+        // move allows, and the selected page is the one it lands on
         store.seek(target.flag);
-    } else if (target.range) {
+        selectPageAtPlayhead(pages);
+        return;
+    }
+    // As `navigateTimelinePages` does
+    if (target.range) {
         selectRangeAndLoop(target.range.start, target.range.end);
     } else {
         store.selectHome();
@@ -872,37 +880,95 @@ function recordGoToRevert({
         agent,
         madeAt: Date.now(),
         labelKey: "agents.revert.goTo",
-        fromValue: previous.beat,
-        toValue: current.beat,
+        // Isolating, leaving it or a new start flag can leave the playhead where it was
+        ...(previous.beat === current.beat
+            ? {}
+            : { fromValue: previous.beat, toValue: current.beat }),
         // A loop that was on followed the window (UI-26), so it goes back with it
         revert: () =>
             restoreWindow(before, prevPageId, before.loop ?? undefined),
     });
 }
 
-/** Isolates the move `isolate` names, or leaves isolation for `null`; a refusal if it can't */
-async function applyIsolate(
-    isolate: NonNullable<GoToParams["isolate"]> | null,
-): Promise<CommandRefusal | null> {
-    const store = useTimelineSelectionStore.getState();
-    if (isolate === null) {
-        store.exitIsolation();
-        return null;
-    }
-    const found = await moveAt(db, isolate.performer, isolate.at);
-    if ("refusal" in found) {
+type IsolateTarget = NonNullable<GoToParams["isolate"]>;
+
+/** The longest go_to waits for the timeline to load the move to isolate */
+const MOVE_LOAD_WAIT_MS = 2_000;
+
+type FoundMove = Exclude<
+    Awaited<ReturnType<typeof moveAt>>,
+    { refusal: unknown }
+>;
+
+/** Whether the timeline shows `move` as the show has it: a retimed one keeps its old counts there */
+const isMoveLoaded = ({ id, start, end }: FoundMove): boolean =>
+    useTimelineSelectionStore
+        .getState()
+        .storedTimelines?.some(
+            (t) => t.id === id && t.start === start && t.end === end,
+        ) === true;
+
+/**
+ * Settles once the timeline has loaded `move`, or after `MOVE_LOAD_WAIT_MS` or an abort without
+ * it. The timeline's moves reload after an edit when React next renders
+ * (`useTimelineSelectionHost`), which `timelineResolverSettled` doesn't cover.
+ */
+function moveLoaded(move: FoundMove, signal: AbortSignal): Promise<void> {
+    if (isMoveLoaded(move) || signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+        const finish = () => {
+            clearTimeout(timer);
+            unsubscribe();
+            signal.removeEventListener("abort", finish);
+            resolve();
+        };
+        const timer = setTimeout(finish, MOVE_LOAD_WAIT_MS);
+        const unsubscribe = useTimelineSelectionStore.subscribe(() => {
+            if (isMoveLoaded(move)) finish();
+        });
+        signal.addEventListener("abort", finish, { once: true });
+    });
+}
+
+/** The move `isolate` names, once the timeline has loaded it; a refusal if it doesn't in time */
+async function moveToIsolate(
+    { performer, at }: IsolateTarget,
+    signal: AbortSignal,
+): ReturnType<typeof moveAt> {
+    const find = async () => {
+        const found = await moveAt(db, performer, at);
+        if (!("refusal" in found) || !found.refusal.param) return found;
         const { refusal } = found;
-        return refusal.param
-            ? { ...refusal, param: `isolate.${refusal.param}` }
-            : refusal;
-    }
-    // Playback or a mode change may have started while the move was read
+        return {
+            refusal: { ...refusal, param: `isolate.${refusal.param}` },
+        };
+    };
+    const found = await find();
+    if ("refusal" in found) return found;
+    await moveLoaded(found, signal);
+    if (isMoveLoaded(found) || signal.aborted) return found;
+    // An edit or undo during the wait may have changed the move or taken it away
+    const now = await find();
+    if ("refusal" in now || isMoveLoaded(now)) return now;
+    return {
+        refusal: refuse("edit_refused", tolgee.t("timeline.errors.notReady")),
+    };
+}
+
+/** Isolates the move `id`, which `isolate` named; a refusal if it can't */
+function applyIsolate(
+    id: number,
+    isolate: IsolateTarget,
+): CommandRefusal | null {
+    // Playback, a drag or a mode change may have started while the move was read
     if (getIsPlaying())
         return refuse("playing", tolgee.t("commands.refusals.playing"));
+    if (isMidDrag())
+        return refuse("busy", tolgee.t("agents.refusals.dragging"));
     const modeRefusal = goToModeRefusal({ isolate });
     if (modeRefusal) return modeRefusal;
-    store.isolate(found.id);
-    if (useTimelineSelectionStore.getState().isolation?.timelineId !== found.id)
+    useTimelineSelectionStore.getState().isolate(id);
+    if (useTimelineSelectionStore.getState().isolation?.timelineId !== id)
         return refuse("edit_refused", tolgee.t("timeline.errors.notReady"));
     // Dimmed marchers leave the selection now, not when React next renders, so the `context`
     // token go_to returns stays good
@@ -953,6 +1019,11 @@ async function runGoTo(
     const { params } = validated;
     const modeRefusal = goToModeRefusal(params);
     if (modeRefusal) return goToRefusal(modeRefusal);
+    // Before anything is read about where the person is, which may change during the wait
+    const move = params.isolate
+        ? await moveToIsolate(params.isolate, signal)
+        : null;
+    if (move && "refusal" in move) return goToRefusal(move.refusal);
     if (signal.aborted) {
         return {
             result: refuse(
@@ -979,15 +1050,15 @@ async function runGoTo(
                 ),
             );
         }
-        moveTimelineToPage(target);
+        moveTimelineToPage(target, pages);
     } else {
         if (params.beat !== undefined) before.seek(params.beat);
         else if (params.range)
             selectRangeAndLoop(params.range.start_beat, params.range.end_beat);
-        else {
-            const refusal = await applyIsolate(params.isolate ?? null);
+        else if (params.isolate && move) {
+            const refusal = applyIsolate(move.id, params.isolate);
             if (refusal) return goToRefusal(refusal);
-        }
+        } else before.exitIsolation();
         selectPageAtPlayhead(pages);
     }
     dropEndedIsolationPlan();

@@ -770,6 +770,142 @@ describeDbTests("session and visibility agent tools", (it) => {
         expect(store().isolation?.timelineId).toBe(other.id);
     });
 
+    it("go_to a page while a move is isolated keeps the page under the playhead selected", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, pages, page2, isolate } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        selectedPageSync.pages = pages;
+        expect(await run("go_to", isolate)).toMatchObject({ ok: true });
+        store().seek(12);
+
+        // The playhead goes as far toward page 3 as the move allows: page 2's flag
+        const page3 = pageFlags(pages)[3]!;
+        const toPage3 = await run("go_to", {
+            page: encodeId("pg", page3.page.id),
+        });
+        const page2Id = encodeId("pg", page2.page.id);
+        expect(toPage3).toMatchObject({
+            ok: true,
+            current: { beat: 17, page_id: page2Id, isolated: true },
+        });
+        expect(useSelectedPageStore.getState().selectedPage?.id).toBe(
+            page2.page.id,
+        );
+    });
+
+    it("a go_to that leaves the playhead where it was shows no from and to in the Revert drawer", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { run, isolate } = await moveOnPage2(db);
+        const newest = () => useAgentRevertStore.getState().entries[0]!;
+        await run("go_to", { range: { start_beat: 9, end_beat: 17 } });
+        expect(newest()).toMatchObject({ fromValue: 0, toValue: 17 });
+
+        // Isolating the move that ends at the playhead changes the window, not the playhead
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: true,
+            previous: { beat: 17 },
+            current: { beat: 17 },
+        });
+        expect(useAgentRevertStore.getState().entries).toHaveLength(2);
+        expect(newest()).not.toHaveProperty("fromValue");
+        expect(newest()).not.toHaveProperty("toValue");
+        expect(await revertNewest()).toBeNull();
+        expect(useTimelineSelectionStore.getState().isolation).toBeNull();
+    });
+
+    it("go_to isolate waits for the timeline to load a move just made, but not forever", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        void marchersAndPages;
+        const { show, run, page2Move, isolate } = await moveOnPage2(db);
+        const store = useTimelineSelectionStore.getState;
+        const find = vi.spyOn(moveEdits, "moveAt");
+        const { moveAt } = moveEdits;
+        /** Runs `then` a moment after the tool found the move in the show */
+        const afterFound = (then: () => void) =>
+            find.mockImplementationOnce(async (...args) => {
+                const found = await moveAt(...args);
+                setTimeout(then, 20);
+                return found;
+            });
+
+        // The timeline reloads its moves after the edit is written, as React renders
+        store().setStoredTimelines([]);
+        afterFound(() => {
+            store().selectRange(1, 9);
+            store().setStoredTimelines([page2Move]);
+        });
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: true,
+            // Where the person was when it isolated, not when the call came in
+            previous: { beat: 9, start_beat: 1 },
+            current: { isolated: true, beat: 17 },
+        });
+        await run("go_to", { isolate: null });
+
+        // Playback that starts while it waits is still refused
+        store().setStoredTimelines([]);
+        afterFound(() => {
+            useIsPlayingStore.setState({ isPlaying: true });
+            store().setStoredTimelines([page2Move]);
+        });
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: false,
+            code: "playing",
+        });
+        useIsPlayingStore.setState({ isPlaying: false });
+
+        // So is a drag, which isolating would cancel
+        store().setStoredTimelines([]);
+        afterFound(() => {
+            store().setStoredTimelines([page2Move]);
+            store().beginScrub();
+        });
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: false,
+            code: "busy",
+        });
+        store().endScrub();
+
+        // A move just retimed is still there with its old counts: it waits for the new ones
+        store().setStoredTimelines([{ ...page2Move, end: 13 }]);
+        afterFound(() => store().setStoredTimelines([page2Move]));
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: true,
+            current: { isolated: true, start_beat: 9, beat: 17 },
+        });
+        await run("go_to", { isolate: null });
+
+        // Stopping the call ends the wait
+        store().setStoredTimelines([]);
+        const stop = new AbortController();
+        afterFound(() => stop.abort());
+        const stopped = await runAgentCall(
+            call("go_to", { show: show.id, ...isolate }),
+            tools(),
+            stop.signal,
+        );
+        expect(stopped.result).toMatchObject({ ok: false, code: "cancelled" });
+        expect(store().isolation).toBeNull();
+
+        // A timeline that never loads it: an answer, and nothing isolated
+        store().setStoredTimelines([{ ...page2Move, end: 13 }]);
+        expect(await run("go_to", isolate)).toMatchObject({
+            ok: false,
+            code: "edit_refused",
+            reason: tolgee.t("timeline.errors.notReady"),
+        });
+        expect(store().isolation).toBeNull();
+        find.mockRestore();
+    });
+
     it("Revert puts back both timeline lines and the move selected, not only the range", async ({
         db,
         marchersAndPages,
