@@ -74,29 +74,43 @@ describe("the main process's entry", () => {
     async function runEntry(
         args: string[],
         lockIsFree: boolean,
-        loadError?: Error,
+        loadError?: unknown,
     ) {
         const loaded: string[] = [];
         const electronApp = {
             requestSingleInstanceLock: vi.fn(() => lockIsFree),
+            releaseSingleInstanceLock: vi.fn(),
             exit: vi.fn(),
         };
         const dialog = { showErrorBox: vi.fn() };
         const runRelayFromElectron = vi.fn();
+        const reportFailedLoad = vi.fn();
         const load = (id: string) => {
-            loaded.push(id.replace(/^\.\//, ""));
+            const name = id.replace(/^\.\//, "");
+            loaded.push(name);
             if (id === "electron") return { app: electronApp, dialog };
-            if (loadError) throw loadError;
+            const module = chunks.find((c) => c.fileName === name);
+            const startsIt =
+                name === app.fileName ||
+                module?.facadeModuleId?.endsWith("/agents/relayMain.ts");
+            if (!startsIt) return { reportFailedLoad };
+            if (loadError !== undefined) throw loadError;
             return { runRelayFromElectron };
         };
         // eslint-disable-next-line no-new-func
         new Function("require", "process", "console", entry.code)(
             load,
-            { argv: ["OpenMarch", ...args] },
+            { argv: ["OpenMarch", ...args], env: {} },
             { error: vi.fn() },
         );
         await new Promise((done) => setTimeout(done, 0));
-        return { loaded, electronApp, dialog, runRelayFromElectron };
+        return {
+            loaded,
+            electronApp,
+            dialog,
+            reportFailedLoad,
+            runRelayFromElectron,
+        };
     }
 
     it("is named as package.json names it, and loads no other chunk", () => {
@@ -131,16 +145,28 @@ describe("the main process's entry", () => {
         expect(electronApp.exit).not.toHaveBeenCalled();
     });
 
-    it("says so and quits when the app can't load, so it doesn't keep the lock", async () => {
-        const { electronApp, dialog } = await runEntry(
+    it("lets go of the lock, says so and quits when the app can't load", async () => {
+        const error = new Error("config.json is damaged");
+        const { electronApp, dialog, reportFailedLoad } = await runEntry(
             [],
             true,
-            new Error("config.json is damaged"),
+            error,
         );
         expect(dialog.showErrorBox).toHaveBeenCalledExactlyOnceWith(
             "OpenMarch couldn't start",
-            "Error: config.json is damaged",
+            "config.json is damaged",
         );
+        expect(reportFailedLoad).toHaveBeenCalledExactlyOnceWith(error);
+        // The message waits for a click, and a launch meanwhile must be able to start
+        expect(
+            electronApp.releaseSingleInstanceLock.mock.invocationCallOrder[0],
+        ).toBeLessThan(dialog.showErrorBox.mock.invocationCallOrder[0]!);
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it("quits even when what the app threw can't be shown", async () => {
+        const { electronApp } = await runEntry([], true, Object.create(null));
+        expect(electronApp.releaseSingleInstanceLock).toHaveBeenCalledOnce();
         expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
     });
 
@@ -165,6 +191,19 @@ describe("the main process's entry", () => {
             "shared.js": { type: "chunk", fileName: "shared.js" },
         });
         expect(problems).toEqual(['index.js imports "shared.js"']);
+    });
+
+    it("fails the build if the entry itself requires another package", () => {
+        const problems = mainEntryProblems({
+            "index.js": {
+                type: "chunk",
+                fileName: "index.js",
+                isEntry: true,
+                imports: [],
+                code: 'const e=require("electron"),s=require("electron-store");import("./app.js")',
+            },
+        });
+        expect(problems).toEqual(['index.js imports "electron-store"']);
     });
 });
 

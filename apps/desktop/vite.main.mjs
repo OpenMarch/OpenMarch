@@ -13,7 +13,7 @@ export const MAIN_ENTRY = path.join(
 /**
  * What the built entry loads before it takes the lock and shouldn't, or none
  *
- * @param {Record<string, { type: string, fileName: string, isEntry?: boolean, imports?: string[] }>} bundle
+ * @param {Record<string, { type: string, fileName: string, isEntry?: boolean, imports?: string[], code?: string }>} bundle
  * @returns {string[]}
  */
 export function mainEntryProblems(bundle) {
@@ -22,9 +22,16 @@ export function mainEntryProblems(bundle) {
     );
     if (entries.length !== 1)
         return [`expected one entry, got ${entries.length}`];
-    return (entries[0].imports ?? [])
+    const [entry] = entries;
+    // A package the entry requires itself, as it does Electron, isn't in `imports`
+    const required = [
+        ...(entry.code ?? "").matchAll(
+            /\brequire\(\s*["'`]([^."'`][^"'`]*)["'`]\s*\)/g,
+        ),
+    ].map(([, id]) => id);
+    return [...new Set([...(entry.imports ?? []), ...required])]
         .filter((id) => id !== "electron")
-        .map((id) => `${entries[0].fileName} imports "${id}"`);
+        .map((id) => `${entry.fileName} imports "${id}"`);
 }
 
 /**
