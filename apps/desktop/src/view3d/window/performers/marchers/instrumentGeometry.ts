@@ -214,15 +214,15 @@ export function instrumentGeometry(
     hold: Hold,
     model: InstrumentModel,
     finish: Finish = "brass",
-    /** sRGB: the section's color, for drum shells and flag silks. */
-    sectionColor = 0xffffff,
+    /** sRGB: the look's `carryColor`, for drum shells and flag silks. */
+    carryColor = 0xffffff,
 ): THREE.BufferGeometry {
     return piecesGeometry(
         model.pieces,
         instrumentFrames(skeleton, pose, hold),
         model.bone ?? "handR",
         finish,
-        sectionColor,
+        carryColor,
     );
 }
 
@@ -236,11 +236,11 @@ export function piecesGeometry(
     frameOf: (bone: InstrumentBone) => InstrumentFrame,
     bone: InstrumentBone = "handR",
     finish: Finish = "brass",
-    /** sRGB: the section's color, for drum shells and flag silks. */
-    sectionColor = 0xffffff,
+    /** sRGB: the look's `carryColor`, for drum shells and flag silks. */
+    carryColor = 0xffffff,
 ): THREE.BufferGeometry {
     const metal = linear(FINISH_COLORS[finish]);
-    const section = linear(sectionColor);
+    const carried = linear(carryColor);
     const pos: number[] = [];
     const nrm: number[] = [];
     const col: number[] = [];
@@ -271,7 +271,7 @@ export function piecesGeometry(
             nrm.push(v.x, v.y, v.z);
             if (piece.part === PART_METAL) col.push(metal.r, metal.g, metal.b);
             else if (piece.part === PART_SHELL || piece.part === PART_SILK)
-                col.push(section.r, section.g, section.b);
+                col.push(carried.r, carried.g, carried.b);
             else if (piece.colors)
                 col.push(
                     piece.colors[i],
