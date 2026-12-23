@@ -13,6 +13,7 @@ import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { pageFlags } from "./timelinePlayhead";
 import { useBasicLocksHost } from "./basicLocks";
+import { useTimelineViewsCheck } from "./timelineViewsCheck";
 import {
     createTimelineDevApi,
     type TimelineDevApi,
@@ -64,6 +65,15 @@ export function useTimelineDevApi(
     }, [database, enabled, queryClient]);
 }
 
+/**
+ * Development builds hold what the views keep to the tables after each edit, reading the whole
+ * show again. A constant per build, so the hook's order never changes, and nothing in production.
+ */
+const useDevViewsCheck: (database: DbConnection) => void =
+    import.meta.env.DEV && !import.meta.env.VITEST
+        ? useTimelineViewsCheck
+        : () => {};
+
 /** Keeps `useTimelineSelectionStore`'s page boxes on the show's pages. */
 function useTimelinePageBoxes(enabled: boolean): void {
     const { pages } = useTimingObjects();
@@ -105,5 +115,6 @@ export default function TimelineResolverHost() {
     // hidden; mount it here again with the toolbar's Collisions tab.
     // The console API can write fixtures into the file: development builds only
     useTimelineDevApi(db, import.meta.env.DEV);
+    useDevViewsCheck(db);
     return null;
 }

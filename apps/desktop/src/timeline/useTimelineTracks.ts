@@ -130,6 +130,11 @@ const currentRead = (database: DbConnection): VersionedTables | null => {
     return lastRead.read;
 };
 
+/** The rows the views would use now without reading, or null when they'd read them. */
+export const currentTimelineViewTables = (
+    database: DbConnection,
+): TimelineViewTables | null => currentRead(database)?.tables ?? null;
+
 /**
  * Reads the rows under the write lock, tagged with the store version at that moment. Batches are
  * applied to the resolver before the lock is released, so the rows and that version's resolver

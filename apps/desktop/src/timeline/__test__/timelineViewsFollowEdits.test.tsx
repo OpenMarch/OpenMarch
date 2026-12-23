@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { useQueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { sql } from "drizzle-orm";
 import { createResolver, type SpanInfo } from "@openmarch/core";
@@ -18,6 +19,7 @@ import { useBasicRows } from "@/hooks/queries/useBasicRows";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { readMarcherStates } from "../marcherState";
 import { readTimelineTables } from "../timelineRows";
+import { createTimelineViewsCheck } from "../timelineViewsCheck";
 import {
     startTimelineResolver,
     stopTimelineResolver,
@@ -34,6 +36,7 @@ import {
     useTimelineSelectionHost,
 } from "../useTimelineSelectionHost";
 import {
+    currentTimelineViewTables,
     readTimelineViewTables,
     useTimelineTracksState,
 } from "../useTimelineTracks";
@@ -75,7 +78,7 @@ const useViews = (db: DbConnection, ids: readonly number[]) => {
     const reads = useSelectionStateReads(ids);
     const basicRows = useBasicRows(true);
     const stored = useTimelineSelectionStore((s) => s.storedTimelines);
-    return { tracks, reads, basicRows, stored };
+    return { tracks, reads, basicRows, stored, queryClient: useQueryClient() };
 };
 type Views = ReturnType<typeof useViews>;
 
@@ -131,6 +134,10 @@ describeDbTests("the timeline views after an edit", (it) => {
             const { result } = renderHook(() => useViews(db, ids), {
                 wrapper,
             });
+            const check = createTimelineViewsCheck(
+                db,
+                result.current.queryClient,
+            );
             const rand = mulberry32(seed * 104729);
             const { wrapped, bypassing } = makeSteps(db, rand);
             const rename = () =>
@@ -170,6 +177,8 @@ describeDbTests("the timeline views after an edit", (it) => {
                         { cause: error },
                     );
                 });
+                // The check development builds run agrees
+                expect(await check()).toEqual([]);
                 const now = useTimelineResolverStore.getState();
                 if (
                     now.resolver === before.resolver &&
@@ -263,5 +272,31 @@ describeDbTests("the timeline views after an edit", (it) => {
         expect(result.current.reads).toBe(before.reads);
         expect(result.current.stored).toBe(before.stored);
         expect(result.current.basicRows.data).toBe(before.basicRows.data);
+    });
+
+    it("the development check names what the views hold that the tables don't", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        await start(db);
+        const { result } = renderHook(() => useViews(db, []), { wrapper });
+        await waitFor(async () =>
+            expectFresh(result.current, await fresh(db, [])),
+        );
+        const check = createTimelineViewsCheck(db, result.current.queryClient);
+        expect(await check()).toEqual([]);
+        const [row] = currentTimelineViewTables(db)!.assignments as {
+            layer: number;
+        }[];
+        row!.layer += 1;
+        result.current.basicRows.data![0]!.layer += 1;
+        expect(await check()).toEqual([
+            "the rows the tracks are built from",
+            "Basic's rows",
+        ]);
+        // A write nobody was told of yet isn't the views' fault
+        await db.run(sql`UPDATE marchers SET home_x = home_x + 1`);
+        expect(await check()).toEqual([]);
     });
 });

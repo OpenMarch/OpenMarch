@@ -42,6 +42,9 @@ export const basicRowsKeys = {
     at: (rows: string) => [KEY_BASE, rows] as const,
 };
 
+/** The key of the rows as they are now. */
+export const currentBasicRowsKey = () => basicRowsKeys.at(snapshot());
+
 export const basicRowsQueryOptions = (rows: string) =>
     queryOptions({
         queryKey: basicRowsKeys.at(rows),
