@@ -387,3 +387,42 @@ describe("FieldItems for imported models", () => {
         expect(drawn(2, 1, "library:gone@b").plan).toBeNull();
     });
 });
+
+describe("FieldItems where several overlap", () => {
+    /** Items 2, 3 and 4 of 2 x 1 m, 3 on top of 2 and 4 half a meter to the right of both */
+    const stacked = (hidden: number[] = []) => {
+        const m = PIXELS_PER_METER;
+        const marchers = new FieldMarchers({
+            marcherIds: () => [1, 2, 3, 4],
+            positionsAt(_beat, out) {
+                out.set([0, 0, 100, 50, 100, 50, 100 + 0.5 * m, 50]);
+                return true;
+            },
+        });
+        const items = new FieldItems(marchers);
+        items.set({
+            itemIds: new Set([2, 3, 4]),
+            changes: new Map([2, 3, 4].map((id) => [id, [change(0)]])),
+            hidden: new Set(hidden),
+        });
+        marchers.fill(1);
+        return items;
+    };
+
+    it("lists every item under a point, the topmost first, as itemAt picks it", () => {
+        const items = stacked();
+        const middle = { x: 100, y: 50 };
+        expect(items.itemsAt(middle)).toEqual([4, 3, 2]);
+        expect(items.itemAt(middle)).toBe(4);
+        // Left of the third one
+        const left = { x: 100 - 0.75 * PIXELS_PER_METER, y: 50 };
+        expect(items.itemsAt(left)).toEqual([3, 2]);
+        expect(items.itemsAt({ x: 0, y: 0 })).toEqual([]);
+    });
+
+    it("leaves out the ones hidden and the ones not accepted", () => {
+        const middle = { x: 100, y: 50 };
+        expect(stacked([3]).itemsAt(middle)).toEqual([4, 2]);
+        expect(stacked().itemsAt(middle, (id) => id !== 4)).toEqual([3, 2]);
+    });
+});

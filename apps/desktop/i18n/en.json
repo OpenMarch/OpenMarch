@@ -1321,6 +1321,10 @@
             "tag": "Locked",
             "open": "Locked: click to unlock or edit it"
         },
+        "stackedProps": {
+            "title": "Select one of these",
+            "titleAdd": "Add or remove one of these"
+        },
         "audienceMark": "Audience"
     },
     "fieldDisplay": {

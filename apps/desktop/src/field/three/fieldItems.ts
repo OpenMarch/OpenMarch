@@ -248,18 +248,31 @@ export class FieldItems implements FieldItemSource {
      */
     itemAt(
         point: Pt,
+        accept?: (id: number) => boolean,
+        reach?: number,
+    ): number | null {
+        return this.itemsAt(point, accept, reach)[0] ?? null;
+    }
+
+    /**
+     * Every item drawn under `point`, the topmost first (#870), hit as {@link itemAt} says: the
+     * ones that hold the point or, only when none does, those within `reach` of it.
+     */
+    itemsAt(
+        point: Pt,
         accept: (id: number) => boolean = () => true,
         reach = 0,
-    ): number | null {
-        const outlines = this.outlines();
-        for (let i = outlines.length - 1; i >= 0; i--)
-            if (accept(outlines[i].id) && hits(outlines[i], point, 0))
-                return outlines[i].id;
-        if (reach <= 0) return null;
-        for (let i = outlines.length - 1; i >= 0; i--)
-            if (accept(outlines[i].id) && hits(outlines[i], point, reach))
-                return outlines[i].id;
-        return null;
+    ): readonly number[] {
+        const under = (within: number) =>
+            this.outlines()
+                .filter(
+                    (outline) =>
+                        accept(outline.id) && hits(outline, point, within),
+                )
+                .map((outline) => outline.id)
+                .reverse();
+        const holding = under(0);
+        return holding.length > 0 || reach <= 0 ? holding : under(reach);
     }
 
     /** The Outline of item `id` as drawn now, or null when it isn't drawn. */

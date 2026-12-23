@@ -111,6 +111,7 @@ import { useShowFieldItems } from "@/hooks/useShowFieldItems";
 import FieldOverlay from "./FieldOverlay";
 import TouchModifierButtons from "@/components/canvas/touch/TouchModifierButtons";
 import FieldContextMenu, { useFieldMenu } from "./FieldContextMenu";
+import StackedPropPicker, { useStackedPropPicker } from "./StackedPropPicker";
 import { attachFieldPointerInput } from "./fieldPointerInput";
 import { attachFieldGestures } from "./fieldGestures";
 import { fingerRole, holdDragArea, penDrag } from "./fieldDragModes";
@@ -603,6 +604,20 @@ function ThreeFieldView() {
         ) => {},
     );
     const takeMenuPress = useRef((): boolean => false);
+    // #870: a click where props overlap asks which one it meant
+    const previewing = useIsPreviewMode();
+    const {
+        stack: stackedProps,
+        open: openPropPicker,
+        close: closePropPicker,
+        takePress: takePickerPress,
+    } = useStackedPropPicker({
+        marchers,
+        items,
+        isPlaying,
+        previewing,
+        pageId: selectedPage?.id ?? null,
+    });
 
     const editor = useMemo(
         () =>
@@ -636,7 +651,9 @@ function ThreeFieldView() {
                     // #558: the shape's hidden marchers aren't there to press while it's seen alone
                     marcherHidden: (id) => dimming.isHidden(id),
                     takePress: () =>
-                        takeMenuPress.current() || takeFieldPress(),
+                        takeMenuPress.current() ||
+                        takePickerPress() ||
+                        takeFieldPress(),
                     selectionBoxPadding: () =>
                         selectionBoxPadding(useFieldViewStore.getState().zoom),
                     // Step 4j: the box stands clear of the order lane drawn on the selection
@@ -666,6 +683,8 @@ function ThreeFieldView() {
                     isLocked: (id) => items.isLocked(id),
                     itemAt: (point, accept, reach) =>
                         items.itemAt(point, accept, reach),
+                    itemsAt: (point, accept) => items.itemsAt(point, accept),
+                    pickItem: openPropPicker,
                     // Shown once asked for, with an item's Resize and turn (props epic step 2)
                     itemHandlesShown,
                     lockedItemClicked: (id, at) =>
@@ -711,7 +730,7 @@ function ThreeFieldView() {
                     ),
                 },
             ),
-        [marchers, items, dimming],
+        [marchers, items, dimming, openPropPicker, takePickerPress],
     );
     // The marcher under the pointer: an equipment icon in place of the number gives way to it
     const hoveredMarcher = useMemo(
@@ -728,7 +747,6 @@ function ThreeFieldView() {
     }, [editor]);
     // Preview edits nothing: the editor hears no presses there at all (`EditorInput`), only
     // navigation
-    const previewing = useIsPreviewMode();
     useEffect(() => editor.setReadOnly(previewing), [editor, previewing]);
     // A rotation typed into the inspector belongs to its selection and page:
     // when either changes before it's saved, it's dropped (#198)
@@ -1133,6 +1151,11 @@ function ThreeFieldView() {
                         hideLockedItemTag();
                         editor.openLockedItemMenu(id, field, screen);
                     }}
+                />
+                <StackedPropPicker
+                    stack={stackedProps}
+                    selectedIds={selectedIds}
+                    onClose={closePropPicker}
                 />
                 <FieldContextMenu
                     at={menu.at}

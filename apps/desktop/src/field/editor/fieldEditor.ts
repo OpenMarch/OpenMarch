@@ -128,6 +128,20 @@ export type FieldPointer = {
     area?: AreaKind;
 };
 
+/** Items (props) that overlap where a click landed, for the app to ask which one it meant (#870). */
+export type StackedItems = {
+    /** Those that can be selected there, the topmost first; two or more. */
+    readonly ids: readonly number[];
+    /** The click */
+    readonly at: FieldPointer;
+    /** The click adds to the selection (Shift, the pill's Add): choosing a selected one removes it. */
+    readonly adds: boolean;
+    /** Makes the click on item `id`, as if it were the only one there. */
+    choose(id: number): void;
+    /** Whether `ids` is still what a click there would offer. */
+    isCurrent(): boolean;
+};
+
 /** What a drag from empty field draws: a marquee (box) or a lasso. */
 export type AreaKind = "marquee" | "lasso";
 
@@ -226,6 +240,16 @@ export type FieldEditorPorts = {
         accept?: (id: number) => boolean,
         reach?: number,
     ): number | null;
+    /** Every item that holds `point`, the topmost first. */
+    itemsAt?(
+        point: FieldPoint,
+        accept?: (id: number) => boolean,
+    ): readonly number[];
+    /**
+     * A click landed where items overlap (#870): asks which one it meant. The selection stays as
+     * it is until one is chosen. Omitted, the topmost is selected at once.
+     */
+    pickItem?(stack: StackedItems): void;
     /**
      * Whether item `id`'s resize and turn handles are shown: only once asked for (its right-click
      * menu's Resize and turn), since a prop is usually drawn at its real size and a click on it
@@ -837,6 +861,8 @@ export class FieldEditor {
     /** What a drag from empty field draws when its press didn't choose (the Select bar's tool). */
     private areaTool: AreaKind = "marquee";
     private lastClick: LastClick | null = null;
+    /** The item last chosen from the picker, and the selection that made ({@link pickedAt}) */
+    private picked: { id: number; selection: readonly number[] } | null = null;
     /** The marquee or lasso last started, which the overlay draws while it's the gesture. */
     private area: AreaGesture | null = null;
     /**
@@ -1176,10 +1202,9 @@ export class FieldEditor {
             return;
         }
         // Shift down at the press or the release: people let go of it a moment before the mouse
-        this.click(
-            press,
-            pointer.shift || press.start.shift || press.add === true,
-        );
+        const adds = pointer.shift || press.start.shift || press.add === true;
+        if (this.offerStack(press, adds)) return;
+        this.click(press, adds);
         this.noteClickSelection();
         if (press.double && press.hit !== null)
             this.ports.doubleClickMarcher?.(press.hit);
@@ -1979,7 +2004,7 @@ export class FieldEditor {
 
     /**
      * The selection changed: a typed rotation whose marchers aren't the selection any more is
-     * dropped, and so is a last click that didn't leave this selection.
+     * dropped, and so are a last click and an item picked from a stack that didn't leave this one.
      */
     selectionChanged(): void {
         // A handle pointed at belonged to the old selection's box
@@ -1995,6 +2020,11 @@ export class FieldEditor {
             !trimmedFrom(this.ports.selection.get(), last.selection)
         )
             this.lastClick = null;
+        if (
+            this.picked &&
+            !sameIds(this.picked.selection, this.ports.selection.get())
+        )
+            this.picked = null;
         // A pivot is the selection's: a new one starts on its center
         this.cancelPickingPivot();
         if (
@@ -2295,7 +2325,8 @@ export class FieldEditor {
      * Drags the marchers a press moves, or returns null when it moves none:
      *
      * - pressing a selected marcher moves the whole selection (narrowing to
-     *   it happens only on a click);
+     *   it happens only on a click), and so does pressing an item picked from under others
+     *   ({@link draggedFrom});
      * - pressing another marcher selects it (Shift adds it, or its whole
      *   group when the app says so) and moves the selection;
      * - Shift on a marcher that takes it out (a group, or a box's member)
@@ -2315,17 +2346,18 @@ export class FieldEditor {
         const selection = this.ports.selection.get();
         let ids: readonly number[];
         let usedByPress: readonly RoleKey[] = [];
-        if (press.hit !== null) {
+        const hit = this.draggedFrom(press);
+        if (hit !== null) {
             // The pill's Add is Shift at the press, with no key
             const adding = press.start.shift || press.add === true;
-            const reach = this.reachInside(press.start, press.hit);
+            const reach = this.reachInside(press.start, hit);
             const chosen = this.ports.pressSelection?.(
-                press.hit,
+                hit,
                 adding,
                 reach !== null,
             );
             const shiftChose = chosen != null && adding;
-            if (shiftChose && !chosen.includes(press.hit)) {
+            if (shiftChose && !chosen.includes(hit)) {
                 // Shift took a group (or a box's member) out; the press is done
                 this.write(chosen);
                 return null;
@@ -2336,7 +2368,7 @@ export class FieldEditor {
             // pill's Add uses no key, so nothing waits on the press rule
             const applies = shiftChose
                 ? chosen.some((id) => !selection.includes(id))
-                : !chosen && !selection.includes(press.hit);
+                : !chosen && !selection.includes(hit);
             const add = pressChoiceOf(press.start, "field", {
                 applicable: new Set<PressChoice>(applies ? ["add"] : []),
                 isMac: this.options.isMac ?? false,
@@ -2344,14 +2376,14 @@ export class FieldEditor {
             usedByPress = [add, reach].flatMap((c) => (c ? [c.key] : []));
             // Reaching inside takes the marcher out of a selected box, to move
             // it alone (Shift+$mod on a selected one was the app's choice)
-            const keeps = selection.includes(press.hit) && reach === null;
+            const keeps = selection.includes(hit) && reach === null;
             ids =
                 chosen ??
                 (keeps
                     ? selection
                     : add || (applies && press.add)
-                      ? [...selection, press.hit]
-                      : [press.hit]);
+                      ? [...selection, hit]
+                      : [hit]);
             this.write(ids);
         } else if (this.movesFromBox(this.areaStart(press), selection)) {
             ids = selection;
@@ -2579,7 +2611,9 @@ export class FieldEditor {
      */
     private openMenu(pointer: FieldPointer) {
         this.ports.takePress?.();
-        const hit = this.handleAt(pointer) ? null : this.marcherAt(pointer);
+        const hit = this.handleAt(pointer)
+            ? null
+            : (this.pickedAt(pointer) ?? this.marcherAt(pointer));
         const locked = hit === null ? this.lockedItemAt(pointer) : null;
         if (locked !== null) {
             // Selected alone, so the menu's Unlock and Edit name it; nothing moves it while locked
@@ -2629,6 +2663,79 @@ export class FieldEditor {
         return item !== null && this.ports.canSelect(item) ? item : null;
     }
 
+    /**
+     * The items that overlap at `pointer`, the topmost first: those that hold the point and can be
+     * selected. None where a press is a performer's. One only near the point isn't on top of
+     * another, so a click between two side by side is the nearest one's ({@link marcherAt}).
+     */
+    private stackAt({ field: point, kind }: FieldPointer): readonly number[] {
+        if (this.performerAt(point, kind) !== null) return [];
+        return (
+            this.ports.itemsAt?.(
+                point,
+                (id) => !this.ports.isLocked?.(id) && this.ports.canSelect(id),
+            ) ?? []
+        );
+    }
+
+    /**
+     * The item chosen from the picker, where a press at `pointer` is on it and the selection is
+     * still what choosing it made: it's what's being worked on, though others are over it (#870).
+     */
+    private pickedAt(pointer: FieldPointer): number | null {
+        const picked = this.picked;
+        if (!picked || !sameIds(picked.selection, this.ports.selection.get()))
+            return null;
+        return this.stackAt(pointer).includes(picked.id) ? picked.id : null;
+    }
+
+    /**
+     * A click where items overlap: asks the app which one it meant ({@link
+     * FieldEditorPorts.pickItem}) and selects nothing yet. Returns whether it asked: not with
+     * fewer than two there, on a double-click's second click, or while the show plays, when the
+     * items move on before one could be chosen.
+     */
+    private offerStack(press: FieldPress, adds: boolean): boolean {
+        if (!this.ports.pickItem || this.playing || press.double) return false;
+        const ids = this.stackAt(press.start);
+        if (ids.length < 2) return false;
+        // The next press is a click of its own
+        this.lastClick = null;
+        this.ports.lockedItemClicked?.(null, press.start.field);
+        this.ports.pickItem({
+            ids,
+            at: press.start,
+            adds,
+            choose: (id) => {
+                if (!this.stackAt(press.start).includes(id)) return;
+                this.click({ ...press, hit: id }, adds);
+                const selection = this.ports.selection.get();
+                this.picked = selection.includes(id) ? { id, selection } : null;
+            },
+            isCurrent: () => {
+                const now = this.stackAt(press.start);
+                return (
+                    now.length === ids.length &&
+                    now.every((id, i) => id === ids[i])
+                );
+            },
+        });
+        return true;
+    }
+
+    /**
+     * What a drag from `press` takes hold of: the marcher or item pressed, but where items overlap,
+     * the one last chosen from the picker ({@link pickedAt}) before the topmost, so it can be
+     * dragged from underneath. A press that adds (Shift, the pill's Add) or reaches inside a placed
+     * box takes the topmost.
+     */
+    private draggedFrom(press: FieldPress): number | null {
+        const { hit, start } = press;
+        if (hit === null || start.shift || press.add) return hit;
+        if (this.reachInside(start, hit) !== null) return hit;
+        return this.pickedAt(start) ?? hit;
+    }
+
     private click(press: FieldPress, shift: boolean) {
         this.ports.lockedItemClicked?.(
             press.hit === null ? this.lockedItemAt(press.start) : null,
@@ -2673,14 +2780,7 @@ export class FieldEditor {
      * hidden ones (#558) and locked items are passed over in this one place.
      */
     private marcherAt({ field: point, kind }: FieldPointer) {
-        const isItem = this.ports.isItem ?? (() => false);
-        const hidden = this.ports.marcherHidden ?? (() => false);
-        const performer = marcherAt(
-            this.ports.marchers(),
-            point,
-            hitRadius(this.ports.zoom(), kind),
-            (id) => !isItem(id) && !hidden(id) && this.ports.canSelect(id),
-        );
+        const performer = this.performerAt(point, kind);
         if (performer !== null) return performer;
         const isLocked = this.ports.isLocked ?? (() => false);
         const unlocked = (id: number) => !isLocked(id);
@@ -2697,6 +2797,18 @@ export class FieldEditor {
             ) ??
             null;
         return item !== null && this.ports.canSelect(item) ? item : null;
+    }
+
+    /** The performer whose dot a press by `kind` at `point` lands on, items aside, or null */
+    private performerAt(point: FieldPoint, kind: PointerKind): number | null {
+        const isItem = this.ports.isItem ?? (() => false);
+        const hidden = this.ports.marcherHidden ?? (() => false);
+        return marcherAt(
+            this.ports.marchers(),
+            point,
+            hitRadius(this.ports.zoom(), kind),
+            (id) => !isItem(id) && !hidden(id) && this.ports.canSelect(id),
+        );
     }
 
     /** The primary button, unless the press pans (navigation's rule, `isPanButton`). */
