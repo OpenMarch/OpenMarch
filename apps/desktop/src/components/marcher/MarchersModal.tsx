@@ -22,6 +22,7 @@ export default function MarchersModal() {
             contents={<MarcherListContents />}
             newContentId="marchers"
             buttonLabel={<UsersThreeIcon size={24} />}
+            action="sidebarMarchers"
         />
     );
 }
