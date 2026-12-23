@@ -40,6 +40,7 @@ import { getGetApiEditorV1ProductionsIdQueryKey } from "@/api/generated/producti
 import { getAudioDuration, getAudioSizeMegabytes } from "../audio-files/utils";
 import clsx from "clsx";
 import { useTranslate } from "@tolgee/react";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import { formatLocale } from "@/utilities/formatLocale";
 import { formatExpiryDate } from "../utilities/ensembleExpiry";
@@ -340,7 +341,13 @@ export function AudioFileSettings({
 
     const handleSetActive = (audioFileId: number) => {
         if (!productionId) return;
-        setActiveMutation.mutate({ productionId, audioFileId });
+        setActiveMutation.mutate(
+            { productionId, audioFileId },
+            {
+                onError: () =>
+                    toast.error(t("mobileExport.audio.setActiveFailed")),
+            },
+        );
         setDefaultAudioFileId(audioFileId);
     };
 
@@ -370,7 +377,13 @@ export function AudioFileSettings({
 
     const handleDelete = (audioFileId: number) => {
         if (!productionId) return;
-        deleteMutation.mutate({ productionId, id: audioFileId });
+        deleteMutation.mutate(
+            { productionId, id: audioFileId },
+            {
+                onError: () =>
+                    toast.error(t("mobileExport.audio.deleteFailed")),
+            },
+        );
     };
 
     const handleAddAlternateClick = () => {

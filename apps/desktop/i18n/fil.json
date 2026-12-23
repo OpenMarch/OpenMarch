@@ -1988,6 +1988,7 @@
             "addHelp": "Mapipili ng mga performer at instruktor ang audio file na ito sa mobile app.",
             "cancel": "Kanselahin",
             "delete": "Burahin",
+            "deleteFailed": "Hindi mabura ang audio file. Tingnan ang koneksyon mo sa internet at subukan ulit.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "I-edit ang palayaw",
             "loadFailed": "Hindi ma-load ang mga audio file",
@@ -2000,6 +2001,7 @@
             "save": "I-save",
             "saving": "Sine-save…",
             "setActive": "Gawing aktibo",
+            "setActiveFailed": "Hindi mapalitan ang aktibong audio file. Tingnan ang koneksyon mo sa internet at subukan ulit.",
             "sizeMb": "{size} MB",
             "title": "Mga audio file",
             "uploading": "Ina-upload…"

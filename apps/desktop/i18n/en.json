@@ -2013,6 +2013,7 @@
             "addHelp": "Performers and instructors will be able to select this audio file in the mobile app.",
             "cancel": "Cancel",
             "delete": "Delete",
+            "deleteFailed": "Couldn't delete the audio file. Check your internet connection and try again.",
             "duration": "{minutes}m {seconds}s",
             "editNickname": "Edit Nickname",
             "loadFailed": "Failed to load audio files",
@@ -2025,6 +2026,7 @@
             "save": "Save",
             "saving": "Saving…",
             "setActive": "Set as active",
+            "setActiveFailed": "Couldn't change the active audio file. Check your internet connection and try again.",
             "sizeMb": "{size} MB",
             "title": "Audio Files",
             "uploading": "Uploading…"

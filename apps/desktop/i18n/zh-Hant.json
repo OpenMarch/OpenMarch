@@ -1988,6 +1988,7 @@
             "addHelp": "表演者和指導老師將可在行動應用程式中選擇此音訊檔案。",
             "cancel": "取消",
             "delete": "刪除",
+            "deleteFailed": "無法刪除音訊檔案。請檢查網路連線，然後再試一次。",
             "duration": "{minutes}分{seconds}秒",
             "editNickname": "編輯暱稱",
             "loadFailed": "無法載入音訊檔案",
@@ -2000,6 +2001,7 @@
             "save": "儲存",
             "saving": "儲存中…",
             "setActive": "設為使用中",
+            "setActiveFailed": "無法變更使用中的音訊檔案。請檢查網路連線，然後再試一次。",
             "sizeMb": "{size} MB",
             "title": "音訊檔案",
             "uploading": "上傳中…"

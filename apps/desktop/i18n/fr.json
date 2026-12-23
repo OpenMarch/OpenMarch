@@ -1988,6 +1988,7 @@
             "addHelp": "Les marcheurs et les instructeurs pourront sélectionner ce fichier audio dans l'application mobile.",
             "cancel": "Annuler",
             "delete": "Supprimer",
+            "deleteFailed": "Impossible de supprimer le fichier audio. Vérifiez votre connexion Internet et réessayez.",
             "duration": "{minutes} min {seconds} s",
             "editNickname": "Modifier le surnom",
             "loadFailed": "Échec du chargement des fichiers audio",
@@ -2000,6 +2001,7 @@
             "save": "Enregistrer",
             "saving": "Enregistrement…",
             "setActive": "Définir comme actif",
+            "setActiveFailed": "Impossible de changer le fichier audio actif. Vérifiez votre connexion Internet et réessayez.",
             "sizeMb": "{size} MB",
             "title": "Fichiers audio",
             "uploading": "Envoi…"
