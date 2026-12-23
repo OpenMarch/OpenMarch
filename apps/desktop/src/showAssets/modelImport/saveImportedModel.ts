@@ -3,8 +3,8 @@
  * writer (ADR 0010 D-4); the worker only returns bytes.
  *
  * The parts are hashed first, so the write gets a short transaction of its own under the write
- * lock, and an edit never waits for the hashing. It is outside undo history: the prop's `items.model` reference is
- * what an edit changes.
+ * lock, and an edit never waits for the hashing. It is outside undo history: the prop's
+ * `items.model` reference is what an edit changes.
  */
 import { withTimelineWriteLock } from "@/db-functions/history";
 import {

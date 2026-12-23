@@ -143,7 +143,8 @@ await transactionWithHistory(db, "operationName", async (tx) => {
 
 The renderer has one connection, and a transaction on it stays open across many calls. A bare write
 that lands inside another edit's transaction joins it and is lost if that edit rolls back, and a
-second transaction fails to begin. So every write takes the same lock:
+second transaction fails to begin. So every write the renderer makes takes the same lock
+(audio files are written by the main process, on a connection of their own):
 
 - `transactionWithHistory()`, undo and redo take it themselves.
 - Wrap a write outside undo history in `withTimelineWriteLock()` (`@/db-functions/history`):
@@ -154,6 +155,7 @@ await withTimelineWriteLock(() =>
 );
 ```
 
+- Give an open show its undo triggers with `setUpUndoTriggers()`, not `createAllUndoTriggers()`.
 - To read several tables as they stand between two edits, don't open a transaction. Read `db` inside
   `withTimelineWriteLock()`, or use `db.batch()`.
 - **The lock isn't re-entrant.** Inside `transactionWithHistory()` or `withTimelineWriteLock()`, never
@@ -162,7 +164,9 @@ await withTimelineWriteLock(() =>
 - Do slow work (hashing, decoding, fetching) before taking it: every edit waits while it is held.
 
 ESLint (`no-restricted-syntax`) refuses `db.transaction`, `db.insert`, `db.update` and `db.delete`
-outside `withTimelineWriteLock()`. It can't see raw SQL (`db.run`) or a handle with another name.
+outside `withTimelineWriteLock()`, and taking the lock inside a call that holds it. It only reads one
+file at a time: it can't see raw SQL (`db.run`), `db.with(...)`, a handle with another name, or a
+function that takes the lock further down.
 
 ### Error Handling
 

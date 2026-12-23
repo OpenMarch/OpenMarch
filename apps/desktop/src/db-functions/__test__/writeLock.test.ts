@@ -20,8 +20,10 @@ import {
 import { addShowFlagMutationOptions } from "@/hooks/queries/useShowFlags";
 import { appendPagesToEnd } from "../appendPages";
 import {
+    dropUndoTriggers,
     flattenUndoGroupsAbove,
     incrementUndoGroup,
+    setUpUndoTriggers,
     transactionWithHistory,
 } from "../history";
 import { movePageFlag, pageFlagMoveLimits } from "../pageFlags";
@@ -111,7 +113,27 @@ const CAMERAS = {
     venues: {},
 };
 
+const tagTriggers = async (db: DbConnection) =>
+    (
+        (await db.all(
+            sql`SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name LIKE 'tags\_%t' ESCAPE '\\'`,
+        )) as string[][]
+    )
+        .flat()
+        .sort();
+
 const PATHS: Path[] = [
+    path({
+        name: "setUpUndoTriggers on a show missing some",
+        prepare: (db) => dropUndoTriggers(db, "tags"),
+        run: (db) => setUpUndoTriggers(db),
+        check: async (db) =>
+            expect(await tagTriggers(db)).toEqual([
+                "tags_dt",
+                "tags_it",
+                "tags_ut",
+            ]),
+    }),
     path({
         name: "updateShowCameras",
         run: (db) => updateShowCameras({ db, cameras: CAMERAS }),
@@ -302,11 +324,14 @@ describeDbTests("one write lock for the shared connection", (it) => {
                 const prepared = await prepare?.(db);
                 const before = await noteOf(db);
                 const edit = await openEdit(db, end);
+                const settled = vi.fn();
                 const ran = run(db, prepared).then(
                     (value) => ({ value }),
                     (error: unknown) => ({ error }),
                 );
+                void ran.then(settled);
                 await everythingElseRuns();
+                expect(settled).not.toHaveBeenCalled();
                 edit.finish();
 
                 expect(await edit.done).toBe(
@@ -364,9 +389,9 @@ describeDbTests("one write lock for the shared connection", (it) => {
         const edit = await openEdit(db, "commit");
         const settled = vi.fn();
         const changes = Promise.all([
-            incrementUndoGroup(db),
-            flattenUndoGroupsAbove(db, 0),
-        ]).then(settled);
+            incrementUndoGroup(db).then(settled),
+            flattenUndoGroupsAbove(db, 0).then(settled),
+        ]);
         await everythingElseRuns();
         expect(settled).not.toHaveBeenCalled();
         edit.finish();

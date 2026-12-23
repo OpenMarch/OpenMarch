@@ -47,7 +47,16 @@ function writeLockRestrictions() {
         `CallExpression[callee.property.name='transaction'][callee.object.name!='tx']${unlocked}`,
         `CallExpression[callee.object.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
         `CallExpression[callee.object.property.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
-    ].map((selector) => ({ selector, message }));
+        // `db!` and `(db as DbConnection)`
+        `CallExpression[callee.object.expression.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
+    ]
+        .map((selector) => ({ selector, message }))
+        .concat({
+            selector:
+                "CallExpression[callee.name=/^(withTimelineWriteLock|transactionWithHistory)$/] CallExpression[callee.name=/^(withTimelineWriteLock|transactionWithHistory)$/]",
+            message:
+                "The write lock isn't re-entrant: this would wait for itself forever. Pass `tx` to an ...InTransaction function instead. See docs/conventions/database-transactions.md.",
+        });
 }
 
 module.exports = {

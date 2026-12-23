@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
 import { translateTimelineText } from "@/timeline/translateTimelineText";
 import { allMarcherRowsQueryOptions } from "@/hooks/queries";
+import { openEditsFinished } from "@/db-functions/history";
 import { readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
@@ -16,7 +17,10 @@ import {
     useTimelineSelectionStore,
 } from "@/stores/TimelineSelectionStore";
 import { useStartFlagLevelsInEffect } from "@/stores/StartFlagKeyStore";
-import { useTimelineResolverStore } from "@/timeline/timelineStore";
+import {
+    timelineResolverSettled,
+    useTimelineResolverStore,
+} from "@/timeline/timelineStore";
 import type { XY } from "@/shapes/types";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import {
@@ -276,9 +280,6 @@ export function usePathPenActions(): void {
             toast.error(refusal, { id: "path-pen" });
             return;
         }
-        const resolver = useTimelineResolverStore.getState().resolver;
-        if (!resolver) return;
-        const beat = useTimelineSelectionStore.getState().playheadBeat;
         const ids = performers.map((m) => m.id);
         // The Follow tool (step 4b): its ends pulse until one is pressed and a trail dragged
         // out of it. Step 4's Follow still draws a trail when the selection is exactly a
@@ -290,6 +291,12 @@ export function usePathPenActions(): void {
             !!now2.target.group &&
             now2.target.routeId === null;
         void (async () => {
+            // An edit still being written (an import) may move them: read the show it leaves
+            await openEditsFinished();
+            await timelineResolverSettled();
+            const resolver = useTimelineResolverStore.getState().resolver;
+            if (!resolver) return;
+            const beat = useTimelineSelectionStore.getState().playheadBeat;
             if (!groupDrawing && !(await isTrailLineAt(db, ids, beat))) {
                 const refused = await openFollowTool(
                     resolver,

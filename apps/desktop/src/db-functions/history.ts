@@ -27,7 +27,11 @@ import {
     touchesTimelineDisplayTables,
     undoGroupTouchesDisplayTables,
 } from "./timelineDisplay";
-import { createTriggers, type HistoryType } from "./historyTriggers";
+import {
+    createAllUndoTriggers,
+    createTriggers,
+    type HistoryType,
+} from "./historyTriggers";
 import {
     forgetStep,
     locateStep,
@@ -197,6 +201,18 @@ const withTransactionWithHistoryLock = async <T>(
 export const withTimelineWriteLock = <T>(
     operation: () => Promise<T>,
 ): Promise<T> => withTransactionWithHistoryLock(operation);
+
+/** Settles once every edit asked for so far is over, for reads that mustn't start on an old show */
+export const openEditsFinished = (): Promise<void> =>
+    withTimelineWriteLock(async () => {});
+
+/**
+ * Gives the open show the undo triggers it is missing, between edits: one made inside an edit
+ * that rolls back would be lost with it, and the table would keep no history.
+ * `createAllUndoTriggers` is for a file no edit can be open on (a conversion, a test).
+ */
+export const setUpUndoTriggers = (db: DbConnection | DB): Promise<void> =>
+    withTimelineWriteLock(() => createAllUndoTriggers(db));
 
 /**
  * What a history change listener hears. `tables` are the tables an undo or redo wrote; an edit
