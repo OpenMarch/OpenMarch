@@ -35,12 +35,9 @@ test.use({
         })),
         positions: [HOME, HOME, PAGE2],
     }),
-    allowedPageErrors: [/Audio worklet error/],
 });
 
-// The harness's audio worklet doesn't load, so its playback clock never runs and the take never
-// reaches its last count. Checked by hand on the preview build until the harness can play.
-test.fixme("change: Record path saves the drag as T1's exact path and moves its end spot, in one undo step", async ({
+test("change: Record path saves the drag as T1's exact path and moves its end spot, in one undo step", async ({
     show,
 }) => {
     test.setTimeout(60_000);
