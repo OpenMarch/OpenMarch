@@ -758,7 +758,18 @@ export async function movePageFlagInTransaction({
     return { pageId, from, to: beat };
 }
 
-/** Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. */
+/** Ends a flag move whose flag is already there, so nothing is written and no step is made */
+class FlagAlreadyThere extends Error {
+    constructor(readonly moved: MovedPageFlag) {
+        super(`page ${moved.pageId}'s flag is already on beat ${moved.to}`);
+    }
+}
+
+/**
+ * Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. A flag that is already on
+ * `beat` makes no history step. That is checked in the move's own turn, so a drop is judged
+ * against where the edits before it left the flag.
+ */
 export async function movePageFlag({
     db,
     pageId,
@@ -768,15 +779,14 @@ export async function movePageFlag({
     pageId: number;
     beat: number;
 }): Promise<MovedPageFlag> {
-    // A flag dropped where it was writes nothing, so it makes no history step
-    const from = (
-        await withTimelineWriteLock(() => readPageGrid(db))
-    ).pages.find((p) => p.id === pageId)?.end;
-    if (from === beat && pageId !== FIRST_PAGE_ID)
-        return { pageId, from, to: beat };
-    return await transactionWithHistory(
-        db,
-        "movePageFlag",
-        async (tx) => await movePageFlagInTransaction({ tx, pageId, beat }),
-    );
+    try {
+        return await transactionWithHistory(db, "movePageFlag", async (tx) => {
+            const moved = await movePageFlagInTransaction({ tx, pageId, beat });
+            if (moved.from === moved.to) throw new FlagAlreadyThere(moved);
+            return moved;
+        });
+    } catch (error) {
+        if (error instanceof FlagAlreadyThere) return error.moved;
+        throw error;
+    }
 }

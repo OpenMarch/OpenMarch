@@ -124,11 +124,16 @@ export function previewPagesForFlag(
     pages: readonly TimelinePageMarker[],
     preview: TimelinePageFlagPreview | null,
 ): readonly TimelinePageMarker[] {
-    if (!preview || preview.beat === preview.from) return pages;
+    if (!preview) return pages;
+    // Where `pages` have the flag now, which a drop still being saved has moved on from
+    const end =
+        pages.find((page) => page.id === preview.pageId)?.endBeat ??
+        preview.from;
+    if (preview.beat === end) return pages;
     return pages.map((page) =>
         page.id === preview.pageId
             ? { ...page, endBeat: preview.beat }
-            : !page.isInitial && page.atBeat === preview.from
+            : !page.isInitial && page.atBeat === end
               ? { ...page, atBeat: preview.beat }
               : page,
     );
@@ -211,7 +216,8 @@ export function describeFlagPreview(
     const index = boxes.findIndex((b) => b.page.id === preview.pageId);
     const box = boxes[index];
     const next = boxes[index + 1];
-    const delta = preview.beat - preview.from;
+    // From where the boxes have the flag, which a drop still being saved has moved on from
+    const delta = preview.beat - (box?.range?.endBeatIndex ?? preview.from);
     const pages: string[] = [];
     if (box) {
         const before = counts(box.range);
@@ -287,11 +293,31 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         /** A finger's offset from the line it grabbed (`touchGrabOffset`); 0 for a mouse */
         grab: number;
         limits: TimelinePageFlagLimits;
-        /** Set once `pageFlagMove.limits` answers */
-        checked: boolean;
+        /** Moves were still being saved at the press, so `limits.flag` may turn out wrong */
+        behind: boolean;
         last: TimelinePageFlagPreview;
     } | null>(null);
     const keySteps = useRef<Promise<void>>(Promise.resolve());
+    /** The arrow-key steps still being saved */
+    const keysWaiting = useRef(0);
+    /** The drops still being saved, oldest first: each is where its flag is until the next */
+    const dropped = useRef<TimelinePageFlagPreview[]>([]);
+    const lastDrop = () => dropped.current.at(-1) ?? null;
+    const isSaving = () => dropped.current.length + keysWaiting.current > 0;
+    /** The boxes once the drops still being saved are in */
+    const boxesAfterDrops = () =>
+        dropped.current.reduce((after: readonly TimelineFlagBox[], drop) => {
+            const index = after.findIndex((b) => b.page.id === drop.pageId);
+            return after.map(({ page, range }, i) => ({
+                page,
+                range:
+                    range && index >= 0 && i === index
+                        ? { ...range, endBeatIndex: drop.beat }
+                        : range && index >= 0 && i === index + 1
+                          ? { ...range, startBeatIndex: drop.beat }
+                          : range,
+            }));
+        }, boxes);
     // A drag that ends unmounted (the grips hide when playback starts) writes nothing
     useEffect(
         () => () => {
@@ -337,7 +363,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         drag.current = null;
         if (element?.hasPointerCapture?.(current.pointerId))
             element.releasePointerCapture(current.pointerId);
-        onPreviewChange(null);
+        onPreviewChange(lastDrop());
         return true;
     };
 
@@ -349,7 +375,12 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         // The press is the grip's: no scrub, no range
         event.stopPropagation();
         const box = boxes[index];
-        const limits = neighborLimits(boxes, index, beatCount, homeLabel);
+        const limits = neighborLimits(
+            boxesAfterDrops(),
+            index,
+            beatCount,
+            homeLabel,
+        );
         const surface = event.currentTarget.closest(
             '[data-testid="timeline-pointer-surface"]',
         );
@@ -367,10 +398,16 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 event.pointerType,
                 event.clientX,
                 surface.getBoundingClientRect().left +
-                    beatToX(limits.flag, pixelsPerBeat),
+                    // Where the line is drawn, which a waiting drop may not be
+                    beatToX(
+                        preview?.pageId === box.page.id
+                            ? preview.beat
+                            : box.range!.endBeatIndex,
+                        pixelsPerBeat,
+                    ),
             ),
             limits,
-            checked: false,
+            behind: isSaving(),
             last: {
                 pageId: box.page.id,
                 from: limits.flag,
@@ -386,15 +423,15 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 if (!checked) {
                     // The flag can't move after all (say, the show changed under the press)
                     drag.current = null;
-                    onPreviewChange(null);
+                    onPreviewChange(lastDrop());
                     return;
                 }
                 started.limits = checked;
-                started.checked = true;
                 if (!started.moved) return;
                 const beat = clamp(started.last.beat, checked.min, checked.max);
                 started.last = landOutsideHoles(checked, {
                     ...started.last,
+                    from: checked.flag,
                     beat,
                     blocked:
                         beat !== started.last.beat
@@ -439,17 +476,27 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         if (current.moved) {
             const next = landing(event.clientX, event.altKey) ?? current.last;
             cancel(element);
-            // A drop where it started writes nothing (case 20)
-            if (next.beat === next.from) return;
+            // A drop where it started writes nothing (case 20). With moves still being saved,
+            // the write says whether the flag is already there: one of them may be refused
+            if (next.beat === next.from && !current.behind && !isSaving())
+                return;
             // The flag stays drawn where it was dropped until the pages reload, so it doesn't
             // jump back for a moment. A drop before the limits answered keeps to the neighbors,
             // and the write refuses anything else with a toast.
             const settling = { ...next, blocked: null };
+            const commit = () => pageFlagMove.commit(current.pageId, next.beat);
+            // After the arrow-key steps before it, which would move the flag on from here
+            const saved = keysWaiting.current
+                ? keySteps.current.then(commit)
+                : Promise.resolve(commit());
+            if (keysWaiting.current)
+                keySteps.current = saved.then(undefined, () => {});
+            dropped.current.push(settling);
             onPreviewChange(settling);
-            void Promise.resolve(
-                pageFlagMove.commit(current.pageId, next.beat),
-            ).finally(() => {
-                if (!drag.current) onPreviewChange(null);
+            void saved.finally(() => {
+                dropped.current = dropped.current.filter((d) => d !== settling);
+                // A later drop stays drawn until it's saved too
+                if (!drag.current?.moved) onPreviewChange(lastDrop());
             });
             return;
         }
@@ -483,6 +530,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         if (drag.current) return;
         const box = boxes[index];
         if (!box) return;
+        keysWaiting.current += 1;
         // One press at a time, each from where the last one left the flag
         keySteps.current = keySteps.current
             .then(() => pageFlagMove.limits(box.page.id))
@@ -495,7 +543,10 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 if (beat < limits.min || beat > limits.max) return;
                 return pageFlagMove.commit(box.page.id, beat);
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+                keysWaiting.current -= 1;
+            });
     };
 
     const shownPreview =

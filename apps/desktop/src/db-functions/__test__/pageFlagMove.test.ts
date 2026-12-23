@@ -389,6 +389,50 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
             expect((await grid(db))[2]).toEqual([2, 9, 20]);
         });
 
+        it("two drops on one beat are one move, and the second is already done", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            // An earlier step, which an edit that writes nothing would be mistaken for
+            await movePageFlag({ db, pageId: 5, beat: 36 });
+            const history = async () =>
+                await db.select().from(schema.history_undo).all();
+            const groups = (steps: { history_group: number }[]) =>
+                new Set(steps.map((s) => s.history_group)).size;
+            const before = groups(await history());
+            const [first, second] = await Promise.all([
+                movePageFlag({ db, pageId: 2, beat: 20 }),
+                movePageFlag({ db, pageId: 2, beat: 20 }),
+            ]);
+            expect(first).toEqual({ pageId: 2, from: 17, to: 20 });
+            expect(second).toEqual({ pageId: 2, from: 20, to: 20 });
+            const steps = await history();
+            expect(groups(steps)).toBe(before + 1);
+            await movePageFlag({ db, pageId: 2, beat: 20 });
+            expect(await history()).toEqual(steps);
+        });
+
+        it("each drop starts from where the ones before it left the flag", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const moved = await Promise.all(
+                [20, 17, 20, 17, 21].map((beat) =>
+                    movePageFlag({ db, pageId: 2, beat }),
+                ),
+            );
+            expect(moved.map((m) => [m.from, m.to])).toEqual([
+                [17, 20],
+                [20, 17],
+                [17, 20],
+                [20, 17],
+                [17, 21],
+            ]);
+            expect((await grid(db))[2]).toEqual([2, 9, 21]);
+        });
+
         it("limits asked for during another edit wait for it", async ({
             db,
             marchersAndPages: _,

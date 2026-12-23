@@ -118,6 +118,135 @@ const settle = () => act(async () => {});
 
 const readout = () => screen.queryByTestId("timeline-page-flag-readout");
 
+describe("page flags dropped again before the last drop is saved", () => {
+    /** Pages 1 and 2 with page 1's flag at spec beat `flag` */
+    const pagesAt = (flag: number) => [
+        PAGES[0]!,
+        page(2, "1", BEATS.slice(1, flag)),
+        page(3, "2", BEATS.slice(flag, 17)),
+    ];
+    /** A timeline whose drops are saved, or refused, when the test says */
+    const showSaving = () => {
+        const saves: (() => void)[] = [];
+        const commit = vi.fn(
+            () => new Promise<void>((resolve) => saves.push(resolve)),
+        );
+        const draw = (flag: number) => (
+            <Timeline
+                mode="expanded"
+                beats={BEATS}
+                pages={pagesAt(flag)}
+                measures={[]}
+                timelines={[]}
+                showTransport={false}
+                pixelsPerBeat={10}
+                playback={{ positionBeat: 3, isPlaying: false }}
+                selection={null}
+                onSelectionChange={vi.fn()}
+                // Asked behind the drops before it, so a quick drop never hears back
+                pageFlagMove={{ limits: () => new Promise(() => {}), commit }}
+            />
+        );
+        const { rerender } = render(draw(9));
+        return {
+            commit,
+            /** Drop `n` finishes, with the flag at `flag` */
+            finish: async (n: number, flag: number) => {
+                rerender(draw(flag));
+                await act(async () => saves[n]!());
+            },
+        };
+    };
+    const drag = (pageId: number, from: number, to: number) => {
+        pointer(grip(pageId), "pointerdown", from);
+        pointer(grip(pageId), "pointermove", to);
+        pointer(grip(pageId), "pointerup", to);
+    };
+
+    it("puts a flag back where it was before the last drop", async () => {
+        const { commit, finish } = showSaving();
+        drag(2, 80, 100);
+        expect(grip(2).style.left).toBe("100px");
+        drag(2, 100, 80);
+        expect(commit.mock.calls).toEqual([
+            [2, 11],
+            [2, 9],
+        ]);
+        expect(grip(2).style.left).toBe("80px");
+        // The first drop's pages arriving don't draw it back either
+        await finish(0, 11);
+        expect(grip(2).style.left).toBe("80px");
+        await finish(1, 9);
+        expect(grip(2).style.left).toBe("80px");
+    });
+
+    it("keeps the latest drop drawn while an earlier one finishes", async () => {
+        const { commit, finish } = showSaving();
+        drag(2, 80, 100);
+        drag(2, 100, 120);
+        await finish(0, 11);
+        expect(grip(2).style.left).toBe("120px");
+        drag(2, 120, 140);
+        expect(commit.mock.calls).toEqual([
+            [2, 11],
+            [2, 13],
+            [2, 15],
+        ]);
+        await finish(1, 13);
+        await finish(2, 15);
+        expect(grip(2).style.left).toBe("140px");
+    });
+
+    it("writes a drop on the last drop's beat, which may have been refused", async () => {
+        const { commit, finish } = showSaving();
+        drag(2, 80, 100);
+        pointer(grip(2), "pointerdown", 100);
+        await finish(0, 9);
+        pointer(grip(2), "pointermove", 90);
+        pointer(grip(2), "pointermove", 100);
+        pointer(grip(2), "pointerup", 100);
+        expect(commit.mock.calls).toEqual([
+            [2, 11],
+            [2, 11],
+        ]);
+    });
+
+    it("lets a flag use the room the last drop made", () => {
+        const { commit } = showSaving();
+        // Page 2's flag goes from 17 to 21, then page 1's to 19
+        drag(3, 160, 200);
+        drag(2, 80, 180);
+        expect(commit.mock.calls).toEqual([
+            [3, 21],
+            [2, 19],
+        ]);
+    });
+
+    it("saves a drop after the arrow-key step before it", async () => {
+        const { commit } = show();
+        fireEvent.keyDown(grip(2), { key: "ArrowRight" });
+        drag(2, 80, 120);
+        await settle();
+        await settle();
+        expect(commit.mock.calls).toEqual([
+            [2, 10],
+            [2, 13],
+        ]);
+    });
+
+    it("Esc draws the flag where the last drop left it", async () => {
+        const { commit, finish } = showSaving();
+        drag(2, 80, 100);
+        pointer(grip(2), "pointerdown", 100);
+        pointer(grip(2), "pointermove", 130);
+        fireEvent.keyDown(grip(2), { key: "Escape" });
+        expect(grip(2).style.left).toBe("100px");
+        expect(commit).toHaveBeenCalledTimes(1);
+        await finish(0, 11);
+        expect(grip(2).style.left).toBe("100px");
+    });
+});
+
 describe("page flag grips", () => {
     it("sit on every flag but home's, and only while flags can move", () => {
         show();
