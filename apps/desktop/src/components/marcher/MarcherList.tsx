@@ -1,4 +1,3 @@
-import Shortcut from "@/components/ui/Shortcut";
 import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ListFormProps } from "../../global/Interfaces";
@@ -12,11 +11,11 @@ import {
 } from "@phosphor-icons/react";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import FormButtons from "../FormButtons";
-import { AlertDialogAction, AlertDialogCancel } from "@openmarch/ui";
 import { T, useTranslate } from "@tolgee/react";
-import { getEffectiveBindings } from "@/shortcuts/keymap";
-import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
-import { formatList } from "@/utilities/formatList";
+import {
+    DeleteMarchersButtons,
+    DeleteMarchersWarning,
+} from "@/components/marcher/DeleteMarchersDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     deleteMarchersMutationOptions,
@@ -47,10 +46,6 @@ export default function MarcherList({
         updateMarchersMutationOptions(queryClient),
     );
     const { t } = useTranslate();
-    // False when the person has unbound Undo: the warning then names no shortcut
-    const shortcutOverrides = useShortcutOverridesStore((s) => s.overrides);
-    const hasUndo =
-        getEffectiveBindings("performUndo", shortcutOverrides).length > 0;
     const [submitActivator, setSubmitActivator] = submitActivatorStateProp || [
         false,
         undefined,
@@ -71,14 +66,12 @@ export default function MarcherList({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const changesRef = useRef<{ [key: number | string]: any }>({});
     const deletionsRef = useRef<number[]>([]);
-    /** The drill numbers of the marchers about to be deleted, as a list */
-    const deletedMarchersText = () =>
-        formatList(
-            deletionsRef.current.map(
-                (marcherId) =>
-                    marchers?.find((marcher) => marcher.id === marcherId)
-                        ?.drill_number || t("marchers.list.unknown"),
-            ),
+    /** The drill numbers of the marchers about to be deleted */
+    const deletedDrillNumbers = () =>
+        deletionsRef.current.map(
+            (marcherId) =>
+                marchers?.find((marcher) => marcher.id === marcherId)
+                    ?.drill_number || t("marchers.list.unknown"),
         );
 
     async function handleSubmit() {
@@ -181,46 +174,15 @@ export default function MarcherList({
                                 isDangerButton={true}
                                 alertDialogTitle={t("marchers.deleteTitle")}
                                 alertDialogDescription={
-                                    hasUndo ? (
-                                        <T
-                                            keyName="marchers.deleteWarningWithShortcut"
-                                            params={{
-                                                marchers: deletedMarchersText(),
-                                                keys: () => (
-                                                    <Shortcut action="performUndo" />
-                                                ),
-                                            }}
-                                        />
-                                    ) : (
-                                        <T
-                                            keyName="marchers.deleteWarningNoShortcut"
-                                            params={{
-                                                marchers: deletedMarchersText(),
-                                            }}
-                                        />
-                                    )
+                                    <DeleteMarchersWarning
+                                        drillNumbers={deletedDrillNumbers()}
+                                    />
                                 }
                                 alertDialogActions={
-                                    <>
-                                        <AlertDialogAction>
-                                            <Button
-                                                variant="red"
-                                                size="compact"
-                                                onClick={handleSubmit}
-                                            >
-                                                <T keyName="marchers.deleteButton" />
-                                            </Button>
-                                        </AlertDialogAction>
-                                        <AlertDialogCancel>
-                                            <Button
-                                                variant="secondary"
-                                                size="compact"
-                                                onClick={handleCancel}
-                                            >
-                                                <T keyName="marchers.cancelDeleteButton" />
-                                            </Button>
-                                        </AlertDialogCancel>
-                                    </>
+                                    <DeleteMarchersButtons
+                                        onDelete={() => void handleSubmit()}
+                                        onCancel={handleCancel}
+                                    />
                                 }
                             />
                         ) : (

@@ -127,6 +127,7 @@ import {
  *   pill, adds to the selection), then, in timeline mode, **Holding ›**: who holds a piece of
  *   equipment at the playhead (each family, the show's flags, nothing).
  * - **Edit field**, which puts the canvas into the Edit field mode (#824).
+ * - **Delete <who>…** (#727), last: the selected performers, from the whole show, after asking.
  *
  * Each entry shows its shortcut, except in the touch layout before a hardware keyboard has been
  * used (`useShowShortcutHints`, #880).
@@ -228,6 +229,8 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
     ],
     // #824: the field's own lines and settings, from where you're looking at it
     ["fieldEditMode"],
+    // #727: last and apart, as it removes performers from the whole show (it asks first)
+    ["deleteSelectedMarchers"],
 ];
 
 /** Where the Equipment entries go among `GROUPS`: after the hold styles */
@@ -418,7 +421,10 @@ const NOTES: Partial<Record<ActionId, string>> = {
 };
 
 /** Entries that delete something: red where highlighted, as a shape handle's Delete */
-const DESTRUCTIVE: ReadonlySet<ActionId> = new Set(["removePath"]);
+const DESTRUCTIVE: ReadonlySet<ActionId> = new Set([
+    "removePath",
+    "deleteSelectedMarchers",
+]);
 
 /** The room for a check in front of a checkable entry's words */
 const CHECK_SLOT_CLASS = "flex w-[14px] shrink-0 justify-center";
@@ -634,7 +640,7 @@ export default function FieldContextMenu({
                 onBlur={() => previewAction(id, false)}
                 className={clsx(
                     MENU_ITEM_CLASS,
-                    actions &&
+                    (actions || id === "deleteSelectedMarchers") &&
                         DESTRUCTIVE.has(id) &&
                         "data-[highlighted]:text-red",
                     note && "items-start",

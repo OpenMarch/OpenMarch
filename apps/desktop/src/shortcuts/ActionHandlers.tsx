@@ -33,6 +33,7 @@ import {
     useMarcherOrderActions,
 } from "@/pathways/useMarcherOrder";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
+import { useDeleteMarchersActionHandler } from "./handlers/useDeleteMarchersActionHandler";
 import { useItemActionHandlers } from "./handlers/useItemActionHandlers";
 import { useFieldEditActionHandlers } from "./handlers/useFieldEditActionHandlers";
 import {
@@ -66,6 +67,7 @@ export function EditorActionHandlers() {
     useCueActionHandlers();
     useFieldEditActionHandlers();
     useItemActionHandlers();
+    useDeleteMarchersActionHandler();
     useFieldEditModeEntry();
     useTimelineActionEffects();
     usePathPenActions();

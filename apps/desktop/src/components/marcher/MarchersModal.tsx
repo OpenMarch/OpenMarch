@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { allMarchersQueryOptions } from "@/hooks/queries";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { SidebarModalLauncher } from "@/components/sidebar/SidebarModal";
 import MarcherList from "./MarcherList";
@@ -80,6 +83,16 @@ export function MarcherListContents() {
 export function MarcherFormContents(props: MarcherFormProps) {
     const { t } = useTranslate();
     const { setContent, toggleOpen } = useSidebarModalStore();
+    // The marcher being edited can be deleted meanwhile (from the field, by an undo): back to the list
+    const { data: marchers } = useQuery(allMarchersQueryOptions());
+    const { marcherIdToEdit } = props;
+    const gone =
+        marcherIdToEdit !== undefined &&
+        marchers !== undefined &&
+        !marchers.some((marcher) => marcher.id === marcherIdToEdit);
+    useEffect(() => {
+        if (gone) setContent(<MarcherListContents />, "marchers");
+    }, [gone, setContent]);
 
     return (
         <div className="animate-scale-in text-text flex h-full w-fit flex-col gap-16">

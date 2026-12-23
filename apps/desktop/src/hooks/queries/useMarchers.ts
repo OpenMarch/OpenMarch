@@ -23,6 +23,7 @@ import {
 import Marcher, { dbMarcherToMarcher } from "@/global/classes/Marcher";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { cueKeys } from "./useCues";
+import { tagKeys } from "./tags/queries";
 
 const { marchers } = schema;
 
@@ -164,6 +165,8 @@ export const deleteMarchersMutationOptions = (qc: QueryClient) => {
             });
             // The deleted marchers left their cues, and a cue left with nobody went too
             void qc.invalidateQueries({ queryKey: cueKeys.all() });
+            // And their tags, which the Select lists count performers by
+            void qc.invalidateQueries({ queryKey: tagKeys.allMarcherTags() });
         },
         onError: (e, variables) => {
             toastTimelineError(

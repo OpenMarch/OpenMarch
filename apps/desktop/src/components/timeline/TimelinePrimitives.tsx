@@ -32,7 +32,12 @@ import { TransportTooltipProvider } from "./ShortcutTooltip";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
-import { isNudgeKey, overlayOpen, spaceStaysPlay } from "./timelineHotkeys";
+import {
+    TIMELINE_AREA_ATTRIBUTE,
+    isNudgeKey,
+    overlayOpen,
+    spaceStaysPlay,
+} from "./timelineHotkeys";
 import {
     type CSSProperties,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -413,6 +418,7 @@ export const TimelineTransport = memo(function TimelineTransport({
                 role="group"
                 aria-label={t("timeline.transport.label")}
                 data-testid="timeline-transport"
+                {...{ [TIMELINE_AREA_ATTRIBUTE]: "transport" }}
                 className="border-stroke flex h-32 min-w-0 shrink-0 items-center gap-6 border-b px-6"
             >
                 <div className="flex shrink-0 items-center gap-2">

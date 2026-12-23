@@ -1446,6 +1446,33 @@
                     ]
                 },
                 {
+                    "label": "Delete selected marchers…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Backspace"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Del"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌫"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌦"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Facing: Front",
                     "other": [
                         {
@@ -3632,6 +3659,33 @@
                             "keys": [
                                 "⌃",
                                 "H"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Delete selected marchers…",
+                    "other": [
+                        {
+                            "keys": [
+                                "Backspace"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "Del"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "⌫"
+                            ]
+                        },
+                        {
+                            "keys": [
+                                "⌦"
                             ]
                         }
                     ]

@@ -22,6 +22,14 @@
             "lockedOnly": "Only locked items are selected: locked items aren't lined up or spaced"
         },
         "batchEdit": {
+            "deleteMarchers": "Delete selected marchers…",
+            "deleteMarchersIsolated": "Leave the isolated move to delete marchers",
+            "deleteMarchersKeywords": "delete remove erase performers marchers people members from show field",
+            "deleteMarchersNamed": "{count, plural, =1 {Delete {marcher}…} other {Delete {count} marchers…}}",
+            "deleteMarchersOnlyItems": "Only marchers can be deleted here. Delete props and equipment in their panels",
+            "deleteMarchersPaused": "Pause to delete marchers",
+            "deleteMarchersPointPicked": "Press Escape first to let go of the shape's point",
+            "deleteMarchersToolOpen": "Finish what's open on the field first",
             "clearPage": "Clear Page {page}",
             "clearPageAndLater": "{count, plural, =1 {Clear Page {page}, Page {first} moves back too} other {Clear Page {page}, Pages {first}–{last} move back too}}",
             "clearThisPageAll": "{clearThisPage} (all marchers)",
@@ -1864,6 +1872,10 @@
         }
     },
     "marchers": {
+        "deleteAndMore": "{marchers} and {count} more",
+        "deleteEveryPage": "{count, plural, =1 {The marcher is removed from the whole show: every page, not just this one.} other {They are removed from the whole show: every page, not just this one.}}",
+        "deleteFromShowTitle": "{count, plural, =1 {Delete {marcher} from the show?} other {Delete {count} marchers from the show?}}",
+        "deleteItemsStay": "The props and equipment you selected stay.",
         "addMarcher": "Add",
         "addMarchers": "Add Marchers",
         "addMethod": {
@@ -1916,7 +1928,7 @@
         },
         "deleteButton": "Delete",
         "deleteTitle": "Warning",
-        "deleteWarningNoShortcut": "You are about to delete these marchers: {marchers}. This can be undone.",
+        "deleteWarningNoShortcut": "You are about to delete {marchers}. This can be undone.",
         "drillOrder": "Drill Number",
         "drillOrderError": {
             "exists": "This drill number already exists"
@@ -1979,7 +1991,7 @@
             "update": "Couldn't change the marchers"
         },
         "backToList": "Back to marcher list",
-        "deleteWarningWithShortcut": "You are about to delete these marchers: {marchers}. This can be undone with <keys></keys>."
+        "deleteWarningWithShortcut": "You are about to delete {marchers}. This can be undone with <keys></keys>."
     },
     "marcherPages": {
         "moveThemToo": {

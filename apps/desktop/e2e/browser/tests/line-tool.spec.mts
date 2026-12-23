@@ -1344,6 +1344,13 @@ test("change: on a placed L, a second click on the marcher on its corner picks t
         .poll(async () => (await shapeOverlay(page))!.selectedHandles.length)
         .toBe(1);
     expect((await readField(page)).selection).toEqual(ALL);
+    // Delete then isn't about the shape's marchers (#727); once the point's let go, it is
+    await page.keyboard.press("Delete");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Delete");
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     await rightClick();
     // No marcher on it now: a double-click swaps, and the hint says so
