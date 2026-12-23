@@ -1313,7 +1313,7 @@ function FieldCamera({
     opened: RefObject<boolean>;
     settled: RefObject<boolean>;
     /** Whether the panels are done opening (`useOpeningLayout`): the view isn't settled before */
-    laidOut: RefObject<boolean>;
+    laidOut: () => boolean;
 }) {
     const width = useThree((s) => s.size.width);
     const height = useThree((s) => s.size.height);
@@ -1331,7 +1331,7 @@ function FieldCamera({
             else resetView();
             fitted.current = true;
         } else {
-            fitAfterResize(settled.current && laidOut.current);
+            fitAfterResize(settled.current && laidOut());
         }
     }, [
         width,

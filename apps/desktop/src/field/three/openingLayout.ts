@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { useAudioEnvelopeStore } from "@/timeline/timelineWaveform";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
@@ -27,8 +27,8 @@ const useTimelineLoaded = () => {
 };
 
 /**
- * Calls `onInput` at the person's next input anywhere in the window: a press, a key, the wheel, an
- * item of the app's menu, or resizing the window. Returns the cleanup.
+ * Calls `onInput` at the person's next input anywhere in the window: a press, a key, the wheel or
+ * an item of the app's menu. Returns the cleanup.
  */
 function listenForInput(onInput: () => void) {
     const listening = new AbortController();
@@ -44,22 +44,17 @@ function listenForInput(onInput: () => void) {
         if (!event.repeat) onInput();
     };
     window.addEventListener("keydown", onKey, options);
-    // The window takes its own size as the show opens: only a later change is the person's. It's
-    // heard here before the field's pane is measured again
-    const opened = setTimeout(
-        () => window.addEventListener("resize", onInput, options),
-        LAYOUT_MS,
-    );
     const stopMenu = window.electron?.onMenuAction?.(onInput);
     return () => {
-        clearTimeout(opened);
         listening.abort();
         stopMenu?.();
     };
 }
 
+const windowSize = () => `${window.innerWidth}x${window.innerHeight}`;
+
 /**
- * Whether the panels around the field have taken their size as the show opens. The field can be
+ * Tells whether the panels around the field have taken their size as the show opens. The field can be
  * drawn well before its timeline, which then grows and leaves it a smaller pane: a view fitted to
  * the pane before that would stay zoomed in. Once the panels are done the view fits a last time,
  * unless the person has moved it.
@@ -67,14 +62,30 @@ function listenForInput(onInput: () => void) {
  * The person's first input ends it for good, whatever has loaded: from then on a pane that changes
  * size does so for them (a mode, a panel, the window), and the view stays as they see it.
  */
-export function useOpeningLayout(ready: boolean): RefObject<boolean> {
+export function useOpeningLayout(ready: boolean): () => boolean {
     const done = useRef(false);
+    // The window takes its own size as the show opens: only a later change is the person's
+    const openedSize = useRef<string | null>(null);
+    // Compared when asked, not on the window's resize event: the browser can measure the field's
+    // new pane, which asks this, before it sends that
+    const isDone = useCallback(() => {
+        if (openedSize.current && openedSize.current !== windowSize())
+            done.current = true;
+        return done.current;
+    }, []);
     const loaded = useTimelineLoaded();
     useEffect(() => {
         if (!ready || done.current) return;
-        return listenForInput(() => {
+        const opened = setTimeout(() => {
+            openedSize.current = windowSize();
+        }, LAYOUT_MS);
+        const stopListening = listenForInput(() => {
             done.current = true;
         });
+        return () => {
+            clearTimeout(opened);
+            stopListening();
+        };
     }, [ready]);
     useEffect(() => {
         if (!ready || done.current) return;
@@ -82,7 +93,7 @@ export function useOpeningLayout(ready: boolean): RefObject<boolean> {
         const timeout = setTimeout(
             () => {
                 frame = requestAnimationFrame(() => {
-                    if (done.current) return;
+                    if (isDone()) return;
                     done.current = true;
                     settleView();
                 });
@@ -93,6 +104,6 @@ export function useOpeningLayout(ready: boolean): RefObject<boolean> {
             clearTimeout(timeout);
             cancelAnimationFrame(frame);
         };
-    }, [ready, loaded]);
-    return done;
+    }, [ready, loaded, isDone]);
+    return isDone;
 }
