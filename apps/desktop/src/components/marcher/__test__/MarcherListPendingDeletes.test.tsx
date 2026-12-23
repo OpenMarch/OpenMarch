@@ -244,6 +244,26 @@ describeDbTests("Performer list pending deletions", (it) => {
         expect(await ids(db)).not.toContain(panel.first.id);
     });
 
+    it("Escape in the warning closes only the warning", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        await panel.markForDeletion(panel.first.number);
+        await panel.user.click(saveButton()!);
+        await screen.findByRole("alertdialog");
+        await panel.user.keyboard("{Escape}");
+
+        await waitFor(() =>
+            expect(screen.queryByRole("alertdialog")).toBeNull(),
+        );
+        expectPending(panel.first.number, panel.second.number);
+        expect(await ids(db)).toHaveLength(panel.count);
+
+        await panel.user.keyboard("{Escape}");
+        expect(useSidebarModalStore.getState().isOpen).toBe(false);
+    });
+
     it("drops them when the sidebar closes", async ({
         db,
         marchersAndPages: _,

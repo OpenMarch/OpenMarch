@@ -35,7 +35,8 @@ export default function SidebarModal() {
                 FIELD_EDIT_PANEL_ID
             )
                 return;
-            if (event.key === "Escape") {
+            // Not when it closed something on top, such as the warning before deleting performers
+            if (event.key === "Escape" && !event.defaultPrevented) {
                 setOpen(false);
             }
         };
