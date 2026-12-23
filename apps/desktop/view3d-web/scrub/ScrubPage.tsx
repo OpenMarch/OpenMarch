@@ -206,7 +206,7 @@ function frameAt(plan: ScrubPlan, s: ScrubState, t: number): StageFrame {
 
 /** What the Horn/Equipment channel plays at count `at` of `plan`, as `MarcherMotion` sets it from a show's events. */
 const playOf = (plan: ScrubPlan, bodies: MarcherBodies, at: number) =>
-    hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows);
+    hornPlay(eventAt(plan, at), plan.piece, bodies.bake.rows, BASE_COUNT + at);
 
 const viewsOf = (view: View): StageView[] =>
     view === "both" ? ["front", "side"] : [view];

@@ -513,6 +513,22 @@ A position that takes effect on the very count of a catch has no time
 before it. The toss wins until it is caught, and the change plays from the
 catch as a snap (0.2 s, never more than a count).
 
+**A spin that keeps on** (owner, 2026-12-22: "keep spinning low circle" until
+it is changed). A spin written with `spin` in the cue library may be a lasting
+cue: it spins until the performer's next lasting Position cue, a change of
+equipment or the end of the show, in whole loops, and settles into what comes
+next on its count. A toss or a position laid over it plays for its own counts
+and the spin goes on after. Tosses and flourishes (`toss`) can't last. Counts
+left over that don't make a whole loop are held in the first key, as in any
+spin, so a next cue an even number of counts away looks best.
+
+However long it goes on, it bakes no more than a short one. A spin's first 8
+counts and last 8 play as they are (`SPIN_ENDS`), and between them one loop of
+the same row plays over and over (`rowLength`, `rowBehind` in `sample.ts`). So
+every loop between must be the same: a move with a `run` has to be steady
+there, as the swing flags' circles are from 5 loops (`steadyTurn`).
+`longSpins.test.ts` holds every spin to it.
+
 **A momentary position** (a Position cue with a length that is not a move)
 replaces nothing underneath. When it ends and no other cue takes over, the
 performer goes back to the position they were in before it, which is the

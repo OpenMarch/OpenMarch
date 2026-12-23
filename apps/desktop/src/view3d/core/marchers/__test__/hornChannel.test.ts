@@ -1724,3 +1724,82 @@ describe("planHorn: a move with a least prep (coordinator, 2026-12-14: the paral
         }
     });
 });
+
+// The owner, 2026-12-22: "keep spinning low circle" until we change it.
+describe("planHornChannel: a spin on a lasting cue", () => {
+    const spin = (id: number, count: number) =>
+        cue(id, count, "builtin:rifle.dropSpin");
+
+    it("spins until the next position, and settles into it on its count", () => {
+        const events = eventsOf([
+            spin(1, 2),
+            cue(2, 18, "builtin:rifle.vertical"),
+        ]);
+        wellFormed(events);
+        expect(works(events)).toHaveLength(1);
+        expect(works(events)[0]).toMatchObject({
+            from: 2,
+            fromState: "up",
+            state: "rifle.vertical",
+            work: {
+                move: "rifle.dropSpin",
+                release: 2,
+                length: 16,
+                arrives: 18,
+            },
+        });
+        expect(events.at(-1)!.state).toBe("rifle.vertical");
+    });
+
+    it("spins to the end of the show with nothing after it", () => {
+        expect(works(eventsOf([spin(1, 2)]))[0].work).toMatchObject({
+            release: 2,
+            length: COUNTS - 2,
+        });
+    });
+
+    it("goes on after a toss laid over it, though the toss is caught in a position", () => {
+        const events = eventsOf([
+            spin(1, 0),
+            toss(2, 8),
+            cue(3, 20, "builtin:rifle.vertical"),
+        ]);
+        wellFormed(events);
+        expect(
+            works(events).map((e) => [e.work!.move, e.work!.release]),
+        ).toEqual([
+            ["rifle.dropSpin", 0],
+            ["rifle.toss", 8],
+            ["rifle.dropSpin", 10],
+        ]);
+        expect(events.at(-1)!.state).toBe("rifle.vertical");
+    });
+
+    it("goes on after a position laid over it, and ends where it would have", () => {
+        const events = eventsOf([
+            spin(1, 0),
+            cue(2, 8, "builtin:rifle.vertical", { length: 4 }),
+        ]);
+        wellFormed(events);
+        const last = works(events).at(-1)!;
+        expect(last).toMatchObject({
+            fromState: "rifle.vertical",
+            state: "up",
+            work: { release: 12, length: COUNTS - 12 },
+        });
+        expect(events.at(-1)!.state).toBe("up");
+    });
+
+    it("gives way to another lasting spin on its count", () => {
+        const events = eventsOf([
+            spin(1, 0),
+            cue(2, 8, "builtin:rifle.doubleTime"),
+        ]);
+        expect(
+            works(events).map((e) => [e.work!.move, e.work!.release]),
+        ).toEqual([
+            ["rifle.dropSpin", 0],
+            ["rifle.doubleTime", 8],
+        ]);
+    });
+});

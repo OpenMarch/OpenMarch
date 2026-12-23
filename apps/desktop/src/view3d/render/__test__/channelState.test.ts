@@ -65,7 +65,7 @@ function hornTexelsAt(cues: CueInput[], c: number) {
         defaultState: "up",
         secondsPerCount,
     });
-    const play = hornPlay(events[hornEventAt(events, c)], "trumpet", rows);
+    const play = hornPlay(events[hornEventAt(events, c)], "trumpet", rows, c);
     const state = emptyState(4);
     writeChannelState(state, 3, "horn", play);
     const o = 3 * STATE_TEXELS * 4;

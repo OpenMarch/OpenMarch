@@ -434,7 +434,7 @@ describe("hornPlay", () => {
         c * play.rate + play.phase;
 
     it("plays a work row once from the event's start", () => {
-        const play = hornPlay(toss(), "rifle", rows)!;
+        const play = hornPlay(toss(), "rifle", rows, 5)!;
         expect(play).toMatchObject({
             row: 7,
             frames: 105,
@@ -456,19 +456,24 @@ describe("hornPlay", () => {
             from: 5,
             work: { ...toss().work!, prep: 0 },
         });
-        const play = hornPlay(behind, "rifle", rows)!;
+        const play = hornPlay(behind, "rifle", rows, 5)!;
         expect(play).toMatchObject({ row: 8, once: true, rate: 1, phase: -5 });
         expect(rowTime(play, 5)).toBe(0);
         expect(rowTime(play, 7)).toBe(2);
         // trimmed at its end (its piece taken away): the phase doesn't change
-        expect(hornPlay(toss({ to: 6 }), "rifle", rows)!.phase).toBe(-3.5);
+        expect(hornPlay(toss({ to: 6 }), "rifle", rows, 5)!.phase).toBe(-3.5);
     });
 
     it("plays the hold underneath while a move's row isn't baked", () => {
         expect(
-            hornPlay(toss(), "rifle", {
-                "hold:rifle:up": rows["hold:rifle:up"],
-            }),
+            hornPlay(
+                toss(),
+                "rifle",
+                {
+                    "hold:rifle:up": rows["hold:rifle:up"],
+                },
+                5,
+            ),
         ).toMatchObject({ row: 3, once: false });
     });
 
@@ -476,13 +481,18 @@ describe("hornPlay", () => {
         const from = "work:rifle:rifle.toss:rifle.vertical>up:L2:h0:n2";
         const out = toss({ fromState: "rifle.vertical" });
         expect(
-            hornPlay(out, "rifle", {
-                ...rows,
-                [from]: { row: 9, frames: 105, counts: 3.5 },
-            }),
+            hornPlay(
+                out,
+                "rifle",
+                {
+                    ...rows,
+                    [from]: { row: 9, frames: 105, counts: 3.5 },
+                },
+                5,
+            ),
         ).toMatchObject({ row: 9, once: true, rate: 1, phase: -3.5 });
         // not the row of the toss out of "up", and the catch position is not shown early
-        expect(hornPlay(out, "rifle", rows)).toMatchObject({
+        expect(hornPlay(out, "rifle", rows, 5)).toMatchObject({
             row: 5,
             once: false,
         });
@@ -509,9 +519,9 @@ describe("hornPlay", () => {
     });
 
     it("plays the hold for a move cut down to nothing", () => {
-        expect(hornPlay(toss({ from: 5, to: 5 }), "rifle", rows)).toMatchObject(
-            { row: 3, once: false },
-        );
+        expect(
+            hornPlay(toss({ from: 5, to: 5 }), "rifle", rows, 5),
+        ).toMatchObject({ row: 3, once: false });
     });
 
     it("plays a change of position like a transition: once, stretched to the event", () => {
@@ -519,6 +529,7 @@ describe("hornPlay", () => {
             { from: 2, to: 4, state: "rifle.vertical", fromState: "up" },
             "rifle",
             rows,
+            3,
         )!;
         expect(play).toMatchObject({ row: 113, once: true, rate: 0.5 });
         expect(rowTime(play, 2)).toBe(0);
@@ -565,7 +576,7 @@ describe("a work row composed onto a marching clip", () => {
                     state,
                     0,
                     "horn",
-                    hornPlay(event, family, bake.rows),
+                    hornPlay(event, family, bake.rows, c),
                 );
                 composeSlot(anim, setup, state, 0, c, out, 0);
                 return {

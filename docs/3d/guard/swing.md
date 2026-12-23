@@ -102,6 +102,10 @@ half.
   performer's front; the cloth goes round after it as one sheet. Where the pole
   is slow the silk falls to its low side.
 
+- **From 5 loops a circle is steady in the middle** (`steadyTurn`): it gathers
+  over the first two and slows over the last two, and every one between is the
+  same, so it can keep on until the next cue.
+
 ## Positions
 
 | Position | Id             | The pole's angle      |

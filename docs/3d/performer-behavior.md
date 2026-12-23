@@ -289,14 +289,15 @@ can add values of its own, such as a section's equipment.
   ("R flat"), left flat ("L flat"), vertical ("Vert") and the rest of the
   rifle's in [guard/rifle.md](guard/rifle.md); sabre right flat ("R flat",
   the default; it was set), left flat ("L flat"), vertical ("Vert"). Spins
-  and work, momentary only, 2 counts by default: the flag's, the rifle's
+  and work, 2 counts by default, or on a lasting cue until the next one
+  (owner, 2026-12-22): the flag's, the rifle's
   and the sabre's drop spin ("Drop"); the rifle's and the sabre's left spin
   ("L spin", "Left"); the flag's and the rifle's double time ("Double") and
   the rifle's left double time ("L double"); the flag's flutter
   ("Flutter"). Longer by default: the flag's
   cone ("Cone") and carve ("Carve"), 4 counts, and the sabre's flourish
-  ("Flourish"), a figure eight, 3 counts, which is also the fewest it plays
-  whole in. Tosses, momentary only, 1 count by default, thrown by their
+  ("Flourish"), a figure eight, momentary only, 3 counts, which is also the
+  fewest it plays whole in. Tosses, momentary only, 1 count by default, thrown by their
   number (the cue's `turns` setting): the flag's toss and 45 toss ("45"; 1
   to 4) and its parallel toss ("Parallel"; 1 to 3), the rifle's toss and the sabre's hilt toss ("Hilt"; 1 to 10), the
   sabre's blade toss ("Blade"; 1 to 3); and the flag's pop ("Pop"), which

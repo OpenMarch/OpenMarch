@@ -63,6 +63,13 @@
  * - a change that lands after a move starts no sooner than the move is
  *   caught or has settled.
  *
+ * A spin on a lasting cue keeps on until the performer's next lasting
+ * Position cue (or the end of the show, or of the piece in hand), as whole
+ * loops: it is a spin as long as the counts it has, and settles as one does.
+ * It is also what the performer is under. A toss or a position laid over it
+ * for some counts plays, and then the spin goes on, from where that left
+ * them.
+ *
  * Staying in a catch position. The compile reports the value underneath a
  * momentary move again when the move ends: the same lasting segment going
  * on, or the default. After a move with an end position that is not a
@@ -345,7 +352,7 @@ export function tossNudge(
 }
 
 /**
- * What momentary segment `seg` plays of `move`, with `time` counts since
+ * What segment `seg` plays of `move`, with `time` counts since
  * the performer came to rest and `secondsPerCount` at its first click: its
  * length, a toss's number and height nudge out of position `from`, and
  * its prep when there is less time for one than its lead.
@@ -470,9 +477,28 @@ class HornPlanner {
 
     /** Plays segment `seg`: a move, or the position it sets. */
     add(seg: CueSegment): void {
-        const move = seg.kind === "momentary" ? this.moveOf(seg.value) : null;
-        if (move) this.addMove(seg, move);
+        const move =
+            seg.kind === "momentary" || seg.kind === "lasting"
+                ? this.moveOf(seg.value)
+                : null;
+        if (move && seg.kind === "momentary") this.addMove(seg, move);
+        else if (move?.kind === "spin") this.addKept(seg, move);
         else this.addPosition(seg);
+    }
+
+    /**
+     * Plays lasting segment `seg`, a spin that keeps on until the next
+     * lasting cue. It is what the performer is under from here, so it goes
+     * on again after a momentary cue laid over it (the header).
+     */
+    private addKept(seg: CueSegment, move: GuardMove): void {
+        const back = this.visit;
+        // a momentary position over the spin is done: the spin ends where it would have without it
+        const into =
+            back && seg.cueId === this.under ? back.before : this.current;
+        this.addMove(seg, move, into);
+        this.under = seg.cueId;
+        this.staying = false;
     }
 
     /** The plan: the events, the moves left out, and the spins too short to turn. */
@@ -626,8 +652,12 @@ class HornPlanner {
         return true;
     }
 
-    /** Plays momentary segment `seg`, a guard move, from where the performer is. */
-    private addMove(seg: CueSegment, move: GuardMove): void {
+    /** Plays segment `seg`, a guard move, from where the performer is and, without an end position, into `into`. */
+    private addMove(
+        seg: CueSegment,
+        move: GuardMove,
+        into: HoldRef = this.current,
+    ): void {
         if (!(seg.to > seg.from)) return;
         const needs = move.minPrep ?? 0;
         if (needs > 0 && !this.restBy(seg.from - needs)) {
@@ -656,7 +686,7 @@ class HornPlanner {
         const { length } = work;
         const { lead, total } = moveSpan(move, length, work.prep);
         const from = seg.from - lead;
-        const ends = (move.ends ?? current) as HoldRef;
+        const ends = (move.ends ?? into) as HoldRef;
         this.push({
             from,
             to: from + total,
@@ -677,7 +707,8 @@ class HornPlanner {
             return;
         }
         // the position it holds from its end, unless another arrives first
-        this.hold(from + total, current);
+        this.hold(from + total, into);
+        this.current = into;
         this.settling = true;
         // a move another event clipped to nothing settles into nothing
         if (event.work && event.to === from + total)
@@ -724,6 +755,9 @@ class HornPlanner {
             settleInto(moving.event, this.out[this.out.length - 1], target, at);
             this.open = null;
             this.current = target;
+            // absorbed, but a momentary position still goes back to what was before it
+            this.lead = { cueId: seg.cueId, took: 0, before };
+            if (seg.kind === "momentary") this.visitFrom(seg, before);
             return;
         }
         const took = this.changeTo(seg, target, at);

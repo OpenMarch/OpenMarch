@@ -306,6 +306,7 @@ export async function bakeFigures(
                         },
                         carry.family,
                         bake.rows,
+                        0,
                     ),
                 );
             xz[i * 2] = i * SPACING_M;

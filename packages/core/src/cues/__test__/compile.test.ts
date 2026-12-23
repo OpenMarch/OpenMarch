@@ -389,6 +389,48 @@ describe("lasting and momentary cues (ADR 0015 D-2)", () => {
         });
     });
 
+    // The owner, 2026-12-22: "keep spinning low circle" until we change it.
+    it("keeps a lasting spin going until the next lasting cue, a toss laid over it", () => {
+        const compiled = compile([
+            cue(10, "position", 4, "builtin:rifle.dropSpin", [4]),
+            cue(11, "position", 12, "builtin:rifle.toss", [4], { length: 2 }),
+            cue(12, "position", 24, "builtin:rifle.vertical", [4]),
+        ]);
+        expect(shape(compiled.segments(4, "position"))).toEqual([
+            [0, 4, "default", "builtin:rifle.rightFlat"],
+            [4, 12, "lasting", "builtin:rifle.dropSpin"],
+            [12, 14, "momentary", "builtin:rifle.toss"],
+            [14, 24, "lasting", "builtin:rifle.dropSpin"],
+            [24, 24, "transition", "builtin:rifle.vertical"],
+            [24, 32, "lasting", "builtin:rifle.vertical"],
+        ]);
+        expect(compiled.flags).toEqual([]);
+    });
+
+    it("lets every spin that repeats last, and no toss or flourish", () => {
+        const lasts = CUE_LIBRARY.filter(
+            (v) =>
+                v.type === "position" && v.natural === "momentary" && !v.locked,
+        ).map((v) => v.id.replace("builtin:", ""));
+        expect(lasts.sort()).toEqual([
+            "flag.carve",
+            "flag.cone",
+            "flag.doubleTime",
+            "flag.dropSpin",
+            "flag.flutter",
+            "rifle.doubleTime",
+            "rifle.dropSpin",
+            "rifle.leftDoubleTime",
+            "rifle.leftSpin",
+            "sabre.dropSpin",
+            "sabre.leftSpin",
+            "swing.circle",
+            "swing.lowSweep",
+            "swing.overTop",
+            "swing.reverseCircle",
+        ]);
+    });
+
     it("ignores a lasting toss, and says so", () => {
         const compiled = compile([
             cue(10, "position", 8, "builtin:rifle.toss", [4]),
