@@ -1,10 +1,11 @@
 /**
  * Runs the automatic quality fallback (`qualityFallback.ts`) for the scene.
  *
- * It never changes how the show looks while it plays: a switch rebuilds what
- * is drawn, which stops the picture. When playback was slow, the switch waits
- * for playback to stop, and then for {@link HOLD_SETTLE_MS} more, so pausing
- * and starting again at once doesn't run into it.
+ * It never changes how the show looks while it plays or its playhead is
+ * dragged: a switch rebuilds what is drawn, which stops the picture. When that
+ * was slow, the switch waits for it to stop, and then for
+ * {@link HOLD_SETTLE_MS} more, so pausing and starting again at once doesn't
+ * run into it. Dragging the playhead, or seeking, meanwhile puts it off again.
  */
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -20,10 +21,13 @@ import {
 } from "./qualityFallback";
 import { useView3dSceneStore } from "./sceneStore";
 
-/** How long playback has to stay stopped before a switch it asked for is made (ms). */
+/** How long the show has to stand still before a switch that waits is made (ms). */
 export const HOLD_SETTLE_MS = 1000;
 
+type Clock = ReturnType<typeof useView3dSyncStore.getState>["clock"];
 const isPlaying = () => !!useView3dSyncStore.getState().clock?.playing;
+/** The show plays, or its playhead is dragged. */
+const moves = (clock: Clock) => !!clock && (clock.playing || !!clock.scrubbing);
 
 /** The fallback may act: `auto`, still at `high`, everything drawn, not exporting. */
 function canFallBack(): boolean {
@@ -42,7 +46,8 @@ function canFallBack(): boolean {
 
 export function useQualityFallback(): void {
     const measured = useRef(createQualityFallbackState());
-    const held = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** A switch waits for the show to stand still */
+    const waiting = useRef(false);
     const qualityMode = useView3dSceneStore((s) => s.qualityMode);
     const autoLowered = useView3dSceneStore((s) => s.autoLowered);
     const onBattery = useView3dSceneStore((s) => s.onBattery);
@@ -72,19 +77,37 @@ export function useQualityFallback(): void {
 
     // Read from the store as it changes: a frame can draw before the next render.
     useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const drop = () => {
-            if (held.current !== null) clearTimeout(held.current);
-            held.current = null;
+            clearTimeout(timer);
+            waiting.current = false;
         };
-        const unsubscribe = useView3dSyncStore.subscribe((next, prev) => {
-            if (!!next.clock?.playing === !!prev.clock?.playing) return;
-            drop();
-            if (next.clock?.playing || !fallbackDue(measured.current)) return;
-            held.current = setTimeout(() => {
-                held.current = null;
-                if (canFallBack() && !isPlaying()) act();
-            }, HOLD_SETTLE_MS);
-        });
+        const unsubscribe = useView3dSyncStore.subscribe(
+            ({ clock }, { clock: before }) => {
+                if (clock === before) return;
+                if (clock?.playing) {
+                    drop();
+                    return;
+                }
+                if (moves(clock)) {
+                    // a drag out of playback: what playback asked for waits for its end
+                    if (before?.playing && fallbackDue(measured.current))
+                        waiting.current = true;
+                    clearTimeout(timer);
+                    return;
+                }
+                const stopped = moves(before);
+                if (stopped && fallbackDue(measured.current))
+                    waiting.current = true;
+                const sought = clock?.anchorShowMs !== before?.anchorShowMs;
+                if (!waiting.current || (!stopped && !sought)) return;
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    waiting.current = false;
+                    if (canFallBack()) act();
+                }, HOLD_SETTLE_MS);
+            },
+        );
         return () => {
             unsubscribe();
             drop();
@@ -103,7 +126,8 @@ export function useQualityFallback(): void {
         // Not while the battery frame cap holds the rate down on purpose
         if (frameCapped(store.onBattery, isPlaying())) return;
         // Paused frames say nothing about the playback that asked for the switch
-        if (held.current !== null) return;
-        if (stepQualityFallback(measured.current, dt, isPlaying())) act();
+        if (waiting.current) return;
+        const { clock } = useView3dSyncStore.getState();
+        if (stepQualityFallback(measured.current, dt, moves(clock))) act();
     });
 }

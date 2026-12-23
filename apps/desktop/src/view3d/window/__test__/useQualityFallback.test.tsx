@@ -21,6 +21,17 @@ const setPlaying = (playing: boolean) =>
             clock: { playing } as typeof syncStart.clock,
         });
     });
+/** The paused show at `ms`, its playhead being dragged there or not. */
+const pausedAt = (anchorShowMs: number, scrubbing = false) =>
+    act(() => {
+        useView3dSyncStore.setState({
+            clock: {
+                playing: false,
+                anchorShowMs,
+                scrubbing,
+            } as typeof syncStart.clock,
+        });
+    });
 /** Draws `seconds` at `fps`. */
 const draw = (fps: number, seconds: number) =>
     act(() => {
@@ -103,6 +114,83 @@ describe("useQualityFallback", () => {
         draw(15, 1);
         expect(scene().quality).toBe("high");
         setPlaying(false);
+        wait(HOLD_SETTLE_MS);
+        expect(scene().quality).toBe("low");
+    });
+
+    it("holds it through a drag out of playback, and waits a second from its end", () => {
+        renderHook(useQualityFallback);
+        setPlaying(true);
+        draw(15, 10);
+        for (let i = 0; i < 20; i++) {
+            pausedAt(i * 100, true);
+            // easy frames, which say nothing about the playback
+            draw(60, 0.2);
+            wait(200);
+        }
+        // held still, the button down
+        wait(HOLD_SETTLE_MS * 5);
+        expect(scene().quality).toBe("high");
+        pausedAt(1900);
+        wait(HOLD_SETTLE_MS - 1);
+        expect(scene().quality).toBe("high");
+        wait(1);
+        expect(scene().quality).toBe("low");
+    });
+
+    it("holds a switch that already waits when a drag begins", () => {
+        renderHook(useQualityFallback);
+        setPlaying(true);
+        draw(15, 10);
+        pausedAt(0);
+        wait(HOLD_SETTLE_MS / 2);
+        pausedAt(100, true);
+        wait(HOLD_SETTLE_MS * 3);
+        expect(scene().quality).toBe("high");
+        pausedAt(100);
+        wait(HOLD_SETTLE_MS);
+        expect(scene().quality).toBe("low");
+    });
+
+    it("starts the second over on every seek", () => {
+        renderHook(useQualityFallback);
+        setPlaying(true);
+        draw(15, 10);
+        pausedAt(0);
+        for (let i = 1; i < 6; i++) {
+            wait(HOLD_SETTLE_MS * 0.8);
+            pausedAt(i * 500);
+        }
+        wait(HOLD_SETTLE_MS - 1);
+        expect(scene().quality).toBe("high");
+        // the same place again, sent for something else
+        pausedAt(2500);
+        wait(1);
+        expect(scene().quality).toBe("low");
+    });
+
+    it("waits for the next stop when a drag goes back to playing", () => {
+        renderHook(useQualityFallback);
+        setPlaying(true);
+        draw(15, 10);
+        pausedAt(100, true);
+        wait(HOLD_SETTLE_MS * 2);
+        setPlaying(true);
+        wait(HOLD_SETTLE_MS * 5);
+        draw(15, 1);
+        expect(scene().quality).toBe("high");
+        setPlaying(false);
+        wait(HOLD_SETTLE_MS);
+        expect(scene().quality).toBe("low");
+    });
+
+    it("waits for the end of a slow drag of the paused playhead", () => {
+        renderHook(useQualityFallback);
+        pausedAt(0);
+        pausedAt(100, true);
+        draw(15, 10);
+        expect(scene().quality).toBe("high");
+        pausedAt(200);
         wait(HOLD_SETTLE_MS);
         expect(scene().quality).toBe("low");
     });

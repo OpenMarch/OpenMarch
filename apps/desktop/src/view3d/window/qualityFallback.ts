@@ -1,8 +1,9 @@
 /**
  * The automatic quality fallback (P5.1, design.md §9): after 3 seconds below
  * 30 fps the window switches to `low` quality once, logs it, and never
- * switches back on its own. It never switches while the show plays: a
- * decision reached then waits for playback to stop (`useQualityFallback.ts`).
+ * switches back on its own. It never switches while the show plays or its
+ * playhead is dragged: a decision reached then waits for that to stop
+ * (`useQualityFallback.ts`).
  *
  * {@link stepQualityFallback} is the pure part. It averages the frame rate
  * over short windows, so one slow frame doesn't count, and treats a frame
@@ -56,7 +57,7 @@ export function fallbackDue(state: QualityFallbackState): boolean {
  *
  * @param state - from {@link createQualityFallbackState}; updated in place
  * @param dtSeconds - the time since the previous frame
- * @param playing - the show plays: only measure. {@link fallbackDue} then says
+ * @param moving - the show plays or is dragged: only measure. {@link fallbackDue} then says
  * whether the playback has been slow, until it is fast again
  * @returns true exactly once: on the frame that completes 3 seconds below
  * 30 fps. The caller then switches to `low`.
@@ -64,7 +65,7 @@ export function fallbackDue(state: QualityFallbackState): boolean {
 export function stepQualityFallback(
     state: QualityFallbackState,
     dtSeconds: number,
-    playing = false,
+    moving = false,
 ): boolean {
     if (state.fired) return false;
     if (!(dtSeconds > 0)) return false;
@@ -82,7 +83,7 @@ export function stepQualityFallback(
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
 
-    if (playing || !fallbackDue(state)) return false;
+    if (moving || !fallbackDue(state)) return false;
     state.fired = true;
     return true;
 }
