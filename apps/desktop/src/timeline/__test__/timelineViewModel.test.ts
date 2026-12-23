@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
     createResolver,
+    type SpanInfo,
     type TimelineSnapshot,
     type XY,
 } from "@openmarch/core";
@@ -16,13 +17,16 @@ import { planPageConversion } from "../convert/planPageConversion";
 import { GOLDEN_FIXTURES } from "../fixtures/goldenFixtures";
 import { sc11 } from "../fixtures/scenarioFixtures";
 import { resolverSpans } from "../timelineStore";
+import { referenceClipTracks } from "./referenceClipTracks";
 import {
+    buildTimelineClipTracks,
     buildTimelineTracks,
     createTimelineBeatAxis,
     marcherTrackId,
     shapeTrackId,
     timelineInputToView,
     type TimelineTrackFilter,
+    type TimelineViewSources,
     type TimelineViewTables,
 } from "../timelineViewModel";
 
@@ -516,6 +520,150 @@ describe("buildTimelineTracks", () => {
                 validateTimelineViewModel(viewModelOf(tracks, end)),
                 fixture.name,
             ).toEqual([]);
+        }
+    });
+});
+
+describe("buildTimelineClipTracks", () => {
+    const int = (rand: () => number, lo: number, hi: number) =>
+        lo + Math.floor(rand() * (hi - lo + 1));
+    const random = (seed: number) => () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    /**
+     * Timelines, transitions and members at random, and spans that need not agree with them: a
+     * span may name a transition that isn't stored, or one its marcher has no assignment in.
+     */
+    const randomSources = (seed: number): TimelineViewSources => {
+        const rand = random(seed);
+        const beats = int(rand, 4, 60);
+        const range = () => {
+            const start = int(rand, 0, beats - 1);
+            return { start, end: int(rand, start, beats) };
+        };
+        const timelines = Array.from({ length: int(rand, 0, 9) }, (_, i) => ({
+            id: i + 1,
+            name: rand() < 0.3 ? null : `T${i + 1}`,
+            ...range(),
+        })).sort(() => rand() - 0.5);
+        const transitions = Array.from(
+            { length: int(rand, 0, 14) },
+            (_, i) => ({
+                id: i + 1,
+                // Now and then of a timeline that isn't there
+                timelineId: int(rand, 1, timelines.length + 1),
+                destShapeId: null,
+                slotCount: 1,
+                ...range(),
+            }),
+        );
+        const marchers = Array.from({ length: int(rand, 1, 8) }, (_, i) => ({
+            id: i + 1,
+            label: `M${i + 1}`,
+        }));
+        const assignments = Array.from(
+            { length: int(rand, 0, 30) },
+            (_, i) => ({
+                id: i + 1,
+                marcher: int(rand, 1, marchers.length),
+                transition: int(rand, 1, transitions.length + 1),
+                slot: 0,
+                layer: 0,
+                ...range(),
+            }),
+        );
+        const spans = new Map(
+            marchers.map(({ id }) => {
+                const cuts = Array.from({ length: int(rand, 0, 12) }, () =>
+                    int(rand, 0, beats),
+                );
+                const edges = [...new Set(cuts)].sort((a, b) => a - b);
+                const all = [-Infinity, ...edges, Infinity];
+                return [
+                    id,
+                    all.slice(1).map((end, i): SpanInfo => {
+                        const transitionId =
+                            rand() < 0.25
+                                ? null
+                                : int(rand, 1, transitions.length + 1);
+                        return {
+                            start: all[i]!,
+                            end,
+                            transitionId,
+                            kind: transitionId === null ? "hold" : "move",
+                        } as SpanInfo;
+                    }),
+                ];
+            }),
+        );
+        return {
+            tables: {
+                timelines,
+                transitions,
+                assignments,
+                shapes: [],
+                marchers,
+            },
+            spansOf: (id) => spans.get(id) ?? [],
+        };
+    };
+
+    it("builds what walking every member's spans for every timeline does", () => {
+        let overridden = 0;
+        let inactive = 0;
+        for (let seed = 1; seed <= 3000; seed++) {
+            const sources = randomSources(seed);
+            const tracks = buildTimelineClipTracks(sources);
+            expect(tracks, `seed ${seed}`).toEqual(
+                referenceClipTracks(sources),
+            );
+            if (tracks.some((t) => t.overriddenBy)) overridden++;
+            if (tracks.some((t) => t.activitySpans.length > 1)) inactive++;
+        }
+        // The seeds reach the cases that matter
+        expect(overridden).toBeGreaterThan(1000);
+        expect(inactive).toBeGreaterThan(1000);
+    });
+
+    it("matches on every golden fixture and SC-11, asking for each marcher's spans once", () => {
+        const shows = [
+            ...GOLDEN_FIXTURES.map((f) => ({
+                name: f.name,
+                show: f.build().show,
+            })),
+            { name: "SC-11", show: sc11(1).show },
+        ];
+        for (const { name, show } of shows) {
+            const resolver = createResolver(show);
+            for (const timelines of [
+                undefined,
+                // One per transition, so that steals cross timelines
+                Object.fromEntries(
+                    Object.keys(show.transitions).map((id) => [
+                        id,
+                        [Number(id)],
+                    ]),
+                ),
+            ]) {
+                const asked: number[] = [];
+                const tables = tablesOf(show, timelines);
+                const spansOf = (m: number) => resolverSpans(resolver, m);
+                expect(
+                    buildTimelineClipTracks({
+                        tables,
+                        spansOf: (m) => {
+                            asked.push(m);
+                            return spansOf(m);
+                        },
+                    }),
+                    name,
+                ).toEqual(referenceClipTracks({ tables, spansOf }));
+                expect(new Set(asked).size, name).toBe(asked.length);
+            }
         }
     });
 });
