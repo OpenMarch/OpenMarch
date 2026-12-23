@@ -78,6 +78,12 @@ describe("cspFor", () => {
         ).toBe("default-src 'none'; script-src 'self'");
     });
 
+    it("lets the motion worker fetch the app's own files and nothing else", () => {
+        expect(
+            cspFor("app://openmarch/assets/motion.worker-B6r8zE3J.js", PAGE),
+        ).toBe("default-src 'none'; script-src 'self'; connect-src 'self'");
+    });
+
     it("gives everything else the page's, so an unlisted worker isn't left with none", () => {
         expect(cspFor("app://openmarch/index.html", PAGE)).toBe(PAGE);
         expect(cspFor("app://openmarch/assets/other.worker-a.js", PAGE)).toBe(
