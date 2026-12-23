@@ -95,7 +95,7 @@ export interface OverlayState {
     previousSetName: string | null;
     /** Name of the set the marchers are moving toward */
     setName: string;
-    /** 1-based count within the current transition */
+    /** 1-based count within the current transition; 0 in counts before set 1 that are in no page */
     count: number;
     /** Total counts of the current transition */
     totalCounts: number;
@@ -151,8 +151,9 @@ export class OverlayTimeline {
         }
         const page = this.pages[this.pageCursor];
 
-        // 1-based count within the page: the last beat that has started
-        let count = 1;
+        // 1-based count within the page: the last beat that has started. None has during counts
+        // before set 1 that are in no page, as the 3D view's readout says too (#1018)
+        let count = timeSeconds < page.timestamp ? 0 : 1;
         for (let i = page.beats.length - 1; i >= 0; i--) {
             if (page.beats[i].timestamp <= timeSeconds) {
                 count = i + 1;
@@ -182,7 +183,7 @@ export class OverlayTimeline {
         }
 
         // Tempo from the beat currently sounding
-        const currentBeat = page.beats[count - 1];
+        const currentBeat = page.beats[Math.max(count - 1, 0)];
         const tempoBpm = currentBeat?.duration
             ? Math.round(60 / currentBeat.duration)
             : null;
