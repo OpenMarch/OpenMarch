@@ -148,9 +148,14 @@ or low sweeps, one trip over the top and back.
 - **Into or out of up 45, side and high** a figure changes over half a
   count, and a low sweep three quarters out of high (`entersFor`): every figure
   starts at down 45 from rest, and a quarter count snapped the pole there. That time comes out of the cue: 4 counts from up 45 back to up 45
-  has room for one circle, and 5 has room for two.
-- **The swing toss** dips in for the first half of its count of prep, folds a
-  little, swings out and up, and lets the pole go at up 45. It turns in the
+  has room for one circle, and 5 has room for two. Over the top is one loop
+  of 4 counts, so from any of those it needs 5: a 4 count cue there goes to
+  down 45 and back without it (`HornPlan.short` says so).
+- **The swing toss** has a count and a half of prep: it dips in, folds a
+  little, swings out and up at an even pace and lets the pole go at up 45, no
+  faster than the air carries it on (2026-12-22: it used to snap the last
+  55 degrees in a fifth of a count and brake as it left the hand). A bigger
+  toss is driven harder by the right hand alone. It turns in the
   plane across the body about the middle of the pole (0.6 m from the fist,
   `TOSS_BALANCE`), to 8 ft for a 1 and 11 ft for a 2 (`TOSS_PEAKS`). The
   throwing hand waits out to the side, open.

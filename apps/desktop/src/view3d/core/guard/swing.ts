@@ -577,8 +577,17 @@ function swingToss(family: GuardFamilyId): GuardMove {
         id: "swing.toss",
         family,
         kind: "toss",
-        lead: 1,
-        keys: [key(-0.6, -70), key(-0.4, -50), key(-0.2, -10), key(0, 45)],
+        lead: 1.5,
+        // it gathers, and lets go no faster than the slowest toss turns in the
+        // air: the drive (`DRIVE` in sample.ts) speeds it up to a bigger one
+        keys: [
+            key(-1.2, -68),
+            key(-1, -54),
+            key(-0.75, -31),
+            key(-0.5, -4),
+            key(-0.25, 22),
+            key(0, 45),
+        ],
         ends: "swing.down45",
         air: {
             turns: "setting",
@@ -586,6 +595,7 @@ function swingToss(family: GuardFamilyId): GuardMove {
             plane: "toaster",
             balance: TOSS_BALANCE,
             peaks: TOSS_PEAKS,
+            drive: "right",
             ready: {
                 left,
                 right: { wrist, fingers: unit([-0.9, 0.3, 0.3]), out },

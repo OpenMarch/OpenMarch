@@ -535,14 +535,13 @@ points and where the elbows go.
   vertical at the right side, left arm down. Which side a guard presents
   the silk to is unconfirmed; flipping it is one sign in `guard.ts`.
 - **swingFlag, doubleSwingFlag.** Down 45 in every state, ready to start
-  swinging (owner, 2026-10-09): the arm straight, out and down at 45 degrees
-  from the shoulder and a little forward, the pole running on along the arm
-  from the fist, the silk trailing back and a little down so it clears the
-  ground. One swing flag is in the right hand with the left arm relaxed at
-  the side; a pair puts one in each hand, the left flag the right one's
-  mirror image through the body's center plane. Since 2026-12-19 the elbow
-  bends a little back, at the arm's own lengths, and the free left hand
-  points a touch out from straight down; other positions and moves are in
+  swinging (owner, 2026-10-09): the arm out to the side with a soft elbow
+  (owner, 2026-12-21: no straight arms), the pole down and out at 45 degrees
+  from the fist, flat to the audience. The silk hangs open to the front from
+  the pole and its end rests on the turf. One swing flag is in the right hand
+  with the left arm relaxed at down 45; a pair puts one in each hand, the
+  left flag the right one's mirror image through the body's center plane.
+  How the hold is built, and the other positions and moves, are in
   [guard/swing.md](guard/swing.md).
 - **rifle.** Always level, in every state (owner, 2026-10-09): across the
   front of the body at the waist, top up, the butt out past the right hip

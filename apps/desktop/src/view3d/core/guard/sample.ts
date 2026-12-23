@@ -539,6 +539,10 @@ function inReach(wrist: Vec3, side: Side): Vec3 {
 /** A sample's length for the speeds below, counts. */
 const STEP = 1 / 120;
 
+/** Whether a toss's drive moves `side`'s hand (`GuardMove.air.drive`). */
+const drives = (air: Air | undefined, side: Side): boolean =>
+    side === "right" || air?.drive !== "right";
+
 interface Drive {
     /** Counts of drive, ending at the release. */
     counts: number;
@@ -594,7 +598,7 @@ function roomBelow(wrist: Vec3, shoulder: Vec3): number {
 /** The steps the drive is checked at, counts: the move checks' sample. */
 const CHECK_STEP = 1 / 60;
 
-const drives = new WeakMap<MoveContext, Map<string, Drive | null>>();
+const driveCache = new WeakMap<MoveContext, Map<string, Drive | null>>();
 
 /** The drive of a toss thrown as `ctx` says, with `prep` counts of prep (`DRIVE`). */
 function driveOf(
@@ -604,8 +608,8 @@ function driveOf(
     prep: number,
 ): Drive | null {
     const key = `${move.id} ${prep}`;
-    let known = drives.get(ctx);
-    if (!known) drives.set(ctx, (known = new Map()));
+    let known = driveCache.get(ctx);
+    if (!known) driveCache.set(ctx, (known = new Map()));
     if (!known.has(key)) known.set(key, workOutDrive(move, air, ctx, prep));
     return known.get(key)!;
 }
@@ -615,6 +619,8 @@ interface FullDrive {
     counts: number;
     warp: number;
     lift: number;
+    /** 1 for each hand the lift moves, 0 for one it doesn't. */
+    lifts: Record<Side, number>;
     /** Each wrist's speed coming into the release on the keys alone, meters a count. */
     keyed: Record<Side, Vec3>;
 }
@@ -658,7 +664,7 @@ function fullDrive(
     for (const u of SINK_CHECKS) {
         const pose = keyed(-counts * (1 - u) + warp * counts * shape(u));
         const depth = -shape(u) * counts;
-        for (const side of SIDES)
+        for (const side of SIDES.filter((s) => drives(air, s)))
             lift = Math.min(
                 lift,
                 roomBelow(pose[side].wrist, SHOULDER[side]) / depth,
@@ -672,6 +678,7 @@ function fullDrive(
         warp,
         lift,
         keyed: { right: wristSpeed("right"), left: wristSpeed("left") },
+        lifts: { right: 1, left: drives(air, "left") ? 1 : 0 },
     };
 }
 
@@ -680,7 +687,7 @@ function shareOf(full: FullDrive, share: number): Drive {
     const [warp, lift] = [full.warp * share, full.lift * share];
     // each wrist's speed at the release: the keys', run faster by the warp, and the lift
     const extra = (side: Side): Vec3 =>
-        add(mul(full.keyed[side], 1 + warp), [0, lift, 0]);
+        add(mul(full.keyed[side], 1 + warp), [0, lift * full.lifts[side], 0]);
     return {
         counts: full.counts,
         warp,
@@ -841,7 +848,7 @@ function prepPose(
         ...pose,
         frame: { ...pose.frame, o: add(pose.frame.o, up) },
         right: lifted(pose.right),
-        left: lifted(pose.left),
+        left: drives(move.air, "left") ? lifted(pose.left) : pose.left,
     };
 }
 

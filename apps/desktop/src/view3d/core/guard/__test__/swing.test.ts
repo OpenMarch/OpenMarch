@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cueLibraryValue } from "@openmarch/core";
 import { add, mul, sub, unit } from "../../instruments/arm";
 import { guardModel } from "../../instruments/guard";
 import type { Vec3 } from "../../instruments/mesh";
@@ -192,6 +193,70 @@ describe("the swing flags' moves", () => {
         expect(nearest).toBeGreaterThan(0.05);
         expect(lowest).toBeGreaterThan(0.03);
         expect(apart).toBeGreaterThan(0.055);
+    });
+
+    it("throws the toss into the air: neither its turn nor its rise drops as it leaves the hand", () => {
+        for (const family of FAMILIES) {
+            const move = guardMoveIn("swing.toss", family)!;
+            const to = holdOf(family, move.ends as HoldRef);
+            for (const a of refsOf(family))
+                for (const turns of [1, 2])
+                    for (const secondsPerCount of [0.67, 0.5, 0.375, 0.3]) {
+                        const ends = { from: holdOf(family, a), to, turns };
+                        const length = Math.max(
+                            1,
+                            Math.round(
+                                naturalCounts(move, ends, secondsPerCount),
+                            ),
+                        );
+                        /** The piece's turn, degrees a count, and its middle's rise, m a count, about `t`. */
+                        const speedAt = (t: number) => {
+                            const [p, q] = [t - 0.01, t + 0.01].map(
+                                (x) =>
+                                    sampleMove(move, { ...ends, length }, x)
+                                        .hold.instrument,
+                            );
+                            const high = (h: typeof p) =>
+                                h.origin[1] + move.air!.balance * h.bellAxis[1];
+                            const chord = Math.hypot(
+                                ...sub(q.bellAxis, p.bellAxis),
+                            );
+                            return {
+                                turn:
+                                    (2 * Math.asin(chord / 2) * 180) /
+                                    Math.PI /
+                                    0.02,
+                                rise: (high(q) - high(p)) / 0.02,
+                            };
+                        };
+                        const [hand, air] = [speedAt(-0.03), speedAt(0.03)];
+                        const at = `${family} ${a} a ${turns} in ${length}`;
+                        expect(air.turn, at).toBeGreaterThan(0.95 * hand.turn);
+                        // the longest hang, a 1 over 3 counts, is a slow float
+                        expect(hand.rise - air.rise, at).toBeLessThan(0.45);
+                    }
+        }
+    });
+
+    it("needs at most one count more than its usual length out of any position, and none out of down 45", () => {
+        for (const family of FAMILIES)
+            for (const id of FIGURES) {
+                const move = guardMoveIn(id, family)!;
+                const usual = cueLibraryValue(`builtin:${id}`)!.defaultLength!;
+                const up = holdOf(family, "up");
+                expect(
+                    wholeLoopCounts(move, { from: up, to: up }),
+                ).toBeLessThanOrEqual(usual);
+                for (const a of refsOf(family))
+                    for (const b of refsOf(family))
+                        expect(
+                            wholeLoopCounts(move, {
+                                from: holdOf(family, a),
+                                to: holdOf(family, b),
+                            }),
+                            `${id} ${a} ${b}`,
+                        ).toBeLessThanOrEqual(usual + 1);
+            }
     });
 
     it("keeps a pair's left flag at rest through the right flag's toss", () => {
