@@ -21,6 +21,7 @@ import Store from "electron-store";
 import { dialogDefaultPath, rememberDialogFolder } from "./dialogFolder";
 import { closeActionFor } from "./close-window";
 import { createLaunchFile } from "./launchFile";
+import { showArgument } from "./showArgument";
 import { startupShowToOpen } from "./startupShow";
 import * as fs from "fs";
 import { release } from "node:os";
@@ -630,7 +631,7 @@ function resolveStartupDatabasePath(): string {
         remembered: store.get("databasePath") as string | undefined,
         fromLaunch:
             launchFile.takeAtStartup() ??
-            process.argv.find((arg) => arg.endsWith(".dots")),
+            showArgument(process.argv, process.cwd()),
         isPageEraFile,
     });
     // Just updated from 0.1: the launch page shows it in recent files instead
@@ -1307,38 +1308,34 @@ app.on("window-all-closed", async () => {
     if (process.platform !== "darwin") app.quit();
 });
 
-app.on("open-file", async (event, path) => {
-    event.preventDefault();
-    // A double-click in Finder that launches the app: startup opens it (`launchFile`)
+/** Opens a show asked for from outside the app: a double-click on its file */
+async function openShowFromOutside(path: string) {
+    // The one that launched the app: startup opens it (`launchFile`)
     if (launchFile.holdForStartup(path)) return;
+    // Already open: opening it again would only lose the undo history
+    if (DatabaseServices.getDbPath() && store.get("databasePath") === path)
+        return;
     const resCode = await setActiveDb(path);
     sendLoadFileResponse(resCode);
+}
+
+app.on("open-file", (event, path) => {
+    event.preventDefault();
+    void openShowFromOutside(path);
 });
 
-// Handle instances where the app is already running and a file is opened
-// const gotTheLock = app.requestSingleInstanceLock();
-// if (!gotTheLock) {
-//   app.quit();
-// } else {
-//   app.on('second-instance', (event, argv) => {
-//     // Handle the file path passed when a second instance is opened
-//     const filePath = argv.find(arg => !arg.startsWith('--') && path.extname(arg));
-//     if (mainWindow && filePath) {
-//       mainWindow.webContents.send('open-file', filePath);
-//     }
-//   });
-// }
-
-app.on("second-instance", (_event, commandLine) => {
+app.on("second-instance", (_event, commandLine, workingDirectory) => {
     // First check if this is an auth callback (Windows/Linux)
-    const isAuthCallback = handleAuthSecondInstance(commandLine, () => win);
+    if (handleAuthSecondInstance(commandLine, () => win)) return;
 
-    // If not an auth callback, just focus the window
-    if (!isAuthCallback && win) {
+    if (win) {
         if (win.isMinimized()) win.restore();
         // Still hidden while it starts: it shows itself, in place, in a moment
         if (win.isVisible()) win.focus();
     }
+    // Windows and Linux open a double-clicked show by launching the app again with it
+    const show = showArgument(commandLine, workingDirectory);
+    if (show) void openShowFromOutside(show);
 });
 
 // Custom title bar buttons
