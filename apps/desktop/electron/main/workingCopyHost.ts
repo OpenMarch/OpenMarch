@@ -137,16 +137,56 @@ export function createWorkingCopyHost(deps: WorkingCopyHostDeps) {
     }
 
     /**
-     * Publishes the open show for the last time and releases its working copy. When that
-     * publish fails, asks (if it can); returns false if the person cancels. Concurrent calls
-     * share one run. `closeConnections` closes the app's connections to the working copy.
+     * The last publishes before the show closes. When one fails, asks (if it can). Returns
+     * whether to go on closing, and whether the person chose to leave changes unpublished.
      */
+    async function publishForClosing(
+        session: WorkingCopySession,
+        reason: string,
+    ): Promise<UnpublishedChoice | "published"> {
+        const publish = () => session.flush(reason, { closing: true });
+        let outcome = await publish();
+        // The window stays usable while it publishes, so edits can arrive during a
+        // publish that then succeeds: publish again for those, a few times at most.
+        for (
+            let again = 0;
+            outcome.ok &&
+            session.hasUnsavedChanges &&
+            again < MAX_EXTRA_FINAL_PUBLISHES;
+            again++
+        )
+            outcome = await publish();
+        if (outcome.ok && session.hasUnsavedChanges)
+            console.warn(
+                "Edits kept coming while closing the show; they're kept for recovery",
+            );
+        while (
+            !outcome.ok &&
+            outcome.state !== "closed" &&
+            session.hasUnsavedChanges &&
+            deps.askUnpublished
+        ) {
+            const choice = await deps.askUnpublished(session, outcome);
+            if (choice !== "retried") return choice;
+            outcome = await publish();
+        }
+        return outcome.ok ? "published" : "close";
+    }
+
     /** The open session's start, while an open is finishing it. */
     let starting: Promise<void> | null = null;
 
+    /**
+     * Publishes the open show for the last time and releases its working copy. When that
+     * publish fails, asks (if it can); returns false if the person cancels. Concurrent calls
+     * share one run. `closeConnections` closes the app's connections to the working copy.
+     * `beforeRelease` runs once the show is published, while those connections are still open;
+     * edits made during it are published too.
+     */
     function end(
         reason: string,
         closeConnections: () => void,
+        beforeRelease?: (session: WorkingCopySession) => Promise<void>,
     ): Promise<boolean> {
         if (!current) return Promise.resolve(true);
         ending ??= (async () => {
@@ -156,31 +196,16 @@ export function createWorkingCopyHost(deps: WorkingCopyHostDeps) {
                 await starting?.catch(() => undefined);
                 const session = current;
                 if (!session) return true;
-                let outcome = await session.flush(reason);
-                // The window stays usable while it publishes, so edits can arrive during a
-                // publish that then succeeds: publish again for those, a few times at most.
-                for (
-                    let again = 0;
-                    outcome.ok &&
-                    session.hasUnsavedChanges &&
-                    again < MAX_EXTRA_FINAL_PUBLISHES;
-                    again++
-                )
-                    outcome = await session.flush(reason);
-                if (outcome.ok && session.hasUnsavedChanges)
-                    console.warn(
-                        "Edits kept coming while closing the show; they're kept for recovery",
-                    );
-                while (
-                    !outcome.ok &&
-                    outcome.state !== "closed" &&
-                    session.hasUnsavedChanges &&
-                    deps.askUnpublished
-                ) {
-                    const choice = await deps.askUnpublished(session, outcome);
-                    if (choice === "cancel") return false;
-                    if (choice === "close") break;
-                    outcome = await session.flush(reason);
+                const result = await publishForClosing(session, reason);
+                if (result === "cancel") return false;
+                if (beforeRelease) {
+                    await beforeRelease(session);
+                    // Changes the person already chose to leave aren't asked about again
+                    if (
+                        result === "published" &&
+                        (await publishForClosing(session, reason)) === "cancel"
+                    )
+                        return false;
                 }
                 setCurrent(null);
                 closeConnections();
