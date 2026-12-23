@@ -368,6 +368,38 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
         });
     });
 
+    // A quick drag: the drop comes while the limits asked for at its start are still being read
+    describe("reads and writes that overlap", () => {
+        it("a flag dropped before its limits are read still moves", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const [limits, moved] = await Promise.all([
+                pageFlagMoveLimits({ db, pageId: 2 }),
+                movePageFlag({ db, pageId: 2, beat: 20 }),
+            ]);
+            expect(limits).toMatchObject({ flag: 17, min: 10, max: 24 });
+            expect(moved).toEqual({ pageId: 2, from: 17, to: 20 });
+            expect((await grid(db))[2]).toEqual([2, 9, 20]);
+        });
+
+        it("limits asked for during another edit wait for it", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const [moved, limits] = await Promise.all([
+                movePageFlag({ db, pageId: 2, beat: 20 }),
+                pageFlagMoveLimits({ db, pageId: 2 }),
+                movePageFlag({ db, pageId: 5, beat: 36 }),
+            ]);
+            expect(moved).toEqual({ pageId: 2, from: 17, to: 20 });
+            expect([17, 20]).toContain(limits!.flag);
+            expect((await grid(db))[5]).toEqual([5, 33, 36]);
+        });
+    });
+
     describe("history", () => {
         const testWithHistory = getTestWithHistory(it, TABLES);
 
