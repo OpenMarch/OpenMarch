@@ -532,7 +532,7 @@ export async function createNewTagFromMarcherIds({
 }
 
 /**
- * Creates new marcher_tags in the database.
+ * Creates new marcher_tags in the database, leaving out marchers who already have the tag.
  */
 export async function createMarcherTags({
     newMarcherTags,
@@ -569,6 +569,12 @@ export const _createMarcherTagsInTransaction = async ({
     const createdMarcherTags = await tx
         .insert(schema.marcher_tags)
         .values(newMarcherTags)
+        .onConflictDoNothing({
+            target: [
+                schema.marcher_tags.marcher_id,
+                schema.marcher_tags.tag_id,
+            ],
+        })
         .returning();
 
     return createdMarcherTags;
