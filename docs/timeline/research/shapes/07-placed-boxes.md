@@ -77,6 +77,14 @@ it back.
   box.
 - Dragging a selected box's handles or inside it saves on release, as one undo step. Only drawing
   a new box keeps the preview and Place.
+- On a placed Line, a marcher standing on one of its points is the marcher's to a click (#1700,
+  owner decision): a second click on it picks that marcher and a double-click goes inside, as
+  anywhere else on the shape; a drag from it still moves the point. A click on a point with no
+  marcher on it (a smooth point, or one switched off) still selects the point. Everything a
+  selected point offers is on its right-click menu too: Corner or Smooth, Roundness (which selects
+  it and shows its tangent bar), the marcher on it, Delete point, and Close line or Open here.
+  Its "Double-click a point to swap" hint shows only where a double-click still swaps: on a point
+  no marcher stands on.
 - The inspector shows the readout, − and +, and **Select box**.
 - A press on a marcher that is already selected (the whole box, or one picked by a marquee)
   drags the selection, as in Figma.
