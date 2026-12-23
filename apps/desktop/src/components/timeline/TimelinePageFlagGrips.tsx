@@ -20,6 +20,7 @@ import {
     TIMELINE_PAGE_ROW_HEIGHT,
     TIMELINE_PAGE_ROW_TOP,
 } from "./TimelineGeometry";
+import { useIsOffScreen } from "./timelineNearBeats";
 import { useLatestCallback } from "./useLatestCallback";
 import type {
     BeatPosition,
@@ -507,6 +508,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         cancel(element);
     })!;
     const selectPage = useLatestCallback(onSelectPage)!;
+    const isOffScreen = useIsOffScreen();
 
     const shownPreview =
         preview && preview.beat !== preview.from ? preview : null;
@@ -539,7 +541,11 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                         dragging={dragging}
                         ofSelected={ofSelected}
                         underLine={underLine}
-                        pixelsPerBeat={pixelsPerBeat}
+                        pixelsPerBeat={
+                            !dragging && isOffScreen(beat, beat)
+                                ? null
+                                : pixelsPerBeat
+                        }
                         onPointerDown={press}
                         onPointerMove={move}
                         onPointerUp={release}
@@ -599,7 +605,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     dragging,
     ofSelected,
     underLine,
-    pixelsPerBeat,
+    pixelsPerBeat: drawnPixelsPerBeat,
     onPointerDown,
     onPointerMove,
     onPointerUp,
@@ -618,7 +624,8 @@ const PageFlagGrip = memo(function PageFlagGrip({
     dragging: boolean;
     ofSelected: boolean;
     underLine: boolean;
-    pixelsPerBeat: number;
+    /** Null while the grip is off screen (`useIsOffScreen`): it isn't laid out */
+    pixelsPerBeat: number | null;
     onPointerDown: (
         event: ReactPointerEvent<HTMLElement>,
         index: number,
@@ -633,6 +640,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     onSelectPage: (page: TimelinePageMarker) => void;
 }) {
     const { t } = useTranslate();
+    const pixelsPerBeat = drawnPixelsPerBeat ?? 0;
     return (
         <button
             type="button"
@@ -665,6 +673,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
             // owner 2026-10-14), so move the line off to drag the flag
             className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
             style={{
+                display: drawnPixelsPerBeat === null ? "none" : undefined,
                 width: gripWidth(range, nextRange, pixelsPerBeat),
                 left: Math.round(beatToX(beat, pixelsPerBeat)),
                 top: GRIP_TOP,

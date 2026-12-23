@@ -67,6 +67,11 @@ import { holdBarPageAt } from "./TimelineHoldBars";
 import { overlayOpen } from "./timelineHotkeys";
 import { useLatestCallback } from "./useLatestCallback";
 import {
+    isOffScreen,
+    TimelineNearBeatsContext,
+    useTimelineNearBeats,
+} from "./timelineNearBeats";
+import {
     attachSelectedClipEdgePress,
     attachTimelineGestures,
     TIMELINE_CONTROL_SELECTOR,
@@ -147,6 +152,7 @@ const useTimelineZoom = ({
     viewportRef,
     pixelsPerBeat,
     beatCount,
+    drawnBeatCount,
     leadingInset,
     trailingInset,
     playheadBeat,
@@ -158,6 +164,8 @@ const useTimelineZoom = ({
     viewportRef: React.RefObject<HTMLDivElement | null>;
     pixelsPerBeat: number;
     beatCount: number;
+    /** The counts drawn, which can run past the ones Fit fits */
+    drawnBeatCount: number;
     leadingInset: number;
     /** Room after the last beat (`TIMELINE_END_INSET`), left out of the fit */
     trailingInset: number;
@@ -189,9 +197,12 @@ const useTimelineZoom = ({
         anchorBeat: number;
         anchorPx: number;
     } | null>(null);
-    const pendingWheel = useRef<{ factor: number; anchorPx: number } | null>(
-        null,
-    );
+    const pendingWheel = useRef<{
+        factor: number;
+        anchorPx: number;
+        /** A mouse button is down: what it drags may be off screen by now */
+        pressed: boolean;
+    } | null>(null);
     const frame = useRef(0);
     /**
      * The zoom from before Fit, so a second Fit goes back to it. Per surface: switching compact
@@ -201,9 +212,26 @@ const useTimelineZoom = ({
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
-    /** Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left */
+    const { near, drawNear, drawAll } = useTimelineNearBeats({
+        viewportRef,
+        viewportWidth,
+        pixelsPerBeat,
+        beatCount: drawnBeatCount,
+        leadingInset,
+        trailingInset,
+    });
+
+    /**
+     * Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left. In a `gesture`,
+     * with more steps to come, what is off screen waits for its end (`useTimelineNearBeats`)
+     */
     const zoomTo = useCallback(
-        (next: number, anchorPx: number, anchorBeat?: number) => {
+        (
+            next: number,
+            anchorPx: number,
+            anchorBeat?: number,
+            gesture = false,
+        ) => {
             const viewport = viewportRef.current;
             const {
                 pixelsPerBeat: current,
@@ -213,19 +241,25 @@ const useTimelineZoom = ({
             if (!viewport || !change) return;
             const bounded = clamp(next, floor, TIMELINE_MAX_PX_PER_BEAT);
             if (Math.abs(bounded - current) < 0.001) return;
+            const beat =
+                anchorBeat ??
+                (viewport.scrollLeft + anchorPx - leadingInset) / current;
             pendingScroll.current = {
                 next: bounded,
                 anchorPx,
-                anchorBeat:
-                    anchorBeat ??
-                    (viewport.scrollLeft + anchorPx - leadingInset) / current,
+                anchorBeat: beat,
             };
             latest.current = { ...latest.current, pixelsPerBeat: bounded };
             // Drawn now, in this frame, rather than in a later task once the frame has painted
             // with the old zoom, so the zoom isn't a frame behind the gesture (h-dom H4)
-            flushSync(() => change(bounded));
+            flushSync(() => {
+                if (gesture)
+                    drawNear(bounded, leadingInset + beat * bounded - anchorPx);
+                else drawAll();
+                change(bounded);
+            });
         },
-        [leadingInset, viewportRef],
+        [drawAll, drawNear, leadingInset, viewportRef],
     );
 
     // After React has drawn the new width, before the browser paints: keep the anchor in place
@@ -258,6 +292,7 @@ const useTimelineZoom = ({
                 pendingWheel.current = {
                     factor: (pendingWheel.current?.factor ?? 1) * factor,
                     anchorPx,
+                    pressed: event.buttons !== 0,
                 };
                 if (frame.current) return;
                 frame.current = requestAnimationFrame(() => {
@@ -271,6 +306,7 @@ const useTimelineZoom = ({
                         latest.current.pixelsPerBeat * wheel.factor,
                         follow?.anchorPx ?? wheel.anchorPx,
                         follow?.anchorBeat,
+                        !wheel.pressed,
                     );
                 });
                 return;
@@ -370,7 +406,12 @@ const useTimelineZoom = ({
             Math.abs(target.pixelsPerBeat - latest.current.pixelsPerBeat) >
                 0.001
         ) {
-            zoomTo(target.pixelsPerBeat, target.anchorPx, target.anchorBeat);
+            zoomTo(
+                target.pixelsPerBeat,
+                target.anchorPx,
+                target.anchorBeat,
+                true,
+            );
             return;
         }
         viewport.scrollLeft = target.scrollLeft;
@@ -412,6 +453,7 @@ const useTimelineZoom = ({
     return {
         fit,
         fitted: isFitted,
+        near,
         clampZoom: onPixelsPerBeatChange ? clampZoom : undefined,
         navigate,
         /** The zoom the view is drawn at, or about to be */
@@ -871,6 +913,7 @@ const TimelineSurface = memo(function TimelineSurface({
         pixelsPerBeat,
         // Fit fits up to where playback stops (endless counts rule 7), not the counts drawn past it
         beatCount: props.fitBeatCount ?? model.beatCount,
+        drawnBeatCount: model.beatCount,
         leadingInset: initialPageWidth,
         trailingInset: TIMELINE_END_INSET,
         playheadBeat: positionBeat,
@@ -1098,11 +1141,21 @@ const TimelineSurface = memo(function TimelineSurface({
     });
 
     /** A clip in row `rowIndex`, in the tracks or, while it drops, in the drops' layer */
+    // Playing, the view moves by itself: everything is drawn
+    const near = props.isPlaying ? null : zoom.near;
+    /** A clip's zoom: off screen one that stays the same, so it isn't drawn again at each step */
+    const clipZoom = (track: TimelineTrack) => {
+        const range = near && getTrackRange(track);
+        return range &&
+            isOffScreen(near, range.startBeatIndex, range.endBeatIndex)
+            ? { offScreen: true, pixelsPerBeat: TIMELINE_DEFAULT_PX_PER_BEAT }
+            : { pixelsPerBeat };
+    };
     const renderClip = (track: TimelineTrack, rowIndex: number) => (
         <TimelineTrackClip
             key={track.id}
             track={track}
-            pixelsPerBeat={pixelsPerBeat}
+            {...clipZoom(track)}
             top={
                 trackTop +
                 rowIndex * rowPitch -
@@ -1141,7 +1194,7 @@ const TimelineSurface = memo(function TimelineSurface({
         />
     );
 
-    return (
+    const timeline = (
         <TimelineShell
             header={band?.header}
             viewportRef={viewportRef}
@@ -1610,6 +1663,11 @@ const TimelineSurface = memo(function TimelineSurface({
                 {rangeMenu.element}
             </div>
         </TimelineShell>
+    );
+    return (
+        <TimelineNearBeatsContext.Provider value={near}>
+            {timeline}
+        </TimelineNearBeatsContext.Provider>
     );
 });
 

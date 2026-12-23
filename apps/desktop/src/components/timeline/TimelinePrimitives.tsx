@@ -29,6 +29,7 @@ import {
     TransportPlayButton,
 } from "./TransportButtons";
 import { TransportTooltipProvider } from "./ShortcutTooltip";
+import { useIsOffScreen } from "./timelineNearBeats";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
@@ -1166,6 +1167,7 @@ const TimelineRulerBoxes = memo(function TimelineRulerBoxes({
     const { t } = useTranslate();
     const selectedIds = new Set(selectedBoxIds.split("\n"));
     const openPageMenu = onOpenPageMenu ?? null;
+    const isOffScreen = useIsOffScreen();
     return (
         <>
             <div
@@ -1216,7 +1218,14 @@ const TimelineRulerBoxes = memo(function TimelineRulerBoxes({
                                 openPageMenu !== null &&
                                 selectedIds.has(String(page.id))
                             }
-                            pixelsPerBeat={pixelsPerBeat}
+                            pixelsPerBeat={
+                                isOffScreen(
+                                    range.startBeatIndex,
+                                    range.endBeatIndex,
+                                )
+                                    ? null
+                                    : pixelsPerBeat
+                            }
                             initialPageWidth={initialPageWidth}
                             scrub={scrub}
                             onSelectPage={onSelectPage}
@@ -1248,7 +1257,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
     range,
     selected,
     hasMenuChip,
-    pixelsPerBeat,
+    pixelsPerBeat: drawnPixelsPerBeat,
     initialPageWidth,
     scrub,
     onSelectPage,
@@ -1258,12 +1267,14 @@ const TimelinePageBox = memo(function TimelinePageBox({
     selected: boolean;
     /** The box has the "…" chip in the touch layout (tablet 3.4): its label keeps clear of it */
     hasMenuChip: boolean;
-    pixelsPerBeat: number;
+    /** Null while it is off screen (`useIsOffScreen`): the box isn't laid out */
+    pixelsPerBeat: number | null;
     initialPageWidth: number;
     scrub: RulerScrub;
     onSelectPage: (page: TimelinePageMarker, extend?: boolean) => void;
 }) {
     const { t } = useTranslate();
+    const pixelsPerBeat = drawnPixelsPerBeat ?? 0;
     const boxWidth =
         (range.endBeatIndex - range.startBeatIndex) * pixelsPerBeat;
     const boxLeft =
@@ -1292,6 +1303,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
                 hasMenuChip && "touch:pr-48",
             )}
             style={{
+                display: drawnPixelsPerBeat === null ? "none" : undefined,
                 left: boxLeft,
                 width: boxWidth,
             }}
@@ -1407,6 +1419,7 @@ const TimelineRulerNumbers = memo(function TimelineRulerNumbers({
     countsStart: number | null;
     pixelsPerBeat: number;
 }) {
+    const isOffScreen = useIsOffScreen();
     const pageCounts =
         countsTotal != null && countsStart != null
             ? getVisiblePageCounts(countsTotal, pixelsPerBeat).map((count) => ({
@@ -1423,20 +1436,22 @@ const TimelineRulerNumbers = memo(function TimelineRulerNumbers({
             className="pointer-events-none absolute inset-x-0 h-16 font-mono"
             style={{ top: TIMELINE_PAGE_ROW_BOTTOM + 3 }}
         >
-            {visibleMeasures.map((measure) => (
-                <span
-                    key={measure.id}
-                    className="text-text text-micro absolute top-4 leading-none whitespace-nowrap opacity-75"
-                    style={{
-                        left:
-                            beatToX(measure.atBeat, pixelsPerBeat) +
-                            3 +
-                            (measure.offsetPx ?? 0),
-                    }}
-                >
-                    {measure.label.replace(/^m/i, "")}
-                </span>
-            ))}
+            {visibleMeasures
+                .filter(({ atBeat }) => !isOffScreen(atBeat, atBeat))
+                .map((measure) => (
+                    <span
+                        key={measure.id}
+                        className="text-text text-micro absolute top-4 leading-none whitespace-nowrap opacity-75"
+                        style={{
+                            left:
+                                beatToX(measure.atBeat, pixelsPerBeat) +
+                                3 +
+                                (measure.offsetPx ?? 0),
+                        }}
+                    >
+                        {measure.label.replace(/^m/i, "")}
+                    </span>
+                ))}
             {pageCounts.map(({ count, atBeat }) => (
                 <span
                     key={count}
@@ -1462,13 +1477,18 @@ export const TimelinePageLines = memo(function TimelinePageLines({
     pixelsPerBeat: number;
     height: number;
 }) {
+    const isOffScreen = useIsOffScreen();
     return (
         <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
         >
             {pages
-                .filter((page) => !page.isInitial)
+                .filter(
+                    (page) =>
+                        !page.isInitial &&
+                        !isOffScreen(page.atBeat, page.atBeat),
+                )
                 .map((page) => (
                     <span
                         key={page.id}
@@ -1679,6 +1699,7 @@ function useClipDropSpring(top: number, dropFrom: number | undefined) {
 export const TimelineTrackClip = memo(function TimelineTrackClip({
     track,
     pixelsPerBeat,
+    offScreen = false,
     top,
     height,
     selected,
@@ -1702,6 +1723,8 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
 }: {
     track: TimelineTrack;
     pixelsPerBeat: number;
+    /** Away from the view while the timeline zooms (`useIsOffScreen`): it isn't laid out */
+    offScreen?: boolean;
     top: number;
     height: number;
     selected: boolean;
@@ -2210,6 +2233,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                     micro ? "rounded-full" : "rounded-4",
                 )}
                 style={{
+                    display: offScreen ? "none" : undefined,
                     left,
                     top: drop.y,
                     width,
@@ -2319,6 +2343,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                         data-testid="timeline-clip-menu-anchor"
                         className="pointer-events-none absolute z-[45] flex justify-end"
                         style={{
+                            display: offScreen ? "none" : undefined,
                             left: menuSpan.left,
                             width: menuSpan.width,
                             top: top + (height - menuHeight) / 2,
