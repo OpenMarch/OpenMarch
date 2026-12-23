@@ -131,6 +131,11 @@ class WebHost {
         },
         requestVenueChange: (settings) => this.writeVenue(settings),
         requestCamerasChange: (cameras) => this.writeCameras(cameras),
+        // The demo shows keep everyone automatic
+        requestPeopleChange: () =>
+            console.warn(
+                "3D View demo: performers' looks can't be changed here",
+            ),
         // The demo shows don't take imported Artwork
         requestSilkArtwork: () =>
             console.warn("3D View demo: silk Artwork can't be imported here"),

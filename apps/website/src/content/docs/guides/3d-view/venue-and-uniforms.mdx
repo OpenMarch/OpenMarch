@@ -7,6 +7,8 @@ covers:
   - apps/desktop/src/view3d/window/overlay/VenueControls.tsx
   - apps/desktop/src/view3d/core/venueSettings.ts
   - apps/desktop/src/view3d/window/overlay/HairControls.tsx
+  - apps/desktop/src/view3d/window/overlay/LooksPanel.tsx
+  - apps/desktop/src/view3d/core/marchers/person.ts
   - apps/desktop/src/view3d/window/overlay/LookDefaults.tsx
   - apps/desktop/src/view3d/window/lookDefaults.ts
   - apps/desktop/src/view3d/core/marchers/hair/choice.ts
@@ -157,6 +159,28 @@ Short hair stays short with <Ui k="view3d.hair.choice.up" plain /> and <Ui k="vi
 <Media
   id="3d-hair-settings"
   alt="The end of the Performers tab: Guard hair set to Down, Front ensemble hair set to One style with Low bun in the list under it, a note under each saying what it does, and the button Use these looks for new shows."
+  maxWidth={360}
+/>
+
+## Change single performers
+
+To make someone in the 3D View look like the real person, select <Ui k="view3d.people.open" /> on the <Ui k="view3d.settings.tabs.performers" plain /> tab. Then choose who to change:
+
+- click their picture in the list, or a section's name for everyone in it
+- click them in the 3D View
+- select them in the editor
+
+Hold Shift to add more people. Rings on the field show who is picked.
+
+You can set hair, hair color, skin tone, body, build and height. Everything starts as <Ui k="view3d.people.automatic" plain />, which means OpenMarch chooses. What you set stays the same for the whole show, and a hairstyle you set for one person wins over their group's. <Ui k="view3d.people.useAutomatic" /> takes back one choice, and <Ui k="view3d.people.reset" /> takes back all of them.
+
+<Ui k="view3d.people.shuffle" /> gives the people you picked new random looks. It keeps whatever you set yourself. To keep something OpenMarch chose, click it before you shuffle.
+
+Anyone wearing a hat has no hair choices, since the hat covers it. Body and height show at High quality only. These choices are saved in the show file, so anyone you send the show to sees them.
+
+<Media
+  id="3d-single-performers"
+  alt="The Single performers panel: pictures of the color guard by drill number with two picked, and under them the choices for hair, hair color, skin tone, body, build and height, each marked Automatic or with a Use automatic button."
   maxWidth={360}
 />
 

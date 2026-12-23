@@ -45,7 +45,8 @@ import {
 } from "./uniformPresets";
 import type { FlatsArtworkKey, FlatsWear } from "./uniformArtwork";
 import { chosenHair, type HairChoice } from "./hair/choice";
-import type { Hair } from "./hair/styles";
+import { HAIR_COLORS, type Hair } from "./hair/styles";
+import type { PersonPicks } from "./person";
 
 const withOptions = (
     carry: Carry | null,
@@ -187,7 +188,8 @@ export function hash32(n: number): number {
 export const VARIED_HEIGHTS: readonly HeightClass[] = [0.95, 1, 1, 1.05];
 
 /**
- * The derived body for a marcher with no stored body. With `varyHeight`
+ * A marcher's body: what the show picked for them, and the rest derived from
+ * their ID. With `varyHeight`
  * (the high quality tier) heights spread over 0.95, 1.00 and 1.05 so ranks
  * don't look ruler-straight; without it (the low tier) everyone is 1.00, so
  * only one height class is loaded and baked.
@@ -197,22 +199,37 @@ export function defaultPerformerBody(
     {
         varyHeight = false,
         hair = "varied",
-    }: { varyHeight?: boolean; hair?: HairChoice } = {},
+        picks = {},
+    }: {
+        varyHeight?: boolean;
+        hair?: HairChoice;
+        /** What the show picked for this performer by hand (`person.ts`). */
+        picks?: PersonPicks;
+    } = {},
 ): PerformerBody {
-    const a = hash32(marcherId);
+    const seed = picks.seed ?? marcherId;
+    const a = hash32(seed);
     const b = hash32(a ^ 0x9e3779b9);
     const c = hash32(b ^ 0x85ebca6b);
     // frame from the top bit, build from the bits below it
-    const frame = BODY_FRAMES[a >>> 31];
-    const tone = b % SKIN_TONES.length;
+    const frame = picks.frame ?? BODY_FRAMES[a >>> 31];
+    const tone = picks.skinTone ?? b % SKIN_TONES.length;
+    const own = chosenHair(hair, seed, frame, tone);
     return {
-        bodyType: `${frame}-${buildFor(a >>> 8)}`,
+        bodyType: `${frame}-${picks.build ?? buildFor(a >>> 8)}`,
         skinTone: SKIN_TONES[tone],
         // high bits: this chained hash's low two bits are uneven
         heightClass: varyHeight
-            ? VARIED_HEIGHTS[(c >>> 16) % VARIED_HEIGHTS.length]
+            ? picks.height !== undefined
+                ? heightClassFor((picks.height / 100) * CLASS_HEIGHT_M)
+                : VARIED_HEIGHTS[(c >>> 16) % VARIED_HEIGHTS.length]
             : 1,
-        hair: chosenHair(hair, marcherId, frame, tone),
+        // a style picked for them wins over their group's
+        hair: {
+            ...own,
+            style: picks.hairStyle ?? own.style,
+            color: picks.hairColor ? HAIR_COLORS[picks.hairColor] : own.color,
+        },
     };
 }
 

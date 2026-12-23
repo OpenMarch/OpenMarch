@@ -4567,6 +4567,64 @@
                 "shoulderCut": "Shoulder length"
             }
         },
+        "people": {
+            "open": "Change single performers…",
+            "title": "Single performers",
+            "back": "Back to all performers' settings",
+            "none": "Pick performers here, click them in the 3D View, or select them in the editor. Hold Shift to pick more.",
+            "pickSection": "Pick the whole section",
+            "edited": "{name}, edited",
+            "count": "{count, plural, one {# performer} other {# performers}}",
+            "wholeShow": "They look this way for the whole show.",
+            "automatic": "Automatic",
+            "useAutomatic": "Use automatic",
+            "useAutomaticFor": "{part}: use automatic",
+            "mixed": "Mixed",
+            "hatOn": "A hat covers their hair.",
+            "lowQuality": "Body and height show at high quality only.",
+            "shuffle": "Shuffle",
+            "reset": "Reset to automatic",
+            "shuffleNote": "Shuffle changes what's automatic and keeps what you picked.",
+            "saveFailed": "Couldn't save the performers' looks",
+            "hairStyle": "Hair",
+            "hairColor": "Hair color",
+            "skinTone": "Skin tone",
+            "tone": "Skin tone {n} of {total}, light to dark",
+            "body": "Body",
+            "build": "Build",
+            "height": "Height",
+            "frame": {
+                "feminine": "Feminine",
+                "masculine": "Masculine"
+            },
+            "builds": {
+                "slim": "Slim",
+                "average": "Average",
+                "athletic": "Athletic",
+                "full": "Full"
+            },
+            "heights": {
+                "90": "5′4″",
+                "95": "5′7″",
+                "100": "5′11″",
+                "105": "6′2″",
+                "110": "6′6″"
+            },
+            "color": {
+                "black": "Black",
+                "softBlack": "Soft black",
+                "espresso": "Espresso",
+                "darkBrown": "Dark brown",
+                "coolBrown": "Cool brown",
+                "chestnut": "Chestnut",
+                "lightBrown": "Light brown",
+                "darkBlond": "Dark blond",
+                "honey": "Honey",
+                "blond": "Blond",
+                "auburn": "Auburn",
+                "copper": "Copper"
+            }
+        },
         "lookDefaults": {
             "use": "Use these looks for new shows",
             "saved": "New shows on this computer start with these looks.",

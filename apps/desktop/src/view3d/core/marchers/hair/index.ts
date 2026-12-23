@@ -11,6 +11,8 @@ import type { UniformLook } from "../looks";
 export {
     HAIR_COLORS,
     HAIR_STYLES,
+    hairColorFor,
+    type HairColorName,
     hairFor,
     styleWeights,
     type Hair,

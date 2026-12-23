@@ -9,6 +9,7 @@ import {
     Color,
     Mesh,
     MeshStandardMaterial,
+    NoToneMapping,
     PerspectiveCamera,
     PlaneGeometry,
     SRGBColorSpace,
@@ -69,7 +70,12 @@ interface PageShot {
 }
 
 const canvas = document.getElementById("stage") as HTMLCanvasElement;
-const renderer = new WebGLRenderer({ canvas, antialias: true });
+const renderer = new WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    preserveDrawingBuffer: true,
+});
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.outputColorSpace = SRGBColorSpace;
 renderer.setClearColor(new Color("#a9b4c2"));
@@ -189,6 +195,71 @@ const api = {
         stage.bodies.compose(renderer, true);
         renderer.render(scene, camera);
         return canvas.toDataURL(type, 0.93);
+    },
+    /**
+     * Each style's portrait for the app's looks panel (`portraits.mjs`): hair
+     * in red, skin in green and the rest in blue, each as bright as the light
+     * makes it, over nothing. The panel tints the three
+     * (`window/overlay/portraits.ts`).
+     */
+    portraits(size: number): string[] {
+        const blue = (o: object) =>
+            Object.fromEntries(Object.keys(o).map((k) => [k, 0x0000ff]));
+        const uniform = sectionUniform("Color Guard", "up");
+        if (stage) {
+            scene.remove(stage.bodies.group);
+            stage.dispose();
+        }
+        stage = new HairStage(
+            assets,
+            HAIR_STYLES.map(
+                (style, i): HairPerformer => ({
+                    look: {
+                        body: {
+                            ...defaultPerformerBody(1),
+                            bodyType: "neutral-average",
+                            skinTone: 0x00ff00,
+                            hair: {
+                                style,
+                                color: 0xff0000,
+                                length: 1,
+                                volume: 1,
+                            },
+                        },
+                        uniform: {
+                            ...uniform,
+                            colors: blue(
+                                uniform.colors,
+                            ) as typeof uniform.colors,
+                            // no flagpole beside the head
+                            options: { ...uniform.options, carry: undefined },
+                        },
+                    },
+                    path: () => [i * 6, 0],
+                    heading: () => (105 * Math.PI) / 180,
+                }),
+            ),
+            { counts: 4, quality: "high" },
+        );
+        scene.add(stage.bodies.group);
+        ground.visible = false;
+        env.root.traverse((o) => {
+            if (o instanceof Mesh) o.visible = false;
+        });
+        renderer.toneMapping = NoToneMapping;
+        renderer.setClearColor(0x000000, 0);
+        return HAIR_STYLES.map((_, i) =>
+            api.shot(
+                {
+                    count: 1,
+                    from: [i * 6, 1.72, 3.4],
+                    at: [i * 6, 1.6, 0],
+                    fov: 10.5,
+                },
+                size,
+                size,
+            ),
+        );
     },
     drawCalls: () => renderer.info.render.calls,
 };
