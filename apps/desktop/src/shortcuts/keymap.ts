@@ -232,7 +232,7 @@ function sameBindings(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /** Renamed actions, old id → new id: a saved override moves to the new id unless it has one. */
-const RENAMED_ACTIONS: Readonly<Record<string, ActionId>> = {
+export const RENAMED_ACTIONS: Readonly<Record<string, ActionId>> = {
     // Previous paths became start flag positions (fork #331)
     togglePreviousPagePaths: "toggleStartFlagPositions",
 };
