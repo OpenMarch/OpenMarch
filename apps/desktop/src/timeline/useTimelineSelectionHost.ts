@@ -107,6 +107,20 @@ export function storedTimelineMembershipsFromTables(
         }));
 }
 
+/** `storedTimelineMembershipsFromTables`, once per read: the same rows give the same array. */
+const membershipsOf = new WeakMap<
+    TimelineViewTables,
+    StoredTimelineMembership[]
+>();
+const storedMemberships = (tables: TimelineViewTables) => {
+    let found = membershipsOf.get(tables);
+    if (!found) {
+        found = storedTimelineMembershipsFromTables(tables);
+        membershipsOf.set(tables, found);
+    }
+    return found;
+};
+
 /**
  * Keeps `useTimelineSelectionStore`'s `storedTimelines` current in timeline mode: reloads them
  * after every committed timeline edit, undo, redo and cold build (the resolver and display
@@ -131,9 +145,9 @@ export function useTimelineSelectionHost(
         readVersionedTimelineViewTables(database).then(
             ({ tables }) => {
                 if (current)
-                    setStoredTimelines(
-                        storedTimelineMembershipsFromTables(tables),
-                    );
+                    // Set after every edit even when nothing in it changed: setting it is also
+                    // what lets go of a held preview frame
+                    setStoredTimelines(storedMemberships(tables));
             },
             (error: unknown) =>
                 console.error("Couldn't read the stored timelines", error),

@@ -9,7 +9,7 @@ import {
 } from "../useKeepLaterPages";
 
 /**
- * Pre-merge review U4: the selection's keep states are computed once per resolver version,
+ * Pre-merge review U4: the selection's keep states are computed once per set of spans,
  * selection and pages, however many places ask (the timeline panel, the inspector line), even
  * with their own arrays.
  */
@@ -59,10 +59,10 @@ afterEach(() => {
 describe("sharedPageKeepStates", () => {
     it("computes once for equal inputs, as other arrays; again when any changes", () => {
         const resolver = fakeResolver();
-        const ask = (ids: number[], version = 1) =>
+        const ask = (ids: number[], spansVersion = 1) =>
             sharedPageKeepStates({
                 resolver,
-                version,
+                spansVersion,
                 pages: [...PAGES],
                 marcherIds: ids,
             });
@@ -81,6 +81,7 @@ describe("sharedPageKeepStates", () => {
         useTimelineResolverStore.setState({
             resolver: fakeResolver(),
             version: 41,
+            spansVersion: 41,
         });
         const before = keepStatesComputations();
         const panelIds = [1, 2];

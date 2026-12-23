@@ -35,12 +35,12 @@ export function useSelectionPageState(
     marcherIds: readonly number[],
 ): SharedPageState | null {
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const { pages } = useTimingObjects()!;
     const { selectedPage } = useSelectedPage()!;
     const marks = useHeldMarksStore((s) => s.marks);
     return useMemo(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         if (!resolver || !selectedPage || marcherIds.length === 0) return null;
         const all = pageFlags(pages);
         const current = all.findIndex((f) => f.page.id === selectedPage.id);
@@ -63,7 +63,7 @@ export function useSelectionPageState(
                 ),
             ),
         );
-    }, [resolver, version, pages, selectedPage, marcherIds, marks]);
+    }, [resolver, spansVersion, pages, selectedPage, marcherIds, marks]);
 }
 
 const LINK_CLASS =

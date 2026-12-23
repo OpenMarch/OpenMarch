@@ -199,7 +199,7 @@ function useFieldDimming(enabled: boolean): FieldDimming {
  * are bold only on a keyframe (Defined). Playing, everyone is solid and bold. The states are the
  * one calculation's (`marcherState.ts`, ADR 0012 §8.3).
  *
- * Each marcher's state read is worked out once per resolver version and set of Held marks, so a
+ * Each marcher's state read is worked out once per set of spans (`spansVersion`) and of Held marks, so a
  * playhead move only looks it up. `FieldNotDefined` redraws only when the look
  * changes. Stopping eases the look in (#302), unless the system asks for reduced motion. The
  * count is the one the field draws (`fieldBeat`), so a dragged start flag (UI-26) shows its own.
@@ -254,18 +254,15 @@ function useFieldStateLook(
         safely(true);
         const unsubscribes = [
             useTimelineResolverStore.subscribe((state, previous) => {
-                if (
-                    state.version !== previous.version ||
-                    state.resolver !== previous.resolver
-                )
-                    safely(true);
+                // Only new spans mean new reads; an edit of where people go keeps them
+                const fresh =
+                    state.spansVersion !== previous.spansVersion ||
+                    state.resolver !== previous.resolver;
+                if (fresh || state.version !== previous.version) safely(fresh);
             }),
             useHeldMarksStore.subscribe((state, previous) => {
-                if (
-                    state.marks !== previous.marks ||
-                    state.version !== previous.version
-                )
-                    safely(true);
+                const fresh = state.marks !== previous.marks;
+                if (fresh || state.version !== previous.version) safely(fresh);
             }),
             useTimelineSelectionStore.subscribe((state, previous) => {
                 if (fieldBeat(state) !== fieldBeat(previous)) safely(false);
@@ -278,7 +275,7 @@ function useFieldStateLook(
     return look;
 }
 
-/** Each marcher's state read, worked out once per resolver version and marks. */
+/** Each marcher's state read, worked out once per set of spans and marks. */
 function readStates(resolver: Resolver): Map<number, MarcherStateRead> {
     const marks = marksByMarcher(useHeldMarksStore.getState().marks);
     const reads = new Map<number, MarcherStateRead>();

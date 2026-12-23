@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { create } from "zustand";
 import type { Resolver } from "@openmarch/core";
 import type { DbConnection } from "@/db-functions/types";
@@ -38,6 +39,12 @@ export const useHeldMarksStore = create<{
 
 let reads = 0;
 
+/** The marks as just read, or the last ones when they say the same, so what was worked out stays. */
+const sharedMarks = (
+    last: readonly HeldMark[],
+    read: readonly HeldMark[],
+): readonly HeldMark[] => replaceEqualDeep(last, read);
+
 /**
  * Reads the Held marks again into `useHeldMarksStore`; a late older read is dropped.
  *
@@ -51,7 +58,11 @@ export async function refreshHeldMarks(
     const read = ++reads;
     try {
         const marks = await readHeldMarks(database);
-        if (read === reads) useHeldMarksStore.setState({ marks, version });
+        if (read === reads)
+            useHeldMarksStore.setState((last) => ({
+                marks: sharedMarks(last.marks, marks),
+                version,
+            }));
     } catch (error) {
         console.error("Couldn't read the Held marks", error);
         if (read === reads) useHeldMarksStore.setState({ version });
@@ -80,7 +91,8 @@ export function useHeldMarksHost(
 
 interface SharedReads {
     readonly marcherIds: readonly number[];
-    readonly version: number;
+    /** The resolver store's `spansVersion`: a new one means new spans */
+    readonly spansVersion: number;
     readonly marks: readonly HeldMark[];
     readonly reads: ReadonlyMap<number, MarcherStateRead>;
 }
@@ -98,14 +110,14 @@ const sameIds = (a: readonly number[], b: readonly number[]) =>
  */
 export function sharedStateReads(
     resolver: Resolver,
-    version: number,
+    spansVersion: number,
     marcherIds: readonly number[],
     marks: readonly HeldMark[],
 ): ReadonlyMap<number, MarcherStateRead> {
     const last = lastReads.get(resolver);
     if (
         last &&
-        last.version === version &&
+        last.spansVersion === spansVersion &&
         last.marks === marks &&
         sameIds(last.marcherIds, marcherIds)
     )
@@ -115,13 +127,13 @@ export function sharedStateReads(
         (id) => resolverSpans(resolver, id),
         marks,
     );
-    lastReads.set(resolver, { marcherIds, version, marks, reads });
+    lastReads.set(resolver, { marcherIds, spansVersion, marks, reads });
     return reads;
 }
 
 /**
- * Each selected marcher's state read (`marcherState.ts`), worked out once per selection, resolver
- * version and set of marks, so a playhead move only looks up. `null` with no resolver: outside
+ * Each selected marcher's state read (`marcherState.ts`), worked out once per selection, set of
+ * spans and set of marks, so a playhead move only looks up. `null` with no resolver: outside
  * timeline mode, or still loading.
  *
  * @param marcherIds the selected marchers; keep the array stable while the selection is
@@ -131,13 +143,13 @@ export function useSelectionStateReads(
 ): ReadonlyMap<number, MarcherStateRead> | null {
     const marks = useHeldMarksStore((s) => s.marks);
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     return useMemo(
         () =>
             resolver
-                ? sharedStateReads(resolver, version, marcherIds, marks)
+                ? sharedStateReads(resolver, spansVersion, marcherIds, marks)
                 : null,
-        [marcherIds, marks, resolver, version],
+        [marcherIds, marks, resolver, spansVersion],
     );
 }
 
@@ -157,7 +169,7 @@ export function useSelectionHolds(
 ): SelectionHolds {
     const marks = useHeldMarksStore((s) => s.marks);
     const resolver = useTimelineResolverStore((s) => s.resolver);
-    const version = useTimelineResolverStore((s) => s.version);
+    const spansVersion = useTimelineResolverStore((s) => s.spansVersion);
     const showEnd = useTimelineSelectionStore((s) =>
         s.pageBoxes.reduce((end, box) => Math.max(end, box.end), 0),
     );
@@ -182,7 +194,7 @@ export function useSelectionHolds(
     // #475: a hold edge being dragged draws its holds where it would land, lit
     const { shownMarks, light } = useDraggedHoldMarks(marks, hoverLight);
     return useMemo(() => {
-        void version; // a new version means new spans
+        void spansVersion; // a new version means new spans
         if (!resolver || marcherIds.length === 0) return NO_HOLDS;
         return selectionHolds({
             marcherIds,
@@ -195,7 +207,7 @@ export function useSelectionHolds(
         });
     }, [
         resolver,
-        version,
+        spansVersion,
         marcherIds,
         shownMarks,
         showEnd,
