@@ -341,6 +341,25 @@ describe("a silk", () => {
         },
     );
 
+    it("stays in that plane from one spin into the next, and takes it up again after a rest", () => {
+        const spins = (second: number): StageCue[] => [
+            { from: 8, to: 12, value: "dropSpin" },
+            { from: second, to: second + 4, value: "dropSpin" },
+        ];
+        const held = (stage: SilkStage, c: number) => {
+            stage.set(c);
+            return stage.motion.inPlaneAt(0, c);
+        };
+        const on = stageOf({ cues: spins(12) });
+        for (let c = 8.5; c < 16; c += FRAME)
+            expect(held(on, c), `count ${c}`).toBe(1);
+        const rested = stageOf({ cues: spins(16) });
+        expect(held(rested, 15)).toBe(0);
+        expect(held(rested, 16)).toBe(0);
+        expect(held(rested, 16.25)).toBeCloseTo(0.5, 6);
+        expect(held(rested, 16.5)).toBe(1);
+    });
+
     it("lets a change run out from the sleeve to the fly", () => {
         const stage = stageOf({ cues: MOVES.dropSpin });
         // how far up each part of the cloth lies from where it comes to

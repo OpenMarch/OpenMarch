@@ -892,8 +892,11 @@ export class MarcherMotion {
 
     /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
     inPlaneAt(slot: number, count: number): number {
-        const e = this.heldEventAt(slot, count);
-        return e ? silkInPlaneAt(e, count) : 0;
+        const events = this.horns[slot]?.events ?? [];
+        if (events.length === 0) return 0;
+        const first = this.runStart(slot);
+        const at = Math.max(hornEventAt(events, count), first);
+        return silkInPlaneAt(events, at, count, first);
     }
 
     /** The event slot `slot` plays at `count`, its piece now held all along; undefined for a slot with none. */
