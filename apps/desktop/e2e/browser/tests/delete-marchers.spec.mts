@@ -92,7 +92,7 @@ test("editing a marcher a second time still shows its own number", async ({
 }) => {
     const { page } = show;
     await expectCanvasMatchesShow(show);
-    for (const _ of ["first", "second"]) {
+    for (let time = 1; time <= 2; time++) {
         await marcherRowAction(page, "T3", "Edit");
         await expect(page.getByLabel("Drill Prefix")).toHaveValue("T");
         await expect(page.getByLabel("Drill Number")).toHaveValue("3");

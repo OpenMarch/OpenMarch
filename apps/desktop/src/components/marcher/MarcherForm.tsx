@@ -338,7 +338,7 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
     useEffect(() => {
         setSubmitIsDisabled(
             section === undefined ||
-                drillPrefix === undefined ||
+                !drillPrefix ||
                 drillOrder === undefined ||
                 sectionError !== "" ||
                 drillPrefixError !== "" ||
