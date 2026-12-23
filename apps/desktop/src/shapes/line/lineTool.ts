@@ -29,6 +29,7 @@ import type {
     ToolGroups,
     ToolHandleMenu,
     ToolKind,
+    ToolMenuContext,
     ToolMenuItem,
     ToolMenuSection,
     ToolParam,
@@ -1085,9 +1086,18 @@ function marcherSection(
 const isOpenEnd = (p: LineParams, index: number): boolean =>
     !isClosed(p) && (index === 0 || index === p.points.length - 1);
 
-/** Right-click on point `index` (#569) */
-function pointMenu(p: LineParams, n: number, index: number): ToolMenuSection[] {
+/**
+ * Right-click on point `index` (#569). Its double-click hint is left off a placed line's point a
+ * marcher stands on, where a double-click picks the marcher (#1700).
+ */
+function pointMenu(
+    p: LineParams,
+    n: number,
+    index: number,
+    context?: ToolMenuContext,
+): ToolMenuSection[] {
     const q = p.points[index]!;
+    const swaps = !context?.marcherOn?.(q);
     const smoothPoint = q.tension > 0;
     const closed = isClosed(p);
     const last = p.points.length - 1;
@@ -1098,10 +1108,14 @@ function pointMenu(p: LineParams, n: number, index: number): ToolMenuSection[] {
         sections.push({
             label: tolgee.t("shapes.kinds.line.menu.cornerType", "Corner type"),
             look: "segmented",
-            hint: tolgee.t(
-                "shapes.kinds.line.menu.swapHint",
-                "Double-click a point to swap",
-            ),
+            ...(swaps
+                ? {
+                      hint: tolgee.t(
+                          "shapes.kinds.line.menu.swapHint",
+                          "Double-click a point to swap",
+                      ),
+                  }
+                : {}),
             items: [
                 {
                     value: "corner",
@@ -1238,9 +1252,9 @@ function segmentMenu(p: LineParams, index: number): ToolMenuSection[] {
  * segment's new point and whether it's straight or curved.
  */
 const MENU: ToolHandleMenu<LineParams> = {
-    sections(p, n, key) {
+    sections(p, n, key, context) {
         const index = pointOf(p, key);
-        if (index >= 0) return pointMenu(p, n, index);
+        if (index >= 0) return pointMenu(p, n, index, context);
         const segment = midpointOf(p, key);
         return segment >= 0 ? segmentMenu(p, segment) : null;
     },

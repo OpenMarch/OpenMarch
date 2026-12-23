@@ -74,11 +74,6 @@
         "category": "file",
         "bindings": []
     },
-    "launchImportMusicXmlFileDialogue": {
-        "label": "Import MusicXML…",
-        "category": "file",
-        "bindings": []
-    },
     "performUndo": {
         "label": "Undo",
         "category": "edit",
@@ -1239,6 +1234,21 @@
         "category": "ui",
         "bindings": []
     },
+    "fieldZoomIn": {
+        "label": "Zoom the field in",
+        "category": "ui",
+        "bindings": []
+    },
+    "fieldZoomOut": {
+        "label": "Zoom the field out",
+        "category": "ui",
+        "bindings": []
+    },
+    "fieldZoomReset": {
+        "label": "Reset field zoom and center",
+        "category": "ui",
+        "bindings": []
+    },
     "toggleView3dCameraOnField": {
         "label": "Show or hide 3D View camera on field",
         "category": "ui",
@@ -1336,6 +1346,61 @@
     },
     "openFrontEnsemble": {
         "label": "Open front ensemble and podiums",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarMarchers": {
+        "label": "Marchers panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarMetronome": {
+        "label": "Metronome panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarAppearance": {
+        "label": "Appearance panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarProps": {
+        "label": "Props panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "sidebarShowSettings": {
+        "label": "Show settings panel",
+        "category": "ui",
+        "bindings": []
+    },
+    "toggleInspector": {
+        "label": "Show or hide inspector",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabFile": {
+        "label": "File tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabAlignment": {
+        "label": "Alignment tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabShapes": {
+        "label": "Shapes tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabPaths": {
+        "label": "Paths tab",
+        "category": "ui",
+        "bindings": []
+    },
+    "toolbarTabSelect": {
+        "label": "Select tab",
         "category": "ui",
         "bindings": []
     },
