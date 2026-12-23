@@ -30,11 +30,13 @@ export interface MotionWorkerLike {
 /**
  * A worker that owes an answer and hasn't said anything for this long (ms) is
  * taken for hung: several times what the largest bake takes on a slow
- * Chromebook.
+ * Chromebook. Only the worker itself resets it: asking for more, or
+ * cancelling, doesn't, so editing on can't put a hung worker's end off.
  */
 export const SILENT_MS = 60_000;
 
-interface Pending {
+/** Who waits for a request's answer. */
+interface Waiter {
     resolve: (reply: MotionReply) => void;
     reject: (error: Error) => void;
 }
@@ -43,7 +45,8 @@ export class MotionClient {
     private worker: MotionWorkerLike | null = null;
     /** Why the worker is out of use for good, once it has failed. */
     private failure: Error | null = null;
-    private readonly pending = new Map<number, Pending>();
+    /** What the worker owes an answer to; null where nobody waits for it any more. */
+    private readonly owed = new Map<number, Waiter | null>();
     private nextId = 1;
     private watch: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,9 +86,10 @@ export class MotionClient {
             ...req,
         }));
         const cancel = () => {
-            if (!this.pending.delete(id)) return;
+            if (!this.owed.get(id)) return;
+            // the worker still owes it: it says when it's done with it, or has dropped it
+            this.owed.set(id, null);
             this.worker?.postMessage({ op: "cancel", id });
-            this.listen();
         };
         return { reply, cancel };
     }
@@ -109,12 +113,11 @@ export class MotionClient {
                 reject(this.failure!);
                 return;
             }
-            this.pending.set(id, { resolve, reject });
             try {
                 this.worker.postMessage(request(id));
-                if (this.pending.size === 1) this.listen();
+                this.owed.set(id, { resolve, reject });
+                if (this.owed.size === 1) this.listen();
             } catch (e) {
-                this.pending.delete(id);
                 reject(e instanceof Error ? e : new Error(String(e)));
             }
         });
@@ -122,18 +125,18 @@ export class MotionClient {
     }
 
     private receive(res: MotionResponse): void {
-        const asked = this.pending.get(res.id);
-        this.pending.delete(res.id);
+        const waiter = this.owed.get(res.id);
+        this.owed.delete(res.id);
         this.listen();
-        if (!asked) return;
-        if ("error" in res) asked.reject(new Error(res.error));
-        else asked.resolve(res.reply);
+        if (!waiter || "cancelled" in res) return;
+        if ("error" in res) waiter.reject(new Error(res.error));
+        else waiter.resolve(res.reply);
     }
 
-    /** Waits up to {@link SILENT_MS} for the next message, while one is owed. */
+    /** Waits up to {@link SILENT_MS} for the worker's next message, while it owes one. */
     private listen(): void {
         clearTimeout(this.watch);
-        if (this.pending.size === 0) return;
+        if (this.owed.size === 0) return;
         this.watch = setTimeout(
             () => this.fail(new Error("3D View: motion worker: no answer")),
             SILENT_MS,
@@ -149,8 +152,8 @@ export class MotionClient {
         clearTimeout(this.watch);
         this.worker?.terminate();
         this.worker = null;
-        const asked = [...this.pending.values()];
-        this.pending.clear();
-        for (const { reject } of asked) reject(error);
+        const waiters = [...this.owed.values()];
+        this.owed.clear();
+        for (const waiter of waiters) waiter?.reject(error);
     }
 }

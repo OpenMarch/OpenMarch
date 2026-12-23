@@ -35,11 +35,13 @@ export interface RowReply {
 export type MotionRequest =
     | ({ op: "bake"; id: number } & BakeRequest)
     | ({ op: "row"; id: number } & RowRequest)
-    /** Nobody waits for request `id` any more: skip it if it hasn't started. */
+    /** Nobody waits for request `id` any more: skip it if it hasn't started, and say so. */
     | { op: "cancel"; id: number };
 
 export type MotionReply = BakedChannels | RowReply;
 
+/** Every request gets exactly one, a cancelled one too: the client tells a hung worker by it. */
 export type MotionResponse =
     | { id: number; reply: MotionReply }
-    | { id: number; error: string };
+    | { id: number; error: string }
+    | { id: number; cancelled: true };

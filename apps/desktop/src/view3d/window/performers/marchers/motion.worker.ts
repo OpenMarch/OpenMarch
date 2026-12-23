@@ -62,7 +62,12 @@ function next(): void {
 scope.onmessage = ({ data: req }: MessageEvent<MotionRequest>) => {
     if (req.op === "cancel") {
         const i = waiting.findIndex((w) => w.id === req.id);
-        if (i >= 0) waiting.splice(i, 1);
+        if (i < 0) return;
+        waiting.splice(i, 1);
+        scope.postMessage({
+            id: req.id,
+            cancelled: true,
+        } satisfies MotionResponse);
         return;
     }
     waiting.push(req);
