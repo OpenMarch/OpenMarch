@@ -2,7 +2,7 @@ import { inArray, sql } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { DbTransaction } from "./types";
 import { TimelineCommitViolationError } from "./timelineChanges";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { holdReachBack } from "@/timeline/holdExtent";
 import { joinedHoldStyle, type HoldStyle } from "@/timeline/holdStyle";
 import {

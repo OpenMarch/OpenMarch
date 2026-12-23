@@ -6,7 +6,7 @@ import {
     type PathStyle,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { readTimelineTables, shapeFromRow } from "@/timeline/timelineRows";
 import {
     autoMoveNumber,

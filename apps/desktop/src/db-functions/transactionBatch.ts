@@ -8,7 +8,7 @@ import type {
     SqlExecBatchOptions,
     SqlExecStatement,
 } from "@om-electron/database/sqlProxy";
-import type { DbTransaction } from "@/db-functions/types";
+import type { DbTransaction } from "./types";
 
 /**
  * Sends several statements of an open transaction in one call (ADR 0027): one result per set of

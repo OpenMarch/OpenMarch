@@ -22,7 +22,7 @@ a statement that fires triggers costs more than running it.
 - **It accepts less than `sql:proxy`**: statements starting with `SELECT`, `WITH`, `INSERT`,
   `UPDATE`, `DELETE` or `REPLACE`. It is refused while an open suspends the renderer's SQL. The 3D
   View window has no access to it.
-- **`batchInTransaction(tx, queries)`** (`src/global/database/transactionBatch.ts`) is the one way
+- **`batchInTransaction(tx, queries)`** (`src/db-functions/transactionBatch.ts`) is the one way
   to use it. It takes Drizzle queries and returns what awaiting each would. Without a batch (the
   conversion worker, a connection outside a transaction) it awaits them one at a time.
 - **The commit-time checks all still run**, on every edit, in the same transaction. Batching changes

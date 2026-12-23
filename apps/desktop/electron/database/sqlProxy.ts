@@ -6,7 +6,7 @@
  * re-exports it.
  */
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import { firstSqlKeyword } from "../main/view3dSql";
+import { firstSqlKeyword } from "./sqlKeyword";
 import { withStatement } from "./statementCache";
 
 /**

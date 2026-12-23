@@ -1,7 +1,7 @@
 import { asc } from "drizzle-orm";
 import { generatePageNames } from "@openmarch/core";
 import * as schema from "@om-electron/database/migrations/schema";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
 import type { DbConnection, DbTransaction } from "./types";
 

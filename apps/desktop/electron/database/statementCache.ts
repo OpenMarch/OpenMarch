@@ -7,7 +7,7 @@
  * connection, so whoever closes the connection must call `closeStatementCache` first.
  */
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import { firstSqlKeyword } from "../main/view3dSql";
+import { firstSqlKeyword } from "./sqlKeyword";
 
 /** How many statements a connection keeps; the least recently used one goes first. */
 export const STATEMENT_CACHE_LIMIT = 500;

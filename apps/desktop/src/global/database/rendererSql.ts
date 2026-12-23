@@ -11,7 +11,7 @@ import {
     createSerialQueue,
 } from "./sqlProxyQueue";
 import { createSqlReadBatch } from "./sqlReadBatch";
-import type { SqlExecBatch } from "./transactionBatch";
+import type { SqlExecBatch } from "@/db-functions/transactionBatch";
 
 type SqlProxyResult = { rows: any[] | any };
 

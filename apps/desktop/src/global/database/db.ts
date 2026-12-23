@@ -2,7 +2,7 @@ import { drizzle, SQLiteProxyTransaction } from "drizzle-orm/sqlite-proxy";
 import * as schema from "../../../electron/database/migrations/schema";
 import { ExtractTablesWithRelations } from "drizzle-orm/relations";
 import { createRendererSqlCallbacks } from "./rendererSql";
-import { registerExecBatch } from "./transactionBatch";
+import { registerExecBatch } from "@/db-functions/transactionBatch";
 
 // The 3D View window has no `window.electron`; it reads through its read-only
 // preload's snapshot batch (#243), so the editor's query options work there unchanged.

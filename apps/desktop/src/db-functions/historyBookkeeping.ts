@@ -1,7 +1,7 @@
 import { count, desc, max, notInArray, sql } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { ChangeBatch } from "@openmarch/core";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import type { DbTransaction } from "./types";
 import {
     batchFromChangeLog,

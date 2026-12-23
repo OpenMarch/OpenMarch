@@ -7,7 +7,7 @@ import {
     batchInTransaction,
     EXEC_BATCH_LIMIT,
     registerExecBatch,
-} from "@/global/database/transactionBatch";
+} from "@/db-functions/transactionBatch";
 import type { DbTransaction } from "../types";
 import { performRedo, performUndo, transactionWithHistory } from "../history";
 import { updateMarcherHomesInTransaction } from "../marcherHome";

@@ -523,7 +523,7 @@ export async function complexUpdate{tableName}s({
 Each awaited statement is a round trip to the database, so a loop that awaits one write per performer is slow. Hand the queries to `batchInTransaction` instead (ADR 0027). They run in the same transaction and order, and each result is what awaiting that query would give:
 
 ```typescript
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 
 const results = await batchInTransaction(
   tx,

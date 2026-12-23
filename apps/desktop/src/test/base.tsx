@@ -27,7 +27,7 @@ import { drizzle as drizzleSqliteProxy } from "drizzle-orm/sqlite-proxy";
 import type { JSX } from "react";
 import { createRendererSqlProxyQueue } from "@/global/database/sqlProxyQueue";
 import { createSqlReadBatch } from "@/global/database/sqlReadBatch";
-import { registerExecBatch } from "@/global/database/transactionBatch";
+import { registerExecBatch } from "@/db-functions/transactionBatch";
 import {
     handleSqlExecBatchWithDb,
     handleSqlReadBatchWithDb,

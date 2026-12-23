@@ -19,7 +19,7 @@ import { asc, sql } from "drizzle-orm";
 // The schema itself, not the renderer's `@/global/database/db`: the main process loads this module
 // (through `sourceTimelinePositions`, for the previous-show import).
 import * as schema from "@om-electron/database/migrations/schema";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 
 /**

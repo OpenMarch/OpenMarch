@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
-import { batchInTransaction } from "@/global/database/transactionBatch";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import { DbTransaction } from "./types";
 import { mapDbErrors, refuse } from "./timelineErrors";
 
