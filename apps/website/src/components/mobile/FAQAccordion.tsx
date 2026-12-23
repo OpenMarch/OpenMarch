@@ -1,39 +1,24 @@
 import * as Accordion from "@radix-ui/react-accordion";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import {
-    CURRENT_SEASON_ENDS,
-    FREE_SEATS_PER_ENSEMBLE,
-    NEW_ENSEMBLES_FROM,
-    PREVIOUS_SEASON_ENDS,
-    SALES_EMAIL,
-    SEAT_PRICE_LABEL,
-} from "@/lib/seats";
-
-const salesLink = (
-    <a href={`mailto:${SALES_EMAIL}`} className="text-accent underline">
-        {SALES_EMAIL}
-    </a>
-);
-
 const faqs = [
     {
         question: "Hi guys",
         answer: <p>:3</p>,
     },
     {
-        question: "Hi guys",
+        question: "hello",
         answer: <p>:3</p>,
     },
     {
-        question: "Hi guys",
+        question: "hi",
         answer: <p>:3</p>,
     },
     {
-        question: "Hi guys",
+        question: "lorem ipsum",
         answer: <p>:3</p>,
     },
     {
-        question: "Hi guys",
+        question: "lorem sit",
         answer: <p>:3</p>,
     },
 ];
