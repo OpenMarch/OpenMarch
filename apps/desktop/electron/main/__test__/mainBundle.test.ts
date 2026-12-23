@@ -71,27 +71,32 @@ beforeAll(async () => {
 
 describe("the main process's entry", () => {
     /** Runs the built entry with a stand-in Electron; `loaded` lists what it asked for. */
-    async function runEntry(args: string[], lockIsFree: boolean) {
+    async function runEntry(
+        args: string[],
+        lockIsFree: boolean,
+        loadError?: Error,
+    ) {
         const loaded: string[] = [];
         const electronApp = {
             requestSingleInstanceLock: vi.fn(() => lockIsFree),
             exit: vi.fn(),
         };
+        const dialog = { showErrorBox: vi.fn() };
         const runRelayFromElectron = vi.fn();
         const load = (id: string) => {
             loaded.push(id.replace(/^\.\//, ""));
-            return id === "electron"
-                ? { app: electronApp }
-                : { runRelayFromElectron };
+            if (id === "electron") return { app: electronApp, dialog };
+            if (loadError) throw loadError;
+            return { runRelayFromElectron };
         };
         // eslint-disable-next-line no-new-func
         new Function("require", "process", "console", entry.code)(
             load,
             { argv: ["OpenMarch", ...args] },
-            {},
+            { error: vi.fn() },
         );
         await new Promise((done) => setTimeout(done, 0));
-        return { loaded, electronApp, runRelayFromElectron };
+        return { loaded, electronApp, dialog, runRelayFromElectron };
     }
 
     it("is named as package.json names it, and loads no other chunk", () => {
@@ -124,6 +129,29 @@ describe("the main process's entry", () => {
         expect(runRelayFromElectron).toHaveBeenCalledOnce();
         expect(loaded).not.toContain(app.fileName);
         expect(electronApp.exit).not.toHaveBeenCalled();
+    });
+
+    it("says so and quits when the app can't load, so it doesn't keep the lock", async () => {
+        const { electronApp, dialog } = await runEntry(
+            [],
+            true,
+            new Error("config.json is damaged"),
+        );
+        expect(dialog.showErrorBox).toHaveBeenCalledExactlyOnceWith(
+            "OpenMarch couldn't start",
+            "Error: config.json is damaged",
+        );
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it("quits without a dialog when the agents relay can't load", async () => {
+        const { electronApp, dialog } = await runEntry(
+            ["--mcp-stdio"],
+            false,
+            new Error("missing module"),
+        );
+        expect(dialog.showErrorBox).not.toHaveBeenCalled();
+        expect(electronApp.exit).toHaveBeenCalledExactlyOnceWith(1);
     });
 
     it("fails the build if it would load part of the app first", () => {

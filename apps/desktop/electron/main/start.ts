@@ -16,9 +16,19 @@
  * Keep this one file, with no static `import`. With one, the bundler makes it load a 4 MB chunk of
  * the app first, for a helper it keeps there; `vite.main.mjs` fails the build if that happens.
  */
-const { app } = require("electron") as typeof import("electron");
+const { app, dialog } = require("electron") as typeof import("electron");
 
 const RELAY_FLAG = "--mcp-stdio";
+
+/**
+ * Ends the process when what it is for couldn't load. Left running, the app would hold the lock
+ * with no window, and every later launch would quit without a word; the relay's client would wait
+ * for an answer that never comes.
+ */
+function quitAfterFailedLoad(error: unknown) {
+    console.error("OpenMarch couldn't start:", error);
+    app.exit(1);
+}
 
 if (process.argv.includes(RELAY_FLAG)) {
     // On Linux the client's command also passes `--ozone-platform=headless`, so the relay runs
@@ -28,13 +38,17 @@ if (process.argv.includes(RELAY_FLAG)) {
     console.info = toStderr;
     console.debug = toStderr;
     console.warn = toStderr;
-    void import("./agents/relayMain").then(({ runRelayFromElectron }) =>
-        runRelayFromElectron(),
-    );
+    import("./agents/relayMain")
+        .then(({ runRelayFromElectron }) => runRelayFromElectron())
+        .catch(quitAfterFailedLoad);
 } else if (app.requestSingleInstanceLock()) {
     // Loads before Electron's `ready`: the build makes this a `require` in a microtask, and those
     // run before Electron starts its event loop
-    void import("./index");
+    import("./index").catch((error: unknown) => {
+        // In English: the translations are part of the app that didn't load
+        dialog.showErrorBox("OpenMarch couldn't start", String(error));
+        quitAfterFailedLoad(error);
+    });
 } else {
     // Before `ready` this ends the process here, without starting the rest of Chromium
     app.exit(0);
