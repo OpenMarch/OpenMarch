@@ -8,7 +8,9 @@
  * {@link stepQualityFallback} is the pure part. It averages the frame rate
  * over short windows, so one slow frame doesn't count, and treats a frame
  * longer than {@link MAX_COUNTED_FRAME_S} as a pause (a hidden window, a kit
- * build) rather than as slowness. It mutates the state it is given instead of
+ * build) rather than as slowness. A pause restarts the measurement, but a
+ * decision already reached stands: only playback that has caught up
+ * ({@link CAUGHT_UP_AFTER_S}) takes it back. It mutates the state it is given instead of
  * returning a new one, so calling it every frame allocates nothing.
  */
 
@@ -16,6 +18,8 @@
 export const FALLBACK_MIN_FPS = 30;
 /** Seconds of consecutive slow windows before switching to `low`. */
 export const FALLBACK_AFTER_S = 3;
+/** Seconds of consecutive fast windows that take back a decision still waiting. */
+export const CAUGHT_UP_AFTER_S = 1.5;
 /** The frame rate is averaged over windows this long, in seconds. */
 export const FALLBACK_SAMPLE_S = 0.5;
 /**
@@ -31,25 +35,32 @@ export interface QualityFallbackState {
     sampleFrames: number;
     /** Seconds of consecutive slow sample windows. */
     slowSeconds: number;
+    /** {@link FALLBACK_AFTER_S} was reached: the switch is due, if it had to wait. */
+    due: boolean;
+    /** Seconds of consecutive fast sample windows since. */
+    fastSeconds: number;
     /** True once the fallback has fired; it never fires again. */
     fired: boolean;
 }
 
-export function createQualityFallbackState(): QualityFallbackState {
-    return { sampleSeconds: 0, sampleFrames: 0, slowSeconds: 0, fired: false };
+/** @param due - a switch is due already, from before the scene was built again */
+export function createQualityFallbackState(due = false): QualityFallbackState {
+    return {
+        sampleSeconds: 0,
+        sampleFrames: 0,
+        slowSeconds: 0,
+        due,
+        fastSeconds: 0,
+        fired: false,
+    };
 }
 
-/** Starts measuring again, for example after the scene was rebuilt. */
+/** Starts measuring again, for example after the scene was rebuilt. A switch that is due stays due. */
 export function resetQualityFallback(state: QualityFallbackState): void {
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
     state.slowSeconds = 0;
-}
-
-/** True while the last {@link FALLBACK_AFTER_S} seconds measured were all slow. */
-export function fallbackDue(state: QualityFallbackState): boolean {
-    // The epsilon absorbs rounding in the sum of sample windows.
-    return state.slowSeconds >= FALLBACK_AFTER_S - 1e-9;
+    state.fastSeconds = 0;
 }
 
 /**
@@ -57,8 +68,8 @@ export function fallbackDue(state: QualityFallbackState): boolean {
  *
  * @param state - from {@link createQualityFallbackState}; updated in place
  * @param dtSeconds - the time since the previous frame
- * @param moving - the show plays or is dragged: only measure. {@link fallbackDue} then says
- * whether the playback has been slow, until it is fast again
+ * @param moving - the show plays or is dragged: only measure. `state.due` then says
+ * whether the playback was too slow, until it has caught up
  * @returns true exactly once: on the frame that completes 3 seconds below
  * 30 fps. The caller then switches to `low`.
  */
@@ -78,12 +89,20 @@ export function stepQualityFallback(
     if (state.sampleSeconds < FALLBACK_SAMPLE_S) return false;
 
     const fps = state.sampleFrames / state.sampleSeconds;
-    if (fps < FALLBACK_MIN_FPS) state.slowSeconds += state.sampleSeconds;
-    else state.slowSeconds = 0;
+    // The epsilons absorb rounding in the sum of sample windows.
+    if (fps < FALLBACK_MIN_FPS) {
+        state.slowSeconds += state.sampleSeconds;
+        state.fastSeconds = 0;
+        if (state.slowSeconds >= FALLBACK_AFTER_S - 1e-9) state.due = true;
+    } else {
+        state.slowSeconds = 0;
+        state.fastSeconds += state.sampleSeconds;
+        if (state.fastSeconds >= CAUGHT_UP_AFTER_S - 1e-9) state.due = false;
+    }
     state.sampleSeconds = 0;
     state.sampleFrames = 0;
 
-    if (moving || !fallbackDue(state)) return false;
+    if (moving || !state.due) return false;
     state.fired = true;
     return true;
 }

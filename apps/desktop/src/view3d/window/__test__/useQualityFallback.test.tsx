@@ -241,19 +241,143 @@ describe("useQualityFallback", () => {
         expect(scene().autoLowered).toBe(false);
     });
 
-    it("drops a waiting switch when the scene is loading again or goes away", () => {
+    const loadingAgain = (performersReady: boolean) =>
+        act(() => {
+            useView3dSceneStore.setState((s) => ({
+                loading: { ...s.loading, performersReady },
+            }));
+        });
+    /** One frame that took `seconds`: the window was hidden, or something stalled. */
+    const longFrame = (seconds: number) => act(() => frame(null, seconds));
+
+    describe("keeps a switch that slow playback has asked for", () => {
+        const stopAndSettle = () => {
+            setPlaying(false);
+            wait(HOLD_SETTLE_MS);
+        };
+
+        it("through a hidden window or a stall", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4.5);
+            longFrame(1.6);
+            draw(20, 0.4);
+            expect(scene().quality).toBe("high");
+            stopAndSettle();
+            expect(scene().quality).toBe("low");
+        });
+
+        it("but not one a stall came before", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 2);
+            longFrame(1.6);
+            draw(20, 2);
+            stopAndSettle();
+            expect(scene().quality).toBe("high");
+        });
+
+        it("through the venue or the performers loading again", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            loadingAgain(false);
+            draw(20, 0.5);
+            loadingAgain(true);
+            draw(20, 0.5);
+            stopAndSettle();
+            expect(scene().quality).toBe("low");
+        });
+
+        it("until the scene has loaded, when it's loading as the wait ends", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            setPlaying(false);
+            loadingAgain(false);
+            wait(HOLD_SETTLE_MS * 3);
+            expect(scene().quality).toBe("high");
+            loadingAgain(true);
+            expect(scene().quality).toBe("low");
+        });
+
+        it("until an export is over", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            setPlaying(false);
+            act(() => scene()._setExporting(true));
+            wait(HOLD_SETTLE_MS * 3);
+            expect(scene().quality).toBe("high");
+            act(() => scene()._setExporting(false));
+            expect(scene().quality).toBe("low");
+        });
+
+        it("through a quick pause on battery, whose frame cap measures afresh", () => {
+            useView3dSceneStore.setState({ onBattery: true });
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            setPlaying(false);
+            wait(HOLD_SETTLE_MS / 2);
+            setPlaying(true);
+            draw(20, 0.5);
+            stopAndSettle();
+            expect(scene().quality).toBe("low");
+        });
+
+        it("through a moment of fast frames, but not once playback has caught up", () => {
+            renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            draw(60, 0.6);
+            stopAndSettle();
+            expect(scene().quality).toBe("low");
+
+            act(() => scene().setQualityMode("auto"));
+            setPlaying(true);
+            draw(20, 4);
+            draw(60, 2.2);
+            stopAndSettle();
+            expect(scene().quality).toBe("high");
+        });
+
+        it("when the scene is taken down and built again, for another show", () => {
+            const first = renderHook(useQualityFallback);
+            setPlaying(true);
+            draw(20, 4);
+            first.unmount();
+            expect(vi.getTimerCount()).toBe(0);
+            setPlaying(false);
+            renderHook(useQualityFallback);
+            expect(scene().quality).toBe("high");
+            wait(HOLD_SETTLE_MS);
+            expect(scene().quality).toBe("low");
+        });
+    });
+
+    it("drops a waiting switch for a mode chosen while the scene loads", () => {
+        renderHook(useQualityFallback);
+        setPlaying(true);
+        draw(20, 4);
+        setPlaying(false);
+        loadingAgain(false);
+        wait(HOLD_SETTLE_MS * 2);
+        act(() => scene().setQualityMode("high"));
+        act(() => scene().setQualityMode("auto"));
+        loadingAgain(true);
+        wait(HOLD_SETTLE_MS * 2);
+        expect(scene().quality).toBe("high");
+    });
+
+    it("leaves nothing running when the view closes", () => {
         const { unmount } = renderHook(useQualityFallback);
         setPlaying(true);
         draw(15, 10);
         setPlaying(false);
-        act(() => {
-            useView3dSceneStore.setState((s) => ({
-                loading: { ...s.loading, performersReady: false },
-            }));
-        });
-        wait(HOLD_SETTLE_MS);
-        expect(scene().quality).toBe("high");
         unmount();
         expect(vi.getTimerCount()).toBe(0);
+        wait(HOLD_SETTLE_MS * 2);
+        expect(scene().quality).toBe("high");
     });
 });

@@ -15,8 +15,8 @@ import {
     FALLBACK_LOG_MESSAGE,
     LIGHTEN_LOG_MESSAGE,
     createQualityFallbackState,
-    fallbackDue,
     fallbackStep,
+    resetQualityFallback,
     stepQualityFallback,
 } from "./qualityFallback";
 import { useView3dSceneStore } from "./sceneStore";
@@ -54,11 +54,17 @@ export function useQualityFallback(): void {
     const playing = useView3dSyncStore((s) => !!s.clock?.playing);
     const capped = frameCapped(onBattery, playing);
 
-    // Choosing a mode in the settings panel, which also clears `autoLowered`,
-    // measures afresh, and so does the battery frame cap lifting.
+    // Choosing a mode in the settings panel, which also clears `autoLowered`
+    // and `fallbackDue`, measures afresh.
     useEffect(() => {
-        measured.current = createQualityFallbackState();
-    }, [qualityMode, autoLowered, capped]);
+        measured.current = createQualityFallbackState(
+            useView3dSceneStore.getState().fallbackDue,
+        );
+    }, [qualityMode, autoLowered]);
+    // So does the battery frame cap lifting, but what slow playback asked for stands
+    useEffect(() => {
+        resetQualityFallback(measured.current);
+    }, [capped]);
 
     const act = useRef(() => {
         // Heavy imported models first (#1091): their Light copies, then measure again
@@ -75,42 +81,61 @@ export function useQualityFallback(): void {
         store._autoLower();
     }).current;
 
-    // Read from the store as it changes: a frame can draw before the next render.
+    // Read from the stores as they change: a frame can draw before the next render.
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const drop = () => {
-            clearTimeout(timer);
+        /** The show has stood still for long enough */
+        let still = false;
+        const apply = () => {
+            // Not into a scene that's loading or being exported: once that's over
+            if (!waiting.current || !still || !canFallBack()) return;
             waiting.current = false;
+            act();
         };
-        const unsubscribe = useView3dSyncStore.subscribe(
+        const settle = () => {
+            clearTimeout(timer);
+            still = false;
+            timer = setTimeout(() => {
+                still = true;
+                apply();
+            }, HOLD_SETTLE_MS);
+        };
+        const move = () => {
+            clearTimeout(timer);
+            still = false;
+        };
+        // Due since before this scene was built
+        if (
+            measured.current.due &&
+            !moves(useView3dSyncStore.getState().clock)
+        ) {
+            waiting.current = true;
+            settle();
+        }
+        const offClock = useView3dSyncStore.subscribe(
             ({ clock }, { clock: before }) => {
                 if (clock === before) return;
-                if (clock?.playing) {
-                    drop();
-                    return;
-                }
                 if (moves(clock)) {
-                    // a drag out of playback: what playback asked for waits for its end
-                    if (before?.playing && fallbackDue(measured.current))
+                    move();
+                    // Playing on is measured again. A drag isn't, while what playback
+                    // asked for waits for its end
+                    if (clock?.playing) waiting.current = false;
+                    else if (before?.playing && measured.current.due)
                         waiting.current = true;
-                    clearTimeout(timer);
                     return;
                 }
                 const stopped = moves(before);
-                if (stopped && fallbackDue(measured.current))
-                    waiting.current = true;
+                if (stopped && measured.current.due) waiting.current = true;
                 const sought = clock?.anchorShowMs !== before?.anchorShowMs;
-                if (!waiting.current || (!stopped && !sought)) return;
-                clearTimeout(timer);
-                timer = setTimeout(() => {
-                    waiting.current = false;
-                    if (canFallBack()) act();
-                }, HOLD_SETTLE_MS);
+                if (waiting.current && (stopped || sought)) settle();
             },
         );
+        const offScene = useView3dSceneStore.subscribe(apply);
         return () => {
-            unsubscribe();
-            drop();
+            offClock();
+            offScene();
+            clearTimeout(timer);
+            waiting.current = false;
         };
         // a choice made meanwhile drops the switch that was waiting
     }, [qualityMode, act]);
@@ -120,7 +145,7 @@ export function useQualityFallback(): void {
         if (store.exporting) return;
         if (store.qualityMode !== "auto" || store.quality !== "high") return;
         if (!canFallBack()) {
-            measured.current = createQualityFallbackState();
+            resetQualityFallback(measured.current);
             return;
         }
         // Not while the battery frame cap holds the rate down on purpose
@@ -128,6 +153,9 @@ export function useQualityFallback(): void {
         // Paused frames say nothing about the playback that asked for the switch
         if (waiting.current) return;
         const { clock } = useView3dSyncStore.getState();
-        if (stepQualityFallback(measured.current, dt, moves(clock))) act();
+        const fired = stepQualityFallback(measured.current, dt, moves(clock));
+        if (fired) act();
+        else if (measured.current.due !== store.fallbackDue)
+            store._setFallbackDue(measured.current.due);
     });
 }

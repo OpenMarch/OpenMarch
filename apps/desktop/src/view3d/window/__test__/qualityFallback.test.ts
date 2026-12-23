@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+    CAUGHT_UP_AFTER_S,
     FALLBACK_AFTER_S,
     MAX_COUNTED_FRAME_S,
     createQualityFallbackState,
-    fallbackDue,
     fallbackStep,
     stepQualityFallback,
     type QualityFallbackState,
@@ -99,12 +99,19 @@ describe("stepQualityFallback", () => {
                 expect(stepQualityFallback(state, 1 / fps, true)).toBe(false);
         };
         play(20, 2);
-        expect(fallbackDue(state)).toBe(false);
+        expect(state.due).toBe(false);
         play(20, 10);
-        expect(fallbackDue(state)).toBe(true);
-        // playback caught up: the decision no longer holds
+        expect(state.due).toBe(true);
+        // a hidden window or a stall doesn't take the decision back
+        stepQualityFallback(state, MAX_COUNTED_FRAME_S + 1, true);
+        expect(state.due).toBe(true);
+        // nor does a moment of fast frames, but playback that caught up does
+        play(60, CAUGHT_UP_AFTER_S - 0.5);
+        play(20, 0.5);
+        play(60, CAUGHT_UP_AFTER_S - 0.5);
+        expect(state.due).toBe(true);
         play(60, 1);
-        expect(fallbackDue(state)).toBe(false);
+        expect(state.due).toBe(false);
         expect(state.fired).toBe(false);
     });
 
