@@ -172,7 +172,7 @@ isn't on the Home Screen), shows that weren't backed up are gone.
   Back up button, at most once a day.
 - **Keeping storage.** The page asks the browser to keep its storage
   (`navigator.storage.persist()`; Safari agrees for a Home Screen app). The
-  first time in Safari on an iPad it explains how to add OpenMarch to the
+  first time in Safari on an iPad or iPhone it explains how to add OpenMarch to the
   Home Screen instead of the usual welcome (`src/components/web/WebHomeScreenPrompt.tsx`).
   A Home Screen app has its own storage, apart from Safari's: a show made in
   Safari moves over by backing it up and opening the file in the app.

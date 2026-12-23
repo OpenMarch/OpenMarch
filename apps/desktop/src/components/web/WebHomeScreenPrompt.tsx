@@ -27,7 +27,7 @@ export default function WebHomeScreenPrompt() {
         >
             <DialogContent className="w-[32rem]">
                 <DialogTitle>
-                    {t("web.homeScreen.title", { device })}
+                    {t("web.homeScreen.titleDevice", { device })}
                 </DialogTitle>
                 <DialogDescription className="text-body text-text">
                     {t("web.homeScreen.why")}
@@ -37,7 +37,7 @@ export default function WebHomeScreenPrompt() {
                         {t("web.homeScreen.whyTitle")}
                     </h3>
                     <ul className="text-body text-text-subtitle flex list-disc flex-col gap-4 pl-24">
-                        <li>{t("web.homeScreen.why1", { device })}</li>
+                        <li>{t("web.homeScreen.why1Device", { device })}</li>
                         <li>{t("web.homeScreen.why2")}</li>
                         <li>{t("web.homeScreen.why3")}</li>
                     </ul>

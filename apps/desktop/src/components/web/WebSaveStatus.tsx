@@ -41,7 +41,7 @@ function rememberReminder(at: number) {
 }
 
 /**
- * The web editor's save status in the title bar: "Saved on this iPad",
+ * The web editor's save status in the title bar: "Saved on this iPhone",
  * "Saving…" or what went wrong, and when the show was last backed up. Tap
  * it for Back up and Versions. Also reminds, at most once a day, to back up
  * a show with changes from several days of editing.
