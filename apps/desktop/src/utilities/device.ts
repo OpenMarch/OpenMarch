@@ -14,6 +14,20 @@ export function isAppleTouchDevice(nav: NavigatorLike = navigator): boolean {
 }
 
 /**
+ * What to call this device in text about it ("Saved on this iPhone"), or null
+ * when it isn't an Apple touch device. These are product names, the same in
+ * every language.
+ */
+export function appleTouchDeviceName(
+    nav: NavigatorLike = navigator,
+): "iPad" | "iPhone" | "iPod" | null {
+    if (!isAppleTouchDevice(nav)) return null;
+    // An iPod's user agent also says "iPhone OS", so it is checked first
+    if (/iPod/.test(nav.userAgent)) return "iPod";
+    return /iPhone/.test(nav.userAgent) ? "iPhone" : "iPad";
+}
+
+/**
  * Whether the browser has the origin private file system and workers to
  * write to it, e.g. to stream a video export to disk instead of memory.
  */
