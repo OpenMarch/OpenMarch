@@ -281,7 +281,7 @@ down, or one style. That changes the style only, and holds for the whole show:
 no cue changes hair. The band's choice shows while its uniform has no hat. A style or color picked
 for one performer (`person.ts`, the `view3d_people` table), like their skin
 tone, body and height, wins over both. The looks panel's portraits come from
-one sheet of every style (`assets/hairPortraits.webp`): run
+one sheet of every style (`assets/hair-portraits/portraits.webp`): run
 `view3d-web/hair/portraits.mjs` after adding or changing a style. The styles are flat-shaded shapes built in code (`shapes.ts`) and kept
 in one float texture, which the vertex shader reads by vertex number, so
 all the hair in the band is one instanced draw near the camera and one far

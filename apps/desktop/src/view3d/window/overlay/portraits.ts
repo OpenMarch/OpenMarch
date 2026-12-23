@@ -1,11 +1,11 @@
 /**
  * A small picture of each performer for the looks panel: their hairstyle in
  * their own hair color and skin tone. Tinted from one sheet of every style
- * (`assets/hairPortraits.webp`, made by `view3d-web/hair/portraits.mjs`),
+ * (`assets/hair-portraits/portraits.webp`, made by `view3d-web/hair/portraits.mjs`),
  * where red is how bright the hair is, green the skin and blue the uniform.
  */
 import { useEffect, useState } from "react";
-import sheetUrl from "../../assets/hairPortraits.webp";
+import sheetUrl from "../../assets/hair-portraits/portraits.webp";
 import { HAIR_STYLES, type HairStyle } from "@/view3d/core/marchers/hair";
 
 export const PORTRAIT_PX = 128;

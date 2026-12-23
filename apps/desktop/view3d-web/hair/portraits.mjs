@@ -1,5 +1,5 @@
 // TEMPORARY (see ../README.md). Makes the looks panel's hair portraits
-// (src/view3d/assets/hairPortraits.webp): the styles in HAIR_STYLES' order, eight a row. Run it again
+// (src/view3d/assets/hair-portraits/portraits.webp): the styles in HAIR_STYLES' order, eight a row. Run it again
 // after adding or changing a style.
 // usage (from apps/desktop, with `pnpm run view3d-web:dev` running):
 //   node view3d-web/hair/portraits.mjs [--url http://localhost:5173/hair/]
@@ -17,7 +17,10 @@ const at = process.argv.indexOf("--url");
 const url = at < 0 ? "http://localhost:5173/hair/" : process.argv[at + 1];
 const SIZE = 128;
 const COLUMNS = 8;
-const out = path.join(here, "../../src/view3d/assets/hairPortraits.webp");
+const out = path.join(
+    here,
+    "../../src/view3d/assets/hair-portraits/portraits.webp",
+);
 
 const browser = await chromium.launch({
     args: ["--use-gl=angle", "--ignore-gpu-blocklist"],
