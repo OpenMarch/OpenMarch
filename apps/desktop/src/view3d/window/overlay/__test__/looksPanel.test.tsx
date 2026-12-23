@@ -20,6 +20,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import tolgee from "@/global/singletons/Tolgee";
 import { marcherKeys } from "@/hooks/queries/useMarchers";
 import { peopleKeys } from "@/hooks/queries/usePeople";
+import { groupLooksKeys } from "@/hooks/queries/useGroupLooks";
+import type { GroupLooks } from "@/view3d/core/marchers/groupLooks";
 import type { PersonPicks } from "@/view3d/core/marchers/person";
 import { defaultVenueForKit } from "@/view3d/core/venueSettings";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
@@ -47,7 +49,10 @@ const marcher = (id: number, section: string, prefix: string) => ({
     drill_order: id,
     drill_number: `${prefix}${id}`,
 });
-const show = (people: Record<number, PersonPicks> = {}) => {
+const show = (
+    people: Record<number, PersonPicks> = {},
+    groupLooks: GroupLooks = {},
+) => {
     const client = new QueryClient({
         defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     });
@@ -57,6 +62,7 @@ const show = (people: Record<number, PersonPicks> = {}) => {
         marcher(3, "Trumpet", "T"),
     ]);
     client.setQueryData(peopleKeys.all(), people);
+    client.setQueryData(groupLooksKeys.all(), groupLooks);
     render(
         <TolgeeProvider tolgee={tolgee}>
             <QueryClientProvider client={client}>
@@ -166,6 +172,16 @@ describe("what it asks for", () => {
         const [a, b] = asked.mock.lastCall![0];
         expect(Object.keys(a.patch)).toEqual(["seed"]);
         expect(a.patch.seed).not.toBe(b.patch.seed);
+    });
+
+    it("shows the style their group's choice gives them", () => {
+        useLooksStore.getState().pick([1]);
+        show({}, { hair: { guard: "lowBun" } });
+        expect(
+            within(screen.getByTestId("view3d-looks-hairStyle")).getByRole(
+                "combobox",
+            ).textContent,
+        ).toContain("Low bun");
     });
 
     it("offers no hair under a hat", () => {
