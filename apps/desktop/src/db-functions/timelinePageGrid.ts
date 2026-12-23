@@ -1,7 +1,10 @@
 import { asc } from "drizzle-orm";
 import { generatePageNames } from "@openmarch/core";
 import * as schema from "@om-electron/database/migrations/schema";
-import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
+import {
+    workspaceSettingsSchema,
+    type WorkspaceSettings,
+} from "@/settings/workspaceSettings";
 import type { DbConnection, DbTransaction } from "./types";
 
 /**
@@ -76,9 +79,12 @@ export async function readPageGrid(
         }))
         .sort((a, b) => a.start - b.start);
     // Named as `fromDatabasePages` names them, in show order
+    const { pageNumberOffset, firstPageLetter } =
+        await pageNumberingInTransaction(tx);
     const names = generatePageNames(
         placed.map((p) => !!p.isSubset),
-        await pageNumberOffsetInTransaction(tx),
+        pageNumberOffset,
+        firstPageLetter,
     );
     const n = beatIds.length;
     const pages = placed.map((p, i): GridPage => {
@@ -97,19 +103,26 @@ export async function readPageGrid(
     return { beatIds, pages };
 }
 
-/** The file's first page number (`pageNumberOffset`), read inside `tx` from `workspace_settings`. */
-export async function pageNumberOffsetInTransaction(
+/** What the first page is called: its number, and its letter when it has one */
+export type PageNumbering = Pick<
+    WorkspaceSettings,
+    "pageNumberOffset" | "firstPageLetter"
+>;
+
+/** The file's first page number and letter, read inside `tx` from `workspace_settings`. */
+export async function pageNumberingInTransaction(
     tx: DbConnection | DbTransaction,
-): Promise<number> {
+): Promise<PageNumbering> {
+    const unset: PageNumbering = { pageNumberOffset: 0 };
     const row = await tx
         .select({ json: schema.workspace_settings.json_data })
         .from(schema.workspace_settings)
         .get();
-    if (!row) return 0;
+    if (!row) return unset;
     try {
         const parsed = workspaceSettingsSchema.safeParse(JSON.parse(row.json));
-        return parsed.success ? parsed.data.pageNumberOffset : 0;
+        return parsed.success ? parsed.data : unset;
     } catch {
-        return 0;
+        return unset;
     }
 }

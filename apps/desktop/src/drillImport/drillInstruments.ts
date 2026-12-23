@@ -49,6 +49,10 @@ const INSTRUMENT_SECTION: Readonly<Record<DrillInstrument, string>> = {
     "drum major baton": "Drum Major",
 };
 
+/** The section that draws `instrument` */
+export const sectionForInstrument = (instrument: DrillInstrument): string =>
+    INSTRUMENT_SECTION[instrument];
+
 /** Each performer's first instrument, by performer id. */
 export function firstInstruments(
     show: Pick<DrillShow, "changes">,

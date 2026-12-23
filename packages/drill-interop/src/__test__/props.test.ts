@@ -415,8 +415,10 @@ describe("a generated show with no settings", () => {
         ],
     ] as const)(
         "%s parses as it did before settings were read",
-        async (_, build, digest) => {
-            const json = canonical(await parse(build()));
+        async (_name, build, digest) => {
+            // The first set's number was read later than these digests were taken
+            const { firstSetNumber: _, ...show } = await parse(build());
+            const json = canonical(show);
             expect(createHash("sha256").update(json).digest("hex")).toBe(
                 digest,
             );

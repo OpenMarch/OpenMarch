@@ -2590,7 +2590,7 @@ describe("planDrillImport instruments", () => {
     it("gives each performer the section of the instrument it holds, so it is drawn", () => {
         const plan = planDrillImport(
             cast(
-                [undefined, "Some label", "Euphonium", "Color Guard", "Snare"],
+                [undefined, "Some label", "Euphonium", "Flag", "Snare"],
                 [
                     holds("a", 0, "winds", "trumpet"),
                     holds("b", 0, "flag", "flag"),

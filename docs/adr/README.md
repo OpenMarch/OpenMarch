@@ -46,3 +46,4 @@ Use this template:
 - [0023: Music the renderer already holds is stored over `audio:insertBytes`](0023-audio-insert-bytes-ipc.md)
 - [0025: A field remembers its template by id](0025-field-template-id.md)
 - [0026: The main process owns the wait for a browser sign-in](0026-desktop-sign-in-wait.md)
+- [0027: A show's first page can have a letter](0027-first-page-letter.md)

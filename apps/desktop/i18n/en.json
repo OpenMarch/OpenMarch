@@ -1745,6 +1745,7 @@
                 "field": "Choose a field first",
                 "fileLocation": "Choose where to save the show first",
                 "floorSize": "Fix the floor's size first",
+                "sections": "Finish the picks at the top first",
                 "showName": "Name the show first",
                 "start": "Choose how to start first",
                 "tempo": "Enter a tempo from 1 to 300 first",
@@ -1834,6 +1835,10 @@
                     "timeSignatureHelper": "Choose the meter for the starter measures in this show. You can change this later.",
                     "title": "Tempo data",
                     "waitingDb": "Preparing your show file…"
+                },
+                "sections": {
+                    "title": "Check sections",
+                    "description": "This is how we'll bring each label into OpenMarch. Change anything that's off."
                 }
             },
             "tempo": "Default tempo (BPM)",
@@ -5089,6 +5094,8 @@
         "measurementOffset": "Measure Number Offset",
         "noSettingsFound": "No workspace settings found",
         "pageNumberOffset": "Page Number Offset",
+        "firstPageLetter": "First Page Letter",
+        "firstPageLetterPlaceholder": "None",
         "resetToDefaults": "Reset to Defaults",
         "saveChanges": "Save Changes",
         "title": "Show settings",
@@ -6721,7 +6728,8 @@
         "doneCheck": "Drill added from page {page}. {count, plural, one {# thing wasn't} other {# things weren't}} brought in exactly; check pages {pages}.",
         "doneCheckShow": "Drill added from page {page}. {count, plural, one {# thing about the drill as a whole wasn't} other {# things about the drill as a whole weren't}} brought in exactly.",
         "failed": "Couldn't add the drill: {error}",
-        "readFailed": "Couldn't read {fileName}: {error}"
+        "readFailed": "Couldn't read {fileName}: {error}",
+        "sections": "Sections for the new performers:"
     },
     "drillImport": {
         "preview": "Preview",
@@ -6811,7 +6819,26 @@
         "check.body": "Drill import is in preview. Check a few pages against your charts from the other app.",
         "check.looksRight": "Looks right",
         "check.somethingWrong": "Something's wrong",
-        "check.close": "Close"
+        "check.close": "Close",
+        "cast": {
+            "unsettled": "Some labels need a pick before you go on. They're at the top.",
+            "performers": "{count, plural, one {# performer} other {# performers}}",
+            "holds": "In the file: {equipment}",
+            "holdsNothing": "No equipment in the file",
+            "check": "We aren't sure about this one",
+            "named": "{count, plural, one {The file names # performer. The name will show in your marcher list and on coordinate sheets.} other {The file names # performers. Their names will show in your marcher list and on coordinate sheets.}}",
+            "pickSection": "Pick a section",
+            "sectionOf": "Section for {labels}: {section}",
+            "eachOwn": "By what each one holds",
+            "pickStart": "Starts with…",
+            "startsWith": "{labels} starts with: {equipment}",
+            "start": {
+                "flag": "Flag",
+                "rifle": "Rifle",
+                "sabre": "Sabre",
+                "none": "Nothing"
+            }
+        }
     },
     "cameraLane": {
         "errors": {

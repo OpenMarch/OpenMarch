@@ -19,7 +19,7 @@ import {
 } from "@/timeline/timelineText";
 
 export {
-    pageNumberOffsetInTransaction,
+    pageNumberingInTransaction,
     readPageGrid,
     type GridPage,
     type PageGrid,

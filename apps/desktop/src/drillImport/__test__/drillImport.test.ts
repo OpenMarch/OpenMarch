@@ -1606,6 +1606,40 @@ describeDbTests("drill import into an existing show", (it) => {
         ).toEqual([]);
     });
 
+    it("gives picks to the performers it adds, and leaves a matched guard as it was", async ({
+        db,
+    }) => {
+        // T1 and X1 as G1, in both shows, and G2, only in the drill added
+        const asGuard = (show: DrillShow): DrillShow => ({
+            ...show,
+            performers: show.performers.map((p) => {
+                const order = ["t1", "x1"].indexOf(p.id) + 1;
+                return order === 0
+                    ? p
+                    : {
+                          ...p,
+                          label: `G${order}`,
+                          drill_prefix: "G",
+                          drill_order: order,
+                          section: undefined,
+                      };
+            }),
+        });
+        await importShow(db, asGuard(syntheticShow()));
+        const drill = asGuard(secondShow());
+        const result = await transactionWithHistory(db, "importDrill", (tx) =>
+            appendDrillInTransaction(tx, drill, {
+                leadInCounts: 8,
+                castPicks: { G: { start: "rifle" } },
+            }),
+        );
+        const equipment = (await cuesByBeat(db, result.marcherIds))
+            .map((c) => String(c[0]))
+            .filter((c) => c.includes("equipment"));
+        expect(equipment).toHaveLength(1);
+        expect(equipment[0]).toMatch(/equipment\.rifle x1$/);
+    });
+
     it("brings the drill's cues along, on its new counts, keeping its performers' starting state", async ({
         db,
     }) => {

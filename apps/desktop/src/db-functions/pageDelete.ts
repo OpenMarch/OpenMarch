@@ -9,7 +9,7 @@ import { readTimelineTables } from "@/timeline/timelineRows";
 import { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import {
-    pageNumberOffsetInTransaction,
+    pageNumberingInTransaction,
     readPageGrid,
     withTimelinePageRipple,
     type GridPage,
@@ -82,9 +82,12 @@ async function readPageNames(
         .innerJoin(schema.beats, eq(schema.beats.id, schema.pages.start_beat))
         .orderBy(asc(schema.beats.position))
         .all();
+    const { pageNumberOffset, firstPageLetter } =
+        await pageNumberingInTransaction(tx);
     const names = generatePageNames(
         rows.map((r) => Boolean(r.is_subset)),
-        await pageNumberOffsetInTransaction(tx),
+        pageNumberOffset,
+        firstPageLetter,
     );
     return new Map(
         rows.map((r, order) => [

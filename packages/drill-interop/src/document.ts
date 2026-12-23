@@ -53,6 +53,10 @@ export interface DrillDocument {
     props: DrillPerformer[];
     supplemental: DrillPerformer[];
     sets: DrillSet[];
+    /** The number the source prints for the first set, less any letter. See {@link firstSetNumber}. */
+    firstSetNumber?: number;
+    /** The first set's letter, when it has one. See {@link firstSetLetter}. */
+    firstSetLetter?: string;
     field: DrillFieldBorder;
     grid: DrillGrid;
     /**
@@ -121,6 +125,11 @@ interface ParsedSet {
      * {@link readSetList} and {@link buildSets}.
      */
     isSubset: boolean;
+    /**
+     * The marker byte itself: `0` for none. On the first set it is which letter (`1` A, `2` B); a
+     * later lettered set holds `1` whatever its letter.
+     */
+    letter: number;
 }
 
 /**
@@ -342,6 +351,10 @@ async function parseDrill(
         props,
         supplemental,
         sets,
+        firstSetNumber: setListPayload
+            ? firstSetNumber(setListPayload, parsedSets)
+            : undefined,
+        firstSetLetter: firstSetLetter(parsedSets),
         field: grid.border,
         grid,
         productionNotes,
@@ -678,13 +691,57 @@ const PRINTABLE = /^[\x20-\x7e]*$/;
 const CONTROL = /[\x00-\x08\x0e-\x1f]/;
 
 /**
- * `PTB7`: `u16 version, u16 count`, then `count` set records:
+ * The number of the page the show opens on, as the source numbers its sets: `PTB7`'s first `u16`.
+ * A drill in parts starts each part where the last one left off, whether or not its sets are
+ * named, so this is the only place the number always is. When the first set is lettered (`43A`)
+ * the field holds the number after it (`44`), so one is taken off. When no record sits on count 0
+ * the opening page is one the reader adds before the first set, so one is taken off there too.
+ * Shows start on a set 0 or a set 1 as their designer likes; 0 is a number like any other.
+ * Undefined when there are no sets.
+ */
+export function firstSetNumber(
+    payload: Uint8Array,
+    parsedSets: readonly Pick<ParsedSet, "letter" | "cumulativeCount">[],
+): number | undefined {
+    const first = parsedSets[0];
+    if (!first || payload.length < 2) return undefined;
+    const number = new BinaryReader(payload).u16();
+    const before = isLetter(first.letter) || first.cumulativeCount !== 0;
+    return before ? Math.max(0, number - 1) : number;
+}
+
+/**
+ * The letter of the page the show opens on (`A` for `43A`): a part that starts where the last one
+ * left off can start on a lettered set. When no record sits on count 0 the opening page is one the
+ * reader adds before the first set, so it has the letter before (`A` when the first set is `43B`,
+ * none when it is `43A`). Undefined when it has none.
+ */
+export function firstSetLetter(
+    parsedSets: readonly Pick<ParsedSet, "letter" | "cumulativeCount">[],
+): string | undefined {
+    const first = parsedSets[0];
+    if (!first || !isLetter(first.letter)) return undefined;
+    const letter = first.letter - (first.cumulativeCount === 0 ? 0 : 1);
+    return letter > 0 ? String.fromCharCode(64 + letter) : undefined;
+}
+
+/**
+ * Whether a marker byte can be a letter. In a set list whose records' shape is only nearly right
+ * the byte can be one of a note's characters instead. Those are all past 26 but a tab or a line
+ * break, which would read as I, J or M: such a letter isn't believed, since a first set that far
+ * along in letters is far rarer than a note with a line break.
+ */
+const isLetter = (marker: number) =>
+    marker >= 1 && marker <= 26 && ![9, 10, 13].includes(marker);
+
+/**
+ * `PTB7`: `u16 firstSetNumber, u16 count`, then `count` set records:
  * `u64 id, u16 cumulativeCount, skip, titleLen, title, note1Len, note1,
  *  [note2Len, note2], trailer`.
  *
  * The record shape drifts between exporter builds — and occasionally
  * *within* a single file (a draft that starts with one shape and switches when
- * the first measure-range title appears). `version` does not identify the
+ * the first measure-range title appears). Nothing in the header identifies the
  * shape. Detection is two-stage:
  *
  * 1. **Uniform tiling** — try every shape in a small grid; keep the one that
@@ -716,7 +773,7 @@ export function readSetList(
 ): ParsedSet[] {
     const reader = new BinaryReader(payload);
     if (reader.remaining < 4) return [];
-    reader.u16(); // version — unreliable as a layout key (see above)
+    reader.u16(); // the first set's number (see firstSetNumber)
     const count = reader.u16();
     if (count <= 0 || count > 10_000) return [];
     const body = payload.subarray(reader.position);
@@ -908,15 +965,14 @@ function parseOneRecord(
         }
     }
 
-    let isSubset = false;
+    let letter = 0;
     if (reader.remaining < layout.trailer) {
         if (!allowTruncatedTrailer) return undefined;
     } else {
         reader.slice(layout.trailer);
         const end = reader.position;
-        isSubset =
-            end >= SUBSET_MARKER_FROM_END &&
-            body[end - SUBSET_MARKER_FROM_END] === 1;
+        if (end >= SUBSET_MARKER_FROM_END)
+            letter = body[end - SUBSET_MARKER_FROM_END]!;
     }
 
     let score = 0;
@@ -934,7 +990,8 @@ function parseOneRecord(
         name,
         cumulativeCount,
         notes: notes || undefined,
-        isSubset,
+        isSubset: letter === 1,
+        letter,
     };
     return { set, cumulativeCount, end: reader.position, score, layout };
 }
@@ -1306,7 +1363,10 @@ function buildSets(
             startCount,
             // First page is permanently non-subset in OpenMarch (SQLite trigger).
             counts: sets.length === 0 ? 0 : startCount - previous,
-            isSubset: sets.length > 0 && parsed.isSubset,
+            // Only the first set's marker counts letters: a later lettered set holds 1
+            isSubset:
+                sets.length > 0 &&
+                (parsed.isSubset || (i === 0 && isLetter(parsed.letter))),
             notes: notesFor(startCount, parsed.notes),
             coordinates: pickCoordinates(pages, startCount, markerIds),
         });

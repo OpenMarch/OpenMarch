@@ -8,7 +8,7 @@ import { audioOffsetSecondsFromSync } from "@openmarch/drill-interop";
 import {
     importDrillShow,
     isThreeDzPath,
-    pageNumberOffsetOf,
+    pageNumberingOf,
 } from "@/drillImport/importDrill";
 import {
     applyDrillAudio,
@@ -228,7 +228,7 @@ async function applyProjectSettings(form: NewShowFormState): Promise<void> {
             : {}),
         ...(form.drillImport != null
             ? {
-                  pageNumberOffset: pageNumberOffsetOf(form.drillImport.show),
+                  ...pageNumberingOf(form.drillImport.show),
                   // Trims the music's lead-in so count 0 plays with the drill's first count
                   audioOffsetSeconds: audioOffsetSecondsFromSync(
                       form.drillImport.show.audioSync?.timestamps,
@@ -798,7 +798,7 @@ async function applyDrillShow(
     queryClient: QueryClient,
 ): Promise<DrillImportNotice[]> {
     if (!form.drillImport) return [];
-    const { show, sourcePath } = form.drillImport;
+    const { show, sourcePath, castPicks } = form.drillImport;
     // A floor picture picked on the Field step wins over the one the drill brings.
     // Only a `.3dz` picture shows more than the field, so only it is cropped to the field
     const pictureNotices =
@@ -807,7 +807,7 @@ async function applyDrillShow(
             : await applyDrillFieldImage(show, {
                   cropToField: isThreeDzPath(sourcePath),
               });
-    const { notices } = await importDrillShow(show);
+    const { notices } = await importDrillShow(show, { castPicks });
     const musicNotices =
         form.audio?.method !== "audio" ? await applyDrillAudio(show) : [];
     await queryClient.invalidateQueries();

@@ -4,14 +4,18 @@
  * For example, [false, false, true, false, true, true, false] becomes
  * ["1", "2", "2A", "3", "3A", "3B", "4"]. The first page always uses
  * the page number offset, regardless of the first subset flag.
+ *
+ * `firstPageLetter` is for a show that continues one whose last page was
+ * lettered: offset 43 with "A" names [false, true, false] "43A", "43B", "44".
  */
 export const generatePageNames = (
     isSubsetArr: boolean[],
     pageNumberOffset: number = 0,
+    firstPageLetter: string = "",
 ): string[] => {
-    const pageNames: string[] = [pageNumberOffset.toString()];
+    const pageNames: string[] = [`${pageNumberOffset}${firstPageLetter}`];
     let curPageNumber = pageNumberOffset;
-    let curSubsetLetter = "";
+    let curSubsetLetter = firstPageLetter;
 
     const incrementLetters = (letters: string) => {
         let result = [];
