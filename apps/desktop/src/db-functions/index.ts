@@ -15,6 +15,7 @@ export * from "./timelineAssignments";
 export * from "./marcherHome";
 export * from "./timelineChanges";
 export * from "./items";
+export * from "./itemReplace";
 export * from "./itemBeatRemap";
 export * from "./cues";
 export * from "./pitPreset";

@@ -414,8 +414,10 @@ describeDbTests("Front ensemble panel", (it) => {
         await setUpFeature(<PropEditContents itemId={prop.id} />, PAGE, []);
         const lock = await screen.findByRole("switch", { name: "Locked" });
         expect(lock).not.toBeChecked();
-        // A prop has no model to pick
-        expect(screen.queryByText(/model/)).toBeNull();
+        // A prop changes model in place (it keeps its id), not by a variant pick
+        expect(
+            screen.getByRole("button", { name: "Change model…" }),
+        ).toBeTruthy();
 
         fireEvent.click(lock);
         await waitFor(async () =>
