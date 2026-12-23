@@ -48,6 +48,9 @@ import {
     type RoutePath,
 } from "@openmarch/core";
 import { PROP_DRILL_PREFIX } from "@/db-functions/items";
+import { equipmentRotationAt } from "@/items/newEquipment";
+import { pitVariant } from "@/view3d/core/pit/catalog";
+import { PODIUM_REACH } from "@/view3d/core/props/platformLift";
 import { resolveCast, type CastPicks } from "./castMapping";
 import {
     canStandOnProp,
@@ -94,6 +97,8 @@ export interface DrillImportField {
      * notices as the show will: 1 in a new show, one past the show's last prop when adding to it
      */
     firstPropNumber?: number;
+    /** Podiums (prop ids) to keep as blocks: the show the drill is added to has people in their way */
+    blockPodiums?: ReadonlySet<string>;
 }
 
 export interface PlannedMarcher {
@@ -110,6 +115,8 @@ export interface PlannedMarcher {
 
 export interface PlannedItem {
     key: string;
+    /** Equipment for a built-in podium, so a performer on it stands on its deck; else a prop */
+    kind: "prop" | "equipment";
     name: string;
     home: XY;
     color: string | null;
@@ -235,6 +242,11 @@ export interface DrillImportNotice {
     label: string;
     /** How far off, in steps (curve) or share of the move (pace) */
     amount: number;
+    /**
+     * For a prop with no name of its own: its kind's translation key under
+     * `drillImport.propKind.` (`drillPropShapes.ts`), said in place of the label
+     */
+    kindKey?: string;
 }
 
 export interface DrillImportPlan {
@@ -299,6 +311,207 @@ export function propItemSize(
     }
     return { width, depth: Math.max(depth, MIN_PROP_DEPTH_M), height };
 }
+
+const METERS_PER_YARD = 0.9144;
+/** A podium this near its default size on every side comes in as the built-in one, in meters */
+const PODIUM_TOLERANCE_M = 0.3;
+
+/** A podium whose color has no channel (0 to 255) this high comes in as the black one */
+const DARK_CHANNEL = 64;
+
+/** Whether a source color (`rgb(…)`) is black or close to it; a deep red or blue isn't */
+function isDark(css: string | undefined): boolean {
+    const channels = (css?.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    return channels.length === 3 && Math.max(...channels) < DARK_CHANNEL;
+}
+
+/**
+ * Prop id -> the built-in podium it comes in as (`DrillPropCatalogRow.podium`), the black one when
+ * its color is dark. The built-ins draw at one size, so a podium the designer resized stays a
+ * stand-in block; one the file gives no size is taken as the default. So does a podium that
+ * more than one performer comes near, or that someone only passes ({@link podiumIsFree}), and one
+ * in `blocked`.
+ */
+export function podiumModels(
+    show: Pick<DrillShow, "props" | "grid" | "performers" | "sets">,
+    blocked: ReadonlySet<string> = new Set(),
+): Map<string, string> {
+    const models = new Map<string, string>();
+    let placed: ReturnType<typeof placedMoves> | undefined;
+    for (const p of show.props) {
+        const kind = propKindOf(p);
+        if (!kind?.podium || !kind.defaultSize || blocked.has(p.id)) continue;
+        if (p.propSize && p.propSizeSource !== "inferred") {
+            const { width, height, depth } = propItemSize(p, show.grid);
+            const [w, h, d] = kind.defaultSize.map((v) => v * METERS_PER_YARD);
+            const near = [width - w!, height - h!, depth - d!].every(
+                (off) => Math.abs(off) <= PODIUM_TOLERANCE_M,
+            );
+            if (!near) continue;
+        }
+        const black = `${kind.podium}-black`;
+        const model =
+            isDark(p.color) && pitVariant(black) ? black : kind.podium;
+        const footprint = pitVariant(model)?.footprint;
+        placed ??= placedMoves(show.sets);
+        if (footprint && podiumIsFree(show, placed, p, footprint))
+            models.set(p.id, model);
+    }
+    return models;
+}
+
+/** How closely a walk past a podium is looked at, in steps a move */
+const PASSING_SAMPLES = 64;
+
+/** One move of the show as the import makes it: who is where at each end, and the paths they draw */
+interface PlacedMove {
+    from: Record<string, DrillPoint>;
+    to: Record<string, DrillPoint>;
+    paths: Record<string, DrillPath>;
+}
+
+/**
+ * Where everyone is as the imported show places them: `stops`, the spots everyone stands on at the
+ * start and at each page's end, and the moves between them. A zero-count set has no page of its
+ * own, so the spots before it become its spots; someone with no spot in a set holds their last one.
+ */
+function placedMoves(sets: readonly DrillSet[]): {
+    stops: Record<string, DrillPoint>[];
+    moves: PlacedMove[];
+} {
+    let now: Record<string, DrillPoint> = { ...sets[0]?.coordinates };
+    let home = now;
+    const moves: PlacedMove[] = [];
+    for (const set of sets.slice(1)) {
+        const to = { ...now, ...set.coordinates };
+        const last = moves.at(-1);
+        if (set.counts > 0)
+            moves.push({ from: now, to, paths: { ...set.paths } });
+        else if (last) {
+            // A path drawn to a spot that changed isn't walked
+            for (const [id, p] of Object.entries(set.coordinates)) {
+                const was = last.to[id];
+                if (was?.x !== p.x || was.y !== p.y) delete last.paths[id];
+            }
+            last.to = to;
+        } else home = to;
+        now = to;
+    }
+    return { stops: [home, ...moves.map((m) => m.to)], moves };
+}
+
+/** Where someone with no spot yet stands, as `planDrillImport` homes them */
+const NO_SPOT: DrillPoint = { x: 0, y: 0 };
+
+/**
+ * Whether a spot `along` and `across` (m) from a podium's center, in its own axes, is one the 3D
+ * View lifts onto its deck
+ */
+const inPodiumReach = (
+    along: number,
+    across: number,
+    { width, depth }: { width: number; depth: number },
+) =>
+    Math.abs(along) <= width / 2 + PODIUM_REACH &&
+    Math.abs(across) <= depth / 2 + PODIUM_REACH;
+
+/**
+ * Whether the podium can be equipment without lifting anyone who isn't on it: the 3D View puts
+ * everyone within {@link PODIUM_REACH} of a podium on its deck, at one spot, facing the band. So
+ * it is free when nobody ever comes that near, or only one performer does and they stand on it at
+ * the start or a page's end, rather than walk past.
+ */
+function podiumIsFree(
+    { grid, performers }: Pick<DrillShow, "grid" | "performers">,
+    { stops, moves }: ReturnType<typeof placedMoves>,
+    podium: DrillPerformer,
+    footprint: { width: number; depth: number },
+): boolean {
+    const meters = (units: number, stepsPerUnit: number) =>
+        units * stepsPerUnit * FEET_PER_STEP * METERS_PER_FOOT;
+    const radians = ((podium.propAngle ?? 0) * Math.PI) / 180;
+    const inReach = (at: DrillPoint, center: DrillPoint) => {
+        const dx = meters(at.x - center.x, grid.stepsPerUnitX);
+        const dy = meters(at.y - center.y, grid.stepsPerUnitY);
+        return inPodiumReach(
+            dx * Math.cos(radians) + dy * Math.sin(radians),
+            -dx * Math.sin(radians) + dy * Math.cos(radians),
+            footprint,
+        );
+    };
+    const standsOn = (id: string) =>
+        stops.some((at) =>
+            inReach(at[id] ?? NO_SPOT, at[podium.id] ?? NO_SPOT),
+        );
+    const comesNear = (id: string) =>
+        moves.some((move) => {
+            for (let k = 0; k <= PASSING_SAMPLES; k++) {
+                const t = k / PASSING_SAMPLES;
+                if (
+                    inReach(
+                        spotDuring(move, id, t),
+                        spotDuring(move, podium.id, t),
+                    )
+                )
+                    return true;
+            }
+            return false;
+        });
+    const near = performers.filter((p) => standsOn(p.id) || comesNear(p.id));
+    return near.length === 0 || (near.length === 1 && standsOn(near[0]!.id));
+}
+
+/** Where `id` is at share `t` of a move: on its drawn path, or straight */
+function spotDuring(move: PlacedMove, id: string, t: number): DrillPoint {
+    const path = move.paths[id];
+    let from = path?.from ?? move.from[id] ?? NO_SPOT;
+    const end = move.to[id] ?? NO_SPOT;
+    let startedAt = 0;
+    const segments: DrillPath["segments"] = path?.segments ?? [
+        { kind: "line", to: end, at: 1 },
+    ];
+    for (const s of segments) {
+        if (t <= s.at) {
+            const u =
+                s.at > startedAt ? (t - startedAt) / (s.at - startedAt) : 1;
+            if (s.kind !== "line") return curveAt(from, s, u);
+            return {
+                x: from.x + (s.to.x - from.x) * u,
+                y: from.y + (s.to.y - from.y) * u,
+            };
+        }
+        from = s.to;
+        startedAt = s.at;
+    }
+    return end;
+}
+
+/** Whether someone at canvas point `at` is lifted onto `podium` when its center is at `center` */
+export function onPodium(
+    podium: Pick<PlannedItem, "width" | "depth" | "rotation">,
+    center: XY,
+    at: XY,
+    pixelsPerMeter: number,
+): boolean {
+    const radians = (podium.rotation * Math.PI) / 180;
+    const dx = (at[0] - center[0]) / pixelsPerMeter;
+    const dy = (at[1] - center[1]) / pixelsPerMeter;
+    return inPodiumReach(
+        dx * Math.cos(radians) + dy * Math.sin(radians),
+        -dx * Math.sin(radians) + dy * Math.cos(radians),
+        podium,
+    );
+}
+
+/** The podiums a plan draws as built-in ones, by prop id, as {@link podiumModels} gives them */
+export const plannedPodiums = (
+    plan: Pick<DrillImportPlan, "items">,
+): Map<string, string> =>
+    new Map(
+        plan.items.flatMap((i) =>
+            i.kind === "equipment" && i.model ? [[i.key, i.model]] : [],
+        ),
+    );
 
 /** A prop lower than this is a Floor prop (a tarp, a mat), in meters */
 export const FLOOR_PROP_HEIGHT_M = 0.05;
@@ -439,7 +652,25 @@ export function planDrillImport(
         }
         return 0;
     };
-    const angleOf = new Map(show.props.map((p) => [p.id, p.propAngle ?? 0]));
+    const podiums = podiumModels(show, field.blockPodiums);
+    /**
+     * A prop's angle at the start: the file's, else none, or for a podium the turn one placed
+     * there by hand gets, so its performer faces the field from behind it too
+     */
+    const startAngle = (p: DrillPerformer): number => {
+        if (p.propAngle !== undefined) return p.propAngle;
+        const variant = pitVariant(podiums.get(p.id));
+        if (!variant) return 0;
+        const [x, y] = homeOf(p.id);
+        const [xPixels, yPixels] = field.centerFront;
+        // The canvas starts at the back sideline, so the front one is the field's height down
+        return equipmentRotationAt(
+            variant,
+            { x, y },
+            { centerFrontPoint: { xPixels, yPixels }, height: yPixels },
+        );
+    };
+    const angleOf = new Map(show.props.map((p) => [p.id, startAngle(p)]));
     /** Degrees a prop's x axis points by `count`: its angle on its first frame plus its turn since */
     const rotationAt = (id: string, count: number): number =>
         (angleOf.get(id) ?? 0) + turnAt(id, count);
@@ -470,10 +701,14 @@ export function planDrillImport(
     const pixelsPerMeter =
         field.pixelsPerStep / ((field.stepSizeInches / 12) * METERS_PER_FOOT);
     const sized: PlannedItem[] = show.props.map((p) => {
-        const { width, depth, height } = propItemSize(p, grid);
-        const builtIn = propBuiltInModelOf(p);
+        const podium = podiums.get(p.id);
+        // A podium takes the built-in's own size, as one placed from the Front ensemble panel does
+        const { width, depth, height } =
+            pitVariant(podium)?.footprint ?? propItemSize(p, grid);
+        const builtIn = podium ?? propBuiltInModelOf(p);
         return {
             key: p.id,
+            kind: podium ? "equipment" : "prop",
             name: p.label,
             home: homeOf(p.id),
             color: cssToRgba(p.color),
@@ -715,7 +950,7 @@ export function planDrillImport(
             ...n,
             page: nameOf(pageIndex),
         })),
-        ...showNotices(show, field.firstPropNumber ?? 1),
+        ...showNotices(show, field.firstPropNumber ?? 1, podiums),
     ];
 
     // Continuity: a phrase within one move goes to that move's page (a merged set's to the page
@@ -821,14 +1056,15 @@ export function sizeInferredNotices(
  * A notice per kind of the `props` that come in as a stand-in because OpenMarch can't draw their
  * shape yet, or doesn't know it (`isStandInProp`): a block or a built-in model of something
  * similar. Labeled by the kind's translation key (`drillPropShapes.ts`), counted, in the order
- * each kind first appears.
+ * each kind first appears. Those in `podiums` ({@link podiumModels}) are drawn as podiums.
  */
 export function standInNotices(
     props: readonly DrillPerformer[],
+    podiums: ReadonlyMap<string, string>,
 ): DrillImportNotice[] {
     const kinds = new Map<string, number>();
     for (const p of props) {
-        if (!isStandInProp(p)) continue;
+        if (podiums.has(p.id) || !isStandInProp(p)) continue;
         const key = propKindOf(p)!.key;
         kinds.set(key, (kinds.get(key) ?? 0) + 1);
     }
@@ -845,15 +1081,28 @@ export function standInNotices(
  * `shown`, by prop id), named by the first of them, or that nothing wears it. A picture every
  * wearer shows gets none, and so does one only performers or supplemental performers wear
  * ({@link performerPictureNotices} says that once for the show, counting performers only).
+ * `podiums` are the props drawn as podiums ({@link podiumModels}).
  */
 export function pictureNotices(
     show: DrillShow,
     firstPropNumber: number,
+    podiums: ReadonlyMap<string, string>,
     shown: ReadonlySet<string> = new Set(),
 ): DrillImportNotice[] {
-    // A prop with no label is known by the drill number the import gives it
-    const propName = (i: number) =>
-        show.props[i]!.label || `${PROP_DRILL_PREFIX}${firstPropNumber + i}`;
+    // A prop with no label is known by the drill number the import gives it. Podiums, being
+    // equipment, take none of those: one with no label is known by what it is
+    const propName = (
+        i: number,
+    ): Pick<DrillImportNotice, "label" | "kindKey"> => {
+        const p = show.props[i]!;
+        if (p.label) return { label: p.label };
+        if (podiums.has(p.id))
+            return { label: p.id, kindKey: propKindOf(p)!.key };
+        const before = show.props.slice(0, i).filter((q) => !podiums.has(q.id));
+        return {
+            label: `${PROP_DRILL_PREFIX}${firstPropNumber + before.length}`,
+        };
+    };
     const worn = wornPictures(show);
     return (show.images ?? []).flatMap((image, i): DrillImportNotice[] => {
         const wears = (p: DrillPerformer) => p.propImage === image.name;
@@ -874,7 +1123,7 @@ export function pictureNotices(
             {
                 kind: "pictureNotApplied",
                 page: "",
-                label: propName(first),
+                ...propName(first),
                 amount: show.props.filter((p) => wears(p) && !shown.has(p.id))
                     .length,
             },
@@ -969,6 +1218,7 @@ export function withPropModels(
     const pictures = pictureNotices(
         show,
         firstPropNumber,
+        plannedPodiums(plan),
         new Set([...propModels.keys()].filter((id) => !withoutPicture.has(id))),
     );
     const items = plan.items.map((item) => {
@@ -1016,6 +1266,7 @@ export function withPropModels(
 function showNotices(
     show: DrillShow,
     firstPropNumber: number,
+    podiums: ReadonlyMap<string, string>,
 ): DrillImportNotice[] {
     const performers = new Set(show.performers.map((p) => p.id));
     const styles = (show.changes ?? []).filter(
@@ -1023,9 +1274,9 @@ function showNotices(
     ).length;
     return [
         ...sizeInferredNotices(show.props),
-        ...standInNotices(show.props),
+        ...standInNotices(show.props, podiums),
         ...propTurnNotices(show.props),
-        ...pictureNotices(show, firstPropNumber),
+        ...pictureNotices(show, firstPropNumber, podiums),
         ...performerPictureNotices(show),
         ...(styles > 0
             ? [

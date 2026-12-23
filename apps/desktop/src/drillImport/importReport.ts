@@ -27,7 +27,12 @@ export interface DrillImportReport {
      * The pictures props wear that OpenMarch can't put on them, one per picture, even when two
      * pictures' first wearers share a label: the first wearer's label and how many props wear it
      */
-    propPictures: { label: string; props: number }[];
+    propPictures: {
+        label: string;
+        props: number;
+        /** The kind to name in place of the label, for a wearer with no name of its own */
+        kindKey?: string;
+    }[];
     /** How many performers wear a picture (a uniform or costume) that isn't brought in */
     performerPictures: number;
     /** The field picture was put on the field whole, so its lines may not sit on the grid's */
@@ -122,7 +127,11 @@ export function reportOf(
         styleChanges: sumOf(notices, "styleNotApplied"),
         propPictures: notices
             .filter((n) => n.kind === "pictureNotApplied")
-            .map((n) => ({ label: n.label, props: n.amount })),
+            .map((n) => ({
+                label: n.label,
+                props: n.amount,
+                ...(n.kindKey ? { kindKey: n.kindKey } : {}),
+            })),
         performerPictures: sumOf(notices, "performerPictures"),
         fieldPictureNotFitted: notices.some(
             (n) => n.kind === "fieldPictureNotFitted",
@@ -210,7 +219,15 @@ export function reportExtras(
             t("drillImport.pictureNotApplied", {
                 count: report.propPictures.length,
                 props: report.propPictures.reduce((sum, p) => sum + p.props, 0),
-                names: report.propPictures.map((p) => p.label).join(", "),
+                names: report.propPictures
+                    .map((p) =>
+                        p.kindKey
+                            ? t(`drillImport.propKind.${p.kindKey}`, {
+                                  count: 1,
+                              })
+                            : p.label,
+                    )
+                    .join(", "),
             }),
         );
     if (report.performerPictures > 0)
@@ -268,7 +285,8 @@ export function takeDrillImportReport(): DrillImportReport | null {
             v.every(
                 (p) =>
                     typeof p?.label === "string" &&
-                    typeof p?.props === "number",
+                    typeof p?.props === "number" &&
+                    ["string", "undefined"].includes(typeof p?.kindKey),
             );
         const kinds = (v: unknown): v is DrillImportReport["standInKinds"] =>
             Array.isArray(v) &&

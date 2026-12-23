@@ -45,7 +45,7 @@ import {
     type DrillPropShape,
 } from "./drillPropShapes";
 import { formatFeetInches } from "@/view3d/core/sizes/units";
-import { isFloorProp, propItemSize } from "./planDrillImport";
+import { isFloorProp, podiumModels, propItemSize } from "./planDrillImport";
 
 /** A picture's longer side is shrunk to this before it is embedded, in pixels */
 export const MAX_PICTURE_EDGE = 2048;
@@ -75,16 +75,18 @@ const SIZE_GRAIN_M = 0.001;
  * The show's props that wear a picture the package holds, and those of a generated shape wearing
  * none, grouped by picture, size, shape and, for a round or generated prop, body color, in the
  * order they first appear. Props in `skip` are left out, and so are those the source never puts
- * a picture on (`propTakesPicture`: pit props).
+ * a picture on (`propTakesPicture`: pit props) and those drawn as a built-in podium.
  */
 export function propPictureGroups(
     show: DrillShow,
     skip: ReadonlySet<string> = new Set(),
 ): PropPictureGroup[] {
     const pictures = new Map((show.images ?? []).map((i) => [i.name, i]));
+    const podiums = podiumModels(show);
     const groups = new Map<string, PropPictureGroup>();
     for (const p of show.props) {
-        if (skip.has(p.id) || !propTakesPicture(p)) continue;
+        if (skip.has(p.id) || podiums.has(p.id) || !propTakesPicture(p))
+            continue;
         const shape = propShapeOf(p);
         const picture = (p.propImage && pictures.get(p.propImage)) || null;
         if (!picture && !isGeneratedShape(shape)) continue;

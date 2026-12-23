@@ -237,6 +237,25 @@ describe("drill import report", () => {
         });
     });
 
+    it("names a prop with no name of its own by its kind, through the report it keeps", () => {
+        rememberDrillImportReport([
+            {
+                kind: "pictureNotApplied",
+                page: "",
+                label: "p1",
+                kindKey: "podium4ft",
+                amount: 1,
+            },
+        ]);
+        const t = (key: string, params: Record<string, unknown>) =>
+            key.startsWith("drillImport.propKind.")
+                ? `<${key}>`
+                : `${key} ${String(params.names)}`;
+        expect(reportExtras(takeDrillImportReport()!, t)).toEqual([
+            "drillImport.pictureNotApplied <drillImport.propKind.podium4ft>",
+        ]);
+    });
+
     it("says a field picture may not line up, in the report it keeps for the opened show", () => {
         rememberDrillImportReport([
             {

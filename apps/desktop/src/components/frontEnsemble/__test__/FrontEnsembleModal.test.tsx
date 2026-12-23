@@ -29,6 +29,7 @@ import MarcherEditor from "@/components/inspector/MarcherEditor";
 import {
     FrontEnsembleAddContents,
     FrontEnsembleContents,
+    FrontEnsembleSummary,
     FrontEnsembleEditContents,
 } from "../FrontEnsembleModal";
 import {
@@ -639,6 +640,57 @@ describeDbTests("Front ensemble panel", (it) => {
         expect(
             await screen.findByRole("heading", { name: "Edit Podium" }),
         ).toBeInTheDocument();
+    });
+
+    it("still offers a preset when the show's only equipment is a podium, as an imported drill can bring", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await createItems({
+            db,
+            newItems: [
+                {
+                    ...marimba(await firstBeatId(db)),
+                    name: "DM podium",
+                    model: "pit/podium-tower-4ft",
+                },
+            ],
+        });
+        await setUpFeature(<FrontEnsembleContents />, PAGE, []);
+        expect(await screen.findByText("DM podium")).toBeInTheDocument();
+        expect(screen.getByTestId("pit-preset-start")).toBeInTheDocument();
+        // "Reset to preset" is for a show with a pit
+        expect(screen.queryByTestId("pit-presets-button")).toBeNull();
+        cleanup();
+        // Its row in the Marchers panel says so too
+        await setUpFeature(<FrontEnsembleSummary />, PAGE, []);
+        expect(await screen.findByText("1 podium")).toBeInTheDocument();
+        expect(
+            screen.getByRole("button", { name: "Set up" }),
+        ).toBeInTheDocument();
+    });
+
+    it("keeps the presets button, which warns what it replaces, when a preset's podium is all that's left", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await createItems({
+            db,
+            newItems: [
+                {
+                    ...marimba(await firstBeatId(db)),
+                    name: "Podium 1",
+                    model: "pit/conductor-podium",
+                    fromPreset: true,
+                },
+            ],
+        });
+        await setUpFeature(<FrontEnsembleContents />, PAGE, []);
+        expect(await screen.findByText("Podium 1")).toBeInTheDocument();
+        expect(screen.getByTestId("pit-presets-button")).toBeInTheDocument();
+        expect(screen.queryByTestId("pit-preset-start")).toBeNull();
     });
 
     it("keeps equipment out of the Props panel: no Front ensemble section and only props listed", async ({

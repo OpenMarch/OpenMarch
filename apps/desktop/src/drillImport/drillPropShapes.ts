@@ -96,6 +96,11 @@ export interface DrillPropCatalogRow {
      * box is 0.914 yd); null where the index gives none
      */
     defaultSize: readonly [number, number, number] | null;
+    /**
+     * The built-in podium the prop comes in as when it is near its default size
+     * (`podiumModels`, `planDrillImport.ts`); at any other size the row's block stands in
+     */
+    podium?: `pit/${string}`;
 }
 
 type Row = DrillPropCatalogRow;
@@ -168,14 +173,15 @@ export const DRILL_PROP_CATALOG: readonly DrillPropCatalogRow[] = [
     { id: 12222, ...PIT, label: "whole front ensemble (large)", key: "frontEnsembleLarge", ...pitBlock, defaultSize: [19.091, 1.461, 2.563] },
     { id: 12223, ...PIT, label: "whole front ensemble (large, deep)", key: "frontEnsembleLargeDeep", ...pitBlock, defaultSize: [19.111, 1.466, 3.483] },
     { id: 12224, ...PIT, label: "grand piano", key: "grandPiano", ...pitBlock, defaultSize: [3.63, 2.435, 4.171] },
-    // Structure props: resizable, rarely pictured. The ramp and the stairs are generated; the
-    // rest are blocks for now
+    // Structure props: resizable, rarely pictured. The ramp and the stairs are generated, and
+    // the four- and six-foot podiums are built-in podiums with their decks at that height; the
+    // rest are blocks for now. No built-in podium has tiers
     { id: 12401, ...STRUCTURE, label: "square arch", key: "squareArch", ...shapeBlock, defaultSize: [0.913, 0.917, 0.211] },
     { id: 12402, ...STRUCTURE, label: "tube arch", key: "tubeArch", ...shapeBlock, defaultSize: [1.034, 0.912, 0.119] },
     { id: 12403, ...STRUCTURE, label: "arch", key: "arch", ...shapeBlock, defaultSize: [0.901, 0.926, 0.151] },
     { id: 12404, ...STRUCTURE, label: "ramp", key: "ramp", ...made("ramp", "faces"), defaultSize: [1.003, 1.003, 1.014] },
     { id: 12405, ...STRUCTURE, label: "interior room", key: "interiorRoom", ...shapeBlock, defaultSize: [0.914, 0.914, 0.914] },
-    { id: 12406, ...STRUCTURE, label: "four-foot podium", key: "podium4ft", ...shapeBlock, defaultSize: [0.941, 2.053, 1.104] },
+    { id: 12406, ...STRUCTURE, label: "four-foot podium", key: "podium4ft", ...shapeBlock, defaultSize: [0.941, 2.053, 1.104], podium: "pit/podium-tower-4ft" },
     { id: 12407, ...STRUCTURE, label: "tunnel", key: "tunnel", ...shapeBlock, defaultSize: [2.5, 1.25, 3.943] },
     { id: 12408, ...STRUCTURE, label: "metal bleachers", key: "bleachers", ...shapeBlock, defaultSize: [9.29, 3.601, 4.342] },
     { id: 12409, ...STRUCTURE, label: "stairs", key: "stairs", ...made("stairs", "faces"), defaultSize: [1.5, 1.2, 1.2] },
@@ -187,7 +193,7 @@ export const DRILL_PROP_CATALOG: readonly DrillPropCatalogRow[] = [
     { id: 12415, ...STRUCTURE, label: "covered wagon", key: "coveredWagon", ...shapeBlock, defaultSize: [1.935, 3.995, 5.207] },
     { id: 12416, ...STRUCTURE, label: "bench with a back", key: "benchWithBack", ...shapeBlock, defaultSize: [1.593, 0.998, 0.829] },
     { id: 12417, ...STRUCTURE, label: "bench without a back", key: "benchWithoutBack", ...shapeBlock, defaultSize: [1.593, 0.541, 0.861] },
-    { id: 12418, ...STRUCTURE, label: "six-foot podium", key: "podium6ft", ...shapeBlock, defaultSize: [2.695, 2.008, 1.66] },
+    { id: 12418, ...STRUCTURE, label: "six-foot podium", key: "podium6ft", ...shapeBlock, defaultSize: [2.695, 2.008, 1.66], podium: "pit/podium-rolling-6ft" },
     { id: 12419, ...STRUCTURE, label: "ramp with a rail on the right", key: "rampRailRight", ...shapeBlock, defaultSize: null },
     { id: 12421, ...STRUCTURE, label: "ramp with a rail on the left", key: "rampRailLeft", ...shapeBlock, defaultSize: null },
     { id: 12422, ...STRUCTURE, label: "ramp bridge", key: "rampBridge", ...shapeBlock, defaultSize: null },
