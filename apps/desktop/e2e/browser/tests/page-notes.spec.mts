@@ -3,12 +3,12 @@ import { test, expect } from "../fixtures.mjs";
 import { multiFingerTap, selectPage, waitForIdle } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
-// Two pages of 8 counts
+// Two pages. The first plays for 16 seconds, so a slow machine can still stop it midway
 const at = (y: number) => [[1, 500, y] as const];
 test.use({
     seedSql: seedShowSql({
-        beats: 24,
-        pageStarts: [1, 9],
+        beats: 48,
+        pageStarts: [1, 33],
         marchers: [{ id: 1, section: "Trumpet", prefix: "T", order: 1 }],
         positions: [at(300), at(340), at(380)],
     }),
