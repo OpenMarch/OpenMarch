@@ -13,7 +13,7 @@ export function showArgument(
 ): string | undefined {
     for (const argument of commandLine) {
         // Any other address, such as a sign-in link, isn't a show
-        const isAddress = /^[a-z][a-z\d+.-]+:\/\//i.test(argument);
+        const isAddress = /^(file:|[a-z][a-z\d+.-]+:\/\/)/i.test(argument);
         const path = isAddress ? pathOfAddress(argument) : argument;
         if (path && !path.startsWith("-") && /\.dots$/i.test(path))
             return resolve(workingDirectory, path);

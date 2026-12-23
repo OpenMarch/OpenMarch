@@ -15,8 +15,16 @@ async function launchAgain(userDataDir: string, show: string) {
     const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env;
     await promisify(execFile)(
         electronExecutable,
-        [mainFile, `--user-data-dir=${userDataDir}`, show],
+        [
+            mainFile,
+            `--user-data-dir=${userDataDir}`,
+            // As Playwright passes to the first launch
+            ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+            show,
+        ],
         {
+            // It hands the show over and exits; if it ever doesn't, don't leave it running
+            timeout: 30_000,
             env: {
                 ...env,
                 NODE_ENV: "development",
@@ -29,7 +37,7 @@ async function launchAgain(userDataDir: string, show: string) {
 test("a show double-clicked while the app runs opens in it", async ({
     electronApp,
 }, testInfo) => {
-    const { app, databasePath, userDataDir } = electronApp;
+    const { app, page, databasePath, userDataDir } = electronApp;
     const title = () =>
         app.evaluate(({ BrowserWindow }) =>
             BrowserWindow.getAllWindows()
@@ -43,10 +51,35 @@ test("a show double-clicked while the app runs opens in it", async ({
     await fs.copyFile(databasePath, byPath);
     await fs.copyFile(databasePath, byAddress);
 
+    // A show opens by loading the window again
+    await page.waitForLoadState();
+    let loads = 0;
+    page.on("load", () => loads++);
+
     await launchAgain(userDataDir, byPath);
-    await expect.poll(title).toContain(byPath);
+    await expect.poll(() => loads).toBe(1);
+    expect(await title()).toContain(byPath);
 
     // Linux file managers pass an address
     await launchAgain(userDataDir, pathToFileURL(byAddress).href);
+    await expect.poll(() => loads).toBe(2);
+    expect(await title()).toContain(byAddress);
+
+    // The show already open stays as it is, with its undo history
+    await launchAgain(userDataDir, byAddress);
+    await page.waitForTimeout(500);
+    expect(loads).toBe(2);
+
+    // Asked for right after another, the show open at that moment is still the one to end on
+    await app.evaluate(
+        ({ app: main }, shows) => {
+            for (const show of shows)
+                main.emit("second-instance", {}, ["openmarch", show], "/");
+        },
+        [byPath, byAddress],
+    );
+    await expect.poll(() => loads).toBeGreaterThan(2);
     await expect.poll(title).toContain(byAddress);
+    await page.waitForTimeout(1000);
+    expect(await title()).toContain(byAddress);
 });

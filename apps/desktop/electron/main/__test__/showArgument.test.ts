@@ -19,6 +19,11 @@ describe("the show a launch asks for", () => {
         );
     });
 
+    it("is read from an address with one slash", () => {
+        const address = pathToFileURL(show).href.replace("file:///", "file:/");
+        expect(showArgument(["openmarch", address], "/")).toBe(show);
+    });
+
     it("is found from the folder the launch was made in", () => {
         expect(showArgument(["openmarch", "Fall Show 100%.dots"], folder)).toBe(
             show,
