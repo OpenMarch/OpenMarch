@@ -4,19 +4,19 @@ import {
     type Checkpoint,
     type FieldFootprint,
 } from "@openmarch/core";
+import { footballMidfieldYards } from "@/global/classes/fieldTemplates/footballMidfield";
 import { fieldFamily } from "../venueSettings";
 import type { FieldSurfaceStyle } from "./plan";
 
 /**
  * A football field in the show's own yard lines: goal lines 10 yard-line
- * gaps from midfield and end lines 12, the gap being whatever the show's
+ * gaps from midfield (8 on an 80-yard field) and end lines 2 further, the gap being whatever the show's
  * grid uses (8 steps in the templates, 6 at 6 to 5). Working in steps (not
  * meters) keeps the added lines on the show's grid when only the step size
  * is changed, since that doesn't move the checkpoints.
  */
 const TEMPLATE_FIVE_YARD_STEPS = 8;
-const GOAL_GAPS = 10;
-const END_GAPS = 12;
+const END_ZONE_GAPS = 2;
 /** Checkpoints this close (in steps) to a line count as that line. */
 const TOLERANCE = 0.5;
 
@@ -84,8 +84,9 @@ export function withFootballEndZones(fp: FieldProperties): FieldProperties {
     if (fieldFamily(fp) !== "football") return fp;
     const xs = fp.xCheckpoints.filter((c) => c.visible !== false);
     const FIVE_YARD_STEPS = fiveYardSteps(xs, fp.stepSizeInches);
-    const GOAL_STEPS = GOAL_GAPS * FIVE_YARD_STEPS;
-    const END_STEPS = END_GAPS * FIVE_YARD_STEPS;
+    const midfield = footballMidfieldYards(xs, FIVE_YARD_STEPS);
+    const GOAL_STEPS = (midfield / 5) * FIVE_YARD_STEPS;
+    const END_STEPS = GOAL_STEPS + END_ZONE_GAPS * FIVE_YARD_STEPS;
     let id = Math.max(0, ...fp.xCheckpoints.map((c) => c.id)) + 1;
     const added: Checkpoint[] = [];
     const line = (name: string, terseName: string, steps: number) =>
@@ -108,7 +109,9 @@ export function withFootballEndZones(fp: FieldProperties): FieldProperties {
         for (let s = GOAL_STEPS; s > reach + TOLERANCE; s -= FIVE_YARD_STEPS)
             line(
                 s === GOAL_STEPS ? "goal line" : "yard line",
-                s === GOAL_STEPS ? "G" : String(50 - (s / FIVE_YARD_STEPS) * 5),
+                s === GOAL_STEPS
+                    ? "G"
+                    : String(midfield - (s / FIVE_YARD_STEPS) * 5),
                 sx * s,
             );
         line("end line", "EL", sx * END_STEPS);
