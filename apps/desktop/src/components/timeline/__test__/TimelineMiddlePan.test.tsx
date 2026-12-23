@@ -8,10 +8,11 @@ afterEach(cleanup);
 const onSeek = vi.fn();
 let surface: HTMLElement;
 let viewport: HTMLElement;
+let unmount: () => void;
 
 beforeEach(() => {
     onSeek.mockClear();
-    render(
+    ({ unmount } = render(
         <ExpandedTimeline
             model={timelineStoryModel}
             positionBeat={11}
@@ -20,7 +21,7 @@ beforeEach(() => {
             showTransport={false}
             onSeek={onSeek}
         />,
-    );
+    ));
     surface = screen.getByTestId("timeline-pointer-surface");
     viewport = screen.getByTestId("timeline-viewport");
     viewport.scrollLeft = 200;
@@ -96,5 +97,21 @@ describe("dragging the timeline with the middle button", () => {
         send(input, "pointermove", { clientX: 200 });
         expect(viewport.scrollLeft).toBe(200);
         input.remove();
+    });
+
+    it.each(["pointercancel", "lostpointercapture"])("ends on %s", (type) => {
+        send(surface, "pointerdown", { clientX: 300 });
+        expect(viewport.style.cursor).toBe("grabbing");
+        send(surface, type);
+        expect(viewport.style.cursor).toBe("");
+        send(surface, "pointermove", { clientX: 200 });
+        expect(viewport.scrollLeft).toBe(200);
+    });
+
+    it("ends when the timeline goes away mid-drag", () => {
+        send(surface, "pointerdown", { clientX: 300 });
+        unmount();
+        send(viewport, "pointermove", { clientX: 200 });
+        expect(viewport.scrollLeft).toBe(200);
     });
 });

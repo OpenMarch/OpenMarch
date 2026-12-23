@@ -11,9 +11,9 @@ const isMiddlePress = (event: MouseEvent) =>
 
 /**
  * Dragging with the middle button pans the timeline one to one, as it does the field: sideways,
- * and up and down when the tracks overflow the pane. The press starts anywhere on the timeline and
- * is only a pan: nothing under it (a clip, a page, the playhead) hears of it. `useTimelineFollow`
- * listens on the same element, so it still sees the drag and stops following. Returns the detach.
+ * and up and down when the tracks overflow the pane. It starts anywhere on the timeline, and what
+ * is under it ignores the button. The press isn't stopped, so an open menu still closes and
+ * `useTimelineFollow` still stops following. Returns the detach.
  */
 export function attachTimelineMiddlePan(viewport: HTMLElement): () => void {
     let pan: { pointerId: number; x: number; y: number } | null = null;
@@ -27,7 +27,6 @@ export function attachTimelineMiddlePan(viewport: HTMLElement): () => void {
     };
     const onPointerDown = (event: PointerEvent) => {
         if (event.pointerType === "touch" || !isMiddlePress(event)) return;
-        event.stopPropagation();
         pan = {
             pointerId: event.pointerId,
             x: event.clientX,
@@ -41,16 +40,13 @@ export function attachTimelineMiddlePan(viewport: HTMLElement): () => void {
         if (!pan || event.pointerId !== pan.pointerId) return;
         // Let go while another button is held: that release sends no `pointerup`
         if ((event.buttons & MIDDLE_HELD) === 0) return end();
-        event.stopPropagation();
         viewport.scrollLeft -= event.clientX - pan.x;
         viewport.scrollTop -= event.clientY - pan.y;
         pan.x = event.clientX;
         pan.y = event.clientY;
     };
     const onPointerEnd = (event: PointerEvent) => {
-        if (!pan || event.pointerId !== pan.pointerId) return;
-        event.stopPropagation();
-        end();
+        if (pan && event.pointerId === pan.pointerId) end();
     };
     // The browser's own middle-click scrolling (Windows)
     const onMouseDown = (event: MouseEvent) => {
