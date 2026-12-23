@@ -198,22 +198,32 @@ export const withTimelineWriteLock = <T>(
     operation: () => Promise<T>,
 ): Promise<T> => withTransactionWithHistoryLock(operation);
 
-const historyChangeListeners = new Set<() => void>();
+/**
+ * What a history change listener hears. `tables` are the tables an undo or redo wrote; an edit
+ * leaves it out, since which tables it wrote isn't known without reading them back.
+ */
+export type HistoryChange = { readonly tables?: ReadonlySet<string> };
+
+type HistoryChangeListener = (change: HistoryChange) => void;
+
+const historyChangeListeners = new Set<HistoryChangeListener>();
 
 /**
  * Calls `listener` after every committed undoable edit, undo and redo, until the returned function
  * unsubscribes it. A toast whose action undoes one edit (UI-14's delete toast) closes on the next
  * change, so its Undo can't undo something else.
  */
-export function subscribeHistoryChanges(listener: () => void): () => void {
+export function subscribeHistoryChanges(
+    listener: HistoryChangeListener,
+): () => void {
     historyChangeListeners.add(listener);
     return () => historyChangeListeners.delete(listener);
 }
 
-function notifyHistoryChange(): void {
+function notifyHistoryChange(change: HistoryChange = {}): void {
     for (const listener of [...historyChangeListeners]) {
         try {
-            listener();
+            listener(change);
         } catch (error) {
             console.error("A history change listener failed", error);
         }
@@ -280,12 +290,9 @@ export const transactionWithHistory = async <T>(
         let bounds: HistoryBounds | undefined;
         // eslint-disable-next-line max-lines-per-function
         const output = await db.transaction(async (tx) => {
-            const startMessage = `=========== start ${funcName} ============`;
             let result: T;
-            if (window.electron)
-                void window.electron?.log("info", startMessage);
-            // eslint-disable-next-line no-console
-            else console.log(startMessage);
+            // Renderer-only: a main-process log is an IPC round trip per edit (#1119)
+            console.debug(`=========== start ${funcName} ============`);
             let error: Error | undefined;
 
             try {
@@ -402,8 +409,7 @@ export const transactionWithHistory = async <T>(
             } finally {
                 // `func` is done: nothing more joins this edit's commit callbacks
                 commitCallbacks = null;
-                const endMessage = `=========== end ${funcName} ============\n`;
-                mainProcessLog("info", endMessage);
+                console.debug(`=========== end ${funcName} ============`);
             }
             if (error) throw error;
 
@@ -751,7 +757,7 @@ const switchTriggerModeInTransaction = async (
     deleteRedoRows: boolean,
     tableNames?: Set<string>,
 ) => {
-    mainProcessLog("info", `------ Switching triggers to ${mode} mode ------`);
+    console.debug(`------ Switching triggers to ${mode} mode ------`);
     // assert that the table names, if provided, are all valid tables in the database
     if (tableNames) {
         for (const tableName of tableNames) {
@@ -799,7 +805,7 @@ const switchTriggerModeInTransaction = async (
     //     name: string;
     //     tbl_name: string;
     // }[];
-    mainProcessLog("info", "Existing triggers", existingTriggers);
+    console.debug("Existing triggers", existingTriggers);
     const tables = tableNames
         ? new Set(tableNames)
         : new Set(existingTriggers.map((t) => t.tbl_name));
@@ -809,10 +815,7 @@ const switchTriggerModeInTransaction = async (
     for (const table of tables) {
         await createTriggers(db, table, mode, deleteRedoRows, true);
     }
-    mainProcessLog(
-        "info",
-        `------ Done switching triggers to ${mode} mode ------`,
-    );
+    console.debug(`------ Done switching triggers to ${mode} mode ------`);
 };
 
 /** An error's message followed by the messages of its causes (SQLite's reason is often a cause). */
@@ -848,10 +851,10 @@ async function executeHistoryActionUnlocked(
     db: DbConnection,
     type: HistoryType,
 ): Promise<HistoryResponse> {
-    mainProcessLog(
-        "info",
-        `\n============ PERFORMING ${type.toUpperCase()} ============`,
-    );
+    // Progress goes to the renderer's console only: rapid undo and redo queued eight
+    // main-process log round trips a step on the IPC channel the show's SQL takes (#1119).
+    // A failure still reaches the main process.
+    console.debug(`============ PERFORMING ${type.toUpperCase()} ============`);
     let response: HistoryResponse = {
         success: false,
         tableNames: new Set(),
@@ -897,7 +900,6 @@ async function executeHistoryActionUnlocked(
 
         // sqlStatements = await getSqlStatements(currentGroup);
         if (sqlStatements.length === 0) {
-            mainProcessLog("info", "No actions to " + type);
             console.debug("No actions to " + type);
             await refreshCurrentGroups(db);
             return {
@@ -1005,7 +1007,7 @@ async function executeHistoryActionUnlocked(
         notifyTimelineBatch(committedBatch);
         if (touchesTimelineDisplayTables(tableNames))
             bumpTimelineDisplayVersion();
-        notifyHistoryChange();
+        notifyHistoryChange({ tables: tableNames });
 
         response = {
             success: true,
@@ -1026,9 +1028,8 @@ async function executeHistoryActionUnlocked(
             },
         };
     } finally {
-        mainProcessLog(
-            "info",
-            `============ FINISHED ${type.toUpperCase()} =============\n`,
+        console.debug(
+            `============ FINISHED ${type.toUpperCase()} =============`,
         );
     }
 
