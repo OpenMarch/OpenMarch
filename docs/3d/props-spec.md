@@ -412,8 +412,8 @@ aliases, never shown as labels [owner, 2026-10-12, Q39–Q41, Q44].
 - One table, **`items`** (PR 1013's `props`, renamed), `kind` = `prop` |
   `equipment`. `surface_type` applies to props only. `props.image` is dropped
   for Artwork slots; `image_opacity` becomes a 2D display preference. An
-  optional Library model reference per item; a different model is a
-  different item.
+  optional Library model reference per item. A prop changes model in place,
+  as equipment does (ADR 0010 D-9, amended 2026-12-11).
 - **Equipment is implicit until it needs an identity.** A performer carries
   what the Carry channel says, with no row; it becomes an Item (a row) the
   first time it is put down, handed off or added as an extra, and never folds

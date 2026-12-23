@@ -273,7 +273,7 @@ the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
 
 **Parts and finish.** The uniform shader paints parts by id; it knows ids 0
 to 15 today. Instruments take new ids from 16 upward: 16 brass finish (gold
-lacquer by default, silver plate as the alternative), 17 reserved, 18 chrome, 19 drum shell (section color, paint under clear coat), 20 drum
+lacquer by default, silver plate as the alternative), 17 reserved, 18 chrome, 19 drum shell (OpenMarch purple, paint under clear coat), 20 drum
 head, 21 bar (rosewood), 22 black hardware, 23 wood (clarinet), 24 speaker
 grille or flag silk, 25 satin aluminum (drum hoops, lugs, carriers), 26
 cymbal bronze. The
