@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { useTranslate } from "@tolgee/react";
 import { useAlignmentActionHandlers } from "./handlers/useAlignmentActionHandlers";
 import { useRecordPathActions } from "@/pathways/RecordPath";
 import { useAppActionHandlers } from "./handlers/useAppActionHandlers";
@@ -49,9 +50,13 @@ export function FileActionHandlers() {
     return null;
 }
 
-/** Runs one set of handlers in a component of its own */
+/**
+ * Runs one set of handlers in a component of its own. A set works out its labels and reasons as it
+ * renders, some without subscribing to the language, so a new language renders every set.
+ */
 function handlersOf(useHandlers: () => void) {
     return memo(function Handlers(): null {
+        useTranslate();
         useHandlers();
         return null;
     });
@@ -99,6 +104,8 @@ export function EditorActionHandlers() {
 
 /** The keys that what is open or selected takes over the editor's own */
 function OpenToolKeys() {
+    // A new language renders whichever keys are below, as in `handlersOf`
+    useTranslate();
     // Mounted after the handlers above, so the open shape tool's keys are on top, and a selected
     // placed box's below them
     // An open shape waiting out of sight (#416) takes no keys: Escape, undo and the arrows act on
