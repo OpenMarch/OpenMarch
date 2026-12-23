@@ -388,30 +388,28 @@ interface TimelineWaveformCanvasProps extends TimelineCanvasLayerProps {
     waveform: TimelineWaveform;
     /** Rounded bars at a fixed pitch, or square bars locked to each beat on a dB scale */
     waveformStyle: WaveformStyle;
-    /** Which color the bars are drawn in: the played part is the accent (UI-12) */
-    tone: "played" | "rest";
 }
 
 /**
- * The waveform, centered on a baseline that runs only as far as the audio does. Simplified, it is
- * rounded bars at a fixed pixel pitch (the old WaveSurfer look) on a linear scale; precise, it is
- * square bars locked to each beat on a decibel scale (UI-12). Each bar is the loudest audio it
- * covers, and any sound at all keeps a sliver, so a quiet entrance never reads as silence. Drawn
- * in one tone; the timeline lays the played tone over the rest and clips it at the playhead, so
- * playing never redraws the canvas.
+ * Draws the waveform, centered on a baseline that runs only as far as the audio does. Simplified,
+ * it is rounded bars at a fixed pixel pitch (the old WaveSurfer look) on a linear scale; precise,
+ * it is square bars locked to each beat on a decibel scale (UI-12). Each bar is the loudest audio
+ * it covers, and any sound at all keeps a sliver, so a quiet entrance never reads as silence.
  */
-export const TimelineWaveformCanvas = memo(function TimelineWaveformCanvas({
-    waveform,
-    width,
-    height,
-    pixelsPerBeat,
-    viewportRef,
-    layerLeft,
-    waveformStyle,
-    tone,
-}: TimelineWaveformCanvasProps) {
-    const { t } = useTranslate();
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+const useWaveformPaint = (
+    {
+        waveform,
+        width,
+        height,
+        pixelsPerBeat,
+        waveformStyle,
+    }: Pick<
+        TimelineWaveformCanvasProps,
+        "waveform" | "width" | "height" | "pixelsPerBeat" | "waveformStyle"
+    >,
+    colorProperty: string,
+    colorFallback: string,
+) => {
     /** The beat the audio ends on: the baseline runs to it */
     const audioEnd = useMemo(() => {
         for (let beat = waveform.peaksByBeat.length - 1; beat >= 0; beat--)
@@ -419,16 +417,10 @@ export const TimelineWaveformCanvas = memo(function TimelineWaveformCanvas({
         return 0;
     }, [waveform]);
 
-    const paint = useCallback<PaintCanvas>(
+    return useCallback<PaintCanvas>(
         (context, span, color) => {
             const spanEnd = span.left + span.width;
-            context.fillStyle =
-                tone === "played"
-                    ? color("--color-accent", "#967eff")
-                    : color(
-                          "--color-text-subtitle",
-                          "rgba(208, 208, 208, 0.6)",
-                      );
+            context.fillStyle = color(colorProperty, colorFallback);
             const centerY = height / 2;
             const audioEndX = Math.min(
                 width,
@@ -459,9 +451,31 @@ export const TimelineWaveformCanvas = memo(function TimelineWaveformCanvas({
             );
             context.fill();
         },
-        [audioEnd, height, pixelsPerBeat, tone, waveform, waveformStyle, width],
+        [
+            audioEnd,
+            colorFallback,
+            colorProperty,
+            height,
+            pixelsPerBeat,
+            waveform,
+            waveformStyle,
+            width,
+        ],
     );
+};
 
+/** The waveform in the rest tone; the timeline lays `TimelinePlayedWaveformCanvas` over it. */
+export const TimelineWaveformCanvas = memo(function TimelineWaveformCanvas(
+    props: TimelineWaveformCanvasProps,
+) {
+    const { viewportRef, layerLeft, width, height } = props;
+    const { t } = useTranslate();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const paint = useWaveformPaint(
+        props,
+        "--color-text-subtitle",
+        "rgba(208, 208, 208, 0.6)",
+    );
     useViewportCanvas({
         canvasRef,
         viewportRef,
@@ -470,21 +484,128 @@ export const TimelineWaveformCanvas = memo(function TimelineWaveformCanvas({
         height,
         paint,
     });
-
     return (
         <canvas
             ref={canvasRef}
-            data-testid={
-                tone === "rest"
-                    ? "timeline-waveform-canvas"
-                    : "timeline-waveform-played"
-            }
-            role={tone === "rest" ? "img" : undefined}
-            aria-label={
-                tone === "rest" ? t("timeline.waveform.label") : undefined
-            }
-            aria-hidden={tone === "played" || undefined}
+            data-testid="timeline-waveform-canvas"
+            role="img"
+            aria-label={t("timeline.waveform.label")}
             className="absolute top-0"
         />
     );
 });
+
+/**
+ * The played part of the waveform, in the accent (UI-12), up to `playedBeat`. The window's whole
+ * waveform is drawn once, off screen; as the playhead moves, only the pixels it passed are copied
+ * here or cleared. Moving it then changes no element's size, which would lay out and layer the
+ * timeline again on every frame of playback.
+ */
+export const TimelinePlayedWaveformCanvas = memo(
+    function TimelinePlayedWaveformCanvas({
+        playedBeat,
+        live,
+        scrubLine,
+        ...props
+    }: TimelineWaveformCanvasProps & {
+        /** Where the played part ends, read as it's drawn (view beats, between beats) */
+        playedBeat: () => number;
+        /** Whether that moves by itself (playing), so it is read every frame */
+        live: boolean;
+        /** Moves the end when it changes (a scrub) */
+        scrubLine?: { subscribe: (listener: () => void) => () => void };
+    }) {
+        const { viewportRef, layerLeft, width, height, pixelsPerBeat } = props;
+        const canvasRef = useRef<HTMLCanvasElement>(null);
+        const paintWhole = useWaveformPaint(props, "--color-accent", "#967eff");
+        /** The window's whole waveform, and how much of it shows (device pixels) */
+        const drawn = useRef<{
+            whole: HTMLCanvasElement;
+            context: CanvasRenderingContext2D;
+            left: number;
+            shown: number;
+        } | null>(null);
+
+        const show = useCallback(() => {
+            const current = drawn.current;
+            if (!current) return;
+            const { whole, context, left, shown } = current;
+            const x = beatToX(playedBeat(), pixelsPerBeat) - left;
+            const end = Math.min(
+                whole.width,
+                Math.max(0, Math.round(x * (window.devicePixelRatio || 1))),
+            );
+            if (end === shown) return;
+            current.shown = end;
+            if (end < shown)
+                context.clearRect(end, 0, shown - end, whole.height);
+            else {
+                const passed = end - shown;
+                context.drawImage(
+                    whole,
+                    shown,
+                    0,
+                    passed,
+                    whole.height,
+                    shown,
+                    0,
+                    passed,
+                    whole.height,
+                );
+            }
+        }, [pixelsPerBeat, playedBeat]);
+        // The canvas draws in a microtask after the commit: by then this is that commit's
+        const showLatest = useRef(show);
+        showLatest.current = show;
+
+        const paint = useCallback<PaintCanvas>(
+            (context, span, color) => {
+                const whole =
+                    drawn.current?.whole ?? document.createElement("canvas");
+                drawn.current = null;
+                // Also clears it
+                whole.width = context.canvas.width;
+                whole.height = context.canvas.height;
+                const wholeContext = whole.getContext("2d");
+                if (!wholeContext) return;
+                wholeContext.setTransform(context.getTransform());
+                paintWhole(wholeContext, span, color);
+                context.setTransform(1, 0, 0, 1, 0, 0);
+                drawn.current = { whole, context, left: span.left, shown: 0 };
+                showLatest.current();
+            },
+            [paintWhole],
+        );
+        useViewportCanvas({
+            canvasRef,
+            viewportRef,
+            layerLeft,
+            width,
+            height,
+            paint,
+        });
+
+        useLayoutEffect(() => {
+            show();
+            const unsubscribe = scrubLine?.subscribe(show);
+            if (!live) return unsubscribe;
+            let frame = requestAnimationFrame(function follow() {
+                show();
+                frame = requestAnimationFrame(follow);
+            });
+            return () => {
+                cancelAnimationFrame(frame);
+                unsubscribe?.();
+            };
+        }, [live, scrubLine, show]);
+
+        return (
+            <canvas
+                ref={canvasRef}
+                data-testid="timeline-waveform-played"
+                aria-hidden="true"
+                className="absolute top-0"
+            />
+        );
+    },
+);

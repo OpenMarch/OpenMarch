@@ -52,11 +52,16 @@ function Playing({ live = 10.5 }: { live?: number }) {
     );
 }
 
+/** Where the line is drawn: where it rests, moved by its transform */
+const drawnLeft = (element: HTMLElement) =>
+    parseFloat(element.style.left) +
+    Number(/^translateX\((.+)px\)$/.exec(element.style.transform)?.[1] ?? "0");
+
 describe("the playhead while playing", () => {
     it("is at the live position as soon as it starts following", () => {
         render(<Playing />);
-        expect(screen.getByTestId("timeline-playhead").style.left).toBe(
-            `${10.5 * 16}px`,
+        expect(drawnLeft(screen.getByTestId("timeline-playhead"))).toBe(
+            10.5 * 16,
         );
     });
 
@@ -64,7 +69,7 @@ describe("the playhead while playing", () => {
         render(<Playing />);
         act(() => runFrame());
         const playhead = screen.getByTestId("timeline-playhead");
-        expect(playhead.style.left).toBe(`${10.5 * 16}px`);
+        expect(drawnLeft(playhead)).toBe(10.5 * 16);
         fireEvent.wheel(screen.getByTestId("timeline-viewport"), {
             deltaY: -100,
             ctrlKey: true,
@@ -78,9 +83,6 @@ describe("the playhead while playing", () => {
         const pixelsPerBeat =
             parseFloat(surface.style.width) / timelineStoryModel.beatCount;
         expect(pixelsPerBeat).toBeGreaterThan(16);
-        expect(parseFloat(playhead.style.left)).toBeCloseTo(
-            10.5 * pixelsPerBeat,
-            0,
-        );
+        expect(drawnLeft(playhead)).toBeCloseTo(10.5 * pixelsPerBeat, 0);
     });
 });

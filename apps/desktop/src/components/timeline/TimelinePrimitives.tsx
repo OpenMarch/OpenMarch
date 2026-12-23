@@ -3153,7 +3153,7 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     positionBeat: BeatPosition;
     /**
      * While playing, the live position (view beats, fractional). The line follows it every
-     * animation frame by setting its own `left`, without re-rendering the timeline.
+     * animation frame by a transform, without re-rendering the timeline.
      */
     livePositionBeat?: () => number | null;
     pixelsPerBeat: number;
@@ -3190,9 +3190,6 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
     const keySteps = useArrowKeySteps(onSeek);
     // Whole pixels at rest, like the start flag, so the head and the line land on the same pixels
     const left = Math.round(beatToX(positionBeat, pixelsPerBeat));
-    // Where React last put the line; read when following stops (see below)
-    const restingLeft = useRef(left);
-    restingLeft.current = left;
     // While playing, the live position moves the line (below); a scrub over playback suspends it
     useScrubFollow(
         anchorRef,
@@ -3209,11 +3206,12 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         if (!element || beat === null) return;
         // Device pixels while playing: crisp, and still smooth on a high-density screen
         const ratio = window.devicePixelRatio || 1;
-        element.style.left = `${Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio}px`;
-    }, [anchorRef, livePositionBeat, pixelsPerBeat, scrubLine]);
-    // Layout effects, as the played waveform's: a commit inside an animation frame (a zoom's
-    // flushSync) writes the resting `left` and paints in that same frame, so the live position is
-    // put back before paint rather than in the next frame
+        const x = Math.round(beatToX(beat, pixelsPerBeat) * ratio) / ratio;
+        element.style.transform = `translateX(${x - left}px)`;
+    }, [anchorRef, left, livePositionBeat, pixelsPerBeat, scrubLine]);
+    // Layout effects, as the played waveform's: a commit (a new `positionBeat`, or a zoom's
+    // flushSync inside an animation frame) writes the resting `left`, so the line is put back at
+    // the live position before that commit paints rather than in the next frame
     useLayoutEffect(() => {
         const element = anchorRef.current;
         if (!livePositionBeat || !element) return;
@@ -3227,15 +3225,9 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
         return () => {
             cancelAnimationFrame(frame);
             unsubscribe?.();
-            // React only writes `left` when its value changes, so put the line back itself
-            element.style.left = `${restingLeft.current}px`;
+            element.style.transform = "";
         };
     }, [anchorRef, livePositionBeat, placeLive, scrubLine]);
-    // After any other commit while playing, such as a new `positionBeat`, React may have written
-    // the resting `left`
-    useLayoutEffect(() => {
-        if (livePositionBeat) placeLive();
-    });
 
     return (
         <AddPageFlagMenu
@@ -3288,7 +3280,12 @@ export const TimelinePlayhead = memo(function TimelinePlayhead({
                 }}
                 onBlur={keySteps.end}
                 className="focus-visible:ring-accent pointer-events-auto absolute top-0 z-50 w-12 -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
-                style={{ left, height: grabHeight ?? height }}
+                style={{
+                    left,
+                    height: grabHeight ?? height,
+                    // Its own layer while it moves every frame, so the timeline isn't painted again
+                    willChange: livePositionBeat ? "transform" : undefined,
+                }}
             >
                 {/* UI-20: a 2px line from the headroom strip down, and a head in the strip, centered on
                 the line, so its tip runs into the line */}

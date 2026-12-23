@@ -21,7 +21,11 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useTimelineFollow, type FollowZoomAnchor } from "./useTimelineFollow";
 import { LANE_LABEL_STICKY_CLASS } from "./TimelineBand";
 import clsx from "clsx";
-import { TimelineGridCanvas, TimelineWaveformCanvas } from "./TimelineCanvas";
+import {
+    TimelineGridCanvas,
+    TimelinePlayedWaveformCanvas,
+    TimelineWaveformCanvas,
+} from "./TimelineCanvas";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     clamp,
@@ -539,8 +543,8 @@ const transportNavigation = (props: TimelineCommonProps) =>
 
 /**
  * The waveform lane (UI-12): the waveform in the rest tone, with the played tone laid over it up
- * to the playhead. While playing the played part follows the live position every frame by
- * resizing its clip, so the canvases are never redrawn for it.
+ * to the playhead. While playing the played part follows the live position every frame; its canvas
+ * copies only the pixels the playhead passed.
  */
 const TimelineWaveformLane = memo(function TimelineWaveformLane({
     waveform,
@@ -567,68 +571,35 @@ const TimelineWaveformLane = memo(function TimelineWaveformLane({
     /** While a scrub is down, the played part follows its line (`scrubLineBeat`) */
     scrubLine?: TimelineLiveValue<number | null>;
 }) {
-    const playedRef = useRef<HTMLDivElement>(null);
     const waveformStyle = useUiSettingsStore(
         (state) => state.uiSettings.timelineWaveformStyle,
     );
-    useLayoutEffect(() => {
-        const played = playedRef.current;
-        if (!played) return;
-        if (!livePositionBeat) {
-            const draw = () => {
-                const beat = scrubLine?.get() ?? positionBeat;
-                played.style.width = `${Math.max(0, beat * pixelsPerBeat)}px`;
-            };
-            draw();
-            return scrubLine?.subscribe(draw);
-        }
-        // While playing, and under the pointer while it is down on the timeline (`TimelinePlayhead`)
-        const draw = () => {
-            const beat = scrubLine?.get() ?? livePositionBeat() ?? positionBeat;
-            played.style.width = `${Math.max(0, beat * pixelsPerBeat)}px`;
-        };
-        let frame = 0;
-        const update = () => {
-            draw();
-            frame = requestAnimationFrame(update);
-        };
-        update();
-        const unsubscribe = scrubLine?.subscribe(draw);
-        return () => {
-            cancelAnimationFrame(frame);
-            unsubscribe?.();
-        };
-    }, [livePositionBeat, pixelsPerBeat, positionBeat, scrubLine]);
+    // While playing, and under the pointer while it is down on the timeline (`TimelinePlayhead`)
+    const playedBeat = useCallback(
+        () => scrubLine?.get() ?? livePositionBeat?.() ?? positionBeat,
+        [livePositionBeat, positionBeat, scrubLine],
+    );
+    const canvas = {
+        waveform,
+        width,
+        height,
+        pixelsPerBeat,
+        viewportRef,
+        layerLeft,
+        waveformStyle,
+    };
     return (
         <div
             className="rounded-4 pointer-events-none absolute left-0 overflow-hidden"
             style={{ top, width, height }}
         >
-            <TimelineWaveformCanvas
-                waveform={waveform}
-                width={width}
-                height={height}
-                pixelsPerBeat={pixelsPerBeat}
-                viewportRef={viewportRef}
-                layerLeft={layerLeft}
-                waveformStyle={waveformStyle}
-                tone="rest"
+            <TimelineWaveformCanvas {...canvas} />
+            <TimelinePlayedWaveformCanvas
+                {...canvas}
+                playedBeat={playedBeat}
+                live={livePositionBeat !== undefined}
+                scrubLine={scrubLine}
             />
-            <div
-                ref={playedRef}
-                className="absolute inset-y-0 left-0 overflow-hidden"
-            >
-                <TimelineWaveformCanvas
-                    waveform={waveform}
-                    width={width}
-                    height={height}
-                    pixelsPerBeat={pixelsPerBeat}
-                    viewportRef={viewportRef}
-                    layerLeft={layerLeft}
-                    waveformStyle={waveformStyle}
-                    tone="played"
-                />
-            </div>
         </div>
     );
 });
