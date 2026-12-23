@@ -8,7 +8,7 @@ import renderer from "vite-plugin-electron-renderer";
 import pkg from "./package.json";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
-import { thirdPartyNotices } from "./vite.notices.mjs";
+import { thirdPartyNotices, workerNotices } from "./vite.notices.mjs";
 import { modelImportWorker, ndarrayAliases } from "./vite.modelImport.mjs";
 import { relayBuild } from "./vite.relay.mjs";
 
@@ -37,6 +37,10 @@ export default defineConfig(({ command }) => {
             extensions: [".js", ".ts", ".jsx", ".tsx", ".json"],
         },
         build: {
+            // The licenses of the packages in the bundle: the installed app has no other copy, as
+            // `node_modules` ships only what the main process loads from it. `workerNotices` lists
+            // the web workers' own
+            license: { fileName: "licenses/window-packages.md" },
             rollupOptions: {
                 input: {
                     main: path.join(__dirname, "index.html"),
@@ -45,7 +49,7 @@ export default defineConfig(({ command }) => {
             },
         },
         // The model import worker's Draco decoder (fork #998)
-        worker: { plugins: () => [modelImportWorker()] },
+        worker: { plugins: () => [modelImportWorker(), workerNotices()] },
         plugins: [
             modelImportWorker(),
             // Keep tailwindcss here for the main renderer process
@@ -78,6 +82,7 @@ export default defineConfig(({ command }) => {
                         build: {
                             sourcemap,
                             minify: isBuild,
+                            license: { fileName: "licenses.md" },
                             outDir: "dist-electron/main",
                             rollupOptions: {
                                 external: [
