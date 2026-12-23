@@ -17,204 +17,24 @@ const salesLink = (
 
 const faqs = [
     {
-        question: "What is OpenMarch: On The Move?",
-        answer: (
-            <>
-                <p>
-                    <em>OpenMarch: On The Move</em> is a mobile drill viewer app
-                    for marching band and marching arts performers. The app
-                    allows students to watch drill animations, scrub through the
-                    show timeline, and view their exact position on the field.
-                </p>
-                <p>
-                    Unlike traditional paper coordinate sheets, On The Move
-                    allows performers to see the full drill design and
-                    understand the big picture of the show. Students can study
-                    drill movements, learn sets faster, and visualize how forms
-                    develop across the field.
-                </p>
-            </>
-        ),
+        question: "Hi guys",
+        answer: <p>:3</p>,
     },
     {
-        question: "Who is OpenMarch: On The Move designed for?",
-        answer: (
-            <>
-                <p>
-                    <em>OpenMarch: On The Move</em> is built for performers and
-                    instructional staff who want a faster and clearer way to
-                    understand drill.
-                </p>
-                <p>
-                    This app supports performers across the marching arts,
-                    including:
-                </p>
-                <ul className="list-disc pl-20">
-                    <li>Marching band students</li>
-                    <li>Drum corps performers</li>
-                    <li>Indoor percussion, guard, and winds ensembles</li>
-                </ul>
-                <p>
-                    Students can use the app to watch drill animations, study
-                    their coordinates, and learn sets faster by seeing how forms
-                    develop across the field.
-                </p>
-                <p>
-                    On The Move is also a powerful educational tool for
-                    directors, visual staff, and section leaders. Staff members
-                    can quickly check student positions, review drill sets, and
-                    visualize transitions in real time. This makes it easier to
-                    teach spacing, fix form issues, and help performers
-                    understand their role within the full drill design.
-                </p>
-            </>
-        ),
+        question: "Hi guys",
+        answer: <p>:3</p>,
     },
     {
-        question: "What devices support the On The Move app?",
-        answer: (
-            <>
-                <p>
-                    <em>OpenMarch: On The Move</em> is available on both iOS and
-                    Android devices.
-                </p>
-                <p>
-                    Students can use their smartphone to view drill animations,
-                    review their drill sets, and study their marching
-                    coordinates anywhere.
-                </p>
-            </>
-        ),
+        question: "Hi guys",
+        answer: <p>:3</p>,
     },
     {
-        question: "How do students get their drill in the app?",
-        answer: (
-            <>
-                <p>Directors upload drill files through the OpenMarch Cloud.</p>
-                <p>
-                    Once a student opens the file in the app, they can
-                    immediately begin viewing their marching band drill
-                    animation and coordinates.
-                </p>
-            </>
-        ),
+        question: "Hi guys",
+        answer: <p>:3</p>,
     },
     {
-        question: "Do students/performers need to create an account?",
-        answer: (
-            <>
-                <p>
-                    No. Students/performers do not need to create accounts, and
-                    OpenMarch does not collect student/performer information.
-                </p>
-                <p>
-                    Performers simply download the app, enter their ensemble ID,
-                    and open the drill file provided by their ensemble.
-                </p>
-            </>
-        ),
-    },
-    {
-        question: "Is OpenMarch: On The Move free?",
-        answer: (
-            <>
-                <p>
-                    <em>OpenMarch: On The Move</em> uses a per-seat licensing
-                    model for ensembles, but performers do not pay individually
-                    to use the app. Each ensemble receives{" "}
-                    {FREE_SEATS_PER_ENSEMBLE} free seats. Subsequent seats are
-                    purchased by the ensemble or program for {SEAT_PRICE_LABEL}{" "}
-                    per seat. New ensembles&apos; seats are valid through{" "}
-                    {CURRENT_SEASON_ENDS}.
-                </p>
-                <p>
-                    Students simply download the app on iOS or Android, open the
-                    drill file provided by their ensemble, and begin viewing
-                    their drill.
-                </p>
-                <p>
-                    Licenses allow performers to access the drill viewer without
-                    needing to create accounts or submit personal information.
-                </p>
-                <p>
-                    This approach keeps the app accessible for students while
-                    giving ensembles a simple way to manage access for their
-                    performers.
-                </p>
-            </>
-        ),
-    },
-    {
-        question:
-            "Are seats a one-time purchase, or do they renew each season?",
-        answer: (
-            <>
-                <p>
-                    Seats are purchased for the season, not as a perpetual
-                    one-time buy. Seats must be re-purchased for following
-                    seasons. Licenses do not automatically renew.
-                </p>
-                <p>
-                    Ensembles created before {NEW_ENSEMBLES_FROM} have seats
-                    valid through {PREVIOUS_SEASON_ENDS}. New ensembles have
-                    seats valid through {CURRENT_SEASON_ENDS}.
-                </p>
-                <p>
-                    Need a different date? Contact {salesLink} and we&apos;ll be
-                    happy to help.
-                </p>
-            </>
-        ),
-    },
-    {
-        question: "What can students do inside the drill viewer?",
-        answer: (
-            <>
-                <p>Inside the On The Move drill viewer app, students can:</p>
-                <ul className="list-disc pl-20">
-                    <li>Watch the full marching band drill animation</li>
-                    <li>Scrub through the drill timeline</li>
-                    <li>View drill set by set</li>
-                    <li>See their individual marching dot highlighted</li>
-                    <li>Study how drill forms evolve across the field</li>
-                </ul>
-                <p>
-                    This helps performers better understand the visual design of
-                    the show, not just their individual coordinates.
-                </p>
-            </>
-        ),
-    },
-    {
-        question: "Does the app work offline?",
-        answer: (
-            <>
-                <p>
-                    Yes. Once a drill file has been downloaded, the app can be
-                    used without an internet connection.
-                </p>
-                <p>
-                    Students can review their drill animation and coordinates
-                    anywhere, including at rehearsal, at home, or while
-                    traveling.
-                </p>
-            </>
-        ),
-    },
-    {
-        question: "What drill file types does On The Move support?",
-        answer: (
-            <>
-                <p>Currently, On The Move supports OpenMarch `.dots` files.</p>
-                <p>
-                    OpenMarch also includes a PDF converter that allows you to
-                    import files from other tools, such as Pyware, into
-                    OpenMarch. Directors can convert traditional coordinate
-                    sheets into drill files that can be opened in{" "}
-                    <em>OpenMarch: On The Move</em>.
-                </p>
-            </>
-        ),
+        question: "Hi guys",
+        answer: <p>:3</p>,
     },
 ];
 
