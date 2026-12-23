@@ -23,8 +23,9 @@ import { workspaceSettingsQueryOptions } from "./useWorkspaceSettings";
 
 /**
  * Pages after the last one (endless counts): **+ N counts** after the last page, pages every N
- * counts to the end of the music, and a list of pages (CSV import). All can store counts and measures (and add pages), so
- * they invalidate those queries. A refusal shows its message as a toast.
+ * counts to the end of the music, and a list of pages (CSV import). All can store counts and
+ * measures (and add pages), so they invalidate those queries. A refusal shows its message as a
+ * toast.
  */
 
 const invalidateAppendedPages = async (qc: QueryClient) => {

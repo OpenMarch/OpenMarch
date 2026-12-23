@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { toast } from "sonner";
@@ -18,6 +18,8 @@ import {
 } from "@openmarch/ui";
 import { generatePageNames } from "@openmarch/core";
 import { appendPageListMutationOptions } from "@/hooks/queries/useAppendPages";
+import { MAX_COUNTS_PER_PAGE } from "@/db-functions/appendPages";
+import { MAX_COUNTS_PER_EDIT } from "@/db-functions/endlessCounts";
 import { workspaceSettingsQueryOptions } from "@/hooks/queries/useWorkspaceSettings";
 import { useTimingObjects } from "@/hooks";
 import { useImportPagesDialogStore } from "@/stores/ImportPagesDialogStore";
@@ -26,8 +28,8 @@ import { touchSafeAccept } from "@/utilities/fileAccept";
 import { formatList } from "@/utilities/formatList";
 import {
     EXAMPLE_PAGES_CSV,
-    MAX_COUNTS_PER_PAGE,
     PAGES_CSV_COLUMNS,
+    pagesToAppend,
     planPagesCsv,
     type PagesCsvPlan,
 } from "./pagesCsv";
@@ -40,25 +42,49 @@ import {
 export default function ImportPagesDialog() {
     const open = useImportPagesDialogStore((s) => s.open);
     const setOpen = useImportPagesDialogStore((s) => s.setOpen);
+    // Set as soon as an import starts, before React draws it: a second click adds nothing, and the
+    // dialog stays until the pages are in
+    const importing = useRef(false);
     if (!open) return null;
     return (
-        <Dialog open onOpenChange={setOpen}>
+        <Dialog
+            open
+            onOpenChange={(next) => {
+                if (!importing.current) setOpen(next);
+            }}
+        >
             <DialogContent className="max-h-[90vh] w-[min(32rem,90vw)] overflow-y-auto">
-                <ImportPagesBody close={() => setOpen(false)} />
+                <ImportPagesBody
+                    importing={importing}
+                    close={() => setOpen(false)}
+                />
             </DialogContent>
         </Dialog>
     );
 }
 
-function ImportPagesBody({ close }: { close: () => void }) {
+function ImportPagesBody({
+    importing,
+    close,
+}: {
+    importing: RefObject<boolean>;
+    close: () => void;
+}) {
     const { t } = useTranslate();
     const fileInput = useRef<HTMLInputElement>(null);
     const latestFile = useRef<File>(undefined);
     const [file, setFile] = useState<{ name: string; text: string }>();
     const [readError, setReadError] = useState(false);
     const plan = useMemo(() => file && planPagesCsv(file.text), [file]);
-    const pages = plan?.rows.flatMap((r) => r.page ?? []) ?? [];
-    const ready = pages.length > 0 && pages.length === plan?.rows.length;
+    const counts = plan ? totalCounts(plan) : 0;
+    const ready =
+        !!plan &&
+        plan.rows.length > 0 &&
+        plan.rows.every((r) => r.page) &&
+        counts <= MAX_COUNTS_PER_EDIT;
+    const success =
+        ready &&
+        t("pages.csv.result.success", { pages: plan.rows.length, counts });
 
     const { mutate, isPending } = useMutation(
         appendPageListMutationOptions(useQueryClient(), (added) => {
@@ -68,6 +94,14 @@ function ImportPagesBody({ close }: { close: () => void }) {
             close();
         }),
     );
+
+    const importPages = () => {
+        if (!ready || importing.current) return;
+        importing.current = true;
+        mutate(pagesToAppend(plan), {
+            onSettled: () => (importing.current = false),
+        });
+    };
 
     const onFile = async (chosen: File | undefined) => {
         if (!chosen) return;
@@ -126,6 +160,10 @@ function ImportPagesBody({ close }: { close: () => void }) {
                     }}
                 />
             </div>
+            {/* Always here, so a screen reader hears the file is ready */}
+            <p role="status" className="sr-only">
+                {success}
+            </p>
             {readError && (
                 <p role="alert" className="text-red text-sub">
                     {t("pages.csv.readError")}
@@ -137,7 +175,17 @@ function ImportPagesBody({ close }: { close: () => void }) {
                         <FileCsvIcon size={16} />
                         {file.name}
                     </p>
-                    <PlanResult plan={plan} ready={ready} />
+                    {success ? (
+                        <p className="text-body flex items-center gap-6">
+                            <CheckCircleIcon
+                                size={20}
+                                className="text-green shrink-0"
+                            />
+                            {success}
+                        </p>
+                    ) : (
+                        <PlanProblems plan={plan} />
+                    )}
                     {plan.ignoredColumns.length > 0 && (
                         <p className="text-text/70 text-sub">
                             {t("pages.csv.ignoredColumns", {
@@ -151,32 +199,22 @@ function ImportPagesBody({ close }: { close: () => void }) {
             <Button
                 className="w-full"
                 disabled={!ready || isPending}
-                onClick={() => mutate(pages)}
+                onClick={importPages}
             >
                 {t("pages.csv.importButton", {
-                    count: ready ? pages.length : 0,
+                    count: ready ? plan.rows.length : 0,
                 })}
             </Button>
         </div>
     );
 }
 
-/** Whether the file can be imported, and each row that is in the way */
-function PlanResult({ plan, ready }: { plan: PagesCsvPlan; ready: boolean }) {
+const totalCounts = (plan: PagesCsvPlan) =>
+    plan.rows.reduce((sum, r) => sum + (r.page?.counts ?? 0), 0);
+
+/** Why the file can't be imported, with each row that is in the way */
+function PlanProblems({ plan }: { plan: PagesCsvPlan }) {
     const { t } = useTranslate();
-    if (ready)
-        return (
-            <p className="text-body flex items-center gap-6">
-                <CheckCircleIcon size={20} className="text-green shrink-0" />
-                {t("pages.csv.result.success", {
-                    pages: plan.rows.length,
-                    counts: plan.rows.reduce(
-                        (sum, r) => sum + (r.page?.counts ?? 0),
-                        0,
-                    ),
-                })}
-            </p>
-        );
     const errors = plan.rows.filter((r) => r.error);
     return (
         <div role="alert" className="flex flex-col gap-8">
@@ -186,9 +224,18 @@ function PlanResult({ plan, ready }: { plan: PagesCsvPlan; ready: boolean }) {
                     ? t("pages.csv.missingColumns", {
                           columns: formatList(plan.missingColumns),
                       })
-                    : errors.length > 0
-                      ? t("pages.csv.result.failed", { count: errors.length })
-                      : t("pages.csv.result.empty")}
+                    : plan.duplicateColumns.length > 0
+                      ? t("pages.csv.duplicateColumns", {
+                            columns: formatList(plan.duplicateColumns),
+                        })
+                      : errors.length > 0
+                        ? t("pages.csv.result.failed", { count: errors.length })
+                        : plan.rows.length > 0
+                          ? t("pages.csv.result.tooLong", {
+                                counts: totalCounts(plan),
+                                max: MAX_COUNTS_PER_EDIT,
+                            })
+                          : t("pages.csv.result.empty")}
             </p>
             {errors.length > 0 && (
                 <ul className="text-red text-sub bg-fg-2 border-stroke rounded-6 flex max-h-[8rem] flex-col gap-2 overflow-y-auto border px-8 py-6">
@@ -225,10 +272,10 @@ function PagesPreview({ plan }: { plan: PagesCsvPlan }) {
             <table className="text-sub w-full text-left [&_td]:px-8 [&_td]:py-2 [&_th]:px-8 [&_th]:py-4">
                 <thead className="bg-fg-2 sticky top-0 z-10">
                     <tr>
-                        <th>{t("pages.csv.pageColumn")}</th>
-                        <th>{t("inspector.page.counts")}</th>
-                        <th>{t("inspector.page.subset")}</th>
-                        <th>{t("inspector.page.notes")}</th>
+                        <th scope="col">{t("pages.csv.pageColumn")}</th>
+                        <th scope="col">{t("inspector.page.counts")}</th>
+                        <th scope="col">{t("inspector.page.subset")}</th>
+                        <th scope="col">{t("inspector.page.notes")}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -237,7 +284,7 @@ function PagesPreview({ plan }: { plan: PagesCsvPlan }) {
                             <td>{names[i]}</td>
                             <td>{page?.counts}</td>
                             <td>{page?.subset ? t("pages.csv.yes") : "-"}</td>
-                            <td className="break-words">
+                            <td className="break-words whitespace-pre-line">
                                 {page?.notes ?? "-"}
                             </td>
                         </tr>

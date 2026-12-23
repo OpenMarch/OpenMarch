@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-    EXAMPLE_PAGES_CSV,
-    MAX_COUNTS_PER_PAGE,
-    planPagesCsv,
-} from "../pagesCsv";
+import { EXAMPLE_PAGES_CSV, pagesToAppend, planPagesCsv } from "../pagesCsv";
+import { MAX_COUNTS_PER_PAGE } from "@/db-functions/appendPages";
 
 const errorsOf = (text: string) =>
     planPagesCsv(text).rows.map((r) => r.error ?? null);
@@ -79,5 +76,45 @@ describe("planPagesCsv", () => {
         expect(plan.rows.length).toBeGreaterThan(2);
         expect(plan.rows.every((r) => r.page)).toBe(true);
         expect(plan.ignoredColumns).toEqual([]);
+    });
+
+    it("stops at a row it can't tell apart, instead of dropping what is in it", () => {
+        expect(
+            errorsOf(
+                'counts,subset,notes\n8,no,Halfway, then hold\n8,no,6" step\n8,no,"Opener\n16,no,\n',
+            ),
+        ).toEqual([
+            { code: "extraCells", value: "then hold" },
+            null,
+            { code: "badQuotes", value: "" },
+        ]);
+    });
+
+    it("refuses a header with a column twice", () => {
+        expect(planPagesCsv("counts,notes,Count\n8,,16\n")).toMatchObject({
+            rows: [],
+            duplicateColumns: ["counts"],
+        });
+    });
+
+    it("reads the other ways spreadsheets write the same thing", () => {
+        const plan = planPagesCsv("Count;Subset;Note\n8.0;Y;a\n4;n;b, c\n");
+        expect(plan.rows.map((r) => r.page)).toEqual([
+            { counts: 8, subset: true, notes: "a" },
+            { counts: 4, subset: false, notes: "b, c" },
+        ]);
+    });
+
+    it("stores notes as the text in the file, with its line breaks", () => {
+        const plan = planPagesCsv(
+            'counts,notes\n8,"Move <slowly> & hold\nthen turn"\n8,\n',
+        );
+        expect(plan.rows[0]?.page?.notes).toBe(
+            "Move <slowly> & hold\nthen turn",
+        );
+        expect(pagesToAppend(plan).map((p) => p.notes)).toEqual([
+            "<p>Move &lt;slowly&gt; &amp; hold<br>then turn</p>",
+            null,
+        ]);
     });
 });

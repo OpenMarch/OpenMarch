@@ -61,7 +61,13 @@ test("imports pages from a CSV file and undoes them in one step", async ({
     await expect(dialog.getByRole("cell", { name: "1A" })).toBeVisible();
     expect(await saved(show)).toEqual(before);
 
-    await dialog.getByRole("button", { name: "Import 3 pages" }).click();
+    // Two clicks before the button can be drawn off: still one import
+    await dialog
+        .getByRole("button", { name: "Import 3 pages" })
+        .evaluate((button: HTMLElement) => {
+            button.click();
+            button.click();
+        });
     await expect(dialog).toBeHidden();
     const ruler = page.getByTestId("timeline-page-ruler");
     const boxes = ruler.getByRole("button", { name: /^Page / });
@@ -71,7 +77,7 @@ test("imports pages from a CSV file and undoes them in one step", async ({
     ).toBeVisible();
     const after = await saved(show);
     expect(after.pages.slice(1)).toEqual([
-        { start: 1, is_subset: 0, notes: "Opener" },
+        { start: 1, is_subset: 0, notes: "<p>Opener</p>" },
         { start: 9, is_subset: 1, notes: null },
         { start: 13, is_subset: 0, notes: null },
     ]);

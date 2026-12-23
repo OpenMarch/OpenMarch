@@ -113,18 +113,49 @@ export async function appendPagesToEnd({
     );
 }
 
+/** The most counts one page in a list can have: past any real page, so a slip is caught */
+export const MAX_COUNTS_PER_PAGE = 256;
+
 /** A page to add after the last one */
 export interface PageToAppend {
     readonly counts: number;
-    readonly subset: boolean;
-    readonly notes: string | null;
+    readonly subset?: boolean;
+    /** HTML, as pages store them */
+    readonly notes?: string | null;
 }
 
 /**
- * Adds `pages` in order after the last page (**Import pages from CSV**, #251) as one undoable edit.
- * Each flag is added as **+** adds one, after the counts up to the last flag are stored in one
- * append. Pages already there are left alone. Returns the pages added.
+ * Adds `pages` in order after the last page, inside a `transactionWithHistory`. Each flag is added
+ * as **+** adds one, after the counts up to the last flag are stored in one append. Pages already
+ * there are left alone. Returns the new pages' ids, in order.
  */
+export async function appendPageListInTransaction({
+    tx,
+    pages,
+}: {
+    tx: DbTransaction;
+    pages: readonly PageToAppend[];
+}): Promise<number[]> {
+    const bad = pages.find((p) => !Number.isInteger(p.counts) || p.counts < 1);
+    if (bad) refuse(`can't add a page of ${bad.counts} counts`);
+    let beat = await lastFlagBeat(tx);
+    const total = pages.reduce((sum, p) => sum + p.counts, 0);
+    await ensureCountsInTransaction({ tx, through: beat + total });
+    const added: number[] = [];
+    for (const { counts, subset, notes } of pages) {
+        beat += counts;
+        const { page } = await addPageFlagInTransaction({ tx, beat, subset });
+        if (notes)
+            await updatePagesInTransaction({
+                tx,
+                modifiedPages: [{ id: page.id, notes }],
+            });
+        added.push(page.id);
+    }
+    return added;
+}
+
+/** A list of pages after the last one (**Import pages from CSV**, #251) as one undoable edit */
 export async function appendPageList({
     db,
     pages,
@@ -133,27 +164,10 @@ export async function appendPageList({
     pages: readonly PageToAppend[];
 }): Promise<number> {
     if (pages.length === 0) return 0;
-    return await transactionWithHistory(db, "appendPageList", async (tx) => {
-        const bad = pages.find(
-            (p) => !Number.isInteger(p.counts) || p.counts < 1,
-        );
-        if (bad) refuse(`can't add a page of ${bad.counts} counts`);
-        let beat = await lastFlagBeat(tx);
-        const total = pages.reduce((sum, p) => sum + p.counts, 0);
-        await ensureCountsInTransaction({ tx, through: beat + total });
-        for (const { counts, subset, notes } of pages) {
-            beat += counts;
-            const { page } = await addPageFlagInTransaction({
-                tx,
-                beat,
-                subset,
-            });
-            if (notes)
-                await updatePagesInTransaction({
-                    tx,
-                    modifiedPages: [{ id: page.id, notes }],
-                });
-        }
-        return pages.length;
-    });
+    const added = await transactionWithHistory(
+        db,
+        "appendPageList",
+        async (tx) => await appendPageListInTransaction({ tx, pages }),
+    );
+    return added.length;
 }

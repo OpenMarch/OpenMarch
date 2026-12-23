@@ -97,9 +97,13 @@ describeDbTests("appending a list of pages", (it) => {
             db,
             pages: [
                 { counts: 8, subset: false, notes: null },
-                { counts: 12, subset: false, notes: null },
+                { counts: 12, subset: true, notes: "A" },
             ],
         });
+        expect((await details(db)).slice(-2)).toEqual([
+            [0, null],
+            [1, "A"],
+        ]);
         expect(await ranges(db)).toEqual([
             [0, 1],
             [1, 9],

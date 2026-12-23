@@ -1886,7 +1886,8 @@
                 "unknownPrefix": "No section uses the prefix \"{value}\"; add a section column",
                 "ambiguousPrefix": "The prefix \"{value}\" is shared by several sections; add a section column",
                 "duplicateInFile": "{value} appears more than once in the file",
-                "duplicateInShow": "{value} already exists in this show"
+                "duplicateInShow": "{value} already exists in this show",
+                "badQuotes": "A cell that starts with a quote (\") has to end with one"
             },
             "ignoredColumns": "Ignoring columns: {columns}",
             "importButton": "{count, plural, =0 {Import} =1 {Import 1 marcher} other {Import {count} marchers}}",
@@ -2245,17 +2246,21 @@
             "result": {
                 "success": "{pages, plural, one {# page} other {# pages}} ready to import, {counts, plural, one {# count} other {# counts}} in all",
                 "failed": "{count, plural, one {# row has a problem.} other {# rows have problems.}} Fix the file and choose it again:",
-                "empty": "This file doesn't have any pages in it"
+                "empty": "This file doesn't have any pages in it",
+                "tooLong": "This file adds {counts, number} counts; one import can add up to {max, number}"
             },
             "error": {
                 "missingCounts": "Line {line}: Missing counts",
                 "invalidCounts": "Line {line}: \"{value}\" is not a whole number of counts, 1 or more",
                 "tooManyCounts": "Line {line}: {value} counts is too many; a page can have up to {max}",
-                "unknownSubset": "Line {line}: \"{value}\" is not a subset value; use yes or no"
+                "unknownSubset": "Line {line}: \"{value}\" is not a subset value; use yes or no",
+                "extraCells": "Line {line}: \"{value}\" is past the last column. Put quotes around notes that have a comma",
+                "badQuotes": "Line {line}: A cell that starts with a quote (\") has to end with one"
             },
             "pageColumn": "Page",
             "yes": "Yes",
-            "importButton": "{count, plural, =0 {Import} one {Import # page} other {Import # pages}}"
+            "importButton": "{count, plural, =0 {Import} one {Import # page} other {Import # pages}}",
+            "duplicateColumns": "The file has more than one {columns} column"
         },
         "deleteWithMoves": {
             "changed": "{count, plural, =1 {Page {pages} changed} other {Pages {pages} changed}}",
