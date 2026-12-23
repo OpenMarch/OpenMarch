@@ -2060,7 +2060,9 @@ describe("Fit (UI-12 review)", () => {
         onZoom,
         onFittedChange,
         overrides = {},
+        fit = {},
     }: {
+        fit?: { fitBeatCount?: number; fitPending?: boolean };
         initial: number;
         fitted: boolean;
         onZoom: (pixelsPerBeat: number) => void;
@@ -2074,6 +2076,7 @@ describe("Fit (UI-12 review)", () => {
                 <ShortcutDispatcher overrides={overrides} />
                 <ExpandedTimeline
                     {...commonProps}
+                    {...fit}
                     showTransport={false}
                     pixelsPerBeat={pixelsPerBeat}
                     onPixelsPerBeatChange={(next) => {
@@ -2147,6 +2150,52 @@ describe("Fit (UI-12 review)", () => {
         act(() => observers.forEach((observe) => observe()));
         expect(onZoom).toHaveBeenLastCalledWith(20);
         expect(onFittedChange).not.toHaveBeenCalled();
+    });
+
+    describe("while the music is still being read", () => {
+        const open = (fitted: boolean, initial: number) => {
+            const onZoom = vi.fn();
+            const onFittedChange = vi.fn();
+            const zoomed = (fit: {
+                fitBeatCount: number;
+                fitPending: boolean;
+            }) => (
+                <Zoomed {...{ initial, fitted, onZoom, onFittedChange, fit }} />
+            );
+            // Half the show's length: the counts, which fit at 20px a beat
+            const view = render(zoomed({ fitBeatCount: 16, fitPending: true }));
+            return { ...view, zoomed, onZoom, onFittedChange };
+        };
+
+        it("keeps a zoom that turns out to show less than the whole show", () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(
+                false,
+                16,
+            );
+            // The music runs on to twice the counts, which fit at 10
+            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+            expect(onZoom).not.toHaveBeenCalled();
+            expect(onFittedChange).not.toHaveBeenCalled();
+        });
+
+        it("fits a zoom smaller than the show once its length is known", () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(
+                false,
+                16,
+            );
+            expect(onZoom).not.toHaveBeenCalled();
+            rerender(zoomed({ fitBeatCount: 16, fitPending: false }));
+            expect(onZoom).toHaveBeenLastCalledWith(20);
+            expect(onFittedChange).toHaveBeenLastCalledWith(true);
+        });
+
+        it("fits what it knows of a show that opens fitted, then the rest", () => {
+            const { rerender, zoomed, onZoom, onFittedChange } = open(true, 16);
+            expect(onZoom).toHaveBeenLastCalledWith(20);
+            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
+            expect(onZoom).toHaveBeenLastCalledWith(10);
+            expect(onFittedChange).not.toHaveBeenCalled();
+        });
     });
 
     it("leaves Shift+Z to an open dialog, and ignores a held key", () => {

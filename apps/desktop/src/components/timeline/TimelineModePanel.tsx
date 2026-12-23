@@ -685,6 +685,7 @@ export default function TimelineModePanel() {
                     pageFlagMove={pageFlagMove}
                     countGrid={countGrid}
                     fitBeat={stopBeat}
+                    fitPending={envelopeLoading === "music"}
                     onSetPageSubset={(pageId, subset) =>
                         updatePages({
                             modifiedPagesArgs: [

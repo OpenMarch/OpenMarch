@@ -155,6 +155,7 @@ const useTimelineZoom = ({
     pixelsPerBeat,
     beatCount,
     model,
+    fitPending,
     leadingInset,
     trailingInset,
     playheadBeat,
@@ -168,6 +169,8 @@ const useTimelineZoom = ({
     beatCount: number;
     /** What is drawn, whose counts can run past the ones Fit fits */
     model: TimelineViewModel;
+    /** Whether `beatCount` may still grow, as the show opens and its music is read */
+    fitPending: boolean;
     leadingInset: number;
     /** Room after the last beat (`TIMELINE_END_INSET`), left out of the fit */
     trailingInset: number;
@@ -331,11 +334,12 @@ const useTimelineZoom = ({
     }, [followAnchor, viewportRef, zoomTo]);
 
     // Never smaller than the show: a remembered zoom from a longer show, a wider window, or a
-    // remembered Fit fits this one
+    // remembered Fit fits this one. A zoom that isn't fitted waits for the show's whole length:
+    // fitted to the counts alone, it would be lost to the music running past them
     useEffect(() => {
         if (fitValue === null || !onPixelsPerBeatChange) return;
         if (
-            (rememberedFitted || pixelsPerBeat < fitValue) &&
+            (rememberedFitted || (!fitPending && pixelsPerBeat < fitValue)) &&
             Math.abs(pixelsPerBeat - fitValue) > 0.01
         ) {
             autoFitted.current = true;
@@ -345,7 +349,7 @@ const useTimelineZoom = ({
         }
         // Only when the fit itself changes, or on the first measure
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fitValue]);
+    }, [fitValue, fitPending]);
 
     // Remember whether the timeline is fitted, so the next show opens fitted too. Not in the
     // commit where the effect above fits a resize: the zoom here is still the old one, and
@@ -356,8 +360,9 @@ const useTimelineZoom = ({
             return;
         }
         if (fitValue === null || rememberedFitted === isFitted) return;
+        if (fitPending) return;
         onFittedChange?.(isFitted);
-    }, [fitValue, isFitted, onFittedChange, rememberedFitted]);
+    }, [fitPending, fitValue, isFitted, onFittedChange, rememberedFitted]);
 
     // The same function across zooms and beats, so the transport and the Fit action stay put
     const fit = useLatestCallback(() => {
@@ -919,6 +924,7 @@ const TimelineSurface = memo(function TimelineSurface({
         // Fit fits up to where playback stops (endless counts rule 7), not the counts drawn past it
         beatCount: props.fitBeatCount ?? model.beatCount,
         model,
+        fitPending: props.fitPending ?? false,
         leadingInset: initialPageWidth,
         trailingInset: TIMELINE_END_INSET,
         playheadBeat: positionBeat,
