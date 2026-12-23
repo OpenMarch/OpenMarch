@@ -264,6 +264,19 @@ describeDbTests("Performer list pending deletions", (it) => {
         expect(useSidebarModalStore.getState().isOpen).toBe(false);
     });
 
+    it("Escape closes the panel when it also deselects performers", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        // As the app's shortcuts do when they take a key
+        const shortcut = (event: KeyboardEvent) => event.preventDefault();
+        document.addEventListener("keydown", shortcut, true);
+        await panel.user.keyboard("{Escape}");
+        document.removeEventListener("keydown", shortcut, true);
+        expect(useSidebarModalStore.getState().isOpen).toBe(false);
+    });
+
     it("drops them when the sidebar closes", async ({
         db,
         marchersAndPages: _,

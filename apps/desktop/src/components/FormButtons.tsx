@@ -76,7 +76,12 @@ export default function FormButtons({
                                             <T keyName="formButtons.saveChanges" />
                                         </Button>
                                     </AlertDialogTrigger>
-                                    <AlertDialogContent>
+                                    <AlertDialogContent
+                                        // Closes this warning only, not the sidebar panel under it
+                                        onEscapeKeyDown={(event) =>
+                                            event.stopPropagation()
+                                        }
+                                    >
                                         <AlertDialogTitle>
                                             {alertDialogTitle}
                                         </AlertDialogTitle>
