@@ -522,6 +522,21 @@ export function pageFlagMoveBlock(
 }
 
 /**
+ * The last flag can go anywhere past the stored counts (they are stored when it lands): only
+ * moves stop it, so past the beat after the furthest edge nothing can.
+ */
+const furthestEdge = (grid: PageGrid, rows: RippleRows, from: number) => {
+    let furthest = Math.max(grid.beatIds.length, from);
+    for (const row of [
+        ...rows.timelines,
+        ...rows.transitions,
+        ...rows.assignments,
+    ])
+        furthest = Math.max(furthest, row.end_beat);
+    return furthest;
+};
+
+/**
  * Where page `pageId`'s flag can go (`PageFlagMoveLimits`), from the grid and timeline rows read
  * once: the beats reachable from the flag, one at a time outward, before something stops it.
  * Null for home, a page that doesn't exist, and outside timeline mode's grid rules.
@@ -537,16 +552,7 @@ export function planPageFlagMoveLimits(
     const next = grid.pages[index + 1];
     const previous = grid.pages[index - 1]!;
     const from = page.end;
-    // The last flag can go anywhere past the stored counts (they are stored when it lands): only
-    // moves stop it, so it walks to just past the furthest edge, and then nothing can
-    let furthest = Math.max(grid.beatIds.length, from);
-    if (!next)
-        for (const row of [
-            ...rows.timelines,
-            ...rows.transitions,
-            ...rows.assignments,
-        ])
-            furthest = Math.max(furthest, row.end_beat);
+    const furthest = furthestEdge(grid, rows, from);
     const walk = (step: -1 | 1) => {
         const bound =
             step < 0 ? page.start + 1 : next ? next.end - 1 : furthest + 1;
@@ -599,6 +605,36 @@ export function planPageFlagMoveLimits(
         maxBlock: up.block,
         holes: [...down.holes, ...up.holes].sort((a, b) => a.beat - b.beat),
     };
+}
+
+/**
+ * Whether the flag of the page at `index` can land on `beat`: what `planPageFlagMoveLimits` says
+ * of that beat (inside its `min` and `max`, and not a hole), from one plan instead of one for
+ * every beat between the flag's neighbors.
+ */
+export function pageFlagCanLandOn(
+    grid: PageGrid,
+    rows: RippleRows,
+    index: number,
+    beat: number,
+): boolean {
+    if (index <= 0) return false;
+    const page = grid.pages[index]!;
+    const next = grid.pages[index + 1];
+    const from = page.end;
+    if (beat === from) return true;
+    const free = (at: number) =>
+        pageFlagMoveBlock(
+            grid,
+            gridWithFlagAt(grid, index, at),
+            rows,
+            from,
+            at,
+        ) === null;
+    if (beat < from) return beat > page.start && free(beat);
+    if (next) return beat < next.end && free(beat);
+    // The last flag can go anywhere past every move, when it can go just past them
+    return free(Math.min(beat, furthestEdge(grid, rows, from) + 1));
 }
 
 /** `planPageFlagMoveLimits` read from the database (`tx`, or a connection under the write lock). */
@@ -674,13 +710,11 @@ export async function movePageFlagInTransaction({
     const page = grid.pages[index]!;
     const from = page.end;
     if (beat === from) return { pageId, from, to: beat };
-    const limits = planPageFlagMoveLimits(
-        grid,
-        await readRippleRows(tx),
-        pageId,
-    )!;
-    const hole = limits.holes.find((h) => h.beat === beat);
-    if (beat < limits.min || beat > limits.max || hole) {
+    const rows = await readRippleRows(tx);
+    if (!pageFlagCanLandOn(grid, rows, index, beat)) {
+        // Every beat is planned only to word the refusal
+        const limits = planPageFlagMoveLimits(grid, rows, pageId)!;
+        const hole = limits.holes.find((h) => h.beat === beat);
         const block =
             hole?.block ??
             (beat < limits.min ? limits.minBlock : limits.maxBlock);
@@ -695,26 +729,32 @@ export async function movePageFlagInTransaction({
         );
     }
     const next = grid.pages[index + 1];
-    await withTimelinePageRipple(tx, async () => {
-        if (next) {
-            const nextIsLast = index + 1 === grid.pages.length - 1;
-            const lastPageCounts = nextIsLast ? await lastPageCountsIn(tx) : 0;
-            await tx
-                .update(schema.pages)
-                .set({ start_beat: grid.beatIds[beat]! })
-                .where(eq(schema.pages.id, next.id));
-            // The last flag is its page's start plus `last_page_counts`: keep it where it was
-            if (nextIsLast)
+    await withTimelinePageRipple(
+        tx,
+        async () => {
+            if (next) {
+                const nextIsLast = index + 1 === grid.pages.length - 1;
+                const lastPageCounts = nextIsLast
+                    ? await lastPageCountsIn(tx)
+                    : 0;
+                await tx
+                    .update(schema.pages)
+                    .set({ start_beat: grid.beatIds[beat]! })
+                    .where(eq(schema.pages.id, next.id));
+                // The last flag is its page's start plus `last_page_counts`: keep it where it was
+                if (nextIsLast)
+                    await updateLastPageCounts({
+                        tx,
+                        lastPageCounts: next.start + lastPageCounts - beat,
+                    });
+            } else
                 await updateLastPageCounts({
                     tx,
-                    lastPageCounts: next.start + lastPageCounts - beat,
+                    lastPageCounts: beat - page.start,
                 });
-        } else
-            await updateLastPageCounts({
-                tx,
-                lastPageCounts: beat - page.start,
-            });
-    });
+        },
+        { grid, rows },
+    );
     return { pageId, from, to: beat };
 }
 

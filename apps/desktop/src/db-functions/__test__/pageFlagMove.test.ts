@@ -11,8 +11,13 @@ import {
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
 import { performRedo, performUndo, transactionWithHistory } from "../history";
-import { movePageFlag, pageFlagMoveLimits } from "../pageFlags";
-import { readPageGrid } from "../timelineRipple";
+import {
+    movePageFlag,
+    pageFlagCanLandOn,
+    pageFlagMoveLimits,
+    planPageFlagMoveLimits,
+} from "../pageFlags";
+import { readPageGrid, readRippleRows } from "../timelineRipple";
 import { TimelineWriteError } from "../timelineErrors";
 import { moveMarchersInRangeInTransaction } from "../timelineMoves";
 
@@ -414,5 +419,62 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                 await expectNumberOfChanges.test(db, 3, state);
             },
         );
+    });
+});
+
+describeDbTests("asking whether a page flag can land on one beat", (it) => {
+    it("answers as planning every beat does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await setUp(db);
+        const seen = { free: 0, refused: 0, holes: 0, pastTheEnd: 0 };
+        const compare = async () => {
+            const { grid, rows } = await db.transaction(async (tx) => ({
+                grid: await readPageGrid(tx),
+                rows: await readRippleRows(tx),
+            }));
+            for (const [index, page] of grid.pages.entries()) {
+                const limits = planPageFlagMoveLimits(grid, rows, page.id);
+                for (let beat = -2; beat <= 130; beat++) {
+                    const expected =
+                        limits !== null &&
+                        beat >= limits.min &&
+                        beat <= limits.max &&
+                        !limits.holes.some((h) => h.beat === beat);
+                    expect(
+                        pageFlagCanLandOn(grid, rows, index, beat),
+                        `page ${page.id} at ${beat}`,
+                    ).toBe(expected);
+                    seen[expected ? "free" : "refused"]++;
+                    if (expected && beat > 97) seen.pastTheEnd++;
+                }
+                seen.holes += limits?.holes.length ?? 0;
+            }
+        };
+        await compare();
+        // Clips on, across and inside page boxes, and one past the last flag
+        for (const [start, end] of [
+            [3, 6],
+            [9, 13],
+            [11, 21],
+            [20, 25],
+            [25, 29],
+            [41, 45],
+            [52, 60],
+        ] as const) {
+            await makeClip(db, start, end);
+            await compare();
+        }
+        for (const [pageId, beat] of [
+            [2, 15],
+            [5, 43],
+            [6, 70],
+        ] as const) {
+            await movePageFlag({ db, pageId, beat }).catch(() => {});
+            await compare();
+        }
+        for (const [kind, count] of Object.entries(seen))
+            expect(count, kind).toBeGreaterThan(0);
     });
 });
