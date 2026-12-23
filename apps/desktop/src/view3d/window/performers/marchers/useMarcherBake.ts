@@ -172,6 +172,34 @@ export function useMarcherBake(
     // a bake that only stands in keeps the value it was made under
     if (!bake) shown.current = null;
     else if (!waiting) shown.current = { bake, keep: offThread?.keep ?? "" };
-    useEffect(() => () => bake?.texture.dispose(), [bake]);
+    useBakeTextures(bake, made);
     return { bake, waiting };
+}
+
+/**
+ * Lets go of every bake's texture once it's neither drawn nor `made` to be
+ * drawn next: one held back (`hold`) can be replaced, or the view closed,
+ * before it ever was.
+ */
+function useBakeTextures(
+    drawn: ChannelBake | null,
+    made: ChannelBake | null,
+): void {
+    const kept = useRef(new Set<ChannelBake>());
+    useEffect(() => {
+        for (const bake of kept.current) {
+            if (bake === drawn || bake === made) continue;
+            bake.texture.dispose();
+            kept.current.delete(bake);
+        }
+        if (drawn) kept.current.add(drawn);
+        if (made) kept.current.add(made);
+    }, [drawn, made]);
+    useEffect(() => {
+        const bakes = kept.current;
+        return () => {
+            for (const bake of bakes) bake.texture.dispose();
+            bakes.clear();
+        };
+    }, []);
 }

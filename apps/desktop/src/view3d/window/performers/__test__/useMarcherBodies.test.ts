@@ -22,6 +22,7 @@ import type { MarcherFlats } from "../marchers/useMarcherFlats";
 import type { FlatsResources } from "../marchers/marcherBodies";
 import * as flatsAtlas from "../marchers/flatsAtlas";
 import type { BakeRequest } from "../marchers/motionProtocol";
+import * as channelBake from "@/view3d/render/channelBake";
 import type { BakedChannels } from "@/view3d/render/channelBake";
 import { holdRowName } from "../marchers/hornRows";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
@@ -291,6 +292,64 @@ describe("useMarcherBodies with a motion worker", () => {
             art: { flats: none, composing: false },
         });
         expect(result.current.waiting).toBe(false);
+    });
+
+    /** The textures of every bake finished since, and how often each was let go of. */
+    const watchTextures = () => {
+        const made: { rows: string[]; disposed: () => number }[] = [];
+        const finish = channelBake.finishBake;
+        vi.spyOn(channelBake, "finishBake").mockImplementation((...args) => {
+            const bake = finish(...args);
+            const dispose = vi.spyOn(bake.texture, "dispose");
+            made.push({
+                rows: Object.keys(bake.rows),
+                disposed: () => dispose.mock.calls.length,
+            });
+            return bake;
+        });
+        return made;
+    };
+    const none: FlatsResources = new Map();
+    const composing = { flats: none, composing: true };
+
+    it("lets go of a bake that waited for its art when a newer one replaces it", async () => {
+        const made = watchTextures();
+        const { result, rerender, answer, unmount } = await setup({
+            art: { flats: artOf("worn"), composing: false },
+        });
+        rerender({ hold: "carry", keep: "one", art: composing });
+        await answer(0);
+        expect(made).toHaveLength(2);
+        expect(made.map((m) => m.disposed())).toEqual([0, 0]);
+        rerender({ hold: "trail", keep: "one", art: composing });
+        // never drawn; the first still is
+        expect(made.map((m) => m.disposed())).toEqual([0, 1]);
+        await answer(1);
+        rerender({
+            hold: "trail",
+            keep: "one",
+            art: { flats: artOf("next"), composing: false },
+        });
+        expect(result.current.waiting).toBe(false);
+        expect(made.map((m) => m.disposed())).toEqual([1, 1, 0]);
+        unmount();
+        expect(made.map((m) => m.disposed())).toEqual([1, 1, 1]);
+    });
+
+    it("lets go of it when the view closes first, and of one made here too", async () => {
+        vi.spyOn(console, "warn").mockReturnValue();
+        const made = watchTextures();
+        const { rerender, answer, asked, unmount } = await setup({
+            art: { flats: artOf("worn"), composing: false },
+        });
+        rerender({ hold: "carry", keep: "one", art: composing });
+        await act(async () => asked[0].reject(new Error("crashed")));
+        expect(made).toHaveLength(2);
+        rerender({ hold: "trail", keep: "one", art: composing });
+        expect(made.map((m) => m.disposed())).toEqual([0, 1]);
+        await answer(1);
+        unmount();
+        expect(made.map((m) => m.disposed())).toEqual([1, 1, 1]);
     });
 
     it("bakes here when the worker can't", async () => {
