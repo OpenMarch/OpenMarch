@@ -30,8 +30,7 @@ const serve = (change: AxiosAdapter) =>
               }
             : change(config),
     );
-const noNetwork: AxiosAdapter = () =>
-    Promise.reject(new Error("Network Error"));
+const noNetwork = () => Promise.reject<never>(new Error("Network Error"));
 
 const error = vi.spyOn(toast, "error");
 beforeAll(async () => {
@@ -109,9 +108,9 @@ it.each(["Set as active", "Delete"])(
 it("still says so for each file when the panel has closed", async () => {
     let fail!: () => void;
     const answered = new Promise<void>((resolve) => (fail = resolve));
-    serve(async (config) => {
+    serve(async () => {
         await answered;
-        return noNetwork(config);
+        return noNetwork();
     });
     const { unmount } = show();
     await choose(0, "Delete");
