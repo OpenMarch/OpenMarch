@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { schema } from "@/global/database/db";
+import { withTimelineWriteLock } from "./history";
 import { DbConnection, DbTransaction } from "./types";
 import {
     EMPTY_SHOW_CAMERAS,
@@ -60,13 +61,17 @@ export async function updateShowCameras({
 }): Promise<ShowCameras> {
     const validated = showCamerasSchema.parse(cameras);
     const json_data = JSON.stringify(validated);
-    await db
-        .insert(schema.view3d_cameras)
-        .values({ id: VIEW3D_CAMERAS_ROW_ID, json_data })
-        .onConflictDoUpdate({
-            target: schema.view3d_cameras.id,
-            set: { json_data },
-        })
-        .run();
+    // Under the history lock: written inside an edit's open transaction, it would be undone with that
+    // edit when it's refused, or with an agent's dry run, which always rolls back
+    await withTimelineWriteLock(() =>
+        db
+            .insert(schema.view3d_cameras)
+            .values({ id: VIEW3D_CAMERAS_ROW_ID, json_data })
+            .onConflictDoUpdate({
+                target: schema.view3d_cameras.id,
+                set: { json_data },
+            })
+            .run(),
+    );
     return validated;
 }

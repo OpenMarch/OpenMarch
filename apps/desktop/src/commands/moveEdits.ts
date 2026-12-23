@@ -62,9 +62,9 @@ import type { CommandDefinition } from "./types";
  * The Expert move edits for agents (council plan 2026-12-11, Structure and checks; #357 wave 3):
  * **Split at playhead** (UI-27), **Merge** (UI-25), **Split into a new move**, a clip's drag and
  * edge drags (shift, resize), **Rename**, and **Delete** behind the person's request card
- * (`delete_moves`). Each is one undo step running the timeline's own writes, and each plan calls
- * the write's own checks (`checkMerge`, `checkShiftTimeline`, `timelineResizeRefusal`), so a dry
- * run refuses what the write would.
+ * (`delete_moves`). Each is one undo step running the timeline's own writes. A dry run rehearses
+ * that write and rolls it back (`writeStep`), so it refuses what the write would, a hold the edit
+ * would break (`E-H1`, found only at the commit) included.
  *
  * A move is named by its `mv_` id (`list_moves`, `get_motion`), or the way a person points at its
  * clip: a performer in it and a count (`at`), the page and the count in it as `get_context`
@@ -415,12 +415,6 @@ export const splitMoveCommand: CommandDefinition<SplitMoveParams> = {
             count: params.at.count,
             beat: planned.beat,
         };
-        if (ctx.dryRun)
-            return succeed(tolgee.t("commands.splitMove.summaryDryRun"), {
-                target,
-                changed: { marchers: ids(planned.move.marcherIds) },
-                dryRun: true,
-            });
         const written = await writeStep(
             ctx,
             "splitMove",
@@ -459,6 +453,13 @@ export const splitMoveCommand: CommandDefinition<SplitMoveParams> = {
                           ids: motionChanged.map((m) => m.marcherId),
                       },
                   ];
+        if (ctx.dryRun)
+            return succeed(tolgee.t("commands.splitMove.summaryDryRun"), {
+                target,
+                changed: { marchers: ids(move.marcherIds) },
+                dryRun: true,
+                ...(warnings.length > 0 ? { warnings } : {}),
+            });
         return succeed(tolgee.t("commands.splitMove.summary"), {
             target,
             changed: {

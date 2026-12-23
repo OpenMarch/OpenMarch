@@ -709,6 +709,14 @@ describeDbTests("split_move and merge_move_into_page", (it) => {
     }) => {
         await startTimelineResolver(db);
         await curveMove(db, { start: 9, end: 17 });
+        const dry = await runCommand(
+            splitMoveCommand,
+            {
+                performer: 1,
+                at: { page: await pageStarting(db, 9), count: 4 },
+            },
+            { surface: "agent", db, dryRun: true },
+        );
         const call = agentOverMcp();
         const result = (await call("split_move", {
             performer: "m_1",
@@ -727,6 +735,12 @@ describeDbTests("split_move and merge_move_into_page", (it) => {
             expect(id).toMatch(/^m_\d+$/);
             expect(result.changed.marchers).toContain(id);
         }
+        // The dry run says so too
+        expect(dry.result).toMatchObject({
+            ok: true,
+            dryRun: true,
+            warnings: [{ code: "motion_changed", message: warning!.message }],
+        });
         expect(warning!.message).toBe(
             warning!.ids.length === 1
                 ? "1 performer's motion changed around the split count."
@@ -746,6 +760,22 @@ describeDbTests("split_move and merge_move_into_page", (it) => {
         const call = agentOverMcp();
         const group = await getCurrentUndoGroup(db);
         const before = await showState(db, [...MARCHERS, prop]);
+        // Only the split finds it, so the dry run has to try one
+        const dry = await runCommand(
+            splitMoveCommand,
+            {
+                performer: 1,
+                at: { page: await pageStarting(db, 9), count: 4 },
+            },
+            { surface: "agent", db, dryRun: true },
+        );
+        expect(dry.result).toMatchObject({
+            ok: false,
+            code: "locked",
+            param: "performer",
+            ids: [prop],
+        });
+        expect(await showState(db, [...MARCHERS, prop])).toEqual(before);
         expect(
             await call("split_move", {
                 performer: "m_1",

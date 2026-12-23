@@ -1,7 +1,7 @@
 /* eslint-disable max-lines-per-function */
 import { afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import tolgee from "@/global/singletons/Tolgee";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import {
     approveCard as approve,
@@ -14,6 +14,7 @@ import {
     openShowForTools as openShow,
     pageStarting,
     readFirstBeatId,
+    type ToolResult,
 } from "@/test/agentHarness";
 import * as history from "@/db-functions/history";
 import {
@@ -36,6 +37,7 @@ import {
     renameTimeline,
     shiftTimeline,
 } from "@/db-functions/timelineCommands";
+import { moveMarchersInTarget } from "@/db-functions/timelineMoves";
 import { resizeTimeline } from "@/db-functions/timelineResize";
 import {
     mergeMoves,
@@ -336,6 +338,196 @@ describeDbTests("list_moves and the move tools", (it) => {
                 performers: [locked],
             }),
         ).toMatchObject({ ok: false, code: "locked", ids: [locked] });
+    });
+});
+
+/** Every row of every table, the undo and redo stacks and the change log with them */
+async function everyRow(db: DbConnection) {
+    const tables = (await db.all(
+        sql`SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name`,
+    )) as unknown[];
+    const rows: Record<string, unknown> = {};
+    for (const table of tables) {
+        const name = String(
+            Array.isArray(table) ? table[0] : (table as { name: string }).name,
+        );
+        rows[name] = await db.all(sql.raw(`SELECT * FROM "${name}"`));
+    }
+    return rows;
+}
+
+/**
+ * Performer 1 is held on page 3, `[17, 25)`, arriving by a move of its own that ends at 17. A
+ * short move layered over that one ends at 15, so if the arrival is retimed to end there too the
+ * hold has nothing arriving at its start, which only the commit finds (`E-H1`).
+ */
+async function heldOnPage3(db: DbConnection) {
+    const show = await openShow(db);
+    const { call } = show;
+    const split = (await call("split_marchers_out", {
+        move: `mv_${await moveOver(db, 9, 17)}`,
+        performers: ["m_1"],
+    })) as { changed: { moves: string[] } };
+    const own = Number(split.changed.moves[0]!.slice(3));
+    expect(
+        await call("set_hold", {
+            performers: ["m_1"],
+            when: { page: await show.pg(17) },
+        }),
+    ).toMatchObject({ ok: true });
+    /** Moves performer `marcherId` over `[start, end)` */
+    const moveOf = async (marcherId: number, start: number, end: number) => {
+        await moveMarchersInTarget({
+            db,
+            target: { kind: "range", start, end },
+            moves: [{ marcherId, x: 300, y: 300 }],
+        });
+        await timelineResolverSettled();
+    };
+    return { call, own, moveOf };
+}
+
+/** Runs `command` dry, checking it left every table, the revision and the selection alone */
+async function dryRunOf(
+    db: DbConnection,
+    command: Parameters<typeof runCommand>[0],
+    params: unknown,
+) {
+    const rows = await everyRow(db);
+    const revision = showRevision();
+    const selection = useTimelineSelectionStore.getState();
+    const outcome = await runCommand(command, params, {
+        surface: "agent",
+        db,
+        dryRun: true,
+    });
+    expect(await everyRow(db)).toEqual(rows);
+    expect(showRevision()).toBe(revision);
+    expect(useTimelineSelectionStore.getState()).toBe(selection);
+    expect(outcome.committed).toBe(false);
+    expect(outcome.step).toBeUndefined();
+    return outcome.result;
+}
+
+describeDbTests("a dry run that would break a hold", (it) => {
+    /** The dry run and the call refuse with the same words; `param` names what to change */
+    async function expectHoldRefused(
+        db: DbConnection,
+        command: Parameters<typeof runCommand>[0],
+        params: unknown,
+        write: () => Promise<ToolResult>,
+        param: string,
+    ) {
+        const dry = await dryRunOf(db, command, params);
+        const rows = await everyRow(db);
+        const wrote = await write();
+        expect(wrote).toMatchObject({ ok: false, code: "edit_refused", param });
+        expect(wrote.reason).toBe(
+            tolgee.t("commands.refusals.timelineRefused"),
+        );
+        expect(dry).toEqual({
+            ok: false,
+            code: wrote.code,
+            reason: wrote.reason,
+            param,
+        });
+        expect(await everyRow(db)).toEqual(rows);
+    }
+
+    it("retime_move refuses a shift as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        const move = `mv_${own}`;
+        expect(
+            await call("retime_move", { move, start: { beat: 11 } }),
+        ).toMatchObject({ ok: true });
+        await moveOf(1, 13, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.retimeMoveCommand,
+            { move: own, by_counts: -2 },
+            () => call("retime_move", { move, by_counts: -2 }),
+            "by_counts",
+        );
+    });
+
+    it("retime_move refuses a resize as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.retimeMoveCommand,
+            { move: own, end: { beat: 15 } },
+            () => call("retime_move", { move: `mv_${own}`, end: { beat: 15 } }),
+            "end",
+        );
+    });
+
+    it("merge_move_into_page refuses a fit as the write does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        await moveOf(5, 9, 15);
+        const into = await moveOver(db, 9, 15);
+        await expectHoldRefused(
+            db,
+            moveEdits.mergeMoveCommand,
+            { move: own, into },
+            () =>
+                call("merge_move_into_page", {
+                    move: `mv_${own}`,
+                    into: `mv_${into}`,
+                }),
+            "into",
+        );
+    });
+
+    it("allows what the write allows, a hold that follows its arrival, and changes nothing", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const { call, own, moveOf } = await heldOnPage3(db);
+        await moveOf(1, 13, 15);
+        // Something to redo: a write would clear it, a dry run must not
+        await call("rename_move", { move: `mv_${own}`, name: "Feature" });
+        await performUndo(db);
+        await timelineResolverSettled();
+        const page3Move = await moveOver(db, 17, 25);
+        for (const [tool, command, params, args] of [
+            [
+                "retime_move",
+                moveEdits.retimeMoveCommand,
+                { move: own, end: { beat: 16 } },
+                { move: `mv_${own}`, end: { beat: 16 } },
+            ],
+            [
+                "retime_move",
+                moveEdits.retimeMoveCommand,
+                { move: own, by_counts: 4 },
+                { move: `mv_${own}`, by_counts: 4 },
+            ],
+            [
+                "merge_move_into_page",
+                moveEdits.mergeMoveCommand,
+                { move: own, into: page3Move },
+                { move: `mv_${own}`, into: `mv_${page3Move}` },
+            ],
+        ] as const) {
+            expect(await dryRunOf(db, command, params)).toMatchObject({
+                ok: true,
+                dryRun: true,
+            });
+            expect(await call(tool, args), tool).toMatchObject({ ok: true });
+            await performUndo(db);
+            await timelineResolverSettled();
+        }
     });
 });
 
