@@ -155,9 +155,10 @@ export function ScrubNumber({
 
     // A press on the editor's other controls doesn't take focus (`keepFocus`, so Enter still
     // places the shape), so the box never blurs: it applies what was typed first, as Enter does
-    // (#878). The editor's menus count as the editor, from either side: a group's number is in one. A value that doesn't apply stays in the box, marked, and the press does nothing;
-    // except Discard (`DROPS_TYPED`), which drops the typed text and always goes ahead: a
-    // tablet has no Escape to get out (owner review of #1704)
+    // (#878). The editor's menus count as the editor, from either side: a group's number is in
+    // one. A value that doesn't apply stays in the box, marked, and the press does nothing; except
+    // Discard (`DROPS_TYPED`), which drops the typed text and always goes ahead: a tablet has no
+    // Escape to get out (owner review of #1704)
     const typed = useRef<string | null>(null);
     typed.current = typing;
     const typedApplies = useRef(onType);
