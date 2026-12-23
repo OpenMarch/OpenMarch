@@ -6,6 +6,7 @@ import { harnessQueryClient, setUpFeature } from "@/test/featureHarness";
 import tolgee from "@/global/singletons/Tolgee";
 import { stopTimelineResolver } from "@/timeline/timelineStore";
 import { deleteMarchers, getMarchers } from "@/db-functions";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { deleteMarchersMutationOptions } from "@/hooks/queries";
 import { showClosed, showOpened } from "@/agents/openShow";
 import SidebarModal from "@/components/sidebar/SidebarModal";
@@ -190,6 +191,57 @@ describeDbTests("Performer list pending deletions", (it) => {
         expect(left).not.toContain(panel.first.id);
         expect(left).not.toContain(panel.second.id);
         expect(row(panel.third.number)).not.toBeNull();
+    });
+
+    it("while Save is being written, Save and Discard do nothing", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        await panel.markForDeletion(panel.first.number);
+        // Another edit holds the lock, so the deletion waits
+        let finishOther = () => {};
+        const other = withTimelineWriteLock(
+            () => new Promise<void>((done) => (finishOther = done)),
+        );
+        try {
+            await panel.save();
+
+            await waitFor(() =>
+                expect(discardButton()).toHaveProperty("disabled", true),
+            );
+            expect(saveButton()).toHaveProperty("disabled", true);
+            await panel.user.click(discardButton()!);
+            expectPending(panel.first.number, panel.second.number);
+        } finally {
+            await act(async () => {
+                finishOther();
+                await other;
+            });
+        }
+
+        await waitFor(() => expect(saveButton()).toBeNull());
+        expect(row(panel.first.number)).toBeNull();
+        expect(await ids(db)).toHaveLength(panel.count - 1);
+    });
+
+    it("Save never shows them again on the way out", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const panel = await setUp(db);
+        await panel.markForDeletion(panel.first.number);
+        let shownAgain = false;
+        const watcher = new MutationObserver(() => {
+            shownAgain ||= row(panel.first.number) !== null;
+        });
+        watcher.observe(document.body, { childList: true, subtree: true });
+        await panel.save();
+        await waitFor(() => expect(saveButton()).toBeNull());
+        await waitFor(() => expect(harnessQueryClient()!.isFetching()).toBe(0));
+        watcher.disconnect();
+        expect(shownAgain).toBe(false);
+        expect(await ids(db)).not.toContain(panel.first.id);
     });
 
     it("drops them when the sidebar closes", async ({

@@ -17,8 +17,14 @@ import { T, useTranslate } from "@tolgee/react";
 import { getEffectiveBindings } from "@/shortcuts/keymap";
 import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { formatList } from "@/utilities/formatList";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    useIsMutating,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from "@tanstack/react-query";
+import {
+    deleteMarchersMutationKey,
     deleteMarchersMutationOptions,
     allMarchersQueryOptions,
 } from "@/hooks/queries";
@@ -45,6 +51,9 @@ export default function MarcherList({
     const { mutate: deleteMarchers } = useMutation(
         deleteMarchersMutationOptions(queryClient),
     );
+    // Also true in a list opened again while the last one's Save is still being written
+    const isDeleting =
+        useIsMutating({ mutationKey: deleteMarchersMutationKey }) > 0;
     const { t } = useTranslate();
     // False when the person has unbound Undo: the warning then names no shortcut
     const shortcutOverrides = useShortcutOverridesStore((s) => s.overrides);
@@ -70,9 +79,16 @@ export default function MarcherList({
     const keepPendingDeletions = usePendingMarcherDeletionsStore(
         (s) => s.keepOnly,
     );
-    const discardPendingDeletions = usePendingMarcherDeletionsStore(
+    const forgetAllPendingDeletions = usePendingMarcherDeletionsStore(
         (s) => s.reset,
     );
+    // Asked at the click: a second one can come before the buttons are drawn disabled
+    const deletionRunning = () =>
+        queryClient.isMutating({ mutationKey: deleteMarchersMutationKey }) > 0;
+    /** Not while they're being deleted: they would come back as if they were kept */
+    const discardPendingDeletions = () => {
+        if (!deletionRunning()) forgetAllPendingDeletions();
+    };
     /** The marchers about to be deleted, in the order they were marked */
     const pendingMarchers = useMemo(
         () => markedAmong(marked, marchers ?? []),
@@ -97,7 +113,7 @@ export default function MarcherList({
     }, [marchers, keepPendingDeletions]);
 
     function handleSubmit() {
-        if (pendingMarchers.length > 0)
+        if (pendingMarchers.length > 0 && !deletionRunning())
             deleteMarchers(
                 new Set(pendingMarchers.map((marcher) => marcher.id)),
             );
@@ -157,6 +173,7 @@ export default function MarcherList({
                             <FormButtons
                                 variant="primary"
                                 size="compact"
+                                disabled={isDeleting}
                                 handleCancel={discardPendingDeletions}
                                 handleSubmit={handleSubmit}
                                 isDangerButton={true}
