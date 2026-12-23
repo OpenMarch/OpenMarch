@@ -14,7 +14,9 @@ test.use({
 });
 
 // The new page was drawn with the old page's count (#1225)
-test("splitting the last page shows each half's counts", async ({ show }) => {
+test("splitting the last page draws each half at its length", async ({
+    show,
+}) => {
     const { page } = show;
     await selectPage(show, "Page 2");
     const counts = page.locator("#edit-page-form");

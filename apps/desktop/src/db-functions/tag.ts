@@ -550,21 +550,19 @@ export async function createMarcherTags({
             ...new Set(newMarcherTags.map((t) => t.tag_id)),
         ]),
     });
-    newMarcherTags = newMarcherTags.filter(
-        (t) =>
-            !tagged.some(
-                (row) =>
-                    row.tag_id === t.tag_id && row.marcher_id === t.marcher_id,
-            ),
-    );
-    if (newMarcherTags.length === 0) return [];
+    const key = (t: { tag_id: number; marcher_id: number }) =>
+        `${t.tag_id}:${t.marcher_id}`;
+    const taggedKeys = new Set(tagged.map(key));
+    const missing = newMarcherTags.filter((t) => !taggedKeys.has(key(t)));
+    // An edit that changes nothing is refused
+    if (missing.length === 0) return [];
 
     const transactionResult = await transactionWithHistory(
         db,
         "createMarcherTags",
         async (tx) => {
             return await _createMarcherTagsInTransaction({
-                newMarcherTags,
+                newMarcherTags: missing,
                 tx,
             });
         },
