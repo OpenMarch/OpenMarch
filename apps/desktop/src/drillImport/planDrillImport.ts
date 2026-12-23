@@ -261,7 +261,7 @@ export interface DrillImportPlan {
 }
 
 /** `DrillGrid` steps are eight-to-five: 22.5 in */
-const SOURCE_STEP_INCHES = 22.5;
+export const SOURCE_STEP_INCHES = 22.5;
 const FEET_PER_STEP = SOURCE_STEP_INCHES / 12;
 const METERS_PER_FOOT = 0.3048;
 

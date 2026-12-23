@@ -1,5 +1,11 @@
+import { isDrillPackageBytes } from "@openmarch/drill-interop";
 import { readDrillFile } from "@/drillImport/importDrill";
-import { fieldWithDrill } from "@/drillImport/drillShowAssets";
+import {
+    activityWithDrill,
+    drillFloorImage,
+    fieldWithDrill,
+} from "@/drillImport/drillShowAssets";
+import { indoorFloorOf } from "@/global/classes/fieldTemplates/indoorFloors";
 import { isIndoorFloorActivity } from "@/global/classes/Activities";
 import {
     useCallback,
@@ -58,7 +64,11 @@ import {
     NewShowError,
 } from "./newShowCompletion";
 import { conToastError } from "@/utilities/utils";
-import { drillImportFailed } from "@/drillImport/DrillImportNotices";
+import {
+    drillImportFailed,
+    isOlderDrillFormat,
+    joinSentences,
+} from "@/drillImport/DrillImportNotices";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { DEFAULT_ACTIVITY } from "@/global/classes/Activities";
 import { FieldProperties } from "@openmarch/core";
@@ -422,27 +432,53 @@ export default function NewShowDialog({
             if (!file) return false;
             fileName = file.path.split(/[\\/]/).pop() ?? file.path;
             const show = await readDrillFile(file.path, file.bytes);
-            setWizardState((prev) => ({
-                ...prev,
-                start: { mode: "importDrill" },
-                project: {
-                    projectName:
-                        prev.project?.projectName || (show.title ?? ""),
-                    fileLocation: prev.project?.fileLocation ?? "",
-                    designer: prev.project?.designer,
-                    client: prev.project?.client,
-                },
-                // Known before the Field step opens, so its activity picker doesn't reset the
-                // drill's field to the default activity's
-                ensemble: prev.ensemble ?? { activity: DEFAULT_ACTIVITY },
-                // Preset from the drill's grid; the field step can still change it
-                field: fieldWithDrill(prev.field, show.grid),
-                // The drill brings the cast and the counts
-                performers: { method: "skip", marchers: [] },
-                tempo: { method: "skip" },
-                previousDotsImport: undefined,
-                drillImport: { sourcePath: file.path, show },
-            }));
+            // An indoor floor shows the drill's art in the floor picker, where it can be changed
+            const drillField = fieldWithDrill(null, show.grid);
+            const floorImage = drillFloorImage(show, drillField);
+            setWizardState((prev) => {
+                // Preset from the drill's grid; the field step can still change it. A field an
+                // earlier pick's drill set, and its art, aren't this drill's
+                const presetField = fieldWithDrill(
+                    prev.drillImport ? null : prev.field,
+                    show.grid,
+                );
+                // The drill's own field takes its art, or none: not a picture from an earlier pick
+                const field =
+                    drillField && presetField
+                        ? { ...presetField, image: floorImage }
+                        : presetField;
+                return {
+                    ...prev,
+                    start: { mode: "importDrill" },
+                    project: {
+                        projectName:
+                            prev.project?.projectName || (show.title ?? ""),
+                        fileLocation: prev.project?.fileLocation ?? "",
+                        designer: prev.project?.designer,
+                        client: prev.project?.client,
+                    },
+                    // Known before the Field step opens, so its activity picker doesn't reset the
+                    // drill's field to the activity's: a drill on an indoor floor is for an indoor one
+                    ensemble: {
+                        activity: activityWithDrill(
+                            prev.ensemble?.activity,
+                            field,
+                            show,
+                        ),
+                    },
+                    field,
+                    // The drill brings the cast and the counts
+                    performers: { method: "skip", marchers: [] },
+                    tempo: { method: "skip" },
+                    previousDotsImport: undefined,
+                    drillImport: {
+                        sourcePath: file.path,
+                        show,
+                        fromPackage: isDrillPackageBytes(file.bytes),
+                        floorArt: floorImage,
+                    },
+                };
+            });
             setCompletedSteps((prev) => {
                 const next = new Set(prev);
                 next.delete(0);
@@ -451,12 +487,18 @@ export default function NewShowDialog({
             return true;
         } catch (error) {
             console.error("Drill import failed", error);
+            const olderFormat = isOlderDrillFormat(error);
             drillImportFailed({
-                message: [
-                    t("launchpage.newShow.errors.drillImportFailed"),
-                    error instanceof Error ? error.message : String(error),
-                ].join(" "),
+                message: olderFormat
+                    ? t("drillImport.failed.olderFormat")
+                    : joinSentences(
+                          t("launchpage.newShow.errors.drillImportFailed"),
+                          error instanceof Error
+                              ? error.message
+                              : String(error),
+                      ),
                 fileName,
+                olderFormat,
                 source: "new show",
                 // The report drawer can't be used under the wizard; nothing's been made yet
                 beforeReport: () => void closeAndReset(),
@@ -631,6 +673,15 @@ export default function NewShowDialog({
         setWizardState((prev) => ({ ...prev, tempo }));
     }, []);
 
+    const { drillImport } = wizardState;
+    const drillFloor = useMemo(() => {
+        if (!drillImport) return null;
+        const field = fieldWithDrill(null, drillImport.show.grid);
+        return field && indoorFloorOf(field.template) !== null
+            ? { ...field, image: drillImport.floorArt ?? null }
+            : null;
+    }, [drillImport]);
+
     const stepContent = useMemo(() => {
         switch (currentStep) {
             case "start":
@@ -681,6 +732,7 @@ export default function NewShowDialog({
                         field={wizardState.field}
                         onChange={handleFieldChange}
                         onEnsembleChange={handleEnsembleChange}
+                        drillFloor={drillFloor}
                     />
                 );
             case "sections":
@@ -734,6 +786,7 @@ export default function NewShowDialog({
         wizardState.tempo,
         wizardState.previousDotsImport,
         wizardState.drillImport,
+        drillFloor,
         isCreatingDraft,
         handleStartBlank,
         handleImportPrevious,

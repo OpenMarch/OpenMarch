@@ -15,6 +15,7 @@ const GRID: DrillGrid = {
     border: { minX: -50, minY: -26.25, maxX: 50, maxY: 26.25 },
     stepsPerUnitX: 1.6,
     stepsPerUnitY: 1.6,
+    stepInches: 22.5,
     sidelinesY: [-26.25, 26.25],
     hashesY: [-8.75, 8.75],
     yardLinesX: [],

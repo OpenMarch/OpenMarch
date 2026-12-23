@@ -67,6 +67,10 @@ export type NewShowSetupMode = "blank" | "importPrevious" | "importDrill";
 export interface DrillImportData {
     sourcePath: string;
     show: DrillShow;
+    /** Whether the file is a package, whose picture shows more than the field, by its bytes */
+    fromPackage?: boolean;
+    /** The drill's picture when the floor picker offered it as its floor's art */
+    floorArt?: Uint8Array | null;
     /** What the Sections step picked for the drill's labels */
     castPicks?: CastPicks;
 }

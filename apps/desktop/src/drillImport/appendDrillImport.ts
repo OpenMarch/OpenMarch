@@ -17,8 +17,17 @@
  */
 import type { CastPicks } from "./castMapping";
 import { asc, eq, sql } from "drizzle-orm";
-import { createResolver, generatePageNames } from "@openmarch/core";
-import type { DrillShow } from "@openmarch/drill-interop";
+import {
+    createResolver,
+    generatePageNames,
+    type FieldProperties,
+} from "@openmarch/core";
+import {
+    backSidelineUnits,
+    frontSidelineUnits,
+    type DrillGrid,
+    type DrillShow,
+} from "@openmarch/drill-interop";
 import { schema } from "@/global/database/db";
 import { createBeatsInTransaction } from "@/db-functions/beat";
 import { PROP_DRILL_PREFIX } from "@/db-functions/items";
@@ -41,6 +50,7 @@ import {
     type PropPictureModelDeps,
 } from "./drillPropPictures";
 import {
+    SOURCE_STEP_INCHES,
     pictureNotices,
     planDrillImport,
     withPropModels,
@@ -86,6 +96,11 @@ export interface DrillAppendPlan {
     refusals: string[];
     /** The name of the new page the drill's first set lands on */
     firstPage: string;
+    /**
+     * Drill numbers of the performers who stand on the drill's own field but off the show's in
+     * any of its sets, as when a football field drill is added to a show on an indoor floor
+     */
+    offField: string[];
 }
 
 const drillNumber = (prefix: string, order: number) => `${prefix}${order}`;
@@ -188,16 +203,86 @@ export async function planDrillAppendInTransaction(
             ]),
         ),
     ];
-    const late = await t
-        .select({ endBeat: schema.timelines.end_beat })
-        .from(schema.timelines)
-        .all();
-    if (late.some((l) => l.endBeat > end)) {
+    if (await movesPastEnd(t, end)) {
         refusals.push(
             "A move runs past the show's last page; shorten it or add a page for it first",
         );
     }
-    return { plan, matched, notices, refusals, firstPage: pageName };
+    // The landed plan's pages start with the drill's first set, where the performers walk in to
+    const offField = offFieldPerformers(plan, show.grid, field);
+    return { plan, matched, notices, refusals, firstPage: pageName, offField };
+}
+
+/** Whether a move in the show runs past beat `end`, where the drill's new counts go */
+async function movesPastEnd(t: DbTransaction, end: number): Promise<boolean> {
+    const moves = await t
+        .select({ endBeat: schema.timelines.end_beat })
+        .from(schema.timelines)
+        .all();
+    return moves.some((m) => m.endBeat > end);
+}
+
+/** How far past an edge, in steps, a performer still counts as on the field. */
+const OWN_EDGE_STEPS = 0.5;
+const SHOW_EDGE_STEPS = 1;
+
+/**
+ * Drill numbers of the performers who, in any of the drill's sets, stand on the field the drill
+ * was written on but off the show's. Someone off both, such as a front ensemble in front of the
+ * sideline, is where the drill means them to be. A drill that doesn't say how big its field is
+ * is held to the show's alone.
+ */
+export function offFieldPerformers(
+    drill: Pick<DrillImportPlan, "marchers" | "pages">,
+    grid: DrillGrid,
+    field: Pick<
+        FieldProperties,
+        | "width"
+        | "height"
+        | "centerFrontPoint"
+        | "pixelsPerStep"
+        | "stepSizeInches"
+    >,
+): string[] {
+    const { xPixels: centerX, yPixels: frontY } = field.centerFrontPoint;
+    const pixels = (units: number, stepsPerUnit: number) =>
+        ((units * stepsPerUnit * SOURCE_STEP_INCHES) / field.stepSizeInches) *
+        field.pixelsPerStep;
+    const { minX, maxX } = grid.border;
+    const depth = frontSidelineUnits(grid) - backSidelineUnits(grid);
+    const sizeKnown = maxX > minX && depth > 0;
+    const within = (
+        [x, y]: XY,
+        [left, right, back, front]: readonly [number, number, number, number],
+        steps: number,
+    ) => {
+        const slack = steps * field.pixelsPerStep;
+        return (
+            x >= left - slack &&
+            x <= right + slack &&
+            y >= back - slack &&
+            y <= front + slack
+        );
+    };
+    const own = [
+        centerX + pixels(minX, grid.stepsPerUnitX),
+        centerX + pixels(maxX, grid.stepsPerUnitX),
+        frontY - pixels(depth, grid.stepsPerUnitY),
+        frontY,
+    ] as const;
+    const shows = [0, field.width, 0, field.height] as const;
+    return drill.marchers
+        .filter((m) =>
+            drill.pages.some((page) => {
+                const spot = page.spots.get(m.key);
+                return (
+                    spot !== undefined &&
+                    !within(spot, shows, SHOW_EDGE_STEPS) &&
+                    (!sizeKnown || within(spot, own, OWN_EDGE_STEPS))
+                );
+            }),
+        )
+        .map((m) => drillNumber(m.drill_prefix, m.drill_order));
 }
 
 /**

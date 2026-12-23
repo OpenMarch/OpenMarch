@@ -43,6 +43,16 @@ const PAGE_RECORD_BYTES = 69;
 
 const MAGIC = "3DJV";
 
+/** A drill document from an older version of its app, whose cast and frames this reader can't read */
+export class OlderDrillFormatError extends Error {
+    constructor() {
+        super(
+            "This drill was saved by an older version of its app. Open it there, save it again and import the new file.",
+        );
+        this.name = "OlderDrillFormatError";
+    }
+}
+
 /**
  * Result of walking the drill document. Coordinates for each set are keyed by
  * performer id and expressed in the source tool's field units.
@@ -107,6 +117,7 @@ const EMPTY_GRID: DrillGrid = {
     border: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
     stepsPerUnitX: 1,
     stepsPerUnitY: 1,
+    stepInches: 22.5,
     sidelinesY: [],
     hashesY: [],
     yardLinesX: [],
@@ -167,7 +178,8 @@ async function parseDrill(
     let setListPayload: Uint8Array | undefined;
     let grid: DrillGrid = EMPTY_GRID;
     let audioSync: DrillAudioSync | undefined;
-    const rawPages: RawPageFrame[] = [];
+    // Older documents' frames (PG11) hold plain positions, so come already read
+    const rawPages: (RawPageFrame | PageFrame)[] = [];
     const fieldText: DrillFieldText[] = [];
     let hasShapes = false;
     let hasType4 = false;
@@ -177,6 +189,8 @@ async function parseDrill(
     const settings: { count: number; records: SettingsRecord[] }[] = [];
     let settingsRejected = false;
     let pictureSlots: PictureSlot[] | undefined;
+    // An older document's cast and frames (CST6, PAGE), which this reader doesn't read
+    let olderFormat = false;
 
     while (reader.remaining >= 4) {
         const tag = reader.ascii(4);
@@ -185,6 +199,10 @@ async function parseDrill(
 
         if (tag === "PG15") {
             rawPages.push(readPageFrame(reader));
+            continue;
+        }
+        if (tag === "PG11") {
+            rawPages.push(readPlainPageFrame(reader));
             continue;
         }
         if (tag === "SEL2") {
@@ -251,6 +269,10 @@ async function parseDrill(
                 hasType4 ||= objects.hasType4;
                 break;
             }
+            case "CST6":
+            case "PAGE":
+                olderFormat = true;
+                break;
             default:
                 // Unhandled chunk (playlist, editor state, etc.).
                 // Page frames (PG15) are often interleaved with PRP8/SEL2/VIS2, so
@@ -259,7 +281,14 @@ async function parseDrill(
         }
     }
 
-    const pages = await Promise.all(rawPages.map(decodePageFrame));
+    // Half of it in the older format is no show either: a cast with no spots, or spots with no cast
+    if (olderFormat && (performers.length === 0 || rawPages.length === 0))
+        throw new OlderDrillFormatError();
+    const pages = await Promise.all(
+        rawPages.map((frame) =>
+            "block" in frame ? decodePageFrame(frame) : frame,
+        ),
+    );
     const parsedSets = setListPayload
         ? readSetList(setListPayload, pages.length)
         : [];
@@ -543,6 +572,59 @@ function readPageFrame(reader: BinaryReader): RawPageFrame {
     const blockLength = reader.u16();
     const block = reader.ascii(blockLength);
     return { count, block, tuples: readMarkerTuples(table, count) };
+}
+
+/** Where a `PG11` record keeps what `PG15` spreads over its table and its block (FORMAT.md §2.6.1) */
+const PLAIN_ID_OFFSET = 0;
+const PLAIN_FORM_ID_OFFSET = 8;
+const PLAIN_FORM_SLOT_OFFSET = 16;
+const PLAIN_CREATE_ID_OFFSET = 18;
+const PLAIN_CREATE_SLOT_OFFSET = 26;
+const PLAIN_SYMBOL_OFFSET = 52;
+const PLAIN_X_OFFSET = 53;
+const PLAIN_Y_OFFSET = 57;
+
+/**
+ * `PG11`, the page frame of older documents: `i32 length, u16 stride, u16 count`, then `count`
+ * records of `stride` bytes laid out as the source tool keeps a marker in memory, each with the
+ * marker's id and its position as two `f32`. There is no coordinate block. Throws when the chunk
+ * runs past the document or its records are too short to hold a position, as a cut-short `PG15`
+ * does: reading on would import a show with its end missing.
+ */
+function readPlainPageFrame(reader: BinaryReader): PageFrame {
+    const start = reader.position;
+    const unreadable = () =>
+        new BinaryReaderError("unreadable PG11 frame", start);
+    const length = reader.i32();
+    if (length < 4 || length > reader.remaining) throw unreadable();
+    const payload = reader.slice(length);
+    const view = new DataView(
+        payload.buffer,
+        payload.byteOffset,
+        payload.byteLength,
+    );
+    const stride = view.getUint16(0);
+    const count = view.getUint16(2);
+    if (stride <= PLAIN_Y_OFFSET + 4 || 4 + stride * count > length)
+        throw unreadable();
+    const records = new Map<string, CoordinateRecord>();
+    for (let i = 0; i < count; i++) {
+        const at = 4 + i * stride;
+        const x = view.getFloat32(at + PLAIN_X_OFFSET);
+        const y = view.getFloat32(at + PLAIN_Y_OFFSET);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        const id = String(view.getBigUint64(at + PLAIN_ID_OFFSET));
+        records.set(id, {
+            id,
+            symbol: String.fromCharCode(payload[at + PLAIN_SYMBOL_OFFSET]!),
+            point: { x, y },
+            formGroupId: hexId(payload, at + PLAIN_FORM_ID_OFFSET),
+            formSlot: view.getUint16(at + PLAIN_FORM_SLOT_OFFSET),
+            createGroupId: hexId(payload, at + PLAIN_CREATE_ID_OFFSET),
+            createSlot: view.getUint16(at + PLAIN_CREATE_SLOT_OFFSET),
+        });
+    }
+    return { records };
 }
 
 /** Decrypts a page frame's coordinate block into per-marker records. */
@@ -1193,8 +1275,9 @@ const NUM = String.raw`(-?\d+(?:\.\d+)?)`;
  * reconstruct the field:
  *
  * - `BORD minX minY maxX maxY` — the field rectangle (source units).
- * - `GRID hStep hUnit vStep vUnit …` — steps per unit on each axis.
- * - `HZMJ y` — horizontal major line (a sideline).
+ * - `GRID hStep hUnit vStep vUnit …` — the drill's own steps per unit on each axis (8 per 5
+ *   yards on a football field, often 6 per 5 indoors).
+ * - `HZMJ y` — horizontal major line (a sideline, or any labeled line on an indoor floor).
  * - `HZHS y` — hash line.
  * - `VTMJ x` — vertical major line (a yard line).
  * - `UNIT a b` — measurement system (0 = imperial, non-zero = metric).
@@ -1207,26 +1290,35 @@ function readGrid(payload: Uint8Array, offset: number): DrillGrid | undefined {
     const border = matchBorder(text);
     if (!border) return undefined;
 
-    const grid = text.match(
-        new RegExp(`GRID\\s+${NUM}\\s+${NUM}\\s+${NUM}\\s+${NUM}`),
-    );
-    const stepsPerUnitX = grid ? ratio(grid[1]!, grid[2]!) : 1;
-    const stepsPerUnitY = grid ? ratio(grid[3]!, grid[4]!) : 1;
-    // Everything after reading works in steps, so a scale far from any real field (the sample is
-    // 1.6) would blow distances up or down by orders of magnitude: the file is damaged.
-    for (const scale of [stepsPerUnitX, stepsPerUnitY]) {
-        if (!isPlausibleScale(scale))
-            throw new BinaryReaderError(`Bad grid scale ${scale}`, offset);
-    }
-
     const unit = text.match(new RegExp(`UNIT\\s+${NUM}`));
     const measurementSystem =
         unit && parseFloat(unit[1]!) !== 0 ? "metric" : "imperial";
 
+    const grid = text.match(
+        new RegExp(`GRID\\s+${NUM}\\s+${NUM}\\s+${NUM}\\s+${NUM}`),
+    );
+    // The drill's own steps per unit; with no GRID token the units are taken for steps
+    const ownX = grid ? ratio(grid[1]!, grid[2]!) : 1;
+    const ownY = grid ? ratio(grid[3]!, grid[4]!) : 1;
+    // Everything after reading works in steps, so a scale far from any real field (the sample is
+    // 1.6) would blow distances up or down by orders of magnitude: the file is damaged.
+    for (const scale of [ownX, ownY]) {
+        if (!isPlausibleScale(scale))
+            throw new BinaryReaderError(`Bad grid scale ${scale}`, offset);
+    }
+    // A unit is a yard (a meter on a metric grid) whatever the step: `GRID` only says how many
+    // steps the designer counts in one, 8 per 5 yards on a football field and often 6 per 5 on
+    // an indoor floor. Distances become eight-to-five steps through the unit's real length.
+    const unitInches = grid ? UNIT_INCHES[measurementSystem] : null;
+    const stepsPerUnit = (own: number) =>
+        unitInches === null ? own : unitInches / EIGHT_TO_FIVE_INCHES;
+
     return {
         border,
-        stepsPerUnitX,
-        stepsPerUnitY,
+        stepsPerUnitX: stepsPerUnit(ownX),
+        stepsPerUnitY: stepsPerUnit(ownY),
+        stepInches:
+            unitInches === null ? EIGHT_TO_FIVE_INCHES : unitInches / ownX,
         sidelinesY: collectValues(text, "HZMJ"),
         hashesY: collectValues(text, "HZHS"),
         yardLinesX: collectValues(text, "VTMJ"),
@@ -1248,6 +1340,10 @@ function matchBorder(text: string): DrillFieldBorder | undefined {
         maxY: parseFloat(match[4]!),
     };
 }
+
+const EIGHT_TO_FIVE_INCHES = 22.5;
+/** A source unit's real length: a yard, or a meter on a metric grid */
+const UNIT_INCHES = { imperial: 36, metric: 1000 / 25.4 } as const;
 
 /** Steps per source unit a real grid can have: real files sit near 1.6 (8 to 5 per yard). */
 const MIN_STEPS_PER_UNIT = 0.01;

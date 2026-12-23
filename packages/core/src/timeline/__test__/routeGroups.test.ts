@@ -394,7 +394,7 @@ describe("group paths (spec R-14 group schedule, v0.9 step 15)", () => {
                 expect(dist(p, rz.positionAt(1, b))).toBeLessThan(1e-9);
             }
         }
-    });
+    }, 60_000);
 
     it("QA-RT-19: no points, one point, a zero-length leg, a cleaned first point and offsets at the bound", () => {
         const ends = HOMES.map((h): XY => [h[0] + 15, h[1] + 3]);

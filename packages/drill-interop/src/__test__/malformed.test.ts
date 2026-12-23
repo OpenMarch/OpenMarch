@@ -84,7 +84,7 @@ describe("crafted .3dz files fail fast instead of hanging", () => {
         },
     );
 
-    it("still reads the grid scales real fields use", async () => {
+    it("still reads the step sizes real fields use", async () => {
         for (const spu of [0.5, 1.6, 2]) {
             const document = await parseDrillDocument(
                 await writeThreeDj({
@@ -92,7 +92,9 @@ describe("crafted .3dz files fail fast instead of hanging", () => {
                     stepsPerUnit: { x: spu, y: spu },
                 }),
             );
-            expect(document.grid.stepsPerUnitX).toBeCloseTo(spu, 5);
+            expect(document.grid.stepInches).toBeCloseTo(36 / spu, 5);
+            // Measured in yards whatever the step
+            expect(document.grid.stepsPerUnitX).toBeCloseTo(1.6, 5);
         }
     });
 

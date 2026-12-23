@@ -11,16 +11,24 @@ import type { DrillGrid, DrillPoint } from "./types";
  * *largest* sideline value. See `FORMAT.md` §5.
  */
 
+/**
+ * Whether the grid's horizontal major lines are its sidelines. An indoor floor's are every
+ * labeled line front to back, and when the floor isn't a whole number of lines deep (a 6 ft grid
+ * on a 50 ft floor) the last one stops short of the edge: there the edge is the border.
+ */
+const linesAreSidelines = (grid: DrillGrid) =>
+    grid.sidelinesY.length > 0 && grid.sidelinesY.length <= 2;
+
 /** The front (audience) sideline, in source units. */
 export function frontSidelineUnits(grid: DrillGrid): number {
-    return grid.sidelinesY.length > 0
+    return linesAreSidelines(grid)
         ? Math.max(...grid.sidelinesY)
         : grid.border.maxY;
 }
 
 /** The back sideline, in source units. */
 export function backSidelineUnits(grid: DrillGrid): number {
-    return grid.sidelinesY.length > 0
+    return linesAreSidelines(grid)
         ? Math.min(...grid.sidelinesY)
         : grid.border.minY;
 }
