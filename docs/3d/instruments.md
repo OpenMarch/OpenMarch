@@ -275,9 +275,9 @@ hat: the guard and the front ensemble. A performer's marcher ID draws one of
 twenty-four styles, a natural color, and a little length and fullness either side
 of the style's own (`styles.ts`: the weights by frame, skin tone and texture;
 every style turns up on both frames). It is `PerformerBody.hair`. A show
-chooses how each group (guard, front ensemble, everyone else) wears it in the
-venue settings' `hair` (`choice.ts`): varied, long hair in a bun, long hair
-down, or one style. That changes the style only, and holds for the whole show:
+chooses how each group (guard, front ensemble, everyone else) wears it in
+`view3d_looks`, apart from its venue (`groupLooks.ts`, `choice.ts`): varied,
+long hair in a bun, long hair down, or one style. That changes the style only, and holds for the whole show:
 no cue changes hair. The band's choice shows while its uniform has no hat. The styles are flat-shaded shapes built in code (`shapes.ts`) and kept
 in one float texture, which the vertex shader reads by vertex number, so
 all the hair in the band is one instanced draw near the camera and one far

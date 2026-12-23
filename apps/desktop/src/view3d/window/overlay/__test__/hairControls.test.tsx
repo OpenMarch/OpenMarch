@@ -10,14 +10,19 @@ import {
     type VenueSettings,
 } from "@/view3d/core/venueSettings";
 import { loadLookDefaults, saveLookDefaults } from "../../lookDefaults";
+import type { GroupLooks } from "@/view3d/core/marchers/groupLooks";
 import { HairPicker, useHairGroups } from "../HairControls";
 import { LookDefaults } from "../LookDefaults";
 
 const venue = { current: defaultVenueForKit("hs") as VenueSettings };
+const looks = { current: {} as GroupLooks };
 const flats = { current: null as null | { hat: boolean } };
 
 vi.mock("@/hooks/queries/useVenueSettings", () => ({
     useVenueSettings: () => ({ data: venue.current }),
+}));
+vi.mock("@/db-functions/view3dLooks", () => ({
+    getGroupLooks: () => Promise.resolve(looks.current),
 }));
 vi.mock("../../uniformPack/useFlatsWear", () => ({
     useFlatsWear: () =>
@@ -25,11 +30,10 @@ vi.mock("../../uniformPack/useFlatsWear", () => ({
 }));
 
 const asked = vi.fn();
+let client = new QueryClient();
 const wrapper = ({ children }: { children: ReactNode }) => (
     <TolgeeProvider tolgee={tolgee}>
-        <QueryClientProvider client={new QueryClient()}>
-            {children}
-        </QueryClientProvider>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </TolgeeProvider>
 );
 const Groups = () => <p data-testid="groups">{useHairGroups().join()}</p>;
@@ -38,7 +42,7 @@ beforeAll(async () => {
     await tolgee.run();
     window.view3d = {
         ...window.view3d,
-        requestVenueChange: asked,
+        requestLooksChange: asked,
     } as typeof window.view3d;
 });
 afterEach(() => {
@@ -46,24 +50,32 @@ afterEach(() => {
     asked.mockClear();
     saveLookDefaults(null);
     venue.current = defaultVenueForKit("hs");
+    looks.current = {};
+    client = new QueryClient();
     flats.current = null;
 });
 
 describe("the hair pickers", () => {
-    it("asks for a group's choice, and starts one style on a low bun", () => {
+    it("asks for only the group picked, and starts one style on a low bun", async () => {
+        looks.current = { hair: { frontEnsemble: "up" } };
         render(<HairPicker group="guard" />, { wrapper });
+        fireEvent.click(await screen.findByText("Varied"));
+        expect(asked).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText("Down"));
-        expect(asked.mock.lastCall?.[0].hair).toEqual({ guard: "down" });
+        expect(asked.mock.lastCall).toEqual([{ hair: { guard: "down" } }]);
         fireEvent.click(screen.getByText("One style"));
-        expect(asked.mock.lastCall?.[0].hair).toEqual({ guard: "lowBun" });
+        expect(asked.mock.lastCall).toEqual([{ hair: { guard: "lowBun" } }]);
     });
 
-    it("lists the styles only while one style is on", () => {
-        const { rerender } = render(<HairPicker group="guard" />, { wrapper });
+    it("lists the styles only while one style is on", async () => {
+        render(<HairPicker group="guard" />, { wrapper });
+        await screen.findByText("Varied");
         expect(screen.queryByRole("combobox")).toBeNull();
-        venue.current = { ...venue.current, hair: { guard: "locsDown" } };
-        rerender(<HairPicker group="guard" />);
-        expect(screen.getByRole("combobox").textContent).toBe("Locs, down");
+        looks.current = { hair: { guard: "locsDown" } };
+        await client.invalidateQueries();
+        expect((await screen.findByRole("combobox")).textContent).toBe(
+            "Locs, down",
+        );
     });
 
     it("offers the band's hair only while its uniform has no hat", () => {
@@ -80,16 +92,17 @@ describe("the hair pickers", () => {
 });
 
 describe("looks for new shows", () => {
-    it("saves this show's, says so, and stops", () => {
+    it("saves this show's, says so, and stops", async () => {
         venue.current = {
             ...venue.current,
             tuba: "sousaphone",
-            hair: { guard: "up" },
             crowd: false,
         };
+        looks.current = { hair: { guard: "up" } };
         const { rerender } = render(<LookDefaults />, { wrapper });
+        const use = await screen.findByTestId("view3d-look-defaults-use");
         expect(screen.queryByTestId("view3d-look-defaults-stop")).toBeNull();
-        fireEvent.click(screen.getByTestId("view3d-look-defaults-use"));
+        fireEvent.click(use);
         // the looks, not the venue
         expect(loadLookDefaults()).toEqual({
             tuba: "sousaphone",

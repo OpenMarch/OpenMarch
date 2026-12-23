@@ -1,6 +1,6 @@
 /**
- * How a show has its performers wear their hair: a choice for each group, in
- * the show's 3D View settings (`venueSettings.ts`). It changes the style only;
+ * How a show has its performers wear their hair: a choice for each group, stored
+ * apart from the venue (`groupLooks.ts`). It changes the style only;
  * the color, length and fullness stay the performer's own (`hairFor`). It
  * holds for the whole show: hair never changes from one count to the next
  * (owner, 2026-12-22). Pure: no three.js.

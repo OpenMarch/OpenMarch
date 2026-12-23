@@ -19,44 +19,6 @@ const hsDusk = {
     },
 };
 
-describe("hair", () => {
-    it("changes one group and keeps the others", () => {
-        const guard = applyVenueChange(hsDusk, {
-            kind: "hair",
-            group: "guard",
-            hair: "up",
-        });
-        expect(guard).toEqual({ ...hsDusk, hair: { guard: "up" } });
-        expect(venueChanged(hsDusk, guard)).toBe(true);
-        const both = applyVenueChange(guard, {
-            kind: "hair",
-            group: "frontEnsemble",
-            hair: "braid",
-        });
-        expect(both.hair).toEqual({ guard: "up", frontEnsemble: "braid" });
-    });
-
-    it("is no change to pick what an unset group already is", () => {
-        const varied = applyVenueChange(hsDusk, {
-            kind: "hair",
-            group: "guard",
-            hair: "varied",
-        });
-        expect(venueChanged(hsDusk, varied)).toBe(false);
-    });
-
-    it("keeps a style only a later build has, and drops a broken value on its own", () => {
-        const later = parseVenueSettingsJson(
-            JSON.stringify({ ...hsDusk, hair: { guard: "mohawk" } }),
-        );
-        expect(later?.hair).toEqual({ guard: "mohawk" });
-        const broken = parseVenueSettingsJson(
-            JSON.stringify({ ...hsDusk, hair: "up" }),
-        );
-        expect(broken).toEqual(hsDusk);
-    });
-});
-
 describe("applyVenueChange", () => {
     it("keeps lighting the new kit supports, and the params", () => {
         const next = applyVenueChange(hsDusk, { kind: "kit", kit: "college" });

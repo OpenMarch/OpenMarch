@@ -58,6 +58,8 @@ import { updateShowCamerasMutationOptions } from "@/hooks/queries/useShowCameras
 import { showCamerasSchema } from "@/view3d/core/cameraList";
 import { setSilkArtworkMutationOptions } from "@/hooks/queries/useSilkArtwork";
 import { silkArtworkImportSchema } from "@/view3d/core/silkArtwork";
+import { updateGroupLooksMutationOptions } from "@/hooks/queries/useGroupLooks";
+import { groupLooksChangeSchema } from "@/view3d/core/marchers/groupLooks";
 import { setUniformPackMutationOptions } from "@/hooks/queries/useUniformPack";
 import { storeUniformPackRequest } from "./uniformPackRequest";
 import { pressAction, type ReleaseReason } from "@/shortcuts/registry";
@@ -203,6 +205,10 @@ export function useView3dPublisher() {
     // With history: an Artwork import or removal is one undo step.
     const { mutate: setSilkArtwork } = useMutation(
         setSilkArtworkMutationOptions(queryClient),
+    );
+    // With history: how the show's groups wear their hair.
+    const { mutate: updateGroupLooks } = useMutation(
+        updateGroupLooksMutationOptions(queryClient),
     );
     // With history: dressing the band in an imported uniform is one undo step.
     const { mutateAsync: setUniformPack } = useMutation(
@@ -358,6 +364,18 @@ export function useView3dPublisher() {
                     );
                     return;
                 }
+                if (request?.looks !== undefined) {
+                    const looks = groupLooksChangeSchema.safeParse(
+                        request.looks,
+                    );
+                    if (looks.success) updateGroupLooks(looks.data);
+                    else
+                        console.warn(
+                            "3D View: ignored an invalid change to the show's looks",
+                            looks.error,
+                        );
+                    return;
+                }
                 if (request?.silkArtwork !== undefined) {
                     if (request.silkArtwork === null) {
                         setSilkArtwork(null);
@@ -420,6 +438,7 @@ export function useView3dPublisher() {
         updateCameras,
         setSilkArtwork,
         setUniformPack,
+        updateGroupLooks,
         setWindowOpen,
     ]);
 

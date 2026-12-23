@@ -151,22 +151,6 @@ export const venueSettingsSchema = z.object({
         .regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
         .optional()
         .catch(undefined),
-    /**
-     * How each group wears its hair where no hat covers it
-     * (`marchers/hair/choice.ts`): "varied", "up", "down" or one style for
-     * everyone; absent means varied. Added 2026-12-22 without a version bump:
-     * older builds ignore it, and drop it if they save a venue change. Plain
-     * strings, read through `hairChoiceOf`, so a style a later build adds
-     * reads as varied here instead of failing the whole venue.
-     */
-    hair: z
-        .object({
-            guard: z.string().max(32).optional(),
-            frontEnsemble: z.string().max(32).optional(),
-            band: z.string().max(32).optional(),
-        })
-        .optional()
-        .catch(undefined),
 });
 
 export type VenueSettings = z.infer<typeof venueSettingsSchema>;
