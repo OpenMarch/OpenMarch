@@ -86,8 +86,7 @@ Where a position departs from the written technique, and why:
 - **Right and left angle are held in front of the chest**, not from the cap
   at the waist. Held at the cap, a hand goes out of reach on the way to the
   flat on the other side.
-- **The overhead flat** (first take, 2026-12-14; the coordinator's call, not
-  an owner ruling) is tipped the flats' 4 degrees and held 6 in further
+- **The overhead flat** (first take, 2026-12-14; not an owner ruling) is tipped the flats' 4 degrees and held 6 in further
   down the pole than flat right: the right hand 8 in below the tab, the
   left a shoulder's width below it. Held at the tab, as flat right is, a
   hand goes out of reach and the right arm flips on the way to and from
@@ -420,7 +419,7 @@ First take, 2026-12-14; the builder's call throughout.
 
 ## Parallel toss (`flag.parallelToss`)
 
-First take, 2026-12-14; the coordinator's call, not an owner ruling.
+First take, 2026-12-14; not an owner ruling.
 
 - The pole is thrown flat and stays flat, turning over the head all the
   way round. Thrown by its number, 1 to 3: 9, 13 and 17 ft at the tab, a

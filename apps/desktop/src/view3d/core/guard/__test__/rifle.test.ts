@@ -1402,7 +1402,7 @@ describe("the parallel toss (first take, 2026-12-14)", () => {
         expect(P_AIR.peaks).toHaveLength(3);
     });
 
-    it("declares half a count as its least prep (coordinator, 2026-12-14)", () => {
+    it("declares half a count as its least prep", () => {
         expect(PARALLEL.minPrep).toBe(0.5);
     });
 

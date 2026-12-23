@@ -202,8 +202,7 @@ key needs at least one hand on the piece. Keys are strictly in order.
   whose piece comes into the hands inside its prep has the prep there is
   left, as a move right behind another has: `heldHornEvents`.)
 - `minPrep`: the least prep, in counts, the toss can be thrown with (the
-  rifle's parallel toss: 0.5; the flag's: 0.75; coordinator, 2026-12-14,
-  first takes).
+  rifle's parallel toss: 0.5; the flag's: 0.75; 2026-12-14, first takes).
   Absent: none. See "A least prep" below.
 - `dip`: for a toss that dips on the count before its release, how far,
   in degrees below level on the tip's side (the rifle toss: 45). It records

@@ -307,8 +307,7 @@ const OVERHEAD_GRIPS = {
     left: { on: ON.overheadLower, fingers: SILK_FACE, out: ELBOW.left },
 } as const satisfies Pick<MoveKey, "right" | "left">;
 /**
- * Overhead flat, a first take (2026-12-14; the coordinator's call, not an
- * owner ruling): the pole level over the head, the tip to the performer's
+ * Overhead flat, a first take (2026-12-14; not an owner ruling): the pole level over the head, the tip to the performer's
  * right, both arms up and bent, each hand behind the pole as in every
  * position. The right hand is over the right shoulder, 8 in below the
  * tab, and the left a shoulder's width toward the cap; the silk hangs
@@ -1601,8 +1600,7 @@ function lockAndPush(): MoveKey[] {
     return [-1, -0.75, -0.5, -0.375, -0.25, -0.125, 0].map(swing);
 }
 /**
- * The parallel toss, a first take (2026-12-14; the coordinator's call,
- * not an owner ruling): the pole thrown flat and level, turning over the
+ * The parallel toss, a first take (2026-12-14; not an owner ruling): the pole thrown flat and level, turning over the
  * head all the way. Thrown by its number, 1 to 3. It leaves the hands on
  * the overhead flat's line and is caught in the overhead flat, where the
  * performer stays.
