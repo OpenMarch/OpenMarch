@@ -295,6 +295,168 @@ describe("FieldProperties", () => {
             expect(fp.stepSizeWarningThresholdInUnits).toBeCloseTo(114.3);
         });
     });
+    describe("field-type-agnostic geometry", () => {
+        it("calculates width, height, and centerFrontPoint for a field whose X checkpoints aren't mirrored around center", () => {
+            // A gym floor laid out off-center: further to one side than the other,
+            // unlike the football fixture above where xCheckpoints mirror -80..80.
+            const gymXCheckpoints: Checkpoint[] = [
+                {
+                    id: 1,
+                    name: "center",
+                    axis: "x",
+                    terseName: "C",
+                    stepsFromCenterFront: 0,
+                    useAsReference: true,
+                    visible: true,
+                },
+                {
+                    id: 2,
+                    name: "near wall",
+                    axis: "x",
+                    terseName: "NW",
+                    stepsFromCenterFront: -20,
+                    useAsReference: true,
+                    visible: true,
+                },
+                {
+                    id: 3,
+                    name: "far wall",
+                    axis: "x",
+                    terseName: "FW",
+                    stepsFromCenterFront: 50,
+                    useAsReference: true,
+                    visible: true,
+                },
+            ];
+            const gymYCheckpoints: Checkpoint[] = [
+                {
+                    id: 1,
+                    name: "baseline",
+                    axis: "y",
+                    terseName: "BL",
+                    stepsFromCenterFront: 0,
+                    useAsReference: true,
+                    visible: true,
+                },
+                {
+                    id: 2,
+                    name: "far baseline",
+                    axis: "y",
+                    terseName: "FB",
+                    stepsFromCenterFront: 40,
+                    useAsReference: true,
+                    visible: true,
+                },
+            ];
+
+            const field = new FieldProperties({
+                name: "Gym Floor",
+                xCheckpoints: gymXCheckpoints,
+                yCheckpoints: gymYCheckpoints,
+            });
+
+            const pixelsPerStep = 22.5 * 0.5;
+            const expectedWidth = (50 - -20) * pixelsPerStep;
+            const expectedHeight = (40 - 0) * pixelsPerStep;
+
+            expect(field.width).toBeCloseTo(expectedWidth);
+            expect(field.height).toBeCloseTo(expectedHeight);
+            expect(field.centerFrontPoint.xPixels).toBeCloseTo(
+                expectedWidth / 2,
+            );
+            expect(field.centerFrontPoint.yPixels).toBeCloseTo(expectedHeight);
+        });
+
+        it("calculates width and height for a field with only one checkpoint per axis", () => {
+            // The minimal non-football case: a single reference point away from
+            // center on each axis, rather than football's five-plus per axis.
+            const soloXCheckpoints: Checkpoint[] = [
+                {
+                    id: 1,
+                    name: "edge",
+                    axis: "x",
+                    terseName: "E",
+                    stepsFromCenterFront: 30,
+                    useAsReference: true,
+                    visible: true,
+                },
+            ];
+            const soloYCheckpoints: Checkpoint[] = [
+                {
+                    id: 1,
+                    name: "edge",
+                    axis: "y",
+                    terseName: "E",
+                    stepsFromCenterFront: 15,
+                    useAsReference: true,
+                    visible: true,
+                },
+            ];
+
+            const field = new FieldProperties({
+                name: "Minimal Field",
+                xCheckpoints: soloXCheckpoints,
+                yCheckpoints: soloYCheckpoints,
+            });
+
+            const pixelsPerStep = 22.5 * 0.5;
+            expect(field.width).toBeCloseTo(30 * pixelsPerStep);
+            expect(field.height).toBeCloseTo(15 * pixelsPerStep);
+            expect(field.centerFrontPoint.xPixels).toBeCloseTo(
+                (30 * pixelsPerStep) / 2,
+            );
+            expect(field.centerFrontPoint.yPixels).toBeCloseTo(
+                15 * pixelsPerStep,
+            );
+        });
+    });
+
+    describe("yardNumberCoordinates", () => {
+        it("defaults to an empty object when creating a field with no yardNumberCoordinates", () => {
+            const field = new FieldProperties({
+                name: "Test Field",
+                xCheckpoints,
+                yCheckpoints,
+            });
+
+            expect(field.yardNumberCoordinates).toEqual({});
+            expect(
+                field.yardNumberCoordinates.homeStepsFromFrontToOutside,
+            ).toBeUndefined();
+            expect(
+                field.yardNumberCoordinates.homeStepsFromFrontToInside,
+            ).toBeUndefined();
+            expect(
+                field.yardNumberCoordinates.awayStepsFromFrontToInside,
+            ).toBeUndefined();
+            expect(
+                field.yardNumberCoordinates.awayStepsFromFrontToOutside,
+            ).toBeUndefined();
+        });
+
+        it("preserves a partially-specified yardNumberCoordinates object", () => {
+            const field = new FieldProperties({
+                name: "Test Field",
+                xCheckpoints,
+                yCheckpoints,
+                yardNumberCoordinates: {
+                    homeStepsFromFrontToOutside: 8,
+                    homeStepsFromFrontToInside: 6,
+                },
+            });
+
+            expect(
+                field.yardNumberCoordinates.homeStepsFromFrontToOutside,
+            ).toBe(8);
+            expect(field.yardNumberCoordinates.homeStepsFromFrontToInside).toBe(
+                6,
+            );
+            expect(
+                field.yardNumberCoordinates.awayStepsFromFrontToInside,
+            ).toBeUndefined();
+        });
+    });
+
     describe("templateId", () => {
         const baseArgs = { name: "test", xCheckpoints, yCheckpoints };
 
