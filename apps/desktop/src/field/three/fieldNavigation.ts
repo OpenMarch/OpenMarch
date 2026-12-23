@@ -473,6 +473,16 @@ export function settleView() {
 }
 
 /**
+ * Fits the field again as more of an opening show is known (its strips, the pane's size). A view
+ * the person has already moved stays, and 100% in the zoom controls becomes the new fit.
+ */
+export function refitOpeningView() {
+    settleView();
+    const fit = navigated ? fittedView() : null;
+    if (fit) useFieldViewStore.setState({ baseZoom: fit.zoom });
+}
+
+/**
  * The pane was resized (after the show opened). In order: a Preview switch's
  * glide waiting for the new size starts; Preview keeps the field fitted; until
  * the view has `settled`, the field fits again. Otherwise a resize keeps the

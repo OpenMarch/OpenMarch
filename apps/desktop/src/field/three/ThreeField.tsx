@@ -124,6 +124,7 @@ import {
     leaveFieldEditView,
     glideToFitAfterResize,
     resetView,
+    refitOpeningView,
     settleView,
     setViewTurn,
 } from "./fieldNavigation";
@@ -856,6 +857,7 @@ function ThreeFieldView() {
     const settled = useRef(false);
     // Here, not in the camera: a canvas started over after a lost context
     // keeps the view
+    const fitted = useRef(false);
     const opened = useRef(false);
     const laidOut = useOpeningLayout(ready);
     usePreviewFit(preview, ready, settled);
@@ -938,6 +940,7 @@ function ThreeFieldView() {
                             fieldProperties={fieldProperties}
                             strips={strips}
                             ready={ready}
+                            fitted={fitted}
                             opened={opened}
                             settled={settled}
                             laidOut={laidOut}
@@ -1296,6 +1299,7 @@ function FieldCamera({
     fieldProperties,
     strips,
     ready,
+    fitted,
     opened,
     settled,
     laidOut,
@@ -1304,6 +1308,8 @@ function FieldCamera({
     /** The strips beside the field, which the view fits and keeps in reach with it */
     strips: readonly FieldRect[];
     ready: boolean;
+    /** Whether the view has been fitted at all, ready or not */
+    fitted: RefObject<boolean>;
     opened: RefObject<boolean>;
     settled: RefObject<boolean>;
     /** Whether the panels are done opening (`useOpeningLayout`): the view isn't settled before */
@@ -1320,7 +1326,10 @@ function FieldCamera({
         if (width <= 0 || height <= 0) return;
         if (!opened.current) {
             opened.current = ready;
-            resetView();
+            // Fitted before it's ready, the field can already be moved: that view stays
+            if (fitted.current) refitOpeningView();
+            else resetView();
+            fitted.current = true;
         } else {
             fitAfterResize(settled.current && laidOut.current);
         }
@@ -1330,6 +1339,7 @@ function FieldCamera({
         fieldProperties,
         strips,
         ready,
+        fitted,
         opened,
         settled,
         laidOut,

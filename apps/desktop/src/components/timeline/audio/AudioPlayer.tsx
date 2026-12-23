@@ -196,7 +196,10 @@ export default function AudioPlayer() {
     const [audioLoaded, setAudioLoaded] = useState<boolean>(false);
     const [audioEnvelopeState, setAudioEnvelopeState] =
         useState<AudioEnvelope | null>(null);
-    /** The music couldn't be read, or there is nothing to play it: no envelope is coming */
+    /**
+     * The music couldn't be read, or there is nothing to play it: no envelope is coming for the show
+     * as it opened. It stays so when other music is picked, whose lane shows once it's been read
+     */
     const [envelopeFailed, setEnvelopeFailed] = useState<boolean>(false);
     const [isAudioProcessing, setIsAudioProcessing] = useState<boolean>(false);
     const [metronomeLoaded, setMetronomeLoaded] = useState<boolean>(false);
@@ -339,16 +342,24 @@ export default function AudioPlayer() {
               : "music";
     useEffect(() => {
         // In one effect, so the lane never goes away between the two
-        const { setEnvelope, setLoading } = useAudioEnvelopeStore.getState();
+        const { setEnvelope, setLoading, setFailed } =
+            useAudioEnvelopeStore.getState();
         setEnvelope(
             audioEnvelopeState && selectedAudioFile ? audioEnvelopeState : null,
         );
         setLoading(envelopeLoading);
-    }, [audioEnvelopeState, envelopeLoading, selectedAudioFile]);
+        setFailed(envelopeFailed);
+    }, [
+        audioEnvelopeState,
+        envelopeLoading,
+        envelopeFailed,
+        selectedAudioFile,
+    ]);
     useEffect(
         () => () => {
             useAudioEnvelopeStore.getState().setEnvelope(null);
             useAudioEnvelopeStore.getState().setLoading(null);
+            useAudioEnvelopeStore.getState().setFailed(false);
         },
         [],
     );

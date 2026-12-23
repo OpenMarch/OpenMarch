@@ -5,6 +5,8 @@ import {
     glideTo,
     isGliding,
     leaveFieldEditView,
+    refitOpeningView,
+    resetView,
     setView,
     setViewTurn,
 } from "../fieldNavigation";
@@ -28,6 +30,34 @@ const frame = () => new Promise((r) => requestAnimationFrame(r));
 async function settle(id: number | null) {
     for (let i = 0; i < 200 && isGliding(id); i++) await frame();
 }
+
+describe("the view as a show opens", () => {
+    it("fits again as more of the show is known", () => {
+        resetView();
+        const first = useFieldViewStore.getState().zoom;
+        useFieldViewStore.setState({ width: 500 });
+        refitOpeningView();
+        const { zoom, baseZoom } = useFieldViewStore.getState();
+        expect(zoom).toBeLessThan(first);
+        expect(baseZoom).toBe(zoom);
+    });
+
+    it("keeps a view the person has already moved, and 100% as the new fit", () => {
+        resetView();
+        const first = useFieldViewStore.getState();
+        setView({ ...first, zoom: first.zoom * 1.5, panX: 12, panY: 34 });
+        const moved = useFieldViewStore.getState();
+        useFieldViewStore.setState({ width: 500 });
+        refitOpeningView();
+        const kept = useFieldViewStore.getState();
+        expect(kept).toMatchObject({
+            zoom: moved.zoom,
+            panX: moved.panX,
+            panY: moved.panY,
+        });
+        expect(kept.baseZoom).toBeLessThan(first.baseZoom);
+    });
+});
 
 describe("glideTo", () => {
     it("glides to the view asked for", async () => {

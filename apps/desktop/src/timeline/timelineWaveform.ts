@@ -53,11 +53,16 @@ export const useAudioEnvelopeStore = create<{
      */
     readonly loading: "music" | "silence" | null;
     readonly setLoading: (loading: "music" | "silence" | null) => void;
+    /** The first envelope isn't coming: the music can't be read, or nothing can play it */
+    readonly failed: boolean;
+    readonly setFailed: (failed: boolean) => void;
 }>((set) => ({
     envelope: null,
     setEnvelope: (envelope) => set({ envelope }),
     loading: null,
     setLoading: (loading) => set({ loading }),
+    failed: false,
+    setFailed: (failed) => set({ failed }),
 }));
 
 const LOADING_WAVEFORM = { peaksByBeat: [], loading: true };
