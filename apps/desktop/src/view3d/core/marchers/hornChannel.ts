@@ -36,11 +36,14 @@
  *   it, as long as it still turns one whole loop (`wholeLoopCounts`: a
  *   spin that changes into and out of its first key needs those counts
  *   too, so a cue exactly one loop long has nothing to give). Behind a
- *   catch, a position that arrived from a catch, a momentary position's
- *   way back, a spin a position arrives in, a spin with no loop to spare,
- *   or the start of the show there is nothing to take: the move before
- *   plays whole, the move with the least prep is left out, the hold
- *   underneath stays, and the plan lists it (`HornPlan.unplayed`);
+ *   catch, a position that arrived from a catch, a spin a position
+ *   arrives in, a spin with no loop to spare, or the start of the show
+ *   there is nothing to take: the move before plays whole, the move with
+ *   the least prep is left out, the hold underneath stays, and the plan
+ *   lists it (`HornPlan.unplayed`);
+ * - a momentary position's way back gives way the same to any move or
+ *   change behind it: it ends by the move's first click, or a snap before
+ *   the change's;
  * - a spin that plays for less than one whole loop, whatever the reason
  *   (its cue is shorter than that, or an event cuts it), stands in its
  *   first key without turning, or turns too little to show from a far
@@ -435,9 +438,14 @@ class HornPlanner {
     /**
      * The change of position before the last hold, while nothing has come
      * after it: its event, and the count clock it could not have started
-     * before (where the performer came to rest before it).
+     * before (where the performer came to rest before it), and the lead it
+     * is, for a position a cue sets.
      */
-    private changed: { event: HornEvent; floor: number } | null = null;
+    private changed: {
+        event: HornEvent;
+        floor: number;
+        lead: Lead | null;
+    } | null = null;
     /** Count clock from which the performer is at rest in `current`: the last catch, settle or change's click. */
     private rest = 0;
     /** Count clock of the catch the performer has done nothing since, or null. */
@@ -576,7 +584,9 @@ class HornPlanner {
                 from +
                 (v.took > 0 ? v.took : this.snapCounts(Math.floor(from)));
             this.push({ from, to, state: v.before, fromState: current });
+            const event = this.out[this.out.length - 1];
             this.hold(to, v.before);
+            this.changed = { event, floor: from, lead: null };
             this.rest = to;
         }
         this.current = v.before;
@@ -621,7 +631,7 @@ class HornPlanner {
         // a hold the change now starts on gives way to it
         const before = out[out.length - 3];
         if (before && before.from >= from) out.splice(out.length - 3, 1);
-        if (this.lead) this.lead.took = by - from;
+        if (change.lead) change.lead.took = by - from;
         this.rest = by;
         return true;
     }
@@ -630,6 +640,8 @@ class HornPlanner {
     private addMove(seg: CueSegment, move: GuardMove): void {
         if (!(seg.to > seg.from)) return;
         const needs = move.minPrep ?? 0;
+        // a way back still going on ends by its first click
+        if (needs === 0 && this.changed) this.restBy(seg.from);
         if (needs > 0 && !this.restBy(seg.from - needs)) {
             // no room for its prep: the hold underneath stays
             this.unplayed.push({
@@ -714,7 +726,9 @@ class HornPlanner {
         this.staying = false;
         this.under = seg.cueId;
         if (target === this.current) {
+            // its lead-in keeps what it covers, for its way back
             if (seg.kind === "momentary") this.visitFrom(seg, before);
+            else this.lead = { cueId: seg.cueId, took: 0, before };
             return;
         }
         /** The click where the value takes effect. */
@@ -724,12 +738,16 @@ class HornPlanner {
             settleInto(moving.event, this.out[this.out.length - 1], target, at);
             this.open = null;
             this.current = target;
+            // absorbed: it took no counts of its own
+            this.lead = { cueId: seg.cueId, took: 0, before };
+            if (seg.kind === "momentary") this.visitFrom(seg, before);
             return;
         }
         const took = this.changeTo(seg, target, at);
         this.current = target;
         // how this change came in, for a momentary position's way back
         this.lead = { cueId: seg.cueId, took, before };
+        if (this.changed) this.changed.lead = this.lead;
         if (seg.kind === "momentary") this.visitFrom(seg, before);
     }
 
@@ -771,6 +789,9 @@ class HornPlanner {
         let from = seg.from;
         if (seg.snap || !(seg.to > seg.from))
             from = seg.to - this.snapCounts(Math.ceil(seg.to) - 1);
+        // a way back still going on gives it a snap's room
+        const room = seg.to - this.snapCounts(Math.ceil(seg.to) - 1);
+        if (this.changed && this.rest > room) this.restBy(room);
         // a change doesn't start until the move before it is caught or has settled
         const floor = this.rest;
         from = Math.min(Math.max(from, this.rest), seg.to);
@@ -778,7 +799,7 @@ class HornPlanner {
         const event = this.out[this.out.length - 1];
         this.hold(seg.to, target);
         if (seg.to > from && this.out[this.out.length - 2] === event)
-            this.changed = { event, floor };
+            this.changed = { event, floor, lead: null };
         this.rest = seg.to;
         return seg.to - from;
     }
