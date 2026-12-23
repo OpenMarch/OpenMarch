@@ -4623,6 +4623,21 @@
                 "blond": "Blond",
                 "auburn": "Auburn",
                 "copper": "Copper"
+            },
+            "copy": {
+                "open": "Copy looks from another show…",
+                "failed": "Couldn't read that file. Choose an OpenMarch show (.dots).",
+                "title": "Copy looks from {show}",
+                "back": "Back without copying",
+                "changes": "{count, plural, =0 {Nothing to copy.} one {# performer will change.} other {# performers will change.}}",
+                "noMatch": "That show has nobody with the same drill numbers.",
+                "same": "{count, plural, one {# already looks the same.} other {# already look the same.}}",
+                "missing": "Not in that show: {names}",
+                "missingMore": "Not in that show: {names} and {count} more",
+                "replace": "{count, plural, one {Also replace # look you set in this show} other {Also replace # looks you set in this show}}",
+                "bodyOnly": "{name}: body or height",
+                "apply": "Copy looks",
+                "cancel": "Cancel"
             }
         },
         "lookDefaults": {

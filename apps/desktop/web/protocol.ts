@@ -71,6 +71,8 @@ export const WEB_CHANNELS = {
     flush: "web:flush",
     /** (bytes: Uint8Array) => PreviousDotsImportResult, for the new-show wizard */
     readPreviousDots: "web:readPreviousDots",
+    /** (bytes: Uint8Array) => ShowLook[], for the 3D View's "Copy looks from another show" */
+    readShowLooks: "web:readShowLooks",
     /** (data: ArrayBuffer, name: string) => LegacyDatabaseResponse */
     insertAudio: "web:insertAudio",
 

@@ -14,6 +14,7 @@ import type {
     View3dPublishChannel,
     View3dVenueChangeRequest,
 } from "../../src/view3d/sync/protocol";
+import type { ShowLooks } from "../../src/view3d/core/marchers/copyLooks";
 import type { SqlBatchQuery, SqlReadBatchResult } from "../database/sqlProxy";
 
 const PUBLISH_CHANNELS: readonly View3dPublishChannel[] = [
@@ -141,6 +142,16 @@ const VIEW3D_API = {
         ipcRenderer.send("view3d:venue-change-request", {
             people,
         } satisfies View3dVenueChangeRequest),
+
+    /**
+     * Asks for another show file and reads its performers' looks, to copy
+     * (`core/marchers/copyLooks.ts`). Null when canceled; rejects when the
+     * file can't be read. That show isn't changed.
+     */
+    chooseShowLooks: () =>
+        ipcRenderer.invoke(
+            "view3d:choose-show-looks",
+        ) as Promise<ShowLooks | null>,
 
     /**
      * Asks the editor to store a uniform pack file in the show and dress the band in it

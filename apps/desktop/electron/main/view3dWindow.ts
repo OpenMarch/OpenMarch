@@ -30,10 +30,13 @@ import {
     VIEW3D_IS_OPEN_CHANNEL,
     VIEW3D_PLAYBACK_REQUEST_CHANNEL,
     VIEW3D_CAMERA_CHANNEL,
+    VIEW3D_CHOOSE_SHOW_LOOKS_CHANNEL,
     VIEW3D_PUBLISH_CHANNELS,
     VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL,
     VIEW3D_WINDOW_STATE_CHANNEL,
 } from "../../src/view3d/sync/protocol";
+import { readShowLooks } from "./services/show-looks-service";
+import type { ShowLooks } from "../../src/view3d/core/marchers/copyLooks";
 
 export interface View3dWindowConfig {
     /** Absolute path of the built `preload/view3d.js`. */
@@ -58,6 +61,8 @@ export interface View3dWindowConfig {
     getAutoOpen: () => unknown;
     /** Saves the window's answer; `sender` is the 3D View, which other windows hear it from */
     setAutoOpen: (autoOpen: boolean, sender: Electron.WebContents) => void;
+    /** Asks for a show file, in a dialog over `window`; null when canceled. */
+    chooseShowFile: (window: BrowserWindow) => Promise<string | null>;
 }
 
 /** Height of the app's TitleBar, so native window controls line up with it. */
@@ -126,6 +131,20 @@ async function handleSqlRead(
     );
 }
 
+async function chooseShowLooks(
+    event: Electron.IpcMainInvokeEvent,
+): Promise<ShowLooks | null> {
+    const window = getView3dWindow();
+    if (!window || !isView3dSender(event.sender)) {
+        throw new Error(
+            `${VIEW3D_CHOOSE_SHOW_LOOKS_CHANNEL} is only available to the 3D View`,
+        );
+    }
+    const path = await config?.chooseShowFile(window);
+    if (!path) return null;
+    return { name: showNameFromPath(path), performers: readShowLooks(path) };
+}
+
 function getEditorWebContents(): Electron.WebContents | null {
     const editor = config?.getEditorWindow();
     return editor && !editor.isDestroyed() ? editor.webContents : null;
@@ -171,6 +190,7 @@ export function initView3dWindow(windowConfig: View3dWindowConfig) {
         (event) => isEditorSender(event.sender) && getView3dWindow() !== null,
     );
     ipcMain.handle("view3d:sql-read", handleSqlRead);
+    ipcMain.handle(VIEW3D_CHOOSE_SHOW_LOOKS_CHANNEL, chooseShowLooks);
     ipcMain.handle(VIEW3D_AUTO_OPEN_CHANNELS.get, (event) => {
         if (!isView3dSender(event.sender)) {
             throw new Error(

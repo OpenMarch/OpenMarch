@@ -26,7 +26,10 @@ import {
     type View3dPublishChannel,
 } from "../../src/view3d/sync/protocol";
 import type { View3dApi } from "../../electron/preload/view3d";
+import type { ShowLooks } from "../../src/view3d/core/marchers/copyLooks";
+import { WEB_CHANNELS } from "../protocol";
 import { storageKey } from "./channel";
+import { pickShowFile } from "./handlers";
 import {
     emit,
     handleInPage,
@@ -65,7 +68,8 @@ type FromView3d =
           params: unknown[];
           method: string;
       }
-    | { type: "sql-batch"; id: number; queries: unknown[] };
+    | { type: "sql-batch"; id: number; queries: unknown[] }
+    | { type: "show-looks"; id: number; bytes: Uint8Array };
 
 type Envelope<T> = T & { from: "editor" | "view3d"; editor: string };
 
@@ -109,6 +113,28 @@ async function openShowName(): Promise<string | null> {
     );
     if (!ready) return null;
     return showName(await invokeWorker<string>("database:getPath"));
+}
+
+/** Runs what the 3D window asked of the show's worker. */
+function askWorker(
+    message: Extract<
+        FromView3d,
+        { type: "sql" } | { type: "sql-batch" } | { type: "show-looks" }
+    >,
+): Promise<unknown> {
+    switch (message.type) {
+        case "sql":
+            return invokeWorker(
+                "view3d:sql-read",
+                message.sql,
+                message.params,
+                message.method,
+            );
+        case "sql-batch":
+            return invokeWorker("view3d:sql-read-batch", message.queries);
+        case "show-looks":
+            return invokeWorker(WEB_CHANNELS.readShowLooks, message.bytes);
+    }
 }
 
 /**
@@ -241,15 +267,8 @@ export function registerView3dHost() {
                     break;
                 case "sql":
                 case "sql-batch":
-                    (message.type === "sql"
-                        ? invokeWorker(
-                              "view3d:sql-read",
-                              message.sql,
-                              message.params,
-                              message.method,
-                          )
-                        : invokeWorker("view3d:sql-read-batch", message.queries)
-                    ).then(
+                case "show-looks":
+                    askWorker(message).then(
                         (value) =>
                             post({
                                 type: "sql-result",
@@ -376,7 +395,8 @@ export function installView3dApi() {
     const callEditor = (
         message:
             | Omit<Extract<FromView3d, { type: "sql" }>, "id">
-            | Omit<Extract<FromView3d, { type: "sql-batch" }>, "id">,
+            | Omit<Extract<FromView3d, { type: "sql-batch" }>, "id">
+            | Omit<Extract<FromView3d, { type: "show-looks" }>, "id">,
     ): Promise<unknown> => {
         if (!channel)
             return Promise.reject(
@@ -431,6 +451,15 @@ export function installView3dApi() {
         requestSilkArtwork: (silkArtwork) =>
             post({ type: "silkArtwork", silkArtwork }),
         requestPeopleChange: (people) => post({ type: "people", people }),
+        chooseShowLooks: async () => {
+            const file = await pickShowFile();
+            if (!file) return null;
+            const performers = (await callEditor({
+                type: "show-looks",
+                bytes: new Uint8Array(await file.arrayBuffer()),
+            })) as ShowLooks["performers"];
+            return { name: showName(file.name), performers };
+        },
         requestUniformPack: (uniformPack) =>
             post({ type: "uniformPack", uniformPack }),
         // A browser blocks a window opened without a click: the web editor never opens it by

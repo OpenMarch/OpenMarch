@@ -136,6 +136,7 @@ class WebHost {
             console.warn(
                 "3D View demo: performers' looks can't be changed here",
             ),
+        chooseShowLooks: () => Promise.resolve(null),
         // The demo shows don't take imported Artwork
         requestSilkArtwork: () =>
             console.warn("3D View demo: silk Artwork can't be imported here"),

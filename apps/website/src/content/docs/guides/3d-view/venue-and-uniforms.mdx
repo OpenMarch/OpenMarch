@@ -8,6 +8,7 @@ covers:
   - apps/desktop/src/view3d/core/venueSettings.ts
   - apps/desktop/src/view3d/window/overlay/HairControls.tsx
   - apps/desktop/src/view3d/window/overlay/LooksPanel.tsx
+  - apps/desktop/src/view3d/window/overlay/CopyLooks.tsx
   - apps/desktop/src/view3d/core/marchers/person.ts
   - apps/desktop/src/view3d/window/overlay/LookDefaults.tsx
   - apps/desktop/src/view3d/window/lookDefaults.ts
@@ -183,6 +184,12 @@ Anyone wearing a hat has no hair choices, since the hat covers it. Body and heig
   alt="The Single performers panel: pictures of the color guard by drill number with two picked, and under them the choices for hair, hair color, skin tone, body, build and height, each marked Automatic or with a Use automatic button."
   maxWidth={360}
 />
+
+### Copy looks from another show
+
+If you have already set up the same people in another show, you can bring their looks over. In the <Ui k="view3d.people.title" plain /> panel, select <Ui k="view3d.people.copy.open" /> and choose that show's file. OpenMarch matches people by drill number, so G4 there becomes G4 here.
+
+You see everyone who will change, before and after, and who isn't in the other show. Looks you set by hand in this show stay as they are unless you tick the box to replace them. Then select <Ui k="view3d.people.copy.apply" />. The other show isn't changed, and one undo in the editor takes the copy back.
 
 ## Start new shows with these looks
 

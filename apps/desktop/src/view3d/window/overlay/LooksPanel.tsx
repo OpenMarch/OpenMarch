@@ -5,9 +5,8 @@
  * scene, or by selecting them in the editor (`looksStore.ts`). Every change is
  * one undo step in the editor.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslate } from "@tolgee/react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import {
     Button,
@@ -17,23 +16,14 @@ import {
     SelectTriggerCompact,
 } from "@openmarch/ui";
 import clsx from "clsx";
-import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
-import { peopleQueryOptions } from "@/hooks/queries/usePeople";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import {
     HAIR_COLORS,
     HAIR_STYLES,
-    hairChoiceOf,
-    hairColorFor,
-    hairGroupOf,
     type HairColorName,
     type HairStyle,
 } from "@/view3d/core/marchers/hair";
-import {
-    SKIN_TONES,
-    defaultPerformerBody,
-    type PerformerBody,
-} from "@/view3d/core/marchers/looks";
+import { SKIN_TONES } from "@/view3d/core/marchers/looks";
 import {
     PERSON_BUILDS,
     PERSON_FRAMES,
@@ -42,76 +32,15 @@ import {
     RESET_PERSON,
     isPicked,
     type PersonPatch,
-    type PersonPicks,
     type PickKey,
 } from "@/view3d/core/marchers/person";
 import { useView3dSceneStore } from "../sceneStore";
 import { useLooksStore } from "../looksStore";
-import { useHairGroups } from "./HairControls";
-import { usePortrait } from "./portraits";
+import type { ShowLooks } from "@/view3d/core/marchers/copyLooks";
+import { CopyLooks } from "./CopyLooks";
+import { PerformerTile } from "./PerformerTile";
+import { useLooksRows, type LooksRow } from "./looksRows";
 import { Segmented } from "./Panel";
-import { useVenueRequest } from "./VenueControls";
-
-/** One performer as the panel shows them. */
-interface Row {
-    id: number;
-    label: string;
-    section: string;
-    picks: PersonPicks;
-    body: PerformerBody;
-    /** Every part's value now, picked or automatic. */
-    now: Required<Omit<PersonPicks, "seed">>;
-    /** False when a hat covers it. */
-    showsHair: boolean;
-}
-
-function useRows(): Row[] {
-    const { data: marchers } = useQuery(allMarchersQueryOptions());
-    const { data: people } = useQuery(peopleQueryOptions());
-    const { settings } = useVenueRequest();
-    const groups = useHairGroups().join();
-    const choices = settings?.hair;
-    return useMemo(
-        () =>
-            (marchers ?? []).map((m) => {
-                const picks = people?.[m.id] ?? {};
-                const group = hairGroupOf(m.section);
-                const body = defaultPerformerBody(m.id, {
-                    varyHeight: true,
-                    hair: hairChoiceOf(choices?.[group]),
-                    picks,
-                });
-                const [frame, build] = body.bodyType.split("-") as [
-                    Row["now"]["frame"],
-                    Row["now"]["build"],
-                ];
-                const skinTone = SKIN_TONES.indexOf(
-                    body.skinTone as (typeof SKIN_TONES)[number],
-                ) as Row["now"]["skinTone"];
-                return {
-                    id: m.id,
-                    label: m.drill_number,
-                    section: m.section,
-                    picks,
-                    body,
-                    now: {
-                        hairStyle: body.hair!.style,
-                        hairColor:
-                            picks.hairColor ??
-                            hairColorFor(picks.seed ?? m.id, skinTone),
-                        skinTone,
-                        frame,
-                        build,
-                        height: Math.round(
-                            body.heightClass * 100,
-                        ) as Row["now"]["height"],
-                    },
-                    showsHair: groups.split(",").includes(group),
-                };
-            }),
-        [marchers, people, choices, groups],
-    );
-}
 
 /** A new roll for the automatic parts. */
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -120,9 +49,18 @@ const css = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
 
 export function LooksPanel({ onBack }: { onBack: () => void }) {
     const { t } = useTranslate();
-    const rows = useRows();
+    const rows = useLooksRows();
     const pickedIds = useLooksStore((s) => s.picked);
     const picked = rows.filter((row) => pickedIds.includes(row.id));
+    const [source, setSource] = useState<ShowLooks | null>(null);
+    if (source)
+        return (
+            <CopyLooks
+                rows={rows}
+                source={source}
+                onDone={() => setSource(null)}
+            />
+        );
     return (
         <div className="flex flex-col gap-16" data-testid="view3d-looks">
             <div className="flex items-center gap-6">
@@ -147,6 +85,40 @@ export function LooksPanel({ onBack }: { onBack: () => void }) {
             ) : (
                 <Looks picked={picked} />
             )}
+            <ChooseShow onChosen={setSource} />
+        </div>
+    );
+}
+
+/** Asks for the show to copy looks from. */
+function ChooseShow({ onChosen }: { onChosen: (looks: ShowLooks) => void }) {
+    const { t } = useTranslate();
+    const [failed, setFailed] = useState(false);
+    const choose = async () => {
+        setFailed(false);
+        try {
+            const looks = await window.view3d.chooseShowLooks();
+            if (looks) onChosen(looks);
+        } catch (error) {
+            console.warn("3D View: couldn't read that show's looks", error);
+            setFailed(true);
+        }
+    };
+    return (
+        <div className="border-stroke flex flex-col items-start gap-6 border-t pt-12">
+            <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => void choose()}
+                data-testid="view3d-looks-copy"
+            >
+                {t("view3d.people.copy.open")}
+            </Button>
+            {failed && (
+                <p className="text-sub text-text" role="alert">
+                    {t("view3d.people.copy.failed")}
+                </p>
+            )}
         </div>
     );
 }
@@ -156,13 +128,13 @@ function People({
     rows,
     pickedIds,
 }: {
-    rows: Row[];
+    rows: LooksRow[];
     pickedIds: readonly number[];
 }) {
     const { t } = useTranslate();
     const pick = useLooksStore((s) => s.pick);
     const sections = useMemo(() => {
-        const bySection = new Map<string, Row[]>();
+        const bySection = new Map<string, LooksRow[]>();
         for (const row of rows)
             bySection.set(row.section, [
                 ...(bySection.get(row.section) ?? []),
@@ -192,7 +164,7 @@ function People({
                     </button>
                     <div className="grid grid-cols-5 gap-4">
                         {people.map((row) => (
-                            <Tile
+                            <PerformerTile
                                 key={row.id}
                                 style={
                                     row.showsHair ? row.now.hairStyle : "crop"
@@ -217,67 +189,20 @@ function People({
     );
 }
 
-function Tile({
-    style,
-    hair,
-    skin,
-    label,
-    on,
-    marked = false,
-    onClick,
-}: {
-    style: HairStyle;
-    hair: number;
-    skin: number;
-    label: string;
-    on: boolean;
-    /** Something was picked for them by hand: a dot. */
-    marked?: boolean;
-    onClick: (event: React.MouseEvent) => void;
-}) {
-    const { t } = useTranslate();
-    const src = usePortrait(style, hair, skin);
-    return (
-        <button
-            type="button"
-            aria-pressed={on}
-            aria-label={
-                marked ? t("view3d.people.edited", { name: label }) : label
-            }
-            title={label}
-            onClick={onClick}
-            className={clsx(
-                "rounded-4 bg-text/5 hover:bg-text/10 focus-visible:ring-accent relative flex min-w-0 flex-col items-center overflow-hidden border pb-2 outline-hidden focus-visible:ring-2",
-                on ? "border-accent bg-accent/15" : "border-transparent",
-            )}
-        >
-            {src ? (
-                <img src={src} alt="" className="aspect-square w-full" />
-            ) : (
-                <span className="aspect-square w-full" />
-            )}
-            <span className="text-sub w-full truncate px-2">{label}</span>
-            {marked && (
-                <span
-                    aria-hidden
-                    className="bg-accent absolute top-4 right-4 size-6 rounded-full"
-                />
-            )}
-        </button>
-    );
-}
-
 /** The value everyone picked shares, or null when they differ. */
-function shared<K extends PickKey>(rows: Row[], key: K): Row["now"][K] | null {
+function shared<K extends PickKey>(
+    rows: LooksRow[],
+    key: K,
+): LooksRow["now"][K] | null {
     const first = rows[0].now[key];
     return rows.every((row) => row.now[key] === first) ? first : null;
 }
 
 /** The controls for the performers picked. */
-function Looks({ picked }: { picked: Row[] }) {
+function Looks({ picked }: { picked: LooksRow[] }) {
     const { t } = useTranslate();
     const low = useView3dSceneStore((s) => s.quality) === "low";
-    const send = (patchOf: (row: Row) => PersonPatch) =>
+    const send = (patchOf: (row: LooksRow) => PersonPatch) =>
         window.view3d.requestPeopleChange(
             picked.map((row) => ({ marcherId: row.id, patch: patchOf(row) })),
         );
@@ -446,7 +371,7 @@ function Looks({ picked }: { picked: Row[] }) {
                     label={heightLabel}
                     value={
                         shared(picked, "height")?.toString() as
-                            | `${Row["now"]["height"]}`
+                            | `${LooksRow["now"]["height"]}`
                             | null
                     }
                     options={PERSON_HEIGHTS.map((value) => ({
@@ -454,7 +379,9 @@ function Looks({ picked }: { picked: Row[] }) {
                         label: t(`view3d.people.heights.${value}`),
                     }))}
                     onChange={(value) =>
-                        set({ height: Number(value) as Row["now"]["height"] })
+                        set({
+                            height: Number(value) as LooksRow["now"]["height"],
+                        })
                     }
                     onSame={() => keep("height")}
                     className="flex-wrap"

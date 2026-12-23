@@ -144,7 +144,7 @@ export function pickFile(accept: string): Promise<File | null> {
  * Asks for a `.dots` file. Where the picker couldn't filter (iOS), a file
  * that isn't a show is turned down with a message, as if none was picked.
  */
-async function pickShowFile(): Promise<File | null> {
+export async function pickShowFile(): Promise<File | null> {
     const file = await pickFile(".dots");
     if (!file || !appleTouch) return file;
     const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
