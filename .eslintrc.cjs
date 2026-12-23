@@ -1,4 +1,6 @@
 /* eslint-env node */
+// The spell checker's unicode-escape pattern takes "udedF" out of `excludedFiles`
+// cspell:ignore iles udedF
 
 /**
  * Class names that bypass the theme's tokens (docs/conventions/ui-styling.md), as
@@ -29,6 +31,23 @@ function uiStyleRestrictions() {
         { selector: `Literal[value=/${pattern}/]`, message },
         { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
     ]);
+}
+
+/**
+ * Writes on the renderer's shared connection outside its write lock, as no-restricted-syntax
+ * entries. One that lands inside another edit's open transaction joins it (and is lost if that
+ * rolls back), and a second transaction fails to begin. `tx` is a transaction already open.
+ */
+function writeLockRestrictions() {
+    const message =
+        "Write inside transactionWithHistory, or wrap this in withTimelineWriteLock(() => ...) (never inside either: the lock isn't re-entrant). To only read, drop the transaction and read `db` under the lock. See docs/conventions/database-transactions.md.";
+    const unlocked =
+        ":not(CallExpression[callee.name='withTimelineWriteLock'] *)";
+    return [
+        `CallExpression[callee.property.name='transaction'][callee.object.name!='tx']${unlocked}`,
+        `CallExpression[callee.object.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
+        `CallExpression[callee.object.property.name=/^(db|database)$/][callee.property.name=/^(insert|update|delete)$/]${unlocked}`,
+    ].map((selector) => ({ selector, message }));
 }
 
 module.exports = {
@@ -111,6 +130,27 @@ module.exports = {
                     "error",
                     "WithStatement",
                     ...uiStyleRestrictions(),
+                ],
+            },
+        },
+        {
+            // The write lock (docs/conventions/database-transactions.md). A later override
+            // replaces the rule's options, so the style tokens are repeated. history.ts is the
+            // lock itself and takes it by its inner name
+            files: ["apps/desktop/src/**/*.{ts,tsx}"],
+            excludedFiles: [
+                "**/__test__/**",
+                "**/*.test.*",
+                "**/*.stories.*",
+                "apps/desktop/src/test/**",
+                "apps/desktop/src/db-functions/history.ts",
+            ],
+            rules: {
+                "no-restricted-syntax": [
+                    "error",
+                    "WithStatement",
+                    ...uiStyleRestrictions(),
+                    ...writeLockRestrictions(),
                 ],
             },
         },
