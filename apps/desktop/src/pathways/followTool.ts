@@ -12,6 +12,7 @@ import {
     trailDragRefusal,
     type TrailWindow,
 } from "@/db-functions/timelineTrailDrag";
+import { withTimelineWriteLock } from "@/db-functions/history";
 import { endSpotsInMove, readTrails } from "@/db-functions/timelineTrails";
 import { rippleFormAt } from "@/db-functions/timelineTrailRipple";
 import {
@@ -105,8 +106,8 @@ export async function followKeepAt(
         move.end,
     );
     // Each end spot from its slot's stored destination, as Ripple in's write reads it (step 9)
-    const stored = await database.transaction((tx) =>
-        endSpotsInMove(tx, move.timelineId, sorted),
+    const stored = await withTimelineWriteLock(() =>
+        endSpotsInMove(database, move.timelineId, sorted),
     );
     return {
         timelineId: move.timelineId,
@@ -239,8 +240,8 @@ export async function openFollowTool(
     // Tail first, so the leader offered before an end is grabbed is the real one (the last)
     const order = tailFirstOf(along).map((i) => sorted[i]!);
     // Said before drawing starts, so no drawing is lost (AP-T8's refusals)
-    const refusal = await db.transaction((tx) =>
-        trailDragRefusalFor(tx, window, sorted, order.at(-1)!, "trail"),
+    const refusal = await withTimelineWriteLock(() =>
+        trailDragRefusalFor(db, window, sorted, order.at(-1)!, "trail"),
     );
     if (refusal) return translateTimelineText(refusal);
     const keep = await followKeepAt(db, resolver, sorted, beat);

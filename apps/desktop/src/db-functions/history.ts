@@ -602,7 +602,7 @@ export type HistoryTableRow = {
  * @returns the new undo group number
  */
 export async function incrementUndoGroup(db: DbConnection | DB) {
-    return await incrementGroup(db, "undo");
+    return await withTimelineWriteLock(() => incrementGroup(db, "undo"));
 }
 
 /**
@@ -1251,19 +1251,21 @@ export async function flattenUndoGroupsAbove(
         "info",
         `-------- Flattening undo groups above ${group} --------`,
     );
-    const merges =
-        (await db.get(
-            sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
-        )) != null;
-    await db
-        .update(schema.history_undo)
-        .set({ history_group: group })
-        .where(gt(schema.history_undo.history_group, group));
-    // Folded into `group`: the merged step is no one's alone
-    if (merges) {
-        recordGroupsGone("undo", { above: group });
-        recordGroupsGone("undo", { group });
-    }
+    await withTimelineWriteLock(async () => {
+        const merges =
+            (await db.get(
+                sql`SELECT 1 FROM ${schema.history_undo} WHERE ${schema.history_undo.history_group} > ${group} LIMIT 1`,
+            )) != null;
+        await db
+            .update(schema.history_undo)
+            .set({ history_group: group })
+            .where(gt(schema.history_undo.history_group, group));
+        // Folded into `group`: the merged step is no one's alone
+        if (merges) {
+            recordGroupsGone("undo", { above: group });
+            recordGroupsGone("undo", { group });
+        }
+    });
     mainProcessLog(
         "info",
         `-------- Done flattening undo groups above ${group} --------`,

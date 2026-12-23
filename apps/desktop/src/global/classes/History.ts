@@ -15,6 +15,7 @@ export async function incrementUndoGroup(orm: DBTransaction | DB) {
         return incrementHistoryGroupInTransaction(orm as DbTransaction, "undo");
     }
 
+    // eslint-disable-next-line no-restricted-syntax -- nothing calls this; history.ts has its own
     return orm.transaction(async (tx) => {
         return incrementHistoryGroupInTransaction(tx as DbTransaction, "undo");
     });
