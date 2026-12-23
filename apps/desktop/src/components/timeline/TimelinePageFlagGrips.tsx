@@ -20,6 +20,7 @@ import {
     TIMELINE_PAGE_ROW_HEIGHT,
     TIMELINE_PAGE_ROW_TOP,
 } from "./TimelineGeometry";
+import { useLatestCallback } from "./useLatestCallback";
 import type {
     BeatPosition,
     TimelineBeatRange,
@@ -272,7 +273,6 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     onPreviewChange: (preview: TimelinePageFlagPreview | null) => void;
     onSelectPage: (page: TimelinePageMarker) => void;
 }) {
-    const { t } = useTranslate();
     const drag = useRef<{
         pointerId: number;
         pageId: string | number;
@@ -498,6 +498,16 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
             .catch(() => {});
     };
 
+    // The same handlers across renders, so a grip only draws again when it changes
+    const press = useLatestCallback(onPointerDown)!;
+    const move = useLatestCallback(onPointerMove)!;
+    const release = useLatestCallback(onPointerUp)!;
+    const pressKey = useLatestCallback(onKeyDown)!;
+    const cancelDrag = useLatestCallback((element?: Element) => {
+        cancel(element);
+    })!;
+    const selectPage = useLatestCallback(onSelectPage)!;
+
     const shownPreview =
         preview && preview.beat !== preview.from ? preview : null;
     const readout = preview ? describeFlagPreview(boxes, preview) : null;
@@ -519,72 +529,24 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                     (line) => Math.round(line) === beat,
                 );
                 return (
-                    <button
+                    <PageFlagGrip
                         key={page.id}
-                        type="button"
-                        data-testid="timeline-page-flag-grip"
-                        data-page-id={page.id}
-                        data-selected-page={ofSelected || undefined}
-                        data-timeline-interactive="true"
-                        // Its arrow keys move the flag, not the selected marchers (UI-14's marker)
-                        data-timeline-own-keys="true"
-                        aria-label={t("timeline.pageFlag.gripLabel", {
-                            page: page.label,
-                            counts: counts(range),
-                        })}
-                        title={t("timeline.pageFlag.gripTooltip", {
-                            page: page.label,
-                        })}
-                        onPointerDown={(event) => onPointerDown(event, index)}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={onPointerUp}
-                        onPointerCancel={(event) => cancel(event.currentTarget)}
-                        onLostPointerCapture={() => {
-                            if (drag.current) cancel();
-                        }}
-                        onKeyDown={(event) => onKeyDown(event, index)}
-                        // The click is the pointer's (`onPointerUp`); a keyboard Enter selects too
-                        onClick={(event) => {
-                            if (event.detail === 0) onSelectPage(page);
-                        }}
-                        // `!`: the shared `button { cursor: pointer }` sits outside any CSS layer, so it beats any
-                        // cursor utility on a button without it. Under the start flag (z-40) and the
-                        // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
-                        // owner 2026-10-14), so move the line off to drag the flag
-                        className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
-                        style={{
-                            width: gripWidth(
-                                range,
-                                boxes[index + 1]?.range ?? null,
-                                pixelsPerBeat,
-                            ),
-                            left: Math.round(beatToX(beat, pixelsPerBeat)),
-                            top: GRIP_TOP,
-                            height: GRIP_HEIGHT,
-                        }}
-                    >
-                        <span
-                            aria-hidden="true"
-                            data-touch-drawn=""
-                            className={clsx(
-                                "bg-text absolute inset-y-[3px] left-1/2 w-[3px] -translate-x-1/2 rounded-full transition-opacity",
-                                dragging
-                                    ? "opacity-90"
-                                    : clsx(
-                                          "opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70",
-                                          ofSelected && "touch:opacity-70",
-                                      ),
-                            )}
-                        />
-                        {!underLine && (
-                            // Straddles the line, from the page row's top down: the headroom
-                            // above is the flags' tops' and the loop ends' (UI-20)
-                            <TouchHitArea
-                                selected={ofSelected}
-                                className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
-                            />
-                        )}
-                    </button>
+                        page={page}
+                        range={range}
+                        nextRange={boxes[index + 1]?.range ?? null}
+                        index={index}
+                        beat={beat}
+                        dragging={dragging}
+                        ofSelected={ofSelected}
+                        underLine={underLine}
+                        pixelsPerBeat={pixelsPerBeat}
+                        onPointerDown={press}
+                        onPointerMove={move}
+                        onPointerUp={release}
+                        onCancel={cancelDrag}
+                        onKeyDown={pressKey}
+                        onSelectPage={selectPage}
+                    />
                 );
             })}
             {shownPreview && (
@@ -624,5 +586,112 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 </div>
             )}
         </>
+    );
+});
+
+/** One flag's grip (`TimelinePageFlagGrips`): only re-renders when it changes */
+const PageFlagGrip = memo(function PageFlagGrip({
+    page,
+    range,
+    nextRange,
+    index,
+    beat,
+    dragging,
+    ofSelected,
+    underLine,
+    pixelsPerBeat,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onCancel,
+    onKeyDown,
+    onSelectPage,
+}: {
+    page: TimelinePageMarker;
+    range: TimelineBeatRange;
+    /** The next page's box, which the grip reaches into too */
+    nextRange: TimelineBeatRange | null;
+    /** The page's place in the page boxes */
+    index: number;
+    /** Where the flag is drawn */
+    beat: number;
+    dragging: boolean;
+    ofSelected: boolean;
+    underLine: boolean;
+    pixelsPerBeat: number;
+    onPointerDown: (
+        event: ReactPointerEvent<HTMLElement>,
+        index: number,
+    ) => void;
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
+    onCancel: (element?: Element) => void;
+    onKeyDown: (
+        event: ReactKeyboardEvent<HTMLButtonElement>,
+        index: number,
+    ) => void;
+    onSelectPage: (page: TimelinePageMarker) => void;
+}) {
+    const { t } = useTranslate();
+    return (
+        <button
+            type="button"
+            data-testid="timeline-page-flag-grip"
+            data-page-id={page.id}
+            data-selected-page={ofSelected || undefined}
+            data-timeline-interactive="true"
+            // Its arrow keys move the flag, not the selected marchers (UI-14's marker)
+            data-timeline-own-keys="true"
+            aria-label={t("timeline.pageFlag.gripLabel", {
+                page: page.label,
+                counts: counts(range),
+            })}
+            title={t("timeline.pageFlag.gripTooltip", {
+                page: page.label,
+            })}
+            onPointerDown={(event) => onPointerDown(event, index)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={(event) => onCancel(event.currentTarget)}
+            onLostPointerCapture={() => onCancel()}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            // The click is the pointer's (`onPointerUp`); a keyboard Enter selects too
+            onClick={(event) => {
+                if (event.detail === 0) onSelectPage(page);
+            }}
+            // `!`: the shared `button { cursor: pointer }` sits outside any CSS layer, so it beats any
+            // cursor utility on a button without it. Under the start flag (z-40) and the
+            // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
+            // owner 2026-10-14), so move the line off to drag the flag
+            className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
+            style={{
+                width: gripWidth(range, nextRange, pixelsPerBeat),
+                left: Math.round(beatToX(beat, pixelsPerBeat)),
+                top: GRIP_TOP,
+                height: GRIP_HEIGHT,
+            }}
+        >
+            <span
+                aria-hidden="true"
+                data-touch-drawn=""
+                className={clsx(
+                    "bg-text absolute inset-y-[3px] left-1/2 w-[3px] -translate-x-1/2 rounded-full transition-opacity",
+                    dragging
+                        ? "opacity-90"
+                        : clsx(
+                              "opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70",
+                              ofSelected && "touch:opacity-70",
+                          ),
+                )}
+            />
+            {!underLine && (
+                // Straddles the line, from the page row's top down: the headroom
+                // above is the flags' tops' and the loop ends' (UI-20)
+                <TouchHitArea
+                    selected={ofSelected}
+                    className="touch:block pointer-events-auto absolute top-0 left-1/2 hidden h-44 w-44 -translate-x-1/2"
+                />
+            )}
+        </button>
     );
 });
