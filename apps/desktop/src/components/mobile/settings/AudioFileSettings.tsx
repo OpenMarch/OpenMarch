@@ -26,6 +26,7 @@ import {
     Input,
 } from "@openmarch/ui";
 import {
+    toastAudioFileError,
     useAudioFiles,
     useSetActiveAudioFileMutation,
     useAddAudioFileMutation,
@@ -40,7 +41,6 @@ import { getGetApiEditorV1ProductionsIdQueryKey } from "@/api/generated/producti
 import { getAudioDuration, getAudioSizeMegabytes } from "../audio-files/utils";
 import clsx from "clsx";
 import { useTranslate } from "@tolgee/react";
-import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import { formatLocale } from "@/utilities/formatLocale";
 import { formatExpiryDate } from "../utilities/ensembleExpiry";
@@ -314,6 +314,11 @@ export function AudioFileSettings({
     const deleteMutation =
         useDeleteApiEditorV1ProductionsProductionIdAudioFilesId({
             mutation: {
+                onError: (error) =>
+                    toastAudioFileError(
+                        error,
+                        tolgee.t("mobileExport.audio.deleteFailed"),
+                    ),
                 onSuccess: (_, { productionId: pid }) => {
                     void queryClient.invalidateQueries({
                         queryKey: getGetApiEditorV1ProductionsIdQueryKey(pid),
@@ -341,13 +346,7 @@ export function AudioFileSettings({
 
     const handleSetActive = (audioFileId: number) => {
         if (!productionId) return;
-        setActiveMutation.mutate(
-            { productionId, audioFileId },
-            {
-                onError: () =>
-                    toast.error(t("mobileExport.audio.setActiveFailed")),
-            },
-        );
+        setActiveMutation.mutate({ productionId, audioFileId });
         setDefaultAudioFileId(audioFileId);
     };
 
@@ -377,13 +376,7 @@ export function AudioFileSettings({
 
     const handleDelete = (audioFileId: number) => {
         if (!productionId) return;
-        deleteMutation.mutate(
-            { productionId, id: audioFileId },
-            {
-                onError: () =>
-                    toast.error(t("mobileExport.audio.deleteFailed")),
-            },
-        );
+        deleteMutation.mutate({ productionId, id: audioFileId });
     };
 
     const handleAddAlternateClick = () => {

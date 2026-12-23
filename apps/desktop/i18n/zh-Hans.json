@@ -1988,7 +1988,7 @@
             "addHelp": "表演者和指导老师将可以在移动应用中选择此音频文件。",
             "cancel": "取消",
             "delete": "删除",
-            "deleteFailed": "无法删除音频文件。请检查网络连接，然后重试。",
+            "deleteFailed": "无法删除音频文件。请检查网络连接后重试。",
             "duration": "{minutes}分{seconds}秒",
             "editNickname": "编辑昵称",
             "loadFailed": "加载音频文件失败",
@@ -2001,7 +2001,7 @@
             "save": "保存",
             "saving": "正在保存…",
             "setActive": "设为当前使用",
-            "setActiveFailed": "无法更改当前使用的音频文件。请检查网络连接，然后重试。",
+            "setActiveFailed": "无法更改当前使用的音频文件。请检查网络连接后重试。",
             "sizeMb": "{size} MB",
             "title": "音频文件",
             "uploading": "正在上传…"
