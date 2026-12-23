@@ -10,6 +10,9 @@
  * when the worker refuses or has failed, the bake is made here. So is the
  * first one: it's the small one a window opens with, and the performers come
  * a second or two sooner than from a worker that is still loading.
+ *
+ * The last bake also stays while `hold`: what else the next bodies need isn't
+ * ready yet (their uniforms' art).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -25,9 +28,10 @@ import type { MotionClient } from "./motionClient";
 export interface OffThreadBake {
     motion: Pick<MotionClient, "bake">;
     /**
-     * Whom the bodies are of, and the WebGL context they're on. A bake made
-     * under another value can't stand in: its slots are other performers', or
-     * its texture went blank with its context.
+     * Whom the bodies are of, the WebGL context they're on and the flags'
+     * designs. A bake made under another value can't stand in: its slots are
+     * other performers', its texture went blank with its context, or its
+     * silks name designs the flags' texture no longer holds.
      */
     keep: string;
 }
@@ -122,6 +126,7 @@ export function useMarcherBake(
     assets: MarcherAssets | null,
     job: BakeJob,
     offThread: OffThreadBake | null,
+    hold = false,
 ): { bake: ChannelBake | null; waiting: boolean } {
     const { namesKey, rowsKey, hornKey, foot, options } = job;
     const asked = useMemo<Asked | null>(
@@ -157,14 +162,13 @@ export function useMarcherBake(
 
     useWorkerBake(here ? null : asked, offThread?.motion, setAnswer);
 
-    let bake: ChannelBake | null = null;
-    if (asked)
-        bake = here
-            ? baked
-            : answered
-              ? answer.bake
-              : (shown.current?.bake ?? null);
-    const waiting = asked !== null && !here && !answered;
+    const made = here ? baked : answered ? answer.bake : null;
+    const waiting =
+        asked !== null &&
+        offThread !== null &&
+        ((!here && !answered) ||
+            (hold && shown.current?.keep === offThread.keep));
+    const bake = waiting ? (shown.current?.bake ?? null) : made;
     // a bake that only stands in keeps the value it was made under
     if (!bake) shown.current = null;
     else if (!waiting) shown.current = { bake, keep: offThread?.keep ?? "" };

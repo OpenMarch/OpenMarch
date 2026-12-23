@@ -18,6 +18,9 @@ import {
     type MarcherAssets,
 } from "../marchers/useMarcherBodies";
 import { bakeJobData } from "../marchers/bakeClips";
+import type { MarcherFlats } from "../marchers/useMarcherFlats";
+import type { FlatsResources } from "../marchers/marcherBodies";
+import * as flatsAtlas from "../marchers/flatsAtlas";
 import type { BakeRequest } from "../marchers/motionProtocol";
 import type { BakedChannels } from "@/view3d/render/channelBake";
 import { holdRowName } from "../marchers/hornRows";
@@ -111,8 +114,14 @@ describe("useMarcherBodies with a motion worker", () => {
         vi.restoreAllMocks();
     });
 
+    interface Props {
+        hold: HoldState;
+        keep: string;
+        art?: MarcherFlats;
+    }
+
     /** The hook with a worker that answers when told to. */
-    async function setup() {
+    async function setup(initial: Partial<Props> = {}) {
         const a: MarcherAssets = {
             ...(await assets()),
             spec: {
@@ -139,7 +148,7 @@ describe("useMarcherBodies with a motion worker", () => {
             },
         };
         const hook = renderHook(
-            ({ hold, keep }: { hold: HoldState; keep: string }) =>
+            ({ hold, keep, art }: Props) =>
                 useMarcherBodies(
                     a,
                     ["attention", "8to5"],
@@ -148,12 +157,12 @@ describe("useMarcherBodies with a motion worker", () => {
                     "left",
                     undefined,
                     [holdRowName(`trumpet:${hold}`)],
-                    undefined,
+                    art,
                     undefined,
                     undefined,
                     { motion, keep },
                 ),
-            { initialProps: { hold: "up", keep: "one" } },
+            { initialProps: { hold: "up", keep: "one", ...initial } as Props },
         );
         const answer = (i: number) =>
             act(async () => asked[i].resolve(bakeJobData(a, asked[i].req.job)));
@@ -197,6 +206,91 @@ describe("useMarcherBodies with a motion worker", () => {
         expect(result.current.bodies!.bake.rows).toHaveProperty([
             "hold:trumpet:trail",
         ]);
+    });
+
+    /** Art under a name no look asks for: what matters here is which set is drawn. */
+    const artOf = (name: string): FlatsResources =>
+        new Map([[name, { atlas: { name } } as never]]);
+
+    it("stays in the art it wears until the next bake and the next art are both in", async () => {
+        const held = new Set<unknown>();
+        vi.spyOn(flatsAtlas, "holdFlats").mockImplementation((atlas) => {
+            held.add(atlas);
+            return () => held.delete(atlas);
+        });
+        const worn = artOf("worn");
+        const next = artOf("next");
+        const none: FlatsResources = new Map();
+        const { result, rerender, answer } = await setup({
+            art: { flats: worn, composing: false },
+        });
+        const first = result.current.bodies;
+        const atlasOf = (art: FlatsResources) => [...art.values()][0].atlas;
+
+        // another quality: new motion, and new art that isn't composed yet
+        rerender({
+            hold: "carry",
+            keep: "one",
+            art: { flats: none, composing: true },
+        });
+        expect(result.current).toEqual({ bodies: first, waiting: true });
+        // what it wears is kept, though `useMarcherFlats` lets go of it
+        expect(held.has(atlasOf(worn))).toBe(true);
+        await answer(0);
+        // the motion is in; without its art these would be bare
+        expect(result.current).toEqual({ bodies: first, waiting: true });
+        rerender({
+            hold: "carry",
+            keep: "one",
+            art: { flats: next, composing: false },
+        });
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies).not.toBe(first);
+        expect(result.current.bodies!.bake.rows).toHaveProperty([
+            "hold:trumpet:carry",
+        ]);
+        expect([...held]).toEqual([atlasOf(next)]);
+    });
+
+    it("stays in its art when the next art is in before the next bake", async () => {
+        const worn = { flats: artOf("worn"), composing: false };
+        const next = { flats: artOf("next"), composing: false };
+        const { result, rerender, answer } = await setup({ art: worn });
+        const first = result.current.bodies;
+        rerender({ hold: "carry", keep: "one", art: next });
+        expect(result.current).toEqual({ bodies: first, waiting: true });
+        await answer(0);
+        expect(result.current.waiting).toBe(false);
+        expect(result.current.bodies).not.toBe(first);
+    });
+
+    it("doesn't wait for art that won't come, nor for a first one", async () => {
+        const none: FlatsResources = new Map();
+        const { result, rerender, answer } = await setup({
+            art: { flats: none, composing: true },
+        });
+        // as it opens: the palette, until its art is composed
+        expect(result.current.bodies).not.toBeNull();
+        expect(result.current.waiting).toBe(false);
+        rerender({
+            hold: "up",
+            keep: "one",
+            art: { flats: artOf("worn"), composing: false },
+        });
+        rerender({
+            hold: "carry",
+            keep: "one",
+            art: { flats: none, composing: true },
+        });
+        await answer(0);
+        expect(result.current.waiting).toBe(true);
+        // composing failed
+        rerender({
+            hold: "carry",
+            keep: "one",
+            art: { flats: none, composing: false },
+        });
+        expect(result.current.waiting).toBe(false);
     });
 
     it("bakes here when the worker can't", async () => {

@@ -725,7 +725,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         bakeOptions,
         motionClient && {
             motion: motionClient,
-            keep: `${slots.ids.join(",")}|${restores}`,
+            keep: `${slots.ids.join(",")}|${restores}|${[...flagTiles.keys()].join(",")}`,
         },
     );
     // What the bodies play: these belong to one bake, so while the next one is sampled the

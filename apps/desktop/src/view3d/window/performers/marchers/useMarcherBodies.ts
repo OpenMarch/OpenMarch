@@ -23,7 +23,6 @@ import {
 import { areClipPacksReady } from "./marcherAssets";
 import {
     MarcherBodies,
-    type FlatsResources,
     type MarcherQuality,
     type MarcherSlotLook,
 } from "./marcherBodies";
@@ -32,6 +31,7 @@ import { loadMarcherAssets, type MarcherAssets } from "./clipSet";
 import type { PoolRig, StepOffFoot } from "./bakeClips";
 import { platformRig } from "./platformClip";
 import { useMarcherBake, type OffThreadBake } from "./useMarcherBake";
+import { useDrawnFlats, type MarcherFlats } from "./useMarcherFlats";
 
 export { ClipSet, type MarcherAssets } from "./clipSet";
 
@@ -204,7 +204,10 @@ export interface MarcherBodiesState {
  * quality change; the previous set and its bake texture are disposed.
  *
  * With `offThread` the bake is made elsewhere (`useMarcherBake`); until it's
- * in, the bodies stay as they were (`waiting`).
+ * in, the bodies stay as they were (`waiting`), in the art they wear. Bodies
+ * in flats also stay until the next ones' art is composed, so no performer
+ * shows a bare palette in between (a change of quality is a new bake and new
+ * art).
  */
 export function useMarcherBodies(
     assets: MarcherAssets | null,
@@ -217,14 +220,20 @@ export function useMarcherBodies(
     /** The Horn/Equipment rows marchers play. */
     hornRows: readonly string[] = [],
     /** Flats art for the looks that wear it (`useMarcherFlats`). */
-    flats?: FlatsResources,
-    /** Each show flag design's tile in the flags' texture (`useFlagArtworkAtlas`). */
+    art?: MarcherFlats,
+    /**
+     * Each show flag design's tile in the flags' texture (`useFlagArtworkAtlas`). That texture is
+     * drawn over when the designs change, so the last bodies can't stand in then: put the designs
+     * in `offThread.keep`.
+     */
     flagTiles?: FlagTiles,
     /** The device's limits and CPU copy (`bakeOptionsFor`); keep it the same object between renders. */
     bakeOptions: WindowBakeOptions = NO_BAKE_OPTIONS,
     /** Bakes off this thread; null bakes here, in the render that asks. */
     offThread: OffThreadBake | null = null,
 ): MarcherBodiesState {
+    /** The bodies drawn wear flats art, rather than still waiting for their first */
+    const wearsArt = useRef(false);
     const { bake, waiting } = useMarcherBake(
         assets,
         {
@@ -235,13 +244,19 @@ export function useMarcherBodies(
             options: bakeOptions,
         },
         offThread,
+        !!art?.composing && wearsArt.current,
     );
-    // what the bodies are made of changes with the bake, all at once. The flats and the
-    // flags don't wait: their last textures may be freed already.
+    // what the bodies are made of changes with the bake, all at once
+    const flats = art?.flats;
     const drawn = useHeld(
-        useMemo(() => ({ assets, looks, quality }), [assets, looks, quality]),
+        useMemo(
+            () => ({ assets, looks, quality, flats }),
+            [assets, looks, quality, flats],
+        ),
         waiting,
     );
+    useDrawnFlats(drawn.flats);
+    if (!waiting) wearsArt.current = !!flats && flats.size > 0;
     const bodies = useMemo(() => {
         if (!drawn.assets || !bake || !drawn.looks || drawn.looks.length === 0)
             return null;
@@ -250,10 +265,10 @@ export function useMarcherBodies(
             bake,
             drawn.looks,
             drawn.quality,
-            flats,
+            drawn.flats,
             flagTiles,
         );
-    }, [drawn, bake, flats, flagTiles]);
+    }, [drawn, bake, flagTiles]);
     useEffect(() => () => bodies?.dispose(), [bodies]);
     return { bodies, waiting };
 }
