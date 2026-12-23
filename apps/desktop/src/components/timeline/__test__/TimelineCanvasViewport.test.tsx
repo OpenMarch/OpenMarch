@@ -171,10 +171,13 @@ const watchPixels = () => {
             if (known) return known as never;
             const pixels = new Set<number>();
             shown.set(this, pixels);
+            let transform = { a: 1 };
             const context = {
                 canvas: this,
-                setTransform: () => {},
-                getTransform: () => ({}),
+                setTransform: (a: number | { a: number }) => {
+                    transform = typeof a === "number" ? { a } : a;
+                },
+                getTransform: () => transform,
                 fillRect: () => {},
                 beginPath: () => {},
                 roundRect: () => {},
@@ -254,6 +257,20 @@ describe("the played waveform", () => {
         expect(pixels.shownTo(canvasOf(container))).toBe(2000);
         rerender(played({ playedBeat: () => -4 }));
         expect(pixels.shownTo(canvasOf(container))).toBe(0);
+    });
+
+    it("keeps to the pixels it was drawn with until a new pixel ratio redraws it", async () => {
+        const pixels = watchPixels();
+        const { container, rerender } = render(played({ playedBeat: () => 1 }));
+        await flushMicrotasks();
+        ratio = 2;
+        rerender(played({ playedBeat: () => 5 }));
+        expect(pixels.shownTo(canvasOf(container))).toBe(50);
+        act(() => {
+            for (const listener of [...mediaListeners]) listener();
+        });
+        await flushMicrotasks();
+        expect(pixels.shownTo(canvasOf(container))).toBe(100);
     });
 
     it("draws again at the played beat after a zoom", async () => {

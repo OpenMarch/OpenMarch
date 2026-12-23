@@ -546,17 +546,19 @@ export const TimelinePlayedWaveformCanvas = memo(
             whole: HTMLCanvasElement;
             context: CanvasRenderingContext2D;
             left: number;
+            /** Device pixels to a CSS pixel when it was drawn */
+            ratio: number;
             shown: number;
         } | null>(null);
 
         const show = useCallback(() => {
             const current = drawn.current;
             if (!current) return;
-            const { whole, context, left, shown } = current;
+            const { whole, context, left, ratio, shown } = current;
             const x = beatToX(playedBeat(), pixelsPerBeat) - left;
             const end = Math.min(
                 whole.width,
-                Math.max(0, Math.round(x * (window.devicePixelRatio || 1))),
+                Math.max(0, Math.round(x * ratio)),
             );
             if (end === shown) return;
             current.shown = end;
@@ -591,10 +593,17 @@ export const TimelinePlayedWaveformCanvas = memo(
                 whole.height = context.canvas.height;
                 const wholeContext = whole.getContext("2d");
                 if (!wholeContext) return;
-                wholeContext.setTransform(context.getTransform());
+                const transform = context.getTransform();
+                wholeContext.setTransform(transform);
                 paintWhole(wholeContext, span, color);
                 context.setTransform(1, 0, 0, 1, 0, 0);
-                drawn.current = { whole, context, left: span.left, shown: 0 };
+                drawn.current = {
+                    whole,
+                    context,
+                    left: span.left,
+                    ratio: transform.a,
+                    shown: 0,
+                };
                 showLatest.current();
             },
             [paintWhole],
