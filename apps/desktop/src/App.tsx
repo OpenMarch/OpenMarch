@@ -71,6 +71,7 @@ import {
     refreshAfterStoredCounts,
 } from "./hooks/queries/useHistory";
 import tolgee from "./global/singletons/Tolgee";
+import { clearNewShowDialogSessionFlag } from "./utilities/openNewShowDialog";
 import AlertModal from "./components/AlertModal";
 import ConvertShowDialog from "./components/ConvertShowDialog";
 import ShortcutsDialog from "./components/ShortcutsDialog";
@@ -178,6 +179,8 @@ function App() {
         window.electron
             .databaseIsReady()
             .then((result: boolean) => {
+                // A show opened instead of the start page that would have opened the dialog
+                if (result) clearNewShowDialogSessionFlag();
                 setDatabaseIsReady(result);
                 setShowStateKnown(true);
                 setShowOpenAtLoad(result);

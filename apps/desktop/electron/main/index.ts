@@ -192,6 +192,7 @@ import {
     type OpenShowResult,
     type OpenShowOptions,
 } from "./openShow";
+import { createNewShowRequest } from "./newShowRequest";
 import { choosePreviousDotsFile } from "./services/previous-dots-import-service";
 import {
     closeView3dWindow,
@@ -247,6 +248,7 @@ let isQuitting = false;
 /** Set while the window's close handler runs, so a second close request waits for it. */
 let windowIsClosing = false;
 const store = new Store();
+const newShowRequest = createNewShowRequest(store);
 /** No settings yet: a new install, or a test's fresh profile, with no old storage to move */
 const isNewProfile = store.size === 0;
 // Native dialogs follow the saved app language from the start, before the ready callback sets
@@ -591,7 +593,7 @@ async function createWindow(title?: string) {
         closeView3dWindow();
 
         try {
-            await closeCurrentFile(true);
+            await closeCurrentFile({ isAppQuitting: true });
         } catch (e) {
             console.error("Error closing file:", e);
         }
@@ -856,10 +858,10 @@ function initDatabaseIpcHandlers() {
         return fs.existsSync(pathToCheck);
     });
     ipcMain.handle("newShow:getPending", () => {
-        return store.get("pendingNewShowDialog") === true;
+        return newShowRequest.pending();
     });
     ipcMain.handle("newShow:clearPending", () => {
-        store.set("pendingNewShowDialog", false);
+        newShowRequest.forget();
     });
     ipcMain.handle("newShow:folderProblem", async (_, folder: string) =>
         newShowFolderProblem(folder),
@@ -1190,7 +1192,7 @@ async function closeShowForRestart(): Promise<boolean> {
     // Out of sight, as quitting does: nothing typed now could be saved
     win?.hide();
     try {
-        await closeCurrentFile(true);
+        await closeCurrentFile({ isAppQuitting: true });
     } catch (error) {
         console.error("Error closing file before restarting:", error);
     }
@@ -1517,8 +1519,8 @@ ipcMain.handle("set-language", (event, language) => {
 
 // file management
 
-ipcMain.handle("closeCurrentFile", () => {
-    void closeCurrentFile();
+ipcMain.handle("closeCurrentFile", (_, options?: { forNewShow?: boolean }) => {
+    void closeCurrentFile({ forNewShow: options?.forNewShow === true });
 });
 
 // Log handler - allows renderer to send logs to main process
@@ -1850,15 +1852,14 @@ export function sendMenuAction(action: string) {
  */
 /**
  * Opens the new-show dialog in the renderer (LaunchPage modal).
- * If a file is open, closes it and sets a flag so the dialog opens after reload.
+ * If a file is open, closes it; once it has closed, the dialog opens after the reload.
  */
 export async function requestNewShowFromMenu() {
     if (!win) return -1;
 
     const dbPath = DatabaseServices.getDbPath();
     if (dbPath && dbPath.length > 0) {
-        store.set("pendingNewShowDialog", true);
-        return closeCurrentFile();
+        return closeCurrentFile({ forNewShow: true });
     }
 
     win.webContents.send("new-show:open");
@@ -2071,18 +2072,29 @@ function requestSvgBeforeClose(win: BrowserWindow): Promise<string> {
     });
 }
 
+interface CloseOptions {
+    isAppQuitting?: boolean;
+    forNewShow?: boolean;
+}
+
 /**
  * Closes the current database file.
  *
+ * @param options.isAppQuitting The app is quitting, so the window isn't reloaded
+ * @param options.forNewShow The person asked for a new show: once this one has closed, the start
+ *   page opens the new-show dialog
  * @returns 200 for success, -1 for failure
  */
-export function closeCurrentFile(isAppQuitting = false): Promise<number> {
+export function closeCurrentFile(options: CloseOptions = {}): Promise<number> {
     // Closing changes the active file, so it waits for an open that is running (P9.8: the main
     // process stays responsive while a file converts, so "Close File" can arrive meanwhile).
-    return withOpenLock(() => closeCurrentFileNow(isAppQuitting));
+    return withOpenLock(() => closeCurrentFileNow(options));
 }
 
-async function closeCurrentFileNow(isAppQuitting: boolean) {
+async function closeCurrentFileNow({
+    isAppQuitting = false,
+    forNewShow = false,
+}: CloseOptions) {
     console.log("closeCurrentFile called. isAppQuitting:", isAppQuitting);
     // console.trace();
 
@@ -2094,6 +2106,7 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
 
     if (currentNewShowDraftPath) {
         await discardNewShowDraft();
+        newShowRequest.showClosed(forNewShow);
         if (!isAppQuitting) {
             win.webContents.reload();
         }
@@ -2122,6 +2135,8 @@ async function closeCurrentFileNow(isAppQuitting: boolean) {
     // A conversion the quit stopped keeps its file as the one to reopen on the next launch.
     if (!(isAppQuitting && conversionWorkersStopped()))
         store.set("databasePath", "");
+    // Only once it has closed: the person may have cancelled, or closing may have failed
+    newShowRequest.showClosed(forNewShow);
 
     // Only reload if we're NOT quitting the app
     if (!isAppQuitting) {
@@ -2910,6 +2925,7 @@ async function setActiveDbNow(
     // Checked here, in the queue, because an open before this one may have replaced that show
     if (options.keepIfOpen && isSameFile(path, DatabaseServices.getDbPath()))
         return OPEN_STOPPED_STATUS;
+    newShowRequest.forget();
     refusalAfterReload = null;
     leftoverJournalFile = null;
     const hadShowOpen = DatabaseServices.getDbPath() !== "";
