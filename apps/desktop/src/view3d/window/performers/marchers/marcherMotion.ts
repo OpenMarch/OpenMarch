@@ -55,7 +55,7 @@ import {
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
-import { hornPlay, silkInPlaneAt } from "./hornRows";
+import { hornPlay, silkInPlaneAt, workBehind } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import { feetPlayOf, upperBodySway } from "./upperBodySway";
 import type { LiveSiteIndex, SiteRef } from "./liveSites";
@@ -452,6 +452,8 @@ export class MarcherMotion {
     /** Per slot: 1 while it holds the playing pose, as last told to the bodies (`markPlaying`). */
     private readonly playingNow: Uint8Array;
     private readonly hornCursor: Int32Array;
+    /** Per slot: how far behind its move the row it plays is (`workBehind`). */
+    private readonly hornBehind: Float64Array;
     private readonly out = { x: 0, z: 0 };
     private readonly shift: [number, number, number] = [0, 0, 0];
     /** Each slot's plan with its built changes put in (`resolveSites`). */
@@ -513,6 +515,7 @@ export class MarcherMotion {
         this.cursor = new Int32Array(base.length).fill(-1);
         this.playingNow = new Uint8Array(base.length);
         this.hornCursor = new Int32Array(base.length).fill(-1);
+        this.hornBehind = new Float64Array(base.length);
     }
 
     /**
@@ -887,7 +890,9 @@ export class MarcherMotion {
         const e = this.heldEventAt(slot, count);
         if (!h || !e) return undefined;
         const family = "held" in e ? e.family : h.family;
-        return family ? hornPlay(e, family, this.bodies.bake.rows) : null;
+        return family
+            ? hornPlay(e, family, this.bodies.bake.rows, count)
+            : null;
     }
 
     /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
@@ -940,7 +945,8 @@ export class MarcherMotion {
     }
 
     /**
-     * Switches each slot's Horn/Equipment channel where its event changes,
+     * Switches each slot's Horn/Equipment channel where its event changes
+     * (or a long spin's middle loop comes round again),
      * and the piece it draws where an Equipment cue changes it. Horn timing
      * is the show's own clock: a state lands on its count's click, not on
      * the plan clock the feet run a count ahead on.
@@ -951,11 +957,17 @@ export class MarcherMotion {
             const h = this.horns[i];
             if (!h || h.events.length === 0) continue;
             const index = hornEventAt(h.events, count, this.hornCursor[i]);
-            if (index === this.hornCursor[i]) continue;
-            this.hornCursor[i] = index;
             const e = h.events[index];
+            const behind = workBehind(e, count);
+            if (index === this.hornCursor[i] && behind === this.hornBehind[i])
+                continue;
+            this.hornCursor[i] = index;
+            this.hornBehind[i] = behind;
             const family = "held" in e ? e.family : h.family;
-            this.bodies.setHorn(i, family ? hornPlay(e, family, rows) : null);
+            this.bodies.setHorn(
+                i,
+                family ? hornPlay(e, family, rows, count) : null,
+            );
             if ("held" in e) this.bodies.setHeld(i, e.held);
         }
     }

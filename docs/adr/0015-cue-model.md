@@ -111,7 +111,7 @@ file on fork main holds cues.
 - Each value has a natural default: Equipment, Look and Facing are lasting; a
   toss is momentary. The choice stays open wherever it makes sense ("sabre for
   8 counts, then back"). A value that works only one way is locked: a toss is
-  momentary only.
+  momentary only. Amended 2026-12-22: a spin can last (see the amendment).
 - **Transition length:** a cue may say how many counts its change takes
   ("horns down over 2", "turn to the back over 4"). Each value has a default,
   such as a snap for horns and 2 counts for a facing change. Amended
@@ -788,3 +788,17 @@ The drill interchange format still groups both under `flag`.
 
 The core cue tests cover defaults, mixed sections and equipment changes.
 Desktop tests cover the Equipment lane and each model's playback.
+
+## Amendment 2026-12-22: a spin can last
+
+The owner, 2026-12-22: some moves should keep going until they are changed.
+D-2 locked every spin to momentary with the tosses. Now a spin that repeats
+(drop spins, left spins, double times, cone, carve, flutter, and the swing
+flags' circles, low sweep and over the top) can also be a lasting cue: it
+spins until the performer's next lasting Position cue. It still starts
+momentary, with its default length. Tosses, pops and flourishes stay locked.
+
+Nothing new is stored: a lasting spin is a cue with no length, as any lasting
+cue is. A build from before this keeps such a cue, flags it
+`kind_not_allowed` and shows the position underneath. A momentary cue over a
+lasting spin plays, and then the spin goes on.

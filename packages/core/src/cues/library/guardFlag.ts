@@ -11,7 +11,7 @@
  * caught in the overhead flat.
  */
 import type { CueSettingField, CueValue, PerformerCarry } from "../types";
-import { TOSS_TURNS, position, toss } from "./define";
+import { TOSS_TURNS, position, spin, toss } from "./define";
 
 const FLAG: readonly PerformerCarry[] = ["flag"];
 
@@ -36,17 +36,17 @@ export const values: readonly CueValue[] = [
     position("flag.flatRight", "Flat right", "Flat R", FLAG),
     position("flag.flatLeft", "Flat left", "Flat L", FLAG),
     position("flag.slam", "Slam", "Slam", FLAG),
-    toss("flag.dropSpin", "Flag drop spin", "Drop", FLAG, 2),
+    spin("flag.dropSpin", "Flag drop spin", "Drop", FLAG, 2),
     toss("flag.pop", "Pop toss", "Pop", FLAG, 1),
     toss("flag.toss", "Toss", "Toss", FLAG, 1, {
         settings: [FLAG_TOSS_TURNS],
     }),
-    toss("flag.doubleTime", "Double time", "Double", FLAG, 2),
+    spin("flag.doubleTime", "Double time", "Double", FLAG, 2),
     // once round, or one swoop to each side, is four counts
-    toss("flag.cone", "Cone", "Cone", FLAG, 4),
-    toss("flag.carve", "Carve", "Carve", FLAG, 4),
+    spin("flag.cone", "Cone", "Cone", FLAG, 4),
+    spin("flag.carve", "Carve", "Carve", FLAG, 4),
     // half a count in, one eight, half a count out
-    toss("flag.flutter", "Flutter", "Flutter", FLAG, 2),
+    spin("flag.flutter", "Flutter", "Flutter", FLAG, 2),
     toss("flag.toss45", "45 toss", "45", FLAG, 1, {
         settings: [FLAG_TOSS_TURNS],
     }),

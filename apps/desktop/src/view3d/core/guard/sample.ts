@@ -189,6 +189,46 @@ export function moveSpan(
     };
 }
 
+/**
+ * A spin's first and last counts, which play as they are: long enough for
+ * any change, way or slide into it and out of it, and for a figure to gather
+ * and to slow (`GuardMove.run`). Between them it is the same loop over and
+ * over.
+ */
+const SPIN_ENDS = 8;
+
+/**
+ * How many of the loops between a spin's first and last counts its row
+ * leaves out at `length`: a spin that keeps on for a hundred counts plays
+ * the row of a short one, whose middle loop repeats (`rowBehind`). 0 for a
+ * toss, and for a spin short enough to have a row of its own.
+ */
+export function loopsLeftOut(move: GuardMove, length: number): number {
+    const loop = move.loop ?? 0;
+    if (move.kind !== "spin" || !(loop > 0)) return 0;
+    return Math.max(
+        0,
+        Math.floor((length - 2 * SPIN_ENDS - loop) / loop + 1e-9),
+    );
+}
+
+/** The length of the row a move of `length` counts plays (`loopsLeftOut`). */
+export const rowLength = (move: GuardMove, length: number): number =>
+    length - loopsLeftOut(move, length) * (move.loop ?? 0);
+
+/**
+ * How many counts behind the move its row is, `t` counts from its first
+ * click: none in its first counts, one more loop each time the middle loop
+ * comes round again, and all it leaves out by its last counts.
+ */
+export function rowBehind(move: GuardMove, length: number, t: number): number {
+    const out = loopsLeftOut(move, length);
+    if (out === 0) return 0;
+    const loop = move.loop!;
+    const round = Math.floor((t - SPIN_ENDS) / loop + 1e-9);
+    return Math.min(Math.max(round, 0), out) * loop;
+}
+
 /** Counts from the release to the catch of a toss played at `length`; zero when it has no air. */
 export function airCounts(move: GuardMove, length: number): number {
     return move.air ? playedLength(move, length) : 0;

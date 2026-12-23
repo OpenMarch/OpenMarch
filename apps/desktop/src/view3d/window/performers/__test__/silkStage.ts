@@ -152,7 +152,15 @@ export function stageEvents(
             ? [{ ...base, kind: "momentary", from: c.from, to: c.to }]
             : [
                   { ...base, kind: "transition", from: c.from, to: c.to },
-                  { ...base, kind: "lasting", from: c.to, to: clock.counts },
+                  {
+                      ...base,
+                      kind: "lasting",
+                      from: c.to,
+                      // until the next cue that lasts
+                      to:
+                          cues.slice(i + 1).find((n) => n.kind === "lasting")
+                              ?.from ?? clock.counts,
+                  },
               ];
     });
     return familyHornEvents(
