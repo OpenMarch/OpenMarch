@@ -182,7 +182,7 @@ export class OverlayTimeline {
             }
         }
 
-        // Tempo from the beat currently sounding
+        // Tempo from the beat currently sounding; before set 1's first beat, that beat's
         const currentBeat = page.beats[Math.max(count - 1, 0)];
         const tempoBpm = currentBeat?.duration
             ? Math.round(60 / currentBeat.duration)
