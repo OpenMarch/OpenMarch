@@ -180,6 +180,7 @@ function sceneLoaded(): boolean {
         loading.crowdReady &&
         loading.performersReady &&
         loading.performersFullReady &&
+        loading.performersCurrent &&
         loading.directionChangesReady &&
         cameras.length > 0 &&
         // Props shown as models have them, not the stand-in they draw until then

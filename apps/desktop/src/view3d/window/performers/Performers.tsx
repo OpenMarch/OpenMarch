@@ -40,7 +40,14 @@ import { pickMarchers } from "../camera/inputMath";
 import { pickPerformerIndex } from "../camera/followMath";
 import { useFollowStore } from "../camera/followStore";
 import { performersMoved, setPerformerSource } from "../camera/performerTrack";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { recheckUniformPack } from "@/hooks/queries/useUniformPack";
@@ -118,7 +125,7 @@ import { PLAYING_CLIP, writePlayers } from "@/view3d/core/pit/pitPlayers";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import type { View3dSelection } from "@/view3d/sync/protocol";
-import { bakeHoldsLoading, useView3dSceneStore } from "../sceneStore";
+import { useView3dSceneStore } from "../sceneStore";
 import { requestDraw, requestLitDraw } from "../drawWake";
 import {
     PERFORMER_HEIGHT,
@@ -185,6 +192,7 @@ import { useShowFlags } from "@/hooks/queries/useShowFlags";
 import { flagCueValues } from "@/showAssets/flags";
 import { useFlagArtworkAtlas } from "./marchers/flagArtworkAtlas";
 import { SilkMotion } from "./marchers/silkMotion";
+import { performersLoading } from "./performersLoading";
 import {
     installPlaybackProbe,
     probeFrame,
@@ -217,7 +225,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         (s) => s.selection.selectedPageId,
     );
     const { data: marchers } = useQuery(allMarchersQueryOptions());
-    const { positions } = useShowPositions();
+    const { positions, isLoading: showLoading } = useShowPositions();
     const { data: appearances } = useQuery({
         ...marcherAppearancesQueryOptions(selectedPageId, queryClient),
         // Keep the last page's colors while the next page's load.
@@ -964,29 +972,30 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // Report performer loading milestones to the overlay's loading indicator.
     // On asset load failure, mark the failed stage settled so the loading pill
     // and auto quality fallback never get stuck indefinitely.
-    useEffect(() => {
-        const empty = marchers !== undefined && count === 0;
-        const ready =
-            empty || marcherBodies !== null || assetError === "stage1";
-        const full =
-            empty ||
-            assetError !== null ||
-            // while the full bake is sampled, the first stage is still what's drawn
-            (marcherBodies !== null &&
-                !!played.assetsFull &&
-                !bakeHoldsLoading(
-                    bakeWaiting,
-                    useView3dSceneStore.getState().loading,
-                ));
-        useView3dSceneStore.getState()._setLoading({
-            performersReady: ready,
-            performersFullReady: full,
-        });
+    // Before anything can look at the frame this render draws: an edit's bake may be under way.
+    useLayoutEffect(() => {
+        const store = useView3dSceneStore.getState();
+        store._setLoading(
+            performersLoading(
+                {
+                    empty: marchers !== undefined && count === 0,
+                    assetError,
+                    bodies: marcherBodies !== null,
+                    assetsFull: !!played.assetsFull,
+                    planned: played.plans !== null,
+                    showLoading,
+                    waiting: bakeWaiting,
+                },
+                store.loading,
+            ),
+        );
     }, [
         marchers,
         count,
         marcherBodies,
         played.assetsFull,
+        played.plans,
+        showLoading,
         bakeWaiting,
         assetError,
     ]);
