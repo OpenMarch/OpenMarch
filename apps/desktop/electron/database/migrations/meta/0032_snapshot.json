@@ -1,7 +1,7 @@
 {
     "version": "6",
     "dialect": "sqlite",
-    "id": "23fe0371-87aa-4f7c-929b-e984bfd66e78",
+    "id": "9b29510d-6025-4eee-a8f6-972706645918",
     "prevId": "8322e2b3-1e12-4975-a09b-d396fba90520",
     "tables": {
         "audio_files": {
@@ -2929,11 +2929,11 @@
                 }
             }
         },
-        "view3d_people": {
-            "name": "view3d_people",
+        "view3d_looks": {
+            "name": "view3d_looks",
             "columns": {
-                "marcher_id": {
-                    "name": "marcher_id",
+                "id": {
+                    "name": "id",
                     "type": "integer",
                     "primaryKey": true,
                     "notNull": true,
@@ -2948,22 +2948,16 @@
                 }
             },
             "indexes": {},
-            "foreignKeys": {
-                "view3d_people_marcher_id_marchers_id_fk": {
-                    "name": "view3d_people_marcher_id_marchers_id_fk",
-                    "tableFrom": "view3d_people",
-                    "tableTo": "marchers",
-                    "columnsFrom": ["marcher_id"],
-                    "columnsTo": ["id"],
-                    "onDelete": "cascade",
-                    "onUpdate": "no action"
-                }
-            },
+            "foreignKeys": {},
             "compositePrimaryKeys": {},
             "uniqueConstraints": {},
             "checkConstraints": {
-                "view3d_people_json_data_check": {
-                    "name": "view3d_people_json_data_check",
+                "view3d_looks_id_check": {
+                    "name": "view3d_looks_id_check",
+                    "value": "id = 1"
+                },
+                "view3d_looks_json_data_check": {
+                    "name": "view3d_looks_json_data_check",
                     "value": "json_valid(json_data) AND json_type(json_data) = 'object'"
                 }
             }

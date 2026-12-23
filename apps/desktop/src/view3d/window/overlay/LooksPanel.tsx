@@ -19,6 +19,7 @@ import {
 import clsx from "clsx";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { peopleQueryOptions } from "@/hooks/queries/usePeople";
+import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
 import { sectionDisplayName } from "@/components/marcher/sectionDisplayName";
 import {
     HAIR_COLORS,
@@ -50,7 +51,6 @@ import { useLooksStore } from "../looksStore";
 import { useHairGroups } from "./HairControls";
 import { usePortrait } from "./portraits";
 import { Segmented } from "./Panel";
-import { useVenueRequest } from "./VenueControls";
 
 /** One performer as the panel shows them. */
 interface Row {
@@ -68,9 +68,9 @@ interface Row {
 function useRows(): Row[] {
     const { data: marchers } = useQuery(allMarchersQueryOptions());
     const { data: people } = useQuery(peopleQueryOptions());
-    const { settings } = useVenueRequest();
+    const { data: groupLooks } = useQuery(groupLooksQueryOptions());
     const groups = useHairGroups().join();
-    const choices = settings?.hair;
+    const choices = groupLooks?.hair;
     return useMemo(
         () =>
             (marchers ?? []).map((m) => {

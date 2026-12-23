@@ -3,6 +3,7 @@
  * (`core/marchers/hair/choice.ts`): everyone's own, long hair in a bun, long
  * hair down, or one style on everyone.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import {
     Select,
@@ -18,6 +19,8 @@ import {
     type HairGroup,
     type HairStyle,
 } from "@/view3d/core/marchers/hair";
+import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
+import type { GroupLooksChange } from "@/view3d/core/marchers/groupLooks";
 import { useFlatsWear } from "../uniformPack/useFlatsWear";
 import { Segmented } from "./Panel";
 import { useVenueRequest } from "./VenueControls";
@@ -38,12 +41,17 @@ export function useHairGroups(): HairGroup[] {
 
 export function HairPicker({ group }: { group: HairGroup }) {
     const { t } = useTranslate();
-    const { settings, request } = useVenueRequest();
-    if (!settings) return null;
-    const worn = hairChoiceOf(settings.hair?.[group]);
+    const { data: looks } = useQuery(groupLooksQueryOptions());
+    if (!looks) return null;
+    const worn = hairChoiceOf(looks.hair?.[group]);
     const choice: Choice =
         worn === "varied" || worn === "up" || worn === "down" ? worn : "one";
-    const pick = (hair: HairChoice) => request({ kind: "hair", group, hair });
+    const pick = (hair: HairChoice) => {
+        if (hair !== worn)
+            window.view3d.requestLooksChange({
+                hair: { [group]: hair },
+            } satisfies GroupLooksChange);
+    };
     const label = t(`view3d.hair.group.${group}`);
     return (
         <div className="flex flex-col gap-6">

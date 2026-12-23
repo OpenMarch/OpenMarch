@@ -21,6 +21,7 @@ import { allDatabasePagesQueryOptions } from "@/hooks/queries/usePages";
 import { allDatabaseMeasuresQueryOptions } from "@/hooks/queries/useMeasures";
 import { getUtility } from "@/db-functions/utility";
 import { getStoredVenueSettings } from "@/db-functions/view3dVenue";
+import { getGroupLooks } from "@/db-functions/view3dLooks";
 import { defaultVenueForKit } from "@/view3d/core/venueSettings";
 import { saveLookDefaults } from "@/view3d/window/lookDefaults";
 import { getMarchers } from "@/db-functions/marcher";
@@ -153,8 +154,19 @@ describeDbTests("the looks new shows start with", (it) => {
         expect(await getStoredVenueSettings({ db })).toEqual({
             ...defaultVenueForKit("hs"),
             tuba: "sousaphone",
-            hair: { guard: "up" },
         });
+        expect(await getGroupLooks({ db })).toEqual({ hair: { guard: "up" } });
+    });
+
+    it("keeps no venue when only hair was saved", async ({ db }) => {
+        saveLookDefaults({ hair: { guard: "up" } });
+        try {
+            await make();
+        } finally {
+            saveLookDefaults(null);
+        }
+        expect(await getStoredVenueSettings({ db })).toBeUndefined();
+        expect(await getGroupLooks({ db })).toEqual({ hair: { guard: "up" } });
     });
 
     it("stores no venue without any", async ({ db }) => {

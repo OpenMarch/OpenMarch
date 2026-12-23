@@ -62,6 +62,7 @@ import {
 } from "three";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
+import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
 import { peopleQueryOptions } from "@/hooks/queries/usePeople";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
@@ -276,9 +277,10 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     // the brass line's finish and the tubas' horn, from the same settings
     const brassFinish = brassFinishOf(venue?.brassFinish);
     const tuba = tubaModelOf(venue?.tuba);
-    // how each group wears its hair, as text: the settings are read anew on every change
+    // how each group wears its hair, as text: the looks are read anew on every change
+    const { data: groupLooks } = useQuery(groupLooksQueryOptions());
     const hairKey = JSON.stringify(
-        HAIR_GROUPS.map((g) => hairChoiceOf(venue?.hair?.[g])),
+        HAIR_GROUPS.map((g) => hairChoiceOf(groupLooks?.hair?.[g])),
     );
     // the looks picked for single performers; the same object until one changes
     const { data: people } = useQuery(peopleQueryOptions());

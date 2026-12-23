@@ -2,13 +2,15 @@
  * The end of the Performers tab: starts new shows with this show's looks
  * (`lookDefaults.ts`), says when they do, and stops it.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import { Button } from "@openmarch/ui";
+import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
 import {
     looksOf,
     saveLookDefaults,
     useLookDefaults,
-    wearsLooks,
+    sameLooks,
 } from "../lookDefaults";
 import { useVenueRequest } from "./VenueControls";
 
@@ -16,8 +18,10 @@ export function LookDefaults() {
     const { t } = useTranslate();
     const { settings } = useVenueRequest();
     const saved = useLookDefaults();
-    if (!settings) return null;
-    const same = !!saved && wearsLooks(settings, saved);
+    const { data: groupLooks } = useQuery(groupLooksQueryOptions());
+    if (!settings || !groupLooks) return null;
+    const looks = looksOf(settings, groupLooks);
+    const same = !!saved && sameLooks(looks, saved);
     return (
         <div
             className="border-stroke flex flex-col items-start gap-6 border-t pt-12"
@@ -44,7 +48,7 @@ export function LookDefaults() {
                 <Button
                     variant="secondary"
                     size="compact"
-                    onClick={() => saveLookDefaults(looksOf(settings))}
+                    onClick={() => saveLookDefaults(looks)}
                     data-testid="view3d-look-defaults-use"
                 >
                     {t("view3d.lookDefaults.use")}

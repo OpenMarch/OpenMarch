@@ -4523,6 +4523,7 @@
         },
         "hair": {
             "styleLabel": "{group}: style",
+            "saveFailed": "Couldn't save the hair choice",
             "group": {
                 "guard": "Guard hair",
                 "frontEnsemble": "Front ensemble hair",

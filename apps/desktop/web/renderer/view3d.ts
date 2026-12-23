@@ -55,6 +55,7 @@ type FromView3d =
     | { type: "directorCut"; cameraId: unknown }
     | { type: "silkArtwork"; silkArtwork: unknown }
     | { type: "uniformPack"; uniformPack: unknown }
+    | { type: "looks"; looks: unknown }
     | { type: "people"; people: unknown }
     | { type: "playback"; action: unknown; release?: unknown; speed?: unknown }
     | { type: "camera"; pose: unknown }
@@ -207,6 +208,11 @@ export function registerView3dHost() {
                 case "silkArtwork":
                     emit(VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL, {
                         silkArtwork: message.silkArtwork,
+                    });
+                    break;
+                case "looks":
+                    emit(VIEW3D_VENUE_CHANGE_REQUEST_CHANNEL, {
+                        looks: message.looks,
                     });
                     break;
                 case "people":
@@ -430,6 +436,7 @@ export function installView3dApi() {
             post({ type: "directorCut", cameraId }),
         requestSilkArtwork: (silkArtwork) =>
             post({ type: "silkArtwork", silkArtwork }),
+        requestLooksChange: (looks) => post({ type: "looks", looks }),
         requestPeopleChange: (people) => post({ type: "people", people }),
         requestUniformPack: (uniformPack) =>
             post({ type: "uniformPack", uniformPack }),
