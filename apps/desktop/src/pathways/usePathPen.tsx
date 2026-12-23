@@ -776,6 +776,8 @@ async function ownLinesOf(
                 lines.push({ target: copy, drill });
             continue;
         }
+        // Most marchers walk straight, and where they do isn't worth working out for no line
+        if ((await reads.ownRouteOf(id)) === null) continue;
         const own = await findPathTarget(db, resolver, id, beat, reads);
         if (own && own.routeId !== null) lines.push({ target: own, drill });
     }

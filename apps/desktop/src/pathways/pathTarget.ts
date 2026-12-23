@@ -444,6 +444,17 @@ export class PathReads {
         return (await read).find((lane) => lane.slot_index === slot);
     }
 
+    /** The route of the marcher's own path at the beat, or null: straight, or on a group path */
+    async ownRouteOf(marcherId: number): Promise<number | null> {
+        const move = await this.moveAt(marcherId);
+        if (!move) return null;
+        // A member of a group path has no path of its own (step 15): drawing gives it one (AP-R1)
+        const lane = await this.laneOn(move.transition.id, move.row.slot_index);
+        return lane !== undefined && lane.offset_x === null
+            ? lane.route_id
+            : null;
+    }
+
     /** Reads the lanes of the moves of `marcherIds` in one query, for {@link laneOn} */
     async preloadLanes(marcherIds: readonly number[]): Promise<void> {
         const moves = await this.movesAt(marcherIds);
@@ -1096,10 +1107,7 @@ export async function findPathTarget(
     const pick = await reads.moveAt(marcherId);
     if (!pick) return null;
     const { transition } = pick;
-    // A member of a group path has no path of its own (step 15): drawing gives it one (AP-R1)
-    const lane = await reads.laneOn(transition.id, pick.row.slot_index);
-    const ownRouteId =
-        lane !== undefined && lane.offset_x === null ? lane.route_id : null;
+    const ownRouteId = await reads.ownRouteOf(marcherId);
     const route =
         ownRouteId === null
             ? undefined
