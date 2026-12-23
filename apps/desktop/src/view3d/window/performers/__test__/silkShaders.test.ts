@@ -324,7 +324,7 @@ describe("the silks' shaders, run", () => {
     }, 60000);
     afterAll(async () => {
         await browser?.close();
-    });
+    }, 60000);
 
     it.for(["high", "low"] as const)(
         "puts every point where the TypeScript does, at %s quality",
