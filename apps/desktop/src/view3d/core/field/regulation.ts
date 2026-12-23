@@ -10,10 +10,11 @@ import type { FieldSurfaceStyle } from "./plan";
 
 /**
  * A football field in the show's own yard lines: goal lines 10 yard-line
- * gaps from midfield (8 on an 80-yard field) and end lines 2 further, the gap being whatever the show's
- * grid uses (8 steps in the templates, 6 at 6 to 5). Working in steps (not
- * meters) keeps the added lines on the show's grid when only the step size
- * is changed, since that doesn't move the checkpoints.
+ * gaps from midfield (8 on an 80-yard field) and end lines 2 further, the
+ * gap being whatever the show's grid uses (8 steps in the templates, 6 at 6
+ * to 5). Working in steps (not meters) keeps the added lines on the show's
+ * grid when only the step size is changed, since that doesn't move the
+ * checkpoints.
  */
 const TEMPLATE_FIVE_YARD_STEPS = 8;
 const END_ZONE_GAPS = 2;
