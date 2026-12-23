@@ -221,8 +221,8 @@ export interface MarcherSlotLook {
     uniform: UniformLook;
     /**
      * sRGB: a carried flag's silk, plain, from a Silk cue (props-spec.md
-     * section 6). Without one the silk takes the uniform's carry: the
-     * section's 2D fill, else its preset's color and silk pattern.
+     * section 6). Without one the silk takes the uniform's carry: a show
+     * flag's design, else its preset's color and silk pattern.
      */
     silkColor?: number;
     /**
