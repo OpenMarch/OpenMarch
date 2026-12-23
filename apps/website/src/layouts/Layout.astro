@@ -26,8 +26,19 @@ const { title, noindex = false } = Astro.props;
         class="overflow-x-hidden bg-bg-1 text-text flex justify-center items-start px-8"
     >
         <main class="w-full py-8 flex flex-col gap-96 items-center">
-            <Nav client:load pathname={Astro.url.pathname} />
-            <slot />
+            {
+                Astro.url.pathname === "/" ? (
+                    <div class="flex flex-col gap-16">
+                        <Nav client:load pathname={Astro.url.pathname} />
+                        <slot />
+                    </div>
+                ) : (
+                    <>
+                        <Nav client:load pathname={Astro.url.pathname} />
+                        <slot />
+                    </>
+                )
+            }
             <Footer
                 hideGetStartedCta={Astro.url.pathname === "/get-started" ||
                     Astro.url.pathname === "/mobile"}

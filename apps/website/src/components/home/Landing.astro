@@ -19,20 +19,20 @@ const [editorDark, editorLight, preview] = await Promise.all(
 
 <section
     id="landing"
-    class="relative grid min-h-[80vh] grid-cols-5 min-w-0 w-full items-center justify-center gap-16 overflow-hidden rounded-[14px] border border-stroke p-72 max-[1200px]:min-h-0 max-[1200px]:grid-cols-1 max-[1200px]:gap-32 max-[1200px]:p-32 max-[580px]:p-20"
+    class="relative min-h-[80vh] flex flex-col items-center min-w-0 w-full justify-center gap-16 overflow-hidden rounded-[14px] border border-stroke p-36 max-[1200px]:min-h-0 max-[1200px]:gap-32 max-[1200px]:p-32 max-[580px]:p-20"
 >
-    <div class="col-span-2 flex flex-col gap-16 max-[1200px]:col-span-1">
-        <a href="/editor"
-            ><Badge variant="secondary"
-                ><span class="text-accent">New:</span> v0.2: 3D Update</Badge
-            ></a
-        >
+    <div class="flex flex-col items-center gap-16 max-[1200px]:col-span-1">
+        <a href="/editor" class="hover:brightness-125 duration-150">
+            <Badge variant="secondary">
+                <span class="text-accent">New:</span> Editor 0.2 with 3D
+            </Badge>
+        </a>
         <h1
-            class="text-h1 leading-[130%] max-[580px]:text-h2 tracking-tighter text-left motion-preset-slide-up motion-delay-150"
+            class="text-[4rem] leading-[110%] max-[580px]:text-h2 tracking-tighter text-center motion-preset-slide-up motion-delay-150"
         >
             OpenMarch, <br /> Limitless by Design
         </h1>
-        <p class="text-body text-left motion-preset-fade-lg motion-delay-250">
+        <p class="text-body text-center motion-preset-fade-lg motion-delay-250">
             Professional drill writing software for marching bands, drum corps
             and indoor ensembles.
         </p>
@@ -48,17 +48,16 @@ const [editorDark, editorLight, preview] = await Promise.all(
         </div>
     </div>
 
-    <div
-        class="relative col-span-3 flex w-full flex-col gap-8 max-[1200px]:col-span-1 max-[1200px]:pb-48 max-[580px]:pb-32"
-    >
+    <div class="relative flex w-full flex-col gap-8 pb-96">
         <LandingImages
             client:load
             editorDarkSrc={editorDark.src}
             editorLightSrc={editorLight.src}
             previewSrc={preview.src}
         />
-        <div
-            class="absolute -right-[5%] top-[65%] z-50 flex rotate-6 flex-col gap-4 motion-preset-fade-lg motion-delay-300 max-[1200px]:static max-[1200px]:mt-16 max-[1200px]:w-full max-[1200px]:rotate-0 max-[1200px]:scale-100 max-[1200px]:items-center"
+        <a
+            href="/mobile"
+            class="absolute right-[2%] top-[70%] z-50 flex rotate-6 flex-col gap-4 motion-preset-fade-lg motion-delay-300 max-[1200px]:static max-[1200px]:mt-16 max-[1200px]:w-full max-[1200px]:rotate-0 max-[1200px]:scale-100 max-[1200px]:items-center"
         >
             <Image
                 src={otmViewDark}
@@ -86,10 +85,10 @@ const [editorDark, editorLight, preview] = await Promise.all(
                 />
                 <h3 class="text-h4">Pairs with OpenMarch: On The Move</h3>
             </div>
-        </div>
+        </a>
     </div>
     <div
-        class="absolute -bottom-1/2 motion-preset-fade-lg motion-delay-300 -left-1/3 -z-50 size-[900px] max-[640px]:size-[300px]"
+        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[300px]"
         style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.2;"
     >
     </div>

@@ -1,5 +1,12 @@
 ---
+import { Image } from "astro:assets";
 import { Button } from "@openmarch/ui";
+import { StudentIcon } from "@phosphor-icons/react";
+
+import tabletSrc from "@/assets/testimonials/tablet.jpg";
+import gwuLogo from "@/assets/unis/gwu.png";
+import jmuLogo from "@/assets/unis/jmu.png";
+import towsonLogo from "@/assets/unis/towson.png";
 
 const schools = [
     {
@@ -7,49 +14,67 @@ const schools = [
         author: "Tim Mason, Associate Director of Athletic Bands",
         content:
             "OpenMarch is so intuitive that my college students can discover a lot on their own.",
+        logo: towsonLogo,
     },
     {
         name: "Gardner Webb University",
         author: "Sarah Fabian",
         content:
             "It's truly great, cost-effective software for educators and students learning to write drill.",
+        logo: gwuLogo,
     },
     {
-        name: "James Masison University",
+        name: "James Madison University",
         author: "Chris DeVona, Assistant Director of Bands",
         content:
-            "They start the process in class, keep exploring outside of class, ane really fall in love with the program.",
+            "They start the process in class, keep exploring outside of class, and really fall in love with the program.",
+        logo: jmuLogo,
     },
 ];
 ---
 
 <section class="flex w-full min-w-0 flex-col gap-8" id="desktop">
     <div
-        class="border border-stroke relative overflow-clip rounded-6 p-24 gap-12 items-center flex flex-col"
+        class="flex items-center grid grid-cols-5 gap-8 rounded-6 max-[760px]:flex-col max-[760px]:items-start"
     >
-        <h1 class="text-h2 items-center">
-            Teaching the next generation of drill designers
-        </h1>
-        <p class="text-center text-body leading-relaxed">
-            Give every student in your marching methods class a place to write
-            their first set.
-        </p>
-        <a href="#">
-            <Button>View a sample lesson</Button>
-        </a>
+        <Image
+            src={tabletSrc}
+            alt="A student using OpenMarch on a tablet"
+            class="aspect-8/9 col-span-2 rounded-6 object-cover max-[760px]:h-auto max-[760px]:w-full max-[760px]:aspect-video"
+        />
         <div
-            class="absolute left-1/2 -translate-x-1/2 -z-50 size-500 max-[640px]:size-200"
-            style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.4;"
+            class="flex col-span-3 h-full justify-center flex-col items-start gap-12 p-24 border border-stroke rounded-6"
         >
+            <StudentIcon size={48} className="text-accent" aria-hidden="true" />
+            <h1 class="text-h2">
+                Teaching the next generation of drill designers
+            </h1>
+            <p class="text-body leading-relaxed">
+                Give every student in your marching methods class a place to
+                write their first set.
+            </p>
+            <a href="#">
+                <Button>View a sample lesson</Button>
+            </a>
         </div>
     </div>
-    <div class="grid grid-cols-3 gap-8">
+    <div class="grid grid-cols-3 gap-8 max-[760px]:grid-cols-1">
         {
             schools.map((school) => (
-                <div class="bg-fg-1 border border-stroke rounded-6 flex flex-col p-24 gap-8">
-                    <h3 class="text-h4">{school.name}</h3>
+                <div class="bg-fg-1 border border-stroke rounded-6 flex flex-col items-start gap-12 p-24">
+                    {school.logo ? (
+                        <Image
+                            src={school.logo}
+                            alt={school.name}
+                            class="h-20 w-auto object-contain dark:invert"
+                        />
+                    ) : (
+                        <span class="text-h5">{school.name}</span>
+                    )}
                     <p class="text-body">{school.author}</p>
-                    <p class="text-body text-text-subtitle">{school.content}</p>
+                    <p class="text-body text-text-subtitle leading-relaxed">
+                        “{school.content}”
+                    </p>
                 </div>
             ))
         }

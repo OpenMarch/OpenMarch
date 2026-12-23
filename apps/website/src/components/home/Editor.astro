@@ -1,145 +1,98 @@
 ---
-import { Badge, Button } from "@openmarch/ui";
+import { Button } from "@openmarch/ui";
 import { Image } from "astro:assets";
+import {
+    ShapesIcon,
+    PathIcon,
+    ClockCountdownIcon,
+    CubeIcon,
+} from "@phosphor-icons/react";
 
-import leaderPathDark from "@/assets/editor/leaderpath.dark.png";
-import leaderPathLight from "@/assets/editor/leaderpath.light.png";
-
-import marcherFiguresDark from "@/assets/editor/marcherfigures.dark.png";
-import marcherFiguresLight from "@/assets/editor/marcherfigures.light.png";
-
+import editorImage from "@/assets/editor/leaderpath.dark.png";
 import indoor from "@/assets/editor/3d/indoor.png";
+import outdoor from "@/assets/editor/3d/college.png";
+import { LogoOpenMarchMarcher } from "../Logos";
+import Editor3DPreview from "./Editor3DPreview";
 
-import timelineDark from "@/assets/editor/timeline.dark.png";
-import timelineLight from "@/assets/editor/timeline.light.png";
+const features = [
+    {
+        icon: ShapesIcon,
+        title: "Build your own formations",
+        description:
+            "Draw a custom shape, then adjust how performers are spaced along it.",
+    },
+    {
+        icon: PathIcon,
+        title: "Draw the paths between sets",
+        description:
+            "Curve a path around a prop or guide an entire line with Follow the Leader.",
+    },
+    {
+        icon: ClockCountdownIcon,
+        title: "Set the timing for each section",
+        description:
+            "Use the Expert timeline to stagger entrances and overlap moves by a single count or a full phrase.",
+    },
+    {
+        icon: CubeIcon,
+        title: "Stage your own props",
+        description:
+            "Import custom 3D models and choreograph how they move with your performers.",
+    },
+];
 ---
 
-<section class="flex w-full min-w-0 flex-col gap-8" id="desktop">
-    <Badge>Editor</Badge>
-    <h1
-        class="text-text text-[3.5rem] leading-[115%] max-[768px]:text-h1 max-[520px]:text-h2"
-    >
-        The free and easy to use drill writing app
-    </h1>
-    <section
-        class="grid grid-cols-2 grid-rows-2 gap-16 max-[850px]:grid-cols-1 max-[850px]:grid-rows-none"
-    >
-        <div
-            class="bg-fg-1 border border-stroke rounded-6 p-24 flex flex-col gap-16 h-435 overflow-clip max-[850px]:h-auto max-[520px]:p-16"
-        >
-            <h3 class="text-h3 leading-none max-[520px]:text-h4">Design</h3>
-            <p class="text-body leading-relaxed text-text-subtitle">
-                For designers, powerful shape editing tools, follow the leader,
-                props and an advanced timeline are all built in an intuitive
-                editor, with a new 3D viewer.
-            </p>
-
-            <Image
-                src={leaderPathDark}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-            <Image
-                src={leaderPathLight}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="block dark:hidden border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-        </div>
-        <div
-            class="bg-fg-1 border border-stroke rounded-6 p-24 flex flex-col gap-16 h-435 overflow-clip max-[850px]:h-auto max-[520px]:p-16"
-        >
-            <h3 class="text-h3 leading-none max-[520px]:text-h4">Flexible</h3>
-            <p class="text-body leading-relaxed text-text-subtitle">
-                For band directors, create quick edits to shows received from
-                other drill writing tools. Export charts to PDF, or export to On
-                The Move. Make quick tweaks to drill on a tablet.
-            </p>
-
-            <Image
-                src={marcherFiguresDark}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-            <Image
-                src={marcherFiguresLight}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="block dark:hidden border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-        </div>
-        <div
-            class="bg-fg-1 border border-stroke rounded-6 p-24 flex flex-col gap-16 h-435 overflow-clip max-[850px]:h-auto max-[520px]:p-16"
-        >
-            <h3 class="text-h3 leading-none max-[520px]:text-h4">3D viewer</h3>
-            <p class="text-body leading-relaxed text-text-subtitle">
-                Watch your show in a brand new 3D viewer from every angle, with
-                support to add in custom models, uniforms, and watch in
-                different stadiums and venues.
-            </p>
-
-            <Image
-                src={indoor}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-        </div>
-        <div
-            class="bg-fg-1 border border-stroke rounded-6 p-24 flex h-435 flex-col gap-16 relative overflow-clip max-[850px]:h-auto max-[850px]:min-h-380 max-[520px]:min-h-320 max-[520px]:p-16"
-        >
-            <h3 class="text-h3 leading-none max-[520px]:text-h4">
-                Free & easy to use
-            </h3>
-            <p class="text-body leading-relaxed text-text-subtitle">
-                For everyone, OpenMarch is an amazing, easy to use software
-                available for free, powered by open-source and the band
-                community.
-            </p>
-
-            <Image
-                src={timelineDark}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="hidden dark:block border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-            <Image
-                src={timelineLight}
-                alt="App Screenshot"
-                width={1328}
-                height={800}
-                format="webp"
-                quality={80}
-                class="block dark:hidden border border-stroke aspect-1328/800 h-auto w-full rounded-6 object-center object-cover"
-            />
-        </div>
-    </section>
+<section class="flex w-full min-w-0 flex-col gap-8" id="editor">
     <div
-        class="p-32 flex justify-between items-center gap-16 border border-accent rounded-full max-[640px]:rounded-6 max-[640px]:p-16 max-[640px]:flex-col max-[640px]:items-stretch"
+        class="flex items-center justify-between gap-16 max-[640px]:flex-col max-[640px]:items-stretch"
     >
-        <h1 class="text-h1 max-[640px]:text-h2">Learn more</h1>
-        <a href="/editor" class="max-[640px]:w-full"
-            ><Button className="max-[640px]:w-full">OpenMarch Editor</Button></a
-        >
+        <div class="flex items-center gap-12">
+            <LogoOpenMarchMarcher
+                className="text-accent shrink-0 max-[520px]:h-40 max-[520px]:w-auto"
+                width="24"
+                height="57"
+            />
+            <h1
+                class="text-text text-[3.5rem] leading-[115%] max-[768px]:text-h1 max-[520px]:text-h2"
+            >
+                OpenMarch Editor
+            </h1>
+        </div>
+        <a href="/editor" class="max-[640px]:w-full">
+            <Button className="h-72 px-32 text-[1.25rem] max-[640px]:w-full"
+                >Explore the Editor</Button
+            >
+        </a>
     </div>
+    <div
+        class="grid grid-cols-[minmax(280px,0.8fr)_minmax(0,2fr)] gap-8 max-[850px]:grid-cols-1"
+    >
+        <div class="grid gap-8">
+            {
+                features.map(({ icon: Icon, title, description }) => (
+                    <article class="flex flex-col gap-6 rounded-6 border border-stroke bg-fg-1 p-16">
+                        <h2 class="flex items-center gap-8 text-h5">
+                            <Icon size={24} className="shrink-0 text-accent" />
+                            {title}
+                        </h2>
+                        <p class="text-body leading-relaxed text-text-subtitle">
+                            {description}
+                        </p>
+                    </article>
+                ))
+            }
+        </div>
+        <Image
+            src={editorImage}
+            alt="OpenMarch Editor with a marching formation and leader path"
+            format="webp"
+            quality={80}
+            class="h-full aspect-video min-h-0 w-full rounded-6 border border-stroke object-left"
+        />
+    </div>
+    <Editor3DPreview
+        client:load
+        indoorSrc={indoor.src}
+        outdoorSrc={outdoor.src}
+    />
 </section>
