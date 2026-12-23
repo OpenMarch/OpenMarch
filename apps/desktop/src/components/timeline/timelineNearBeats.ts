@@ -4,11 +4,13 @@ import {
     useCallback,
     useContext,
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react";
 import { flushSync } from "react-dom";
 import { clamp } from "./TimelineGeometry";
+import type { TimelineViewModel } from "./TimelineViewModel";
 import { overlayOpen } from "./timelineHotkeys";
 
 /*
@@ -16,6 +18,11 @@ import { overlayOpen } from "./timelineHotkeys";
  * and clips, and each zoom step moves every one, though most are off screen. While the steps keep
  * coming, what is off screen isn't drawn; when they stop, or anything could reach it, everything
  * is. At rest nothing here applies.
+ *
+ * Only what is surely off screen is left out. Where something is drawn follows from its beats in
+ * the model, give or take `OVERHANG_PX`. While anything is drawn elsewhere (a drag, or a drop
+ * waiting for its write) it calls `useKeepAllDrawn`, and a changed model draws everything until
+ * the next step.
  */
 
 /** Beats from `first` to `last` */
@@ -25,6 +32,7 @@ interface Beats {
 }
 
 export interface TimelineNearBeats extends Beats {
+    readonly pixelsPerBeat: number;
     /** What has the focus stays drawn wherever it is, so it keeps the focus */
     readonly focused: Beats | null;
 }
@@ -34,21 +42,48 @@ export const TimelineNearBeatsContext = createContext<TimelineNearBeats | null>(
     null,
 );
 
-/** Whether what covers these beats is off screen, and left out for now */
+/** Keeps everything drawn until the function it returns is called */
+export const KeepAllDrawnContext = createContext<(() => () => void) | null>(
+    null,
+);
+
+/**
+ * How far past its beats anything in the timeline may draw or take a press: a clip's menu button
+ * and edge handles, a flag's grip, a finger's 44 px, a focus ring, a measure's number
+ */
+const OVERHANG_PX = 128;
+
+/**
+ * Whether what covers these beats is off screen, and left out for now. `reach` is how far past
+ * `end` it draws, in px, for what can go further than `OVERHANG_PX`
+ */
 export const isOffScreen = (
     near: TimelineNearBeats | null,
     start: number,
     end: number,
+    reach = 0,
 ) => {
     if (!near) return false;
-    const outside = (beats: Beats) => end < beats.first || start > beats.last;
+    const from = start - OVERHANG_PX / near.pixelsPerBeat;
+    const to = end + (OVERHANG_PX + reach) / near.pixelsPerBeat;
+    const outside = (beats: Beats) => to < beats.first || from > beats.last;
     return outside(near) && (near.focused === null || outside(near.focused));
 };
 
 /** `isOffScreen` for what is in the timeline */
 export const useIsOffScreen = () => {
     const near = useContext(TimelineNearBeatsContext);
-    return (start: number, end: number) => isOffScreen(near, start, end);
+    return (start: number, end: number, reach?: number) =>
+        isOffScreen(near, start, end, reach);
+};
+
+/** While `active`, everything stays drawn: something isn't drawn where the model has it */
+export const useKeepAllDrawn = (active: boolean) => {
+    const keepAllDrawn = useContext(KeepAllDrawnContext);
+    useLayoutEffect(
+        () => (active ? keepAllDrawn?.() : undefined),
+        [active, keepAllDrawn],
+    );
 };
 
 /** How far past the view's sides counts as near it, as a share of the view, and at the least */
@@ -68,35 +103,45 @@ export const useTimelineNearBeats = ({
     viewportRef,
     viewportWidth,
     pixelsPerBeat,
-    beatCount,
+    model,
     leadingInset,
     trailingInset,
 }: {
     viewportRef: RefObject<HTMLDivElement | null>;
     viewportWidth: number;
     pixelsPerBeat: number;
-    beatCount: number;
+    model: TimelineViewModel;
     leadingInset: number;
     trailingInset: number;
 }) => {
     const [step, setStep] = useState<{
         near: TimelineNearBeats;
-        pixelsPerBeat: number;
+        model: TimelineViewModel;
         viewportWidth: number;
     } | null>(null);
-    const latest = useRef({ beatCount, viewportWidth, pixelsPerBeat });
-    latest.current = { beatCount, viewportWidth, pixelsPerBeat };
+    const latest = useRef({ model, viewportWidth, pixelsPerBeat });
+    latest.current = { model, viewportWidth, pixelsPerBeat };
     const steps = useRef(0);
     /** The beats drawn now; null when everything is */
     const drawn = useRef<TimelineNearBeats | null>(null);
     const drawAll = useCallback(() => setStep(null), []);
+    /** How many keep everything drawn (`useKeepAllDrawn`) */
+    const keeping = useRef(0);
+    const keepAllDrawn = useCallback(() => {
+        keeping.current++;
+        drawAll();
+        return () => {
+            keeping.current--;
+        };
+    }, [drawAll]);
 
     /** Draws a gesture's step to `next` that scrolls to `scrollLeft`, with what is near it */
     const drawNear = useCallback(
         (next: number, scrollLeft: number) => {
             const viewport = viewportRef.current;
-            const { beatCount: beats, viewportWidth: width } = latest.current;
-            if (!viewport || width <= 0) return drawAll();
+            const { model: drawnModel, viewportWidth: width } = latest.current;
+            if (!viewport || width <= 0 || keeping.current > 0)
+                return drawAll();
             // Something open may be placed by what is off screen. Nothing opens during a gesture
             // without a press or a key, so only its first step looks
             if (drawn.current === null && overlayOpen()) return drawAll();
@@ -106,12 +151,16 @@ export const useTimelineNearBeats = ({
                 0,
                 Math.max(
                     0,
-                    leadingInset + beats * next + trailingInset - width,
+                    leadingInset +
+                        drawnModel.beatCount * next +
+                        trailingInset -
+                        width,
                 ),
             );
             const margin = Math.max(NEAR_MARGIN_PX, width * NEAR_MARGIN);
             setStep({
                 near: {
+                    pixelsPerBeat: next,
                     first: (left - margin - leadingInset) / next,
                     last: (left + width + margin - leadingInset) / next,
                     focused: focusedBeats(
@@ -120,7 +169,7 @@ export const useTimelineNearBeats = ({
                         latest.current.pixelsPerBeat,
                     ),
                 },
-                pixelsPerBeat: next,
+                model: drawnModel,
                 viewportWidth: width,
             });
         },
@@ -128,13 +177,14 @@ export const useTimelineNearBeats = ({
     );
 
     const near =
-        step?.pixelsPerBeat === pixelsPerBeat &&
+        step?.near.pixelsPerBeat === pixelsPerBeat &&
+        step.model === model &&
         step.viewportWidth === viewportWidth
             ? step.near
             : null;
     const zooming = near !== null;
     drawn.current = near;
-    // A step whose zoom or view is gone never applies again
+    // A step whose zoom, view or model is gone never applies again
     const passed = step !== null && !zooming;
     useEffect(() => {
         if (passed) drawAll();
@@ -150,7 +200,7 @@ export const useTimelineNearBeats = ({
         drawAll,
     });
 
-    return { near, drawNear, drawAll };
+    return { near, drawNear, drawAll, keepAllDrawn };
 };
 
 /** Draws everything when a gesture's steps stop, or before anything can reach what is off screen */

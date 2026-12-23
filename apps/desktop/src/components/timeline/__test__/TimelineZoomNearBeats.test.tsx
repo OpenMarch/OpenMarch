@@ -4,8 +4,9 @@ import {
     fireEvent,
     render,
     screen,
+    within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpandedTimeline } from "../TimelineVariants";
 import type { TimelineViewModel } from "../TimelineViewModel";
@@ -60,20 +61,24 @@ const pageFlagMove = {
 function Timeline({
     start = 16,
     isPlaying = false,
+    shown = model,
+    ...props
 }: {
     start?: number;
     isPlaying?: boolean;
-}) {
+    shown?: TimelineViewModel;
+} & Partial<ComponentProps<typeof ExpandedTimeline>>) {
     const [pixelsPerBeat, setPixelsPerBeat] = useState(start);
     return (
         <ExpandedTimeline
-            model={model}
+            model={shown}
             positionBeat={0}
             isPlaying={isPlaying}
             pixelsPerBeat={pixelsPerBeat}
             onPixelsPerBeatChange={setPixelsPerBeat}
             pageFlagMove={pageFlagMove}
             zoomButtons
+            {...props}
         />
     );
 }
@@ -91,7 +96,9 @@ const grip = (page: number) =>
         `[data-testid="timeline-page-flag-grip"][data-page-id="${page}"]`,
     )!;
 const clip = (move: number) =>
-    screen.getAllByTestId("timeline-clip")[move - 1]!;
+    screen
+        .getAllByTestId("timeline-clip")
+        .find(({ dataset }) => dataset.timelineRangeTrack === `move${move}`)!;
 /** A measure's number under the page boxes, by where it is drawn */
 const measureNumber = (measure: number) =>
     [...document.querySelectorAll<HTMLElement>("span.whitespace-nowrap")].find(
@@ -115,6 +122,66 @@ const drawn = () =>
 const pinch = (deltaY = -100, clientX = 400) => {
     fireEvent.wheel(viewport(), { deltaY, clientX, ctrlKey: true });
     void act(() => vi.advanceTimersToNextFrame());
+};
+
+/** jsdom has no layout: puts everything where its style draws it */
+const layOut = () => {
+    const x = (element: Element | null): number =>
+        !element || element === viewport()
+            ? 0
+            : parseFloat((element as HTMLElement).style.left || "0") +
+              x(element.parentElement);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: Element) {
+            return this === viewport()
+                ? new DOMRect(0, 0, VIEW_WIDTH, 100)
+                : new DOMRect(
+                      x(this) - viewport().scrollLeft,
+                      0,
+                      parseFloat((this as HTMLElement).style.width || "0"),
+                      20,
+                  );
+        },
+    );
+};
+const drag = (element: HTMLElement, by: number) => {
+    // jsdom's own pointer events have no position
+    const send = (type: string, clientX: number) =>
+        fireEvent(
+            element,
+            new MouseEvent(type, { bubbles: true, button: 0, clientX }),
+        );
+    send("pointerdown", 100);
+    send("pointermove", 100 + by / 2);
+    send("pointermove", 100 + by);
+    send("pointerup", 100 + by);
+};
+/** The model with move 1 dropped `by` counts later */
+const movedBy = (by: number): TimelineViewModel => ({
+    ...model,
+    tracks: model.tracks.map((track, index) =>
+        index > 0
+            ? track
+            : {
+                  ...track,
+                  legs: track.legs.map((leg) => ({
+                      ...leg,
+                      startBeat: leg.startBeat + by,
+                      endBeat: leg.endBeat + by,
+                  })),
+                  activitySpans: track.activitySpans.map((span) => ({
+                      ...span,
+                      startBeatIndex: span.startBeatIndex + by,
+                      endBeatIndex: span.endBeatIndex + by,
+                  })),
+              },
+    ),
+});
+const moveCommands = {
+    onEdit: () => {},
+    onRename: () => {},
+    onDelete: () => {},
+    disabledReason: null,
 };
 
 beforeEach(() => {
@@ -209,17 +276,8 @@ describe("zooming by a gesture", () => {
     });
 
     it("keeps what has the focus drawn, so it keeps the focus", () => {
-        // jsdom has no layout: the box is where it is drawn
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-            function (this: Element) {
-                const { left, width } = (this as HTMLElement).style;
-                const x = parseFloat(left || "0") - viewport().scrollLeft;
-                return this === viewport()
-                    ? new DOMRect(0, 0, VIEW_WIDTH, 100)
-                    : new DOMRect(x, 0, parseFloat(width || "0"), 20);
-            },
-        );
         render(<Timeline />);
+        layOut();
         box(40).focus();
         pinch();
         pinch();
@@ -236,6 +294,189 @@ describe("zooming by a gesture", () => {
         fireEvent.scroll(viewport());
         fireEvent.keyDown(document.body, { key: "Control" });
         expect(leftOut()).toBeGreaterThan(0);
+    });
+});
+
+describe("what isn't drawn where the model has it", () => {
+    it("keeps a dropped clip drawn and focused until its write lands", () => {
+        const pending = {
+            onTimelineRangeCommit: () => new Promise<never>(() => {}),
+        };
+        const { rerender } = render(<Timeline {...pending} />);
+        layOut();
+        drag(clip(1), 2000);
+        clip(1).focus();
+        viewport().scrollLeft = 1800;
+        const dropped = parseFloat(clip(1).style.left) / 16;
+        expect(dropped).toBeGreaterThan(100);
+        for (let step = 0; step < 4; step++) {
+            pinch(-300);
+            expect(isLeftOut(clip(1))).toBe(false);
+            expect(clip(1).style.left).toBe(`${dropped * zoomLevel()}px`);
+        }
+        // Anything could still be drawn elsewhere: nothing is left out
+        expect(leftOut()).toBe(0);
+        expect(clip(1)).toHaveFocus();
+        // Landed, it is known by its new range again
+        rerender(<Timeline {...pending} shown={movedBy(dropped)} />);
+        pinch(-20);
+        expect(leftOut()).toBeGreaterThan(0);
+        expect(isLeftOut(clip(1))).toBe(false);
+        expect(clip(1)).toHaveFocus();
+    });
+
+    it("draws everything while a clip's resize waits for its write", async () => {
+        const bound = (beat: number) => ({ beat, reason: "" });
+        render(
+            <Timeline
+                clipResize={{
+                    limits: async () => ({
+                        startEdge: { min: bound(0), max: bound(7) },
+                        endEdge: { min: bound(1), max: bound(beatCount) },
+                        taken: [],
+                    }),
+                    commit: () => new Promise<never>(() => {}),
+                }}
+            />,
+        );
+        layOut();
+        drag(within(clip(1)).getByTestId("timeline-clip-resize-end"), 160);
+        await act(() => Promise.resolve());
+        expect(parseFloat(clip(1).style.width)).toBeGreaterThan(COUNTS * 16);
+        pinch();
+        expect(zoomLevel()).toBeGreaterThan(16);
+        expect(leftOut()).toBe(0);
+    });
+
+    it("draws everything while a dropped page flag waits for its write", () => {
+        render(
+            <Timeline
+                pageFlagMove={{
+                    ...pageFlagMove,
+                    limits: () => new Promise<never>(() => {}),
+                    commit: () => new Promise<never>(() => {}),
+                }}
+            />,
+        );
+        layOut();
+        drag(grip(1), 60);
+        expect(parseFloat(grip(1).style.left)).toBeGreaterThan(COUNTS * 16);
+        pinch();
+        expect(zoomLevel()).toBeGreaterThan(16);
+        expect(leftOut()).toBe(0);
+    });
+
+    it("draws everything when an edit lands during a gesture", () => {
+        const { rerender } = render(<Timeline />);
+        layOut();
+        pinch();
+        expect(leftOut()).toBeGreaterThan(0);
+        rerender(<Timeline shown={movedBy(400)} />);
+        expect(leftOut()).toBe(0);
+        clip(1).focus();
+        // The next step leaves things out again, with the focus where it is drawn now
+        pinch();
+        expect(leftOut()).toBeGreaterThan(0);
+        expect(isLeftOut(clip(1))).toBe(false);
+        expect(clip(1)).toHaveFocus();
+    });
+
+    it("draws everything while a clip is renamed", () => {
+        render(<Timeline moveCommands={moveCommands} />);
+        fireEvent.keyDown(clip(1), { key: "F2" });
+        expect(screen.getByTestId("timeline-move-name-field")).toBeVisible();
+        pinch();
+        expect(zoomLevel()).toBeGreaterThan(16);
+        expect(leftOut()).toBe(0);
+    });
+});
+
+describe("what draws past its beats", () => {
+    it("keeps a narrow clip's focused menu button, past the clip's end", () => {
+        render(
+            <Timeline
+                start={4}
+                moveCommands={moveCommands}
+                selection={{
+                    kind: "range",
+                    range: { startBeatIndex: 0, endBeatIndex: COUNTS },
+                    onClip: true,
+                }}
+            />,
+        );
+        layOut();
+        const menu = screen.getByTestId("timeline-clip-menu-button");
+        const anchor = screen.getByTestId("timeline-clip-menu-anchor");
+        expect(parseFloat(anchor.style.left)).toBeGreaterThan(COUNTS * 4);
+        viewport().scrollLeft = 1200;
+        menu.focus();
+        pinch(-20);
+        expect(leftOut()).toBeGreaterThan(0);
+        expect(isLeftOut(clip(1))).toBe(false);
+        expect(isLeftOut(anchor)).toBe(false);
+        expect(menu).toHaveFocus();
+    });
+
+    it("scrolls to what reaches in from either side, drawn", () => {
+        render(<Timeline />);
+        viewport().scrollLeft = 3000;
+        /** The numbers and grips on screen, were each to reach 60 px past its place */
+        const seen = () =>
+            [
+                ...document.querySelectorAll<HTMLElement>(
+                    'span.whitespace-nowrap, [data-testid="timeline-page-flag-grip"]',
+                ),
+            ]
+                .filter(({ style }) => {
+                    const x = parseFloat(style.left) - viewport().scrollLeft;
+                    return (
+                        style.display !== "none" &&
+                        x > -60 &&
+                        x < VIEW_WIDTH + 60
+                    );
+                })
+                .map(
+                    ({ style, textContent }) => `${textContent}@${style.left}`,
+                );
+        let partial = 0;
+        // The view's edge around what a gesture draws, 400 px past the view here
+        for (const side of [-1, 1])
+            for (let past = 360; past <= 440; past += 8) {
+                viewport().scrollLeft = 3000;
+                pinch(past % 16 === 0 ? -20 : 20);
+                expect(leftOut()).toBeGreaterThan(0);
+                viewport().scrollLeft += side * past;
+                fireEvent.scroll(viewport());
+                if (leftOut() > 0) partial++;
+                const during = seen();
+                void act(() => vi.advanceTimersByTime(400));
+                expect(leftOut()).toBe(0);
+                expect(during).toEqual(seen());
+            }
+        expect(partial).toBeGreaterThan(0);
+    });
+
+    it("keeps a measure number set far right of its bar line by a rehearsal tab", () => {
+        // The tab is 60 letters wide, so the number is some 400 px from its beat
+        const measures = model.measures
+            .filter((_, index) => index < 24 || index > 40)
+            .map((measure, index) =>
+                index === 23
+                    ? { ...measure, rehearsalMark: "A".repeat(60) }
+                    : measure,
+            );
+        render(<Timeline shown={{ ...model, measures }} />);
+        const number = () =>
+            [
+                ...document.querySelectorAll<HTMLElement>(
+                    "span.whitespace-nowrap",
+                ),
+            ].find(({ textContent }) => textContent === "24");
+        // Its beat is out of what a gesture draws, its number in it
+        viewport().scrollLeft = 23 * 4 * 16 + 40 + 400 + 200;
+        pinch(-1);
+        expect(leftOut()).toBeGreaterThan(0);
+        expect(number()).toBeDefined();
     });
 });
 

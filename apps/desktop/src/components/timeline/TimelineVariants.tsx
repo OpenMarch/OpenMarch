@@ -68,6 +68,7 @@ import { overlayOpen } from "./timelineHotkeys";
 import { useLatestCallback } from "./useLatestCallback";
 import {
     isOffScreen,
+    KeepAllDrawnContext,
     TimelineNearBeatsContext,
     useTimelineNearBeats,
 } from "./timelineNearBeats";
@@ -94,6 +95,7 @@ import type {
     TimelineNavigation,
     TimelineTrack,
     TimelineTrackId,
+    TimelineViewModel,
 } from "./TimelineViewModel";
 import {
     basicPointUnderPlayhead,
@@ -152,7 +154,7 @@ const useTimelineZoom = ({
     viewportRef,
     pixelsPerBeat,
     beatCount,
-    drawnBeatCount,
+    model,
     leadingInset,
     trailingInset,
     playheadBeat,
@@ -164,8 +166,8 @@ const useTimelineZoom = ({
     viewportRef: React.RefObject<HTMLDivElement | null>;
     pixelsPerBeat: number;
     beatCount: number;
-    /** The counts drawn, which can run past the ones Fit fits */
-    drawnBeatCount: number;
+    /** What is drawn, whose counts can run past the ones Fit fits */
+    model: TimelineViewModel;
     leadingInset: number;
     /** Room after the last beat (`TIMELINE_END_INSET`), left out of the fit */
     trailingInset: number;
@@ -212,11 +214,11 @@ const useTimelineZoom = ({
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
-    const { near, drawNear, drawAll } = useTimelineNearBeats({
+    const { near, drawNear, drawAll, keepAllDrawn } = useTimelineNearBeats({
         viewportRef,
         viewportWidth,
         pixelsPerBeat,
-        beatCount: drawnBeatCount,
+        model,
         leadingInset,
         trailingInset,
     });
@@ -454,6 +456,7 @@ const useTimelineZoom = ({
         fit,
         fitted: isFitted,
         near,
+        keepAllDrawn,
         clampZoom: onPixelsPerBeatChange ? clampZoom : undefined,
         navigate,
         /** The zoom the view is drawn at, or about to be */
@@ -913,7 +916,7 @@ const TimelineSurface = memo(function TimelineSurface({
         pixelsPerBeat,
         // Fit fits up to where playback stops (endless counts rule 7), not the counts drawn past it
         beatCount: props.fitBeatCount ?? model.beatCount,
-        drawnBeatCount: model.beatCount,
+        model,
         leadingInset: initialPageWidth,
         trailingInset: TIMELINE_END_INSET,
         playheadBeat: positionBeat,
@@ -1140,7 +1143,6 @@ const TimelineSurface = memo(function TimelineSurface({
         },
     });
 
-    /** A clip in row `rowIndex`, in the tracks or, while it drops, in the drops' layer */
     // Playing, the view moves by itself: everything is drawn
     const near = props.isPlaying ? null : zoom.near;
     /** A clip's zoom: off screen one that stays the same, so it isn't drawn again at each step */
@@ -1151,6 +1153,7 @@ const TimelineSurface = memo(function TimelineSurface({
             ? { offScreen: true, pixelsPerBeat: TIMELINE_DEFAULT_PX_PER_BEAT }
             : { pixelsPerBeat };
     };
+    /** A clip in row `rowIndex`, in the tracks or, while it drops, in the drops' layer */
     const renderClip = (track: TimelineTrack, rowIndex: number) => (
         <TimelineTrackClip
             key={track.id}
@@ -1666,7 +1669,9 @@ const TimelineSurface = memo(function TimelineSurface({
     );
     return (
         <TimelineNearBeatsContext.Provider value={near}>
-            {timeline}
+            <KeepAllDrawnContext.Provider value={zoom.keepAllDrawn}>
+                {timeline}
+            </KeepAllDrawnContext.Provider>
         </TimelineNearBeatsContext.Provider>
     );
 });

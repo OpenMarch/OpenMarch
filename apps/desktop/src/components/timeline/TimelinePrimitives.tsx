@@ -29,7 +29,7 @@ import {
     TransportPlayButton,
 } from "./TransportButtons";
 import { TransportTooltipProvider } from "./ShortcutTooltip";
-import { useIsOffScreen } from "./timelineNearBeats";
+import { useIsOffScreen, useKeepAllDrawn } from "./timelineNearBeats";
 import Shortcut from "@/components/ui/Shortcut";
 import { T, useTranslate } from "@tolgee/react";
 import { formatBinding } from "@/shortcuts/bindings";
@@ -939,6 +939,7 @@ export const TimelineRuler = memo(function TimelineRuler({
     useEffect(() => {
         if (!pageFlagMove) setFlagPreview(null);
     }, [pageFlagMove]);
+    useKeepAllDrawn(flagPreview !== null);
     // Rehearsal tabs are never thinned; a number gives way to a tab near it (UI-12). A tab's own
     // measure number goes just right of the tab when there's room before the next number or tab,
     // so a renumbered measure (C at m. 101) stays readable (tempo mode)
@@ -1437,7 +1438,15 @@ const TimelineRulerNumbers = memo(function TimelineRulerNumbers({
             style={{ top: TIMELINE_PAGE_ROW_BOTTOM + 3 }}
         >
             {visibleMeasures
-                .filter(({ atBeat }) => !isOffScreen(atBeat, atBeat))
+                .filter(
+                    ({ atBeat, label, offsetPx = 0 }) =>
+                        // Its letters are in 10 px mono
+                        !isOffScreen(
+                            atBeat,
+                            atBeat,
+                            offsetPx + label.length * 10,
+                        ),
+                )
                 .map((measure) => (
                     <span
                         key={measure.id}
@@ -1948,6 +1957,16 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
             setMovePreview(null);
         },
     });
+
+    // Until its range arrives the clip draws away from the range the timeline knows it by
+    useKeepAllDrawn(
+        moving ||
+            movePreview !== null ||
+            edgeResize.preview !== null ||
+            drop.dropping ||
+            menuOpen ||
+            renaming,
+    );
 
     if (!range) return null;
     // While it's dragged, or dropped and waiting for its range, the clip draws where it was left;
