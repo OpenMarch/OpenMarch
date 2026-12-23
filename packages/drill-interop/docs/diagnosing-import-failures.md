@@ -144,7 +144,8 @@ reader, FORMAT.md §4); `show.grid` against the field the show is imported onto
 `show.images` roles and `show.notCarried`, which become whole-show notices.
 
 **What the import said.** `planDrillImport` returns `notices`: per move
-(`pause`, `pace`, `curve`, `trail`, `merged`), when adding to a show (`added`,
+(`pause`, `pace`, `curve`, `merged`; a walk stored as an exact path raises
+none), when adding to a show (`added`,
 `absent`) and for the whole show (`sizeInferred`, `pictureNotApplied`,
 `pictureUnused`, `notCarried`). The new show's toast counts them (`importReport.ts`). A notice
 is expected loss, not a bug; FORMAT.md §4 and `motion-model.md` §5 say what

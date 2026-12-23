@@ -9,6 +9,7 @@ import {
     cueValueAt,
     exactPointAt,
     TICKS_PER_BEAT,
+    type ExactPath,
     type Resolver,
 } from "@openmarch/core";
 import {
@@ -26,6 +27,7 @@ import {
     dressedShow,
     fileSizedPropsShow,
     followTailHoldShow,
+    midHoldShow,
     rigidPropShow,
     spinPropShow,
     straightShow,
@@ -38,6 +40,7 @@ import {
 import { twoMarchersThreeSets } from "../../../../../packages/drill-interop/src/__test__/drlShows";
 import { writeDrl } from "../../../../../packages/drill-interop/src/__test__/drlWriter";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
+import { EXACT_PATH_USER_VERSION } from "@om-electron/database/fileVersion";
 import {
     performRedo,
     performUndo,
@@ -52,6 +55,7 @@ import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
 import { createSectionAppearances } from "@/db-functions/sectionAppearance";
 import {
     CURVE_TOLERANCE_STEPS,
+    paceDeviation,
     planDrillImport,
     type DrillImportPlan,
 } from "../planDrillImport";
@@ -450,6 +454,97 @@ function pictureDeps(value: string): PropPictureModelDeps & {
     };
 }
 
+/** Stands for counts 0-2, walks 3 units east over counts 2-6, stands for counts 6-8 */
+const HOLD_THEN_WALK: DrillPath = {
+    from: { x: 0, y: -4 },
+    segments: [
+        { kind: "line", to: { x: 0, y: -4 }, at: 0.25 },
+        { kind: "line", to: { x: 3, y: -4 }, at: 0.75 },
+        { kind: "line", to: { x: 3, y: -4 }, at: 1 },
+    ],
+};
+
+/** `base` with one more trumpet, H1 (`h`), who walks {@link HOLD_THEN_WALK} over set 2 */
+function withHoldingMarcher(base: DrillShow): DrillShow {
+    return {
+        ...base,
+        performers: [
+            ...base.performers,
+            {
+                id: "h",
+                label: "H1",
+                drill_prefix: "H",
+                drill_order: 1,
+                section: "Trumpet",
+            },
+        ],
+        sets: base.sets.map((set, i) => ({
+            ...set,
+            coordinates: {
+                ...set.coordinates,
+                h: i === 0 ? { x: 0, y: -4 } : { x: 3, y: -4 },
+            },
+            ...(i === 1 ? { paths: { ...set.paths, h: HOLD_THEN_WALK } } : {}),
+        })),
+    };
+}
+
+/** Every exact path stored, by route id */
+async function exactPathRows(db: DbConnection): Promise<ExactPath[]> {
+    return (
+        await db
+            .select()
+            .from(schema.timeline_routes)
+            .orderBy(asc(schema.timeline_routes.id))
+            .all()
+    ).flatMap((r) =>
+        r.exact_path === null ? [] : [JSON.parse(r.exact_path) as ExactPath],
+    );
+}
+
+async function userVersion(db: DbConnection): Promise<number> {
+    const row = (await db.get(
+        sql`SELECT user_version AS v FROM pragma_user_version`,
+    )) as { v: number } | unknown[];
+    return Number(Array.isArray(row) ? row[0] : row.v);
+}
+
+/** The planner's mapping for `show` on the open show's field: source units to canvas pixels */
+async function canvasOf(db: DbConnection, show: DrillShow) {
+    const field = await getFieldPropertiesInTransaction({ tx: db });
+    const front = frontSidelineUnits(show.grid);
+    const toFieldSteps = 22.5 / field.stepSizeInches;
+    const toCanvas = (p: DrillPoint): [number, number] => [
+        field.centerFrontPoint.xPixels +
+            p.x * show.grid.stepsPerUnitX * toFieldSteps * field.pixelsPerStep,
+        field.centerFrontPoint.yPixels -
+            (front - p.y) *
+                show.grid.stepsPerUnitY *
+                toFieldSteps *
+                field.pixelsPerStep,
+    ];
+    return { toCanvas, pps: field.pixelsPerStep };
+}
+
+/** The rows an import writes, table by table, to compare across undo and redo */
+async function importRows(db: DbConnection): Promise<unknown[][]> {
+    const tables = [
+        schema.beats,
+        schema.pages,
+        schema.marchers,
+        schema.items,
+        schema.timelines,
+        schema.timeline_transitions,
+        schema.timeline_assignments,
+        schema.timeline_slot_destinations,
+        schema.timeline_routes,
+        schema.timeline_lanes,
+    ];
+    const out: unknown[][] = [];
+    for (const table of tables) out.push(await db.select().from(table).all());
+    return out;
+}
+
 describeDbTests("drill import", (it) => {
     it("draws a prop as the model its picture was made into, in the import's one undo step", async ({
         db,
@@ -775,99 +870,192 @@ describeDbTests("drill import", (it) => {
         ]);
     });
 
-    it("flags a hold inside a move, which a move can't keep yet, and still arrives on time", async ({
+    it("keeps a hold inside a move exactly: on its spot at every count, with no notice", async ({
         db,
     }) => {
-        const base = syntheticShow();
-        // h stands for counts 1-2, walks 3 units over counts 3-6, stands for counts 7-8
-        const holdThenWalk: DrillPath = {
-            from: { x: 0, y: -4 },
-            segments: [
-                { kind: "line", to: { x: 0, y: -4 }, at: 0.25 },
-                { kind: "line", to: { x: 3, y: -4 }, at: 0.75 },
-                { kind: "line", to: { x: 3, y: -4 }, at: 1 },
-            ],
-        };
-        const show: DrillShow = {
-            ...base,
-            performers: [
-                ...base.performers,
-                {
-                    id: "h",
-                    label: "H1",
-                    drill_prefix: "H",
-                    drill_order: 1,
-                    section: "Trumpet",
-                },
-            ],
-            sets: base.sets.map((set, i) => ({
-                ...set,
-                coordinates: {
-                    ...set.coordinates,
-                    h: i === 0 ? { x: 0, y: -4 } : { x: 3, y: -4 },
-                },
-                ...(i === 1
-                    ? { paths: { ...set.paths, h: holdThenWalk } }
-                    : {}),
-            })),
-        };
+        const show = withHoldingMarcher(syntheticShow());
         const { plan, result, resolver, toCanvas, pps } = await importShow(
             db,
             show,
         );
-        // A marcher who joins a move partway finishes with the move (spec D-12), and a row that
-        // ends early stops short, so holds inside a move wait for exact paths or late-join
-        // timing (D-25). Until then the walk is even over the move, and the hold is reported.
-        expect(plan.notices).toContainEqual(
-            expect.objectContaining({ kind: "pause", page: "2", label: "H1" }),
-        );
+        expect(plan.notices.filter((n) => n.label === "H1")).toEqual([]);
+        expect(plan.exactPaths.map((e) => e.key)).toEqual(["h"]);
         const h = result.marcherIds.get("h")!;
-        for (const [beat, x] of [
+        // Count c of the move is beat c + 1; every quarter count too
+        for (let q = 0; q <= 32; q++) {
+            const count = q / 4;
+            const want = toCanvas(pathAt(HOLD_THEN_WALK, count / 8));
+            expect(
+                stepsApart(resolver.positionAt(h, 1 + count), want, pps),
+                `count ${count}`,
+            ).toBeLessThan(0.01);
+        }
+        // Stands for counts 0-2 and 6-8
+        for (const [count, x] of [
             [1, 0],
-            [5, 1.5],
-            [9, 3],
-        ] as const) {
+            [2, 0],
+            [4, 1.5],
+            [7, 3],
+        ] as const)
             expect(
                 stepsApart(
-                    resolver.positionAt(h, beat),
+                    resolver.positionAt(h, 1 + count),
                     toCanvas({ x, y: -4 }),
                     pps,
                 ),
-                `beat ${beat}`,
+                `count ${count}`,
             ).toBeLessThan(1e-6);
-        }
+        // Stored as the marcher's own exact path, on its own lane; the file is the exact-path one
+        const stored = await exactPathRows(db);
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toEqual(plan.exactPaths[0]!.path);
+        expect(result.exactPathCount).toBe(1);
+        expect(await userVersion(db)).toBe(EXACT_PATH_USER_VERSION);
+    });
+
+    it("keeps a .drl walk that holds mid-move on its spot at every count", async ({
+        db,
+    }) => {
+        const synth = twoMarchersThreeSets();
+        // T1 walks a unit east over counts 0-2, holds counts 2-6, walks a unit more by count 8
+        const node = (x: number, t: number) => ({
+            kind: "node" as const,
+            at: { x, y: 0 },
+            t,
+        });
+        const line = { kind: "line" as const };
+        synth.performers[0]!.keyframes[0] = {
+            at: { x: 0, y: 0 },
+            legs: [
+                {
+                    items: [
+                        node(0, 0),
+                        line,
+                        node(1, 0.25),
+                        line,
+                        node(1, 0.75),
+                        line,
+                        node(2, 1),
+                    ],
+                    startSubset: 0,
+                    counts: 8,
+                    endFraction: 1,
+                },
+            ],
+        };
+        const show = parseDrlDocument(writeDrl(synth));
+        const path = show.sets[1]!.paths!["7"]!;
+        // The hold is in the walk the reader gives: a segment that takes time and goes nowhere
+        expect(paceDeviation(path).pause).toBe(true);
+        const { plan, result, resolver } = await importShow(db, show);
+        expect(plan.notices.filter((n) => n.label === "T1")).toEqual([]);
+        expect(plan.exactPaths.map((e) => e.key)).toEqual(["7"]);
+        const { toCanvas, pps } = await canvasOf(db, show);
+        const id = result.marcherIds.get("7")!;
+        const at = (count: number) => resolver.positionAt(id, 1 + count);
+        for (let count = 0; count <= 8; count++)
+            expect(
+                stepsApart(at(count), toCanvas(pathAt(path, count / 8)), pps),
+                `count ${count}`,
+            ).toBeLessThan(0.01);
+        for (const count of [3, 4, 5])
+            expect(stepsApart(at(count), at(2), pps)).toBeLessThan(1e-6);
+        expect(stepsApart(at(2), at(0), pps)).toBeGreaterThan(1);
+    });
+
+    it("keeps a generated .3dz hold mid-move at every count, and undoes the whole import in one step", async ({
+        db,
+    }) => {
+        const synth = midHoldShow();
+        const show = await parseDrillPackage(await writeThreeDz(synth));
+        const before = await importRows(db);
+        const { plan, result, resolver } = await importShow(db, show);
+        expect(plan.notices).toEqual([]);
+        expect(plan.exactPaths).toHaveLength(1);
+        const { toCanvas, pps } = await canvasOf(db, show);
+        const id = result.marcherIds.get("1")!;
+        synth.markers[0]!.track.forEach((p, count) =>
+            expect(
+                stepsApart(
+                    resolver.positionAt(id, 1 + count),
+                    toCanvas(p!),
+                    pps,
+                ),
+                `count ${count}`,
+            ).toBeLessThan(0.01),
+        );
+        const after = await importRows(db);
+        expect(await exactPathRows(db)).toHaveLength(1);
+
+        expect((await performUndo(db)).success).toBe(true);
+        expect(await importRows(db)).toEqual(before);
+        expect(await exactPathRows(db)).toEqual([]);
+        expect((await performRedo(db)).success).toBe(true);
+        expect(await importRows(db)).toEqual(after);
     });
 
     it("is one undo step back to the empty show, and redo brings back the same rows", async ({
         db,
     }) => {
-        const tables = [
-            schema.beats,
-            schema.pages,
-            schema.marchers,
-            schema.items,
-            schema.timelines,
-            schema.timeline_transitions,
-            schema.timeline_assignments,
-            schema.timeline_slot_destinations,
-            schema.timeline_routes,
-            schema.timeline_lanes,
-        ];
-        const rows = async () => {
-            const out: unknown[][] = [];
-            for (const table of tables)
-                out.push(await db.select().from(table).all());
-            return out;
-        };
-        const before = await rows();
+        const before = await importRows(db);
         await importShow(db, syntheticShow());
-        const after = await rows();
+        const after = await importRows(db);
         expect(after).not.toEqual(before);
 
         expect((await performUndo(db)).success).toBe(true);
-        expect(await rows()).toEqual(before);
+        expect(await importRows(db)).toEqual(before);
         expect((await performRedo(db)).success).toBe(true);
-        expect(await rows()).toEqual(after);
+        expect(await importRows(db)).toEqual(after);
+    });
+
+    it("stores a prop's walk that holds mid-move as its exact path, on its spot at every count", async ({
+        db,
+    }) => {
+        const base = syntheticShow();
+        // The prop stands for counts 0-2, slides 3 units east over counts 2-6, stands to 8
+        const slide: DrillPath = {
+            from: { x: 0, y: 6 },
+            segments: [
+                { kind: "line", to: { x: 0, y: 6 }, at: 0.25 },
+                { kind: "line", to: { x: 3, y: 6 }, at: 0.75 },
+                { kind: "line", to: { x: 3, y: 6 }, at: 1 },
+            ],
+        };
+        const show: DrillShow = {
+            ...base,
+            sets: base.sets.map((set, i) =>
+                i === 0
+                    ? set
+                    : {
+                          ...set,
+                          coordinates: {
+                              ...set.coordinates,
+                              p1: { x: 3, y: 6 },
+                          },
+                          ...(i === 1
+                              ? { paths: { ...set.paths, p1: slide } }
+                              : {}),
+                      },
+            ),
+        };
+        const { plan, result, resolver, toCanvas, pps } = await importShow(
+            db,
+            show,
+        );
+        expect(plan.exactPaths.map((e) => e.key)).toEqual(["p1"]);
+        expect(plan.notices.filter((n) => n.page !== "")).toEqual([]);
+        expect(result.exactPathCount).toBe(1);
+        expect(await exactPathRows(db)).toEqual([plan.exactPaths[0]!.path]);
+        const prop = result.marcherIds.get("p1")!;
+        for (let count = 0; count <= 8; count++)
+            expect(
+                stepsApart(
+                    resolver.positionAt(prop, 1 + count),
+                    toCanvas(pathAt(slide, count / 8)),
+                    pps,
+                ),
+                `count ${count}`,
+            ).toBeLessThan(0.01);
     });
 
     it("turns a prop over its last page, done on its last beat, undone in the same step", async ({
@@ -1171,13 +1359,10 @@ describeDbTests("drill import", (it) => {
             if (name.endsWith(".drl"))
                 expect(result.trailCount).toBeGreaterThan(0);
 
-            // Every drawn walk also converts to an exact path (ADR 0018) that keeps the source's
-            // timing: no rule broken, and within a hundredth of a step at every eighth of the move
-            expect(plan.exactPaths.length).toBe(
-                show.sets.reduce(
-                    (n, s) => n + Object.keys(s.paths ?? {}).length,
-                    0,
-                ),
+            // Every walk stored as an exact path (ADR 0018) keeps the source's timing: no rule
+            // broken, and within a hundredth of a step at every eighth of the move
+            expect(await exactPathRows(db)).toHaveLength(
+                plan.exactPaths.length,
             );
             let worstExact = 0;
             for (const e of plan.exactPaths) {
@@ -1339,6 +1524,43 @@ describeDbTests("drill import into an existing show", (it) => {
         // one undo step back to the first show
         expect((await performUndo(db)).success).toBe(true);
         expect(await db.select().from(schema.pages).all()).toEqual(before);
+    });
+
+    it("keeps an added drill's hold inside a move exactly, and undoes the add in one step", async ({
+        db,
+    }) => {
+        const first = await importShow(db, withHoldingMarcher(syntheticShow()));
+        expect(await exactPathRows(db)).toHaveLength(1);
+        const before = await importRows(db);
+        const result = await addDrillToShow(
+            db,
+            withHoldingMarcher(secondShow()),
+            { leadInCounts: 8 },
+        );
+        // The show's own H1 walks the added drill's hold too
+        const h = result.marcherIds.get("h")!;
+        expect(h).toBe(first.result.marcherIds.get("h"));
+        expect(result.plan.exactPaths.map((e) => [e.pageIndex, e.key])).toEqual(
+            [[1, "h"]],
+        );
+        expect(result.exactPathCount).toBe(1);
+        expect(await exactPathRows(db)).toHaveLength(2);
+        const resolver = createResolver(
+            (await readTimelineTables(db)).snapshot,
+        );
+        const start = result.plan.pages[1]!.startBeat;
+        for (let count = 0; count <= 8; count++)
+            expect(
+                stepsApart(
+                    resolver.positionAt(h, start + count),
+                    first.toCanvas(pathAt(HOLD_THEN_WALK, count / 8)),
+                    first.pps,
+                ),
+                `count ${count}`,
+            ).toBeLessThan(0.01);
+
+        expect((await performUndo(db)).success).toBe(true);
+        expect(await importRows(db)).toEqual(before);
     });
 
     it("keeps a matched marcher's section, and gives a marcher it adds its instrument's", async ({
@@ -1857,12 +2079,15 @@ const ROUND_TRIP_SHOWS: [string, () => Synth3dShow][] = [
 ];
 
 /** Notices that say a move's timing or shape between its sets isn't kept. */
-const LOSSY_NOTICES = new Set(["pause", "pace", "curve", "trail"]);
+const LOSSY_NOTICES = new Set(["pause", "pace", "curve"]);
 
 /** The worst gap, in steps, between where the app puts a show's marchers and where it put them. */
 interface RoundTripGap {
-    /** No drawn path; one with no lossy notice; or one with a lossy notice */
-    kind: "straight" | "kept" | "reported";
+    /**
+     * No drawn path; drawn paths all stored exactly; some kept as routes or trails, with no lossy
+     * notice; or a lossy notice
+     */
+    kind: "straight" | "exact" | "kept" | "reported";
     /** Worst gap on the first and last count of each move */
     endpoints: number;
     /** Worst gap on any count */
@@ -1901,12 +2126,16 @@ describeDbTests("drill import round trip of generated .3dz shows", (it) => {
                 px / field.pixelsPerStep / toFieldSteps;
 
             const boundaries = new Set(synth.sets.map((s) => s.count));
-            const kind: RoundTripGap["kind"] =
-                plan.exactPaths.length === 0
-                    ? "straight"
-                    : plan.notices.some((n) => LOSSY_NOTICES.has(n.kind))
-                      ? "reported"
-                      : "kept";
+            const fitted = plan.routes.length + plan.trails.length > 0;
+            const kind: RoundTripGap["kind"] = plan.notices.some((n) =>
+                LOSSY_NOTICES.has(n.kind),
+            )
+                ? "reported"
+                : fitted
+                  ? "kept"
+                  : plan.exactPaths.length > 0
+                    ? "exact"
+                    : "straight";
             const gap: RoundTripGap = { kind, endpoints: 0, anyCount: 0 };
             let worstAt = "";
             for (const marcher of plan.marchers) {
@@ -1934,7 +2163,7 @@ describeDbTests("drill import round trip of generated .3dz shows", (it) => {
             expect(result.marcherIds.size).toBe(
                 plan.marchers.length + plan.items.length,
             );
-            if (kind === "straight") {
+            if (kind === "straight" || kind === "exact") {
                 expect(gap.anyCount, worstAt).toBeLessThanOrEqual(0.01);
             } else if (kind === "kept") {
                 expect(gap.anyCount, worstAt).toBeLessThanOrEqual(
@@ -1956,5 +2185,11 @@ describeDbTests("drill import round trip of generated .3dz shows", (it) => {
             expect(Number.isFinite(gap.anyCount)).toBe(true);
             expect(gap.anyCount).toBeGreaterThanOrEqual(gap.endpoints);
         }
+        // Every generated walk is kept: exactly, or by a route or trail within the tolerance
+        expect(
+            Object.entries(gaps)
+                .filter(([, g]) => g.kind === "reported")
+                .map(([name]) => name),
+        ).toEqual([]);
     });
 });
