@@ -570,6 +570,50 @@ describe("what draws past its beats", () => {
     });
 });
 
+describe("while the show opens", () => {
+    it.each([true, false])(
+        "leaves nothing in view out when the music lengthens the show during a gesture (remembered Fit: %s)",
+        (remembered) => {
+            const Opening = ({ fitBeatCount }: { fitBeatCount: number }) => {
+                const [fitted, setFitted] = useState(remembered);
+                return (
+                    <Timeline
+                        fitBeatCount={fitBeatCount}
+                        start={3}
+                        zoomFitted={fitted}
+                        onZoomFittedChange={setFitted}
+                    />
+                );
+            };
+            const { rerender } = render(<Opening fitBeatCount={beatCount} />);
+            const expectInViewDrawn = () => {
+                const zoom = zoomLevel();
+                const { scrollLeft } = viewport();
+                for (let page = 1; page <= PAGES; page++) {
+                    const start = (page - 1) * COUNTS * zoom;
+                    const end = start + COUNTS * zoom;
+                    if (end > scrollLeft && start < scrollLeft + VIEW_WIDTH)
+                        expect(isLeftOut(box(page))).toBe(false);
+                    if (!isLeftOut(box(page)))
+                        expect(parseFloat(box(page).style.left)).toBeCloseTo(
+                            start,
+                        );
+                }
+            };
+            for (let step = 0; step < 4; step++) pinch(-300);
+            expect(leftOut()).toBeGreaterThan(0);
+            expectInViewDrawn();
+            rerender(<Opening fitBeatCount={beatCount * 2} />);
+            expectInViewDrawn();
+            pinch(-100);
+            expectInViewDrawn();
+            void act(() => vi.advanceTimersByTime(400));
+            expect(leftOut()).toBe(0);
+            expectInViewDrawn();
+        },
+    );
+});
+
 describe("any other zoom", () => {
     it("draws everything at once while playing", () => {
         render(<Timeline isPlaying />);
