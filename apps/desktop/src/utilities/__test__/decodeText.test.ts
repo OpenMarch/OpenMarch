@@ -46,6 +46,13 @@ describe("decodeText", () => {
         ).toBe("Zoë’s Œuvre");
     });
 
+    it("keeps to UTF-8 after its byte order mark, even with a damaged letter", () => {
+        // "é" as its two bytes, then the first of them alone
+        expect(
+            decodeText(bytes(0xef, 0xbb, 0xbf, 0xc3, 0xa9, 0x2c, 0xc3, 0x2c)),
+        ).toBe("é,\uFFFD,");
+    });
+
     it("reads an empty file", () => {
         expect(decodeText(bytes())).toBe("");
     });

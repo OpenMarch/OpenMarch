@@ -4,13 +4,15 @@
  * is what Excel on Windows writes for "CSV (Comma delimited)".
  */
 export function decodeText(bytes: ArrayBuffer): string {
-    const [first, second] = new Uint8Array(bytes);
+    const [first, second, third] = new Uint8Array(bytes);
     if (first === 0xff && second === 0xfe)
         return new TextDecoder("utf-16le").decode(bytes);
     if (first === 0xfe && second === 0xff)
         return new TextDecoder("utf-16be").decode(bytes);
+    // `fatal` off: a damaged letter becomes "\uFFFD" and the rest still reads
+    if (first === 0xef && second === 0xbb && third === 0xbf)
+        return new TextDecoder("utf-8").decode(bytes);
     try {
-        // A UTF-8 byte order mark is dropped
         return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
         return new TextDecoder("windows-1252").decode(bytes);
