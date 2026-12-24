@@ -18,15 +18,18 @@ const AUDIO_SLICE_SECONDS = 1;
 /** The sound is decoded at this rate, whatever the file's */
 const EXPORT_SAMPLE_RATE = 44100;
 
+/**
+ * Why a video has no sound: this browser can't encode it (web only), or the show's music couldn't
+ * be decoded.
+ */
+export type SilentVideoReason = "browser" | "music";
+
 export type VideoExportResult =
     | {
           state: "completed";
           path: string;
-          /**
-           * Why the video has no sound: this browser can't encode it (web only), or the show's
-           * music can't be decoded. Null when it has sound.
-           */
-          silentBecause: "browser" | "music" | null;
+          /** Null when it has a sound track (a silent one if the show has no music file) */
+          silentBecause: SilentVideoReason | null;
       }
     | { state: "cancelled" };
 
@@ -188,7 +191,7 @@ export async function encodeVideo(
                       : args.audioOffsetSeconds,
                   durationSeconds,
               ).catch((error: unknown) => {
-                  // As Play does with music that can't play: the show goes on without it
+                  // The drill is worth having without its music; the dialog says it's missing
                   console.error("Audio decode error", error);
                   return null;
               })

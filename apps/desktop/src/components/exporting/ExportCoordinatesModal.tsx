@@ -88,6 +88,7 @@ import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
 import { useShowFieldItems } from "@/hooks/useShowFieldItems";
+import type { SilentVideoReason } from "./video/encodeVideo";
 import type { VideoTheme } from "./video/videoTheme";
 import {
     clampFieldFraming,
@@ -1278,7 +1279,7 @@ function VideoExport() {
     /** Web only: the finished video, waiting for a tap to save it. */
     const [finishedVideo, setFinishedVideo] = useState<{
         path: string;
-        silentBecause: "browser" | "music" | null;
+        silentBecause: SilentVideoReason | null;
     } | null>(null);
     const [savingVideo, setSavingVideo] = useState(false);
     const videoTheme: VideoTheme =
@@ -1641,12 +1642,21 @@ function VideoExport() {
                 description:
                     [
                         result.silentBecause === "music" &&
-                            t("exportCoordinates.videoMusicUnreadable"),
+                            t("exportCoordinates.videoMusicNotLoaded"),
                         noRoom,
                     ]
                         .filter(Boolean)
                         .join(" ") || undefined,
-                duration: ACTION_TOAST_DURATION_MS,
+                // Missing music stays up: an export can finish while nobody is looking
+                ...(result.silentBecause === "music"
+                    ? {
+                          duration: Infinity,
+                          cancel: {
+                              label: t("field.quality.dismiss"),
+                              onClick: () => {},
+                          },
+                      }
+                    : { duration: ACTION_TOAST_DURATION_MS }),
                 action: {
                     label: t("exportCoordinates.openVideo"),
                     onClick: () =>
@@ -2179,7 +2189,7 @@ function WebFinishedVideo({
     saving,
     setSaving,
 }: {
-    video: { path: string; silentBecause: "browser" | "music" | null };
+    video: { path: string; silentBecause: SilentVideoReason | null };
     /** Direction changes that didn't fit and snap in this video */
     note: string | null;
     saving: boolean;
@@ -2216,7 +2226,7 @@ function WebFinishedVideo({
             {video.silentBecause && (
                 <p className="text-sub text-text/75">
                     {video.silentBecause === "music"
-                        ? t("exportCoordinates.videoMusicUnreadable")
+                        ? t("exportCoordinates.videoMusicNotLoaded")
                         : t("exportCoordinates.videoWebReadySilent")}
                 </p>
             )}

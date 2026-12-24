@@ -557,7 +557,7 @@ test.describe("with music the app can't decode", () => {
         await openVideoExport(page);
         await exportVideo(page);
         await expect(
-            page.getByText("OpenMarch can't play the show's music file"),
+            page.getByText("OpenMarch couldn't load the show's music"),
         ).toBeVisible();
         const file = show.videoExportPath;
         expect(probe(file).duration).toBeGreaterThan(SHOW_SECONDS - 0.1);
