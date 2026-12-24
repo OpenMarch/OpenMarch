@@ -20,7 +20,7 @@ import {
     TIMELINE_PAGE_ROW_HEIGHT,
     TIMELINE_PAGE_ROW_TOP,
 } from "./TimelineGeometry";
-import { PARKED_PX, useIsOffScreen } from "./timelineNearBeats";
+import { PARKED_CLASS, parkedSpan, useIsOffScreen } from "./timelineNearBeats";
 import { useLatestCallback } from "./useLatestCallback";
 import type {
     BeatPosition,
@@ -538,6 +538,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                         nextRange={boxes[index + 1]?.range ?? null}
                         index={index}
                         beat={beat}
+                        beatCount={beatCount}
                         dragging={dragging}
                         ofSelected={ofSelected}
                         underLine={underLine}
@@ -602,6 +603,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     nextRange,
     index,
     beat,
+    beatCount,
     dragging,
     ofSelected,
     underLine,
@@ -621,6 +623,7 @@ const PageFlagGrip = memo(function PageFlagGrip({
     index: number;
     /** Where the flag is drawn */
     beat: number;
+    beatCount: number;
     dragging: boolean;
     ofSelected: boolean;
     underLine: boolean;
@@ -671,12 +674,18 @@ const PageFlagGrip = memo(function PageFlagGrip({
             // cursor utility on a button without it. Under the start flag (z-40) and the
             // playhead (z-50): where a line is on a flag, the line wins (UI-21, project
             // owner 2026-10-14), so move the line off to drag the flag
-            className="group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2"
+            className={clsx(
+                "group focus-visible:ring-accent pointer-events-auto absolute z-[35] -translate-x-1/2 cursor-ew-resize! touch-none border-0 bg-transparent p-0 outline-hidden focus-visible:ring-2",
+                drawnPixelsPerBeat === null && PARKED_CLASS,
+            )}
             style={{
                 width: gripWidth(range, nextRange, pixelsPerBeat),
                 left:
                     drawnPixelsPerBeat === null
-                        ? PARKED_PX
+                        ? parkedSpan(
+                              { startBeatIndex: beat, endBeatIndex: beat },
+                              beatCount,
+                          ).left
                         : Math.round(beatToX(beat, pixelsPerBeat)),
                 top: GRIP_TOP,
                 height: GRIP_HEIGHT,

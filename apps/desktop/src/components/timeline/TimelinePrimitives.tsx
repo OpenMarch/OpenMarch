@@ -30,7 +30,8 @@ import {
 } from "./TransportButtons";
 import { TransportTooltipProvider } from "./ShortcutTooltip";
 import {
-    PARKED_PX,
+    PARKED_CLASS,
+    parkedSpan,
     useIsOffScreen,
     useKeepAllDrawn,
 } from "./timelineNearBeats";
@@ -1231,6 +1232,7 @@ const TimelineRulerBoxes = memo(function TimelineRulerBoxes({
                                     ? null
                                     : pixelsPerBeat
                             }
+                            beatCount={beatCount}
                             initialPageWidth={initialPageWidth}
                             scrub={scrub}
                             onSelectPage={onSelectPage}
@@ -1263,6 +1265,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
     selected,
     hasMenuChip,
     pixelsPerBeat: drawnPixelsPerBeat,
+    beatCount,
     initialPageWidth,
     scrub,
     onSelectPage,
@@ -1274,6 +1277,7 @@ const TimelinePageBox = memo(function TimelinePageBox({
     hasMenuChip: boolean;
     /** Null while it is off screen (`useIsOffScreen`): the box is parked */
     pixelsPerBeat: number | null;
+    beatCount: number;
     initialPageWidth: number;
     scrub: RulerScrub;
     onSelectPage: (page: TimelinePageMarker, extend?: boolean) => void;
@@ -1306,11 +1310,13 @@ const TimelinePageBox = memo(function TimelinePageBox({
             className={clsx(
                 "border-stroke text-text focus-visible:ring-accent text-sub absolute top-0 flex h-full items-center justify-end border-r px-8 outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset aria-pressed:z-10 aria-pressed:ring-1 aria-pressed:ring-[var(--color-accent)] aria-pressed:ring-inset",
                 hasMenuChip && "touch:pr-48",
+                drawnPixelsPerBeat === null && PARKED_CLASS,
             )}
-            style={{
-                left: drawnPixelsPerBeat === null ? PARKED_PX : boxLeft,
-                width: boxWidth,
-            }}
+            style={
+                drawnPixelsPerBeat === null
+                    ? parkedSpan(range, beatCount, initialPageWidth, 1)
+                    : { left: boxLeft, width: boxWidth }
+            }
         >
             <PageBoxLabel label={page.label} shown={labelShown} />
         </button>
@@ -1735,7 +1741,10 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
 }: {
     track: TimelineTrack;
     pixelsPerBeat: number;
-    /** Away from the view while the timeline zooms (`useIsOffScreen`): it is parked */
+    /**
+     * Away from the view while the timeline zooms (`useIsOffScreen`): it is parked. Never while
+     * selected: its ⋯ button can take the focus too
+     */
     offScreen?: boolean;
     top: number;
     height: number;
@@ -2253,11 +2262,13 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                     canMove &&
                         "cursor-grab! touch-none active:cursor-grabbing!",
                     micro ? "rounded-full" : "rounded-4",
+                    offScreen && PARKED_CLASS,
                 )}
                 style={{
-                    left: offScreen ? PARKED_PX : left,
+                    ...(offScreen && beatCount
+                        ? parkedSpan(range, beatCount)
+                        : { left, width }),
                     top: drop.y,
-                    width,
                     height,
                     boxShadow: selected
                         ? "0 0 0 2px var(--color-accent)"
@@ -2364,7 +2375,7 @@ export const TimelineTrackClip = memo(function TimelineTrackClip({
                         data-testid="timeline-clip-menu-anchor"
                         className="pointer-events-none absolute z-[45] flex justify-end"
                         style={{
-                            left: offScreen ? PARKED_PX : menuSpan.left,
+                            left: menuSpan.left,
                             width: menuSpan.width,
                             top: top + (height - menuHeight) / 2,
                             height: menuHeight,

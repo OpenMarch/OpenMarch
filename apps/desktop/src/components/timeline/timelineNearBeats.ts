@@ -10,7 +10,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { clamp } from "./TimelineGeometry";
-import type { TimelineViewModel } from "./TimelineViewModel";
+import type { TimelineBeatRange, TimelineViewModel } from "./TimelineViewModel";
 import { overlayOpen } from "./timelineHotkeys";
 
 /*
@@ -19,8 +19,8 @@ import { overlayOpen } from "./timelineHotkeys";
  * coming, what is off screen isn't drawn; when they stop, or anything could reach it, everything
  * is. At rest nothing here applies.
  *
- * What can take the focus waits at `PARKED_PX` instead, so it can still take it, and what has it
- * never loses it. The rest (page lines, numbers) is left out.
+ * What can take the focus is parked instead (`PARKED_CLASS`), so it can still take it, and what has
+ * it never loses it. The rest (page lines, numbers) is left out.
  *
  * Only what is surely off screen is left out. Where something is drawn follows from its beats in
  * the model, give or take `OVERHANG_PX`. While anything is drawn elsewhere (a drag, or a drop
@@ -57,10 +57,33 @@ export const KeepAllDrawnContext = createContext<(() => () => void) | null>(
 const OVERHANG_PX = 128;
 
 /**
- * Where what is off screen waits while a gesture zooms: far left of any timeline, where nothing
- * scrolls. It stays in the page, so it isn't `display: none`, which would drop the focus
+ * Parks what is off screen while a gesture zooms: far left of any timeline, where nothing scrolls.
+ * It stays in the page, so it isn't `display: none`, which would drop the focus.
+ *
+ * What takes the focus is in its own place at once (`parkedSpan`), before the browser scrolls to
+ * it: the focus scrolls the view there, or doesn't (`preventScroll`), as at rest.
  */
-export const PARKED_PX = -(2 ** 20);
+export const PARKED_CLASS = "not-focus:left-[-1048576px]! not-focus:w-0!";
+
+/**
+ * Where something parked really is, as shares of the timeline's width, so it stays the same as the
+ * timeline zooms. `inset` is what its row has before the first beat, and `border` the row's
+ * border, in px
+ */
+export const parkedSpan = (
+    { startBeatIndex, endBeatIndex }: TimelineBeatRange,
+    beatCount: number,
+    inset = 0,
+    border = 0,
+) => {
+    // Percentages are of the row inside its borders
+    const span = (beats: number, from: number) =>
+        `calc(${(beats / beatCount) * 100}% + ${from - (beats / beatCount) * (inset - 2 * border)}px)`;
+    return {
+        left: span(startBeatIndex, inset),
+        width: span(endBeatIndex - startBeatIndex, 0),
+    };
+};
 
 /**
  * Whether what covers these beats is off screen, and left out for now. `reach` is how far past
@@ -131,8 +154,6 @@ export const useTimelineNearBeats = ({
     const latest = useRef({ model, viewportWidth, pixelsPerBeat });
     latest.current = { model, viewportWidth, pixelsPerBeat };
     const steps = useRef(0);
-    /** Where the gesture, or a scroll since its last step, put the view */
-    const scrolledTo = useRef(0);
     /** The beats drawn now; null when everything is */
     const drawn = useRef<TimelineNearBeats | null>(null);
     const drawAll = useCallback(() => setStep(null), []);
@@ -168,7 +189,6 @@ export const useTimelineNearBeats = ({
                         width,
                 ),
             );
-            scrolledTo.current = left;
             const margin = Math.max(NEAR_MARGIN_PX, width * NEAR_MARGIN);
             setStep({
                 near: {
@@ -209,7 +229,6 @@ export const useTimelineNearBeats = ({
         pixelsPerBeat,
         steps,
         drawn,
-        scrolledTo,
         drawAll,
     });
 
@@ -224,7 +243,6 @@ const useDrawAllWhenReached = ({
     pixelsPerBeat,
     steps,
     drawn,
-    scrolledTo,
     drawAll,
 }: {
     zooming: boolean;
@@ -234,7 +252,6 @@ const useDrawAllWhenReached = ({
     /** Counts the gesture's steps */
     steps: RefObject<number>;
     drawn: RefObject<TimelineNearBeats | null>;
-    scrolledTo: RefObject<number>;
     drawAll: () => void;
 }) => {
     const latestZoom = useRef(pixelsPerBeat);
@@ -253,7 +270,6 @@ const useDrawAllWhenReached = ({
             if (!MODIFIER_KEYS.has(event.key)) drawAllNow();
         };
         const onScroll = () => {
-            scrolledTo.current = viewport.scrollLeft;
             const beats = drawn.current;
             if (!beats) return;
             const zoom = latestZoom.current;
@@ -261,33 +277,18 @@ const useDrawAllWhenReached = ({
             const last = first + viewport.clientWidth / zoom;
             if (first < beats.first || last > beats.last) drawAllNow();
         };
-        const onFocusIn = ({ target }: FocusEvent) => {
-            const parked =
-                target instanceof HTMLElement &&
-                viewport.contains(target) &&
-                target.getBoundingClientRect().right < PARKED_PX / 2;
-            if (!parked) return drawAll();
-            // Unless told not to, the browser has scrolled to where it waited, so to the start.
-            // Scrolls to where it is drawn instead
-            const scrolled = viewport.scrollLeft < scrolledTo.current - 1;
-            const back = scrolledTo.current;
-            drawAllNow();
-            if (!scrolled) return;
-            viewport.scrollLeft = back;
-            target.scrollIntoView({ block: "nearest", inline: "center" });
-        };
         window.addEventListener("pointerdown", drawAllNow, true);
         window.addEventListener("keydown", onKeyDown, true);
-        window.addEventListener("focusin", onFocusIn, true);
+        window.addEventListener("focusin", drawAll, true);
         viewport.addEventListener("scroll", onScroll);
         return () => {
             clearInterval(timer);
             window.removeEventListener("pointerdown", drawAllNow, true);
             window.removeEventListener("keydown", onKeyDown, true);
-            window.removeEventListener("focusin", onFocusIn, true);
+            window.removeEventListener("focusin", drawAll, true);
             viewport.removeEventListener("scroll", onScroll);
         };
-    }, [drawAll, drawn, leadingInset, scrolledTo, steps, viewportRef, zooming]);
+    }, [drawAll, drawn, leadingInset, steps, viewportRef, zooming]);
 };
 
 /** The beats under what has the focus in the timeline, at the zoom it is drawn at */

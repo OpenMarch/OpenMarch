@@ -1145,10 +1145,25 @@ const TimelineSurface = memo(function TimelineSurface({
 
     // Playing, the view moves by itself: everything is drawn
     const near = props.isPlaying ? null : zoom.near;
+    /**
+     * A clip is its timeline: it shows selected when its range is the selection, and clicking it
+     * selects that range (UI-12)
+     */
+    const isClipSelected = (track: TimelineTrack) =>
+        (sameRange(getTrackRange(track), selectionRange) &&
+            // UI-25: of the moves sharing a range, the selected one
+            (selection?.kind !== "range" ||
+                selection.timelineId === undefined ||
+                track.linkId === undefined ||
+                selection.timelineId === Number(track.linkId))) ||
+        (selection?.kind === "range" &&
+            track.linkId !== undefined &&
+            selection.pairedTimelineId === Number(track.linkId));
     /** A clip's zoom: off screen one that stays the same, so it isn't drawn again at each step */
     const clipZoom = (track: TimelineTrack) => {
         const range = near && getTrackRange(track);
         return range &&
+            !isClipSelected(track) &&
             isOffScreen(near, range.startBeatIndex, range.endBeatIndex)
             ? { offScreen: true, pixelsPerBeat: TIMELINE_DEFAULT_PX_PER_BEAT }
             : { pixelsPerBeat };
@@ -1166,19 +1181,7 @@ const TimelineSurface = memo(function TimelineSurface({
             }
             height={clipHitHeight}
             barHeight={expanded ? undefined : trackHeight}
-            // A clip is its timeline: it shows selected when its range is
-            // the selection, and clicking it selects that range (UI-12)
-            selected={
-                (sameRange(getTrackRange(track), selectionRange) &&
-                    // UI-25: of the moves sharing a range, the selected one
-                    (selection?.kind !== "range" ||
-                        selection.timelineId === undefined ||
-                        track.linkId === undefined ||
-                        selection.timelineId === Number(track.linkId))) ||
-                (selection?.kind === "range" &&
-                    track.linkId !== undefined &&
-                    selection.pairedTimelineId === Number(track.linkId))
-            }
+            selected={isClipSelected(track)}
             onSelect={selectTrack}
             onRangeCommit={props.onTimelineRangeCommit}
             resize={props.clipResize}

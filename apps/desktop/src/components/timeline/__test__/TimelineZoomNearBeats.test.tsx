@@ -9,6 +9,7 @@ import {
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpandedTimeline } from "../TimelineVariants";
+import { PARKED_CLASS } from "../timelineNearBeats";
 import type { TimelineViewModel } from "../TimelineViewModel";
 
 const VIEW_WIDTH = 800;
@@ -107,7 +108,16 @@ const measureNumber = (measure: number) =>
             parseFloat(style.left) === (measure - 1) * 4 * zoomLevel() + 3,
     ) ?? null;
 const isLeftOut = (element: HTMLElement) =>
-    parseFloat(element.style.left) < -1e5;
+    PARKED_CLASS.split(" ").every((name) => element.classList.contains(name));
+/** Where a parked element goes when it takes the focus, in px from the first beat */
+const placeOf = ({ style }: HTMLElement, rowWidth: number) => {
+    const [left, width] = [style.left, style.width].map((length) => {
+        const [, share, sign, px] =
+            /^calc\((.+)% ([+-]) (.+)px\)$/.exec(length) ?? [];
+        return (Number(share) / 100) * rowWidth + Number(`${sign}${px}`);
+    });
+    return { left, width };
+};
 /** How many page boxes, grips and clips are parked off screen */
 const leftOut = () =>
     [...document.querySelectorAll<HTMLElement>("button")].filter(isLeftOut)
@@ -298,34 +308,78 @@ describe("zooming by a gesture", () => {
             expect(button).toBeVisible();
     });
 
-    it("gives the focus back to a button off screen, and leaves the view", () => {
-        render(<Timeline />);
-        layOut();
-        viewport().scrollLeft = 3000;
+    it("parks what is off screen only until it takes the focus, where it is drawn then", () => {
+        const home = { id: 0, label: "0", atBeat: 0, isInitial: true };
+        const shown = { ...model, pages: [home, ...model.pages] };
+        render(<Timeline shown={shown} />);
+        const parked = () => [box(PAGES), grip(PAGES - 1), clip(PAGES)];
         pinch();
-        const scrollLeft = viewport().scrollLeft;
-        expect(isLeftOut(grip(PAGES))).toBe(true);
-        // As a closing menu does
-        act(() => grip(PAGES).focus({ preventScroll: true }));
-        expect(grip(PAGES)).toHaveFocus();
-        expect(leftOut()).toBe(0);
-        expect(viewport().scrollLeft).toBe(scrollLeft);
+        const before = parked().map(({ style }) => style.cssText);
+        pinch();
+        expect(parked().every(isLeftOut)).toBe(true);
+        // The same at every step, so the zoom doesn't draw it again
+        expect(parked().map(({ style }) => style.cssText)).toEqual(before);
+        const surface = beatCount * zoomLevel();
+        const ruler = screen.getByTestId("timeline-page-ruler");
+        // Percentages are of the row inside its 1px borders
+        const inRuler = placeOf(box(PAGES), parseFloat(ruler.style.width) - 2);
+        const inSurface = placeOf(clip(PAGES), surface);
+        const gripLeft = placeOf(grip(PAGES - 1), surface).left;
+        void act(() => vi.advanceTimersByTime(300));
+        expect(parked().some(isLeftOut)).toBe(false);
+        const [pageBox, , move] = parked().map(({ style }) => ({
+            left: parseFloat(style.left),
+            width: parseFloat(style.width),
+        }));
+        expect(parseFloat(ruler.style.left)).toBeLessThan(0);
+        expect(inRuler.left).toBeCloseTo(pageBox!.left, 3);
+        expect(inRuler.width).toBeCloseTo(pageBox!.width, 3);
+        expect(inSurface.left).toBeCloseTo(move!.left, 3);
+        expect(inSurface.width).toBeCloseTo(move!.width, 3);
+        expect(
+            Math.abs(gripLeft - parseFloat(grip(PAGES - 1).style.left)),
+        ).toBeLessThanOrEqual(0.5);
     });
 
-    it("shows a button off screen that something else focuses", () => {
-        const shown = vi.fn();
-        Element.prototype.scrollIntoView = function (this: Element) {
-            shown(this, viewport().scrollLeft, leftOut());
-        };
-        render(<Timeline />);
-        layOut();
-        viewport().scrollLeft = 3000;
+    it.each([0, 3000, 6000])(
+        "leaves the view to the browser when a button off screen takes the focus, from %i",
+        (from) => {
+            const scrollTo = vi.fn();
+            Element.prototype.scrollIntoView = scrollTo;
+            render(<Timeline />);
+            layOut();
+            viewport().scrollLeft = from;
+            pinch();
+            const scrollLeft = viewport().scrollLeft;
+            const target = grip(from < 6000 ? PAGES : 1);
+            expect(isLeftOut(target)).toBe(true);
+            act(() => target.focus());
+            expect(target).toHaveFocus();
+            expect(leftOut()).toBe(0);
+            expect(viewport().scrollLeft).toBe(scrollLeft);
+            expect(scrollTo).not.toHaveBeenCalled();
+        },
+    );
+
+    it("never parks the selected clip, whose menu button can take the focus", () => {
+        render(
+            <Timeline
+                moveCommands={moveCommands}
+                selection={{
+                    kind: "range",
+                    range: {
+                        startBeatIndex: (PAGES - 1) * COUNTS,
+                        endBeatIndex: PAGES * COUNTS,
+                    },
+                }}
+            />,
+        );
         pinch();
-        const scrollLeft = viewport().scrollLeft;
-        // The browser scrolls towards where the button waits, then focuses it
-        viewport().scrollLeft = 0;
-        act(() => grip(PAGES).focus());
-        expect(shown).toHaveBeenCalledWith(grip(PAGES), scrollLeft, 0);
+        expect(isLeftOut(clip(PAGES - 1))).toBe(true);
+        expect(isLeftOut(clip(PAGES))).toBe(false);
+        expect(clip(PAGES).style.left).toBe(
+            `${(PAGES - 1) * COUNTS * zoomLevel()}px`,
+        );
     });
 
     it("goes on through the zoom's own scroll and its modifier key", () => {
