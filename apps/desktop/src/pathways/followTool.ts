@@ -218,6 +218,7 @@ export async function openFollowTool(
     ids: readonly number[],
     drills: ReadonlyMap<number, string>,
     beat: number,
+    wanted: () => boolean = () => true,
 ): Promise<string | null> {
     const window = followWindowNow();
     if (!window) return translateTimelineText(trailDragRefusal.noWindow());
@@ -247,6 +248,7 @@ export async function openFollowTool(
     const keep = await followKeepAt(db, resolver, sorted, beat);
     // Ripple in (step 9, RP-2): the form those end spots make, in its own order, and why not
     const { form, formWhy } = await followFormOf(sorted, keep);
+    if (!wanted()) return null;
     const at = new Map<number, XY>(
         sorted.map((m, i) => [m, { x: starts[i]![0], y: starts[i]![1] }]),
     );
