@@ -5,6 +5,26 @@ import { parseState, planOf } from "../scrubState";
 describe("the scrub page's toss readout", () => {
     const plan = (search: string) => planOf(parseState(search));
 
+    it("uses the single swing flag for the sheet command's swing prefix", () => {
+        expect(plan("?piece=swing&move=swing.circle").move?.family).toBe(
+            "swingFlag",
+        );
+    });
+
+    it.each(["swingFlag", "doubleSwingFlag"])(
+        "caps %s at two turns in the control, plan and readout",
+        (piece) => {
+            const state = parseState(
+                `?piece=${piece}&move=swing.toss&turns=9&length=natural&bpm=120`,
+            );
+            expect(state.turns).toBe(2);
+            const p = planOf(state);
+            expect(p.move?.family).toBe(piece);
+            expect(p.toss).toMatchObject({ turns: 2, natural: 2, catchAt: 2 });
+            expect(p.events.find((e) => e.work)?.work?.turns).toBe(2);
+        },
+    );
+
     it("says the number a toss plays: a flag toss asked for as a 9 is its 4, and plans the 4's events", () => {
         const [nine, four] = [9, 4].map((turns) =>
             plan(`?piece=flag&move=flag.toss&turns=${turns}&length=3&bpm=120`),

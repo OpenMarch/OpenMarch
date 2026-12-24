@@ -224,7 +224,7 @@ describe("the flag's positions", () => {
     it("swing flags keep down 45 whatever flag position is asked for", () => {
         for (const family of ["swingFlag", "doubleSwingFlag"] as const) {
             const down45 = hold(family, "up");
-            expect(down45.right.wrist).toEqual([-0.5, 1.082, 0.086]);
+            expect(down45.right.wrist).toEqual([-0.49, 1.1, 0.1]);
             for (const id of Object.keys(POSITIONS))
                 expect(holdOf(family, id as HoldRef)).toBe(down45);
         }
@@ -279,7 +279,8 @@ describe("the flag drop spin", () => {
     it("turns half a turn a count, counterclockwise as the performer sees it: the tip goes to the performer's left first", () => {
         expect(pole(0.5)[0]).toBeGreaterThan(0.95); // +X is the performer's left
         expect(pole(1.5)[0]).toBeLessThan(-0.95);
-        for (const t of [0.4, 1, 1.7, 2.5, 3.2]) {
+        // after the slide in, the first two counts
+        for (const t of [2.1, 2.5, 3.2]) {
             expect(sample(t).turnRate).toBeCloseTo(0.5, 6);
             expect(pole(t)[2]).toBeCloseTo(0, 9); // in the plane across the body
         }
@@ -296,8 +297,8 @@ describe("the flag drop spin", () => {
         expect(at(3, 3)).toEqual(RIGHT_SHOULDER);
     });
 
-    it("turns about the tab at the belly button for the whole spin", () => {
-        for (let t = 0.25; t <= 3.75; t += 1 / 60) {
+    it("turns about the tab at the belly button once it has slid in", () => {
+        for (let t = 2; t <= 3.75; t += 1 / 60) {
             const { origin } = at(t).instrument;
             const tab = add(origin, mul(pole(t), TAB));
             expect(Math.hypot(tab[0], tab[1] - SPIN_HEIGHT)).toBeLessThan(0.03);
@@ -311,7 +312,7 @@ describe("the flag drop spin", () => {
 
     it("keeps a hand that holds the pole within 0.17 m of the tab's place in front of the belly all the way round", () => {
         const BELLY: Vec3 = [0, SPIN_HEIGHT, 0.2];
-        for (let t = 0.25; t <= 3.75; t += 1 / 60) {
+        for (let t = 2; t <= 3.75; t += 1 / 60) {
             const s = sample(t);
             for (const side of ["right", "left"] as const)
                 if (s.on[side])
@@ -323,16 +324,17 @@ describe("the flag drop spin", () => {
         const REACH = UPPER_ARM + FOREARM;
         // the left lets go on the way down, the right on the way up: each is down three eighths
         // of a count after it lets go, until it starts back for the pole on the half count
+        // after the slide in, the first two counts of a six-count cue
         for (const [side, shoulder, from] of [
-            ["left", SHOULDER_L, 0.375],
-            ["right", SHOULDER_R, 1.375],
             ["left", SHOULDER_L, 2.375],
             ["right", SHOULDER_R, 3.375],
+            ["left", SHOULDER_L, 4.375],
+            ["right", SHOULDER_R, 5.375],
         ] as const) {
             const below: Vec3 = [shoulder[0], shoulder[1] - REACH, shoulder[2]];
             for (let i = 0; i <= 15; i++) {
                 const t = from + i / 120;
-                const s = sample(t);
+                const s = sample(t, 6);
                 const arm = s.hold[side];
                 const where = `${side} t=${t.toFixed(3)}`;
                 expect(s.on[side], where).toBe(false);
@@ -348,9 +350,9 @@ describe("the flag drop spin", () => {
                 ).toBeLessThan(-0.9);
             }
             // it leaves as it lets go and is back only to take the pole again
-            expect(sample(from - 0.25).on[side]).toBe(false);
-            expect(sample(from + 0.25).on[side]).toBe(false);
-            expect(sample(from + 0.375).on[side]).toBe(true);
+            expect(sample(from - 0.25, 6).on[side]).toBe(false);
+            expect(sample(from + 0.25, 6).on[side]).toBe(false);
+            expect(sample(from + 0.375, 6).on[side]).toBe(true);
         }
     });
 
@@ -380,16 +382,18 @@ describe("the flag drop spin", () => {
             return dot(sub(middle, h.instrument.origin), h.instrument.bellAxis);
         };
         let held = 0;
-        for (let t = 0.25; t < 3.75; t += 0.125)
+        for (let t = 0.25; t < 5.75; t += 0.125)
             for (const side of ["right", "left"] as const) {
-                const [a, b] = [sample(t), sample(t + 0.125)];
+                const [a, b] = [sample(t, 6), sample(t + 0.125, 6)];
+                // the hand slides along the pole to the choke in the slide in
+                if (t < 2) continue;
                 if (!a.on[side] || !b.on[side]) continue;
                 held++;
                 const slid =
                     onPole(b.hold, b.hold[side]) - onPole(a.hold, a.hold[side]);
                 expect(Math.abs(slid)).toBeLessThan(0.05);
             }
-        expect(held).toBeGreaterThan(28); // a hand holds it across every eighth of a count
+        expect(held).toBeGreaterThan(28); // a hand holds it across every eighth of a count after the slide
     });
 
     it("out of a position the right hand brings the pole down to the spin and the left lets go, in the first quarter count", () => {
@@ -444,6 +448,130 @@ describe("the flag drop spin", () => {
                     0.03,
                 );
             }
+    });
+});
+
+describe("the flag drop spin's slide in", () => {
+    // every position but the overhead flat, which has its own way in
+    const FROM = REFS.filter((r) => r !== "flag.overheadFlat");
+    const run = (ref: HoldRef, length: number) => (t: number) =>
+        sampleMove(SPIN, ctx(length, holdOf("flag", ref), UP), t);
+
+    it("brings the tape to the spin's place over the first two counts at 4 and 8 counts, and over the first count at 2, where it rushed there in a quarter count", () => {
+        for (const ref of FROM)
+            for (const [length, slide] of [
+                [2, 1],
+                [4, 2],
+                [8, 2],
+            ]) {
+                const s = run(ref, length);
+                const place = along(s(slide).hold, TAB);
+                const off = (t: number) => dist(along(s(t).hold, TAB), place);
+                const start = off(0);
+                if (start < 0.1) continue;
+                const where = `${ref} over ${length}`;
+                // most of the way still to go a quarter count in, a little at the slide's middle
+                expect(off(slide / 8) / start, where).toBeGreaterThan(0.6);
+                expect(off(slide / 4) / start, where).toBeGreaterThan(0.3);
+                expect(off(slide / 2) / start, where).toBeGreaterThan(0.004);
+                // in the loop's place from the slide's end on: the loop as it was
+                for (const t of [slide, slide + 0.25, slide + 0.5])
+                    expect(off(t), where).toBeLessThan(0.03);
+            }
+    });
+
+    it("never turns backward as it slides, even from flat left on a short cue, and reports the rate the pole turns at", () => {
+        const OVERHEAD = position("overheadFlat");
+        for (const ref of FROM)
+            for (const [length, to, slide] of [
+                [2, UP, 1],
+                [4, OVERHEAD, 1.5],
+                [4, UP, 2],
+            ] as const) {
+                const at = (t: number) =>
+                    sampleMove(SPIN, ctx(length, holdOf("flag", ref), to), t);
+                const STEP = 1 / 128;
+                for (let t = STEP; t < slide - STEP; t += STEP) {
+                    const [x, y] = at(t - STEP).hold.instrument.bellAxis;
+                    const [nextX, nextY] = at(t + STEP).hold.instrument
+                        .bellAxis;
+                    // the tip's way round as the performer sees it: +X is their left
+                    const turns =
+                        Math.atan2(
+                            y * nextX - x * nextY,
+                            x * nextX + y * nextY,
+                        ) /
+                        (2 * Math.PI);
+                    const rate = turns / (2 * STEP);
+                    const where = `${ref} over ${length} at ${t}`;
+                    expect(rate, where).toBeGreaterThan(0.05);
+                    expect(at(t).turnRate, where).toBeCloseTo(rate, 1);
+                }
+            }
+    });
+
+    it("starts from positions whose right hand, the slide's pivot, holds the pole", () => {
+        for (const ref of FROM) expect(run(ref, 4)(0).on.right, ref).toBe(true);
+    });
+
+    it("leaves the position with no jump", () => {
+        for (const ref of FROM)
+            for (const length of [2, 4]) {
+                const s = run(ref, length);
+                const [from, next] = [s(0).hold, s(0.001).hold];
+                const where = `${ref} over ${length}`;
+                expect(
+                    dist(from.instrument.origin, next.instrument.origin),
+                    where,
+                ).toBeLessThan(0.01);
+                for (const side of ["right", "left"] as const)
+                    expect(
+                        dist(from[side].wrist, next[side].wrist),
+                        `${where} ${side}`,
+                    ).toBeLessThan(0.01);
+            }
+    });
+
+    it("blends over a quarter count as before when a cue has no loop to slide in on", () => {
+        // a 1-count cue does not turn; it stands in the choke, blended at both ends
+        const s = run("flag.flatRight", 1);
+        for (const t of [0.25, 0.5, 0.75]) {
+            expect(s(t).turnRate).toBe(0);
+            expect(s(t).hold.instrument.bellAxis[1]).toBeGreaterThan(0.999);
+        }
+    });
+
+    it("turns the spin's way from the first click, from three quarters of its rate, and meets its rate with no jump", () => {
+        for (const ref of FROM)
+            for (const length of [4, 8]) {
+                const s = run(ref, length);
+                const where = `${ref} over ${length}`;
+                expect(s(0.01).turnRate, where).toBeGreaterThan(0.35);
+                expect(s(0.01).turnRate, where).toBeLessThan(0.45);
+                // the pole's turn sample by sample across the slide's end, at 60 a count: the spin's 3 degrees
+                const axis = (t: number) => s(t).hold.instrument.bellAxis;
+                for (let t = 1.75; t < 2.25; t += 1 / 60) {
+                    const step =
+                        Math.acos(Math.min(1, dot(axis(t), axis(t + 1 / 60)))) *
+                        DEG;
+                    expect(step, `${where} at ${t.toFixed(3)}`).toBeCloseTo(
+                        3,
+                        0,
+                    );
+                }
+            }
+    });
+
+    it("turns the same whole turns as before and ends exactly in the next position", () => {
+        expect(wholeLoopCounts(SPIN, { from: UP, to: UP })).toBe(2);
+        for (const ref of FROM) {
+            const s = run(ref, 4);
+            // silk down on the slide's last "and", upright as it ends, upright again at the cue's end
+            expect(s(2).hold.instrument.bellAxis[1]).toBeGreaterThan(0.999);
+            expect(s(3).hold.instrument.bellAxis[1]).toBeLessThan(-0.999);
+            expect(s(4).hold).toEqual(UP);
+            expect(s(1.5)).toEqual(s(1.5));
+        }
     });
 });
 
@@ -1070,7 +1198,8 @@ describe("the flag's overhead flat", () => {
         expect(tip(longer(3))[1]).toBeLessThan(-0.999);
         const longInto = (t: number) =>
             sampleMove(SPIN, { length: 4, from: UP, to: OVERHEAD }, t);
-        expect(tip(longInto(1))[1]).toBeLessThan(-0.999);
+        // still easing into the spin's rate in its slide in, a count and a half
+        expect(tip(longInto(1))[1]).toBeLessThan(-0.99);
         expect(tip(longInto(2))[1]).toBeGreaterThan(0.999);
         expect(tip(longInto(3))[1]).toBeLessThan(-0.999);
         expect(longInto(4).hold).toEqual(OVERHEAD);

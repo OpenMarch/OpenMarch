@@ -11,12 +11,12 @@ import {
 } from "@openmarch/core";
 import {
     GUARD_FAMILIES,
-    guardMoveById,
+    guardMoveIn,
     holdOf,
     type GuardFamilyId,
     type HoldRef,
 } from "@/view3d/core/guard";
-import { MAX_TOSS, peakOf, tossNumber } from "@/view3d/core/guard/arc";
+import { peakOf, tossNumber } from "@/view3d/core/guard/arc";
 import { frameOf } from "@/view3d/core/guard/frame";
 import type { GuardMove } from "@/view3d/core/guard/move";
 import { balancePoint } from "@/view3d/core/guard/pose";
@@ -130,10 +130,23 @@ const BUILTIN = "builtin:";
 const currentId = (id: string | null): string | null =>
     id === null ? null : currentCueValueId(BUILTIN + id).slice(BUILTIN.length);
 
+/** Keep the input and saved link at the same number the selected toss plays. */
+export function scrubTurns(
+    piece: GuardFamilyId,
+    id: string,
+    setting: unknown,
+): number {
+    const move = guardMoveIn(id, piece);
+    return move ? tossNumberOf(move, setting) : tossNumber(setting);
+}
+
 /** The state a query string names; anything missing or unknown takes its default. */
 export function parseState(search: string): ScrubState {
     const q = new URLSearchParams(search);
-    const piece = pick(PIECES, q.get("piece"), "rifle");
+    // sheet.mjs infers the piece from the move prefix when --piece is omitted.
+    const requested = q.get("piece");
+    const piece =
+        requested === "swing" ? "swingFlag" : pick(PIECES, requested, "rifle");
     const positions = positionsOf(piece);
     const moves = movesOf(piece);
     const move = pick(
@@ -146,9 +159,7 @@ export function parseState(search: string): ScrubState {
     const stored = CUE_ALIAS_SETTINGS[BUILTIN + q.get("move")]?.turns;
     const again = q.get("again");
     const from = pick(positions, currentId(q.get("from")), positions[0]);
-    const turns = tossNumber(
-        numberOr(q.get("turns"), Number(stored ?? 1), 1, MAX_TOSS),
-    );
+    const turns = scrubTurns(piece, move, q.get("turns") ?? stored);
     const bpm = numberOr(q.get("bpm"), 120, 30, 300);
     return {
         piece,
@@ -229,8 +240,8 @@ const REAL_TOSS: readonly [number, number] = [0.6, 1.6];
 export function naturalLength(
     s: Pick<ScrubState, "piece" | "move" | "from" | "turns" | "bpm">,
 ): number | null {
-    const move = guardMoveById(s.move);
-    if (!move?.air || move.family !== s.piece) return null;
+    const move = guardMoveIn(s.move, s.piece);
+    if (!move?.air) return null;
     return naturalCounts(
         move,
         {
@@ -267,8 +278,14 @@ export interface ScrubPlan {
 
 /** How high each end of the piece is, meters, for a hold's instrument frame. */
 function endsOf(piece: GuardFamilyId, inst: Hold["instrument"]) {
-    // generous: the longest piece is the flag, 1.23 m above its origin and 0.6 m below
-    const reach = piece === "flag" ? [-0.6, 1.23] : [-0.35, 0.65];
+    // generous: the longest piece is the flag, 1.23 m above its origin and
+    // 0.6 m below; a swing flag's pole runs 1.26 m on from the fist
+    const reach =
+        piece === "flag"
+            ? [-0.6, 1.23]
+            : piece === "swingFlag" || piece === "doubleSwingFlag"
+              ? [-0.06, 1.26]
+              : [-0.35, 0.65];
     const f = frameOf(inst);
     return reach.map((z) => balancePoint(f, z)[1]);
 }
@@ -485,8 +502,8 @@ export const eventAt = (plan: ScrubPlan, t: number): HornEvent =>
 /** The events and scrub range of `s`. */
 export function planOf(s: PlanInput): ScrubPlan {
     const from = familyRef(s.piece, s.from);
-    const move = guardMoveById(s.move);
-    if (move && move.family === s.piece)
+    const move = guardMoveIn(s.move, s.piece);
+    if (move)
         return movePlan(
             s,
             move,

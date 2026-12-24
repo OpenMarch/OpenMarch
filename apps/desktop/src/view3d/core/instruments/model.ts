@@ -64,6 +64,8 @@ export interface SilkSpec {
     header: number;
     /** How much of its pole is below it, m (none when left out): what the silk goes around. */
     bare?: number;
+    /** Whether it is on a loose sleeve that rolls over on its pole when a spin turns the other way (a swing flag's), not fixed to it. */
+    loose?: boolean;
     /**
      * The silk frame in the instrument frame, a rotation, row-major: its
      * columns are the silk's +X, +Y and +Z.

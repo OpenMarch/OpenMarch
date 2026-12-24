@@ -8,6 +8,7 @@
 import {
     FLAG6_POLE_RADIUS,
     RIFLE_STATIONS,
+    SWING_FLAG,
     sectionAt,
 } from "../instruments/guard";
 import type { GuardFamilyId } from "./move";
@@ -36,6 +37,8 @@ const SECTIONS: Record<GuardFamilyId, SectionAt> = {
         sectionAt(RIFLE_STATIONS, Math.min(MUZZLE, Math.max(BUTT, z))),
     // the blade at its widest (the sabre's lathe in guard.ts)
     sabre: round(0.0125),
+    swingFlag: round(SWING_FLAG.radius),
+    doubleSwingFlag: round(SWING_FLAG.radius),
 };
 
 /** The cross-section of `family`'s piece; null for a family that is not a guard piece. */

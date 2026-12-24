@@ -3,12 +3,14 @@ import { CUE_LIBRARY } from "../library";
 import { values as flagValues } from "../library/guardFlag";
 import { values as rifleValues } from "../library/guardRifle";
 import { values as sabreValues } from "../library/guardSabre";
+import { values as swingValues } from "../library/guardSwing";
 
 /**
  * `CUE_LIBRARY`'s ids, in order, around the guard families' Position
  * values. Each family's own ids are pinned in a test of its own
- * (`guardFlag.test.ts`, `guardRifle.test.ts`, `guardSabre.test.ts`), so a
- * family that adds a value edits only that file.
+ * (`guardFlag.test.ts`, `guardRifle.test.ts`, `guardSabre.test.ts`,
+ * `guardSwing.test.ts`), so a family that adds a value edits only that
+ * file.
  */
 const IDS_BEFORE_GUARD = [
     "builtin:equipment.flag",
@@ -67,7 +69,7 @@ const IDS_AFTER_GUARD = [
 ];
 
 describe("the cue library", () => {
-    it("keeps the same ids in the same order, the guard families' between them: flag, rifle, sabre", () => {
+    it("keeps the same ids in the same order, the guard families' between them: flag, rifle, sabre, swing", () => {
         const ids = (values: readonly { id: string }[]) =>
             values.map((v) => v.id);
         expect(ids(CUE_LIBRARY)).toEqual([
@@ -75,6 +77,7 @@ describe("the cue library", () => {
             ...ids(flagValues),
             ...ids(rifleValues),
             ...ids(sabreValues),
+            ...ids(swingValues),
             ...IDS_AFTER_GUARD,
         ]);
     });
@@ -89,6 +92,7 @@ describe("the cue library", () => {
             ["flag", flagValues],
             ["rifle", rifleValues],
             ["sabre", sabreValues],
+            ["swing", swingValues],
         ] as const) {
             expect(values.length).toBeGreaterThan(0);
             for (const v of values) {

@@ -71,12 +71,12 @@ The query string holds the whole state, so a link shows one frame:
 
 | Key      | Values                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------- |
-| `piece`  | `flag`, `rifle`, `sabre`                                                                 |
+| `piece`  | `flag`, `rifle`, `sabre`, `swingFlag`, `doubleSwingFlag`                                 |
 | `move`   | a move's id (`rifle.toss`), or a position (`rifle.vertical`, `up`)                       |
 | `from`   | the position before a move; with a position in `move`, the position the change starts in |
 | `to`     | the position a spin settles into, when another arrives as its cue ends; absent: `from`   |
 | `length` | counts: the move's cue length (a toss: release to catch), or how long the change takes   |
-| `turns`  | a toss's number, 1 to 10: its turns in the air                                           |
+| `turns`  | whole turns in the air, up to the move's limit (2 for a swing toss)                      |
 | `again`  | the same move a second time, this many counts after the first ends (`0`: on its catch)   |
 | `bpm`    | tempo, which sets how long a toss is in the air                                          |
 | `t`      | counts from the first click (negative in a toss's prep)                                  |
@@ -113,6 +113,8 @@ when the cued time in the air is under 0.6 or over 1.6 times a real toss's
 ```bash
 pnpm run view3d-scrub:sheet --move rifle.toss --turns 4 --length natural --bpm 120 --out sheet.png
 ```
+
+For `--move swing.toss` and other `swing.*` moves the sheet shows a single swing flag by default. Add `--piece doubleSwingFlag` for a pair.
 
 One PNG: a row of front views over a row of side views, a frame every half
 count from the move's lead to a count after its length, each labeled with its

@@ -29,8 +29,7 @@
 
 **Not built yet:** editors for Position, Facing, Silk, Look and Posture
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
-animations for battery positions and kneel, and guard moves beyond the first
-two (section 4).
+animations for battery positions and kneel (section 4).
 
 The show tells performers what to do, not only where to stand. A designer
 places **cues** on counts for the selected performers; a pure **compile** step
@@ -308,22 +307,18 @@ can add values of its own, such as a section's equipment.
   an angle, toward a point. 2 counts by default.
 - **Posture:** neutral ("—"), kneel (3 counts by default; shows only on holds).
 
-In the 3D View the horn holds animate, and so do the guard positions that
-have a pose (`rifle.rightFlat`, `rifle.leftFlat`, `rifle.vertical`) and two guard moves: the
-rifle toss (`rifle.toss`) and the flag drop spin (`flag.dropSpin`).
+In the 3D View the horn holds animate, and so does every guard position,
+spin and toss the library has, swing flags' included.
 Changing between holds where one is a guard position plays a blended
 change. A toss plays out of the position the performer is in and is caught
 in its own, where the performer stays; a spin plays over the position
 underneath it, or into the one that arrives as it ends. Battery
-positions, the flag and sabre positions (none yet), and every toss or
-spin without a move (rifle drop spin, flag single toss, sabre toss) keep
-the hold underneath (`hornChannel.ts`). How moves
+positions keep the hold underneath (`hornChannel.ts`). How moves
 are written and checked is in [guard/README.md](guard/README.md); the rules
-are in technique.md. Rifle vertical and the rifle single are first takes to
-check against video.
+are in technique.md.
 
-Later additions (out of scope here): sit, lie down, horn flourishes, swing
-flag work, exchanges, battery motion from percussion files.
+Later additions (out of scope here): sit, lie down, horn flourishes,
+exchanges, battery motion from percussion files.
 
 ## 5. Dropped from ADR 0004, and later
 
@@ -657,8 +652,8 @@ ADR 0015's build order, with where it stands:
 
 The 3D runtime work in section 8 (window positions, planner inputs, the
 renderer in the repo, the per-channel bake and the compose pass) is built.
-Animations for battery positions and kneel are not; guard moves have begun
-(`rifle.toss`, `flag.dropSpin`, guard/README.md).
+Animations for battery positions and kneel are not; the guard's are
+(guard/README.md).
 
 Owner verdicts on looks go in findings.md, and new technique rules in
 technique.md, as each lands.

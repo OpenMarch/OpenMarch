@@ -14,6 +14,7 @@ import { lasting, position } from "./library/define";
 import { values as flagValues } from "./library/guardFlag";
 import { values as rifleValues } from "./library/guardRifle";
 import { values as sabreValues } from "./library/guardSabre";
+import { values as swingValues } from "./library/guardSwing";
 
 export { TOSS_TURNS, cueSettingNumber } from "./library/define";
 
@@ -34,6 +35,7 @@ export const ALL_CARRIES: readonly PerformerCarry[] = [
     "winds",
     "battery",
     "flag",
+    "swing",
     "rifle",
     "sabre",
     "none",
@@ -41,6 +43,7 @@ export const ALL_CARRIES: readonly PerformerCarry[] = [
 /** Guard equipment: a Position value for one fits only performers holding it. */
 export const GUARD_CARRIES: readonly PerformerCarry[] = [
     "flag",
+    "swing",
     "rifle",
     "sabre",
 ];
@@ -97,8 +100,8 @@ const item = (
  */
 const EQUIPMENT_CATALOG_VALUES: readonly CueValue[] = [
     item("flag", "guard", "flag", "Flag"),
-    item("swingFlag", "guard", "flag", "Swing flag"),
-    item("doubleSwingFlag", "guard", "flag", "Double swing flags"),
+    item("swingFlag", "guard", "swing", "Swing flag"),
+    item("doubleSwingFlag", "guard", "swing", "Double swing flags"),
     item("rifle", "guard", "rifle", "Rifle"),
     item("sabre", "guard", "sabre", "Sabre"),
     item("trumpet", "brass", "winds", "Trumpet"),
@@ -159,7 +162,8 @@ export const CUE_LIBRARY: readonly CueValue[] = [
     ...flagValues,
     ...rifleValues,
     ...sabreValues,
-    lasting("silk.plain", "silk", "Plain silk", "Plain", ["flag"]),
+    ...swingValues,
+    lasting("silk.plain", "silk", "Plain silk", "Plain", ["flag", "swing"]),
     lasting("look.band", "look", "Band look", "Band", ALL_CARRIES),
     lasting("look.guard", "look", "Guard look", "Guard", ALL_CARRIES),
     facing("front", "Front", "Front"),
@@ -307,6 +311,7 @@ const DEFAULT_POSITION: Record<PerformerCarry, string | null> = {
     winds: "builtin:horn.up",
     battery: "builtin:battery.playing",
     flag: "builtin:flag.carry",
+    swing: "builtin:swing.down45",
     rifle: "builtin:rifle.rightFlat",
     sabre: "builtin:sabre.rightFlat",
     none: null,
@@ -323,6 +328,7 @@ export function defaultCueValue(
 ): string | null {
     switch (type) {
         case "equipment":
+            if (holds === "swing") return "builtin:equipment.swingFlag";
             return `builtin:equipment.${holds}`;
         case "position":
             return DEFAULT_POSITION[holds];
