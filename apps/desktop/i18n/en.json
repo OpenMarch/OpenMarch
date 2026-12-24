@@ -1186,6 +1186,7 @@
         "videoFieldScale": "Scale",
         "videoFrameRate": "Frame rate",
         "videoFrameRateValue": "{fps} fps",
+        "videoMusicUnreadable": "It has no sound, because OpenMarch can't play the show's music file.",
         "videoNoAudio": "No audio file selected. The video will use a silent audio track.",
         "videoNoPages": "The show has no pages to export",
         "videoNoDuration": "The show has no duration to export",

@@ -904,6 +904,7 @@
     "exportCoordinates.videoFieldScale": "Label for a slider in the video export tab that zooms the field in or out within the video frame.",
     "exportCoordinates.videoFrameRate": "Label for a dropdown in the video export tab: how many pictures per second the video has (for example 30 fps).",
     "exportCoordinates.videoFrameRateValue": "Option in the Frame rate menu of the Video tab in the Export dialog, and the menu's current value. {fps} is the number of video frames per second, such as 30 or 60. \"fps\" is the usual abbreviation for frames per second.",
+    "exportCoordinates.videoMusicUnreadable": "Second line under \"Video exported\" or \"Your video is ready\", explaining the video has no sound because the app can't read the show's music file. \"It\" is the video.",
     "exportCoordinates.videoNoAudio": "Line in the video export tab: no music file is attached to the show, so the exported video has no sound (a silent track).",
     "exportCoordinates.videoNoCanvas": "Error shown in the \"Video export failed\" message of the Export dialog when the computer or browser couldn't create the drawing surface the video frames are drawn on.",
     "exportCoordinates.videoNoDuration": "Error shown in the \"Video export failed\" message of the Export dialog when the show's pages add up to no time at all, so the video would be empty.",

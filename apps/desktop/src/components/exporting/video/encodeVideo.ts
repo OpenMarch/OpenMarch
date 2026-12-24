@@ -22,8 +22,11 @@ export type VideoExportResult =
     | {
           state: "completed";
           path: string;
-          /** False when this browser couldn't encode sound (web only). */
-          hasAudio: boolean;
+          /**
+           * Why the video has no sound: this browser can't encode it (web only), or the show's
+           * music can't be decoded. Null when it has sound.
+           */
+          silentBecause: "browser" | "music" | null;
       }
     | { state: "cancelled" };
 
@@ -160,7 +163,7 @@ export async function encodeVideo(
     const encodingTarget = await chooseEncodingTarget(width, height, {
         web: isWebBuild,
     });
-    const audioCodec = encodingTarget.audioCodec;
+    let audioCodec = encodingTarget.audioCodec;
 
     // Prompt for the save location before doing any expensive work
     const started = await window.electron.export.videoStart(
@@ -184,8 +187,14 @@ export async function encodeVideo(
                             AAC_PRIMING_SAMPLES / EXPORT_SAMPLE_RATE
                       : args.audioOffsetSeconds,
                   durationSeconds,
-              )
+              ).catch((error: unknown) => {
+                  // As Play does with music that can't play: the show goes on without it
+                  console.error("Audio decode error", error);
+                  return null;
+              })
             : null;
+        const silentBecause = !audioCodec ? "browser" : !audio ? "music" : null;
+        if (!audio) audioCodec = null;
 
         if (audio && encodingTarget.audio === "worker") {
             const { encodeAacInWorker } = await import("./aacWorker");
@@ -329,7 +338,7 @@ export async function encodeVideo(
         return {
             state: "completed",
             path: finalPath ?? filePath,
-            hasAudio: audioCodec !== null,
+            silentBecause,
         };
     } catch (error) {
         aac?.cancel();
