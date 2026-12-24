@@ -256,7 +256,20 @@ const useTimelineZoom = ({
         hasBeats,
         onReady: fitShow,
     });
-    const { waiting } = opening;
+    const { waiting, isWaiting } = opening;
+    /**
+     * For the zoom's own inputs, which are only noted once there are counts. Before that there is
+     * nothing to fit: Fit does nothing, and a zoom only changes the scale the show may open at
+     */
+    const counted = useRef(hasBeats);
+    counted.current = hasBeats;
+    const zoomOpening = useMemo(
+        () => ({
+            ...opening,
+            isWaiting: () => isWaiting() && counted.current,
+        }),
+        [isWaiting, opening],
+    );
 
     /**
      * Zooms to `next`, keeping `anchorBeat` at `anchorPx` from the viewport's left. In a `gesture`,
@@ -316,7 +329,7 @@ const useTimelineZoom = ({
 
     /** Zooms by `factor` about the pointer */
     const zoomBy = useOpeningInput(
-        opening,
+        zoomOpening,
         "zoom",
         (factor: number, pointerPx: number, gesture: boolean) => {
             // Following, the playhead stays put on screen (UI-23)
@@ -349,7 +362,6 @@ const useTimelineZoom = ({
             if (!sideways) viewport.scrollTop += deltaY;
         },
     );
-    const { isWaiting } = opening;
     useOpeningRemount(opening, () => {
         zoomBeforeFit.current = null;
         if (viewportRef.current) viewportRef.current.scrollLeft = 0;
@@ -426,7 +438,7 @@ const useTimelineZoom = ({
     }, [fitValue, isFitted, onFittedChange, rememberedFitted, waiting]);
 
     // The same function across zooms and beats, so the transport and the Fit action stay put
-    const fit = useOpeningInput(opening, "fit", () => {
+    const fit = useOpeningInput(zoomOpening, "fit", () => {
         const viewport = viewportRef.current;
         if (!viewport || !onPixelsPerBeatChange || fitValue === null) return;
         if (isFitted) {
@@ -445,7 +457,7 @@ const useTimelineZoom = ({
      * One click of the zoom buttons (tempo mode, for mouse users): twice or half the zoom, about
      * the playhead when it's in view (or followed), else about the middle of the view
      */
-    const step = useOpeningInput(opening, "step", (direction: 1 | -1) => {
+    const step = useOpeningInput(zoomOpening, "step", (direction: 1 | -1) => {
         const viewport = viewportRef.current;
         if (!viewport) return;
         const next = pixelsPerBeat * ZOOM_STEP ** direction;

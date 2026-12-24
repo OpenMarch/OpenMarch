@@ -2324,7 +2324,7 @@ describe("Fit (UI-12 review)", () => {
                 />
             );
             const { rerender, unmount } = render(
-                shown({ fitBeatCount: 16, fitPending: pending }),
+                shown({ fitBeatCount: 16, fitPending: pending, ...more }),
             );
             return {
                 onZoom,
@@ -2371,6 +2371,38 @@ describe("Fit (UI-12 review)", () => {
             expect(onFittedChange).not.toHaveBeenCalled();
             unmount();
         });
+
+        // Fit does nothing then, and a remembered Fit still fits the show
+        it.each(Object.keys(inputs))(
+            "does what a timeline that doesn't wait does before the counts are in: %s",
+            async (input) => {
+                const empty = { ...commonProps.model, beatCount: 0, pages: [] };
+                const endsAt = async (
+                    saved: number | "Fit",
+                    waits: boolean,
+                ) => {
+                    const { show, onZoom, onFittedChange, unmount } = open(
+                        { saved, model: empty, fitBeatCount: 0 },
+                        waits,
+                    );
+                    for (const step of inputs[input]!) await step();
+                    show({ model: commonProps.model, fitPending: waits });
+                    show({ model: commonProps.model, ...known });
+                    await settle();
+                    const end = [
+                        onZoom.mock.lastCall?.[0],
+                        onFittedChange.mock.lastCall?.[0],
+                    ];
+                    unmount();
+                    return end;
+                };
+                for (const saved of [8, 20, 40, "Fit"] as const)
+                    expect([saved, await endsAt(saved, true)]).toEqual([
+                        saved,
+                        await endsAt(saved, false),
+                    ]);
+            },
+        );
 
         it("isn't there to press, focus or read out until it's drawn", async () => {
             const { show } = open({ saved: "Fit" });
