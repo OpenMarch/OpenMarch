@@ -83,7 +83,7 @@ import { useTimelineClipResize } from "./useTimelineClipResize";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useSplitMergeActions, useSplitMergeMoves } from "./useSplitMergeMoves";
 import { useTimelinePlayback } from "./useTimelinePlayback";
-import { jumpTimelinePlayback } from "@/timeline/timelineTransport";
+import { jumpPlaybackToPage } from "@/timeline/timelineTransport";
 import { useSelectionKeyframes } from "@/timeline/useSelectionKeyframes";
 import { useSelectionHolds } from "@/timeline/useHeldMarks";
 import { useHoldExtentCommands } from "@/timeline/useHoldExtent";
@@ -526,15 +526,9 @@ export default function TimelineModePanel() {
         if (after.kind === "home") store.selectHome();
         else store.selectRange(after.start, after.end);
     };
-    // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
+    // UI-9: selecting home seeks to beat 0 and a range to its end; playing, playback jumps there
     const changeSelection = (next: TimelineSelection) => {
-        // UI-17 follow-up: home while playing jumps playback to the start (a page box jumps by
-        // its own scrub; home has nowhere else to go)
-        if (isPlaying && next?.kind === "home") {
-            jumpTimelinePlayback(countGrid, 0);
-            return;
-        }
-        if (isPlaying) return;
+        if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
         // UI-25: Shift+click on another move's clip selects it beside the window's, for **Merge
         // moves**; the window stays

@@ -109,6 +109,7 @@ describe("timeline views", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 8, endBeatIndex: 16 },
+            via: "page",
         });
     });
 
@@ -1936,6 +1937,7 @@ describe("the transport's go-to box (UI-12)", () => {
         expect(onSelectionChange).toHaveBeenLastCalledWith({
             kind: "range",
             range: { startBeatIndex: 8, endBeatIndex: 16 },
+            via: "page",
         });
         go("a");
         expect(onSeek).toHaveBeenLastCalledWith(24);

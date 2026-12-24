@@ -282,7 +282,8 @@ export const TimelineTransport = memo(function TimelineTransport({
                   })
                 : null;
             if (page?.isInitial) onSelectionChange?.({ kind: "home" });
-            else if (range) onSelectionChange?.({ kind: "range", range });
+            else if (range)
+                onSelectionChange?.({ kind: "range", range, via: "page" });
         }
         setGoTo(null);
     };
@@ -1056,7 +1057,7 @@ export const TimelineRuler = memo(function TimelineRuler({
                 });
                 return;
             }
-            onSelectionChange?.({ kind: "range", range });
+            onSelectionChange?.({ kind: "range", range, via: "page" });
         },
     )!;
     return (
