@@ -1,5 +1,4 @@
-import { T } from "@tolgee/react";
-import tolgee from "@/global/singletons/Tolgee";
+import { T, useTranslate } from "@tolgee/react";
 import Shortcut from "@/components/ui/Shortcut";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { EDITOR_BAR } from "../editor/EditorBarParts";
@@ -12,6 +11,8 @@ import { EDITOR_BAR } from "../editor/EditorBarParts";
  */
 export function PickOneHint() {
     const touch = useIsTouchMode();
+    // The hook, as `<T>` does: the text follows a change of language while it shows
+    const { t } = useTranslate();
     return (
         <div
             // At the editor's end, on the side away from the shape. Out of the editor's box, so it
@@ -22,7 +23,7 @@ export function PickOneHint() {
         >
             {touch ? (
                 <span>
-                    {tolgee.t(
+                    {t(
                         "shapes.placed.pickOneHintTouch",
                         "To pick one marcher, tap it again",
                     )}
