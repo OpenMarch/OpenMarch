@@ -6,7 +6,7 @@ import { BEAT_STYLE_FUNCTIONS, type BeatStyleId } from "./tones";
  * Generate a metronome .wav file for a given list of Measure objects.
  *
  * @param measures Array of Measure objects
- * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures.
+ * @param beats Optional array of Beat objects. If not provided, beats will be extracted from measures. A beat with no duration gets no click.
  * @param accentMeasure Whether to use an accented click for the first beat of each measure
  * @param onlyMeasuresClicks Whether to play clicks only for the first beat of each measure
  * @param beatStyle The style of the beat click sound to use
