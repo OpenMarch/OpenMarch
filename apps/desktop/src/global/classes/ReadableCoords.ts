@@ -16,7 +16,9 @@ export enum Y_DESCRIPTION {
 
 /**
  * The checkpoint a position is described from: the closest reference checkpoint
- * (`useAsReference`), or of two equally close, the one nearer the center or front.
+ * (`useAsReference`), or of two equally close, the one nearer the center or front. Side to side
+ * it's one on the position's own side or the center, since "inside" and "outside" are said of that
+ * side; the other side's only when there's no such line.
  *
  * An axis with no reference checkpoint (a custom field can turn them all off) falls back to the
  * closest of all its checkpoints, so the position still gets a description. An axis with no
@@ -28,7 +30,12 @@ export function findClosestCheckpoint(
     axis: Checkpoint["axis"],
 ): Checkpoint {
     const references = checkpoints.filter((c) => c.useAsReference);
-    const candidates = references.length > 0 ? references : checkpoints;
+    const all = references.length > 0 ? references : checkpoints;
+    const ownSide = all.filter(
+        (c) =>
+            axis === "y" || c.stepsFromCenterFront * stepsFromCenterFront >= 0,
+    );
+    const candidates = ownSide.length > 0 ? ownSide : all;
     const distance = (c: Checkpoint) =>
         Math.abs(c.stepsFromCenterFront - stepsFromCenterFront);
     let closest: Checkpoint | undefined;
@@ -268,9 +275,12 @@ export class ReadableCoords {
 
         // Determine how many steps inside or outside the xCheckpoint (yard line) the marcher is
         // Absolute value is used to maintain symmetry from the center
+        const checkpointX = output.xCheckpoint.stepsFromCenterFront;
         const stepsFromXCheckpoint =
-            Math.abs(output.xCheckpoint.stepsFromCenterFront) -
-            Math.abs(xStepsFromCenter);
+            checkpointX * xStepsFromCenter < 0
+                ? // Only a line across the center to read from: outside it, the whole way
+                  -Math.abs(checkpointX - xStepsFromCenter)
+                : Math.abs(checkpointX) - Math.abs(xStepsFromCenter);
         // Define the marcher's relation to the xCheckpoint
         if (stepsFromXCheckpoint === 0) output.xDescription = X_DESCRIPTION.ON;
         else if (stepsFromXCheckpoint < 0)

@@ -127,11 +127,12 @@ export function getRoundCoordinates({
             newX = Math.round(newX * EPSILON) / EPSILON;
         }
         if (yAxis && denominatorY > 0) {
+            // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
             const yStepsFromOrigin =
-                stepsPerPixel * (origin.yPixels - (marcherPage.y as number));
+                stepsPerPixel * ((marcherPage.y as number) - origin.yPixels);
             const roundedYSteps =
                 Math.round(yStepsFromOrigin * denominatorY) / denominatorY;
-            newY = origin.yPixels - roundedYSteps / stepsPerPixel;
+            newY = origin.yPixels + roundedYSteps / stepsPerPixel;
             newY = Math.round(newY * EPSILON) / EPSILON;
         }
         changes.push({

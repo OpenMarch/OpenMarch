@@ -208,6 +208,20 @@ describe("rounding to steps lands on the grid the field draws", () => {
     });
 });
 
+describe("a marcher exactly between two grid lines", () => {
+    // Whole steps from the front are all halfway between lines on the half-step floors
+    it.each(FIELDS)("%s: Snap to grid picks the line a drag does", (_, fp) => {
+        const front = drawnY(fp)[0]!;
+        for (const between of [0.5, 1.5, 2.5, 3.5]) {
+            const y = front - between * fp.pixelsPerStep;
+            expect(WAYS["Snap to grid"]!(fp, y), `${between}`).toBeCloseTo(
+                WAYS.getRoundCoordinates2!(fp, y),
+                2,
+            );
+        }
+    });
+});
+
 describe("a rounded marcher's coordinate", () => {
     it.each(FIELDS)("%s reads in whole steps from its line", (_, fp) => {
         ReadableCoords.setFieldProperties(fp);
@@ -294,6 +308,48 @@ describe("a rounded marcher's coordinate", () => {
             roundingDenominator: 1,
         });
         expect([sideDescription, xSteps]).toEqual(["", 4.6]);
+    });
+
+    it("reads from a line on the marcher's own side, however uneven the lines are", () => {
+        const uneven = (xs: number[]) =>
+            new FieldProperties({
+                name: "Uneven",
+                xCheckpoints: xs.map((s, i) => line("x", i, s)),
+                yCheckpoints: [line("y", 10, 0), line("y", 11, -16)],
+                stepSizeInches: 24,
+            });
+        /** Where the reading puts the marcher, in steps from the center */
+        const stated = (fp: FieldProperties, steps: number, per: number) => {
+            ReadableCoords.setFieldProperties(fp);
+            const c = new ReadableCoords({
+                x: fp.centerFrontPoint.xPixels + steps * fp.pixelsPerStep,
+                y: yOf(fp, -4),
+                roundingDenominator: per,
+            });
+            const at = c.xCheckpoint.stepsFromCenterFront;
+            const out = c.xDescription === "outside" ? c.xSteps : -c.xSteps;
+            return { at, steps: Math.sign(steps) * (Math.abs(at) + out) };
+        };
+        const fp = uneven([-20, -0.8, 1.3, 20]);
+        for (const per of [1, 2, 4, 10, 100])
+            for (const steps of [0.15, 0.2, 0.6, -0.2, -0.9, 1.9]) {
+                const read = stated(fp, steps, per);
+                if (Math.round(steps * per) !== 0)
+                    expect(Math.sign(read.at)).toBe(Math.sign(steps));
+                if (Math.sign(read.at) === Math.sign(steps))
+                    expect(
+                        Math.abs(read.steps - steps),
+                        `${steps} at 1/${per}`,
+                    ).toBeLessThanOrEqual(0.5 / per + 0.006);
+            }
+        // No line on that side: the whole way to the other side's
+        const oneSided = uneven([-8, -2]);
+        ReadableCoords.setFieldProperties(oneSided);
+        const across = new ReadableCoords({
+            x: oneSided.centerFrontPoint.xPixels + oneSided.pixelsPerStep,
+            y: 0,
+        });
+        expect([across.xSteps, across.xDescription]).toEqual([3, "outside"]);
     });
 
     it.each(FIELDS)("%s is stated to within half the rounding", (_, fp) => {
