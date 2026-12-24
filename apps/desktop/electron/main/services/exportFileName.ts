@@ -1,16 +1,11 @@
 import { app } from "electron";
-import Store from "electron-store";
 import * as path from "path";
+import { getDbPath } from "../../database/database.services";
 import { localDay } from "../../../src/utilities/webLibrary";
-
-const store = new Store();
-
-/** The open show's file, or undefined when none is open */
-const showPath = () => store.get("databasePath") as string | undefined;
 
 /** The open show's file name without its folder or extension */
 export function exportShowName(): string {
-    const file = showPath();
+    const file = getDbPath();
     return file ? path.parse(file).name : "untitled";
 }
 
@@ -22,7 +17,7 @@ export function defaultExportPath(
     suffix: string,
     showName = exportShowName(),
 ): string {
-    const file = showPath();
+    const file = getDbPath();
     return path.join(
         file ? path.dirname(file) : app.getPath("documents"),
         `${showName}-${exportDate()}${suffix}`,

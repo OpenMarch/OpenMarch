@@ -34,12 +34,9 @@ vi.mock("electron", () => ({
     app: { getPath: () => "" },
     shell: {},
 }));
-vi.mock("electron-store", () => ({
-    default: class {
-        get = () => SHOW;
-    },
+vi.mock("../../../database/database.services", () => ({
+    getDbPath: () => SHOW,
 }));
-vi.mock("../../../database/database.services", () => ({}));
 vi.mock("../../i18n", () => ({ t: (key: string) => key }));
 
 describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () => {
