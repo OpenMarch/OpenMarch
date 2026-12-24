@@ -490,7 +490,8 @@ function MarcherEditor() {
         !playing && selectedMarchers.length === 1 ? selectedMarchers[0].id : -1,
         isolationEnd ?? (selectedPage ? pageEndBeat(selectedPage) : 0),
     );
-    // P7.2: show where the canvas draws the marcher
+    // P7.2: show where the canvas draws the marcher. `ReadableCoords` reads the field itself, so a
+    // field change (or its undo) works the text out again
     const rCoords = useMemo(() => {
         if (selectedMarchers.length !== 1 || !timelinePosition)
             return undefined;
@@ -498,7 +499,8 @@ function MarcherEditor() {
             x: timelinePosition[0],
             y: timelinePosition[1],
         });
-    }, [selectedMarchers, timelinePosition]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMarchers, timelinePosition, fieldProperties]);
 
     // P7.10: step sizes from the resolver between page end beats, along the path
     const { pages } = useTimingObjects()!;
