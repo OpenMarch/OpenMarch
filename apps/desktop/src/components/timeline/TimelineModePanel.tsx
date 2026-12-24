@@ -497,10 +497,11 @@ export default function TimelineModePanel() {
                               beat,
                           }).catch(() => {});
                       },
-                      step: async (pageId, by) => {
+                      step: async (pageId, by, landed) => {
                           await movePageFlag({
                               pageId: Number(pageId),
                               by,
+                              landed,
                           }).catch(() => {});
                       },
                   },

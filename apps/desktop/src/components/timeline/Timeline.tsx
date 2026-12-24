@@ -956,7 +956,10 @@ export function Timeline(props: TimelineProps) {
                       },
                       commit: (pageId, beat) =>
                           flagCommit(pageId, axis.toSpec(beat)),
-                      step: flagStep,
+                      step: (pageId, by, landed) =>
+                          flagStep(pageId, by, (beat) =>
+                              landed(axis.toView(beat)),
+                          ),
                   }
                 : undefined,
         [axis, flagCommit, flagLimits, flagStep],

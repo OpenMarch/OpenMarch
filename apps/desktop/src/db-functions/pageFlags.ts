@@ -28,6 +28,7 @@ import {
     type SplitMovesResult,
 } from "./timelinePointMoves";
 import { ensureCountsInTransaction } from "./endlessCounts";
+import { flagFitsAt, pagesWithFlagAt } from "./pageFlagPlaces";
 
 /**
  * Page flags in timeline mode (docs/timeline/ui.md UI-9 **+** and Deleting a flag; P8.13).
@@ -424,13 +425,7 @@ const gridWithFlagAt = (
     beat: number,
 ): PageGrid => ({
     beatIds: grid.beatIds,
-    pages: grid.pages.map((p, i) =>
-        i === index
-            ? { ...p, end: beat }
-            : i === index + 1
-              ? { ...p, start: beat }
-              : p,
-    ),
+    pages: pagesWithFlagAt(grid.pages, index, beat),
 });
 
 /**
@@ -619,10 +614,9 @@ export function pageFlagCanLandOn(
     beat: number,
 ): boolean {
     if (index <= 0) return false;
-    const page = grid.pages[index]!;
-    const next = grid.pages[index + 1];
-    const from = page.end;
+    const from = grid.pages[index]!.end;
     if (beat === from) return true;
+    if (!flagFitsAt(grid.pages, index, beat)) return false;
     const free = (at: number) =>
         pageFlagMoveBlock(
             grid,
@@ -631,8 +625,7 @@ export function pageFlagCanLandOn(
             from,
             at,
         ) === null;
-    if (beat < from) return beat > page.start && free(beat);
-    if (next) return beat < next.end && free(beat);
+    if (beat < from || grid.pages[index + 1]) return free(beat);
     // The last flag can go anywhere past every move, when it can go just past them
     return free(Math.min(beat, furthestEdge(grid, rows, from) + 1));
 }

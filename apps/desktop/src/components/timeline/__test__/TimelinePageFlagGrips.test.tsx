@@ -10,6 +10,7 @@ import type Beat from "@/global/classes/Beat";
 import type Page from "@/global/classes/Page";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { Timeline } from "../Timeline";
+import { pagesWithFlagMoves } from "../TimelinePageFlagGrips";
 import type { TimelinePageFlagLimits } from "../TimelineViewModel";
 import { describePageFlagBlock } from "../TimelineModePanel";
 
@@ -134,12 +135,12 @@ describe("page flags dropped again before the last drop is saved", () => {
         const commit = vi.fn(
             () => new Promise<void>((resolve) => saves.push(resolve)),
         );
-        const step = vi.fn();
-        const draw = (flag: number, isPlaying = false) => (
+        const step = vi.fn((..._: unknown[]) => new Promise<void>(() => {}));
+        const draw = (at: number | Page[], isPlaying = false) => (
             <Timeline
                 mode="expanded"
                 beats={BEATS}
-                pages={pagesAt(flag)}
+                pages={typeof at === "number" ? pagesAt(at) : at}
                 measures={[]}
                 timelines={[]}
                 showTransport={false}
@@ -160,6 +161,8 @@ describe("page flags dropped again before the last drop is saved", () => {
             commit,
             step,
             play: (isPlaying = true) => rerender(draw(9, isPlaying)),
+            /** Another edit's pages arrive */
+            showPages: (pages: Page[]) => rerender(draw(pages)),
             /** Drop `n` finishes, with the flag at `flag` */
             finish: async (n: number, flag: number) => {
                 rerender(draw(flag));
@@ -237,7 +240,7 @@ describe("page flags dropped again before the last drop is saved", () => {
         fireEvent.keyDown(grip(2), { key: "ArrowRight" });
         drag(2, 80, 120);
         play();
-        expect(step.mock.calls).toEqual([[2, 1]]);
+        expect(step.mock.calls).toEqual([[2, 1, expect.any(Function)]]);
         expect(commit.mock.calls).toEqual([[2, 13]]);
         play(false);
         expect(grip(2).style.left).toBe("120px");
@@ -300,6 +303,60 @@ describe("page flags dropped again before the last drop is saved", () => {
         pointer(grip(3), "pointerup", 190);
     });
 
+    it("keeps to the neighbors of its own page when a page is added before it", () => {
+        const { commit, showPages } = showSaving();
+        pointer(grip(3), "pointerdown", 160);
+        pointer(grip(3), "pointermove", 180);
+        // A flag at beat 5 splits page 1, so page 3 is one further along
+        showPages([
+            PAGES[0]!,
+            page(2, "1", BEATS.slice(1, 5)),
+            page(9, "2", BEATS.slice(5, 9)),
+            page(3, "3", BEATS.slice(9, 17)),
+        ]);
+        pointer(grip(3), "pointermove", 20);
+        expect(grip(3).style.left).toBe("90px");
+        expect(readout()!.textContent).toContain("Page 2's flag");
+        pointer(grip(3), "pointerup", 20);
+        expect(commit.mock.calls).toEqual([[3, 10]]);
+    });
+
+    it("ends a drag whose page is deleted, for good", () => {
+        const { commit, step, showPages } = showSaving();
+        const added = page(9, "2", BEATS.slice(9, 13));
+        const before = [
+            ...pagesAt(9).slice(0, 2),
+            added,
+            page(3, "3", BEATS.slice(13, 17)),
+        ];
+        showPages(before);
+        pointer(grip(9), "pointerdown", 120);
+        pointer(grip(9), "pointermove", 140);
+        expect(grip(9).style.left).toBe("140px");
+        showPages(pagesAt(9));
+        expect(readout()).toBeNull();
+        expect(screen.queryByTestId("timeline-page-flag-drag-line")).toBeNull();
+        // Undo brings the page back where it was, and the grips take keys again
+        showPages(before);
+        expect(grip(9).style.left).toBe("120px");
+        fireEvent.keyDown(grip(9), { key: "ArrowRight" });
+        expect(step).toHaveBeenCalledTimes(1);
+        expect(commit).not.toHaveBeenCalled();
+    });
+
+    it("draws a step once it has landed, and not before", async () => {
+        const { step, finish } = showSaving();
+        fireEvent.keyDown(grip(2), { key: "ArrowRight" });
+        drag(3, 160, 180);
+        expect(grip(2).style.left).toBe("80px");
+        // Over a beat it can't land on
+        const landed = step.mock.calls[0]![2] as (beat: number) => void;
+        act(() => landed(11));
+        expect(grip(2).style.left).toBe("100px");
+        await finish(0, 11);
+        expect(grip(2).style.left).toBe("100px");
+    });
+
     it("Esc draws the flag where the last drop left it", async () => {
         const { commit, finish } = showSaving();
         drag(2, 80, 100);
@@ -310,6 +367,56 @@ describe("page flags dropped again before the last drop is saved", () => {
         expect(commit).toHaveBeenCalledTimes(1);
         await finish(0, 11);
         expect(grip(2).style.left).toBe("100px");
+    });
+});
+
+describe("pagesWithFlagMoves", () => {
+    /** Pages by id over `[start, end)` */
+    const markers = (...pages: [id: number, start: number, end: number][]) => [
+        { id: 1, label: "0", atBeat: 0, isInitial: true },
+        ...pages.map(([id, atBeat, endBeat]) => ({
+            id,
+            label: String(id),
+            atBeat,
+            endBeat,
+            isInitial: false,
+        })),
+    ];
+    const pages = markers([2, 1, 9], [3, 9, 21], [4, 21, 37], [5, 37, 45]);
+    const move = (pageId: number, beat: number) => ({ pageId, beat });
+
+    it("leaves the other pages alone when the page is gone", () => {
+        // Page 3 was deleted while its drop waited: page 2 took its counts
+        const after = markers([2, 1, 21], [4, 21, 37], [5, 37, 45]);
+        expect(pagesWithFlagMoves(after, [move(3, 17)])).toBe(after);
+        expect(pagesWithFlagMoves(after, [move(3, 47)])).toBe(after);
+    });
+
+    it("applies the moves in the order they were made", () => {
+        // Each makes room for the next, then the last two move once more
+        const moves = [
+            move(5, 51),
+            move(4, 49),
+            move(3, 47),
+            move(4, 48),
+            move(5, 50),
+        ];
+        expect(pagesWithFlagMoves(pages, moves)).toEqual(
+            markers([2, 1, 9], [3, 9, 47], [4, 47, 48], [5, 48, 50]),
+        );
+    });
+
+    it("doesn't draw a move the write would refuse", () => {
+        // The drop that made the room was refused, so this one will be too
+        expect(pagesWithFlagMoves(pages, [move(3, 40)])).toBe(pages);
+        expect(pagesWithFlagMoves(pages, [move(3, 9)])).toBe(pages);
+    });
+
+    it("finds the neighbors in show order, whatever order the pages come in", () => {
+        const [home, a, b, c, d] = pages;
+        expect(
+            pagesWithFlagMoves([d!, b!, home!, a!, c!], [move(3, 30)]),
+        ).toEqual(expect.arrayContaining(markers([3, 9, 30], [4, 30, 37])));
     });
 });
 
@@ -481,8 +588,8 @@ describe("page flag grips", () => {
         fireEvent.keyDown(grip(2), { key: "ArrowLeft" });
         fireEvent.keyDown(grip(2), { key: "ArrowRight" });
         expect(step.mock.calls).toEqual([
-            [2, -1],
-            [2, 1],
+            [2, -1, expect.any(Function)],
+            [2, 1, expect.any(Function)],
         ]);
         expect(commit).not.toHaveBeenCalled();
     });

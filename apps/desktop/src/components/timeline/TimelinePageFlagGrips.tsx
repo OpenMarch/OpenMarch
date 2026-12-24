@@ -1,3 +1,4 @@
+import { flagFitsAt, pagesWithFlagAt } from "@/db-functions/pageFlagPlaces";
 import { fingerDragSlop } from "./timelineGestures";
 import { touchGrabOffset } from "./touchTargets";
 import { TouchHitArea } from "./TouchHitArea";
@@ -116,71 +117,82 @@ export interface TimelineFlagBox {
     readonly range: TimelineBeatRange | null;
 }
 
+/** A flag's page and the beat it is moved to */
+export type TimelinePageFlagPlace = Pick<
+    TimelinePageFlagPreview,
+    "pageId" | "beat"
+>;
+
+/** The pages after home in show order, each with its counts */
+const flagPagesOf = (pages: readonly TimelinePageMarker[]) =>
+    pages
+        .filter((page) => !page.isInitial)
+        .sort((a, b) => a.atBeat - b.atBeat)
+        .map((page, i, ordered) => ({
+            page,
+            start: page.atBeat,
+            // As `getPageRange`: a page ends where the next one starts, the last at its flag
+            end: ordered[i + 1]?.atBeat ?? page.endBeat ?? Infinity,
+        }));
+
 /**
- * `preview` between the flags beside it as `pages` have them, so every page is drawn with a count
- * at least: a move that made room for it may be refused before it is.
+ * `pages` with flag `moves` applied one after the other, as the edit queue will: each to the pages
+ * the ones before it left, and by the write's own rule (`flagFitsAt`). A move whose page is gone,
+ * or that no longer fits between the flags beside it, changes nothing.
+ */
+export function pagesWithFlagMoves(
+    pages: readonly TimelinePageMarker[],
+    moves: readonly TimelinePageFlagPlace[],
+): readonly TimelinePageMarker[] {
+    if (moves.length === 0) return pages;
+    const before = flagPagesOf(pages);
+    let after = before;
+    for (const { pageId, beat } of moves) {
+        const index = after.findIndex(({ page }) => page.id === pageId);
+        if (
+            index >= 0 &&
+            beat !== after[index]!.end &&
+            flagFitsAt(after, index, beat)
+        )
+            after = pagesWithFlagAt(after, index, beat);
+    }
+    if (after === before) return pages;
+    return pages.map((page) => {
+        const moved = after.find((p) => p.page === page);
+        return moved && !before.includes(moved)
+            ? { ...page, atBeat: moved.start, endBeat: moved.end }
+            : page;
+    });
+}
+
+/**
+ * A dragged flag's `preview` between the flags beside it as `pages` have them now: a move that
+ * made room for it may be refused before it is let go. Null once its page is gone.
  */
 export function fitFlagPreview(
     pages: readonly TimelinePageMarker[],
     preview: TimelinePageFlagPreview | null,
 ): TimelinePageFlagPreview | null {
-    const page = pages.find((p) => p.id === preview?.pageId);
-    if (!preview || !page) return preview;
-    const next = pages.find((p) => !p.isInitial && p.atBeat === page.endBeat);
+    if (!preview) return null;
+    const ordered = flagPagesOf(pages);
+    const index = ordered.findIndex(({ page }) => page.id === preview.pageId);
+    if (index < 0) return null;
     const beat = clamp(
         preview.beat,
-        page.atBeat + 1,
-        (next?.endBeat ?? Infinity) - 1,
+        ordered[index]!.start + 1,
+        (ordered[index + 1]?.end ?? Infinity) - 1,
     );
     return beat === preview.beat ? preview : { ...preview, beat };
-}
-
-/**
- * `pages` with a dragged flag drawn where it would land: its page ends there, and the page after
- * it starts there.
- */
-export function previewPagesForFlag(
-    pages: readonly TimelinePageMarker[],
-    preview: TimelinePageFlagPreview | null,
-): readonly TimelinePageMarker[] {
-    if (!preview) return pages;
-    // Where `pages` have the flag now, which a drop still being saved has moved on from
-    const end =
-        pages.find((page) => page.id === preview.pageId)?.endBeat ??
-        preview.from;
-    if (preview.beat === end) return pages;
-    return pages.map((page) =>
-        page.id === preview.pageId
-            ? { ...page, endBeat: preview.beat }
-            : !page.isInitial && page.atBeat === end
-              ? { ...page, atBeat: preview.beat }
-              : page,
-    );
-}
-
-/** `pages` with each flag drawn where the last of its `drops`, in order, left it. */
-export function pagesAfterDrops(
-    pages: readonly TimelinePageMarker[],
-    drops: readonly TimelinePageFlagPreview[],
-): readonly TimelinePageMarker[] {
-    const last = drops.filter(
-        (drop, i) => !drops.slice(i + 1).some((d) => d.pageId === drop.pageId),
-    );
-    // Twice: a flag may only fit once the ones after it are drawn where they were dropped
-    return [...last, ...last].reduce(
-        (shown, drop) =>
-            previewPagesForFlag(shown, fitFlagPreview(shown, drop)),
-        pages,
-    );
 }
 
 /** The neighbors' limits, used until `pageFlagMove.limits` answers */
 const neighborLimits = (
     boxes: readonly TimelineFlagBox[],
-    index: number,
+    pageId: string | number,
     beatCount: number,
     homeLabel: string | undefined,
 ): TimelinePageFlagLimits | null => {
+    const index = boxes.findIndex((b) => b.page.id === pageId);
     const box = boxes[index];
     if (!box?.range) return null;
     const next = boxes[index + 1];
@@ -289,7 +301,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     preview,
     onPreviewChange,
     saving,
-    onSent,
+    onSend,
     onSelectPage,
     selectedBoxIds = "",
     lineBeats = [],
@@ -315,10 +327,14 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     onPreviewChange: (preview: TimelinePageFlagPreview | null) => void;
     /** Whether flag moves are still being saved */
     saving: boolean;
-    /** A move was sent: when it's `saved`, and for a drop where its flag is drawn until then */
-    onSent: (
-        saved: Promise<void> | void,
-        drop?: TimelinePageFlagPreview,
+    /**
+     * Sends a move, drawn at `beat` until it's saved. A step has no beat until it has `landed`:
+     * only its write knows what the flag passes over.
+     */
+    onSend: (
+        pageId: string | number,
+        beat: BeatPosition | null,
+        send: (landed: (beat: BeatPosition) => void) => Promise<void> | void,
     ) => void;
     onSelectPage: (page: TimelinePageMarker) => void;
 }) {
@@ -326,7 +342,6 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     const drag = useRef<{
         pointerId: number;
         pageId: string | number;
-        index: number;
         startClientX: number;
         /** How far it moves before it drags: further for a finger (`fingerDragSlop`) */
         slop: number;
@@ -355,7 +370,7 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
     const limitsNow = (current: NonNullable<typeof drag.current>) =>
         (current.checked
             ? null
-            : neighborLimits(boxes, current.index, beatCount, homeLabel)) ??
+            : neighborLimits(boxes, current.pageId, beatCount, homeLabel)) ??
         current.limits;
 
     const landing = (
@@ -400,6 +415,13 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         return true;
     };
 
+    // The dragged flag's page can be deleted by an edit saved meanwhile, its grip with it
+    useEffect(() => {
+        const current = drag.current;
+        if (current && !boxes.some((b) => b.page.id === current.pageId))
+            cancel();
+    });
+
     const onPointerDown = (
         event: ReactPointerEvent<HTMLElement>,
         index: number,
@@ -408,7 +430,8 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         // The press is the grip's: no scrub, no range
         event.stopPropagation();
         const box = boxes[index];
-        const limits = neighborLimits(boxes, index, beatCount, homeLabel);
+        const limits =
+            box && neighborLimits(boxes, box.page.id, beatCount, homeLabel);
         const surface = event.currentTarget.closest(
             '[data-testid="timeline-pointer-surface"]',
         );
@@ -416,7 +439,6 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         const started: NonNullable<typeof drag.current> = {
             pointerId: event.pointerId,
             pageId: box.page.id,
-            index,
             startClientX: event.clientX,
             slop: fingerDragSlop(event.pointerType, FLAG_DRAG_PX),
             surface,
@@ -515,20 +537,21 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
                 return;
             // Sent at once, so playback hiding the grips can't lose it. A drop before the limits
             // answered keeps to the neighbors, and the write refuses anything else with a toast.
-            onSent(pageFlagMove.commit(current.pageId, next.beat), {
-                ...next,
-                blocked: null,
-            });
+            onSend(current.pageId, next.beat, () =>
+                pageFlagMove.commit(current.pageId, next.beat),
+            );
             return;
         }
         cancel(element);
         // A click: the box on the side of the flag that was pressed
-        const box = boxes[current.index];
-        const after = boxes[current.index + 1];
+        const index = boxes.findIndex((b) => b.page.id === current.pageId);
+        const box = boxes[index];
+        const after = boxes[index + 1];
+        if (!box) return;
         const flagX =
             element.getBoundingClientRect().left +
             element.getBoundingClientRect().width / 2;
-        onSelectPage(event.clientX >= flagX && after ? after.page : box!.page);
+        onSelectPage(event.clientX >= flagX && after ? after.page : box.page);
     };
 
     const onKeyDown = (
@@ -551,7 +574,9 @@ export const TimelinePageFlagGrips = memo(function TimelinePageFlagGrips({
         if (drag.current) return;
         const box = boxes[index];
         if (!box) return;
-        onSent(pageFlagMove.step(box.page.id, delta));
+        onSend(box.page.id, null, (landed) =>
+            pageFlagMove.step(box.page.id, delta, landed),
+        );
     };
 
     const shownPreview =

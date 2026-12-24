@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
     mutationOptions,
-    notifyManager,
     QueryClient,
     useMutation,
     useQuery,
@@ -159,17 +158,24 @@ export const movePageFlagMutationOptions = (
         mutationFn: async (
             move:
                 | { pageId: number; beat: number }
-                | { pageId: number; by: -1 | 1 },
+                | {
+                      pageId: number;
+                      by: -1 | 1;
+                      /** Told where the step put the flag, before the pages show it */
+                      landed?: (beat: number) => void;
+                  },
         ): Promise<MovedPageFlag | null> =>
             "by" in move
-                ? await stepPageFlag({ db, ...move })
+                ? await stepPageFlag({ db, pageId: move.pageId, by: move.by })
                 : await movePageFlag({ db, ...move }),
-        // Settles once the pages are read again, so a dragged flag isn't drawn back meanwhile
-        onSuccess: async (moved) => {
+        // Settles as the views are given the pages it left, so a dragged flag isn't drawn back
+        // meanwhile, nor drawn there still once the pages show a later move
+        onSuccess: async (moved, move) => {
             if (moved && moved.from !== moved.to) onMoved?.(moved);
-            await invalidatePageQueries(qc);
-            // Views hear of the pages a tick after they are stored
-            await new Promise<void>((shown) => notifyManager.schedule(shown));
+            if (moved && "by" in move) move.landed?.(moved.to);
+            await new Promise<void>((shown, failed) => {
+                invalidatePageQueries(qc, shown).catch(failed);
+            });
         },
         onError: (e) => toastTimelineError(e),
     });

@@ -47,6 +47,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type ComponentProps,
 } from "react";
 import {
     beatToX,
@@ -89,8 +90,7 @@ import { TimelineTouchTransport } from "./TimelineTouchTransport";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
     fitFlagPreview,
-    pagesAfterDrops,
-    previewPagesForFlag,
+    pagesWithFlagMoves,
     TimelinePageFlagGrips,
     type TimelinePageFlagPreview,
 } from "./TimelinePageFlagGrips";
@@ -934,21 +934,28 @@ export const TimelineRuler = memo(function TimelineRuler({
         () => measures.map((measure) => measure.atBeat),
         [measures],
     );
-    // The flag moves still being saved, in order. Each drop's flag is drawn where it was let go
-    // until the pages show it, playing or not
+    // The flag moves the pages don't show yet, in order, playing or not. A step's beat is null
+    // until it has landed
     const [sentMoves, setSentMoves] = useState<
-        readonly { readonly drop?: TimelinePageFlagPreview }[]
+        readonly {
+            readonly key: symbol;
+            readonly pageId: string | number;
+            readonly beat: BeatPosition | null;
+        }[]
     >([]);
-    const onFlagSent = useCallback(
-        (saved: Promise<void> | void, drop?: TimelinePageFlagPreview) => {
-            const move = { drop };
-            setSentMoves((moves) => [...moves, move]);
-            void Promise.resolve(saved).finally(() =>
-                setSentMoves((moves) => moves.filter((m) => m !== move)),
+    const sendFlagMove = useCallback<
+        ComponentProps<typeof TimelinePageFlagGrips>["onSend"]
+    >((pageId, beat, send) => {
+        const key = Symbol();
+        setSentMoves((moves) => [...moves, { key, pageId, beat }]);
+        const landed = (beat: BeatPosition) =>
+            setSentMoves((moves) =>
+                moves.map((m) => (m.key === key ? { ...m, beat } : m)),
             );
-        },
-        [],
-    );
+        void Promise.resolve(send(landed)).finally(() =>
+            setSentMoves((moves) => moves.filter((m) => m.key !== key)),
+        );
+    }, []);
     // A dragged flag, drawn where it would land: its box and the next one resize with it
     const [draggedFlag, setDraggedFlag] =
         useState<TimelinePageFlagPreview | null>(null);
@@ -1007,9 +1014,11 @@ export const TimelineRuler = memo(function TimelineRuler({
     // Worked out once per change of the pages, not for each box on every render.
     const flagPages = useMemo(
         () =>
-            pagesAfterDrops(
+            pagesWithFlagMoves(
                 pages,
-                sentMoves.flatMap(({ drop }) => drop ?? []),
+                sentMoves.flatMap(({ pageId, beat }) =>
+                    beat === null ? [] : { pageId, beat },
+                ),
             ),
         [pages, sentMoves],
     );
@@ -1022,7 +1031,10 @@ export const TimelineRuler = memo(function TimelineRuler({
         [draggedFlag, flagPages],
     );
     const pageBoxes = useMemo(() => {
-        const shown = previewPagesForFlag(flagPages, flagPreview);
+        const shown = pagesWithFlagMoves(
+            flagPages,
+            flagPreview ? [flagPreview] : [],
+        );
         return shown === flagPages ? flagBoxes : pageBoxesOf(shown, beatCount);
     }, [beatCount, flagBoxes, flagPreview, flagPages]);
     const pageRanges = useMemo(
@@ -1120,7 +1132,7 @@ export const TimelineRuler = memo(function TimelineRuler({
                     preview={flagPreview}
                     onPreviewChange={setDraggedFlag}
                     saving={sentMoves.length > 0}
-                    onSent={onFlagSent}
+                    onSend={sendFlagMove}
                     onSelectPage={selectPage}
                     selectedBoxIds={selectedBoxIds}
                     lineBeats={lineBeats}
