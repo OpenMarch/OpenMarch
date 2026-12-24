@@ -1,0 +1,62 @@
+---
+import Testimonial from "@/components/home/testimonials/Testimonial.astro";
+import { Button } from "@openmarch/ui";
+
+import carolineSrc from "@/assets/testimonials/caroline.jpg";
+import ashburnSrc from "@/assets/testimonials/ashburn26.png";
+import { Image } from "astro:assets";
+---
+
+<section id="testimonials" class="flex flex-col items-center gap-16">
+    <div
+        class="flex w-full items-center justify-between gap-8 max-md:flex-col max-md:items-start"
+    >
+        <h2 class="text-h2">Changing how ensembles design and perform</h2>
+        <a href="/user-stories"><Button>See all user stories</Button></a>
+    </div>
+    <div
+        class="grid w-full grid-cols-3 gap-8 max-[900px]:grid-cols-2 max-md:grid-cols-1"
+    >
+        <a
+            href="/blog/2025-11-10-caroline-hss-visit"
+            class="col-span-2 flex items-center gap-8 overflow-hidden rounded-[1.125rem] border border-stroke bg-fg-1 p-12 hover:border-accent duration-150 max-md:col-span-1 max-md:flex-col max-md:items-stretch"
+        >
+            <Image
+                src={carolineSrc}
+                width={447.06}
+                height={243}
+                alt="Caroline High School"
+                class="h-full w-auto aspect-video rounded-6 object-cover max-md:w-full"
+            />
+            <div class="flex min-w-0 w-full flex-col gap-8 p-6">
+                <p class="text-text-subtitle text-body">
+                    Caroline HS, Carter King
+                </p>
+                <p class="text-h4 max-md:text-h5 text-text leading-relaxed">
+                    “OpenMarch suited every need I had. It was easy to use, free
+                    to use, and powerful enough for my program.”
+                </p>
+                <span class="text-body text-accent">Watch interview →</span>
+            </div>
+        </a>
+        <Testimonial
+            title="OM @ Silent Command Ashburn"
+            bgImageSrc={ashburnSrc}
+        />
+        <Testimonial
+            title="Citrus Hill HS"
+            author="Randy Nguyen"
+            href="/blog/2026-2-1_citrus-hs"
+        >
+            “I cannot recommend it enough to any educator looking to empower
+            themselves and their students.”
+        </Testimonial>
+        <Testimonial title="Sunbright HS" author="Brandon Wright">
+            “OpenMarch has been the most accessible and easy to use. It’s been a
+            lifesaver.”
+        </Testimonial>
+        <Testimonial title="Bettendorf HS" author="Aubrey Weber">
+            “Do it. Just try it. It's free. There's no disadvantage.”
+        </Testimonial>
+    </div>
+</section>

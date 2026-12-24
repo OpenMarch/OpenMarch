@@ -4,6 +4,7 @@ import {
     MegaphoneIcon,
     BuildingsIcon,
     PersonSimpleIcon,
+    DesktopIcon,
 } from "@phosphor-icons/react";
 
 import shapeBoxDark from "@/assets/editor/shapebox.dark.png";
@@ -21,10 +22,11 @@ import fieldLight from "@/assets/editor/field.light.png";
 import timelineDark from "@/assets/editor/timeline.dark.png";
 import timelineLight from "@/assets/editor/timeline.light.png";
 
-import college from "@/assets/editor/3d/college.png";
+import indoor from "@/assets/editor/3d/indoor.png";
 import corner from "@/assets/editor/3d/corner.png";
 import jmuLogo from "@/assets/unis/jmu.png";
 import gwuLogo from "@/assets/unis/gwu.png";
+import towsonLogo from "@/assets/unis/towson.png";
 ---
 
 <div id="features" class="flex w-full flex-col gap-16">
@@ -147,11 +149,12 @@ import gwuLogo from "@/assets/unis/gwu.png";
             <h3 class="text-h3">Watch in any venue</h3>
             <p class="text-body leading-relaxed text-text-subtitle">
                 View your show perform live in many venues, from any time of
-                day. Watch from any angle, you can even spectate a marcher.
+                day. Watch from any angle, you can even spectate specific
+                marchers.
             </p>
             <Image
-                src={college}
-                alt="3D show preview in a venue"
+                src={indoor}
+                alt="3D show preview in an indoor venue"
                 class="aspect-[1623/960] w-full rounded-6 border border-stroke object-cover"
             />
         </article>
@@ -175,9 +178,9 @@ import gwuLogo from "@/assets/unis/gwu.png";
     <h2 class="text-h1 max-[580px]:text-h2 text-center">
         Flexible &amp; easy to use
     </h2>
-    <div class="grid w-full grid-cols-3 gap-10 max-[850px]:grid-cols-1">
+    <div class="grid w-full grid-cols-2 gap-10 max-[850px]:grid-cols-1">
         <article
-            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col justify-center items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <MegaphoneIcon
                 size={32}
@@ -193,7 +196,7 @@ import gwuLogo from "@/assets/unis/gwu.png";
             </p>
         </article>
         <article
-            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col justify-center items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <BuildingsIcon
                 size={32}
@@ -206,21 +209,43 @@ import gwuLogo from "@/assets/unis/gwu.png";
                 Teach drill writing in the classroom with an easy to use tool,
                 empower the next generation of band directors.
             </p>
-            <div class="mt-auto flex items-center justify-center gap-12">
+            <div
+                class="mt-12 flex flex-wrap items-center justify-center gap-16"
+            >
                 <Image
                     src={jmuLogo}
                     alt="James Madison University"
-                    class="h-16 w-auto dark:invert"
+                    class="h-20 w-auto dark:invert"
                 />
                 <Image
                     src={gwuLogo}
                     alt="Gardner-Webb University"
-                    class="h-16 w-auto dark:invert"
+                    class="h-20 w-auto dark:invert"
+                />
+                <Image
+                    src={towsonLogo}
+                    alt="Towson University"
+                    class="h-20 w-auto dark:invert"
                 />
             </div>
         </article>
         <article
-            class="flex h-full flex-col items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+            class="flex h-full flex-col justify-center items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
+        >
+            <DesktopIcon
+                size={32}
+                weight="regular"
+                aria-hidden="true"
+                className="mx-auto shrink-0 text-accent"
+            />
+            <h3 class="text-h3">For professionals</h3>
+            <p class="text-body leading-relaxed text-text-subtitle">
+                Create, edit, and refine drill for your next production. Bring
+                your creative vision to life and design shows with confidence.
+            </p>
+        </article>
+        <article
+            class="flex h-full flex-col justify-center items-center gap-12 rounded-6 border border-stroke bg-fg-1 p-24 text-center max-[580px]:p-16"
         >
             <PersonSimpleIcon
                 size={32}

@@ -15,8 +15,7 @@ import ensembleDark from "@/assets/omo/ensembledark.png";
 import ensembleLight from "@/assets/omo/ensemblelight.png";
 
 import account from "@/assets/otm/account.png";
-import homeDark from "@/assets/otm/homedark.png";
-import homeLight from "@/assets/otm/homelight.png";
+import home from "@/assets/otm/home.png";
 import viewDark from "@/assets/otm/viewdark.png";
 import viewLight from "@/assets/otm/viewlight.png";
 import viewVertDark from "@/assets/otm/viewvertdark.png";
@@ -66,9 +65,11 @@ const steps = [
             class="grid min-h-340 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-8 max-[850px]:grid-cols-1"
         >
             <article
-                class="grid h-384 min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] overflow-hidden rounded-6 border border-stroke bg-fg-1 max-[850px]:h-auto max-[640px]:grid-cols-1"
+                class="grid-cols-2 grid h-384 min-w-0 overflow-hidden rounded-6 border border-stroke bg-fg-1 max-[850px]:h-auto max-[640px]:grid-cols-1"
             >
-                <div class="flex flex-col gap-12 p-24 max-[520px]:p-16">
+                <div
+                    class="flex flex-col self-center gap-12 p-24 max-[520px]:p-16"
+                >
                     <h3 class="text-h3 max-[580px]:text-h4">
                         Full drill visualization
                     </h3>
@@ -81,27 +82,7 @@ const steps = [
                 <div
                     class="relative flex min-h-340 items-start justify-center overflow-hidden px-16 pt-16"
                 >
-                    <span class="shrink-0 translate-x-24 translate-y-48">
-                        <Image
-                            src={homeDark}
-                            alt="On The Move drill library"
-                            width={535}
-                            height={1094}
-                            format="webp"
-                            quality={80}
-                            class="hidden aspect-535/1094 h-400 w-auto dark:block max-[640px]:h-360"
-                        />
-                        <Image
-                            src={homeLight}
-                            alt="On The Move drill library"
-                            width={535}
-                            height={1094}
-                            format="webp"
-                            quality={80}
-                            class="block aspect-535/1094 h-400 w-auto dark:hidden max-[640px]:h-360"
-                        />
-                    </span>
-                    <span class="z-2 shrink-0 -translate-x-16">
+                    <span class="z-2 shrink-0">
                         <Image
                             src={viewVertDark}
                             alt="On The Move vertical drill viewer"
@@ -202,7 +183,9 @@ const steps = [
             <article
                 class="grid h-384 min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] overflow-hidden rounded-6 border border-stroke bg-fg-1 max-[850px]:h-auto max-[640px]:grid-cols-1"
             >
-                <div class="flex flex-col gap-12 p-24 max-[520px]:p-16">
+                <div
+                    class="flex self-center flex-col gap-12 p-24 max-[520px]:p-16"
+                >
                     <h3 class="text-h3 max-[580px]:text-h4">
                         No student accounts required
                     </h3>

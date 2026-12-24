@@ -35,7 +35,7 @@ const schools = [
 
 <section class="flex w-full min-w-0 flex-col gap-8" id="desktop">
     <div
-        class="flex items-center grid grid-cols-5 gap-8 rounded-6 max-[760px]:flex-col max-[760px]:items-start"
+        class="items-center grid grid-cols-5 gap-8 rounded-6 max-[760px]:flex-col max-[760px]:items-start"
     >
         <Image
             src={tabletSrc}
@@ -71,10 +71,10 @@ const schools = [
                     ) : (
                         <span class="text-h5">{school.name}</span>
                     )}
-                    <p class="text-body">{school.author}</p>
-                    <p class="text-body text-text-subtitle leading-relaxed">
+                    <p class="text-h4 max-md:text-h5 text-text leading-relaxed">
                         “{school.content}”
                     </p>
+                    <p class="text-body text-text-subtitle">{school.author}</p>
                 </div>
             ))
         }

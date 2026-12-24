@@ -33,21 +33,26 @@ const optimizedImg = bgImageSrc
             <div class="flex h-full flex-col gap-8 p-12">
                 <div class="flex min-w-0 flex-1 flex-col gap-8 p-6">
                     <div class="flex w-full items-center justify-between gap-8">
-                        <h3 class="text-h5">
-                            {logo ? (
-                                <Image
-                                    src={logo}
-                                    alt={title}
-                                    class="h-20 w-auto dark:invert"
-                                />
-                            ) : (
-                                title
-                            )}
-                        </h3>
-                        {author && <p class="text-body">{author}</p>}
+                        {author ? (
+                            <p class="text-subtitle text-text-subtitle">
+                                {title}, {author.split(",")[0]}
+                            </p>
+                        ) : (
+                            <h3 class="text-h5">
+                                {logo ? (
+                                    <Image
+                                        src={logo}
+                                        alt={title}
+                                        class="h-20 w-auto dark:invert"
+                                    />
+                                ) : (
+                                    title
+                                )}
+                            </h3>
+                        )}
                     </div>
                     {Astro.slots.has("default") && (
-                        <p class="text-text-subtitle text-body leading-[150%]">
+                        <p class="text-h4 max-md:text-h5 text-text leading-relaxed">
                             <slot />
                         </p>
                     )}
@@ -58,7 +63,7 @@ const optimizedImg = bgImageSrc
                         </span>
                     )}
                 </div>
-                {optimizedImg && (
+                {optimizedImg && !author && (
                     <Image
                         src={bgImageSrc!}
                         alt={`${title} testimonial`}
@@ -77,21 +82,26 @@ const optimizedImg = bgImageSrc
             <div class="flex h-full flex-col gap-8 p-12">
                 <div class="flex min-w-0 flex-1 flex-col gap-8 p-6">
                     <div class="flex w-full items-center justify-between gap-8">
-                        <h3 class="text-h5">
-                            {logo ? (
-                                <Image
-                                    src={logo}
-                                    alt={title}
-                                    class="h-20 w-auto dark:invert"
-                                />
-                            ) : (
-                                title
-                            )}
-                        </h3>
-                        {author && <p class="text-body">{author}</p>}
+                        {author ? (
+                            <p class="text-subtitle text-text-subtitle">
+                                {title}, {author.split(",")[0]}
+                            </p>
+                        ) : (
+                            <h3 class="text-h5">
+                                {logo ? (
+                                    <Image
+                                        src={logo}
+                                        alt={title}
+                                        class="h-20 w-auto dark:invert"
+                                    />
+                                ) : (
+                                    title
+                                )}
+                            </h3>
+                        )}
                     </div>
                     {Astro.slots.has("default") && (
-                        <p class="text-text-subtitle text-body leading-[150%]">
+                        <p class="text-h4 max-md:text-h5 text-text leading-relaxed">
                             <slot />
                         </p>
                     )}
@@ -105,7 +115,7 @@ const optimizedImg = bgImageSrc
                         </a>
                     )}
                 </div>
-                {optimizedImg && (
+                {optimizedImg && !author && (
                     <Image
                         src={bgImageSrc!}
                         alt={`${title} testimonial`}

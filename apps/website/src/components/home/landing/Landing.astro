@@ -1,13 +1,13 @@
 ---
 import { getImage, Image } from "astro:assets";
 import { Badge, Button, Switch } from "@openmarch/ui";
-import LandingImages from "@/components/home/LandingImages.tsx";
+import LandingImages from "@/components/home/landing/LandingImages";
 import otmViewDark from "@/assets/otm/viewdark.png";
 import otmViewLight from "@/assets/otm/viewlight.png";
 import fieldDark from "@/assets/editor/field.dark.png";
 import fieldLight from "@/assets/editor/field.light.png";
 import sideline from "@/assets/editor/3d/sideline.png";
-import { LogoOnTheMove } from "../Logos";
+import { LogoOnTheMove } from "@/components/Logos.tsx";
 
 // LandingImages is a React island, so its pictures are resized here
 const [editorDark, editorLight, preview] = await Promise.all(
