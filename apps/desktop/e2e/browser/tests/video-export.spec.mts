@@ -115,6 +115,16 @@ function frameAt(file: string, seconds: number) {
     };
 }
 
+/** The darkest and brightest of a frame's pixels at `seconds`, 0 to 255, drawn small. */
+function brightnessRange(file: string, seconds: number): [number, number] {
+    const gray = execFileSync("ffmpeg", [
+        ...["-v", "error", "-ss", String(seconds), "-i", file],
+        ...["-frames:v", "1", "-vf", "scale=64:36", "-f", "rawvideo"],
+        ...["-pix_fmt", "gray", "-"],
+    ]);
+    return [Math.min(...gray), Math.max(...gray)];
+}
+
 /** Within video compression's error of each other. */
 const close = (a: number[], b: number[]) =>
     a.every((value, i) => Math.abs(value - b[i]) <= 40);
@@ -456,6 +466,65 @@ test.describe("with props at their size, seen from the performers' side (#1265)"
         );
         expect(middle.y, "11 is below 12").toBeGreaterThan(left.y);
         expect(middle.y, "11 is below 10").toBeGreaterThan(right.y);
+    });
+});
+
+test.describe("filming the 3D View with one camera", () => {
+    test("offers the venue's cameras, without the Director cameras still being built", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        const picture = page.getByTestId("video-picture");
+        await expect(picture).toHaveText("2D field");
+        // Quality is a 3D picture's
+        await expect(page.getByTestId("video-quality")).toHaveCount(0);
+        await picture.click();
+        // The cameras are listed once their venue is built
+        await expect(
+            page.getByRole("option", { name: "Press box", exact: true }),
+        ).toBeVisible({ timeout: 60_000 });
+        await expect(
+            page.getByRole("option", { name: /Director cameras/ }),
+        ).toHaveCount(0);
+    });
+});
+
+test.describe("a short show filmed by one camera", () => {
+    // Without a graphics card a 3D frame takes seconds to draw: half a second of show
+    test.use({
+        seedSql: seedShowSql({
+            beats: 8,
+            beatSeconds: 0.0625,
+            pageStarts: [1],
+            marchers: [{ id: 1, section: "Trumpet", prefix: "T", order: 1 }],
+            positions: [[[1, 700, 300]], [[1, 720, 300]]],
+        }),
+    });
+
+    test("saves a video filmed by the camera", async ({ show }) => {
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        await page.getByTestId("video-picture").click();
+        await page
+            .getByRole("option", { name: "Press box", exact: true })
+            .click({ timeout: 60_000 });
+        await page.getByTestId("video-quality").click();
+        await page.getByRole("option", { name: "Draft" }).click();
+        await page.getByRole("combobox", { name: "1080p" }).click();
+        await page.getByRole("option", { name: "720p" }).click();
+        await exportVideo(page);
+
+        const video = probe(show.videoExportPath);
+        expect(video.width).toBe(1280);
+        expect(video.height).toBe(720);
+        expect(video.duration).toBeGreaterThan(0.4);
+        expect(video.duration).toBeLessThan(0.7);
+        // A picture, not a blank frame: grass, stands and sky differ in brightness
+        const [low, high] = brightnessRange(show.videoExportPath, 0.2);
+        expect(high - low).toBeGreaterThan(60);
     });
 });
 

@@ -61,7 +61,6 @@ import { useShallow } from "zustand/react/shallow";
 import { notesHtmlToPlainText, truncateHtmlNotes } from "@/utilities/notesText";
 import Constants from "@/global/Constants";
 import { db } from "@/global/database/db";
-import { cameraLaneAvailable } from "@/cameraLane/available";
 import PictureChoice, {
     FIELD_PICTURE,
     QualityChoice,
@@ -1702,13 +1701,11 @@ function VideoExport() {
     return (
         <div className="flex flex-col gap-16">
             <Form.Root className="grid grid-cols-2 gap-24">
-                {cameraLaneAvailable() && (
-                    <PictureChoice
-                        value={picture}
-                        onChange={setPicture}
-                        className="col-span-2"
-                    />
-                )}
+                <PictureChoice
+                    value={picture}
+                    onChange={setPicture}
+                    className="col-span-2"
+                />
                 {is3d && (
                     <QualityChoice
                         value={quality3d}
