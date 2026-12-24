@@ -29,6 +29,10 @@ for (const music of [false, true])
         }) => {
             const { page } = show;
             await expectCanvasMatchesShow(show);
+            if (music)
+                await expect(
+                    page.getByText("Failed to decode audio file").first(),
+                ).toBeVisible();
             await page.waitForTimeout(1500);
             await page.keyboard.press("Space");
             const seen = await page.evaluate(
