@@ -520,7 +520,8 @@ test.describe("a short show filmed by one camera", () => {
             .click({ timeout: 60_000 });
         await page.getByTestId("video-quality").click();
         await page.getByRole("option", { name: "Draft" }).click();
-        await page.getByRole("combobox", { name: "1080p" }).click();
+        // It starts on 1080p, or 720p on a touch screen
+        await page.getByRole("combobox", { name: /^(1080p|720p)$/ }).click();
         await page.getByRole("option", { name: "720p" }).click();
         await exportVideo(page);
 
