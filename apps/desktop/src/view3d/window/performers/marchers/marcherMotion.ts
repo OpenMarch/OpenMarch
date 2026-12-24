@@ -437,6 +437,12 @@ export function planShow(
  */
 export const STEP_AHEAD = 1;
 
+/**
+ * While they face their direction of travel, performers read their paths a
+ * count ahead, a share of them each frame: not all in the frame a count starts.
+ */
+const TRAVEL_READ_FRAMES = 8;
+
 /** A slot's cursor while it stands in the closed position (`updateClosed`). */
 const CLOSED = -2;
 /** A slot's cursor while it plays a pit instrument (`update`'s `players`). */
@@ -482,6 +488,8 @@ export class MarcherMotion {
     private readonly chosen: (Uint8Array | null)[];
     /** The plan count the last `update` played. */
     private lastPlanC = Number.NaN;
+    /** Frames drawn, to share out the reading of paths (`TRAVEL_READ_FRAMES`). */
+    private frames = 0;
     /** The next `update` may switch anywhere (after `updateClosed`). */
     private freeNext = true;
     private seenVersion = -1;
@@ -702,6 +710,7 @@ export class MarcherMotion {
         this.pickChanges(planCount, paused || this.freeNext);
         this.freeNext = false;
         this.updateHorns(count);
+        this.frames++;
         for (let i = 0; i < this.plans.length; i++) {
             const plan = this.plans[i];
             if (!plan || plan.events.length === 0) continue;
@@ -725,6 +734,8 @@ export class MarcherMotion {
             }
             this.glide(i, podium ? null : plan, planCount);
             if (headings) headings[i] = headingAt(plan, planCount);
+            if ((i + this.frames) % TRAVEL_READ_FRAMES === 0)
+                plan.travel?.at(planCount + 1);
             if (!placed[i]) continue;
             bodyAt(
                 this.manifest,

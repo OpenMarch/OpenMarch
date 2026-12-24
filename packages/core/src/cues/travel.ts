@@ -48,6 +48,9 @@ function direction(
         : null;
 }
 
+/** One stretch of the path: the direction it starts in, and how much it turns by its end. */
+type Stretch = readonly [from: number, turn: number];
+
 /**
  * Goes evenly between directions measured one after another (`sample`; null while still), each
  * the path's direction halfway through its stretch, without crossing a corner.
@@ -73,14 +76,14 @@ function evenly(sample: (i: number) => number | null) {
     const share = (i: number): number => (isCorner(i) ? 0 : change(i) / 2);
     return {
         change,
-        /** The direction `u` (0 to 1) of the way through stretch `i` */
-        within(i: number, u: number): number | null {
+        /** Stretch `i`, or null while still */
+        stretch(i: number): Stretch | null {
             const heading = sample(i);
             if (heading === null) return null;
             // beside a stop, the path bends as it does on the stretch's other side
             const into = share(sample(i - 1) === null ? i + 1 : i);
             const out = share(sample(i + 1) === null ? i : i + 1);
-            return wrap(heading - into + (out + into) * u);
+            return [heading - into, out + into];
         },
     };
 }
@@ -141,13 +144,31 @@ export function travelHeadings(
         }
         return wobbly;
     };
+    const byCount = new Map<number, readonly (Stretch | null)[]>();
+    /** Count `c` in `SAMPLES` stretches, worked out once: playback reads it every frame */
+    const stretchesOf = (c: number): readonly (Stretch | null)[] => {
+        let stretches = byCount.get(c);
+        if (!stretches) {
+            // the counts beside it too, so the hand's last twitch doesn't show
+            const whole =
+                isWobbly(c) || isWobbly(c - 1) || isWobbly(c + 1)
+                    ? coarse.stretch(c)
+                    : undefined;
+            stretches = Array.from({ length: SAMPLES }, (_, k) => {
+                if (whole === undefined) return fine.stretch(c * SAMPLES + k);
+                if (whole === null) return null;
+                const turn = whole[1] / SAMPLES;
+                return [whole[0] + turn * k, turn] as const;
+            });
+            byCount.set(c, stretches);
+        }
+        return stretches;
+    };
     /** The direction `u` (0 to 1) of the way through sample `i` */
     const within = (i: number, u: number): number | null => {
         const c = Math.floor(i / SAMPLES);
-        // the counts beside it too, so the hand's last twitch doesn't show
-        return isWobbly(c) || isWobbly(c - 1) || isWobbly(c + 1)
-            ? coarse.within(c, (i - c * SAMPLES + u) / SAMPLES)
-            : fine.within(i, u);
+        const stretch = stretchesOf(c)[i - c * SAMPLES];
+        return stretch ? wrap(stretch[0] + stretch[1] * u) : null;
     };
     return {
         steps,
