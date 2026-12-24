@@ -118,16 +118,16 @@ export function getRoundCoordinates({
         let newX = marcherPage.x as number;
         let newY = marcherPage.y as number;
 
+        // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
         if (xAxis && denominatorX > 0) {
             const xStepsFromOrigin =
-                stepsPerPixel * (origin.xPixels - (marcherPage.x as number));
+                stepsPerPixel * ((marcherPage.x as number) - origin.xPixels);
             const roundedXSteps =
                 Math.round(xStepsFromOrigin * denominatorX) / denominatorX;
-            newX = origin.xPixels - roundedXSteps / stepsPerPixel;
+            newX = origin.xPixels + roundedXSteps / stepsPerPixel;
             newX = Math.round(newX * EPSILON) / EPSILON;
         }
         if (yAxis && denominatorY > 0) {
-            // Counted the same way as a drag (`getRoundCoordinates2`), so a tie goes to the same line
             const yStepsFromOrigin =
                 stepsPerPixel * ((marcherPage.y as number) - origin.yPixels);
             const roundedYSteps =

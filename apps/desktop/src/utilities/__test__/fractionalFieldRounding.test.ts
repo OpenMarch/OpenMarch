@@ -219,6 +219,23 @@ describe("a marcher exactly between two grid lines", () => {
                 2,
             );
         }
+        for (const between of [-2.5, -0.5, 0.5, 1.5]) {
+            const x = fp.centerFrontPoint.xPixels + between * fp.pixelsPerStep;
+            const [snapped] = getRoundCoordinates({
+                marcherPages: [{ ...marcher(fp, 0), x }],
+                denominatorX: 1,
+                denominatorY: 1,
+                fieldProperties: fp,
+                xAxis: true,
+                yAxis: false,
+            });
+            const dragged = getRoundCoordinates2({
+                coordinate: { xPixels: x, yPixels: 0 },
+                uiSettings: { coordinateRounding: ONE_STEP },
+                fieldProperties: fp,
+            });
+            expect(snapped!.x, `${between}`).toBeCloseTo(dragged.xPixels, 2);
+        }
     });
 });
 
