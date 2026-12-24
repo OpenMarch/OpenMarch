@@ -41,6 +41,32 @@ describe("useSavedTimelineZoom", () => {
         });
     });
 
+    const zoomOn = () => {
+        const { result, unmount } = renderHook(useSavedTimelineZoom);
+        act(() => result.current.onPixelsPerBeatChange(3));
+        act(() => result.current.onZoomFittedChange(false));
+        act(() => result.current.onPixelsPerBeatChange(5));
+        return unmount;
+    };
+
+    it("keeps the last zoom, not its first step, in the timeline that takes its place", () => {
+        // Preview's timeline is rendered before the editor's has gone
+        zoomOn();
+        const next = renderHook(useSavedTimelineZoom);
+        expect(next.result.current.pixelsPerBeat).toBe(5);
+    });
+
+    it("keeps it when the timeline goes away", () => {
+        zoomOn()();
+        expect(saved()).toEqual([5, false]);
+    });
+
+    it("keeps it when the page is reloaded", () => {
+        zoomOn();
+        window.dispatchEvent(new Event("pagehide"));
+        expect(saved()).toEqual([5, false]);
+    });
+
     it("saves a zoom that goes on once it rests", () => {
         const { result } = renderHook(useSavedTimelineZoom);
         act(() => result.current.onPixelsPerBeatChange(3));
