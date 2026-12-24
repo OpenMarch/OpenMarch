@@ -55,7 +55,7 @@ import {
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
 import type { HeldHornEvent } from "@/view3d/core/marchers/equipmentSpans";
-import { hornPlay } from "./hornRows";
+import { hornPlay, silkInPlaneAt } from "./hornRows";
 import type { ChannelPlay, FeetPlay } from "@/view3d/render/channelState";
 import { feetPlayOf, upperBodySway } from "./upperBodySway";
 import type { LiveSiteIndex, SiteRef } from "./liveSites";
@@ -884,13 +884,30 @@ export class MarcherMotion {
      */
     heldPlayAt(slot: number, count: number): ChannelPlay | null | undefined {
         const h = this.horns[slot];
-        if (!h || h.events.length === 0) return undefined;
-        const e =
-            h.events[
-                Math.max(hornEventAt(h.events, count), this.runStart(slot))
-            ];
+        const e = this.heldEventAt(slot, count);
+        if (!h || !e) return undefined;
         const family = "held" in e ? e.family : h.family;
         return family ? hornPlay(e, family, this.bodies.bake.rows) : null;
+    }
+
+    /** How far what {@link heldPlayAt} has it play then holds its silk in the plane its pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    inPlaneAt(slot: number, count: number): number {
+        const events = this.horns[slot]?.events ?? [];
+        if (events.length === 0) return 0;
+        const first = this.runStart(slot);
+        const at = Math.max(hornEventAt(events, count), first);
+        return silkInPlaneAt(events, at, count, first);
+    }
+
+    /** The event slot `slot` plays at `count`, its piece now held all along; undefined for a slot with none. */
+    private heldEventAt(
+        slot: number,
+        count: number,
+    ): HornEvent | HeldHornEvent | undefined {
+        const events = this.horns[slot]?.events ?? [];
+        return events[
+            Math.max(hornEventAt(events, count), this.runStart(slot))
+        ];
     }
 
     /**

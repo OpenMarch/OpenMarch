@@ -253,6 +253,26 @@ describe("a Line point's menu (#569)", () => {
         expect(hint.previousElementSibling).toBe(set);
     });
 
+    it("leaves the hint off a placed line's point a marcher stands on (#1700)", () => {
+        const sections = lineTool.menu!.sections(L, 8, "p1", {
+            marcherOn: (at) => at.x === 40 && at.y === 0,
+        })!;
+        act(() =>
+            useHandleMenuStore.setState({
+                menu: {
+                    at: { x: 0, y: 0 },
+                    key: "p1",
+                    sections,
+                    pick: vi.fn(),
+                },
+            }),
+        );
+        renderMenu();
+        const set = screen.getByRole("group", { name: "Corner type" });
+        expect(screen.queryByTestId("shape-menu-hint")).toBeNull();
+        expect(set.hasAttribute("aria-describedby")).toBe(false);
+    });
+
     it("reaches every entry with the arrow keys, greyed answers included", async () => {
         show(L);
         const reached: (string | null)[] = [];

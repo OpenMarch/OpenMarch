@@ -126,7 +126,14 @@ const hasHandOn = (k: Pick<MoveKey, "right" | "left">) =>
     "on" in k.right || "on" in k.left;
 
 /** Each family's model, for where the piece ends. */
-const MODEL = { flag: "flag6", rifle: "rifle", sabre: "sabre" } as const;
+const MODEL = {
+    flag: "flag6",
+    rifle: "rifle",
+    sabre: "sabre",
+    // a pair's checked piece is the right hand's flag; the left's has checks of its own
+    swingFlag: "swingFlag",
+    doubleSwingFlag: "swingFlag",
+} as const;
 const spans = new Map<GuardFamilyId, [number, number]>();
 /** Where the piece's two ends sit along its +Z, meters from its origin, measured off its model. */
 function spanOf(family: GuardFamilyId): [number, number] {

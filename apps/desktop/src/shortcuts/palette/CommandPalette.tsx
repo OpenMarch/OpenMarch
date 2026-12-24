@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
 import * as RadixDialog from "@radix-ui/react-dialog";
+import { ignoreToasterInteraction } from "@openmarch/ui";
 import {
     CaretRightIcon,
     MagnifyingGlassIcon,
@@ -420,6 +421,7 @@ export default function CommandPalette() {
                 <RadixDialog.Content
                     className="command-palette palette-shell"
                     aria-describedby={undefined}
+                    onInteractOutside={ignoreToasterInteraction}
                     onOpenAutoFocus={(event) => {
                         if (focusInput) return;
                         // Focus the dialog itself, so nothing opens a keyboard

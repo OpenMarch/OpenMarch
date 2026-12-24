@@ -1,10 +1,13 @@
 /**
  * The color guard's families: each one's positions (as holds) and moves,
- * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`). This file joins
- * them into one registry; `holds.ts` also imports the three for its hold
- * tables. Positions are addressed by their Position cue value's id, without
- * the "builtin:" prefix. How to add a position or a move: docs/3d/guard/README.md.
- * Pure: no three.js.
+ * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`, and `swing.ts`
+ * for both swing flag families). This file joins them into one registry;
+ * `holds.ts` also imports them for its hold tables. Positions are
+ * addressed by their Position cue value's id, without the "builtin:"
+ * prefix. A value's prefix names the families that play it: `swing.*` is
+ * played by a swing flag and by double swing flags, each in its own way
+ * (`guardMoveIn`). How to add a position or a move:
+ * docs/3d/guard/README.md. Pure: no three.js.
  */
 import { currentCueValueId } from "@openmarch/core";
 import {
@@ -17,6 +20,7 @@ import { FLAG } from "./flag";
 import type { GuardFamilyId, GuardMove } from "./move";
 import { RIFLE } from "./rifle";
 import { SABRE } from "./sabre";
+import { DOUBLE_SWING, SWING } from "./swing";
 
 export type { GuardFamilyId } from "./move";
 
@@ -33,14 +37,46 @@ export const GUARD_FAMILIES: Readonly<Record<GuardFamilyId, GuardFamily>> = {
     flag: FLAG,
     rifle: RIFLE,
     sabre: SABRE,
+    swingFlag: SWING,
+    doubleSwingFlag: DOUBLE_SWING,
 };
 
+/**
+ * Each Position cue value prefix and the families that play its values,
+ * the first being the one a move is planned by: a swing flag's and double
+ * swing flags' moves keep the same counts, so the planner, which doesn't
+ * know the piece, plans either by the single flag's.
+ */
+export const GUARD_VALUE_FAMILIES = {
+    flag: ["flag"],
+    rifle: ["rifle"],
+    sabre: ["sabre"],
+    swing: ["swingFlag", "doubleSwingFlag"],
+} as const satisfies Record<string, readonly GuardFamilyId[]>;
+export type GuardValuePrefix = keyof typeof GUARD_VALUE_FAMILIES;
+
+/** The prefix of `family`'s values: "swing" for both swing flag families. */
+export function valuePrefixOf(family: GuardFamilyId): GuardValuePrefix {
+    for (const [prefix, families] of Object.entries(GUARD_VALUE_FAMILIES))
+        if ((families as readonly string[]).includes(family))
+            return prefix as GuardValuePrefix;
+    throw new Error(`no value prefix for ${family}`);
+}
+
 /** A hold by state, as today, or by guard position id. */
-export type HoldRef = HoldState | `${GuardFamilyId}.${string}`;
+export type HoldRef = HoldState | `${GuardValuePrefix}.${string}`;
 
 /** Own keys only: "constructor" and the like are not families. */
 const isGuardFamily = (family: string): family is GuardFamilyId =>
     Object.hasOwn(GUARD_FAMILIES, family);
+
+/** The families that play values of `id`'s prefix, the planning one first; none for another id. */
+function familiesOfId(id: string): readonly GuardFamilyId[] {
+    const prefix = id.slice(0, id.indexOf("."));
+    return Object.hasOwn(GUARD_VALUE_FAMILIES, prefix)
+        ? GUARD_VALUE_FAMILIES[prefix as GuardValuePrefix]
+        : [];
+}
 
 /** Whether `ref` is a horn state rather than a guard position. */
 export const isHoldState = (ref: HoldRef): ref is HoldState =>
@@ -66,17 +102,31 @@ const BUILTIN = "builtin:";
 export function guardPositionOf(value: string | null): HoldRef | null {
     if (!value?.startsWith(BUILTIN)) return null;
     const id = currentCueValueId(value).slice(BUILTIN.length);
-    const family = id.slice(0, id.indexOf("."));
-    if (!isGuardFamily(family)) return null;
+    const [family] = familiesOfId(id);
+    if (!family) return null;
     return Object.hasOwn(GUARD_FAMILIES[family].positions, id)
         ? (id as HoldRef)
         : null;
 }
 
-/** The move with id `id` (its cue value without "builtin:", e.g. "rifle.toss"), or null. */
+/**
+ * The move with id `id` (its cue value without "builtin:", e.g.
+ * "rifle.toss") as its value's planning family plays it, or null. Its
+ * timing is the same in every family that plays the value.
+ */
 export function guardMoveById(id: string): GuardMove | null {
-    const family = id.slice(0, id.indexOf("."));
-    if (!isGuardFamily(family)) return null;
+    const [family] = familiesOfId(id);
+    return family ? guardMoveIn(id, family) : null;
+}
+
+/**
+ * The move with id `id` as `family` plays it, or null when `family` doesn't
+ * play it: a flag spin for a swing flag, or a swing circle for a flag.
+ * Double swing flags play the swing flag's values with both hands.
+ */
+export function guardMoveIn(id: string, family: string): GuardMove | null {
+    if (!isGuardFamily(family) || !familiesOfId(id).includes(family))
+        return null;
     const { moves } = GUARD_FAMILIES[family];
     return Object.hasOwn(moves, id) ? moves[id] : null;
 }

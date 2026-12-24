@@ -247,22 +247,11 @@ describe("guard equipment", () => {
         },
     );
 
-    // C4.11's known defect: as a rectangle at the real 52 in pole and 66 in
-    // fly, the double swing's silks dipped into the turf at down 45. The
-    // swing Cut rounds its top fly corner away, and that corner was the low
-    // point.
-    it("keeps the double swing's silks off the turf at down 45, out flat", () => {
-        const m = guardModel("doubleSwingFlag");
-        // the swing holds' "up" state is the down 45 wait (holds.ts)
-        const place = placer(hold("doubleSwingFlag", "up"));
-        let lowest = Infinity;
-        for (const p of silkCloud(m, { rightOnly: true }))
-            lowest = Math.min(lowest, place(p)[1]);
-        expect(lowest).toBeGreaterThan(0);
-    });
-
-    // Hanging, a 66 in fly from a pole at down 45 reaches the turf, and lies
-    // along it: the cloth itself stops at the ground.
+    // Flat to the audience at down 45, a 66 in fly is longer than the way
+    // down to the turf, as a real one's is: the cloth itself stops at the
+    // ground and the rest lies along it. (Until 2026-12-21 the fly trailed
+    // back behind the performer, and this also held the sheet, undraped, off
+    // the turf.)
     it("stops the double swing's hanging silks at the turf at down 45", () => {
         const m = guardModel("doubleSwingFlag");
         const place = placer(hold("doubleSwingFlag", "up"));

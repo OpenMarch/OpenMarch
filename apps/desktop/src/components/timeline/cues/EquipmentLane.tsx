@@ -61,6 +61,7 @@ import {
 import { snapEdgeBeat } from "@/components/timeline/timelineEdgeSnap";
 import { clipHandleWidth } from "@/components/timeline/TimelineClipResize";
 import { TouchHitArea } from "@/components/timeline/TouchHitArea";
+import { useLaneBeats } from "./useLaneBeats";
 import {
     clipEdgeHitInside,
     TOUCH_HIT_SIZE,
@@ -138,6 +139,8 @@ export type ValueLaneKind = "equipment" | "visible";
 /** Each thing held, or on or off the field, as a lane color. */
 const FILL: Readonly<Record<LaneTone, string>> = {
     flag: "bg-accent/60",
+    // swing flags are flags in the lane's colors
+    swing: "bg-accent/60",
     rifle: "bg-yellow/70",
     sabre: "bg-green/70",
     winds: "bg-text/20",
@@ -301,7 +304,7 @@ export function EquipmentLaneView({
     geometry,
     lane,
     show,
-    beats,
+    beats: storedBeats,
     folded,
 }: {
     kind?: ValueLaneKind;
@@ -311,6 +314,8 @@ export function EquipmentLaneView({
     beats: readonly { id: number; duration: number; position: number }[];
     folded: boolean;
 }) {
+    // Past the stored counts too, as far as the timeline draws (#338)
+    const beats = useLaneBeats(storedBeats, geometry.beatCount);
     const { t } = useTranslate();
     const queryClient = useQueryClient();
     // Like move clips, cues don't drag or resize while the show plays

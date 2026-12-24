@@ -48,6 +48,8 @@ export interface SilkHistory {
     feetAt?(slot: number, count: number): FeetPlay | undefined;
     /** What its Horn/Equipment channel plays then, its piece now held all along: null for nothing of its own, undefined for what it plays now. */
     hornAt?(slot: number, count: number): ChannelPlay | null | undefined;
+    /** How far the move it plays then holds its silk in the plane the pole turns in, 0 to 1 (`GuardMove.silkInPlane`). */
+    inPlaneAt?(slot: number, count: number): number;
     /** Changes when the slot's past is another one: a piece picked up, a podium stepped onto. */
     key?(slot: number): number;
     /** How often part of the slot's past has become another one so far: a direction change built, or let go (`liveSites.ts`). */
@@ -183,12 +185,13 @@ export class SilkNets {
             writeSilkNet(this.data, i * this.floats, net, ends, this.more);
         });
         this.texture.needsUpdate = true;
-        this.kept = silks.map(({ bare, values: { aSilk } }) => ({
+        this.kept = silks.map(({ bare, loose, values: { aSilk } }) => ({
             replay: this.springs.replay(),
             cloth: {
                 fly: aSilk[0],
                 header: aSilk[1],
                 bare,
+                loose,
                 body,
                 arms: arms !== null,
             },
@@ -256,6 +259,7 @@ export class SilkNets {
             out[o + 10] = Math.sin(motion[0]);
             out[o + 11] = motion[1] / scale;
             out[o + 12] = motion[2] / scale;
+            out[o + 13] = history?.inPlaneAt?.(slot, c) ?? 0;
             const arms = o + SILK_READ_ARMS;
             if (this.arms) this.armsInto(this.arms, out, arms);
             else out.fill(0, arms, o + SILK_READ_FLOATS);
