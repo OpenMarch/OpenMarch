@@ -94,6 +94,11 @@ export const generateDrillChartExportSVGs = async (args: {
      */
     onlyMarcherIds?: ReadonlySet<number>;
     /**
+     * Draw only this page's charts (the dialog's preview), at the scale the whole show's have. The
+     * page is still one of `sortedPages`.
+     */
+    onlyPageId?: number;
+    /**
      * Who's off the field (Visible cues, fork #1245), checked at each page's end, where its
      * positions are sampled: their dots and drill numbers aren't drawn. Null or left out when the
      * show has no Visible cue.
@@ -120,6 +125,7 @@ export const generateDrillChartExportSVGs = async (args: {
         walkedPaths,
         viewFrom = "audience",
         onlyMarcherIds,
+        onlyPageId,
         offFieldAt,
         items,
     } = args;
@@ -211,6 +217,7 @@ export const generateDrillChartExportSVGs = async (args: {
 
     for (const [pageIndex, drawn] of drawnPages.entries()) {
         const { page, positions, props, dots, dotsById } = drawn;
+        if (onlyPageId !== undefined && page.id !== onlyPageId) continue;
         const chart = (focus?: Parameters<typeof drillChartSvg>[0]["focus"]) =>
             drillChartSvg({
                 fieldProperties,

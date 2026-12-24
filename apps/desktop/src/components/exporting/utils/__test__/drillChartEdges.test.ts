@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { drillChartEdges } from "../drillChartEdges";
 import type { DrillChartDot } from "../drillChartSvg";
@@ -89,8 +90,25 @@ describe("drillChartEdges", () => {
         ).toEqual(PLAIN);
     });
 
-    it("stops at a quarter of the field for someone parked far away", () => {
-        expect(edges([dot(600, height * 5)]).bottom).toBe(height / 4);
+    it("doesn't shrink the field for someone parked too far away to show", () => {
+        expect(edges([dot(600, height * 5), dot(-9999, 300)])).toEqual(PLAIN);
+    });
+
+    it("gives a line's name room beside the field, but not without end", () => {
+        const named = (shortName: string) => {
+            const [first, ...others] = field.yCheckpoints;
+            return drillChartEdges({
+                fieldProperties: new FieldProperties({
+                    ...field,
+                    yCheckpoints: [
+                        { ...first!, terseName: shortName, visible: true },
+                        ...others,
+                    ],
+                }),
+            }).left;
+        };
+        expect(named("WWWW")).toBeGreaterThanOrEqual(86);
+        expect(named("W".repeat(100))).toBe(120);
     });
 
     it("leaves room for the audience mark from the performers' side", () => {

@@ -24,10 +24,14 @@ export interface DrillChartEdges {
 /** What every chart shows past the field, whoever stands there */
 const LEAST_EDGE = 40;
 /**
- * The most a chart grows for performers and props, as a share of the field's size, so one parked
- * far away doesn't shrink the field to nothing. What's farther out is cut off.
+ * How far past the field a chart looks for performers and props: a share of the field's size, but at
+ * least this far, as a front ensemble stands as far from an indoor floor as from a football field.
+ * One parked farther away is left out instead of shrinking the field on every chart.
  */
-const MOST_SHARE = 0.25;
+const REACH_SHARE = 0.25;
+const LEAST_REACH = 200;
+/** The most room the labels beside the field get: a line's short name can be any length */
+const MOST_LABEL_EDGE = 120;
 /** Room past the outermost mark */
 const PADDING = 6;
 /** The rings around a marcher's previous and next spots reach farther than its dot */
@@ -39,7 +43,13 @@ const RING_RADIUS = 12;
  */
 const labelWidth = (label: FieldPlanText) =>
     [...label.text].reduce(
-        (width, char) => width + (/[\p{Lu}\p{N}mw]/u.test(char) ? 0.75 : 0.6),
+        (width, char) =>
+            width +
+            (/[MWm]/.test(char)
+                ? 0.95
+                : /[\p{Lu}\p{N}w]/u.test(char)
+                  ? 0.75
+                  : 0.6),
         0,
     ) * label.fontSize;
 
@@ -49,7 +59,7 @@ function labelEdge(fieldProperties: FieldProperties): number {
         gridLines: false,
         halfLines: false,
     });
-    return Math.max(
+    const needed = Math.max(
         LEAST_EDGE,
         ...texts
             .filter((label) => label.role === "checkpointLabel")
@@ -64,6 +74,7 @@ function labelEdge(fieldProperties: FieldProperties): number {
                 return Math.max(-from, from + wide - width);
             }),
     );
+    return Math.min(needed, MOST_LABEL_EDGE);
 }
 
 /** A courier label's half width: every character is 0.6 em */
@@ -72,7 +83,8 @@ const halfLabel = (label: string) =>
 
 /**
  * The edges that fit the field's labels and the performers and props of every page, so all of an
- * export's charts share one scale. The sides are equal, which keeps the field centered.
+ * export's charts share one scale. The sides are equal, which keeps the field centered. An individual
+ * chart's path isn't measured: one that bows past where its marcher starts and ends can be cut off.
  */
 export function drillChartEdges({
     fieldProperties,
@@ -88,10 +100,14 @@ export function drillChartEdges({
     }[];
 }): DrillChartEdges {
     const { width, height, theme } = fieldProperties;
+    const reachX = Math.max(width * REACH_SHARE, LEAST_REACH);
+    const reachY = Math.max(height * REACH_SHARE, LEAST_REACH);
     let side = 0;
     let top = 0;
     let bottom = 0;
     const fit = (x: number, y: number, dx: number, up: number, down = up) => {
+        if (x < -reachX || x > width + reachX) return;
+        if (y < -reachY || y > height + reachY) return;
         side = Math.max(side, dx - x, x + dx - width);
         top = Math.max(top, up - y);
         bottom = Math.max(bottom, y + down - height);
@@ -122,20 +138,18 @@ export function drillChartEdges({
                 );
         }
     }
-    const room = (reach: number, size: number) =>
-        reach > 0 ? Math.min(reach + PADDING, size * MOST_SHARE) : 0;
-    const sides = Math.max(labelEdge(fieldProperties), room(side, width));
+    const sides = Math.max(labelEdge(fieldProperties), side + PADDING);
     return {
         left: sides,
         right: sides,
         top: Math.max(
             LEAST_EDGE,
-            room(top, height),
+            top + PADDING,
             // The audience mark is there from the performers' side
             viewFrom === "performer"
                 ? audienceMarkReach(fieldProperties) + 8
                 : 0,
         ),
-        bottom: Math.max(LEAST_EDGE, room(bottom, height)),
+        bottom: Math.max(LEAST_EDGE, bottom + PADDING),
     };
 }
