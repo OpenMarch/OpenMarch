@@ -65,6 +65,18 @@ describe("drillChartEdges", () => {
         ).toBe(107);
     });
 
+    it("shows a prop that crosses the reach up to it, and gives its name some room", () => {
+        const across = prop([
+            { x: 500, y: height - 20 },
+            { x: 600, y: height + 900 },
+        ]);
+        expect(edges([], [across]).bottom).toBeGreaterThan(200);
+        const named = prop([{ x: 20, y: 300 }]);
+        expect(
+            edges([], [{ ...named, label: "N".repeat(300) }]).left,
+        ).toBeLessThanOrEqual(120);
+    });
+
     it("fits the page that needs the most", () => {
         expect(
             drillChartEdges({

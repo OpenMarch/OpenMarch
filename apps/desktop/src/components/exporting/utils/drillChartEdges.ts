@@ -30,7 +30,7 @@ const LEAST_EDGE = 40;
  */
 const REACH_SHARE = 0.25;
 const LEAST_REACH = 200;
-/** The most room the labels beside the field get: a line's short name can be any length */
+/** The most room a name gets, a line's beside the field or a prop's: they can be any length */
 const MOST_LABEL_EDGE = 120;
 /** Room past the outermost mark */
 const PADDING = 6;
@@ -79,7 +79,10 @@ function labelEdge(fieldProperties: FieldProperties): number {
 
 /** A courier label's half width: every character is 0.6 em */
 const halfLabel = (label: string) =>
-    (label.length * 0.6 * MARCHER_LABEL_FONT_SIZE) / 2;
+    Math.min(
+        (label.length * 0.6 * MARCHER_LABEL_FONT_SIZE) / 2,
+        MOST_LABEL_EDGE,
+    );
 
 /**
  * The edges that fit the field's labels and the performers and props of every page, so all of an
@@ -105,16 +108,19 @@ export function drillChartEdges({
     let side = 0;
     let top = 0;
     let bottom = 0;
+    const inReach = ({ x, y }: { x: number; y: number }) =>
+        x >= -reachX &&
+        x <= width + reachX &&
+        y >= -reachY &&
+        y <= height + reachY;
     const fit = (x: number, y: number, dx: number, up: number, down = up) => {
-        if (x < -reachX || x > width + reachX) return;
-        if (y < -reachY || y > height + reachY) return;
         side = Math.max(side, dx - x, x + dx - width);
         top = Math.max(top, up - y);
         bottom = Math.max(bottom, y + down - height);
     };
     for (const { dots, props } of pages) {
         for (const dot of dots) {
-            if (dot.offField) continue;
+            if (dot.offField || !inReach(dot)) continue;
             const look = resolveMarcherLook(dot.appearances, theme);
             if (look.visible) fit(dot.x, dot.y, RING_RADIUS, RING_RADIUS);
             if (look.labelVisible)
@@ -127,8 +133,16 @@ export function drillChartEdges({
                 );
         }
         for (const prop of props) {
+            if (!inReach(prop.center)) continue;
+            // One that crosses the reach shows up to it
             for (const ring of prop.silhouettes ?? [prop.points])
-                for (const point of ring) fit(point.x, point.y, 1, 1);
+                for (const { x, y } of ring)
+                    fit(
+                        Math.min(Math.max(x, -reachX), width + reachX),
+                        Math.min(Math.max(y, -reachY), height + reachY),
+                        1,
+                        1,
+                    );
             if (prop.label)
                 fit(
                     prop.center.x,

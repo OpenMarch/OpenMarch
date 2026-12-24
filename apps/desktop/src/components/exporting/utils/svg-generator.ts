@@ -217,7 +217,7 @@ export const generateDrillChartExportSVGs = async (args: {
 
     for (const [pageIndex, drawn] of drawnPages.entries()) {
         const { page, positions, props, dots, dotsById } = drawn;
-        if (onlyPageId !== undefined && page.id !== onlyPageId) continue;
+        const skipped = onlyPageId !== undefined && page.id !== onlyPageId;
         const chart = (focus?: Parameters<typeof drillChartSvg>[0]["focus"]) =>
             drillChartSvg({
                 fieldProperties,
@@ -229,7 +229,7 @@ export const generateDrillChartExportSVGs = async (args: {
             });
 
         if (!individualCharts) {
-            outputSVGs[0]!.push(chart());
+            if (!skipped) outputSVGs[0]!.push(chart());
             continue;
         }
 
@@ -243,6 +243,7 @@ export const generateDrillChartExportSVGs = async (args: {
                 incompleteMarchers.add(index);
                 return;
             }
+            if (skipped) return;
             const previous = positionOn(pageIndex - 1, marcher.id);
             const next = positionOn(pageIndex + 1, marcher.id);
             outputSVGs[index]!.push(
