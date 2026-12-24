@@ -256,3 +256,36 @@ it("2D and 3D face the same way at every instant of a curve, and the feet still 
     const step = Math.atan2(b[0] - a[0], b[1] - a[1]);
     expect(Math.cos(plan.travel!.stepHeading[6]! - step)).toBeCloseTo(1);
 });
+
+it("planning a long curve in 3D leaves its path to be read as it plays", () => {
+    const counts = 400;
+    const beats = Array.from({ length: counts + 1 }, (_, i) => ({
+        ...BEATS[Math.min(i, 1)]!,
+        id: i,
+        index: i,
+        position: i,
+    }));
+    const circle = (count: number): [number, number] => {
+        const a = (count * Math.PI) / 16;
+        return [Math.sin(a) * 5, -(1 - Math.cos(a)) * 5];
+    };
+    let reads = 0;
+    const plan = marcherCueInputs(
+        compileShowCues(MARCHERS, beats, [
+            facing(2, "builtin:facing.travel", [1]),
+        ]).compiled,
+        1,
+        Float64Array.from(
+            Array.from({ length: counts + 1 }, (_, c) => circle(c)).flat(),
+        ),
+        {
+            pointAt: (count) => {
+                reads++;
+                return circle(count);
+            },
+        },
+    );
+    expect(plan.travel).toBeDefined();
+    // the counts around the cue's start and end, whatever the show's length
+    expect(reads).toBeLessThan(100);
+});

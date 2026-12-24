@@ -335,7 +335,7 @@ export function planShow(
     const drillPointAt =
         (id: number) =>
         (count: number): [number, number] => {
-            const at = positions?.positionInto(
+            const at = positions?.pathPointInto(
                 id,
                 msAtCount(clock, count),
                 fieldProperties,

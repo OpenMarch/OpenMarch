@@ -179,16 +179,18 @@ export function marcherCueInputs(
         options.pointToWorld ??
         ((x: number, y: number) => [x, y] as [number, number]);
 
+    /** The dot at a count clock; on a boundary, as already sampled */
+    const between = options.pointAt ?? straightBetween(positions);
+    const pointAt = (count: number): readonly [number, number] =>
+        Number.isInteger(count)
+            ? [positions[count * 2], positions[count * 2 + 1]]
+            : between(count);
     const follows = segments.some((s) => s.value === "builtin:facing.travel");
     const facing = follows
         ? withFacingDegrees(
               segments,
               segments[0]?.fromDegrees ?? 0,
-              travelHeadings(
-                  K,
-                  options.pointAt ?? straightBetween(positions),
-                  TRAVEL_EPS,
-              ),
+              travelHeadings(K, pointAt, TRAVEL_EPS),
           )
         : segments;
     const drillHeading = (seg: CueSegment, b: number): number => {
@@ -218,8 +220,13 @@ export function marcherCueInputs(
         const seg = segmentAt(facing, c);
         if (seg?.travelDegrees) {
             stepHeading[b] = seg.travelDegrees[c - seg.from]! * DEG;
-            // `travel` has each count's facing; nothing turns into the next
-            if (c > seg.from) turnSpan[b] = 0;
+            // `travel` has each count's facing, read as it plays: asking for it
+            // here would sample the whole path. Nothing turns into the next.
+            if (c > seg.from) {
+                turnSpan[b] = 0;
+                heading[b] = stepHeading[b];
+                continue;
+            }
         }
         if (seg?.value !== "builtin:facing.point") {
             // the compile's angle, unwrapped: a turn steps evenly from count to count
