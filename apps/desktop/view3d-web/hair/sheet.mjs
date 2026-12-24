@@ -36,7 +36,16 @@ const COLORS = [
     ["coolBrown", 1],
 ];
 // hair most often textured, on the skin tones it is mostly drawn for
-const TEXTURED = ["afro", "twists", "puff", "boxBraids", "locs", "curlyPony"];
+const TEXTURED = [
+    "afro",
+    "twists",
+    "puff",
+    "boxBraids",
+    "locs",
+    "curlyPony",
+    "braidsDown",
+    "locsDown",
+];
 const DARK = [
     ["softBlack", 5],
     ["espresso", 3],

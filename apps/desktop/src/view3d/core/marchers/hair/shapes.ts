@@ -500,40 +500,126 @@ function tieOn(m: HairMesh, t: number, r: number, strand = 0): void {
     );
 }
 
+/** Hair down the back: how wide it hangs, how far its edges come forward around the neck, and how deep it is, at each fifth of its length (m). */
+interface Fall {
+    wide: readonly number[];
+    wrap: readonly number[];
+    deep: readonly number[];
+}
+/** Fuller low at the back, so what hangs there comes out from under it without a ledge. */
+const overNape = (p: Vec3, by: number) =>
+    by * smooth(1.71, 1.61, p[1]) * smooth(0.03, -0.04, p[2]);
+const STRAIGHT: Fall = {
+    wide: [0.08, 0.09, 0.088, 0.078, 0.063, 0.04],
+    wrap: [0.05, 0.044, 0.02, 0.008, 0.004, 0.002],
+    deep: [0.012, 0.016, 0.016, 0.014, 0.011, 0.004],
+};
+
 /** Loose hair hanging down the back: a sheet, its edges forward around the neck. */
 function sheet(
     m: HairMesh,
     detail: HairDetail,
-    wide: readonly number[],
-    wrap: readonly number[],
+    { wide, wrap, deep }: Fall,
+    o: {
+        /** How uneven the ends are, of its length. */
+        ends?: number;
+        /** Waves down it, and how far they go either way (m). */
+        waves?: number;
+        wavy?: number;
+        /** How rough it is, of its width and depth. */
+        curly?: number;
+    } = {},
 ): void {
+    const { ends = 0.05, waves = 0, wavy = 0, curly = 0 } = o;
     const near = detail === "high";
-    const rings = near ? 8 : 4;
+    const rings = near ? (waves ? 12 : curly ? 11 : 8) : 4;
     const sides = near ? 18 : 10;
-    const deep = [0.012, 0.016, 0.016, 0.014, 0.011, 0.004];
     m.grid(
         rings + 1,
         sides,
         (i, k) => {
-            // the ends are uneven
             const turn = (k / sides) * Math.PI * 2;
             const u = Math.cos(turn);
             const t =
                 i / rings -
-                (i === rings ? 0.05 + 0.05 * speck(Math.round(u * 7), 2) : 0);
-            const x = along(wide, t) * u;
+                (i === rings ? ends + ends * speck(Math.round(u * 7), 2) : 0);
+            const lump = 1 + curly * speck(k + 5, i);
+            // each lock a little behind the next
+            const wave = near
+                ? wavy *
+                  smooth(0, 0.25, t) *
+                  Math.sin((t * waves + u * 0.4) * Math.PI * 2)
+                : 0;
+            const x = along(wide, t) * u * lump + wave * 0.6;
+            const z = along(deep, t) * Math.sin(turn) * lump;
             return {
-                at: [
-                    x,
-                    along(wrap, t) * u * u + along(deep, t) * Math.sin(turn),
-                    t,
-                ],
-                grow: [x * 0.4, along(deep, t) * Math.sin(turn) * 2, 0],
+                at: [x, along(wrap, t) * u * u + z + wave * 0.5, t],
+                grow: [x * 0.4, z * 2, 0],
             };
         },
-        (i, k) => 1 + (k % 2 ? 0.08 : -0.08) + 0.05 * speck(k, i),
+        (i, k) =>
+            1 +
+            (k % 2 ? 0.08 : -0.08) +
+            (0.05 + curly * 0.6) * speck(k, i) +
+            (waves && near
+                ? 0.05 *
+                  Math.sin(
+                      (((i + 0.5) / rings) * waves +
+                          Math.cos((k / sides) * Math.PI * 2) * 0.4) *
+                          Math.PI *
+                          2,
+                  )
+                : 0),
         0,
     );
+}
+
+/** Braids or locs hanging down the back side by side in two layers, `n` of them `thin` (m) half across. */
+function ropes(
+    m: HairMesh,
+    detail: HairDetail,
+    { wide, wrap, deep }: Fall,
+    n: number,
+    thin: number,
+    lobes = 0,
+): void {
+    const near = detail === "high";
+    const count = near ? n : 6;
+    const rings = near ? 7 : 3;
+    const sides = near ? 4 : 3;
+    const r0 = near ? thin : (thin * n) / 6;
+    for (let j = 0; j < count; j++) {
+        const u = count > 1 ? (j / (count - 1)) * 2 - 1 : 0;
+        const layer = j % 2 ? 0.6 : -0.6;
+        const reach = 0.93 + 0.07 * speck(j, 5);
+        m.grid(
+            rings + 1,
+            sides,
+            (i, k) => {
+                const t = (i / rings) * reach;
+                const turn = ((k + 0.5) / sides) * Math.PI * 2;
+                const r =
+                    r0 *
+                    (i === rings ? 0.5 : 1) *
+                    (lobes && near ? 1 + (i % 2 ? 0.14 : -0.1) : 1);
+                const x =
+                    along(wide, t) * u + 0.004 * speck(j, 8) * smooth(0, 1, t);
+                return onStrand(
+                    x + Math.cos(turn) * r,
+                    along(wrap, t) * u * u +
+                        along(deep, t) * layer +
+                        Math.sin(turn) * r,
+                    t,
+                );
+            },
+            (i, k) =>
+                1 +
+                0.16 * speck(j, 3) +
+                (lobes ? (i % 2 ? 0.09 : -0.09) : 0.07 * speck(j, i)) +
+                0.05 * (k % 2 ? 1 : -1),
+            0,
+        );
+    }
 }
 
 /** The strand from `root` along `ways` (each a direction for part of its length), `length` m long. */
@@ -931,7 +1017,8 @@ const BUILD: Record<HairStyle, Build> = {
             [0.038, 0.028, 0.038],
             { swirl: 0.8 },
         );
-        return [looseStrand(m, d, 0.25)];
+        sheet(m, d, STRAIGHT);
+        return [looseStrand(0.25)];
     },
     loose: (m, d) => {
         shell(m, d, {
@@ -942,24 +1029,145 @@ const BUILD: Record<HairStyle, Build> = {
             part: 0,
             more: (_, inward) => 0.004 * smooth(0.1, 0.5, inward),
         });
-        return [looseStrand(m, d, 0.29)];
+        sheet(m, d, STRAIGHT);
+        return [looseStrand(0.29)];
+    },
+    wavy: (m, d) => {
+        shell(m, d, {
+            pole: 14,
+            thick: 0.014,
+            line: LOOSE,
+            drapes: true,
+            part: -22,
+            more: (p, inward) =>
+                0.005 * smooth(0.1, 0.5, inward) +
+                overNape(p, 0.009) +
+                // the waves start below the eyes
+                0.006 *
+                    smooth(1.7, 1.64, p[1]) *
+                    (1 + Math.sin((1.7 - p[1]) * 75)),
+            streaks: 0.12,
+        });
+        sheet(
+            m,
+            d,
+            {
+                wide: [0.08, 0.09, 0.097, 0.094, 0.08, 0.05],
+                wrap: [0.05, 0.044, 0.022, 0.01, 0.005, 0.002],
+                deep: [0.008, 0.014, 0.021, 0.02, 0.016, 0.006],
+            },
+            { waves: 2.5, wavy: 0.012, ends: 0.06 },
+        );
+        return [looseStrand(0.3, [0.006, 0.012, 0.022, 0.024, 0.021, 0.015])];
+    },
+    curlyDown: (m, d) => {
+        shell(m, d, {
+            pole: 12,
+            thick: 0.018,
+            line: LOOSE,
+            drapes: true,
+            more: (p, inward) =>
+                smooth(0, 0.15, inward) *
+                (0.012 +
+                    0.016 * smooth(1.76, 1.66, p[1]) +
+                    overNape(p, 0.01) +
+                    (d === "high" ? 0.011 : 0.004) * rough(p)),
+            streaks: 0.2,
+        });
+        sheet(
+            m,
+            d,
+            {
+                wide: [0.09, 0.106, 0.12, 0.116, 0.1, 0.066],
+                wrap: [0.05, 0.044, 0.026, 0.014, 0.008, 0.004],
+                deep: [0.012, 0.024, 0.036, 0.036, 0.03, 0.014],
+            },
+            { curly: 0.2, ends: 0.05 },
+        );
+        return [
+            looseStrand(
+                0.24,
+                [0.008, 0.02, 0.034, 0.036, 0.03, 0.02],
+                [1, 0.66, 0.32, 0.14, 0.05, 0.02],
+            ),
+        ];
+    },
+    braidsDown: (m, d) => {
+        shell(m, d, {
+            pole: 14,
+            thick: 0.011,
+            line: LOOSE,
+            drapes: true,
+            part: 0,
+            more: ridges(d),
+            streaks: 0.22,
+        });
+        ropes(m, d, ROPES, 17, 0.0088, 1);
+        return [looseStrand(0.4, [0.014, 0.018, 0.018, 0.018, 0.017, 0.015])];
+    },
+    locsDown: (m, d) => {
+        shell(m, d, {
+            pole: 14,
+            thick: 0.014,
+            line: LOOSE,
+            drapes: true,
+            more: ridges(d),
+            streaks: 0.24,
+        });
+        ropes(m, d, ROPES, 13, 0.0122);
+        return [looseStrand(0.3, [0.016, 0.021, 0.021, 0.021, 0.02, 0.018])];
+    },
+    shoulderCut: (m, d) => {
+        shell(m, d, {
+            pole: 14,
+            thick: 0.014,
+            line: LOOSE,
+            drapes: true,
+            part: 30,
+            more: (p, inward) =>
+                0.005 * smooth(0.1, 0.5, inward) + overNape(p, 0.01),
+        });
+        // cut straight, so it stays wide to the ends
+        sheet(
+            m,
+            d,
+            {
+                wide: [0.08, 0.088, 0.094, 0.097, 0.096, 0.09],
+                wrap: [0.05, 0.05, 0.046, 0.04, 0.034, 0.03],
+                deep: [0.006, 0.01, 0.016, 0.018, 0.018, 0.01],
+            },
+            { ends: 0.015 },
+        );
+        return [
+            looseStrand(
+                0.165,
+                [0.004, 0.008, 0.014, 0.018, 0.018, 0.014],
+                [1, 0.6, 0.26, 0.09, 0.02, 0],
+            ),
+        ];
     },
 };
 
-function looseStrand(m: HairMesh, d: HairDetail, length: number): StrandSpec {
-    sheet(
-        m,
-        d,
-        [0.08, 0.09, 0.088, 0.078, 0.063, 0.04],
-        [0.05, 0.044, 0.02, 0.008, 0.004, 0.002],
-    );
-    return strand(
-        [0, 1.65, -0.084],
-        [0, -1, -0.12],
-        length,
-        [0.012, 0.018, 0.02, 0.02, 0.018, 0.014],
-        LOOSE_STIFF,
-    );
+/** How braids and locs hang down the back. */
+const ROPES: Fall = {
+    wide: [0.08, 0.09, 0.091, 0.087, 0.082, 0.076],
+    wrap: [0.05, 0.044, 0.022, 0.01, 0.006, 0.004],
+    deep: [0.01, 0.012, 0.012, 0.011, 0.01, 0.009],
+};
+/** Side by side braids or locs over the scalp: ridges running to the crown. */
+const ridges = (d: HairDetail) => (p: Vec3, inward: number) =>
+    d === "high"
+        ? 0.0035 *
+          smooth(0.9, 0.6, inward) *
+          (1 + Math.cos(Math.atan2(p[0], p[2]) * 13))
+        : 0;
+
+function looseStrand(
+    length: number,
+    radius: readonly number[] = [0.012, 0.018, 0.02, 0.02, 0.018, 0.014],
+    stiff: readonly number[] = LOOSE_STIFF,
+): StrandSpec {
+    return strand([0, 1.65, -0.084], [0, -1, -0.12], length, radius, stiff);
 }
 
 /** On the block head what hangs starts farther out, behind the box. */
