@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import clsx from "clsx";
 import { T, useTranslate } from "@tolgee/react";
@@ -7,7 +7,7 @@ import { ArrowCircleUpIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { UpdateState } from "@/global/updates";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
-import { releaseNoteSections } from "./releaseNotes";
+import ReleaseNotesList from "./ReleaseNotesList";
 import {
     megabytes,
     openReleasePage,
@@ -196,30 +196,6 @@ function ProgressBar({
     );
 }
 
-/** What the update changes, a line each. The notes are in English in every language. */
-function ReleaseNotes({ notes }: { notes: UpdateState["releaseNotes"] }) {
-    const sections = useMemo(() => releaseNoteSections(notes ?? []), [notes]);
-    if (sections.length === 0) return null;
-    return (
-        <div
-            lang="en"
-            data-testid="update-release-notes"
-            className="flex max-h-[15rem] flex-col gap-10 overflow-y-auto overscroll-contain"
-        >
-            {sections.map(({ heading, items }) => (
-                <section key={heading} className="flex flex-col gap-4">
-                    <h3 className="text-sub text-text-subtitle">{heading}</h3>
-                    <ul className="text-body text-text marker:text-text-subtitle flex list-disc flex-col gap-2 pl-16">
-                        {items.map((item) => (
-                            <li key={item}>{item}</li>
-                        ))}
-                    </ul>
-                </section>
-            ))}
-        </div>
-    );
-}
-
 // eslint-disable-next-line max-lines-per-function -- one popover body per phase
 function UpdateDetails({
     state,
@@ -353,7 +329,7 @@ function UpdateDetails({
                     />
                 </p>
             </div>
-            {!failed && <ReleaseNotes notes={state.releaseNotes} />}
+            {!failed && <ReleaseNotesList notes={state.releaseNotes} />}
             <div className="text-body text-text">{body}</div>
             {phase.kind === "error" && (
                 <p className="text-sub text-text-subtitle line-clamp-3 font-mono break-words">

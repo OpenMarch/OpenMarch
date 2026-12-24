@@ -1339,6 +1339,11 @@
         "category": "ui",
         "bindings": []
     },
+    "showWhatsNew": {
+        "label": "What's new in this version",
+        "category": "ui",
+        "bindings": []
+    },
     "openView3d": {
         "label": "Open 3D View",
         "category": "ui",

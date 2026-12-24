@@ -1222,6 +1222,16 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         hiddenFromPalette: isWebBuild,
     },
+    // #782: what changed in the running version. Not in the web editor, or where the app can't
+    // update itself (no handler there).
+    showWhatsNew: {
+        labelKey: "actions.ui.showWhatsNew",
+        keywordsKey: "actions.ui.showWhatsNewKeywords",
+        category: "ui",
+        scope: "global",
+        defaultBindings: [],
+        hiddenFromPalette: isWebBuild,
+    },
     // Opens the 3D View window, or focuses it (3D View UI-1). Unbound by default.
     openView3d: {
         labelKey: "actions.ui.openView3d",
