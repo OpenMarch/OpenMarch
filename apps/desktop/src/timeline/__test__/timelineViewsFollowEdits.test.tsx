@@ -46,6 +46,21 @@ import { referenceClipTracks } from "./referenceClipTracks";
 // These tests convert the show themselves
 keepFixturesInPageMode("its tests convert the show themselves");
 
+/** While on, the timeline views can't read the show: a dropped connection, a file gone for a moment */
+const reads = vi.hoisted(() => ({ fail: false }));
+vi.mock("@/db-functions/history", async (importOriginal) => {
+    const history =
+        await importOriginal<typeof import("@/db-functions/history")>();
+    return {
+        ...history,
+        withTimelineWriteLock: <T,>(read: () => Promise<T>) =>
+            history.withTimelineWriteLock(async () => {
+                if (reads.fail) throw new Error("couldn't read");
+                return await read();
+            }),
+    };
+});
+
 /**
  * The views keep what an edit can't have changed: rows of tables its change-log batch doesn't
  * name, and what was worked out from the spans while nobody's changed (`spansVersion`). After every
@@ -61,6 +76,7 @@ beforeEach(() => {
         vi.spyOn(console, level).mockImplementation(() => {});
 });
 afterEach(() => {
+    reads.fail = false;
     stopTimelineResolver();
     vi.restoreAllMocks();
 });
@@ -236,6 +252,56 @@ describeDbTests("the timeline views after an edit", (it) => {
         await waitFor(() =>
             expect(result.current.basicRows.data).toEqual(basicRows),
         );
+    });
+
+    it("Basic's rows that couldn't be read are read again by any edit", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        await start(db);
+        const { result } = renderHook(() => useViews(db, []), { wrapper });
+        await waitFor(async () =>
+            expectFresh(result.current, await fresh(db, [])),
+        );
+        result.current.queryClient.setDefaultOptions({
+            queries: { retry: false },
+        });
+        // One the change log tells of, and one only the display version does
+        for (const next of [
+            sql`UPDATE timeline_slot_destinations SET x = x + 1`,
+            sql`UPDATE timelines SET name = 'renamed' WHERE id = (SELECT min(id) FROM timelines)`,
+        ]) {
+            reads.fail = true;
+            await act(() =>
+                transactionWithHistory(db, "layers", (tx) =>
+                    tx.run(
+                        sql`UPDATE timeline_assignments SET layer = layer + 1`,
+                    ),
+                ),
+            );
+            await waitFor(() =>
+                expect(result.current.basicRows.isError).toBe(true),
+            );
+            expect(result.current.basicRows.data).toBeUndefined();
+            reads.fail = false;
+            // Neither changes a row Basic reads
+            await act(() =>
+                transactionWithHistory(db, "next", (tx) => tx.run(next)),
+            );
+            await waitFor(async () =>
+                expectFresh(result.current, await fresh(db, [])),
+            );
+        }
+        // Once they are read, such an edit reads nothing again
+        const { data } = result.current.basicRows;
+        await act(() =>
+            transactionWithHistory(db, "slots", (tx) =>
+                tx.run(sql`UPDATE timeline_slot_destinations SET x = x + 1`),
+            ),
+        );
+        expect(result.current.basicRows.data).toBe(data);
+        expect(result.current.basicRows.isFetching).toBe(false);
     });
 
     it("an edit of where people go, its undo and redo keep the rows and the reads they had", async ({
