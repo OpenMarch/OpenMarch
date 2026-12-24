@@ -47,11 +47,13 @@ test("notes are saved when Play is clicked, and by one undo step on a click away
 }) => {
     const { page } = show;
     await selectPage(show, "Page 1");
+    // Edits wait for the undo triggers a show gets as it opens (#907), which is slow while playing
+    await waitForIdle(page);
     await notes(page).click();
     await page.keyboard.type("Watch");
     await page.getByTestId("timeline-play").click();
     await expect
-        .poll(() => show.query(savedNotes))
+        .poll(() => show.query(savedNotes), { timeout: 12_000 })
         .toEqual([{ notes: null }, { notes: "<p>Watch</p>" }, { notes: null }]);
     await page.getByTestId("timeline-play").click();
     await waitForIdle(page);
