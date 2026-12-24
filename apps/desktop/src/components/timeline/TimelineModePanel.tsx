@@ -813,7 +813,10 @@ export function PlayingTimeline({
     const [pixelsPerBeat, setPixelsPerBeat] = useState(
         () => useUiSettingsStore.getState().uiSettings.timelinePixelsPerBeat,
     );
+    // Until the show's length is known, the zoom may only be the counts' fit: not one to remember
+    const { fitPending } = props;
     useEffect(() => {
+        if (fitPending) return;
         const timeout = setTimeout(
             () =>
                 useUiSettingsStore
@@ -822,7 +825,7 @@ export function PlayingTimeline({
             400,
         );
         return () => clearTimeout(timeout);
-    }, [pixelsPerBeat]);
+    }, [fitPending, pixelsPerBeat]);
     const endless = useEndlessCounts({
         countGrid,
         beats,

@@ -2174,8 +2174,9 @@ describe("Fit (UI-12 review)", () => {
                 16,
             );
             // The music runs on to twice the counts, which fit at 10
+            expect(onZoom).toHaveBeenLastCalledWith(20);
             rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
-            expect(onZoom).not.toHaveBeenCalled();
+            expect(onZoom).toHaveBeenLastCalledWith(16);
             expect(onFittedChange).not.toHaveBeenCalled();
         });
 
@@ -2371,29 +2372,71 @@ describe("Fit (UI-12 review)", () => {
             expect(lastZoom(onZoom)).toBe(10);
         });
 
-        it("keeps a small zoom in, under what fits the counts alone", async () => {
-            const { rerender, zoomed, onZoom, onFittedChange } = open(
-                false,
-                12,
-            );
-            await wheel(-40);
-            const mine = lastZoom(onZoom);
-            expect(mine).toBeGreaterThan(12);
-            expect(mine).toBeLessThan(20);
-            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
-            expect(lastZoom(onZoom)).toBe(mine);
-            expect(onFittedChange).not.toHaveBeenCalled();
-        });
-
-        it("fits a zoom smaller than the show once its length is known", () => {
+        it("fits a zoom smaller than the show, and says so once its length is known", () => {
             const { rerender, zoomed, onZoom, onFittedChange } = open(
                 false,
                 16,
             );
-            expect(onZoom).not.toHaveBeenCalled();
+            expect(onZoom).toHaveBeenLastCalledWith(20);
+            expect(onFittedChange).not.toHaveBeenCalled();
             rerender(zoomed({ fitBeatCount: 16, fitPending: false }));
             expect(onZoom).toHaveBeenLastCalledWith(20);
             expect(onFittedChange).toHaveBeenLastCalledWith(true);
+        });
+
+        describe("what's drawn", () => {
+            beforeEach(() => vi.useFakeTimers());
+            afterEach(() => vi.useRealTimers());
+            const drawnWidth = () =>
+                viewport().className.includes("opacity-0")
+                    ? null
+                    : parseFloat(
+                          screen.getByTestId("timeline-pointer-surface").style
+                              .width,
+                      );
+            // Below, at and above the show's fit (10 or 20) and the counts' (20), and Fit
+            const remembered = [5, 8, 10, 15, 20, 40, "Fit"] as const;
+            const cases = Object.entries(lengths).flatMap(([length, whole]) =>
+                remembered.map((zoom) => [length, zoom, whole] as const),
+            );
+            const opened = (zoom: number | "Fit") =>
+                [zoom === "Fit", zoom === "Fit" ? 16 : zoom] as const;
+
+            it.each(cases)(
+                "with music %s the counts and a saved zoom of %s, has the final width from the first",
+                (_length, zoom, wholeShow) => {
+                    const known = {
+                        fitBeatCount: wholeShow,
+                        fitPending: false,
+                    };
+                    const main = open(...opened(zoom));
+                    main.rerender(main.zoomed(known));
+                    const width = drawnWidth();
+                    main.unmount();
+
+                    const { rerender, zoomed } = open(...opened(zoom));
+                    const drawn = [drawnWidth()];
+                    act(() => void vi.advanceTimersByTime(2900));
+                    drawn.push(drawnWidth());
+                    rerender(zoomed(known));
+                    drawn.push(drawnWidth());
+                    act(() => void vi.advanceTimersByTime(5000));
+                    drawn.push(drawnWidth());
+                    expect(width).toBeGreaterThan(300);
+                    expect(drawn).toEqual([null, null, width, width]);
+                },
+            );
+
+            it.each(remembered)(
+                "with slow music and a saved zoom of %s, is never narrower than the counts",
+                (zoom) => {
+                    open(...opened(zoom));
+                    act(() => void vi.advanceTimersByTime(3000));
+                    // The story's 32 beats, at the counts' fit or closer
+                    const shown = zoom === "Fit" ? 20 : Math.max(zoom, 20);
+                    expect(drawnWidth()).toBe(32 * shown);
+                },
+            );
         });
 
         it("fits what it knows of a show that opens fitted, then the rest", () => {

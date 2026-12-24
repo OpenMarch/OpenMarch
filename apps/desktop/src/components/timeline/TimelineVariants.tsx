@@ -149,6 +149,35 @@ export function fitBackZoom(
     return Math.min(back, TIMELINE_MAX_PX_PER_BEAT);
 }
 
+/**
+ * The longest an opening timeline waits for the music's length before it's drawn at the counts'.
+ * Eight minutes of music take 1.5 s on a slow Chromebook
+ */
+const LONGEST_UNSEEN_MS = 3000;
+
+/**
+ * Whether the timeline waits to be drawn: as a show opens its counts are in before its music's
+ * length, which would then change its width in plain sight
+ */
+const useUnseenUntilFit = (fitPending: boolean, hasBeats: boolean): boolean => {
+    const [phase, setPhase] = useState<"opening" | "waiting" | "seen">(
+        "opening",
+    );
+    // While rendering, so the counts' width isn't painted first
+    if (phase === "opening" && hasBeats && fitPending) setPhase("waiting");
+    // Seen in the same commit as the fit that the length brings (`useTimelineZoom`'s effect)
+    useEffect(() => {
+        if (phase === "seen" || !hasBeats) return;
+        if (!fitPending) {
+            setPhase("seen");
+            return;
+        }
+        const timeout = setTimeout(() => setPhase("seen"), LONGEST_UNSEEN_MS);
+        return () => clearTimeout(timeout);
+    }, [fitPending, hasBeats, phase]);
+    return phase === "waiting";
+};
+
 /** How much one pixel of wheel or pinch delta zooms */
 const WHEEL_ZOOM_RATE = 0.0025;
 /** How much one click of Zoom in or Zoom out zooms */
@@ -207,13 +236,12 @@ const useTimelineZoom = ({
             : null;
     /** The view is at a scale, saved or asked for since, rather than at Fit or zoomed from it */
     const [atScale, setAtScale] = useState(!rememberedFitted);
-    // Until the music is read, the counts' fit says nothing about a scale: neither where zooming
-    // out stops, nor whether it's fitted. What's asked of it meanwhile is worked out again from
-    // the whole show's fit (`askedZoom`)
+    // Until the music is read, the counts' fit only bounds how a scale is drawn: it isn't where
+    // zooming out stops, nor what makes it fitted. What's asked of it meanwhile is worked out again
+    // from the whole show's fit (`askedZoom`)
     const asking = fitPending && atScale;
     const asked = useRef<AskedZoom | null>({ from: pixelsPerBeat, steps: [] });
-    const minimum =
-        fitValue === null || asking ? TIMELINE_MIN_PX_PER_BEAT : fitValue;
+    const minimum = fitValue ?? TIMELINE_MIN_PX_PER_BEAT;
     const isFitted =
         !asking &&
         fitValue !== null &&
@@ -368,10 +396,11 @@ const useTimelineZoom = ({
     // remembered Fit fits this one. A scale waits for the show's whole length, and lands where it
     // would have with that known all along
     useEffect(() => {
-        if (fitValue === null || !onPixelsPerBeatChange || asking) return;
+        if (fitValue === null || !onPixelsPerBeatChange) return;
         let next = rememberedFitted
             ? fitValue
             : Math.max(pixelsPerBeat, fitValue);
+        // Until then it's only drawn no smaller than the counts, and not taken for a zoom
         if (!fitPending && asked.current) {
             const zoom = askedZoom(asked.current, fitValue);
             asked.current = null;
@@ -420,8 +449,11 @@ const useTimelineZoom = ({
                 // Back to the scale itself: how it compares with the fit isn't known yet
                 asked.current = null;
                 setAtScale(true);
-                latest.current.minimum = TIMELINE_MIN_PX_PER_BEAT;
-                zoomTo(before, viewport.clientWidth / 2, playheadBeat);
+                zoomTo(
+                    fitBackZoom(before, fitValue),
+                    viewport.clientWidth / 2,
+                    playheadBeat,
+                );
                 scale.steps.push(fitBackZoom);
                 asked.current = scale;
                 return;
@@ -461,7 +493,11 @@ const useTimelineZoom = ({
      * a pinch only pans.
      */
     const clampZoom = useLatestCallback((next: number) =>
-        clamp(next, latest.current.minimum, TIMELINE_MAX_PX_PER_BEAT),
+        clamp(
+            next,
+            asking ? TIMELINE_MIN_PX_PER_BEAT : latest.current.minimum,
+            TIMELINE_MAX_PX_PER_BEAT,
+        ),
     )!;
     const navigate = useLatestCallback((target: TimelineNavigationStep) => {
         const viewport = viewportRef.current;
@@ -487,7 +523,7 @@ const useTimelineZoom = ({
     })!;
 
     const canZoomIn = pixelsPerBeat < TIMELINE_MAX_PX_PER_BEAT - 0.001;
-    const canZoomOut = pixelsPerBeat > minimum + 0.01;
+    const canZoomOut = asking || pixelsPerBeat > minimum + 0.01;
     // Tablet 3.2 (#885): the touch layout's ± buttons and the palette step the zoom as tempo
     // mode's transport buttons do. Only a timeline that owns its zoom registers them
     useActionHandler(
@@ -994,6 +1030,10 @@ const TimelineSurface = memo(function TimelineSurface({
         onFittedChange: props.onZoomFittedChange,
         followAnchor,
     });
+    const unseen = useUnseenUntilFit(
+        props.fitPending ?? false,
+        model.beatCount > 0,
+    );
     const isTouch = useIsTouchMode();
     const touchZoom =
         isTouch && props.onPixelsPerBeatChange !== undefined && !showTransport;
@@ -1276,6 +1316,7 @@ const TimelineSurface = memo(function TimelineSurface({
             viewportRef={viewportRef}
             className={className}
             pinnedHeight={audioTop}
+            unseen={unseen}
             overlay={
                 <>
                     {follow.offscreen && (

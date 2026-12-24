@@ -508,6 +508,7 @@ export const TimelineShell = ({
     pinnedHeight = 0,
     overlay,
     corner,
+    unseen,
 }: {
     /** A row over the transport (a band's header: tempo mode's) */
     header?: ReactNode;
@@ -521,6 +522,8 @@ export const TimelineShell = ({
     overlay?: ReactNode;
     /** Drawn in the bottom-left corner over the viewport, where it doesn't scroll (`TimelineBand.corner`) */
     corner?: ReactNode;
+    /** The viewport takes its room and input, but isn't drawn yet */
+    unseen?: boolean;
 }) => {
     const { t } = useTranslate();
     return (
@@ -547,7 +550,10 @@ export const TimelineShell = ({
                     tabIndex={-1}
                     aria-label={t("timeline.label")}
                     // The scrollbar's track is always there, so zooming never changes the height
-                    className="focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2"
+                    className={clsx(
+                        "focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2",
+                        unseen && "opacity-0",
+                    )}
                     style={
                         pinnedHeight > 0
                             ? { scrollPaddingTop: pinnedHeight }
