@@ -5,7 +5,7 @@ import {
     render,
     screen,
 } from "@testing-library/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     CollapsedTimeline,
@@ -2072,6 +2072,14 @@ describe("Fit (UI-12 review)", () => {
     }) => {
         const [pixelsPerBeat, setPixelsPerBeat] = useState(initial);
         const [zoomFitted, setZoomFitted] = useState(fitted);
+        // The same function throughout, as the app's
+        const changeFitted = useCallback(
+            (next: boolean) => {
+                onFittedChange(next);
+                setZoomFitted(next);
+            },
+            [onFittedChange],
+        );
         return (
             <>
                 <ShortcutDispatcher overrides={overrides} />
@@ -2085,10 +2093,7 @@ describe("Fit (UI-12 review)", () => {
                         setPixelsPerBeat(next);
                     }}
                     zoomFitted={zoomFitted}
-                    onZoomFittedChange={(next) => {
-                        onFittedChange(next);
-                        setZoomFitted(next);
-                    }}
+                    onZoomFittedChange={changeFitted}
                 />
             </>
         );
@@ -2183,7 +2188,11 @@ describe("Fit (UI-12 review)", () => {
         const viewport = () => screen.getByTestId("timeline-viewport");
         const wheel = (deltaY: number) =>
             act(async () => {
-                fireEvent.wheel(viewport(), { ctrlKey: true, deltaY });
+                fireEvent.wheel(viewport(), {
+                    ctrlKey: true,
+                    deltaY,
+                    clientX: 150,
+                });
                 await new Promise((done) => requestAnimationFrame(done));
             });
         const lastZoom = (onZoom: ReturnType<typeof vi.fn>) =>
@@ -2197,12 +2206,16 @@ describe("Fit (UI-12 review)", () => {
             ],
             ["Fit's way back", async () => shiftZ()],
         ])(
-            "keeps a zoom the person made meanwhile with %s, from a remembered Fit",
+            "keeps a zoom the person made meanwhile with %s, from a remembered Fit they saw",
             async (_, zoomIn) => {
+                // Slow music: the timeline is drawn without it
+                vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
                 const { rerender, zoomed, onZoom, onFittedChange } = open(
                     true,
                     16,
                 );
+                act(() => void vi.advanceTimersByTime(3000));
+                vi.useRealTimers();
                 await zoomIn();
                 const mine = lastZoom(onZoom);
                 expect(mine).toBeGreaterThan(20);
@@ -2210,6 +2223,37 @@ describe("Fit (UI-12 review)", () => {
                 rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
                 expect(lastZoom(onZoom)).toBe(mine);
                 expect(onFittedChange).toHaveBeenCalledTimes(1);
+            },
+        );
+
+        it.each([
+            ["longer than", 32],
+            ["as long as", 16],
+        ])(
+            "remembers a zoom from Fit drawn together with the length of music %s the counts",
+            async (_, whole) => {
+                const onFittedChange = vi.fn();
+                const Opening = () => {
+                    const [known, setKnown] = useState(false);
+                    return (
+                        <Zoomed
+                            initial={16}
+                            fitted
+                            fit={{
+                                fitBeatCount: known ? whole : 16,
+                                fitPending: !known,
+                            }}
+                            // The music's length comes in with the zoom from the counts' fit, 20
+                            onZoom={(next) => {
+                                if (next > 20) setKnown(true);
+                            }}
+                            onFittedChange={onFittedChange}
+                        />
+                    );
+                };
+                render(<Opening />);
+                await wheel(-240);
+                expect(onFittedChange.mock.calls).toEqual([[false]]);
             },
         );
 
@@ -2231,6 +2275,14 @@ describe("Fit (UI-12 review)", () => {
                 () => wheel(60),
             ],
             "Fit, then in": [async () => shiftZ(), () => wheel(-120)],
+            "in, scrolling, then in again": [
+                () => wheel(-240),
+                async () =>
+                    act(() => {
+                        fireEvent.wheel(viewport(), { deltaY: 50 });
+                    }),
+                () => wheel(-60),
+            ],
             scrolling: [
                 async () =>
                     act(() => {
@@ -2258,12 +2310,8 @@ describe("Fit (UI-12 review)", () => {
                 />
             );
             const { rerender, unmount } = render(zoomed(knownAfter === 0));
-            let seen = initial;
             for (let i = 0; i <= steps.length; i++) {
-                if (i === knownAfter) {
-                    seen = onZoom.mock.lastCall?.[0] ?? initial;
-                    rerender(zoomed(true));
-                }
+                if (i === knownAfter) rerender(zoomed(true));
                 await steps[i]?.();
             }
             const zoom: number = onZoom.mock.lastCall?.[0] ?? initial;
@@ -2273,7 +2321,7 @@ describe("Fit (UI-12 review)", () => {
                 scrollLeft: Math.round(viewport().scrollLeft),
             };
             unmount();
-            return { ...end, seen: Number(seen.toFixed(6)) };
+            return end;
         };
 
         // The counts fit at 20. Main knows the music's length before the timeline is there
@@ -2300,13 +2348,7 @@ describe("Fit (UI-12 review)", () => {
                         const main = await endsAt(...show, 0, steps);
                         for (let after = 1; after <= steps.length; after++) {
                             const late = await endsAt(...show, after, steps);
-                            expect(late.fitted).toBe(main.fitted);
-                            // Zoomed in from the fit on show, it stays as it was seen
-                            expect(late.zoom).toBe(
-                                input === "Fit, then in" && after === 2
-                                    ? late.seen
-                                    : main.zoom,
-                            );
+                            expect(late).toEqual(main);
                         }
                     },
                 );
@@ -2344,11 +2386,7 @@ describe("Fit (UI-12 review)", () => {
                             steps.length,
                             steps,
                         );
-                        expect(late.fitted).toBe(main.fitted);
-                        // A zoom in from the fit on show then stays as it was seen
-                        expect(late.zoom).toBe(
-                            main.fitted ? main.zoom : late.seen,
-                        );
+                        expect(late).toEqual(main);
                     },
                 );
             },
