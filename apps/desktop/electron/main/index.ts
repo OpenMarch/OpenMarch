@@ -105,6 +105,7 @@ import { registerReports, rememberDrillFile } from "./reports";
 import { TRAFFIC_LIGHT_POSITION } from "./traffic-lights";
 import { handleWindowOpen } from "./window-open-policy";
 import { PDFExportService } from "./services/export-service";
+import { exportShowName } from "./services/exportFileName";
 import { VideoExportService } from "./services/video-export-service";
 import {
     addRecentFile,
@@ -1275,7 +1276,7 @@ function initGetters() {
 
     // Get current filename
     ipcMain.handle("get-current-filename", async () => {
-        return PDFExportService.getCurrentFilename();
+        return exportShowName();
     });
 
     // Opens the export directory
