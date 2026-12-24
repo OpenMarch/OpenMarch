@@ -183,10 +183,11 @@ const newTagAppearanceArgsToRealNewTagAppearanceArgs = (
     return {
         tag_id: args.tag_id,
         start_page_id: args.start_page_id,
+        ...(args.priority === undefined ? {} : { priority: args.priority }),
         ...appearanceModelParsedToRawOptional({
             ...args,
-            visible: true,
-            label_visible: true,
+            visible: args.visible ?? true,
+            label_visible: args.label_visible ?? true,
         }),
     };
 };

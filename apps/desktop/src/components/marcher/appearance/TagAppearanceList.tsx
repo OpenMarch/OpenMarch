@@ -17,6 +17,7 @@ import {
     allTagsQueryOptions,
     createTagAppearancesMutationOptions,
     deleteTagAppearancesMutationOptions,
+    resolvedTagAppearancesByPageIdQueryOptions,
     tagAppearancesByStartPageIdQueryOptions,
     updateTagAppearancesMutationOptions,
 } from "@/hooks/queries";
@@ -40,7 +41,11 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useIsTouchMode } from "@/stores/InputModeStore";
-import { reorderTagAppearances } from "./tagAppearanceOrder";
+import { byTagAppearancePriority } from "@/services/appearance/tagAppearancePages";
+import {
+    carriedTagAppearance,
+    reorderTagAppearances,
+} from "./tagAppearanceOrder";
 
 export default function TagAppearanceList({
     targetPageId,
@@ -87,9 +92,15 @@ export default function TagAppearanceList({
             );
 
             if (!existingAppearance) {
-                // Create the tag appearance and wait for persistence
+                // Create the tag appearance, looking as the tag does there, and wait for persistence
+                const inEffect = await queryClient.fetchQuery(
+                    resolvedTagAppearancesByPageIdQueryOptions({
+                        pageId: targetPageId,
+                        queryClient,
+                    }),
+                );
                 await createTagAppearances([
-                    { tag_id: targetTagId, start_page_id: targetPageId },
+                    carriedTagAppearance(inEffect, targetTagId, targetPageId),
                 ]);
                 // Allow React Query to invalidate and re-render
                 await queryClient.invalidateQueries();
@@ -212,11 +223,9 @@ const SinglePageTagAppearanceList = React.forwardRef<
         tagAppearancesByStartPageIdQueryOptions(page.id),
     );
 
-    // Server-sorted data (descending priority - higher priority first)
+    // The style the field draws first (`byTagAppearancePriority`)
     const serverSorted = useMemo(() => {
-        return [...(tagAppearances ?? [])].sort(
-            (a, b) => b.priority - a.priority,
-        );
+        return [...(tagAppearances ?? [])].sort(byTagAppearancePriority);
     }, [tagAppearances]);
 
     // Local state for immediate UI updates (prevents dnd-kit snap-back)

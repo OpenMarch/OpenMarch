@@ -11,6 +11,12 @@ export interface TagAppearanceStart {
     readonly start_page_id: number;
 }
 
+/** The order tag styles are drawn in, the winning one first: by priority, then the newest */
+export const byTagAppearancePriority = (
+    a: { readonly id: number; readonly priority: number },
+    b: { readonly id: number; readonly priority: number },
+): number => b.priority - a.priority || b.id - a.id;
+
 export type TagAppearanceIdsByPageId = Map<number, Set<number>>;
 /**
  * Calculate the tag_appearance ID for every page.

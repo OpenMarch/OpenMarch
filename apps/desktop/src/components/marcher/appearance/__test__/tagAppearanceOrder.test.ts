@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { reorderTagAppearances } from "../tagAppearanceOrder";
+import type { TagAppearance } from "@/db-functions";
+import { byTagAppearancePriority } from "@/services/appearance/tagAppearancePages";
+import {
+    carriedTagAppearance,
+    reorderTagAppearances,
+} from "../tagAppearanceOrder";
 
 const list = [
     { id: 10, priority: 2 },
@@ -38,5 +43,55 @@ describe("reorderTagAppearances", () => {
     it("does not change the input", () => {
         reorderTagAppearances(list, 0, 2);
         expect(list.map((a) => a.id)).toEqual([10, 11, 12]);
+    });
+});
+
+describe("carriedTagAppearance", () => {
+    const style = (id: number, tag_id: number, priority = 0) =>
+        ({
+            id,
+            tag_id,
+            priority,
+            start_page_id: 1,
+            shape_type: "square",
+            visible: true,
+            label_visible: false,
+            created_at: "then",
+            updated_at: "then",
+        }) as TagAppearance;
+
+    it("starts from the look the tag has on the page", () => {
+        expect(carriedTagAppearance([style(5, 1, 3)], 1, 7)).toEqual({
+            tag_id: 1,
+            start_page_id: 7,
+            priority: 3,
+            shape_type: "square",
+            visible: true,
+            label_visible: false,
+        });
+    });
+
+    it("is blank for a tag with no look there", () => {
+        expect(carriedTagAppearance([style(5, 2)], 1, 7)).toEqual({
+            tag_id: 1,
+            start_page_id: 7,
+        });
+    });
+
+    it("keeps which of two tags is drawn", () => {
+        for (const [a, b] of [
+            [style(1, 1), style(2, 2)],
+            [style(2, 1), style(1, 2)],
+            [style(1, 1, 4), style(2, 2, 1)],
+        ] as const) {
+            const before = [a, b].sort(byTagAppearancePriority)[0]!.tag_id;
+            const added = {
+                ...carriedTagAppearance([a, b], 1, 7),
+                id: 99,
+            } as TagAppearance;
+            expect([added, b].sort(byTagAppearancePriority)[0]!.tag_id).toBe(
+                before,
+            );
+        }
     });
 });
