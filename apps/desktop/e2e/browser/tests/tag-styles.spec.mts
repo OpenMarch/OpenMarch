@@ -106,7 +106,17 @@ test("Edit appearance on a later page keeps the look the tag has there", async (
     await page.getByText("Solo", { exact: true }).click({ button: "right" });
     await page.getByText(/edit.*appearance/i).click();
     await waitForIdle(page);
-    await page.waitForTimeout(500);
-    // Nothing was changed yet, only opened
+    // The new style is there to edit, and nothing looks different yet
+    await expect
+        .poll(
+            async () =>
+                (
+                    await show.query<{ n: number }>(
+                        "SELECT count(*) AS n FROM tag_appearances WHERE tag_id = 1",
+                    )
+                )[0]!.n,
+        )
+        .toBe(2);
+    await waitForIdle(page);
     expect(await shape(page)).toBe("square");
 });

@@ -5,7 +5,10 @@ import {
     transactionWithHistory,
 } from "@/db-functions";
 import { schema } from "@/global/database/db";
-import type { TagAppearanceIdsByPageId } from "@/services/appearance/tagAppearancePages";
+import {
+    byTagAppearancePriority,
+    type TagAppearanceIdsByPageId,
+} from "@/services/appearance/tagAppearancePages";
 import {
     AppearanceComponent,
     AppearanceComponentOptional,
@@ -183,11 +186,10 @@ const newTagAppearanceArgsToRealNewTagAppearanceArgs = (
     return {
         tag_id: args.tag_id,
         start_page_id: args.start_page_id,
-        ...(args.priority === undefined ? {} : { priority: args.priority }),
         ...appearanceModelParsedToRawOptional({
             ...args,
-            visible: args.visible ?? true,
-            label_visible: args.label_visible ?? true,
+            visible: true,
+            label_visible: true,
         }),
     };
 };
@@ -319,6 +321,52 @@ export const createTagAppearancesInTransaction = async ({
 
     return createdItems.map(realDatabaseTagAppearanceToDatabaseTagAppearance);
 };
+
+/**
+ * Starts a tag appearance on `pageId` that looks as `appearanceId` does, which holds there from an
+ * earlier page. Nothing is drawn differently until it's edited.
+ *
+ * Of two equal priorities the newer appearance is drawn, and this one is the newest. So every
+ * appearance drawn over `appearanceId` goes up by one, which keeps them all in the same order.
+ */
+export async function carryTagAppearance({
+    db,
+    appearanceId,
+    pageId,
+}: {
+    db: DbConnection;
+    appearanceId: number;
+    pageId: number;
+}): Promise<TagAppearance> {
+    return await transactionWithHistory(
+        db,
+        "carryTagAppearance",
+        async (tx) => {
+            const all = await tx.query.tag_appearances.findMany();
+            const carried = all.find((a) => a.id === appearanceId);
+            if (!carried)
+                throw new Error(`No tag appearance with id ${appearanceId}`);
+            for (const other of all)
+                if (byTagAppearancePriority(other, carried) < 0)
+                    await tx
+                        .update(schema.tag_appearances)
+                        .set({ priority: other.priority + 1 })
+                        .where(eq(schema.tag_appearances.id, other.id));
+            const {
+                id: _id,
+                created_at: _createdAt,
+                updated_at: _updatedAt,
+                ...look
+            } = carried;
+            const created = await tx
+                .insert(schema.tag_appearances)
+                .values({ ...look, start_page_id: pageId })
+                .returning()
+                .get();
+            return realDatabaseTagAppearanceToDatabaseTagAppearance(created);
+        },
+    );
+}
 
 /**
  * Updates existing tag appearances in the database.

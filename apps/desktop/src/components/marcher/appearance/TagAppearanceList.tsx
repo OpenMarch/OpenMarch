@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     allTagsQueryOptions,
+    carryTagAppearanceMutationOptions,
     createTagAppearancesMutationOptions,
     deleteTagAppearancesMutationOptions,
     resolvedTagAppearancesByPageIdQueryOptions,
@@ -42,10 +43,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useIsTouchMode } from "@/stores/InputModeStore";
 import { byTagAppearancePriority } from "@/services/appearance/tagAppearancePages";
-import {
-    carriedTagAppearance,
-    reorderTagAppearances,
-} from "./tagAppearanceOrder";
+import { reorderTagAppearances } from "./tagAppearanceOrder";
 
 export default function TagAppearanceList({
     targetPageId,
@@ -65,6 +63,9 @@ export default function TagAppearanceList({
 
     const { mutateAsync: createTagAppearances } = useMutation(
         createTagAppearancesMutationOptions(queryClient),
+    );
+    const { mutateAsync: carryTagAppearance } = useMutation(
+        carryTagAppearanceMutationOptions(queryClient),
     );
     const { mutateAsync: updateTagAppearances } = useMutation(
         updateTagAppearancesMutationOptions(queryClient),
@@ -99,9 +100,16 @@ export default function TagAppearanceList({
                         queryClient,
                     }),
                 );
-                await createTagAppearances([
-                    carriedTagAppearance(inEffect, targetTagId, targetPageId),
-                ]);
+                const carried = inEffect.find((a) => a.tag_id === targetTagId);
+                if (carried)
+                    await carryTagAppearance({
+                        appearanceId: carried.id,
+                        pageId: targetPageId,
+                    });
+                else
+                    await createTagAppearances([
+                        { tag_id: targetTagId, start_page_id: targetPageId },
+                    ]);
                 // Allow React Query to invalidate and re-render
                 await queryClient.invalidateQueries();
             } else {
@@ -129,6 +137,7 @@ export default function TagAppearanceList({
     }, [
         targetPageId,
         targetTagId,
+        carryTagAppearance,
         createTagAppearances,
         queryClient,
         highlightSelection,
