@@ -31,7 +31,10 @@ import {
     useFieldLayerRef,
     type Rect,
 } from "@/components/canvas/fieldLayers";
-import { usePlacedBoxPreviewStore } from "../placed/boxSelectionStore";
+import {
+    useBoxSelectionStore,
+    usePlacedBoxPreviewStore,
+} from "../placed/boxSelectionStore";
 import { useMenuOffShape } from "./useMenuOffShape";
 import { keepInView } from "./keepInView";
 import { glideTo, isGliding } from "@/field/three/fieldNavigation";
@@ -499,6 +502,12 @@ function ShapeEditorBar({
     chips.current = { layout, anchor };
     const numbers = useMemo(() => numberActions(live, run, chips), [live]);
     const frame = kind.frameOf(params, spots);
+    // A placed shape says how to pick one marcher only with several in it, and only from
+    // outside: from inside, every member can be selected again (#1442)
+    const severalToPickFrom = useBoxSelectionStore(
+        (s) =>
+            s.inside === null && (s.selected?.recipe.members.length ?? 0) > 1,
+    );
 
     // A mirrored paste's flip keys switch which ways it mirrors through its point (Paste mirrored)
     const flip = (axis: "across" | "deep") =>
@@ -899,7 +908,9 @@ function ShapeEditorBar({
             {/* An open paste that doesn't fit says so here, beside Place (#961) */}
             {testId === "shape-tool-readout" && <PasteFitNotice />}
             {/* A placed shape selected whole says how to get to one marcher (#1442) */}
-            {testId === "placed-box-readout" && !picking && <PickOneHint />}
+            {testId === "placed-box-readout" &&
+                !picking &&
+                severalToPickFrom && <PickOneHint />}
         </animated.div>
     );
 }

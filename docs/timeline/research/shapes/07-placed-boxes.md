@@ -67,7 +67,8 @@ it back.
     state (reach inside, [modifier roles](modifier-roles.md)). On a tablet, the second tap does
     it; there's no Cmd-click.
   - While the box is selected whole, one line under its floating editor says so: "To pick one
-    marcher, click it again or ⌘ Click" ("tap it again" on a tablet).
+    marcher, click it again or ⌘ Click" ("tap it again" on a tablet). Not with one marcher in
+    the box, nor from inside it, where Shift-clicks can select every member again.
   - A Line's point and the pivot keep their own click: a second click there selects the point
     or keeps the pivot, and Cmd-click picks the marcher.
 - Inside a box, a click picks another marcher and Shift-click toggles single marchers. Esc or a

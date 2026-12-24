@@ -1932,6 +1932,74 @@ test("change: on a touch screen, a second tap on a member of the box selected wh
     await stopTouch();
 });
 
+test("change: the pick-one hint stays gone inside the box, even with every member Shift-selected back (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    await laterClick(page, t3);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3]);
+
+    await page.keyboard.down("Shift");
+    for (const id of ALL.filter((id) => id !== 3))
+        await laterClick(page, await marcherScreen(page, id));
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(ALL);
+    // The box's editor is back with everyone selected, but you're still inside it
+    await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+    await expect(pickHint(page)).toBeHidden();
+
+    // Out and selected whole again: it says how once more
+    await page.keyboard.press("Escape");
+    await expect(pickHint(page)).toBeVisible();
+});
+
+test("change: a placed shape of one marcher has no pick-one hint (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    const grid = await fieldGrid(show);
+    const S = grid.pixelsPerStep;
+    const cf = grid.centerFront;
+    const t1 = await marcherScreen(page, 1);
+    await page.mouse.click(t1.x, t1.y);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([1]);
+    await page.keyboard.press("o");
+    const from = { x: cf.x - 10 * S, y: cf.y - 22 * S };
+    await drag(
+        page,
+        await toScreen(page, from),
+        await toScreen(page, { x: from.x + 10 * S, y: from.y }),
+    );
+    await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+    const spots = (await shapeOverlay(page))!.spots;
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
+    expect(spots).toHaveLength(1);
+    await expect.poll(() => recipeCount(show)).toBe(1);
+    await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([]);
+
+    await page.waitForTimeout(600);
+    const placed = await marcherScreen(page, 1);
+    await page.mouse.click(placed.x, placed.y);
+    await expect(page.getByTestId("placed-box-readout")).toBeVisible();
+    await expect(pickHint(page)).toBeHidden();
+});
+
 test("a selected box's handle stretches it and saves at once, as one undo step", async ({
     show,
 }) => {

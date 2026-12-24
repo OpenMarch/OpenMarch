@@ -7,7 +7,8 @@ import { EDITOR_BAR } from "../editor/EditorBarParts";
 /**
  * Under a placed shape's floating editor while it's selected whole (#1442): how to get to one of
  * its marchers, a second click or $mod-click (a second tap on a tablet). A click selects the whole
- * shape, and people didn't find the way in. Inside the shape the editor goes, and this with it.
+ * shape, and people didn't find the way in. Not shown from inside the shape, or with one marcher
+ * in it.
  */
 export function PickOneHint() {
     const touch = useIsTouchMode();
