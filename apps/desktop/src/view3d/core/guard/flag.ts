@@ -1,7 +1,6 @@
 /**
- * The flag family: the 6 ft flag's holds, positions and moves, and the swing
- * flags' holds. Swing flags and a pair of swing flags are not a guard
- * family of their own: they keep their one hold whatever the flag does.
+ * The flag family: the 6 ft flag's holds, positions and moves. The swing
+ * flags are families of their own (`swing.ts`).
  * Frame and landmarks as in `holds.ts`. Pure: no three.js. The technique
  * these follow, and what is a first take, is in docs/3d/guard/flag.md.
  */
@@ -14,7 +13,7 @@ import {
     sub,
     unit,
 } from "../instruments/arm";
-import type { ArmTargets, Hold, HoldState } from "../instruments/holds";
+import type { Hold, HoldState } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import type { GuardFamily, HoldRef } from "./index";
 import type { GuardMove, MoveKey } from "./move";
@@ -308,8 +307,7 @@ const OVERHEAD_GRIPS = {
     left: { on: ON.overheadLower, fingers: SILK_FACE, out: ELBOW.left },
 } as const satisfies Pick<MoveKey, "right" | "left">;
 /**
- * Overhead flat, a first take (2026-12-14; the coordinator's call, not an
- * owner ruling): the pole level over the head, the tip to the performer's
+ * Overhead flat, a first take (2026-12-14; not an owner ruling): the pole level over the head, the tip to the performer's
  * right, both arms up and bent, each hand behind the pole as in every
  * position. The right hand is over the right shoulder, 8 in below the
  * tab, and the left a shoulder's width toward the cap; the silk hangs
@@ -360,61 +358,6 @@ export const FLAG_HOLDS: Record<HoldState, Hold> = {
     up: CARRY,
     carry: carryHold("carry"),
     trail: carryHold("trail"),
-};
-
-/**
- * Swing flags wait at down 45 (owner, 2026-10-09), ready to start
- * swinging: the arm straight, out and down at 45 degrees from the shoulder
- * and a little forward, the pole running on along the arm from a short tab
- * in the fist. The silk trails back from the pole and a little down, so its
- * fly clears the ground. One swing flag rides the right hand with the left
- * arm relaxed at the side; a pair puts one in each hand, mirrored.
- */
-const DOWN45_RIGHT: ArmTargets = {
-    elbow: [-0.327, 1.255, 0.036],
-    wrist: [-0.5, 1.082, 0.086],
-    fingers: unit([-0.69, -0.69, 0.2]),
-};
-/** The same targets on the other side of the body's center plane. */
-const mirrorArm = (a: ArmTargets): ArmTargets => ({
-    elbow: [-a.elbow[0], a.elbow[1], a.elbow[2]],
-    wrist: [-a.wrist[0], a.wrist[1], a.wrist[2]],
-    fingers: [-a.fingers[0], a.fingers[1], a.fingers[2]],
-});
-const DOWN45_LEFT = mirrorArm(DOWN45_RIGHT);
-const SWING_INSTRUMENT: Hold["instrument"] = {
-    origin: DOWN45_RIGHT.wrist,
-    // the pole along the arm; the silk's face, so its fly (+X) trails back
-    bellAxis: unit([-0.69, -0.69, 0.2]),
-    capsAxis: [0.719, -0.687, 0.109],
-};
-const SWING_FLAG = (state: HoldState): Hold => ({
-    family: "swingFlag",
-    state,
-    right: DOWN45_RIGHT,
-    left: {
-        elbow: [0.231, 1.202, -0.047],
-        wrist: [0.25, 0.95, 0.03],
-        fingers: unit([0, -1, 0]),
-    },
-    instrument: SWING_INSTRUMENT,
-});
-const DOUBLE_SWING_FLAG = (state: HoldState): Hold => ({
-    family: "doubleSwingFlag",
-    state,
-    right: DOWN45_RIGHT,
-    left: DOWN45_LEFT,
-    instrument: SWING_INSTRUMENT,
-});
-export const SWING_FLAG_HOLDS: Record<HoldState, Hold> = {
-    up: SWING_FLAG("up"),
-    carry: SWING_FLAG("carry"),
-    trail: SWING_FLAG("trail"),
-};
-export const DOUBLE_SWING_FLAG_HOLDS: Record<HoldState, Hold> = {
-    up: DOUBLE_SWING_FLAG("up"),
-    carry: DOUBLE_SWING_FLAG("carry"),
-    trail: DOUBLE_SWING_FLAG("trail"),
 };
 
 /** How high the tab is while the pole spins about it: a little above the belly button. */
@@ -953,8 +896,8 @@ const DROP_UP_KEYS: readonly MoveKey[] = [
  * work at the tab and pass the pole between them: the right turns it down
  * while the left lets go, the left takes it next to the right as it comes
  * to silk-down and brings it up while the right lets go. Nothing slides
- * through a hand; the hands travel along the pole only in the blend from
- * and to the position underneath.
+ * through a hand in the loop; the hands travel along the pole only in the
+ * slide in from the position underneath and the blend into the next one.
  *
  * A key every quarter count: between keys the pole's origin goes in a
  * straight line, and with keys a quarter turn apart the tab would dip
@@ -967,10 +910,17 @@ const DROP_SPIN: GuardMove = {
     lead: 0,
     loop: 2,
     plane: "toaster",
+    silkInPlane: 0.5,
     // The arms come down from over the head: too far for the quarter-count
     // blend (an arm bone turned 57 degrees in a sample), so it has ways
     // (`ways`). Too short for them, half a count to the choke.
     entersFor: { "flag.overheadFlat": 0.5 },
+    // Out of any other position the pole turns about where the right hand
+    // has it as that hand slides to the choke: two counts, or half the
+    // turning a shorter cue has (2026-12-19, a first take). Most of the
+    // slide is in the first half, for the left hand to reach the pole when
+    // it takes it before silk down. Over a quarter count it rushed there.
+    slidesIn: { counts: 2, pivot: "right" },
     keys: DROP_SPIN_KEYS,
     ways: waysOf(
         DROP_SPIN_KEYS,
@@ -1117,6 +1067,7 @@ const DOUBLE_TIME: GuardMove = {
     lead: 0,
     loop: 1,
     plane: "toaster",
+    silkInPlane: 1,
     entersFor: DOUBLE_FAR,
     keys: DOUBLE_TIME_KEYS,
     ways: waysOf(DOUBLE_TIME_KEYS, DOUBLE_WAYS, (position, way) => ({
@@ -1508,6 +1459,7 @@ const TOSS: GuardMove = {
     lead: 1.5,
     keys: lockAndThrow(),
     ends: "flag.flatRight",
+    silkInPlane: 0.5,
     air: {
         turns: "setting",
         turnSign: 1,
@@ -1589,6 +1541,7 @@ const TOSS_45: GuardMove = {
     lead: 1.5,
     keys: lockAndTurn(),
     ends: "flag.flatRight",
+    silkInPlane: 0.5,
     air: {
         turns: "setting",
         turnSign: -1,
@@ -1647,8 +1600,7 @@ function lockAndPush(): MoveKey[] {
     return [-1, -0.75, -0.5, -0.375, -0.25, -0.125, 0].map(swing);
 }
 /**
- * The parallel toss, a first take (2026-12-14; the coordinator's call,
- * not an owner ruling): the pole thrown flat and level, turning over the
+ * The parallel toss, a first take (2026-12-14; not an owner ruling): the pole thrown flat and level, turning over the
  * head all the way. Thrown by its number, 1 to 3. It leaves the hands on
  * the overhead flat's line and is caught in the overhead flat, where the
  * performer stays.

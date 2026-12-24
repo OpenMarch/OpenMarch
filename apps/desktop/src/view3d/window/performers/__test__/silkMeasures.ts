@@ -13,11 +13,13 @@ import type { SilkStage, StageSilk } from "./silkStage";
 export const FRAME = 1 / 30;
 const DEG = 180 / Math.PI;
 
-/** Nine strips of nine points: `[j][i]` is (i / 8, j / 8), from the bottom of the silk up. */
+/** Points from the bottom of the silk up, nine strips of nine by default. */
 export type Grid = THREE.Vector3[][];
-export const gridOf = (silk: StageSilk, n = 8): Grid =>
-    Array.from({ length: n + 1 }, (_, j) =>
-        Array.from({ length: n + 1 }, (_, i) => silk.point(i / n, j / n)),
+export const gridOf = (silk: StageSilk, fly = 8, header = fly): Grid =>
+    Array.from({ length: header + 1 }, (_, j) =>
+        Array.from({ length: fly + 1 }, (_, i) =>
+            silk.point(i / fly, j / header),
+        ),
     );
 
 /**
@@ -62,8 +64,9 @@ const HOLDS = 0.12;
  * farther than 15 cm out from the sleeve. A hand on the pole is left out.
  */
 export function armIn(g: Grid, silk: StageSilk): boolean {
-    const n = g.length - 1;
-    const top = g[n][0];
+    const header = g.length - 1;
+    const fly = g[0].length - 1;
+    const top = g[header][0];
     const way = g[0][0].clone().sub(top).normalize();
     return silk.arms.some((arm) =>
         [0, 1, 2].some((k) => {
@@ -84,11 +87,12 @@ export function armIn(g: Grid, silk: StageSilk): boolean {
             ) =>
                 BONE.intersectTriangle(p, q, r, false, HIT) !== null &&
                 HIT.distanceTo(a) < long;
-            for (let j = 0; j < n; j++)
-                for (let i = Math.ceil((0.15 / silk.fly) * n); i < n; i++)
+            // Match the diagonal of each cell in silkGrid.
+            for (let j = 0; j < header; j++)
+                for (let i = Math.ceil((0.15 / silk.fly) * fly); i < fly; i++)
                     if (
-                        hits(g[j][i], g[j][i + 1], g[j + 1][i]) ||
-                        hits(g[j + 1][i + 1], g[j + 1][i], g[j][i + 1])
+                        hits(g[j][i], g[j][i + 1], g[j + 1][i + 1]) ||
+                        hits(g[j][i], g[j + 1][i + 1], g[j + 1][i])
                     )
                         return true;
             return false;

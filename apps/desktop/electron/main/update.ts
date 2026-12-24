@@ -1,6 +1,7 @@
 import * as electronUpdater from "electron-updater";
 import {
     type UpdatePhase,
+    type UpdateReleaseNotes,
     type UpdateState,
     type UpdateUnsupportedReason,
 } from "../../src/global/updates";
@@ -98,6 +99,38 @@ export function updateChannelOf(version: string): UpdateState["channel"] {
     return version.includes("-nightly.") ? "nightly" : "stable";
 }
 
+/** The part of electron-updater's `UpdateInfo` the controller reads */
+interface FoundUpdate {
+    version: string;
+    releaseNotes?:
+        | string
+        | readonly { version: string; note: string | null }[]
+        | null;
+}
+
+/**
+ * The notes to show for a found update, newest first. With `fullChangelog`, electron-updater
+ * lists every release newer than the running app, whatever its channel: this keeps the found
+ * version and the ones it skips, and leaves betas out of an update to a full release, whose own
+ * notes cover them.
+ */
+export function releaseNotesFor({
+    version,
+    releaseNotes,
+}: FoundUpdate): UpdateReleaseNotes[] {
+    if (!releaseNotes) return [];
+    if (typeof releaseNotes === "string")
+        return [{ version, html: releaseNotes }];
+    const foundAt = releaseNotes.findIndex((n) => n.version === version);
+    if (foundAt === -1) return [];
+    return releaseNotes
+        .slice(foundAt)
+        .filter((n) => version.includes("-") || !n.version.includes("-"))
+        .flatMap(({ version, note }) =>
+            note ? [{ version, html: note }] : [],
+        );
+}
+
 /** What "Update now" leaves behind, so the next launch can tell whether the install took */
 export interface InstallAttempt {
     readonly from: string;
@@ -108,6 +141,8 @@ export interface InstallAttempt {
 export interface UpdaterLike {
     autoDownload: boolean;
     autoInstallOnAppQuit: boolean;
+    /** Release notes cover every version since the running one, not only the newest */
+    fullChangelog: boolean;
     on(event: string, listener: (...args: any[]) => void): unknown;
     checkForUpdates(): Promise<unknown>;
     downloadUpdate(): Promise<unknown>;
@@ -375,6 +410,7 @@ export function createUpdateController(
     if (!unsupportedReason) {
         // The controller starts downloads itself, so it can wait for a move to Applications
         updater.autoDownload = false;
+        updater.fullChangelog = true;
         // A downloaded update installs on quit: the person chose it, or chose automatic. Not a
         // .deb, which would ask for a password on the way out.
         updater.autoInstallOnAppQuit = state.installsOnQuit !== false;
@@ -384,13 +420,16 @@ export function createUpdateController(
         });
         updater.on("update-not-available", () => {
             foundVersion = undefined;
+            state = { ...state, releaseNotes: undefined };
             set({ kind: "upToDate", checkedAt: now() });
         });
-        updater.on("update-available", (info: { version: string }) => {
-            foundVersion = info.version;
-            // A check that ends while its update already downloads changes nothing
+        updater.on("update-available", (info: FoundUpdate) => {
+            // A check that ends while an update already downloads changes nothing, even if it
+            // found a newer one: the version and notes stay those of the download
             const { kind } = state.phase;
             if (kind === "downloading" || kind === "downloaded") return;
+            foundVersion = info.version;
+            state = { ...state, releaseNotes: releaseNotesFor(info) };
             // Straight to a quiet download, so "Update available" never flashes in the title
             // bar on its way to "Update ready"
             if (state.automaticDownload && canInstallHere())
@@ -417,8 +456,10 @@ export function createUpdateController(
                     total: progress.total,
                 }),
         );
-        updater.on("update-downloaded", (info: { version: string }) => {
+        updater.on("update-downloaded", (info: FoundUpdate) => {
             foundVersion = info.version;
+            if (info.releaseNotes)
+                state = { ...state, releaseNotes: releaseNotesFor(info) };
             const ready = () =>
                 set({ kind: "downloaded", version: info.version });
             // macOS: stays at 100% until Squirrel has it too (`nativeStaging`)

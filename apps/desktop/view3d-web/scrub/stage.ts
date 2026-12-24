@@ -136,6 +136,8 @@ export interface StageFrame {
     secondsPerCount: number;
     /** What the Horn/Equipment channel played at an earlier count, for the silk's past. */
     hornAt?: (count: number) => ChannelPlay | null;
+    /** How far that held the silk in the plane its pole turns in, 0 to 1. */
+    inPlaneAt?: (count: number) => number;
 }
 
 export class ScrubStage {
@@ -235,6 +237,7 @@ export class ScrubStage {
                 out[2] = now().speed;
             },
             hornAt: (_, count) => now().hornAt?.(count),
+            inPlaneAt: (_, count) => now().inPlaneAt?.(count) ?? 0,
             key: () => now().speed + 1000 * now().secondsPerCount,
         };
     }

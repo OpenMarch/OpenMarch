@@ -770,3 +770,21 @@ color, and non-empty tag-look equipment columns going to the loss report.
   Undo right after the conversion can't bring a tag look back.
 - The 3D View's drum and silk colors don't change when a section's fill
   changes.
+
+## Amendment 2026-12-20 — Swing flags and Position
+
+A 6 ft flag uses two hands on one pole. Applying its moves to double swing
+flags can carry the second pole through the performer. Both swing items now
+share a separate `swing` member of the public `PerformerCarry` union in
+`@openmarch/core`. A carry without an explicit item defaults to a single
+swing flag. Either item takes `swing.*` positions, starting at down 45.
+Silk still applies to both kinds of flag.
+
+Consumers with exhaustive carry lists must handle `swing`. To count all flags
+with `whoHolds`, include both `flag` and `swing`. The equipment IDs and
+stored cues stay intact. A pole flag position skips a swing performer with
+`equipment_mismatch` and also raises `fits_nobody` if no target can play it.
+The drill interchange format still groups both under `flag`.
+
+The core cue tests cover defaults, mixed sections and equipment changes.
+Desktop tests cover the Equipment lane and each model's playback.

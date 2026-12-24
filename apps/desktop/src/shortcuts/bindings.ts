@@ -186,6 +186,73 @@ export function keyFromEvent(
     return NAMED_KEY.test(key) ? key : code;
 }
 
+/* cspell: disable */
+const PUNCTUATION: Record<string, string> = {
+    Comma: ",",
+    Period: ".",
+    Slash: "/",
+    Backslash: "\\",
+    Semicolon: ";",
+    Quote: "'",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Minus: "-",
+    Equal: "=",
+    Backquote: "`",
+};
+/* cspell: enable */
+
+/** What Shift types on a US keyboard, on each key of `PUNCTUATION` */
+/* cspell:ignore Backquote */
+const SHIFTED: Readonly<Record<string, string>> = {
+    Backquote: "~",
+    Minus: "_",
+    Equal: "+",
+    BracketLeft: "{",
+    BracketRight: "}",
+    Backslash: "|",
+    Semicolon: ":",
+    Quote: '"',
+    Comma: "<",
+    Period: ">",
+    Slash: "?",
+};
+
+/** The symbol keys, named by position, with what each prints plain and with Shift (US) */
+const SYMBOL_KEYS: Readonly<Record<string, readonly [string, string]>> =
+    Object.fromEntries(
+        Object.entries(PUNCTUATION).map(([name, plain]) => [
+            name,
+            [plain, SHIFTED[name]] as const,
+        ]),
+    );
+
+/** Whether a binding's key is a symbol key ("Slash", "BracketLeft") */
+export function isSymbolKey(bindingKey: string): boolean {
+    return bindingKey in SYMBOL_KEYS;
+}
+
+/**
+ * Whether a press types the symbol a symbol binding ("Slash", with or without Shift) names,
+ * wherever the layout puts it: "/" is the key a US keyboard prints "[" on, on Dvorak, and Shift+7
+ * on QWERTZ. Shift is the binding's to check: the symbol says what the press means.
+ *
+ * Only a press with no Alt, Ctrl or Meta: they change what a key types (Option+[ types a curly quote),
+ * and those presses keep going by the key's position. Not a press that is a letter's position
+ * either (Hebrew types "/" on the Q key, which stays Q).
+ */
+export function typesBindingSymbol(
+    event: Pick<KeyPress, "key" | "code" | "altKey" | "ctrlKey" | "metaKey">,
+    bindingKey: string,
+    bindingShift: boolean,
+    layout?: ReadonlyMap<string, string>,
+): boolean {
+    const symbols = SYMBOL_KEYS[bindingKey];
+    if (event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (!symbols || event.key !== symbols[bindingShift ? 1 : 0]) return false;
+    return !ASCII_LETTER.test(keyFromEvent(event, layout));
+}
+
 /**
  * Whether a press is the key a binding names (`ParsedBinding.key`); modifiers are checked apart.
  * A binding written with the character itself ("/") also matches the press that types it.
@@ -262,22 +329,6 @@ const ARROWS: Record<string, string> = {
     ArrowLeft: "←",
     ArrowRight: "→",
 };
-
-/* cspell: disable */
-const PUNCTUATION: Record<string, string> = {
-    Comma: ",",
-    Period: ".",
-    Slash: "/",
-    Backslash: "\\",
-    Semicolon: ";",
-    Quote: "'",
-    BracketLeft: "[",
-    BracketRight: "]",
-    Minus: "-",
-    Equal: "=",
-    Backquote: "`",
-};
-/* cspell: enable */
 
 function formatKey(key: string, isMac: boolean): string {
     // A US letter position that prints something else: what it prints, when the layout is known

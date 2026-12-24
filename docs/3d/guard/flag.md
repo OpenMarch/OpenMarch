@@ -20,7 +20,10 @@ performer's own: "right" is the performer's right.
   (`CUE_VALUE_ALIASES`). Port was read as right shoulder because both are the
   two-handed ready position in front of the body that work starts from.
 - `flag.toss1` is now `flag.toss`, thrown as a 1.
-- Swing flags and pairs of swing flags keep down 45 and play no flag move.
+- Swing flags and pairs of swing flags play no flag move or position: they
+  have positions and moves of their own ([swing.md](swing.md), 2026-12-19),
+  and a flag cue stored for one of them is skipped, leaving down 45 unless
+  another swing cue applies.
 
 ## Positions
 
@@ -83,8 +86,7 @@ Where a position departs from the written technique, and why:
 - **Right and left angle are held in front of the chest**, not from the cap
   at the waist. Held at the cap, a hand goes out of reach on the way to the
   flat on the other side.
-- **The overhead flat** (first take, 2026-12-14; the coordinator's call, not
-  an owner ruling) is tipped the flats' 4 degrees and held 6 in further
+- **The overhead flat** (first take, 2026-12-14; not an owner ruling) is tipped the flats' 4 degrees and held 6 in further
   down the pole than flat right: the right hand 8 in below the tab, the
   left a shoulder's width below it. Held at the tab, as flat right is, a
   hand goes out of reach and the right arm flips on the way to and from
@@ -152,13 +154,35 @@ Built in box A; checked here against the written technique.
   is on the tape ("two fingers into the silk, two fingers out") and the right
   is under it on the bare pole. Changed here: the hands were the other way
   up.
-- **Not matched: the slide up to the choke on count 2.** The written
-  technique drops on count 1 with the hands still where the position had
-  them, and slides to the choke on count 2. As built, a spin leaves the
-  position underneath over its first quarter count, so the pole comes down
-  to the choke in that quarter count, the right hand carrying it and the
-  left letting go. A two-count way in needs the move format to take keys
-  before a spin's loop, which is the sampler's file, not the flag's.
+- **The slide in to the choke** (`slidesIn`, [README.md](README.md); first
+  take, 2026-12-19). Out of every position but the overhead flat, which has
+  its own way in, the pole turns from the first click about where the right
+  hand has it, and that hand slides along it to the choke while it turns.
+  The slide takes the first two counts, or the first count of a 2-count cue
+  (a count and a half of a 4-count cue into the overhead flat). The turn
+  starts at three quarters of the spin's rate. The loop is on its counts:
+  silk down on 1, upright on 2. Before, the pole rushed to the choke in the
+  first quarter count.
+  - **Only partly matched: the slide on count 2.** The written technique
+    drops on count 1 with the hands still where the position had them, and
+    slides to the choke on count 2. As built the hand is about 60% of the
+    way there by the first "and" and 96% by count 1. The left hand takes
+    the pole just before silk down, and with a later slide it can't reach
+    it out of flat left or left angle.
+  - Out of a position that has the pole behind the spin, it turns faster
+    to catch up. The fastest it gets, in turns a count (the spin: a half):
+
+    | Out of      | 2-count cue | 4 counts and up |
+    | ----------- | ----------- | --------------- |
+    | Back angle  | 0.8         | 0.6             |
+    | Right angle | 0.8         | 0.6             |
+    | Flat right  | 1.2         | 0.8             |
+    | Slam        | 1.5         | 1.0             |
+
+  - Flat left and left angle have the pole ahead of the spin, so it turns
+    slower at first (out of flat left, down to 0.13 turns a count) and never
+    backward. The exits still take a quarter count.
+
 - **The free arm is by the performer's side** (owner, 2026-12-12: "the
   drop spin for flag and rifle, the free arm should be by their side").
   The hand that is off the pole (the left on the way down, the right on
@@ -395,7 +419,7 @@ First take, 2026-12-14; the builder's call throughout.
 
 ## Parallel toss (`flag.parallelToss`)
 
-First take, 2026-12-14; the coordinator's call, not an owner ruling.
+First take, 2026-12-14; not an owner ruling.
 
 - The pole is thrown flat and stays flat, turning over the head all the
   way round. Thrown by its number, 1 to 3: 9, 13 and 17 ft at the tab, a
@@ -429,8 +453,8 @@ First take, 2026-12-14; the coordinator's call, not an owner ruling.
   flag toss: its flag pages give a 4-count prep and no release heights, and
   the dip it describes is the rifle's. The toss still locks level in flat
   right, for the reason above.
-- **The 2-count cone** and **the drop spin's slide to the choke on count
-  2**, as above.
+- **The 2-count cone** and **a drop spin's slide that waits for count 2**,
+  as above.
 
 ## With the silk on
 
@@ -467,7 +491,10 @@ count or so, and goes around the performer where a pole brings it to them.
 - Toss: the silk trails the pole up and down, and comes into the catch above
   it and falls forward over the next count.
 - 45 toss: the silk comes down over the raised hand and in front of the head
-  before the catch, and the fingers show through it for a few frames.
+  before the catch. In that review the fingers showed through for a few
+  frames. The springs now check the free hands again after drawing the strips
+  together. See [the measured gaps](../props-spec.md) for the remaining
+  contacts on the two mesh sizes.
 - Parallel toss and pop: the silk goes over with the pole and hangs below it
   again at the catch, with no flip over the pole.
 

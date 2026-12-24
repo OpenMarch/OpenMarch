@@ -55,6 +55,7 @@ export default function WorkspaceSettingsModal({
             newContentId="workspace-settings"
             buttonLabel={label}
             className={buttonClassName}
+            action="sidebarShowSettings"
         />
     );
 }

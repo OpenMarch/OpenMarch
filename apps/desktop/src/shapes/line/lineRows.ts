@@ -9,6 +9,7 @@ import type {
     ToolChoicePictureLine,
     ToolEnv,
     ToolKind,
+    ToolMenuContext,
     ToolParam,
     ToolRows,
 } from "../tool/toolKind";
@@ -1295,8 +1296,12 @@ export function withRows(kind: ToolKind<P>): ToolKind<P> {
         ...(menu
             ? {
                   menu: {
-                      sections: (p: P, n: number, key: string) =>
-                          menu.sections(p, per(p, n), key),
+                      sections: (
+                          p: P,
+                          n: number,
+                          key: string,
+                          context?: ToolMenuContext,
+                      ) => menu.sections(p, per(p, n), key, context),
                       pick: (
                           p: P,
                           n: number,
