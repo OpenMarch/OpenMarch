@@ -23,10 +23,10 @@ export function createMetronomeWav(
     const allBeats = beats ?? measures.flatMap((m) => m.beats);
 
     if (allBeats.length === 0) throw new Error("No beats provided.");
-    // Sort beats by timestamp to ensure order, find indexes of first-measure beats
-    allBeats
-        .filter((b) => b.duration > 0)
-        .sort((a, b) => a.timestamp - b.timestamp);
+    // A beat that lasts no time (a show's beat 0, before count 1) has no click of its own: it would
+    // double the click it shares a moment with, and normalizing would then quiet every other one
+    const clicked = allBeats.filter((b) => b.duration > 0);
+    // Find indexes of first-measure beats
     const firstBeatIndices = new Set<number>(
         measures
             .map((m) => m.beats[0]?.index ?? undefined)
@@ -48,7 +48,7 @@ export function createMetronomeWav(
     const output = new Float32Array(totalSamples);
 
     // Add clicks sound at each Beat's timestamp
-    for (const beat of allBeats) {
+    for (const beat of clicked) {
         const startSample = Math.floor(beat.timestamp * SAMPLE_RATE);
 
         // Skip beats if only playing measure clicks
