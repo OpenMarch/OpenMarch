@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     attachFieldNavigation,
     enterFieldEditView,
+    fitAfterResize,
     glideTo,
+    glideToFit,
     isGliding,
     leaveFieldEditView,
     refitOpeningView,
@@ -11,6 +13,7 @@ import {
     setViewTurn,
 } from "../fieldNavigation";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
+import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { useFieldViewStore } from "../fieldView";
 
 /** The floating editor's glide to keep a shape in view (#441) */
@@ -56,6 +59,80 @@ describe("the view as a show opens", () => {
             panY: moved.panY,
         });
         expect(kept.baseZoom).toBeLessThan(first.baseZoom);
+    });
+});
+
+describe("a show opened in tempo mode, whose field has a smaller pane", () => {
+    const zoom = () => useFieldViewStore.getState().zoom;
+    let whole = 0;
+    beforeEach(() => {
+        vi.useFakeTimers();
+        resetView();
+        whole = zoom();
+        useTempoModeStore.setState({ on: true });
+        useFieldViewStore.setState({ width: 500 });
+        refitOpeningView();
+        expect(zoom()).toBeLessThan(whole);
+    });
+    afterEach(() => {
+        useTempoModeStore.setState({ on: false });
+        vi.advanceTimersByTime(1000);
+        vi.useRealTimers();
+    });
+    const paneIs = (width: number) => {
+        useFieldViewStore.setState({ width });
+        fitAfterResize(true);
+    };
+
+    it("fits the pane it gets as tempo mode is left, however late", () => {
+        vi.advanceTimersByTime(60_000);
+        useTempoModeStore.setState({ on: false });
+        paneIs(800);
+        paneIs(1000);
+        expect(zoom()).toBe(whole);
+        // Then a resize keeps the zoom again
+        vi.advanceTimersByTime(1000);
+        paneIs(500);
+        expect(zoom()).toBe(whole);
+        useTempoModeStore.setState({ on: true });
+        useTempoModeStore.setState({ on: false });
+        paneIs(600);
+        expect(zoom()).toBe(whole);
+    });
+
+    it("fits it also when a slow machine takes long to draw the timeline without it", () => {
+        const frames: FrameRequestCallback[] = [];
+        const frame = vi
+            .spyOn(window, "requestAnimationFrame")
+            .mockImplementation((draw) => frames.push(draw));
+        useTempoModeStore.setState({ on: false });
+        // The timers that are due come before the next frame, in which the pane is measured
+        vi.advanceTimersByTime(1000);
+        frames.splice(0).forEach((draw) => draw(0));
+        frame.mockRestore();
+        paneIs(1000);
+        expect(zoom()).toBe(whole);
+    });
+
+    it("keeps the zoom at a resize while it's on", () => {
+        const fitted = zoom();
+        paneIs(450);
+        expect(zoom()).toBe(fitted);
+    });
+
+    it.each([
+        [
+            "moved",
+            () => setView({ ...useFieldViewStore.getState(), zoom: 1.7 }),
+        ],
+        ["fitted by the person", glideToFit],
+    ])("keeps a view %s in it", (_name, act) => {
+        act();
+        vi.advanceTimersByTime(5000);
+        const kept = zoom();
+        useTempoModeStore.setState({ on: false });
+        paneIs(1000);
+        expect(zoom()).toBe(kept);
     });
 });
 

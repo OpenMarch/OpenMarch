@@ -1,5 +1,6 @@
 import { isPreviewMode } from "@/stores/PreviewModeStore";
 import { useInputModeStore } from "@/stores/InputModeStore";
+import { useTempoModeStore } from "@/tempo/tempoModeStore";
 import { fieldEditMode } from "@/field/editMode/fieldEditModeStore";
 import { rulerPx } from "@/field/editMode/lines";
 import { OUTSIDE_LABEL_ROOM } from "@/field/fieldPlan";
@@ -305,6 +306,7 @@ export function glideToFit() {
     const current = view();
     const fit = fittedView();
     if (!fit) return;
+    openedInTempo = false;
     if (prefersReducedMotion() || !currentQualitySettings().animateView)
         return resetView();
     const from: FieldView = {
@@ -463,14 +465,46 @@ export function glideToFitAfterResize() {
     }, RESIZE_WAIT_MS);
 }
 
+/** Fits the field, unless the user has already moved the view. A glide under way does it already. */
+function fitUnlessMoved(): boolean {
+    if (navigated || gliding !== null || pendingGlide !== null) return false;
+    resetView();
+    return true;
+}
+
 /**
- * Fits the field again while the panels around it settle, as the show opens
- * or Preview switches, unless the user has already moved the view. A glide
- * under way follows the pane already.
+ * Fits the field again while the panels around it settle, as the show opens,
+ * unless the user has already moved the view. A glide under way follows the
+ * pane already.
  */
 export function settleView() {
-    if (!navigated && gliding === null && pendingGlide === null) resetView();
+    if (fitUnlessMoved()) openedInTempo = useTempoModeStore.getState().on;
 }
+
+/**
+ * The show opened in tempo mode, whose tall timeline leaves the field a small pane: the view is
+ * fitted to that one. It fits again in the pane the field gets as tempo mode is left.
+ */
+let openedInTempo = false;
+/** Leaving tempo mode in such a show, by number, until the field's pane has taken its size */
+let leavingTempo: number | null = null;
+let leaves = 0;
+
+/** How long the pane has to take its size, once the timeline is drawn without tempo mode */
+const TEMPO_LEAVE_MS = 250;
+
+useTempoModeStore.subscribe(({ on }, before) => {
+    if (on || !before.on || !openedInTempo) return;
+    openedInTempo = false;
+    const id = ++leaves;
+    leavingTempo = id;
+    // From the next frame: a slow machine can take longer than that to get to it
+    requestAnimationFrame(() =>
+        setTimeout(() => {
+            if (leavingTempo === id) leavingTempo = null;
+        }, TEMPO_LEAVE_MS),
+    );
+});
 
 /**
  * Fits the field again as more of an opening show is known (its strips, the pane's size). A view
@@ -485,8 +519,9 @@ export function refitOpeningView() {
 /**
  * The pane was resized (after the show opened). In order: a Preview switch's
  * glide waiting for the new size starts; Preview keeps the field fitted; until
- * the view has `settled`, the field fits again. Otherwise a resize keeps the
- * zoom and the top-left (UI-19), and a glide under way follows the pane.
+ * the view has `settled`, and as tempo mode is left in a show that opened in
+ * it, the field fits again. Otherwise a resize keeps the zoom and the top-left
+ * (UI-19), and a glide under way follows the pane.
  */
 export function fitAfterResize(settled: boolean) {
     if (rebaseOnResize) {
@@ -500,8 +535,8 @@ export function fitAfterResize(settled: boolean) {
         glideToFit();
     } else if (isPreviewMode() || viewLocked()) {
         if (gliding === null) resetView();
-    } else if (!settled) {
-        settleView();
+    } else if (!settled || leavingTempo !== null) {
+        fitUnlessMoved();
     }
 }
 
