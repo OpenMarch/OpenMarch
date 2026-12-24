@@ -563,8 +563,7 @@ describeDbTests("timeline history", (it) => {
             },
         );
 
-        // An undo switches its tables' triggers inside its own transaction, so a file only holds
-        // these if a release that didn't stopped part way through one
+        // v0.1.7 switched modes outside a transaction, so a crash part way could leave these
         testWithHistory(
             "are put back in undo mode when left recording to the redo stack",
             async ({ db, expectNumberOfChanges }) => {

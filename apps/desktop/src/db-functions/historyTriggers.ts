@@ -320,76 +320,24 @@ const rowValue = (row: unknown, index: number, key: string): unknown =>
     Array.isArray(row) ? row[index] : (row as Record<string, unknown>)[key];
 
 /**
- * The columns a history trigger copies from `old`. The update and delete triggers both quote
- * every column as `old."<column>"`.
- */
-const columnsInHistoryTrigger = (triggerSql: string): Set<string> =>
-    new Set(Array.from(triggerSql.matchAll(/old\."([^"]+)"/g), (m) => m[1]));
-
-/**
- * Drops a table's history triggers when their column list no longer matches the table.
- *
- * The triggers are stored in the file and created with `IF NOT EXISTS`, so a file that had them
- * before a migration added a column (such as `marchers.home_x`/`home_y` in 0017) would keep
- * triggers that don't record the new column, and undo would silently skip it. Dropping them lets
- * `createTriggers` rebuild them from the current `pragma_table_info`. Triggers that match are
- * left alone, whichever mode (undo or redo) they are in.
- *
- * @returns true if stale triggers were dropped
- */
-async function dropStaleHistoryTriggers(
-    db: DbConnection | DB | DbTransaction,
-    tableName: string,
-    columnNames: readonly string[],
-): Promise<boolean> {
-    const names = historyTriggerNames(tableName);
-    const rows = (await db.all(
-        sql`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ${tableName} AND name IN (${names.update}, ${names.delete});`,
-    )) as unknown[];
-
-    const expected = new Set(columnNames);
-    const isStale = rows.some((row) => {
-        const actual = columnsInHistoryTrigger(
-            String(rowValue(row, 1, "sql") ?? ""),
-        );
-        return (
-            actual.size !== expected.size ||
-            [...expected].some((c) => !actual.has(c))
-        );
-    });
-    if (isStale) {
-        mainProcessLog(
-            "info",
-            `Recreating history triggers for "${tableName}": its columns changed`,
-        );
-        await dropUndoTriggers(db, tableName);
-    }
-    return isStale;
-}
-
-/**
  * Creates triggers for a table to insert undo/redo history.
  *
- * Existing triggers are kept (`IF NOT EXISTS`) unless their column list no longer matches the
- * table; then they are dropped and recreated (see `dropStaleHistoryTriggers`).
+ * Triggers it already has are kept (`IF NOT EXISTS`): drop them first to change their mode.
+ * `createAllUndoTriggers` puts right a file's out-of-date ones.
  *
- * @param db The database connection
+ * @param db The database connection, or the transaction this is part of
  * @param tableName name of the table to create triggers for
  * @param type either "undo" or "redo"
  * @param deleteRedoRows True if the redo rows should be deleted when inserting new undo rows.
  * This is only used when switching to "undo" mode.
  * The default behavior of the application has this to true so that the redo history is cleared when a new undo action is inserted.
  * It should be false when a redo is being performed and there are triggers inserting into the undo table.
- * @param onConnection True to create the triggers on `db` itself, as every other statement here is.
- * Required inside a transaction (`db` is then the transaction): the renderer's default path runs
- * them on a separate connection, which would wait on the transaction's lock.
  */
 export async function createTriggers(
     db: DbConnection | DB | DbTransaction,
     tableName: string,
     type: HistoryType,
     deleteRedoRows: boolean = true,
-    onConnection: boolean = false,
 ) {
     const forbiddenTables = new Set<string>([
         Constants.UndoHistoryTableName,
@@ -414,8 +362,6 @@ export async function createTriggers(
         return columnName;
     });
 
-    await dropStaleHistoryTriggers(db, tableName, columnNames);
-
     const triggers = buildHistoryTriggerSql(
         tableName,
         columnNames,
@@ -423,13 +369,10 @@ export async function createTriggers(
         deleteRedoRows,
     );
 
-    const runDirectly = onConnection || runsTriggerSqlDirectly();
     for (const triggerSql of [
         triggers.insert,
         triggers.update,
         triggers.delete,
-    ]) {
-        if (runDirectly) await db.run(sql.raw(triggerSql));
-        else await window.electron.unsafeSqlProxy(triggerSql);
-    }
+    ])
+        await db.run(sql.raw(triggerSql));
 }
