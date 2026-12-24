@@ -241,17 +241,17 @@ describe("battery placement", () => {
 
     it("puts each tenor stick's tip over one of the two front drums", () => {
         const [right, left] = tips("tenors");
-        // drum 1 (10 inch) front left, drum 2 (12 inch) front right
+        // drum 1 (10 inch) front right, drum 2 (12 inch) front left
         const front = [
-            { x: -0.14, y: 0.17, r: (10 * 0.0254) / 2 },
-            { x: 0.16, y: 0.22, r: (12 * 0.0254) / 2 },
+            { x: 0.14, y: 0.17, r: (10 * 0.0254) / 2 },
+            { x: -0.16, y: 0.22, r: (12 * 0.0254) / 2 },
         ];
         const over = (t: number[], d: (typeof front)[number]) =>
             Math.hypot(t[0] - d.x, t[1] - d.y) < d.r - 0.03 &&
             t[2] > 0 &&
             t[2] < 0.06;
-        expect(over(right, front[1])).toBe(true);
-        expect(over(left, front[0])).toBe(true);
+        expect(over(right, front[0])).toBe(true);
+        expect(over(left, front[1])).toBe(true);
     });
 });
 
@@ -364,12 +364,12 @@ describe("tenor layout", () => {
         const by = (inches: number) =>
             d.find((x) => Math.abs(x.w - inches * 0.0254) < 0.02)!;
         const [s6, s8, d1, d2, d3, d4] = [6, 8, 10, 12, 13, 14].map(by);
-        // left to right from the player: 13 at the far left, 14 at the far right
-        expect(d[0]).toBe(d3);
-        expect(d[5]).toBe(d4);
-        // drum 1 left of drum 2, the 6 inch shot left of the 8
-        expect(d1.x).toBeLessThan(d2.x);
-        expect(s6.x).toBeLessThan(s8.x);
+        // left to right from the player: 14 at the far left, 13 at the far right (#1090)
+        expect(d[0]).toBe(d4);
+        expect(d[5]).toBe(d3);
+        // drum 1 right of drum 2, the 6 inch shot right of the 8
+        expect(d1.x).toBeGreaterThan(d2.x);
+        expect(s6.x).toBeGreaterThan(s8.x);
         // the shots nearest the player, the front pair ahead of them
         for (const shot of [s6, s8]) {
             expect(shot.y).toBeLessThan(d1.y - 0.15);
