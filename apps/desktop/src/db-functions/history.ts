@@ -207,8 +207,8 @@ export const openEditsFinished = (): Promise<void> =>
     withTimelineWriteLock(async () => {});
 
 /**
- * Gives the open show the undo triggers it is missing, between edits: one made inside an edit
- * that rolls back would be lost with it, and the table would keep no history.
+ * Repairs the open show's undo triggers, between edits: one made inside an edit that rolls back
+ * would be lost with it, and the table would keep no history.
  * `createAllUndoTriggers` is for a file no edit can be open on (a conversion, a test).
  */
 export const setUpUndoTriggers = (db: DbConnection | DB): Promise<void> =>
@@ -829,7 +829,7 @@ const switchTriggerModeInTransaction = async (
         await db.run(sql.raw(`DROP TRIGGER IF EXISTS ${trigger.name};`));
     }
     for (const table of tables) {
-        await createTriggers(db, table, mode, deleteRedoRows, true);
+        await createTriggers(db, table, mode, deleteRedoRows);
     }
     console.debug(`------ Done switching triggers to ${mode} mode ------`);
 };
