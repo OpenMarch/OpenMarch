@@ -356,9 +356,19 @@ export function surfaceOf(part: number, finish: Finish): Surface {
 export const ENVIRONMENT_BOOST = 1.7;
 
 /**
+ * The brightest an instrument draws, before exposure. A lamp mirrored in a
+ * chrome rim is many times white, and at night the bloom spread that glint
+ * over the whole player. This is white on the screen, and under every
+ * venue's bloom (threshold less knee) after exposure, so a glint still sparkles but only
+ * the lamps glow.
+ */
+export const MAX_GLINT = 1.55;
+
+/**
  * Patches a physical material's shaders so each vertex draws with its own
  * `_surface` (metalness, roughness, clear coat: {@link surfaceOf}), and
- * reflects the environment {@link ENVIRONMENT_BOOST} times as brightly.
+ * reflects the environment {@link ENVIRONMENT_BOOST} times as brightly, and
+ * stays under {@link MAX_GLINT} without changing hue.
  */
 export function surfaceShader(shader: {
     vertexShader: string;
@@ -389,6 +399,10 @@ export function surfaceShader(shader: {
         .replace(
             "#include <lights_physical_fragment>",
             "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= vSurface.z;\n#endif",
+        )
+        .replace(
+            "#include <opaque_fragment>",
+            `outgoingLight *= min(1.0, ${MAX_GLINT.toFixed(2)} / max(max(outgoingLight.r, outgoingLight.g), max(outgoingLight.b, 1e-4)));\n#include <opaque_fragment>`,
         )
         .replace(
             "#include <envmap_physical_pars_fragment>",

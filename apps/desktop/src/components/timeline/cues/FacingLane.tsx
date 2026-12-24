@@ -56,6 +56,7 @@ import {
 } from "@/components/timeline/TimelineGeometry";
 import { snapEdgeBeat } from "@/components/timeline/timelineEdgeSnap";
 import { TouchHitArea } from "@/components/timeline/TouchHitArea";
+import { useLaneBeats } from "./useLaneBeats";
 import { TOUCH_HIT_SIZE } from "@/components/timeline/touchTargets";
 import { fingerDragSlop } from "@/components/timeline/timelineGestures";
 import {
@@ -290,7 +291,7 @@ export function FacingLaneView({
     geometry,
     lane,
     show,
-    beats,
+    beats: storedBeats,
     selectedIds,
 }: {
     geometry: TimelineBandGeometry;
@@ -300,6 +301,8 @@ export function FacingLaneView({
     /** The selected performers: the lane draws their groups' rows */
     selectedIds: readonly number[];
 }) {
+    // Past the stored counts too, as far as the timeline draws (#338)
+    const beats = useLaneBeats(storedBeats, geometry.beatCount);
     const { t } = useTranslate();
     const queryClient = useQueryClient();
     const isPlaying = useIsPlaying()?.isPlaying ?? false;

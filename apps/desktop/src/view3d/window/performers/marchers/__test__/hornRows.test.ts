@@ -41,6 +41,7 @@ import {
     hornPlay,
     hornRowSpec,
     hornRowsOf,
+    silkInPlaneAt,
     workRowName,
 } from "../hornRows";
 import { restoreStillPose } from "../stillPose";
@@ -774,5 +775,36 @@ describe("a prep the planner made room for (GuardMove.minPrep)", () => {
         );
         // the same prep out of the same position is the same row, forced or not
         expect(unforced).toEqual(forced);
+    });
+});
+
+describe("silkInPlaneAt", () => {
+    const over = guardMoveById("flag.toss")!.silkInPlane!;
+    const event = (move: string, from: number, release: number, to: number) =>
+        ({
+            from,
+            to,
+            state: "up",
+            fromState: "up",
+            work: { move, release, length: to - release, nudge: 0 },
+        }) satisfies HornEvent;
+
+    it("counts from a toss's release, not from its prep", () => {
+        const events = [event("flag.toss", 2.5, 4, 6)];
+        expect(silkInPlaneAt(events, 0, 3.9)).toBe(0);
+        expect(silkInPlaneAt(events, 0, 4)).toBe(0);
+        expect(silkInPlaneAt(events, 0, 4 + over / 2)).toBeCloseTo(0.5);
+        expect(silkInPlaneAt(events, 0, 4 + over)).toBe(1);
+    });
+
+    it("stays in the plane from a spin into the toss right behind it", () => {
+        const events = [
+            event("flag.dropSpin", 0, 0, 4),
+            event("flag.toss", 4, 4, 6),
+        ];
+        for (const c of [4, 4.1, 5, 6])
+            expect(silkInPlaneAt(events, 1, c)).toBe(1);
+        // another piece's spin says nothing
+        expect(silkInPlaneAt(events, 1, 4, 1)).toBe(0);
     });
 });

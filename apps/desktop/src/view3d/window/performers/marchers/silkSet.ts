@@ -605,6 +605,7 @@ function addSilks(
             // change the ripple of every silk after it
             seed: silkSeed(slot * 2 + n),
             bare: spec.bare ?? 0,
+            loose: spec.loose === true,
             values: {
                 aSlot: [slot],
                 aSilk: [spec.fly, spec.header, spec.mirror, bone],

@@ -275,15 +275,15 @@ function winnersByCount(
  * on count c covers counts c to c + L - 1, so the parameter is the cue's over
  * `[c, c + L)`; its transition, if its value has one, leads into c. A later
  * momentary cue that starts inside it takes over on its own count, and the
- * overlap is flagged. A cue ends where `endsAt` says the parameter resets
- * (Position, when Equipment changes).
+ * overlap is flagged. Both the transition and the cue stay within the
+ * default span at the click (Position resets when Equipment changes).
  */
 function momentarySpans(
     momentary: readonly PlacedCue[],
     marcherId: number,
     counts: number,
     flags: FlagCollector<CueFlagKind>,
-    endsAt: (count: number) => number,
+    defaults: readonly DefaultSpan[],
 ): CueSegment[] {
     const out: CueSegment[] = [];
     let previous: { seg: CueSegment; count: number } | null = null;
@@ -298,14 +298,18 @@ function momentarySpans(
         const transition = transitionSegment(
             placed,
             count,
-            previous?.count ?? 0,
+            Math.max(previous?.count ?? 0, defaultAt(defaults, count).at),
         );
         const start = transition?.from ?? count;
         if (previous && previous.seg.to > start) previous.seg.to = start;
         if (transition) out.push(transition);
         const seg = segment(
             count,
-            Math.min(count + placed.length!, counts, endsAt(count)),
+            Math.min(
+                count + placed.length!,
+                counts,
+                defaults.find((span) => span.at > count)?.at ?? Infinity,
+            ),
             "momentary",
             value,
             cue,
@@ -442,12 +446,6 @@ function holdsAt(defaults: PerformerDefaults, count: number): PerformerCarry {
         holds = span.holds;
     }
     return holds;
-}
-
-/** The first count after `count` where what Equipment gives changes, or Infinity. */
-function nextEquipmentChange(defaults: PerformerDefaults, count: number) {
-    for (const span of defaults.holds) if (span.at > count) return span.at;
-    return Infinity;
 }
 
 /** Why a type shows its default at `count`. */
@@ -780,7 +778,7 @@ function defaultSpans(
 
 /**
  * Whether a cue fits a performer holding `holds`: Equipment fits every
- * performer, Silk only those holding a flag, the rest as their value says
+ * performer, Silk only those holding a flag or swing flags, the rest as their value says
  * (a Position value fits only the equipment it names).
  */
 function fitsHolding(placed: PlacedCue, holds: PerformerCarry): boolean {
@@ -788,7 +786,7 @@ function fitsHolding(placed: PlacedCue, holds: PerformerCarry): boolean {
         case "equipment":
             return true;
         case "silk":
-            return holds === "flag";
+            return holds === "flag" || holds === "swing";
         default:
             return placed.value.fits.includes(holds);
     }
@@ -975,11 +973,7 @@ function resolveType(
         };
     const resolved = overlay(
         lastingTimeline(lookup, marcher.id, lasting, counts, flags, spans),
-        momentarySpans(momentary, marcher.id, counts, flags, (count) =>
-            type === "position"
-                ? nextEquipmentChange(defaults, count)
-                : Infinity,
-        ),
+        momentarySpans(momentary, marcher.id, counts, flags, spans),
     );
     if (type === "equipment") resolveUsual(resolved, defaults, lookup);
     return {

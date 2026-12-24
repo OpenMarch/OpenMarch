@@ -1205,7 +1205,7 @@ describe("planHornChannel: a move with no end position (a spin)", () => {
     });
 });
 
-describe("planHorn: a move with a least prep (coordinator, 2026-12-14: the parallel toss always has half a count)", () => {
+describe("planHorn: a move with a least prep (the parallel toss always has half a count)", () => {
     const PARALLEL_VALUE = "builtin:rifle.parallelToss";
     const VERTICAL_VALUE = "builtin:rifle.vertical";
     const DROP_SPIN_VALUE = "builtin:rifle.dropSpin";
@@ -1722,5 +1722,87 @@ describe("planHorn: a move with a least prep (coordinator, 2026-12-14: the paral
                 expect(toss.work.prep).toBeGreaterThanOrEqual(0.5);
             wellFormed(events);
         }
+    });
+});
+
+describe("planHorn: a momentary position's way back", () => {
+    const planned = (section: string, cues: CueInput[]) =>
+        planHorn(segmentsOf(section, cues), {
+            defaultState: "up",
+            secondsPerCount: () => 0.5,
+        });
+    /** A flat held on counts 4 and 5 that took 3 counts to get to: its way back would run from 6 to 9. */
+    const flat = cue(1, 4, "builtin:flag.flatRight", {
+        length: 2,
+        transition: 4,
+    });
+
+    it.for([
+        ["flag.toss", 2],
+        ["flag.toss", 1],
+        ["flag.dropSpin", 4],
+    ] as const)(
+        "ends by the first click of a %s %i counts long behind it",
+        ([move, length]) => {
+            const { events, unplayed } = planned("Flag", [
+                flat,
+                cue(2, 8, `builtin:${move}`, { length }),
+            ]);
+            const [played] = works(events);
+            expect(played).toMatchObject({
+                from: 8,
+                fromState: "up",
+                work: { move, release: 8, length },
+            });
+            expect(events[events.indexOf(played) - 1]).toMatchObject({
+                from: 6,
+                to: 8,
+                state: "up",
+                fromState: "flag.flatRight",
+            });
+            expect(unplayed).toEqual([]);
+            wellFormed(events);
+        },
+    );
+
+    it("leaves a snap's room for a position that lands while it is going on", () => {
+        const { events } = planned("Flag", [
+            cue(1, 6, "builtin:flag.flatRight", { length: 3, transition: 4 }),
+            cue(2, 12, "builtin:flag.overheadFlat"),
+        ]);
+        const change = events.find(
+            (e) => e.state === "flag.overheadFlat" && e.fromState !== null,
+        )!;
+        expect(change).toMatchObject({ fromState: "up", to: 12 });
+        expect(change.from).toBeCloseTo(11.6);
+        wellFormed(events);
+    });
+
+    it("changes back, never cuts, from a position a spin settled into", () => {
+        const { events } = planned("Flag", [
+            cue(1, 2, "builtin:flag.dropSpin", { length: 4 }),
+            cue(2, 6, "builtin:flag.flatRight", { length: 4 }),
+        ]);
+        expect(works(events)[0].state).toBe("flag.flatRight");
+        expect(events.at(-2)).toMatchObject({
+            from: 10,
+            state: "up",
+            fromState: "flag.flatRight",
+        });
+        expect(events.at(-2)!.to).toBeCloseTo(10.4);
+        expect(events.at(-1)).toMatchObject({ state: "up", fromState: null });
+    });
+
+    it("stays in the catch position when the momentary position was that one", () => {
+        const { events } = planned("Flag", [
+            cue(1, 4, "builtin:flag.toss", { length: 2 }),
+            cue(2, 6, "builtin:flag.flatRight", { length: 4 }),
+        ]);
+        expect(events.at(-1)).toEqual({
+            from: 6,
+            to: 6,
+            state: "flag.flatRight",
+            fromState: null,
+        });
     });
 });

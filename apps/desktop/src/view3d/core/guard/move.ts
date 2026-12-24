@@ -8,7 +8,12 @@ import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 
 /** A guard family. Defined here and re-exported from `index.ts` to avoid an import cycle. */
-export type GuardFamilyId = "flag" | "rifle" | "sabre";
+export type GuardFamilyId =
+    | "flag"
+    | "rifle"
+    | "sabre"
+    | "swingFlag"
+    | "doubleSwingFlag";
 /**
  * The plane a piece turns in: `toaster` across the body (about the
  * forward-and-back axis), `parallel` level with the ground (about the
@@ -110,7 +115,7 @@ export interface GuardMove {
     lead: number;
     /**
      * toss only: the least prep, in counts, the move can be thrown with
-     * (the rifle's parallel toss: half a count; coordinator, 2026-12-14,
+     * (the rifle's parallel toss: half a count; 2026-12-14,
      * first take). The planner makes that room before the release out of
      * what is before it, or leaves the move out and says so
      * (`planHorn` in hornChannel.ts). Absent: none, the move also plays
@@ -142,8 +147,26 @@ export interface GuardMove {
     ends?: string;
     /** spin only: counts per loop. A cue spins whole loops and holds for what is left. */
     loop?: number;
+    /**
+     * spin only, and only without `enters` or `ways`: the keys of a whole
+     * run of `loops` loops, 0 to `loops * loop`, played in place of `keys`
+     * over and over. For a figure with momentum (the swing flags'): it
+     * gathers from rest, speeds up as it falls, and slows to its stop, so
+     * its first loop and its last aren't like the ones between. It starts
+     * and ends in the first of `keys`. The same `loops` gives the same array.
+     */
+    run?: (loops: number) => readonly MoveKey[];
     /** spin only: the plane it turns in, for the silk. Absent: toaster. */
     plane?: Plane;
+    /**
+     * Its pole keeps to one plane and so its silk is flung out flat in that
+     * plane: seen from the side, a drop spin's or a toss's is in line with
+     * the pole. Where the pole turns back (a swing flag's sweep) the silk
+     * comes loose and rolls over to its other side. The counts it takes to get
+     * there from the move's first click (a toss's release), while the cloth
+     * comes round to the side it trails on.
+     */
+    silkInPlane?: number;
     /**
      * spin only: for a spin whose first key is a position's own grips (the
      * rifle's drop spin: right flat's). Counts the performer takes to
@@ -168,6 +191,24 @@ export interface GuardMove {
      * two positions, blends as it always did.
      */
     entersFor?: Readonly<Record<string, number>>;
+    /**
+     * spin only, and only without `enters`: the spin slides in from the
+     * position before it over up to `counts` counts, in place of its
+     * quarter-count blend (the flag's drop spin: two). A cue gives it half
+     * the turning that follows at most, so a 2-count drop spin slides in
+     * over its first count. From the first click the position turns the
+     * loop's way about where its `pivot` hand holds the piece, that hand
+     * carrying it and sliding along it to the loop's grip, while it
+     * changes into the loop: the piece is most of the way there by the
+     * slide's middle and in the loop's place only at its end. The loop
+     * gathers from three quarters of its rate and is at it there, and its
+     * turns go on as they did. The other hand does what the loop's does
+     * from half a count in. A slide under a count is the blend. An end with
+     * a change or a way of its own (`entersFor`, `ways`) keeps what it has.
+     * The pivot hand must hold the piece in every position the spin slides
+     * in from.
+     */
+    slidesIn?: { counts: number; pivot: "right" | "left" };
     /**
      * spin only, and only without `enters`: positions, by id, so far from
      * the spin's loop that one loop out of them or into them does not show
@@ -244,9 +285,11 @@ export interface GuardMove {
          * Whether the last of the prep drives the throw (`DRIVE` in
          * `sample.ts`): the hands speed the piece up into the release and
          * follow through after it. Absent: true. False for a toss whose
-         * hands stay where they are.
+         * hands stay where they are. "right": the throwing hand alone, the
+         * left one waiting still (a swing flag's free arm, or a pair's
+         * other flag in it).
          */
-        drive?: boolean;
+        drive?: boolean | "right";
         /**
          * Whether the head follows the piece up and down by the toss's
          * height (`eyes.ts`). By default tracking sets pitch and neck,

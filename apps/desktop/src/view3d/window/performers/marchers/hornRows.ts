@@ -44,6 +44,7 @@ import {
 } from "@/view3d/core/instruments/holds";
 import {
     guardMoveById,
+    guardMoveIn,
     holdOf,
     isHoldState,
     type HoldRef,
@@ -209,6 +210,27 @@ export function hornPlay(
 }
 
 /**
+ * How far the move of `events[at]` holds its silk in the plane the pole
+ * turns in at count clock `count`, 0 to 1 (`GuardMove.silkInPlane`), from
+ * the release on (a move that isn't thrown: from its start). Right
+ * behind another such move it goes on from what that one held: the silk is
+ * in its plane already. No event before `first` counts (another piece's).
+ */
+export function silkInPlaneAt(
+    events: readonly HornEvent[],
+    at: number,
+    count: number,
+    first = 0,
+): number {
+    const { work, from } = events[at];
+    const over = work && guardMoveById(work.move)?.silkInPlane;
+    if (!over) return 0;
+    const follows = at > first && events[at - 1].to >= from - 1e-6;
+    const held = follows ? silkInPlaneAt(events, at - 1, from, first) : 0;
+    return Math.min(held + Math.max((count - work.release) / over, 0), 1);
+}
+
+/**
  * The rows `events` play: hold, transition, change and work row names, in
  * `family`, or in the family an event names (an Equipment cue's piece, `HeldHornEvent`).
  * An event in no family (empty hands) plays no row.
@@ -279,8 +301,8 @@ function workRowSpec(
     skeleton: THREE.Skeleton,
     [, family, id, from, to, length, nudge, turns, prep]: RegExpExecArray,
 ): HornRowSpec | null {
-    const move = guardMoveById(id);
-    if (!move || move.family !== family || !(Number(length) > 0)) return null;
+    const move = guardMoveIn(id, family);
+    if (!move || !(Number(length) > 0)) return null;
     // what is fixed for the row is looked up once, not per sample
     const ctx: MoveContext = {
         length: Number(length),

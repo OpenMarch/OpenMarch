@@ -93,6 +93,12 @@ export interface StageOptions {
     clock?: CountClock;
     /** The position they hold to start with: a flag position's name, "up" by default (carry). */
     start?: string;
+    /**
+     * The family the cues play in, "flag" by default. A swing flag's or a
+     * pair's look (`flagLook`) with "flag" plays the 6 ft flag's rows on
+     * the swing model, as forced measuring cases do.
+     */
+    family?: StageFamily;
     cues?: readonly StageCue[];
     /** The Horn/Equipment channel's events, in place of the cues'. */
     events?: readonly (HornEvent | HeldHornEvent)[];
@@ -111,9 +117,14 @@ export interface StageOptions {
     live?: boolean;
 }
 
-const FLAG = "builtin:flag.";
-const ref = (name: string) =>
-    (name === "up" || name === "carry" ? "up" : `flag.${name}`) as HoldRef;
+/** The guard family a stage plays its cues in: the 6 ft flag, or swing flags. */
+export type StageFamily = "flag" | "swingFlag" | "doubleSwingFlag";
+const prefixOf = (family: StageFamily) =>
+    family === "flag" ? "flag" : "swing";
+const ref = (name: string, family: StageFamily = "flag") =>
+    (name === "up" || name === "carry"
+        ? "up"
+        : `${prefixOf(family)}.${name}`) as HoldRef;
 
 export const flagLook = (
     guard?: "swingFlag" | "doubleSwingFlag",
@@ -123,15 +134,16 @@ export const flagLook = (
     silkColor: 0xcc2233,
 });
 
-/** The channel's events for `cues`, starting in `start`. */
+/** The channel's events for `cues`, starting in `start`, played in `family`. */
 export function stageEvents(
     cues: readonly StageCue[],
     start: string,
     clock: CountClock,
+    family: StageFamily = "flag",
 ): HornEvent[] {
     const segments = cues.flatMap((c, i): CueSegment[] => {
         const base = {
-            value: FLAG + c.value,
+            value: `builtin:${prefixOf(family)}.${c.value}`,
             label: "",
             settings: c.settings ?? {},
             cueId: i + 1,
@@ -145,10 +157,10 @@ export function stageEvents(
     });
     return familyHornEvents(
         planHornChannel(segments, {
-            defaultState: ref(start),
+            defaultState: ref(start, family),
             secondsPerCount: (k) => secondsPerCount(clock, k),
         }),
-        "flag",
+        family,
     );
 }
 
@@ -216,7 +228,7 @@ export class SilkStage {
 
     // eslint-disable-next-line max-lines-per-function -- puts the window's parts together in their order
     constructor(o: StageOptions) {
-        const { assets, clock = STEADY } = o;
+        const { assets, clock = STEADY, family = "flag" } = o;
         this.clock = clock;
         const K = clock.counts;
         this.positions = new Float64Array((K + 1) * 2);
@@ -251,7 +263,8 @@ export class SilkStage {
             liveChange: changes?.request,
         });
         const events =
-            o.events ?? stageEvents(o.cues ?? [], o.start ?? "up", clock);
+            o.events ??
+            stageEvents(o.cues ?? [], o.start ?? "up", clock, family);
         this.events = events;
         const attention = clipName("attention", assets.height);
         const rows = new Set([...plannedClips([plan]), attention]);
@@ -263,7 +276,7 @@ export class SilkStage {
         }
         const skeleton = assets.body.mesh.skeleton;
         this.armsAt = silkArmsOf(skeleton, 1.758);
-        const horn: HornRowSpec[] = hornRowsOf(events, "flag").map(
+        const horn: HornRowSpec[] = hornRowsOf(events, family).map(
             (n) => hornRowSpec(n, skeleton)!,
         );
         const types = new Map([["neutral-average" as const, assets.body]]);
@@ -328,7 +341,7 @@ export class SilkStage {
                 propInBody: true,
             });
         }
-        const slot: HornSlot = { family: "flag", events };
+        const slot: HornSlot = { family, events };
         this.motion = new MarcherMotion(
             [plan],
             manifest,
@@ -356,6 +369,8 @@ export class SilkStage {
             feetPlayAt: (s: number, c: number) => this.motion.feetPlayAt(s, c),
             heldPlayAt: (s: number, c: number) =>
                 pole ? pole(c) : this.motion.heldPlayAt(s, c),
+            inPlaneAt: (s: number, c: number) =>
+                pole ? 0 : this.motion.inPlaneAt(s, c),
             pastKey: (s: number) => this.motion.pastKey(s),
             switches: (s: number) => this.motion.switches(s),
         };

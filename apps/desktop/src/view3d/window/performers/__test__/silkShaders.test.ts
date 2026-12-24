@@ -319,12 +319,14 @@ describe("the silks' shaders, run", () => {
             });
             page = await browser.newPage();
         } catch (e) {
+            // only this test compares the two: CI must not pass without it
+            if (process.env.CI) throw e;
             unavailable = `no Chromium to run the shader in: ${String(e).split("\n")[0]}`;
         }
     }, 60000);
     afterAll(async () => {
         await browser?.close();
-    });
+    }, 60000);
 
     it.for(["high", "low"] as const)(
         "puts every point where the TypeScript does, at %s quality",

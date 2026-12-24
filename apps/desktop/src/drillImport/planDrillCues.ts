@@ -21,12 +21,17 @@
  *   kept, since the show may leave them otherwise.
  * - Performers who change the same way on the same count share one cue.
  */
+import type { PerformerCarry } from "@openmarch/core";
 import type {
     DrillCarry,
     DrillPerformerChange,
     DrillShow,
 } from "@openmarch/drill-interop";
 import { sectionCueCarry } from "@/view3d/core/marchers/hornChannel";
+
+/** What drill files call a performer's carry: swing flags are flags there. */
+const drillCarryOf = (carry: PerformerCarry): DrillCarry =>
+    carry === "swing" ? "flag" : carry;
 
 export interface PlannedCue {
     /** Beat ordinal in the plan; 0 is page 0's */
@@ -149,8 +154,10 @@ export function planDrillCues(
         const cue = cueOf(
             change,
             atStart
-                ? sectionCueCarry(
-                      options.sectionOf.get(change.performerId) ?? "",
+                ? drillCarryOf(
+                      sectionCueCarry(
+                          options.sectionOf.get(change.performerId) ?? "",
+                      ),
                   )
                 : undefined,
         );

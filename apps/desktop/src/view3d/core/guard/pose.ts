@@ -68,7 +68,18 @@ export interface Pose {
     head: Head;
     /** Whether each hand is holding the piece. */
     on: Record<Side, boolean>;
+    /**
+     * A hand the piece never carries in a change of pose: a swing flag's
+     * free left arm, and the left hand of a pair of swing flags, which
+     * holds its own pole. It goes straight through the body's space.
+     */
+    free?: Partial<Record<Side, boolean>>;
 }
+/** The families whose left hand is never the piece's to carry (`Pose.free`). */
+const FREE_LEFT: ReadonlySet<string> = new Set([
+    "swingFlag",
+    "doubleSwingFlag",
+]);
 /** How far a reach's wrist is from its shoulder. */
 export const reachLength = (r: Reach, side: Side): number =>
     Math.hypot(...sub(r.wrist, SHOULDER[side]));
@@ -104,6 +115,7 @@ export function poseOfHold(h: Hold): Pose {
             right: holdsPiece(h.right, frame),
             left: holdsPiece(h.left, frame),
         },
+        ...(FREE_LEFT.has(h.family) ? { free: { left: true } } : {}),
     };
 }
 /** The pose as a hold of `like`'s family and state. */
@@ -535,11 +547,13 @@ export function changePose(a: Pose, b: Pose, u: number, regrip?: Regrip): Pose {
         // the body's space. Carried in the piece's frame, it would swing
         // with the piece, and through the chest when the piece turns over.
         const away =
-            !a.on[side] && b.on[side]
-                ? awayFrom(a[side], a.frame)
-                : a.on[side] && !b.on[side]
-                  ? awayFrom(b[side], b.frame)
-                  : 0;
+            a.free?.[side] || b.free?.[side]
+                ? 1
+                : !a.on[side] && b.on[side]
+                  ? awayFrom(a[side], a.frame)
+                  : a.on[side] && !b.on[side]
+                    ? awayFrom(b[side], b.frame)
+                    : 0;
         if (away > 0) {
             const straight = mixReach(a[side], b[side], side, u);
             if (away >= 1) return straight;

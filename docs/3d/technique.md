@@ -550,6 +550,21 @@ per height class, loaded only for a show with percussion.
   total and that some silk lying on the ground in a flat is fine. This is
   the flag's rule only: "leave rifle and sabre flats where they are" (owner,
   2026-12-15), at the waist.
+- **A spin flings the silk out** (owner, 2026-12-21): with the flag on the
+  performer's right, "the top of the flag is falling down and the momentum
+  should apply centripetal force". In a spin the cloth stands out from the
+  pole and trails it all the way round; its weight hardly shows
+  ([props-spec.md](props-spec.md) section 7).
+- **In profile, a drop spin's silk is parallel to the sideline** (owner,
+  2026-12-21: "from the profile view it should be pretty much entirely
+  parallel with the sideline"). The silk stays in the plane the pole turns
+  in, a line from the side and open from the front. Double time does the
+  same (the builder's reading).
+- **In a toss the silk is parallel with the sideline** (owner, 2026-12-22):
+  "in a toss the fabric is almost entirely parallel with the sideline", not
+  moving "forward and backwards towards the front and back". It stays in the
+  plane the pole turns in; in a 45 toss that plane is the tilted one (the
+  builder's reading).
 - **A flag's silk has momentum** (owner, 2026-12-15): it "needs some
   movement and should have some physics". It carries on past a stop, swings
   back and settles, and it isn't to look "a bit stiff". "If it ever hits the
@@ -649,6 +664,11 @@ per height class, loaded only for a show with percussion.
   `core/guard/pose.ts`). It goes there as the hand lets go and comes back
   only to take the piece again. `rifle.leftSpin` does the same with the
   other arm; that is the builder's reading, not the owner's words.
+- **A flag drop spin slides in to the choke** (first take, 2026-12-19; not
+  owner-ruled, pending the owner). The pole turns from the first click and
+  the right hand slides along it to the choke over the first two counts,
+  nearly there by count 1, or over the first count of a 2-count spin
+  ([guard/flag.md](guard/flag.md)).
 - **The same is applied beyond the two spins the owner named** (first
   take, 2026-12-14; not owner-ruled, pending the owner): the pushing hand
   of `sabre.dropSpin` and `sabre.leftSpin`, the free arm of the rifle's
@@ -661,9 +681,33 @@ per height class, loaded only for a show with percussion.
   one grip to the next (owner, 2026-12-11; checked for every move in
   `marchers/__test__/guardArms.test.ts`).
 - A swing flag is held in one hand. Two swing flags are one in each hand. At
-  rest both wait at down 45, arms straight out and down at 45 degrees with
-  the pole along the arm, ready to start swinging; swings and other guard
-  work come later as animations (owner, 2026-10-09).
+  rest both wait at down 45, arms out and down at 45 degrees with the pole
+  running on from the hand, ready to start swinging (owner, 2026-10-09).
+- **Swing flag work is circular and flat to the audience, and the arms bend**
+  (owner, 2026-12-21, on the first take: "the arms are straight the whole
+  time"; it is "typically more circular parallel to the front sideline so
+  the audience sees the flag"). The pole turns in the plane parallel to the
+  front sideline. The arm is long as the flag goes out and folds as it comes
+  over and across the body.
+- **A swing flag has momentum** (owner, 2026-12-22, of the low sweep and the
+  reverse circle: "Momentum looks all wrong"). No figure turns at one speed:
+  it winds up, gathers from rest, whips through the bottom, floats over the
+  top and slows to its stop. The silk has a way of its own too: as the pole
+  brakes and turns back the silk carries on past it, goes round the pole as
+  one sheet and trails on the other side, and after the stop it falls to hang.
+- **A swing flag is as often one as two** (owner, 2026-12-21). One flag has
+  work of its own, not half of a pair's: it crosses to the other side of the
+  body, and the free arm finishes the line out to the side.
+- Swing flags have positions and moves of their own (the builder's names
+  and counts, 2026-12-21): down 45, up 45, side and high; a circle, a
+  reverse circle, a low sweep and over the top; and a toss, 1 or 2. A pair
+  goes the same way round, one flag a quarter turn behind the other.
+  (The owner, 2026-12-21, turned down the pair in opposition and the way its
+  flags moved.) Both silks fly open and flat to the audience, behind their
+  poles, and never fold up edge on or wind round them. In the low sweep a
+  pair's two swing the same way side by side. The 6 ft
+  flag's positions and moves don't fit a swing flag. Details and what is for
+  the owner to look at: [guard/swing.md](guard/swing.md).
 - Flag and Color Guard sections carry the 6 ft flag and Rifle sections the
   rifle. The 3D window's Guard equipment preview puts any one piece in
   every guard section's hands, to see the others; it is never saved, starts
