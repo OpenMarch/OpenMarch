@@ -32,7 +32,9 @@ const showWith = (...props: string[][]) => [
 /** Marcher ids of the props the field draws */
 const drawn = (page: Page) =>
     page.evaluate(() =>
-        (window.fieldTest!.items?.() ?? []).map((item) => item.id).sort(),
+        (window.fieldTest!.items?.() ?? [])
+            .map((item) => item.id)
+            .sort((a, b) => a - b),
     );
 
 test.describe("in one show", () => {
