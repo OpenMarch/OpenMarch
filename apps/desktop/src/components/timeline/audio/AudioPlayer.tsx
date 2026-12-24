@@ -26,7 +26,9 @@ import { usePlaybackStopBeat } from "@/timeline/usePlaybackStopBeat";
 import AudioOffsetWorker from "@/workers/audioOffset.worker.ts?worker";
 import type { AudioEnvelope } from "@/timeline/audioEnvelope";
 import { useAudioEnvelopeStore } from "@/timeline/timelineWaveform";
-import { forgetOpeningInputs, useNotForLong } from "../useTimelineOpening";
+import { useTimelineDueStore } from "@/timeline/timelineDue";
+import { forgetOpeningMusic, openingMusic } from "./openingMusic";
+import { forgetOpeningInputs, usePendingUntilDue } from "../useTimelineOpening";
 import timeStretchWorkletUrl from "@/timeline/timeStretch.worklet.ts?worker&url";
 import {
     TIME_STRETCH_PROCESSOR,
@@ -334,15 +336,17 @@ export default function AudioPlayer() {
     }, [pages]);
 
     // The timeline's waveform lane (UI-12) reads the offset audio's envelope. Until the first one
-    // is in, the lane keeps its place
+    // is in, the lane keeps its place. Music read before the field is there waits for it
+    const fieldDrawn = useTimelineDueStore((s) => s.fieldDrawn);
+    const shownEnvelope = fieldDrawn ? audioEnvelopeState : null;
     const envelopeLoading =
-        !selectedAudioFile || audioEnvelopeState || envelopeFailed
+        !selectedAudioFile || shownEnvelope || envelopeFailed
             ? null
             : selectedAudioFile.id === SILENT_AUDIO_ID
               ? "silence"
               : "music";
-    const lengthPending = useNotForLong(
-        !audioEnvelopeState &&
+    const lengthPending = usePendingUntilDue(
+        !shownEnvelope &&
             !envelopeFailed &&
             selectedAudioFile?.id !== SILENT_AUDIO_ID,
         timingLoaded,
@@ -350,21 +354,21 @@ export default function AudioPlayer() {
     // Said before the timeline's first effects, which would fit it to the counts alone
     useLayoutEffect(() => {
         forgetOpeningInputs();
-        useAudioEnvelopeStore.getState().setLengthPending(true);
+        useAudioEnvelopeStore
+            .getState()
+            .setLengthPending(!useTimelineDueStore.getState().due);
     }, []);
     useEffect(() => {
         // In one effect, so the lane never goes away between the two, and the length is known
         // together with the envelope it comes from
         const { setEnvelope, setLoading, setFailed, setLengthPending } =
             useAudioEnvelopeStore.getState();
-        setEnvelope(
-            audioEnvelopeState && selectedAudioFile ? audioEnvelopeState : null,
-        );
+        setEnvelope(shownEnvelope && selectedAudioFile ? shownEnvelope : null);
         setLoading(envelopeLoading);
         setFailed(envelopeFailed);
         setLengthPending(lengthPending);
     }, [
-        audioEnvelopeState,
+        shownEnvelope,
         envelopeLoading,
         envelopeFailed,
         lengthPending,
@@ -410,21 +414,31 @@ export default function AudioPlayer() {
             setIsAudioProcessing(false);
         };
 
-        AudioFile.getSelectedAudioFile(minimumAudioDuration).then(
-            async (audioFile) => {
+        openingMusic(selectedAudioFile)
+            .then(async (decodedEarly) => {
+                if (isCancelled) return;
+                const data = decodedEarly
+                    ? undefined
+                    : (
+                          await AudioFile.getSelectedAudioFile(
+                              minimumAudioDuration,
+                          )
+                      )?.data;
                 if (isCancelled) return;
 
                 try {
-                    if (!audioFile.data)
+                    if (!decodedEarly && !data)
                         throw new Error("The audio file has no data");
                     setIsAudioProcessing(true);
 
                     // Decode audio in the main thread (AudioContext is available here)
-                    const decodedBuffer = await audioContext.decodeAudioData(
-                        audioFile.data.slice(0),
-                    );
+                    const decodedBuffer =
+                        decodedEarly ??
+                        (await audioContext.decodeAudioData(data!.slice(0)));
 
                     if (isCancelled) return;
+                    // Its samples go to the worker below
+                    forgetOpeningMusic();
 
                     // Extract channel data to send to worker
                     const channelData: Float32Array[] = [];
@@ -500,15 +514,14 @@ export default function AudioPlayer() {
                 } catch (error) {
                     playWithoutMusic(error);
                 }
-            },
-            (error) => {
+            })
+            .catch((error: unknown) => {
                 // A failed read of the file already loaded (after an offset or length change)
                 // keeps its music. Another file's must not play on under this one's name
                 if (loadedFileId.current !== selectedAudioFile.id)
                     playWithoutMusic(error);
                 else if (!isCancelled) console.error("Audio read error", error);
-            },
-        );
+            });
 
         // Cleanup
         return () => {

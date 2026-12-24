@@ -8,6 +8,11 @@ import {
     type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import {
+    LONGEST_LENGTH_WAIT_MS,
+    setTimelineDue,
+    useTimelineDueStore,
+} from "@/timeline/timelineDue";
 import { useLatestCallback } from "./useLatestCallback";
 
 /** One thing asked of the view before it was drawn: which input (`useOpeningInput`), with what */
@@ -107,24 +112,16 @@ export function useTimelineOpening({
     );
 }
 
-/**
- * The longest an opening timeline waits for the music's length before it's drawn at the counts'.
- * Eight minutes of music take 1.5 s on a slow Chromebook
- */
-export const LONGEST_LENGTH_WAIT_MS = 3000;
-
-/** `pending`, but no longer than `LONGEST_LENGTH_WAIT_MS` from when there are counts to draw */
-export const useNotForLong = (pending: boolean, hasCounts: boolean) => {
-    const [overdue, setOverdue] = useState(false);
+/** `pending`, but no longer than until the timeline is due (`useTimelineDueStore`) */
+export const usePendingUntilDue = (pending: boolean, hasCounts: boolean) => {
+    const due = useTimelineDueStore((s) => s.due);
     useEffect(() => {
-        if (!pending || !hasCounts) return;
-        const timeout = setTimeout(
-            () => setOverdue(true),
-            LONGEST_LENGTH_WAIT_MS,
-        );
+        // Also with nothing pending: a show without a field never says it's drawn
+        if (!hasCounts || due) return;
+        const timeout = setTimeout(setTimelineDue, LONGEST_LENGTH_WAIT_MS);
         return () => clearTimeout(timeout);
-    }, [hasCounts, pending]);
-    return pending && !overdue;
+    }, [due, hasCounts]);
+    return pending && !due;
 };
 
 const remounted: OpeningInput = { name: REMOUNTED, args: [] };

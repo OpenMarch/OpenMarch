@@ -98,6 +98,7 @@ import { useIsTouchMode } from "./stores/InputModeStore";
 import { useOnScreenKeyboard } from "./hooks/useOnScreenKeyboard";
 import { startAudioUnlock } from "./utilities/audioUnlock";
 import { audioContextRef } from "@/components/timeline/audio/AudioPlayer";
+import { readOpeningMusic } from "@/components/timeline/audio/openingMusic";
 import {
     inspectorLayout,
     type InspectorChoices,
@@ -180,7 +181,10 @@ function App() {
             .databaseIsReady()
             .then((result: boolean) => {
                 // A show opened instead of the start page that would have opened the dialog
-                if (result) clearNewShowDialogSessionFlag();
+                if (result) {
+                    clearNewShowDialogSessionFlag();
+                    readOpeningMusic();
+                }
                 setDatabaseIsReady(result);
                 setShowStateKnown(true);
                 setShowOpenAtLoad(result);

@@ -129,6 +129,7 @@ import {
     setViewTurn,
 } from "./fieldNavigation";
 import { useOpeningLayout } from "./openingLayout";
+import { noteFieldDrawn } from "@/timeline/timelineDue";
 import { GlyphAtlas } from "./sdfText";
 import { selectionBoxPadding } from "./selectionRing";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
@@ -940,6 +941,7 @@ function ThreeFieldView() {
                             fieldProperties={fieldProperties}
                             strips={strips}
                             ready={ready}
+                            complete={ready && timeline.ready && !!marcherIds}
                             fitted={fitted}
                             opened={opened}
                             settled={settled}
@@ -1299,6 +1301,7 @@ function FieldCamera({
     fieldProperties,
     strips,
     ready,
+    complete,
     fitted,
     opened,
     settled,
@@ -1308,6 +1311,8 @@ function FieldCamera({
     /** The strips beside the field, which the view fits and keeps in reach with it */
     strips: readonly FieldRect[];
     ready: boolean;
+    /** Whether the marchers have come too: the next frame shows the show */
+    complete: boolean;
     /** Whether the view has been fitted at all, ready or not */
     fitted: RefObject<boolean>;
     opened: RefObject<boolean>;
@@ -1319,6 +1324,10 @@ function FieldCamera({
     const height = useThree((s) => s.size.height);
     const camera = useThree((s) => s.camera) as OrthographicCamera;
     const invalidate = useThree((s) => s.invalidate);
+
+    useFrame(() => {
+        if (complete) noteFieldDrawn();
+    });
 
     useLayoutEffect(() => {
         const field = fieldViewSize(fieldProperties, strips);
