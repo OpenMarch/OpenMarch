@@ -196,7 +196,7 @@ const shots = [
     {
         id: "files-video-settings",
         kind: "still",
-        // The top of the Video tab: the dialog's tabs and the Resolution, Frame rate and Video
+        // The top of the Video tab: the dialog's tabs and the Picture, Resolution, Frame rate and Video
         // background settings, down to the top of the preview
         async setup({ page, around, wait }) {
             const dialog = await exportDialog(page, "Video");
@@ -214,6 +214,26 @@ const shots = [
             return {
                 box: { x: d.x, y: d.y, width: d.width, height: bottom - d.y },
             };
+        },
+    },
+    {
+        id: "files-video-3d",
+        kind: "still",
+        // The Video tab with a 3D View camera as the picture
+        async setup({ page, around, wait }) {
+            const dialog = await exportDialog(page, "Video");
+            await page.getByTestId("video-picture").click();
+            // The cameras are listed once their venue is built
+            await page
+                .getByRole("option", { name: "Press box", exact: true })
+                .click({ timeout: 60_000 });
+            // The sample show's music is named by the path on the computer it came from
+            await dialog
+                .getByText(/^Audio track: /)
+                .evaluate((el) => (el.textContent = "Audio track: Opener.mp3"));
+            await page.mouse.move(4, 996);
+            await wait(800);
+            return { box: await settledBox(page, around, dialog, 4) };
         },
     },
     {

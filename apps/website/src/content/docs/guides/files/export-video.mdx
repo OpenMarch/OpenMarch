@@ -1,6 +1,6 @@
 ---
 title: Export a video
-description: Make an MP4 video of the drill playing on the field with the show's music, to share with staff and marchers.
+description: Make an MP4 video of the show with its music, drawn on the field or filmed in the 3D View, to share with staff and marchers.
 type: how-to
 covers:
   - apps/desktop/src/components/exporting/ExportCoordinatesModal.tsx
@@ -8,6 +8,7 @@ covers:
   - apps/desktop/web/renderer/videoExport.ts
   - apps/desktop/src/field/fieldViewFrom.ts
   - apps/desktop/src/field/three/offscreenField.tsx
+  - apps/desktop/src/view3d/export
   - action:openExportDialog
   - action:exportVideo
   - i18n:exportCoordinates.video
@@ -22,7 +23,7 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>In the toolbar's <Ui k="inspector.shape.fileTab" plain /> tab, select <Ui k="exportCoordinates.exportButton" />, then the <Ui k="exportCoordinates.video" /> tab, then <Ui k="exportCoordinates.export" />.</InShort>
 
-A video export plays the whole show on the field from above, from the first count to the end of the last page, with the music. Marchers and staff can watch the drill without OpenMarch. It works in the desktop app and in the web editor.
+A video export plays the whole show, from the first count to the end of the last page, with the music. It shows the field from above, or the 3D View [filmed by one of its cameras](#film-the-3d-view). Marchers and staff can watch the drill without OpenMarch. It works in the desktop app and in the web editor.
 
 <Steps>
 
@@ -40,15 +41,34 @@ OpenMarch draws the video frame by frame, which can take several minutes for a l
 
 <Media
   id="files-video-settings"
-  alt="The top of the Export dialog on the Video tab: the Mobile, Coordinate Sheets, Drill Charts and Video tabs, then Resolution 1080p, Frame rate 60 fps, Video background Light or Dark, View from Audience or Performers, and the On-screen info heading above the preview."
+  alt="The top of the Export dialog on the Video tab: the Mobile, Coordinate Sheets, Drill Charts and Video tabs, then Picture 2D field, Resolution 1080p, Frame rate 60 fps, Video background Light or Dark, View from Audience or Performers, and the On-screen info heading above the preview."
 />
 
+- <Ui k="exportCoordinates.videoPicture" />: <Ui k="exportCoordinates.videoPictureField" plain />, or a camera of the 3D View ([Film the 3D View](#film-the-3d-view)).
 - <Ui k="exportCoordinates.videoResolution" />: 720p, 1080p or 4K. The desktop app starts on 1080p, or 720p on a tablet. The web editor offers 720p and 1080p and starts on 720p.
 - <Ui k="exportCoordinates.videoFrameRate" />: 30 or 60 frames a second. 60 makes smoother motion and takes longer to make. The desktop app starts on 60 and the web editor on 30.
 - <Ui k="exportCoordinates.videoBackground" />: a light or dark field.
 - <Ui k="exportCoordinates.viewFrom" />: <Ui k="exportCoordinates.viewFromAudience" plain />, with the front sideline at the bottom, or <Ui k="exportCoordinates.viewFromPerformers" plain />, turned around as marchers see it when they face the front, with AUDIENCE above the field ([how each view draws the field](/guides/files/print-charts/#drill-chart-options)). The video starts in <Ui k="exportCoordinates.viewFromAudience" plain />.
 
+## Film the 3D View
+
+Under <Ui k="exportCoordinates.videoPicture" plain />, choose a camera to film the whole show in the 3D View from it. The list has the same cameras as the 3D View's camera menu, with the ones you've added ([Save your own cameras](/guides/3d-view/cameras/#save-your-own-cameras)). The 3D View doesn't have to be open.
+
+<Media
+  id="files-video-3d"
+  alt="The Video tab of the Export dialog with a camera chosen: Picture Press box, Quality Full with a line saying every model is drawn at full detail, then Resolution, Frame rate and Video background, the audio track and the Export button."
+/>
+
+<Ui k="exportCoordinates.videoQuality" /> sets how the 3D View is drawn:
+
+- <Ui k="exportCoordinates.videoQualityFull" />: every model at full detail, with smooth edges. It takes longer to make.
+- <Ui k="exportCoordinates.videoQualityDraft" />: as the 3D View looks while it plays. Use it to check timing.
+
+A 3D video has no on-screen information, and you can't move or zoom its picture: the camera decides what it shows. <Ui k="exportCoordinates.videoBackground" plain /> changes only the small OpenMarch mark in its corner. On a computer without a graphics card, each second of video can take half a minute or more to make.
+
 ## Choose what the video shows
+
+These choices are for the <Ui k="exportCoordinates.videoPictureField" plain /> picture.
 
 Under <Ui k="exportCoordinates.videoOverlay" plain />, the preview shows one frame of the video, with a box of information over the field. Choose what the box shows:
 
@@ -75,7 +95,7 @@ The <Ui k="exportCoordinates.videoFieldFraming" plain /> sliders (<Ui k="exportC
 
 ## What else goes in the video
 
-The video uses the music file selected in the show's music; the line under the options names it. With no music file, the video is silent. A small OpenMarch mark sits in a corner of the video. Props are drawn as on the field: their outline at their real size and shape, in their color, turned the way they face, with their name when the field shows it. A prop you've hidden in the Props panel isn't in the video either. Marchers and props you've taken off the field aren't drawn while they're off ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)).
+The video uses the music file selected in the show's music; the line under the options names it. With no music file, the video is silent. A small OpenMarch mark sits in a corner of the video. In a 2D field video, props are drawn as on the field: their outline at their real size and shape, in their color, turned the way they face, with their name when the field shows it. A prop you've hidden in the Props panel isn't in the video either. Marchers and props you've taken off the field aren't drawn while they're off ([Take marchers and props off the field](/guides/marchers/on-and-off-the-field/)).
 
 If a move runs past the last page, the dialog says so; select <Ui k="exportCoordinates.addPagesToEnd" /> to include it ([Moves past the end of the show](/guides/files/print-charts/#moves-past-the-end-of-the-show)).
 
