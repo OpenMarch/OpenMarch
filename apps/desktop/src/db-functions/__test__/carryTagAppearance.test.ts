@@ -11,6 +11,7 @@ import {
     createTagAppearances,
     createTags,
     getTagAppearances,
+    updateTagAppearances,
 } from "../tag";
 
 /** By page, the shapes of the tags' looks in the order they're drawn, each with its tag */
@@ -91,6 +92,47 @@ describeDbTests("carryTagAppearance", (it) => {
                     ).toEqual(before);
                 }
             }
+    });
+
+    it("leaves a look added or dragged to the top later on top", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        const pages = await pagesOf(db);
+        const [a, b, c] = await createTags({
+            db,
+            newTags: [{ name: "a" }, { name: "b" }, { name: "c" }],
+        });
+        const looks = await createTagAppearances({
+            db,
+            newItems: [a!, b!].map((tag) => ({
+                tag_id: tag.id,
+                start_page_id: pages[0]!,
+            })),
+        });
+        let last = looks[0]!;
+        for (const page of [pages[1]!, pages[2]!])
+            last = await carryTagAppearance({
+                db,
+                appearanceId: last.id,
+                pageId: page,
+            });
+        const top = async () =>
+            (await getTagAppearances({ db })).sort(byTagAppearancePriority)[0]!;
+        const [added] = await createTagAppearances({
+            db,
+            newItems: [{ tag_id: c!.id, start_page_id: pages[2]! }],
+        });
+        expect((await top()).id).toBe(added!.id);
+        // The list numbers what's on its page from 0 up
+        await updateTagAppearances({
+            db,
+            modifiedItems: [
+                { ...last, priority: 1 },
+                { ...added!, priority: 0 },
+            ],
+        });
+        expect((await top()).id).toBe(last.id);
     });
 
     it("is one step to undo, with the other looks' priorities", async ({

@@ -326,8 +326,9 @@ export const createTagAppearancesInTransaction = async ({
  * Starts a tag appearance on `pageId` that looks as `appearanceId` does, which holds there from an
  * earlier page. Nothing is drawn differently until it's edited.
  *
- * Of two equal priorities the newer appearance is drawn, and this one is the newest. So every
- * appearance drawn over `appearanceId` goes up by one, which keeps them all in the same order.
+ * Of two equal priorities the newer appearance is drawn, and this one is the newest. So it goes one
+ * down, with `appearanceId` and every appearance drawn under it, which keeps them all in the same
+ * order. None goes up: one added or dragged to the top later has to be drawn over them.
  */
 export async function carryTagAppearance({
     db,
@@ -347,10 +348,10 @@ export async function carryTagAppearance({
             if (!carried)
                 throw new Error(`No tag appearance with id ${appearanceId}`);
             for (const other of all)
-                if (byTagAppearancePriority(other, carried) < 0)
+                if (byTagAppearancePriority(other, carried) >= 0)
                     await tx
                         .update(schema.tag_appearances)
-                        .set({ priority: other.priority + 1 })
+                        .set({ priority: other.priority - 1 })
                         .where(eq(schema.tag_appearances.id, other.id));
             const {
                 id: _id,
@@ -360,7 +361,11 @@ export async function carryTagAppearance({
             } = carried;
             const created = await tx
                 .insert(schema.tag_appearances)
-                .values({ ...look, start_page_id: pageId })
+                .values({
+                    ...look,
+                    start_page_id: pageId,
+                    priority: carried.priority - 1,
+                })
                 .returning()
                 .get();
             return realDatabaseTagAppearanceToDatabaseTagAppearance(created);
