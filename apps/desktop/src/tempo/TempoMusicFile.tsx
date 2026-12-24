@@ -27,6 +27,7 @@ import {
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import AudioFile from "@/global/classes/AudioFile";
 import tolgee from "@/global/singletons/Tolgee";
+import { conToastError } from "@/utilities/utils";
 import { runAction } from "@/shortcuts/registry";
 import { useAudioOffsetSeconds } from "./audioOffset";
 import { offsetText, TempoMusicOffset } from "./TempoMusicOffset";
@@ -61,13 +62,23 @@ function useAudioFiles() {
     }, [refresh]);
 
     const select = (id: number) => {
-        void AudioFile.setSelectedAudioFile(id).then((f) => setSelected?.(f));
+        AudioFile.setSelectedAudioFile(id)
+            .then((f) => setSelected?.(f))
+            .catch((error) =>
+                conToastError(tolgee.t("music.selectFailed"), error),
+            );
     };
     const remove = async (file: AudioFile) => {
-        const next = await AudioFile.deleteAudioFile(file.id);
+        let next: AudioFile | null;
+        try {
+            next = await AudioFile.deleteAudioFile(file.id);
+        } catch (error) {
+            conToastError(tolgee.t("music.deleteFailed"), error);
+            return;
+        }
+        refresh();
         // The last one gone, the show plays silence again
         setSelected?.(next ?? (await AudioFile.getSelectedAudioFile()));
-        refresh();
     };
     return { files, selected, select, remove };
 }
