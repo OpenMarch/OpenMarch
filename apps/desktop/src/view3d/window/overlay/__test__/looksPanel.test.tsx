@@ -41,6 +41,7 @@ vi.mock("../portraits", async (original) => ({
 }));
 
 const asked = vi.fn();
+const chooseShowLooks = vi.fn();
 const marcher = (id: number, section: string, prefix: string) => ({
     id,
     section,
@@ -81,6 +82,7 @@ beforeAll(async () => {
     window.view3d = {
         ...window.view3d,
         requestPeopleChange: asked,
+        chooseShowLooks,
     } as typeof window.view3d;
 });
 beforeEach(() => {
@@ -187,6 +189,59 @@ describe("what it asks for", () => {
         show();
         expect(screen.getByText("A hat covers their hair.")).toBeTruthy();
         expect(screen.queryByTestId("view3d-looks-hairStyle")).toBeNull();
+    });
+});
+
+describe("copying from another show", () => {
+    const other = {
+        name: "Fall Show",
+        performers: [
+            { id: 51, drillNumber: "G1", picks: null },
+            { id: 52, drillNumber: "G2", picks: '{"build":"full"}' },
+        ],
+    };
+    const open = () =>
+        fireEvent.click(screen.getByText("Copy looks from another show…"));
+
+    it("shows what would change, and keeps looks set here unless told", async () => {
+        chooseShowLooks.mockResolvedValue(other);
+        show({ 2: { build: "slim" } });
+        open();
+        await screen.findByText("Copy looks from Fall Show");
+        expect(screen.getByText("1 performer will change.")).toBeTruthy();
+        expect(screen.getByText("Not in that show: T3")).toBeTruthy();
+        expect(asked).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("checkbox"));
+        expect(screen.getByText("2 performers will change.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("checkbox"));
+        fireEvent.click(screen.getByText("Copy looks"));
+        expect(asked).toHaveBeenCalledOnce();
+        expect(asked.mock.lastCall![0]).toMatchObject([
+            { marcherId: 1, patch: { seed: 51, build: null } },
+        ]);
+        // back on the panel
+        expect(screen.getByTestId("view3d-looks")).toBeTruthy();
+    });
+
+    it("changes nothing on Cancel, or when no file is chosen", async () => {
+        chooseShowLooks.mockResolvedValueOnce(null);
+        show();
+        open();
+        await Promise.resolve();
+        expect(screen.getByTestId("view3d-looks")).toBeTruthy();
+        chooseShowLooks.mockResolvedValue(other);
+        open();
+        fireEvent.click(await screen.findByText("Cancel"));
+        expect(asked).not.toHaveBeenCalled();
+    });
+
+    it("says so when the file can't be read", async () => {
+        chooseShowLooks.mockRejectedValue(new Error("not a database"));
+        show();
+        open();
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "Couldn't read that file",
+        );
     });
 });
 

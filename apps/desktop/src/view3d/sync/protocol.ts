@@ -45,6 +45,9 @@ export const VIEW3D_PLAYBACK_REQUEST_CHANNEL = "view3d:playback-request";
  */
 export const VIEW3D_CAMERA_CHANNEL = "view3d:camera";
 
+/** Window → main: asks for another show file and reads its performers' looks. */
+export const VIEW3D_CHOOSE_SHOW_LOOKS_CHANNEL = "view3d:choose-show-looks";
+
 /**
  * Editor → window: whether the 2D field shows the 3D View's camera
  * (`View3dCameraWanted`). The window sends `view3d:camera` only while it does.

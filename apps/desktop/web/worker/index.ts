@@ -28,6 +28,7 @@ import { initializeNewFileAsTimeline } from "@om-electron/database/convertOnOpen
 import { convertFileOnOpen } from "@om-electron/database/convertOnOpen";
 import * as schema from "@om-electron/database/migrations/schema";
 import { workspaceSettingsSchema } from "@/settings/workspaceSettings";
+import { readShowLooks } from "@om-electron/main/services/show-looks-service";
 import { readPreviousDotsFile } from "@om-electron/main/services/previous-dots-import-service";
 import {
     isReadOnlySql,
@@ -713,6 +714,15 @@ function registerWebHandlers() {
             }
         },
     );
+    ipcMain.handle(WEB_CHANNELS.readShowLooks, (_, bytes: Uint8Array) => {
+        const path = `/import/${crypto.randomUUID()}.dots`;
+        try {
+            writeDatabase(path, bytes);
+            return readShowLooks(path);
+        } finally {
+            deleteDatabase(path);
+        }
+    });
     ipcMain.handle(
         WEB_CHANNELS.insertAudio,
         async (_, data: ArrayBuffer, name: string) => {

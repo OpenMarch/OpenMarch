@@ -1038,6 +1038,17 @@ const startup = app.whenReady().then(async () => {
                 [VIEW3D_AUTO_OPEN_SETTING]: autoOpen,
             });
         },
+        chooseShowFile: async (view3d) => {
+            const result = await dialog.showOpenDialog(view3d, {
+                defaultPath: dialogDefaultPath(),
+                filters: showFileDialogFilters(),
+                properties: ["openFile"],
+            });
+            const filePath = result.filePaths[0];
+            if (result.canceled || !filePath) return null;
+            rememberDialogFolder(filePath);
+            return filePath;
+        },
     });
 
     if (!url) {
