@@ -33,11 +33,8 @@ function createDb(filePath: string) {
         db.exec("CREATE TABLE marchers (id INTEGER PRIMARY KEY, name TEXT)");
         const insert = db.prepare("INSERT INTO marchers (name) VALUES (?)");
         // Many pages, so an edit of them all spills past a tiny cache.
-        // One commit: 2,000 of them took over 10 seconds on a busy disk.
-        db.exec("BEGIN");
         for (let i = 0; i < 2000; i++)
             insert.run(`Marcher ${i} `.padEnd(200, "."));
-        db.exec("COMMIT");
     } finally {
         db.close();
     }
