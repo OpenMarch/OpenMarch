@@ -204,8 +204,10 @@ not the first build.
   material rebuild, no draw-call change. Double swing flags carry two
   layers (left and right silk) or one shared; the piece id picks which.
 - **Front and back.** Real silks are dye-through printed, so the back is the
-  mirror image; `gl_FrontFacing` flips u for the back. A truly double-sided
-  silk (Pyware's "Double Sided Flag") is a second layer index for the back.
+  mirror image: sample the same (u, v) on both sides, as a double-sided surface
+  does by itself. A truly double-sided silk (Pyware's "Double Sided Flag") is a
+  second layer index for the back, chosen with `gl_FrontFacing`, with u flipped
+  so the back design reads the right way.
 - **Section color only.** A silk with no Artwork uses a 1 × 1-equivalent
   white layer times the section color, so the current look stays the
   default.

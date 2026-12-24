@@ -24,7 +24,9 @@ gltf-validator 2.0.0-dev.3.10, and the Blender 5.2 LTS manual.
   This has neither `'unsafe-eval'` nor `'wasm-unsafe-eval'`. CSP3 §4.5.1
   (EnsureCSPDoesNotBlockWasmByteCompilation) says that such a `script-src`
   makes WebAssembly compilation throw `WebAssembly.CompileError`
-  (https://www.w3.org/TR/CSP3/#can-compile-wasm-bytes). All three runtime
+  (https://www.w3.org/TR/CSP3/#can-compile-wasm-bytes). Since then: the 3D
+  View window loads its own `apps/desktop/view3d.html`, whose policy still
+  allows no WebAssembly. All three runtime
   decoders in three's addons use wasm:
   - `DRACOLoader` loads `draco_decoder.wasm` into blob workers
     (`examples/jsm/loaders/DRACOLoader.js`, `URL.createObjectURL(new Blob(...))`,
@@ -96,7 +98,7 @@ Why do this in Node:
 | Units / scale          | glTF: "The units for all linear distances are meters", +Y up, +Z forward, front faces +Z (spec §3.4). Measure world-space AABB with gltf-transform `getBounds(scene)`                                                                                                                                                                                                                                                          | compare against the declared kind's expected range (ticket 03/08). Off by ≈100× or ≈1000×: offer a cm/mm-to-m fix. Implausible either way: flag, never silently rescale (owner rule) |
 | Orientation            | Blender's exporter option **Transform ‣ Y Up** ("Export using glTF convention, +Y up") is on by default                                                                                                                                                                                                                                                                                                                        | a Prop/Equipment whose AABB is tallest in Z instead of Y: flag "exported Z-up?"                                                                                                      |
 | Triangles / draw calls | validator `totalTriangleCount`, `drawCallCount` (primitives)                                                                                                                                                                                                                                                                                                                                                                   | per-kind caps. Reference: one v4u body is 1,796 tris and 1 draw call. Each extra material is an extra draw call per instance group                                                   |
-| Textures               | validator `resources[].image` width/height/format. WebGL2 guarantees only `MAX_TEXTURE_SIZE` ≥ 2048                                                                                                                                                                                                                                                                                                                            | cap at 2048 (convert: downscale). Non-power-of-two: allowed in WebGL2, but downscale to POT if mipmaps are wanted. Uncompressed VRAM ≈ w·h·4·1.33 (2048² ≈ 22 MB, 1024² ≈ 5.6 MB)    |
+| Textures               | validator `resources[].image` width/height/format. WebGL2 guarantees only `MAX_TEXTURE_SIZE` ≥ 2048                                                                                                                                                                                                                                                                                                                            | cap at 2048 (convert: downscale). Non-power-of-two: keep the size; WebGL2 mipmaps and repeats it like any other. Uncompressed VRAM ≈ w·h·4·1.33 (2048² ≈ 22 MB, 1024² ≈ 5.6 MB)      |
 | Skins                  | validator `hasSkins`, `maxInfluences`; skin `joints`                                                                                                                                                                                                                                                                                                                                                                           | only allowed for Uniform imports, see §4. `maxInfluences` > 4: renormalize to the top 4 (spec says clients "MAY support only a single set of up to four")                            |
 | Unsupported content    | cameras, lights (`KHR_lights_punctual`), animations, morph targets on non-uniform kinds                                                                                                                                                                                                                                                                                                                                        | strip with a notice                                                                                                                                                                  |
 
@@ -129,7 +131,11 @@ notice. r186's full list is the `EXTENSIONS` table at GLTFLoader.js ~L629
 - **v2, only if measured texture memory breaks the §9 budget:** allow
   `'wasm-unsafe-eval'` for the 3D View window only and adopt KTX2. The CSP is
   a shared `<meta>` in `index.html`, so a per-window policy probably means
-  setting the header from main for `?view=3d` (unverified). Encode with
+  setting the header from main for `?view=3d` (unverified). Since then: the
+  window has its own `view3d.html`, so its `<meta>` can change alone. The
+  header that also applies comes from `DESKTOP_PAGE_CSP`
+  (`src/security/appCsp.ts`) and needs the token for that page too; see
+  [ktx2-wasm-sharp.md](ktx2-wasm-sharp.md) section 1. Encode with
   UASTC for Artwork, which needs fidelity, and ETC1S elsewhere. This is an
   ADR 0002 amendment item.
 

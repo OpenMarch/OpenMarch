@@ -32,7 +32,8 @@ three 0.186.1, sharp 0.35.5, @gltf-transform/functions 4.5.1, ndarray-pixels
    on the page itself. The 3D window loads the same `index.html` (with
    `?view=3d`) on the default session. Scoping the change to the 3D window
    alone therefore needs a separate HTML entry for it, plus a header rule
-   filtered by `webContentsId` or URL. The security cost is small: the policy
+   filtered by `webContentsId` or URL. (Since then: the separate entry exists
+   and the header moved; see section 1.) The security cost is small: the policy
    already allows `'unsafe-inline'` scripts, and `'wasm-unsafe-eval'` doesn't
    allow `eval()` of JS strings. Chrome's own MV3 extension CSP has
    `'wasm-unsafe-eval'` in its required minimum, and VS Code ships the broader
@@ -44,8 +45,9 @@ three 0.186.1, sharp 0.35.5, @gltf-transform/functions 4.5.1, ndarray-pixels
    module load. `prune` and the texture helpers call `getPixels`. The "fallback
    encoder" in `textureCompress` is also sharp, by way of `ndarray-pixels`. So
    the real choice is to ship sharp properly or to avoid
-   `@gltf-transform/functions` in main. sharp uses Node-API, so it needs no
-   electron-rebuild, and it has prebuilds for every release target OpenMarch
+   `@gltf-transform/functions` in main. (Since then: the model import aliases
+   `ndarray-pixels` away instead; see section 4.) sharp uses Node-API, so it
+   needs no electron-rebuild, and it has prebuilds for every release target OpenMarch
    builds. Costs: about 19–20 MB unpacked per platform for libvips,
    `asarUnpack`, a Vite external, a `files` filter so builds don't ship other
    platforms' binaries, and signing libvips dylibs on macOS. It would be the
@@ -68,6 +70,14 @@ it in anyway and it handles WebP output and quality settings. Use
 ---
 
 ## 1. The CSP today (repo facts)
+
+Since then (checked 2026-12-24): the 3D window loads its own
+`apps/desktop/view3d.html`, whose `<meta>` policy is
+`script-src 'self' 'unsafe-inline'; worker-src 'self' data: blob:;`. The header
+is `DESKTOP_PAGE_CSP` in `apps/desktop/src/security/appCsp.ts`. The packaged
+app serves `app://openmarch`, where `electron/main/appProtocol.ts` sets it and
+`onHeadersReceived` changes nothing; `onHeadersReceived` sets it in desktop
+dev. The rest of this section is as of October.
 
 - `apps/desktop/index.html:8-9` (meta):
   `script-src 'self' 'unsafe-inline' https://us-assets.i.posthog.com; worker-src 'self' data: blob:;`
@@ -146,6 +156,11 @@ editor**:
    window's `webContents.id`) or by URL. `details.webContentsId` and
    `details.webContents` are documented, though optional. A dedicated
    `partition` session for the 3D window would also work.
+   Since then: step 1 is done, and changing only `onHeadersReceived` would
+   leave packaged builds blocked. Add the token to the `view3d.html` meta, and
+   give that page a header with it in both `appProtocol.ts` and the dev
+   handler. Adding it to `DESKTOP_PAGE_CSP` itself would also give it to every
+   worker with no row in `WORKER_POLICIES`.
 3. Ship the transcoder locally (three's `libs/basis/basis_transcoder.{js,wasm}`,
    about 57 KB + 527 KB, resolved by `new URL(..., import.meta.url)` or
    `setTranscoderPath`). That keeps the offline rule.
@@ -225,9 +240,14 @@ if (!needsTranscoder) {
   use a platform-specific fallback encoder, and most quality- and
   compression-related options are ignored."
 
-So loading `@gltf-transform/functions` in main resolves sharp. You can't adopt
-the pipeline from ticket 01 and also refuse sharp, unless you alias sharp away,
-which would break `prune` and `textureCompress`.
+So loading `@gltf-transform/functions` in main resolves sharp, unless
+`ndarray-pixels` is aliased to a stub. `prune` still runs that way: with
+`keepSolidTextures: true` it reads no pixels, and without it a failed read only
+skips solid-color pruning. The helpers that need pixels (`textureCompress`
+without an `encoder`, `palette`, `metalRough`) fail. Since then: the model
+import takes this route in a renderer worker (`vite.modelImport.mjs` aliases
+`ndarray` and `ndarray-pixels` to stubs, and `imageCodec.ts` resizes with
+`createImageBitmap` and `OffscreenCanvas`), so it needs no sharp.
 
 ### sharp costs, checked against OpenMarch's build
 
@@ -246,14 +266,14 @@ which would break `prune` and `textureCompress`.
 
 ### Alternatives
 
-| Option                                            | Size             | Formats                                                                                                                        | Notes                                                                                                                                                                                     |
-| ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Electron `nativeImage`** (built in)             | 0                | Decode PNG and JPEG (`createFromBuffer` "tries to decode as PNG or JPEG first"). Encode `toPNG`, `toJPEG(quality)`, `toBitmap` | `resize({width,height,quality:'good'                                                                                                                                                      | 'better' | 'best'})`. Main process (and renderer). Buffer-returning methods throw without a Node environment. The docs don't say whether it works in `utilityProcess`. No WebP, AVIF or 16-bit. Only an option without `@gltf-transform/functions`. |
-| `@img/sharp-wasm32`                               | 9.3 MB           | Same as sharp                                                                                                                  | Same API, with no native per-OS binaries. Needs Workers (multithreaded) and is unsupported single-threaded or in browsers. Fine in main or a utilityProcess (no CSP). Slower than native. |
-| `wasm-vips`                                       | 13.0 MB          | libvips                                                                                                                        | Node ≥ 17. A different API from sharp, so it doesn't satisfy `ndarray-pixels`.                                                                                                            |
-| `@jsquash/{png,jpeg,webp,resize}`                 | about 2 MB total | PNG, JPEG, WebP plus resize                                                                                                    | Squoosh codecs built for browsers. Node use means loading the wasm by hand.                                                                                                               |
-| pure JS (`pngjs` + `jpeg-js` + `ndarray-lanczos`) | about 1 MB       | PNG and JPEG                                                                                                                   | No native code or wasm. Slow on 4K textures, no WebP.                                                                                                                                     |
-| `jimp`                                            | 3.3 MB           | PNG, JPEG, BMP, GIF, TIFF                                                                                                      | Pure JS, slow, no WebP encode.                                                                                                                                                            |
+| Option                                            | Size             | Formats                                                                                                                        | Notes                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Electron `nativeImage`** (built in)             | 0                | Decode PNG and JPEG (`createFromBuffer` "tries to decode as PNG or JPEG first"). Encode `toPNG`, `toJPEG(quality)`, `toBitmap` | `resize({width,height,quality:'good'\|'better'\|'best'})`. Main process (and renderer). Buffer-returning methods throw without a Node environment. The docs don't say whether it works in `utilityProcess`. No WebP, AVIF or 16-bit. Only an option without `@gltf-transform/functions`, or with `ndarray-pixels` aliased away. |
+| `@img/sharp-wasm32`                               | 9.3 MB           | Same as sharp                                                                                                                  | Same API, with no native per-OS binaries. Needs Workers (multithreaded) and is unsupported single-threaded or in browsers. Fine in main or a utilityProcess (no CSP). Slower than native.                                                                                                                                       |
+| `wasm-vips`                                       | 13.0 MB          | libvips                                                                                                                        | Node ≥ 17. A different API from sharp, so it doesn't satisfy `ndarray-pixels`.                                                                                                                                                                                                                                                  |
+| `@jsquash/{png,jpeg,webp,resize}`                 | about 2 MB total | PNG, JPEG, WebP plus resize                                                                                                    | Squoosh codecs built for browsers. Node use means loading the wasm by hand.                                                                                                                                                                                                                                                     |
+| pure JS (`pngjs` + `jpeg-js` + `ndarray-lanczos`) | about 1 MB       | PNG and JPEG                                                                                                                   | No native code or wasm. Slow on 4K textures, no WebP.                                                                                                                                                                                                                                                                           |
+| `jimp`                                            | 3.3 MB           | PNG, JPEG, BMP, GIF, TIFF                                                                                                      | Pure JS, slow, no WebP encode.                                                                                                                                                                                                                                                                                                  |
 
 Only sharp keeps `@gltf-transform/functions` usable as published. The wasm
 build of sharp could stand in for native through pnpm `overrides` or

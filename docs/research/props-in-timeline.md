@@ -231,7 +231,8 @@ changes, like ticket 07's Placement table and ADR 0004's state cues.
   its count; with a transition length L it eases in over L counts (§2.2),
   following the tempo map. Outline type switches at the landing count. This
   reproduces PR 1013's page lerp exactly: a change at a page's flag with L =
-  the page's counts.
+  the page's counts + 1. Counting is inclusive, so L counts change over the
+  L − 1 counts before the change (L = 1 snaps).
 - Spec cost: none. It isn't timeline data; the resolver and core API are
   untouched. Like ADR 0004's tables it "behaves the same in page mode and
   timeline mode" and isn't on the freeze list, so **it works before and

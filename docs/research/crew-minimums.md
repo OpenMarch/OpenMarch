@@ -122,8 +122,11 @@ Ergon 44(2):281–291 (NIOSH author manuscript,
   - Sustained: `F = 9.519 − 1.382·ln E·D^−0.215 − 1.873·ln D + 0.0867·H − 0.000389·H²`
   - The PMC text has extraction glitches ("1:405"). I checked the formulas against the
     Liberty Mutual table at 35 in hands (89 cm), one push per 5 min. Sustained:
-    equation 10.3 kgf vs table 75% ≈ 23 lb (10.4 kgf) at 50 ft. Initial:
-    equation 23.2 kgf vs table 75% ≈ 52 lb (23.6 kgf). They agree.
+    equation 10.3 kgf vs table 75% ≈ 23 lb (10.4 kgf) at 50 ft; these agree.
+    Initial: equation 19.2 kgf at 50 ft vs table 75% ≈ 52 lb (23.6 kgf), so
+    the equation is about 19% lower (the cautious side). That table gives one
+    initial force for all distances, which the equation matches only at its
+    shortest (23.2 kgf at 2.1 m).
     _Verify against the journal PDF before shipping._
 
 Female 75% per-person push capacity (kgf) at 89 cm hands, computed from the equations:
