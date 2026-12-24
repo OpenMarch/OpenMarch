@@ -1780,6 +1780,7 @@ test("change: a second click on a member of the box selected whole picks just th
         .toBe(true);
     await waitForIdle(page);
     expect((await readField(page)).selection).toEqual(ALL);
+    await expectCanvasMatchesShow(show);
 });
 
 test("change: two marchers in a placed box swap with a click, a second click and a Shift-click, or a Cmd/Ctrl-click and a Shift-click (#1442)", async ({
@@ -1818,6 +1819,7 @@ test("change: two marchers in a placed box swap with a click, a second click and
         .poll(async () => swapped(await savedPositions(show, 0), 3, 5))
         .toBe(true);
     await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
 
     // And back: from nothing selected, Cmd/Ctrl-click one and Shift-click the other, each now
     // where the other stood
@@ -1856,6 +1858,8 @@ test("change: two marchers in a placed box swap with a click, a second click and
             );
         })
         .toBe(true);
+    await waitForIdle(page);
+    await expectCanvasMatchesShow(show);
 });
 
 for (const kind of [
@@ -1883,6 +1887,7 @@ for (const kind of [
         await expect(page.getByTestId("shape-tool-readout")).toBeHidden();
         await expect.poll(() => onSpots(show, spots)).toBe(true);
         await waitForIdle(page);
+        await expectCanvasMatchesShow(show);
         await page.keyboard.press("Escape");
         await expect
             .poll(async () => (await readField(page)).selection)
