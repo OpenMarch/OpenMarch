@@ -6,9 +6,10 @@ import { PDFExportService } from "../export-service";
 import { exportShowName } from "../exportFileName";
 import { VideoExportService } from "../video-export-service";
 
-const { showSaveDialog, printToPDF, SHOW } = vi.hoisted(() => ({
+const { showSaveDialog, printToPDF, openShow, SHOW } = vi.hoisted(() => ({
     showSaveDialog: vi.fn(),
     printToPDF: vi.fn(),
+    openShow: { path: "" },
     SHOW: "/Users/ada/Shows/Nocturne.dots",
 }));
 vi.mock("electron", () => ({
@@ -31,11 +32,11 @@ vi.mock("electron", () => ({
             printToPDF,
         };
     },
-    app: { getPath: () => "" },
+    app: { getPath: () => "/Users/ada/Documents" },
     shell: {},
 }));
 vi.mock("../../../database/database.services", () => ({
-    getDbPath: () => SHOW,
+    getDbPath: () => openShow.path,
 }));
 vi.mock("../../i18n", () => ({ t: (key: string) => key }));
 
@@ -43,6 +44,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     let dir: string;
     beforeEach(() => {
         dir = mkdtempSync(join(tmpdir(), "export-names-test-"));
+        openShow.path = SHOW;
         showSaveDialog.mockReset();
         printToPDF.mockReset().mockResolvedValue(Buffer.from("%PDF-"));
     });
@@ -103,6 +105,15 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
         await VideoExportService.start("mp4");
         expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Shows\/Nocturne-[\d-]+\.mp4$/,
+        );
+    });
+
+    it("suggests Documents when no show is open", async () => {
+        openShow.path = "";
+        showSaveDialog.mockResolvedValue({ canceled: true });
+        await PDFExportService.export([sheet], false, false);
+        expect(suggestedPath()).toMatch(
+            /^\/Users\/ada\/Documents\/untitled-[\d-]+-coordinate-sheets\.pdf$/,
         );
     });
 
