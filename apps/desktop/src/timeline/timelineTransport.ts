@@ -144,7 +144,7 @@ export function jumpTimelinePlayback(clock: CountClock, beat: number): boolean {
 /**
  * Home, a page box or Go to a page while playing: playback jumps to the page's first count, where
  * the page buttons land too, and the selection stays. Other ranges (a drawn one, a dragged start
- * flag, a clip) aren't places to go.
+ * flag, a clip, a Shift+click over pages) aren't places to go.
  */
 export function jumpPlaybackToPage(
     clock: CountClock,

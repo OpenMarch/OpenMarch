@@ -528,6 +528,7 @@ export default function TimelineModePanel() {
     };
     // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
     const changeSelection = (next: TimelineSelection) => {
+        // Playing, nothing is selected: home and a page only move playback there
         if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
         // UI-25: Shift+click on another move's clip selects it beside the window's, for **Merge

@@ -36,3 +36,20 @@ for (const [how, where] of [
                 .click();
         await expect(readout).toContainText("Pg 3", { timeout: 3000 });
     });
+
+test("a click on the page's box jumps playback in Preview too", async ({
+    show,
+}) => {
+    const { page } = show;
+    await waitForField(page);
+    await page.getByRole("radio", { name: "Preview" }).click();
+    await waitForIdle(page);
+    const readout = page.getByTestId("timeline-readout");
+    await page.keyboard.press("Space");
+    await expect(readout).toContainText(/ct [2-4]\/16/);
+    await page
+        .getByRole("button", { name: "Page 3", exact: true })
+        .and(page.locator("[data-timeline-range-page]"))
+        .click();
+    await expect(readout).toContainText("Pg 3", { timeout: 3000 });
+});
