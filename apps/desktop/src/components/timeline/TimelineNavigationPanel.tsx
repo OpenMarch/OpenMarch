@@ -81,15 +81,6 @@ function useGoToPage(countGrid: CountGrid) {
     };
 }
 
-/** The timeline's zoom, fitted to the show or not, as saved (UI-12) */
-function useSavedZoomFit() {
-    const zoomFitted = useUiSettingsStore(
-        (s) => s.uiSettings.timelineZoomFitted,
-    );
-    const setZoomFitted = useUiSettingsStore((s) => s.setTimelineZoomFitted);
-    return { zoomFitted, onZoomFittedChange: setZoomFitted };
-}
-
 /**
  * Preview's timeline (`PreviewModeStore`): only the music, the pages and the playhead, as one row
  * of page boxes with the music inside them (Basic's look, in either mode), read-only. No start
@@ -103,7 +94,6 @@ export function PreviewTimelinePanel() {
     // The counts go on past the stored ones, as on the drill timeline (endless counts)
     const stopBeat = usePlaybackStopBeat();
     const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
-    const zoomFit = useSavedZoomFit();
     // Camera work happens here: the Cameras lane, where it's offered (dev and lab builds)
     const camerasLane = useCamerasLaneBand();
     return (
@@ -114,7 +104,6 @@ export function PreviewTimelinePanel() {
                 readOnly
                 hideStartFlag
                 showTransport
-                {...zoomFit}
                 className="w-full"
                 beats={beats}
                 pages={pages}

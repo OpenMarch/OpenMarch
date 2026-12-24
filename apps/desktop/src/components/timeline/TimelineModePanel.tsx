@@ -3,7 +3,7 @@ import { TEMPO_BAND, useTempoModeStore } from "@/tempo/TempoBand";
 import { TempoModeButton } from "@/tempo/TempoModeButton";
 import { useTempoModeKeys } from "@/tempo/useTempoModeKeys";
 import { toast } from "sonner";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTolgee, useTranslate } from "@tolgee/react";
 import {
@@ -82,6 +82,7 @@ import {
     splitAtPlayheadBlocker,
 } from "./useTimelineCommands";
 import { useTimelineClipResize } from "./useTimelineClipResize";
+import { useSavedTimelineZoom } from "./useSavedTimelineZoom";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { useSplitMergeActions, useSplitMergeMoves } from "./useSplitMergeMoves";
 import { useTimelinePlayback } from "./useTimelinePlayback";
@@ -275,10 +276,6 @@ export default function TimelineModePanel() {
         basic,
         tempoMode,
     ]);
-    const zoomFitted = useUiSettingsStore(
-        (s) => s.uiSettings.timelineZoomFitted,
-    );
-    const setZoomFitted = useUiSettingsStore((s) => s.setTimelineZoomFitted);
     const { isPlaying } = useIsPlaying()!;
     const selectedMarchers = useSelectedMarchers()?.selectedMarchers;
     const selectedIdsKey = (selectedMarchers ?? []).map((m) => m.id).join(",");
@@ -601,8 +598,6 @@ export default function TimelineModePanel() {
                     showTransport
                     basic={basic}
                     {...(basic ? basicExtras : {})}
-                    zoomFitted={zoomFitted}
-                    onZoomFittedChange={setZoomFitted}
                     zoomButtons={tempoMode}
                     // Tempo mode is a focused mode: the timeline is framed in the accent
                     className={clsx(
@@ -735,6 +730,8 @@ export function PlayingTimeline({
     | "playback"
     | "pixelsPerBeat"
     | "onPixelsPerBeatChange"
+    | "zoomFitted"
+    | "onZoomFittedChange"
     | "selection"
     | "transportClock"
     | "onAddPageFlag"
@@ -809,20 +806,9 @@ export function PlayingTimeline({
     const playheadBeat = useTimelineSelectionStore((s) => s.playheadBeat);
     // Endless counts (rules 1 and 7): the timeline draws the counts on past the stored ones, with
     // some room past where playback stops; the scroll ends there
-    // The zoom changes every frame of a pinch: keep it here, and save it once the gesture settles
-    const [pixelsPerBeat, setPixelsPerBeat] = useState(
-        () => useUiSettingsStore.getState().uiSettings.timelinePixelsPerBeat,
-    );
-    useEffect(() => {
-        const timeout = setTimeout(
-            () =>
-                useUiSettingsStore
-                    .getState()
-                    .setTimelinePixelsPerBeat(pixelsPerBeat),
-            400,
-        );
-        return () => clearTimeout(timeout);
-    }, [pixelsPerBeat]);
+    // The zoom changes every frame of a pinch: kept here, and saved once the gesture settles
+    const zoom = useSavedTimelineZoom();
+    const { pixelsPerBeat } = zoom;
     const endless = useEndlessCounts({
         countGrid,
         beats,
@@ -880,8 +866,7 @@ export function PlayingTimeline({
                 addPageFlag.insertion ? addPageFlag.addSubset : undefined
             }
             playback={playback}
-            pixelsPerBeat={pixelsPerBeat}
-            onPixelsPerBeatChange={setPixelsPerBeat}
+            {...zoom}
             loop={loop}
             onLoopChange={isolation || basic ? undefined : changeLoop}
         />
