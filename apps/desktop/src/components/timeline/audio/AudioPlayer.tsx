@@ -337,11 +337,25 @@ export default function AudioPlayer() {
         let isCancelled = false;
         let worker: Worker | null = null;
 
+        // Music that can't play is silent: Play still runs the show and its metronome, and the
+        // music and waveform of the file before it go away
+        const playWithoutMusic = (error: unknown) => {
+            if (isCancelled) return;
+            console.error("Audio decode error", error);
+            toast.error(t("audio.decode.error"));
+            engine.send({ type: "music", channels: [] });
+            setAudioEnvelopeState(null);
+            setAudioLoaded(true);
+            setIsAudioProcessing(false);
+        };
+
         AudioFile.getSelectedAudioFile(minimumAudioDuration).then(
             async (audioFile) => {
-                if (!audioFile || !audioFile.data || isCancelled) return;
+                if (isCancelled) return;
 
                 try {
+                    if (!audioFile.data)
+                        throw new Error("The audio file has no data");
                     setIsAudioProcessing(true);
 
                     // Decode audio in the main thread (AudioContext is available here)
@@ -397,19 +411,13 @@ export default function AudioPlayer() {
                             // Clean up worker
                             worker?.terminate();
                         } else if (e.data.type === "error") {
-                            console.error("Worker error:", e.data.message);
-                            toast.error(t("audio.decode.error"));
-                            setIsAudioProcessing(false);
+                            playWithoutMusic(e.data.message);
                             worker?.terminate();
                         }
                     };
 
                     worker.onerror = (error) => {
-                        if (!isCancelled) {
-                            console.error("Worker error:", error);
-                            toast.error(t("audio.decode.error"));
-                            setIsAudioProcessing(false);
-                        }
+                        playWithoutMusic(error);
                         worker?.terminate();
                     };
 
@@ -437,13 +445,10 @@ export default function AudioPlayer() {
                         transferList,
                     );
                 } catch (error) {
-                    if (!isCancelled) {
-                        toast.error(t("audio.decode.error"));
-                        console.error("Audio decode error", error);
-                        setIsAudioProcessing(false);
-                    }
+                    playWithoutMusic(error);
                 }
             },
+            playWithoutMusic,
         );
 
         // Cleanup
