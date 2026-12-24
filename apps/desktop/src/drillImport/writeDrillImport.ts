@@ -34,6 +34,7 @@ import { followTrailInTransaction } from "@/db-functions/timelineTrails";
 import { createCuesInTransaction, type NewCueArgs } from "@/db-functions/cues";
 import { facingOfRotation } from "@/items/propTurns";
 import type { DbTransaction } from "@/db-functions/types";
+import { plainTextToNotesHtml } from "@/utilities/notesText";
 import type {
     DrillImportPlan,
     PlannedItem,
@@ -55,6 +56,10 @@ export interface DrillImportResult {
 
 const same = (a: XY | undefined, b: XY | undefined) =>
     !!a && !!b && Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+
+/** A page's planned notes as the notes editor stores them: HTML, one line each */
+export const pageNotesHtml = (notes: string | null) =>
+    notes === null ? null : plainTextToNotesHtml(notes);
 
 // One import, written in the order the timeline rules need: beats and pages, the cast, each
 // page's move, the paths and trails drawn into those moves, then the cues
@@ -100,7 +105,12 @@ export async function writeDrillImportInTransaction(
     if (plan.firstPageNotes) {
         await updatePagesInTransaction({
             tx,
-            modifiedPages: [{ id: FIRST_PAGE_ID, notes: plan.firstPageNotes }],
+            modifiedPages: [
+                {
+                    id: FIRST_PAGE_ID,
+                    notes: pageNotesHtml(plan.firstPageNotes),
+                },
+            ],
         });
     }
     if (plan.pages.length > 0) {
@@ -109,7 +119,7 @@ export async function writeDrillImportInTransaction(
             newPages: plan.pages.map((p) => ({
                 start_beat: beatIdAt(p.startBeat),
                 is_subset: p.isSubset,
-                notes: p.notes,
+                notes: pageNotesHtml(p.notes),
             })),
         });
     }

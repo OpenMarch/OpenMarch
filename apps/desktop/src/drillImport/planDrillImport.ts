@@ -110,6 +110,7 @@ export interface PlannedPage {
     /** Exclusive */
     endBeat: number;
     isSubset: boolean;
+    /** Plain text, one line each; written as the notes editor's HTML */
     notes: string | null;
     /** Spots at the page's end, by source performer id */
     spots: Map<string, XY>;
