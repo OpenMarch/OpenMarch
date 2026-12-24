@@ -81,7 +81,7 @@ export interface UiSettings {
         referencePointX?: number;
         /** In steps, the closest step to round to on the Y-axis, offset on the nearestYSteps */
         nearestYSteps?: number;
-        /** In steps, the offset from the center-front point to round to on the Y-axis */
+        /** In steps, the offset from where the drawn step grid starts to round to on the Y-axis */
         referencePointY?: number;
         /**
          * Round X onto the field's lines instead of a step size: the yard lines and the half lines
