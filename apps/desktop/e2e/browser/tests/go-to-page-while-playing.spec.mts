@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
 import { goTo, waitForField, waitForIdle } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
@@ -15,6 +16,14 @@ test.use({
         pageStarts: [1, 17, 33],
     }),
 });
+
+/** Playback landed near the page's first count, and plays on from there */
+async function expectPlayingFromPage3(readout: Locator) {
+    await expect(readout).toContainText(/Pg 3\D+ct [1-4]\/8/, {
+        timeout: 3000,
+    });
+    await expect(readout).toContainText(/Pg 3\D+ct [5-8]\/8/);
+}
 
 for (const [how, where] of [
     ["Go to with a measure (control)", "m9"],
@@ -34,7 +43,7 @@ for (const [how, where] of [
                 .getByRole("button", { name: "Page 3", exact: true })
                 .and(page.locator("[data-timeline-range-page]"))
                 .click();
-        await expect(readout).toContainText("Pg 3", { timeout: 3000 });
+        await expectPlayingFromPage3(readout);
     });
 
 test("a click on the page's box jumps playback in Preview too", async ({
@@ -51,5 +60,5 @@ test("a click on the page's box jumps playback in Preview too", async ({
         .getByRole("button", { name: "Page 3", exact: true })
         .and(page.locator("[data-timeline-range-page]"))
         .click();
-    await expect(readout).toContainText("Pg 3", { timeout: 3000 });
+    await expectPlayingFromPage3(readout);
 });

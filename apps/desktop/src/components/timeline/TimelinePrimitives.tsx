@@ -1057,7 +1057,11 @@ export const TimelineRuler = memo(function TimelineRuler({
                 });
                 return;
             }
-            onSelectionChange?.({ kind: "range", range, via: "page" });
+            onSelectionChange?.({
+                kind: "range",
+                range,
+                via: extend ? "pages" : "page",
+            });
         },
     )!;
     return (

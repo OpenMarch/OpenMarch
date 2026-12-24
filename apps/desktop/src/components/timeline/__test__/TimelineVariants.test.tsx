@@ -140,6 +140,26 @@ describe("timeline views", () => {
         });
     });
 
+    it("Shift+click on a page box from home isn't a plain page click, so it can't move playback", () => {
+        const onSelectionChange = vi.fn();
+        render(
+            <ExpandedTimeline
+                {...commonProps}
+                showTransport={false}
+                selection={{ kind: "home" }}
+                onSelectionChange={onSelectionChange}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Page 2" }), {
+            shiftKey: true,
+        });
+        expect(onSelectionChange).toHaveBeenLastCalledWith({
+            kind: "range",
+            range: { startBeatIndex: 8, endBeatIndex: 16 },
+            via: "pages",
+        });
+    });
+
     it("draws the loop bar and steps its ends with the arrow keys (UI-17)", () => {
         const onLoopChange = vi.fn();
         const loop = { startBeatIndex: 8, endBeatIndex: 16 };
