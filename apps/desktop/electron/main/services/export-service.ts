@@ -746,6 +746,18 @@ export class PDFExportService {
                 return match;
             });
 
+            // Keep each bullet with its item text: flatten the paragraphs inside an
+            // item onto one line, then end the item with a block break.
+            text = text.replace(
+                /<li[^>]*>((?:(?!<\/?li\b)[\s\S])*?)<\/li>/gi,
+                (_, content: string) => {
+                    const item = content
+                        .replace(/<\/?(?:p|div)[^>]*>/gi, " ")
+                        .replace(/\s+/g, " ")
+                        .trim();
+                    return `• ${item}<br>`;
+                },
+            );
             text = text.replace(/<li[^>]*>/gi, "• ");
             text = text.replace(/<\/li>/gi, "\n");
             text = text.replace(/<\/?(ul|ol)[^>]*>/gi, "\n");
@@ -902,7 +914,7 @@ export class PDFExportService {
                         const cleanText = sanitizeHtml(textBefore, {
                             allowedTags: [],
                             allowedAttributes: {},
-                        }).trim();
+                        });
                         if (cleanText) {
                             parts.push({
                                 text: cleanText,
@@ -930,7 +942,7 @@ export class PDFExportService {
                     const cleanText = sanitizeHtml(textAfter, {
                         allowedTags: [],
                         allowedAttributes: {},
-                    }).trim();
+                    });
                     if (cleanText) {
                         parts.push({
                             text: cleanText,
@@ -940,7 +952,17 @@ export class PDFExportService {
                     }
                 }
 
-                if (parts.length === 0) {
+                // Keep the whitespace between inline runs; only the ends of the
+                // line are trimmed.
+                if (parts.length > 0) {
+                    parts[0].text = parts[0].text.replace(/^\s+/, "");
+                    parts[parts.length - 1].text = parts[
+                        parts.length - 1
+                    ].text.replace(/\s+$/, "");
+                }
+                const lineParts = parts.filter((part) => part.text.length > 0);
+
+                if (lineParts.length === 0) {
                     // Use sanitizeHtml to strip tags instead of regex
                     const plainText = sanitizeHtml(blockWithoutPlaceholders, {
                         allowedTags: [],
@@ -957,8 +979,8 @@ export class PDFExportService {
                     let isFirst = true;
                     let startX = x;
 
-                    for (let i = 0; i < parts.length; i++) {
-                        const part = parts[i];
+                    for (let i = 0; i < lineParts.length; i++) {
+                        const part = lineParts[i];
                         if (!part.text) continue;
 
                         let font = "Helvetica";
@@ -977,7 +999,7 @@ export class PDFExportService {
                             isFirst ? currentY : doc.y,
                             {
                                 width,
-                                continued: i < parts.length - 1,
+                                continued: i < lineParts.length - 1,
                             },
                         );
 
