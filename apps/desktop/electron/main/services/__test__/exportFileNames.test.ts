@@ -15,6 +15,10 @@ vi.mock("electron", () => ({
     dialog: { showSaveDialog },
     // The hidden window each sheet is printed in
     BrowserWindow: class {
+        // The editor's title, which isn't the show's name
+        static getFocusedWindow = () => ({
+            getTitle: () => `OpenMarch - ${SHOW}`,
+        });
         loadFile = async () => {};
         loadURL = async () => {};
         isDestroyed = () => false;
@@ -47,6 +51,10 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+    /** The save dialog's starting path, with "/" on Windows too */
+    const suggestedPath = () =>
+        showSaveDialog.mock.calls[0]![0].defaultPath.replaceAll("\\", "/");
+
     const sheet = {
         name: "Ada",
         drillNumber: "T1",
@@ -77,7 +85,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     it("suggests saving the coordinate sheets beside the show", async () => {
         showSaveDialog.mockResolvedValue({ canceled: true });
         await PDFExportService.export([sheet], false, false);
-        expect(showSaveDialog.mock.calls[0]![0].defaultPath).toMatch(
+        expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Shows\/Nocturne-[\d-]+-coordinate-sheets\.pdf$/,
         );
     });
@@ -88,7 +96,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
         await PDFExportService.createExportDirectory(exportShowName()).catch(
             () => {},
         );
-        expect(showSaveDialog.mock.calls[0]![0].defaultPath).toMatch(
+        expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Shows\/Nocturne-[\d-]+-charts$/,
         );
     });
@@ -96,12 +104,14 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
     it("suggests saving the video beside the show", async () => {
         showSaveDialog.mockResolvedValue({ canceled: true });
         await VideoExportService.start("mp4");
-        expect(showSaveDialog.mock.calls[0]![0].defaultPath).toMatch(
+        expect(suggestedPath()).toMatch(
             /^\/Users\/ada\/Shows\/Nocturne-[\d-]+\.mp4$/,
         );
     });
 
     it("dates the file with today's date in the evening", async () => {
+        // Behind UTC, where it is already the 25th
+        vi.stubEnv("TZ", "America/New_York");
         vi.useFakeTimers({ toFake: ["Date"] });
         // 9 pm on December 24, by this computer's clock
         vi.setSystemTime(new Date(2026, 11, 24, 21));
@@ -113,6 +123,7 @@ describe("export file names for a show at /Users/ada/Shows/Nocturne.dots", () =>
             );
         } finally {
             vi.useRealTimers();
+            vi.unstubAllEnvs();
         }
     });
 });
