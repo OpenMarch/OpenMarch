@@ -34,6 +34,10 @@ for (const music of [false, true])
                     page.getByText("Failed to decode audio file").first(),
                 ).toBeVisible();
             await page.waitForTimeout(1500);
+            // Said once, though the show's offset and length load after the music
+            await expect(
+                page.getByText("Failed to decode audio file"),
+            ).toHaveCount(music ? 1 : 0);
             await page.keyboard.press("Space");
             const seen = await page.evaluate(
                 () =>

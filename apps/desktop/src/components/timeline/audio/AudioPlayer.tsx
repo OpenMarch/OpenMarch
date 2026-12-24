@@ -331,6 +331,10 @@ export default function AudioPlayer() {
         [],
     );
 
+    // The file already reported as one that can't play: it is decoded again after every offset or
+    // length change, and one message is enough
+    const reportedFileId = useRef<number | null>(null);
+
     // Populate audio data when selectedAudioFile changes
     useEffect(() => {
         if (!audioContext || !engine || !selectedAudioFile) return;
@@ -342,7 +346,9 @@ export default function AudioPlayer() {
         const playWithoutMusic = (error: unknown) => {
             if (isCancelled) return;
             console.error("Audio decode error", error);
-            toast.error(t("audio.decode.error"));
+            if (reportedFileId.current !== selectedAudioFile.id)
+                toast.error(t("audio.decode.error"));
+            reportedFileId.current = selectedAudioFile.id;
             engine.send({ type: "music", channels: [] });
             setAudioEnvelopeState(null);
             setAudioLoaded(true);
@@ -405,6 +411,7 @@ export default function AudioPlayer() {
                                 { type: "music", channels },
                                 channels.map((c) => c.buffer as ArrayBuffer),
                             );
+                            reportedFileId.current = null;
                             setAudioLoaded(true);
                             setIsAudioProcessing(false);
 
@@ -448,7 +455,13 @@ export default function AudioPlayer() {
                     playWithoutMusic(error);
                 }
             },
-            playWithoutMusic,
+            (error) => {
+                // The file couldn't be read, which says nothing about its music: Play still
+                // works, with the music that was loaded, if any
+                if (isCancelled) return;
+                console.error("Audio read error", error);
+                setAudioLoaded(true);
+            },
         );
 
         // Cleanup
