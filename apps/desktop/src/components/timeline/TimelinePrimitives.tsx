@@ -508,7 +508,8 @@ export const TimelineShell = ({
     pinnedHeight = 0,
     overlay,
     corner,
-    unseen,
+    waiting,
+    hidden,
 }: {
     /** A row over the transport (a band's header: tempo mode's) */
     header?: ReactNode;
@@ -522,8 +523,10 @@ export const TimelineShell = ({
     overlay?: ReactNode;
     /** Drawn in the bottom-left corner over the viewport, where it doesn't scroll (`TimelineBand.corner`) */
     corner?: ReactNode;
-    /** The viewport takes its room and input, but isn't drawn yet */
-    unseen?: boolean;
+    /** The timeline isn't ready: the viewport can't be pressed or focused, and isn't read out */
+    waiting?: boolean;
+    /** The viewport takes its room, but isn't drawn */
+    hidden?: boolean;
 }) => {
     const { t } = useTranslate();
     return (
@@ -541,6 +544,8 @@ export const TimelineShell = ({
                     "relative isolate flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4",
                     // Lane labels stick this far in, clear of `corner` (`LANE_LABEL_INSET`)
                     corner && "[--lane-label-inset:40px]",
+                    // As the timeline it holds
+                    waiting && "touch-none",
                 )}
             >
                 <div
@@ -549,10 +554,11 @@ export const TimelineShell = ({
                     // Where focus goes when the clip it was on is deleted (UI-14 review)
                     tabIndex={-1}
                     aria-label={t("timeline.label")}
+                    inert={waiting}
                     // The scrollbar's track is always there, so zooming never changes the height
                     className={clsx(
                         "focus-visible:ring-accent rounded-4 min-h-0 min-w-0 flex-1 overflow-x-scroll overflow-y-auto outline-hidden focus-visible:ring-2",
-                        unseen && "opacity-0",
+                        hidden && "opacity-0",
                     )}
                     style={
                         pinnedHeight > 0

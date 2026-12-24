@@ -26,6 +26,7 @@ import { usePlaybackStopBeat } from "@/timeline/usePlaybackStopBeat";
 import AudioOffsetWorker from "@/workers/audioOffset.worker.ts?worker";
 import type { AudioEnvelope } from "@/timeline/audioEnvelope";
 import { useAudioEnvelopeStore } from "@/timeline/timelineWaveform";
+import { forgetOpeningInputs, useNotForLong } from "../useTimelineOpening";
 import timeStretchWorkletUrl from "@/timeline/timeStretch.worklet.ts?worker&url";
 import {
     TIME_STRETCH_PROCESSOR,
@@ -340,15 +341,17 @@ export default function AudioPlayer() {
             : selectedAudioFile.id === SILENT_AUDIO_ID
               ? "silence"
               : "music";
-    const lengthPending =
+    const lengthPending = useNotForLong(
         !audioEnvelopeState &&
-        !envelopeFailed &&
-        selectedAudioFile?.id !== SILENT_AUDIO_ID;
-    // Said before the timeline's first effects, which would fit it to the counts alone
-    useLayoutEffect(
-        () => useAudioEnvelopeStore.getState().setLengthPending(true),
-        [],
+            !envelopeFailed &&
+            selectedAudioFile?.id !== SILENT_AUDIO_ID,
+        timingLoaded,
     );
+    // Said before the timeline's first effects, which would fit it to the counts alone
+    useLayoutEffect(() => {
+        forgetOpeningInputs();
+        useAudioEnvelopeStore.getState().setLengthPending(true);
+    }, []);
     useEffect(() => {
         // In one effect, so the lane never goes away between the two, and the length is known
         // together with the envelope it comes from

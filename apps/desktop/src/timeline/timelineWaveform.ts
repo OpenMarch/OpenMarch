@@ -56,7 +56,10 @@ export const useAudioEnvelopeStore = create<{
     /** The first envelope isn't coming: the music can't be read, or nothing can play it */
     readonly failed: boolean;
     readonly setFailed: (failed: boolean) => void;
-    /** The open show's music hasn't been read, so where the show ends isn't known yet */
+    /**
+     * The open show's music is still being read, so where the show ends isn't known yet. Not for
+     * long: music slow to read counts as none until it is in
+     */
     readonly lengthPending: boolean;
     readonly setLengthPending: (lengthPending: boolean) => void;
 }>((set) => ({
