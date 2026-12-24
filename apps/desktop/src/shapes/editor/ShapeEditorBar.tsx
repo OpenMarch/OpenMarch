@@ -20,7 +20,7 @@ import { animated, to, useSpring } from "@react-spring/web";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import { setShapeEditorRect } from "./shapeEditorRect";
 import { MirrorControls } from "./MirrorControls";
-import { clearPlacement, oneRowRoom } from "./editorPlacement";
+import { clearPlacement, hangFits, oneRowRoom } from "./editorPlacement";
 import {
     coverInset,
     fieldLayersIn,
@@ -910,7 +910,12 @@ function ShapeEditorBar({
             {/* A placed shape selected whole says how to get to one marcher (#1442) */}
             {testId === "placed-box-readout" &&
                 !picking &&
-                severalToPickFrom && <PickOneHint />}
+                severalToPickFrom && (
+                    <PickOneHint
+                        over={place.hangsOver}
+                        onHang={place.setHang}
+                    />
+                )}
         </animated.div>
     );
 }
@@ -2651,6 +2656,10 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         fieldWidth: Infinity,
         fieldHeight: Infinity,
     });
+    // What hangs off it away from the shape (the pick-one hint, #1442), and whether that side has
+    // no room for it, so it goes on the shape's side instead
+    const [hang, setHang] = useState(0);
+    const [hangNear, setHangNear] = useState(false);
     // Its own size and the field's, as they change
     useLayoutEffect(() => {
         const el = ref.current;
@@ -2742,6 +2751,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
                         : [],
                 width: room.width,
                 height: room.height,
+                hang,
                 fieldWidth: room.fieldWidth,
                 fieldHeight: room.fieldHeight,
             },
@@ -2923,6 +2933,9 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
             prefersReducedMotion();
         shown.current = { view, placed: true, gliding, held: false };
         setAbove(target.above);
+        setHangNear(
+            hang > 0 && !hangFits(target, room.height, hang, room.fieldHeight),
+        );
         // Where it's going, for the path bar to stack clear of (pathways interaction round 4)
         setShapeEditorRect({
             left: target.left,
@@ -2985,6 +2998,7 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         api,
         held,
         room,
+        hang,
         outline,
         measureObstacles,
         picking,
@@ -3017,6 +3031,9 @@ function usePlacement(kind: AnyToolKind, params: unknown, spots: number) {
         ref,
         above,
         held,
+        setHang,
+        // Away from the shape, or on its side of the editor with no room there
+        hangsOver: above !== hangNear,
         fieldWidth: room.fieldWidth,
         rowRoom: Math.min(room.fieldWidth, rowRoom),
         noteEdit,

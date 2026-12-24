@@ -5,6 +5,7 @@ import {
     clearPlacement,
     editorPlacement,
     GAP_PX,
+    hangFits,
     stackedPlacement,
     isInside,
     oneRowRoom,
@@ -80,6 +81,35 @@ describe("the floating editor's place", () => {
             input({ outline: box(400, 200, 90), knob: { x: 454, y: 200 } }),
         );
         expect(p.left).toBeCloseTo(400 - 150);
+    });
+});
+
+describe("something hanging off the editor, away from the shape (#1442)", () => {
+    // A 40 px editor under an outline ending at y 520 ends at 580 of a 600 px field: what hangs
+    // 30 px off it doesn't fit there
+    const hang = 30;
+    const low = input({ outline: box(400, 490), hang });
+
+    it("goes above the shape when only the editor fits below it", () => {
+        expect(editorPlacement({ ...low, hang: 0 }).above).toBe(false);
+        expect(editorPlacement(low).above).toBe(true);
+    });
+
+    it("goes where the editor alone would when neither side has room for both", () => {
+        const tall = [
+            { x: 350, y: 70 },
+            { x: 450, y: 520 },
+        ];
+        const p = editorPlacement(input({ outline: tall, hang }));
+        expect(p.above).toBe(false);
+        expect(hangFits(p, 40, hang, 600)).toBe(false);
+    });
+
+    it("has room on the far side only when it ends on the field", () => {
+        expect(hangFits({ top: 530, above: false }, 40, hang, 600)).toBe(true);
+        expect(hangFits({ top: 531, above: false }, 40, hang, 600)).toBe(false);
+        expect(hangFits({ top: 30, above: true }, 40, hang, 600)).toBe(true);
+        expect(hangFits({ top: 29, above: true }, 40, hang, 600)).toBe(false);
     });
 });
 

@@ -2000,6 +2000,85 @@ test("change: a placed shape of one marcher has no pick-one hint (#1442)", async
     await expect(pickHint(page)).toBeHidden();
 });
 
+/** Pans the field so what's drawn moves `dy` CSS px down the screen (a middle-button drag) */
+async function panDown(page: Page, dy: number) {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const from = { x: field.x + 40, y: field.y + field.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(from.x, from.y + dy, { steps: 8 });
+    await page.mouse.up({ button: "middle" });
+}
+
+/** How far the floating editor's bottom edge is above the field's */
+async function underEditor(page: Page): Promise<number> {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const bar = (await page.getByTestId("placed-box-readout").boundingBox())!;
+    return field.y + field.height - (bar.y + bar.height);
+}
+
+/** Whether the pick-one hint is wholly on the field, which clips what hangs off it */
+async function hintOnField(page: Page): Promise<boolean> {
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const hint = (await pickHint(page).boundingBox())!;
+    return hint.y >= field.y && hint.y + hint.height <= field.y + field.height;
+}
+
+test("change: the pick-one hint isn't cut off with the editor near the field's bottom edge (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    const bar = page.getByTestId("placed-box-readout");
+    await expect(bar).toHaveAttribute("data-placement", "below");
+
+    // The editor itself still fits under the shape, its hint no longer does
+    await panDown(page, (await underEditor(page)) - 10);
+    await expect.poll(() => hintOnField(page)).toBe(true);
+    await expect(bar).toHaveAttribute("data-placement", "above");
+});
+
+test("change: with no room for the pick-one hint on either side of a tall shape, it goes on the shape's side of the editor (#1442)", async ({
+    show,
+}) => {
+    const { page } = show;
+    await placeBox(show);
+    const t3 = await marcherScreen(page, 3);
+    await page.mouse.click(t3.x, t3.y);
+    await expect(pickHint(page)).toBeVisible();
+    const bar = page.getByTestId("placed-box-readout");
+    const field = (await page.getByTestId("threeField").boundingBox())!;
+    const { height } = (await bar.boundingBox())!;
+
+    // Zoomed in until the box and an editor under it fill the field's height
+    const ys = async () => {
+        const out: number[] = [];
+        for (const id of ALL) out.push((await marcherScreen(page, id)).y);
+        return out;
+    };
+    const depth = async () => {
+        const all = await ys();
+        return Math.max(...all) - Math.min(...all);
+    };
+    await page.mouse.move(t3.x, t3.y);
+    await page.keyboard.down("Control");
+    while ((await depth()) < field.height - 2 * height - 60)
+        await page.mouse.wheel(0, -40);
+    await page.keyboard.up("Control");
+    // Its front edge a gap and the editor short of the field's bottom: the editor fits under it,
+    // the hint fits neither there nor over it
+    const under = field.y + field.height - Math.max(...(await ys()));
+    await panDown(page, under - 20 - height - 10);
+    await expect(bar).toHaveAttribute("data-placement", "below");
+    await expect.poll(() => hintOnField(page)).toBe(true);
+    const barBox = (await bar.boundingBox())!;
+    const hint = (await pickHint(page).boundingBox())!;
+    expect(hint.y + hint.height).toBeLessThanOrEqual(barBox.y);
+});
+
 test("a selected box's handle stretches it and saves at once, as one undo step", async ({
     show,
 }) => {
