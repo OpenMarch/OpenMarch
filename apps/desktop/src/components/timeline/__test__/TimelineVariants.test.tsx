@@ -2212,16 +2212,152 @@ describe("Fit (UI-12 review)", () => {
             },
         );
 
-        it("fits the whole show for a person who zoomed all the way out meanwhile", async () => {
-            const { rerender, zoomed, onZoom, onFittedChange } = open(
-                false,
-                40,
+        const zoomAction = (direction: "In" | "Out") => async () =>
+            act(() => void runAction(`timelineZoom${direction}`));
+        const inputs: Record<string, (() => Promise<unknown>)[]> = {
+            nothing: [],
+            "a little out": [() => wheel(60)],
+            "all the way out": [() => wheel(2400)],
+            "all the way out, then in": [() => wheel(2400), () => wheel(-120)],
+            "a little in": [() => wheel(-60)],
+            "out, then in by the action": [zoomAction("Out"), zoomAction("In")],
+            "in by the action": [zoomAction("In")],
+            Fit: [async () => shiftZ()],
+            "Fit and back": [async () => shiftZ(), async () => shiftZ()],
+            "Fit and back, then out": [
+                async () => shiftZ(),
+                async () => shiftZ(),
+                () => wheel(60),
+            ],
+            "Fit, then in": [async () => shiftZ(), () => wheel(-120)],
+            scrolling: [
+                async () =>
+                    act(() => {
+                        fireEvent.wheel(viewport(), { deltaY: 50 });
+                    }),
+            ],
+        };
+        /** What a show opened at `initial` ends at, its length known from the start or later */
+        const endsAt = async (
+            fitted: boolean,
+            initial: number,
+            wholeShow: number,
+            knownAfter: number,
+            steps: (() => Promise<unknown>)[],
+        ) => {
+            const onZoom = vi.fn();
+            const onFittedChange = vi.fn();
+            const zoomed = (known: boolean) => (
+                <Zoomed
+                    {...{ initial, fitted, onZoom, onFittedChange }}
+                    fit={{
+                        fitBeatCount: known ? wholeShow : 16,
+                        fitPending: !known,
+                    }}
+                />
             );
+            const { rerender, unmount } = render(zoomed(knownAfter === 0));
+            let seen = initial;
+            for (let i = 0; i <= steps.length; i++) {
+                if (i === knownAfter) {
+                    seen = onZoom.mock.lastCall?.[0] ?? initial;
+                    rerender(zoomed(true));
+                }
+                await steps[i]?.();
+            }
+            const zoom: number = onZoom.mock.lastCall?.[0] ?? initial;
+            const end = {
+                zoom: Number(zoom.toFixed(6)),
+                fitted: onFittedChange.mock.lastCall?.[0] ?? fitted,
+                scrollLeft: Math.round(viewport().scrollLeft),
+            };
+            unmount();
+            return { ...end, seen: Number(seen.toFixed(6)) };
+        };
+
+        // The counts fit at 20. Main knows the music's length before the timeline is there
+        const lengths = { "longer than": 32, "shorter than": 16 };
+        describe.each(Object.entries(lengths))(
+            "with music %s the counts, ends as if its length were known",
+            (_length, wholeShow) => {
+                const fit = 320 / wholeShow;
+                const cases = [8, 12, 20, 25, 40].flatMap((initial) =>
+                    Object.keys(inputs)
+                        // A zoom no closer than the show's fit opens fitted once that is known, where
+                        // Fit goes back; pressed before, it's asked of a view that isn't fitted
+                        .filter(
+                            (input) =>
+                                initial > fit || !input.startsWith("Fit"),
+                        )
+                        .map((input) => [initial, input] as const),
+                );
+                it.each(cases)(
+                    "from a saved zoom of %s: %s",
+                    async (initial, input) => {
+                        const steps = inputs[input]!;
+                        const show = [false, initial, wholeShow] as const;
+                        const main = await endsAt(...show, 0, steps);
+                        for (let after = 1; after <= steps.length; after++) {
+                            const late = await endsAt(...show, after, steps);
+                            expect(late.fitted).toBe(main.fitted);
+                            // Zoomed in from the fit on show, it stays as it was seen
+                            expect(late.zoom).toBe(
+                                input === "Fit, then in" && after === 2
+                                    ? late.seen
+                                    : main.zoom,
+                            );
+                        }
+                    },
+                );
+
+                it.each([8, 12, 20, 25, 40])(
+                    "from a saved zoom of %s: Fit ends fitted",
+                    async (initial) => {
+                        expect(
+                            await endsAt(
+                                false,
+                                initial,
+                                wholeShow,
+                                1,
+                                inputs.Fit!,
+                            ),
+                        ).toMatchObject({ zoom: fit, fitted: true });
+                    },
+                );
+
+                it.each(Object.keys(inputs))(
+                    "from a saved Fit: %s",
+                    async (input) => {
+                        const steps = inputs[input]!;
+                        const main = await endsAt(
+                            true,
+                            16,
+                            wholeShow,
+                            0,
+                            steps,
+                        );
+                        const late = await endsAt(
+                            true,
+                            16,
+                            wholeShow,
+                            steps.length,
+                            steps,
+                        );
+                        expect(late.fitted).toBe(main.fitted);
+                        // A zoom in from the fit on show then stays as it was seen
+                        expect(late.zoom).toBe(
+                            main.fitted ? main.zoom : late.seen,
+                        );
+                    },
+                );
+            },
+        );
+
+        it("doesn't remember a zoom as fitted before it knows", async () => {
+            const { onFittedChange } = open(false, 40);
+            await zoomAction("Out")();
             await wheel(2400);
-            expect(lastZoom(onZoom)).toBe(20);
-            expect(onFittedChange).toHaveBeenLastCalledWith(true);
-            rerender(zoomed({ fitBeatCount: 32, fitPending: false }));
-            expect(lastZoom(onZoom)).toBe(10);
+            expect(onFittedChange).not.toHaveBeenCalled();
         });
 
         it("fits the whole show for a person who pressed Fit meanwhile", () => {

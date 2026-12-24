@@ -102,6 +102,7 @@ export function PreviewTimelinePanel() {
     const goTo = useGoToPage(countGrid);
     // The counts go on past the stored ones, as on the drill timeline (endless counts)
     const stopBeat = usePlaybackStopBeat();
+    const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
     const zoomFit = useSavedZoomFit();
     // Camera work happens here: the Cameras lane, where it's offered (dev and lab builds)
     const camerasLane = useCamerasLaneBand();
@@ -124,6 +125,7 @@ export function PreviewTimelinePanel() {
                 onSelectionChange={goTo}
                 countGrid={countGrid}
                 fitBeat={stopBeat}
+                fitPending={lengthPending}
                 lanes={camerasLane}
             />
         </TimelineWaveformProvider>

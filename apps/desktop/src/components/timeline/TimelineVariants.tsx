@@ -116,6 +116,20 @@ const TIMELINE_DEFAULT_PX_PER_BEAT = 16;
  */
 export const TIMELINE_END_INSET = 32;
 
+/** A zoom the show opened at, and what was asked of it before the show's fit was known */
+type AskedZoom = {
+    readonly from: number;
+    readonly steps: ((zoom: number, fitValue: number) => number)[];
+};
+
+/** Where `asked` lands in a show that fits at `fitValue`: no step zooms out past the fit */
+const askedZoom = ({ from, steps }: AskedZoom, fitValue: number): number =>
+    steps.reduce(
+        (zoom, step) =>
+            clamp(step(zoom, fitValue), fitValue, TIMELINE_MAX_PX_PER_BEAT),
+        Math.max(from, fitValue),
+    );
+
 /** How far above the fitted zoom a remembered zoom must be for a second Fit to go back to it */
 const FIT_BACK_MARGIN = 1.05;
 
@@ -191,20 +205,26 @@ const useTimelineZoom = ({
                   TIMELINE_MAX_PX_PER_BEAT,
               )
             : null;
-    /** The zoom the show opened at, unless that is Fit */
-    const openedAt = useRef(rememberedFitted ? Infinity : pixelsPerBeat);
-    // Before the music is read the show may turn out longer, and its fit smaller. The zoom the show
-    // opened at is allowed until then: held to the counts' fit, zooming in from it would end fitted
+    /** The view is at a scale, saved or asked for since, rather than at Fit or zoomed from it */
+    const [atScale, setAtScale] = useState(!rememberedFitted);
+    // Until the music is read, the counts' fit says nothing about a scale: neither where zooming
+    // out stops, nor whether it's fitted. What's asked of it meanwhile is worked out again from
+    // the whole show's fit (`askedZoom`)
+    const asking = fitPending && atScale;
+    const asked = useRef<AskedZoom | null>({ from: pixelsPerBeat, steps: [] });
     const minimum =
-        fitValue === null
-            ? TIMELINE_MIN_PX_PER_BEAT
-            : fitPending
-              ? Math.min(fitValue, openedAt.current)
-              : fitValue;
+        fitValue === null || asking ? TIMELINE_MIN_PX_PER_BEAT : fitValue;
     const isFitted =
-        fitValue !== null && Math.abs(pixelsPerBeat - fitValue) < 0.01;
-    const latest = useRef({ pixelsPerBeat, minimum, onPixelsPerBeatChange });
-    latest.current = { pixelsPerBeat, minimum, onPixelsPerBeatChange };
+        !asking &&
+        fitValue !== null &&
+        Math.abs(pixelsPerBeat - fitValue) < 0.01;
+    const latest = useRef({
+        pixelsPerBeat,
+        minimum,
+        onPixelsPerBeatChange,
+        asking,
+    });
+    latest.current = { pixelsPerBeat, minimum, onPixelsPerBeatChange, asking };
     /** The beat to keep at `anchorPx` once `pixelsPerBeat` lands on `next` */
     const pendingScroll = useRef<{
         next: number;
@@ -223,11 +243,6 @@ const useTimelineZoom = ({
      * remounts it, and a second Fit then zooms in from the fit instead.
      */
     const zoomBeforeFit = useRef<number | null>(null);
-    /**
-     * The person has zoomed or fitted the timeline: from then on that is what to remember, however
-     * much of the show is still loading
-     */
-    const zoomedByPerson = useRef(false);
     /** Set when the effect below fits a resized show, so the remember effect skips that commit */
     const autoFitted = useRef(false);
 
@@ -260,8 +275,9 @@ const useTimelineZoom = ({
             } = latest.current;
             if (!viewport || !change) return;
             const bounded = clamp(next, floor, TIMELINE_MAX_PX_PER_BEAT);
+            if (latest.current.asking)
+                asked.current?.steps.push((zoom) => zoom * (next / current));
             if (Math.abs(bounded - current) < 0.001) return;
-            zoomedByPerson.current = true;
             const beat =
                 anchorBeat ??
                 (viewport.scrollLeft + anchorPx - leadingInset) / current;
@@ -349,18 +365,32 @@ const useTimelineZoom = ({
     }, [followAnchor, viewportRef, zoomTo]);
 
     // Never smaller than the show: a remembered zoom from a longer show, a wider window, or a
-    // remembered Fit fits this one. A zoom that isn't fitted waits for the show's whole length:
-    // fitted to the counts alone, it would be lost to the music running past them
+    // remembered Fit fits this one. A scale waits for the show's whole length, and lands where it
+    // would have with that known all along
     useEffect(() => {
-        if (fitValue === null || !onPixelsPerBeatChange) return;
-        if (
-            (rememberedFitted || (!fitPending && pixelsPerBeat < fitValue)) &&
-            Math.abs(pixelsPerBeat - fitValue) > 0.01
-        ) {
+        if (fitValue === null || !onPixelsPerBeatChange || asking) return;
+        let next = rememberedFitted
+            ? fitValue
+            : Math.max(pixelsPerBeat, fitValue);
+        if (!fitPending && asked.current) {
+            const zoom = askedZoom(asked.current, fitValue);
+            asked.current = null;
+            if (atScale) next = zoom;
+            // Fit was pressed meanwhile: a second Fit goes back to it
+            else if (zoomBeforeFit.current !== null)
+                zoomBeforeFit.current = zoom;
+        }
+        if (Math.abs(pixelsPerBeat - next) > 0.01) {
             autoFitted.current = true;
-            onPixelsPerBeatChange(fitValue);
             const viewport = viewportRef.current;
-            if (viewport) viewport.scrollLeft = 0;
+            if (viewport && next > fitValue) {
+                const anchorPx = viewport.clientWidth / 2;
+                const anchorBeat =
+                    (viewport.scrollLeft + anchorPx - leadingInset) /
+                    pixelsPerBeat;
+                pendingScroll.current = { next, anchorPx, anchorBeat };
+            } else if (viewport) viewport.scrollLeft = 0;
+            onPixelsPerBeatChange(next);
         }
         // Only when the fit itself changes, or on the first measure
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -375,9 +405,6 @@ const useTimelineZoom = ({
             return;
         }
         if (fitValue === null || rememberedFitted === isFitted) return;
-        // The show opens at a zoom that may only look fitted, against the counts alone. A zoom of
-        // the person's own is remembered at once, or the music arriving would fit over it
-        if (fitPending && !zoomedByPerson.current) return;
         onFittedChange?.(isFitted);
     }, [fitPending, fitValue, isFitted, onFittedChange, rememberedFitted]);
 
@@ -386,14 +413,27 @@ const useTimelineZoom = ({
         const viewport = viewportRef.current;
         if (!viewport || !onPixelsPerBeatChange || fitValue === null) return;
         if (isFitted) {
-            const back = fitBackZoom(zoomBeforeFit.current, fitValue);
+            const before = zoomBeforeFit.current;
             zoomBeforeFit.current = null;
+            const scale = asked.current;
+            if (fitPending && scale && before !== null) {
+                // Back to the scale itself: how it compares with the fit isn't known yet
+                asked.current = null;
+                setAtScale(true);
+                latest.current.minimum = TIMELINE_MIN_PX_PER_BEAT;
+                zoomTo(before, viewport.clientWidth / 2, playheadBeat);
+                scale.steps.push(fitBackZoom);
+                asked.current = scale;
+                return;
+            }
+            const back = fitBackZoom(before, fitValue);
             // Back about the playhead, where the work is
             zoomTo(back, viewport.clientWidth / 2, playheadBeat);
             return;
         }
         zoomBeforeFit.current = pixelsPerBeat;
-        zoomedByPerson.current = true;
+        if (!asking) asked.current = null;
+        setAtScale(false);
         onPixelsPerBeatChange(fitValue);
         viewport.scrollLeft = 0;
     })!;
@@ -438,6 +478,9 @@ const useTimelineZoom = ({
                 target.anchorBeat,
                 true,
             );
+            // A pinch asks for a zoom from where it began, not from the step before
+            if (latest.current.asking)
+                asked.current?.steps.push(() => target.pixelsPerBeat);
             return;
         }
         viewport.scrollLeft = target.scrollLeft;

@@ -1,7 +1,7 @@
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import { useAudioOffsetSeconds } from "@/tempo/audioOffset";
 import { useSelectedPage } from "@/context/SelectedPageContext";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSelectedAudioFile } from "@/context/SelectedAudioFileContext";
 import AudioFile, {
     SILENT_AUDIO_ID,
@@ -340,19 +340,31 @@ export default function AudioPlayer() {
             : selectedAudioFile.id === SILENT_AUDIO_ID
               ? "silence"
               : "music";
+    const lengthPending =
+        !audioEnvelopeState &&
+        !envelopeFailed &&
+        selectedAudioFile?.id !== SILENT_AUDIO_ID;
+    // Said before the timeline's first effects, which would fit it to the counts alone
+    useLayoutEffect(
+        () => useAudioEnvelopeStore.getState().setLengthPending(true),
+        [],
+    );
     useEffect(() => {
-        // In one effect, so the lane never goes away between the two
-        const { setEnvelope, setLoading, setFailed } =
+        // In one effect, so the lane never goes away between the two, and the length is known
+        // together with the envelope it comes from
+        const { setEnvelope, setLoading, setFailed, setLengthPending } =
             useAudioEnvelopeStore.getState();
         setEnvelope(
             audioEnvelopeState && selectedAudioFile ? audioEnvelopeState : null,
         );
         setLoading(envelopeLoading);
         setFailed(envelopeFailed);
+        setLengthPending(lengthPending);
     }, [
         audioEnvelopeState,
         envelopeLoading,
         envelopeFailed,
+        lengthPending,
         selectedAudioFile,
     ]);
     useEffect(
@@ -360,6 +372,7 @@ export default function AudioPlayer() {
             useAudioEnvelopeStore.getState().setEnvelope(null);
             useAudioEnvelopeStore.getState().setLoading(null);
             useAudioEnvelopeStore.getState().setFailed(false);
+            useAudioEnvelopeStore.getState().setLengthPending(false);
         },
         [],
     );

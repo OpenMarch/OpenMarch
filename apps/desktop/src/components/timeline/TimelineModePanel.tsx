@@ -244,6 +244,7 @@ export default function TimelineModePanel() {
     // Hidden in settings, the lane goes away as it does with no audio.
     const envelope = useAudioEnvelopeStore((s) => s.envelope);
     const envelopeLoading = useAudioEnvelopeStore((s) => s.loading);
+    const lengthPending = useAudioEnvelopeStore((s) => s.lengthPending);
     const waveformHidden = useUiSettingsStore(
         (s) => s.uiSettings.timelineWaveformStyle === "hidden",
     );
@@ -685,7 +686,7 @@ export default function TimelineModePanel() {
                     pageFlagMove={pageFlagMove}
                     countGrid={countGrid}
                     fitBeat={stopBeat}
-                    fitPending={envelopeLoading === "music"}
+                    fitPending={lengthPending}
                     onSetPageSubset={(pageId, subset) =>
                         updatePages({
                             modifiedPagesArgs: [
