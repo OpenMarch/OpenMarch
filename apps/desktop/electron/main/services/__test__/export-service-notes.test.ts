@@ -30,7 +30,9 @@ const STANDARD_FONTS = path.resolve(
     "standard_fonts",
 );
 
-async function chartLines(notes: string): Promise<string[]> {
+async function noteRuns(
+    notes: string,
+): Promise<Array<{ x: number; y: number; text: string }>> {
     const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), "notes-pdf-"));
     try {
         const page = {
@@ -67,34 +69,44 @@ async function chartLines(notes: string): Promise<string[]> {
             standardFontDataUrl: `${STANDARD_FONTS}/`,
         }).promise;
 
-        const lines: string[] = [];
+        const runs: Array<{ x: number; y: number; text: string }> = [];
         for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
             const pdfPage = await doc.getPage(pageNumber);
             const content = await pdfPage.getTextContent();
-            const rows = new Map<number, Array<{ x: number; text: string }>>();
             for (const item of content.items) {
                 if (!("str" in item) || !item.str) continue;
                 const x = item.transform[4];
                 // The notes column is on the right side of the landscape page
                 if (x < 500) continue;
-                const y = Math.round(item.transform[5]);
-                const row = rows.get(y) ?? [];
-                row.push({ x, text: item.str });
-                rows.set(y, row);
-            }
-            for (const y of [...rows.keys()].sort((a, b) => b - a)) {
-                const row = rows
-                    .get(y)!
-                    .sort((a, b) => a.x - b.x)
-                    .map((item) => item.text)
-                    .join("");
-                lines.push(row);
+                runs.push({
+                    x,
+                    y: Math.round(item.transform[5]),
+                    text: item.str,
+                });
             }
         }
-        return lines;
+        return runs;
     } finally {
         fs.rmSync(exportDir, { recursive: true, force: true });
     }
+}
+
+async function chartLines(notes: string): Promise<string[]> {
+    const rows = new Map<number, Array<{ x: number; text: string }>>();
+    for (const run of await noteRuns(notes)) {
+        const row = rows.get(run.y) ?? [];
+        row.push(run);
+        rows.set(run.y, row);
+    }
+    return [...rows.keys()]
+        .sort((a, b) => b - a)
+        .map((y) =>
+            rows
+                .get(y)!
+                .sort((a, b) => a.x - b.x)
+                .map((item) => item.text)
+                .join(""),
+        );
 }
 
 describe("drill chart PDF notes", () => {
@@ -123,5 +135,36 @@ describe("drill chart PDF notes", () => {
         expect(lines).toContain("• First item");
         expect(lines).toContain("• Horns up on count 5");
         expect(lines).not.toContain("•");
+    });
+
+    it("keeps a nested list's parent item on one line", async () => {
+        const lines = await chartLines(
+            "<ul><li><p>Parent</p><ul><li><p>Child</p></li></ul></li></ul>",
+        );
+        expect(lines).toContain("• Parent");
+        expect(lines).toContain("• Child");
+        expect(lines).not.toContain("•");
+    });
+
+    it("keeps paragraph text when a list item contains a heading", async () => {
+        const lines = await chartLines(
+            "<ul><li><p>First</p><h2>Second</h2></li></ul>",
+        );
+        expect(lines).toContain("• First");
+        expect(lines).toContain("Second");
+    });
+
+    it("trims whitespace across inline runs before filtering empty runs", async () => {
+        const lines = await chartLines(
+            "<p><strong> </strong> <em>Text</em> <strong> </strong></p>",
+        );
+        expect(lines).toContain("Text");
+        // The leading bold space run must be trimmed, not drawn before "Text".
+        const runs = await noteRuns(
+            "<p><strong> </strong> <em>Text</em> <strong> </strong></p>",
+        );
+        const leadingX = runs.find((run) => run.text === "Notes:")!.x;
+        const textRun = runs.find((run) => run.text === "Text")!;
+        expect(textRun.x).toBeCloseTo(leadingX);
     });
 });

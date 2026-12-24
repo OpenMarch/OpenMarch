@@ -747,17 +747,36 @@ export class PDFExportService {
             });
 
             // Keep each bullet with its item text: flatten the paragraphs inside an
-            // item onto one line, then end the item with a block break.
-            text = text.replace(
-                /<li[^>]*>((?:(?!<\/?li\b)[\s\S])*?)<\/li>/gi,
-                (_, content: string) => {
-                    const item = content
-                        .replace(/<\/?(?:p|div)[^>]*>/gi, " ")
-                        .replace(/\s+/g, " ")
-                        .trim();
-                    return `• ${item}<br>`;
-                },
-            );
+            // item onto one line, preserve block breaks around headings and nested
+            // lists, then end the item with a block break. Rewrite innermost items
+            // first so nested lists are handled as units.
+            let previousText: string;
+            do {
+                previousText = text;
+                text = text.replace(
+                    /<li[^>]*>((?:(?!<\/?li\b)[\s\S])*?)<\/li>/gi,
+                    (_, content: string) => {
+                        const item = content
+                            .replace(/(<h[1-3][^>]*>)/gi, "<br>$1")
+                            .replace(/(<\/h[1-3]>)/gi, "$1<br>")
+                            .replace(/<\/?(?:p|div)[^>]*>/gi, " ")
+                            .replace(/<\/?(?:ul|ol)[^>]*>/gi, "<br>")
+                            .replace(/\s+/g, " ")
+                            .trim();
+                        const segments = item
+                            .split(/<br\s*\/?>/i)
+                            .map((segment) => segment.trim())
+                            .filter((segment) => segment.length > 0);
+                        return (
+                            segments
+                                .map((segment, index) =>
+                                    index === 0 ? `• ${segment}` : segment,
+                                )
+                                .join("<br>") + "<br>"
+                        );
+                    },
+                );
+            } while (text !== previousText);
             text = text.replace(/<li[^>]*>/gi, "• ");
             text = text.replace(/<\/li>/gi, "\n");
             text = text.replace(/<\/?(ul|ol)[^>]*>/gi, "\n");
@@ -953,14 +972,31 @@ export class PDFExportService {
                 }
 
                 // Keep the whitespace between inline runs; only the ends of the
-                // line are trimmed.
-                if (parts.length > 0) {
-                    parts[0].text = parts[0].text.replace(/^\s+/, "");
-                    parts[parts.length - 1].text = parts[
-                        parts.length - 1
-                    ].text.replace(/\s+$/, "");
+                // line are trimmed, across empty runs as well.
+                let firstPart = 0;
+                while (
+                    firstPart < parts.length &&
+                    !parts[firstPart].text.trim()
+                ) {
+                    firstPart++;
                 }
-                const lineParts = parts.filter((part) => part.text.length > 0);
+                let lastPart = parts.length - 1;
+                while (lastPart >= firstPart && !parts[lastPart].text.trim()) {
+                    lastPart--;
+                }
+                if (firstPart <= lastPart) {
+                    parts[firstPart].text = parts[firstPart].text.replace(
+                        /^\s+/,
+                        "",
+                    );
+                    parts[lastPart].text = parts[lastPart].text.replace(
+                        /\s+$/,
+                        "",
+                    );
+                }
+                const lineParts = parts
+                    .slice(firstPart, lastPart + 1)
+                    .filter((part) => part.text.length > 0);
 
                 if (lineParts.length === 0) {
                     // Use sanitizeHtml to strip tags instead of regex
