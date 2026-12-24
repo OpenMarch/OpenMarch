@@ -86,15 +86,26 @@ before. Recovery of existing working copies works whatever the setting.
    permission) is named as the problem, and Save As is offered there too, starting in the home
    folder; the publish is still retried, in case the folder is allowed again.
 7. **Temp files.** Temp files beside a show that match its name are deleted when it opens (with
-   the setting on or off), after each publish, when it closes and, after Save As, beside the old
-   file, whatever their age: only OpenMarch makes them. A delete that fails because a
-   sync app holds the file is retried for 2 s, then in the background for a minute (sync apps
-   can hold a new file for 20 s or more); quitting waits up to 10 s for those deletes. What
-   is still held then is left for the next open. Snapshots a
-   crash left in `userData/save-scratch` are deleted at startup.
+   the setting on or off), before and after each publish, when it closes and, after Save As,
+   beside the old file, whatever their age: only OpenMarch makes them. Sync apps can hold a new
+   file for 20 s or more, so a delete that fails because one holds the file is retried, for as
+   long as can be afforded at that point:
+   - on open and around an ordinary publish, for 1 s per file; what is still held is left for
+     the next publish, close or open;
+   - the temp file of a publish that just failed, for 2 s, then in the background for a minute;
+   - after Save As, for 1 s per file, then in the background for a minute;
+   - when a show closes (Close File, quitting, switching shows or restarting for an update), once
+     per file in its last publish and once as it closes, then in the background for a minute,
+     because the window waits.
+
+   Quitting hides the window, then waits up to 10 s for the background deletes. What is still
+   held then is left for the next open. Snapshots a crash left in `userData/save-scratch` are
+   deleted at startup.
 8. **Close and quit.** Closing, quitting, switching shows and restarting for an update publish
    first, while the window is still visible. If that can't happen, a dialog offers to
    retry, overwrite or save elsewhere (as fits the problem), close and recover later, or cancel.
+   Quitting and restarting then give the window 1 s to draw the show's Recent Files thumbnail,
+   and publish again if it was edited meanwhile.
    Quitting closes every connection, and the working folder is deleted once its changes are
    published.
 9. **Recovery.** A manifest beside each working copy records the show's path, its last known

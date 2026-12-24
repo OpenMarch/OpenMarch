@@ -15,6 +15,7 @@ import {
     removeStaleTempFiles,
     scanWorkingCopies,
 } from "../WorkingCopySession";
+import { pendingDeleteCount, settlePendingDeletes } from "../../atomicFile";
 
 const errno = (code: string) =>
     Object.assign(new Error(`${code}: resource busy or locked`), { code });
@@ -190,7 +191,7 @@ describe("WorkingCopySession", () => {
     it("tells a touch from a change using the hash taken in the background at open", async () => {
         const { session } = await openStarted();
         // Let the open-time hash finish.
-        await session.flush("settle", true);
+        await session.flush("settle", { force: true });
         const now = new Date(Date.now() + 5000);
         fs.utimesSync(showPath, now, now);
         edit(session, "mine");
@@ -629,7 +630,7 @@ describe("WorkingCopySession", () => {
         replaceShow(showPath, ["first", "theirs, again"]);
         blocked = false;
 
-        expect(await session.flush("retry", true)).toMatchObject({
+        expect(await session.flush("retry", { force: true })).toMatchObject({
             state: "conflict",
         });
         expect(readValues(showPath)).toEqual(["first", "theirs, again"]);
@@ -774,6 +775,48 @@ describe("WorkingCopySession", () => {
         await session.close();
         expect(fs.existsSync(staleCopy)).toBe(false);
     });
+
+    it("closes at once while a sync app holds temp files, and deletes only those later", async () => {
+        const { session } = await openStarted();
+        const held = ["0badf00d", "1badf00d", "2badf00d"].map(
+            (hex) => `.~Show.dots.${hex}.tmp`,
+        );
+        for (const name of held) fs.writeFileSync(join(showDir, name), "x");
+        edit(session, "mine");
+        let uploading = true;
+        const unlink = fs.promises.unlink;
+        const spy = vi
+            .spyOn(fs.promises, "unlink")
+            .mockImplementation(async (file) => {
+                if (uploading && held.includes(basename(String(file))))
+                    throw errno("EBUSY");
+                await unlink(file);
+            });
+        try {
+            const started = performance.now();
+            const outcome = await session.flush("quit", { closing: true });
+            const { keptForRecovery } = await session.close();
+
+            // Three held files took 1 s each to save and 3 s each to close before
+            expect(outcome.ok).toBe(true);
+            expect(performance.now() - started).toBeLessThan(1500);
+            expect(keptForRecovery).toBe(false);
+            expect(readValues(showPath)).toEqual(["first", "mine"]);
+            // Quitting waits for these once the window is hidden (`settlePendingDeletes`)
+            expect(pendingDeleteCount()).toBeGreaterThanOrEqual(held.length);
+
+            // The show opens again and saves: its temp file isn't one the old session may delete
+            const newer = join(showDir, ".~Show.dots.3badf00d.tmp");
+            fs.writeFileSync(newer, "a newer save");
+            uploading = false;
+            expect(await settlePendingDeletes()).toEqual({ settled: true });
+            expect(strayFilesBeside(showPath)).toEqual([basename(newer)]);
+        } finally {
+            uploading = false;
+            await settlePendingDeletes();
+            spy.mockRestore();
+        }
+    }, 20_000);
 
     it("holds retries while a question is open, and still publishes when the person asks", async () => {
         let blocked = true;

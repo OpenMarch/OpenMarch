@@ -155,6 +155,13 @@ export type WorkingCopyOptions = {
     exec?: ExecFile;
 };
 
+export type FlushOptions = {
+    /** Publish even when nothing changed. */
+    force?: boolean;
+    /** The show is closing and the window waits: don't wait for temp files a sync app holds. */
+    closing?: boolean;
+};
+
 export type RecoverableWorkingCopy = {
     id: string;
     directory: string;
@@ -173,6 +180,12 @@ export const DEFAULT_TIMING = {
     retryDelaysMs: [2_000, 4_000, 8_000, 15_000, 30_000],
     pollMs: 2_000,
 } as const;
+
+/**
+ * How a show that is closing deletes temp files: one try each, then in the background, because
+ * the window waits for it.
+ */
+const CLOSING_CLEAN_UP = { budgetMs: 0, lingerMs: LINGERING_DELETE_MS };
 
 /** Bounds the working copy's WAL: checkpoint every 1000 pages, trim it back to 32 MB. */
 const WAL_PRAGMAS = [
@@ -386,7 +399,7 @@ export async function removeStaleTempFiles(
         budgetMs = 1000,
         lingerMs = 0,
     }: {
-        /** How long to retry each held file before moving on. */
+        /** How long to retry each held file before moving on; 0 for one try. */
         budgetMs?: number;
         /** How long to keep deleting a held file in the background afterwards; 0 for not at all. */
         lingerMs?: number;
@@ -816,11 +829,16 @@ export class WorkingCopySession {
      * Publishes now if there are unpublished changes. Publishes run one at a time; a call made
      * during a publish waits for it and then publishes again if needed.
      */
-    flush(reason = "flush", force = false): Promise<SaveOutcome> {
+    flush(
+        reason = "flush",
+        { force = false, closing = false }: FlushOptions = {},
+    ): Promise<SaveOutcome> {
         // A commit no handler reported yet (the poll runs every few seconds) still counts.
         this.noteActivity();
         this.clearSaveTimers();
-        const run = this.queue.then(() => this.saveIfNeeded(reason, force));
+        const run = this.queue.then(() =>
+            this.saveIfNeeded(reason, force, closing),
+        );
         this.queue = run.catch(() => undefined);
         return run;
     }
@@ -897,7 +915,7 @@ export class WorkingCopySession {
                 this.setState("unsaved");
         });
         this.queue = accept.catch(() => undefined);
-        return accept.then(() => this.flush("overwrite", true));
+        return accept.then(() => this.flush("overwrite", { force: true }));
     }
 
     /**
@@ -919,7 +937,7 @@ export class WorkingCopySession {
         this.manifest.unsaved = true;
         this.persistManifest();
         this.setState("unsaved");
-        const run = this.flush("retarget", true);
+        const run = this.flush("retarget", { force: true });
         if (oldTarget !== this.targetPath) {
             // Temp files a blocked publish left beside the old file, once nothing writes there.
             const cleanUp = () =>
@@ -958,11 +976,10 @@ export class WorkingCopySession {
         if (keep) this.persistManifest();
         else fs.rmSync(this.directory, { recursive: true, force: true });
         // Temp files a blocked publish left: sync apps can hold them for 20 s or more, so try
-        // for a few seconds and then keep trying in the background while the app runs.
-        await removeStaleTempFiles(this.targetPath, {
-            budgetMs: 3000,
-            lingerMs: LINGERING_DELETE_MS,
-        });
+        // each once and then keep trying in the background, or the window would freeze. They are
+        // listed by name before this returns, so a later session's temp files are never among
+        // them, and quitting waits for them once the window is hidden (settlePendingDeletes).
+        await removeStaleTempFiles(this.targetPath, CLOSING_CLEAN_UP);
         this.setState("closed");
         return { keptForRecovery: keep };
     }
@@ -1057,6 +1074,7 @@ export class WorkingCopySession {
     private async saveIfNeeded(
         reason: string,
         force: boolean,
+        closing: boolean,
     ): Promise<SaveOutcome> {
         if (this.closed)
             return { ok: false, state: "closed", message: "Closed" };
@@ -1073,7 +1091,7 @@ export class WorkingCopySession {
                 message: this.message ?? "The show changed on disk",
             };
         this.clearRetryTimer();
-        const outcome = await this.save(reason);
+        const outcome = await this.save(reason, closing);
         if (outcome.ok && this.hasUnsavedChanges && !this.closed)
             this.scheduleSave();
         return outcome;
@@ -1098,7 +1116,7 @@ export class WorkingCopySession {
     }
 
     // eslint-disable-next-line max-lines-per-function
-    private async save(reason: string): Promise<SaveOutcome> {
+    private async save(reason: string, closing: boolean): Promise<SaveOutcome> {
         const started = performance.now();
         const generation = this.editGeneration;
         const target = this.targetPath;
@@ -1128,7 +1146,10 @@ export class WorkingCopySession {
             }
             await this.expectedHash;
             // Temp files an earlier publish couldn't delete (a sync app held them) go first.
-            await removeStaleTempFiles(target);
+            await removeStaleTempFiles(
+                target,
+                closing ? CLOSING_CLEAN_UP : undefined,
+            );
 
             const worker = await this.ensureWorker();
             for (let attempt = 0; ; attempt++) {

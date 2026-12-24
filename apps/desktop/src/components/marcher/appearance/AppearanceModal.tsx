@@ -21,6 +21,7 @@ export default function MetronomeModal({
             newContentId="marcher-appearance"
             buttonLabel={label}
             className={buttonClassName}
+            action="sidebarAppearance"
         />
     );
 }
