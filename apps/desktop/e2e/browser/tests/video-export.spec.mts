@@ -478,8 +478,10 @@ test.describe("filming the 3D View with one camera", () => {
         await openVideoExport(page);
         const picture = page.getByTestId("video-picture");
         await expect(picture).toHaveText("2D field");
-        // Quality is a 3D picture's
+        // Quality is a 3D picture's, and the background a 2D one's
+        const background = page.getByText("Video background");
         await expect(page.getByTestId("video-quality")).toHaveCount(0);
+        await expect(background).toBeVisible();
         await picture.click();
         // The cameras are listed once their venue is built
         await expect(
@@ -488,6 +490,11 @@ test.describe("filming the 3D View with one camera", () => {
         await expect(
             page.getByRole("option", { name: /Director cameras/ }),
         ).toHaveCount(0);
+        await page
+            .getByRole("option", { name: "Press box", exact: true })
+            .click();
+        await expect(page.getByTestId("video-quality")).toBeVisible();
+        await expect(background).toHaveCount(0);
     });
 });
 

@@ -1770,37 +1770,40 @@ function VideoExport() {
                     </Select>
                 </Form.Field>
 
-                <Form.Field
-                    name="videoTheme"
-                    className="col-span-2 flex w-full items-center justify-between gap-12"
-                >
-                    <Form.Label className="text-body">
-                        <T keyName="exportCoordinates.videoBackground" />
-                    </Form.Label>
-                    <ToggleGroup.Root
-                        type="single"
-                        value={videoTheme}
-                        onValueChange={(value) => {
-                            if (value) setVideoTheme(value as VideoTheme);
-                        }}
-                        className="flex h-fit w-fit gap-8"
+                {/* A 3D picture has its own sky and grass */}
+                {!is3d && (
+                    <Form.Field
+                        name="videoTheme"
+                        className="col-span-2 flex w-full items-center justify-between gap-12"
                     >
-                        <ToggleGroup.Item
-                            value="light"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
+                        <Form.Label className="text-body">
+                            <T keyName="exportCoordinates.videoBackground" />
+                        </Form.Label>
+                        <ToggleGroup.Root
+                            type="single"
+                            value={videoTheme}
+                            onValueChange={(value) => {
+                                if (value) setVideoTheme(value as VideoTheme);
+                            }}
+                            className="flex h-fit w-fit gap-8"
                         >
-                            <SunIcon size={20} />
-                            <T keyName="settings.general.appearance.light" />
-                        </ToggleGroup.Item>
-                        <ToggleGroup.Item
-                            value="dark"
-                            className={EXPORT_TOGGLE_ITEM_CLASS}
-                        >
-                            <MoonIcon size={20} />
-                            <T keyName="settings.general.appearance.dark" />
-                        </ToggleGroup.Item>
-                    </ToggleGroup.Root>
-                </Form.Field>
+                            <ToggleGroup.Item
+                                value="light"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <SunIcon size={20} />
+                                <T keyName="settings.general.appearance.light" />
+                            </ToggleGroup.Item>
+                            <ToggleGroup.Item
+                                value="dark"
+                                className={EXPORT_TOGGLE_ITEM_CLASS}
+                            >
+                                <MoonIcon size={20} />
+                                <T keyName="settings.general.appearance.dark" />
+                            </ToggleGroup.Item>
+                        </ToggleGroup.Root>
+                    </Form.Field>
+                )}
                 {!is3d && (
                     <ViewFromChoice
                         value={viewFrom}
