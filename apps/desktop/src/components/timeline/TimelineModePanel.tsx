@@ -526,7 +526,7 @@ export default function TimelineModePanel() {
         if (after.kind === "home") store.selectHome();
         else store.selectRange(after.start, after.end);
     };
-    // UI-9: selecting home seeks to beat 0 and a range to its end; playing, playback jumps there
+    // UI-9: selecting home seeks to beat 0 and a range to its end; not while playing
     const changeSelection = (next: TimelineSelection) => {
         if (isPlaying) return jumpPlaybackToPage(countGrid, next);
         const store = useTimelineSelectionStore.getState();
