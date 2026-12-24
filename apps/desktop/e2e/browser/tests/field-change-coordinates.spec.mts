@@ -5,8 +5,8 @@ import { seedShowSql } from "../seed.mjs";
 
 /** The inspector's coordinates are worked out again when the field changes, not only the position. */
 
-// The blank show's field: 22.5 inch steps, 80 steps from the center to the goal line. Field units
-// are half an inch, so T1 stands 16 steps from the 50 (900) at 22.5 inches
+// The blank show's field: 22.5 inch steps, 80 steps from the center to the goal line. A field unit
+// is 2 inches, so T1 stands 16 steps from the 50 (900) at 22.5 inches
 test.use({
     seedSql: seedShowSql({
         beats: 16,
