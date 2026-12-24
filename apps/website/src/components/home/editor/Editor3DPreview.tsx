@@ -9,9 +9,9 @@ interface Props {
 export default function Editor3DPreview({ indoorSrc, outdoorSrc }: Props) {
     const [outdoor, setOutdoor] = useState(false);
     return (
-        <div className="rounded-6 border-stroke bg-fg-1 flex flex-col gap-16 border p-16">
-            <div className="flex items-center justify-between gap-12 max-[640px]:flex-col max-[640px]:items-start">
-                <h2 className="text-h2">
+        <div className="rounded-6 border-stroke bg-fg-1 flex flex-col gap-16 border p-16 max-[600px]:p-8">
+            <div className="flex items-center justify-between gap-12 max-[640px]:flex-col max-[640px]:items-center">
+                <h2 className="text-h2 max-[640px]:text-h3 max-[640px]:text-center">
                     Preview your drill in 3D from the stands
                 </h2>
                 <div className="flex shrink-0 items-center gap-8">

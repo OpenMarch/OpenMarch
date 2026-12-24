@@ -28,7 +28,7 @@ const [editorDark, editorLight, preview] = await Promise.all(
             </Badge>
         </a>
         <h1
-            class="text-[4rem] leading-[110%] max-[580px]:text-h2 tracking-tighter text-center motion-preset-slide-up motion-delay-150"
+            class="text-[4rem] leading-[110%] max-[600px]:text-h1 max-[450px]:text-h2 tracking-tighter text-center motion-preset-slide-up motion-delay-150"
         >
             OpenMarch, <br /> Limitless by Design
         </h1>
@@ -66,7 +66,7 @@ const [editorDark, editorLight, preview] = await Promise.all(
                 height={535}
                 format="webp"
                 quality={80}
-                class="hidden dark:block aspect-1094/535 h-auto w-400 max-[1200px]:w-[70%] max-[580px]:w-[72%] rounded-6 object-center object-cover"
+                class="hidden dark:block aspect-1094/535 h-auto w-400 max-[600px]:w-full object-center object-cover"
             />
             <Image
                 src={otmViewLight}
@@ -75,7 +75,7 @@ const [editorDark, editorLight, preview] = await Promise.all(
                 height={535}
                 format="webp"
                 quality={80}
-                class="block dark:hidden aspect-1094/535 h-auto w-400 max-[1200px]:w-[70%] max-[580px]:w-[72%] rounded-6 object-center object-cover"
+                class="block dark:hidden aspect-1094/535 h-auto w-400 max-[600px]:w-full object-center object-cover"
             />
             <div class="flex gap-6 items-center">
                 <LogoOnTheMove
@@ -83,12 +83,14 @@ const [editorDark, editorLight, preview] = await Promise.all(
                     width="11"
                     height="26"
                 />
-                <h3 class="text-h4">Pairs with OpenMarch: On The Move</h3>
+                <h3 class="text-h4 max-[600px]:text-body">
+                    Pairs with OpenMarch: On The Move
+                </h3>
             </div>
         </a>
     </div>
     <div
-        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[300px]"
+        class="absolute top-0 motion-preset-fade-lg motion-delay-300 left-1/2 -translate-x-1/2 -z-50 size-[900px] max-[640px]:size-[400px] max-[640px]:top-1/5"
         style="background: radial-gradient(circle, var(--color-accent) 0%, transparent 65%); opacity: 0.2;"
     >
     </div>

@@ -28,6 +28,7 @@ const primaryLinks = [
 
 const companyLinks = [
     { href: "/about", label: "About" },
+    { href: "/user-stories", label: "User Stories" },
     { href: "/blog", label: "Blog" },
 ];
 

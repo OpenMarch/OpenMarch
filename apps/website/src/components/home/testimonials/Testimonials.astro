@@ -9,24 +9,26 @@ import { Image } from "astro:assets";
 
 <section id="testimonials" class="flex flex-col items-center gap-16">
     <div
-        class="flex w-full items-center justify-between gap-8 max-md:flex-col max-md:items-start"
+        class="flex flex-wrap w-full items-center justify-between gap-8 max-md:flex-col max-md:items-start"
     >
-        <h2 class="text-h2">Changing how ensembles design and perform</h2>
+        <h2 class="text-h2 max-[600px]:text-h3">
+            Changing how ensembles design and perform
+        </h2>
         <a href="/user-stories"><Button>See all user stories</Button></a>
     </div>
     <div
-        class="grid w-full grid-cols-3 gap-8 max-[900px]:grid-cols-2 max-md:grid-cols-1"
+        class="grid w-full grid-cols-3 gap-8 max-[900px]:grid-cols-2 max-sm:grid-cols-1"
     >
         <a
             href="/blog/2025-11-10-caroline-hss-visit"
-            class="col-span-2 flex items-center gap-8 overflow-hidden rounded-[1.125rem] border border-stroke bg-fg-1 p-12 hover:border-accent duration-150 max-md:col-span-1 max-md:flex-col max-md:items-stretch"
+            class="col-span-2 flex items-center gap-8 overflow-hidden rounded-[1.125rem] border border-stroke bg-fg-1 p-12 hover:border-accent duration-150 max-sm:col-span-1 max-sm:flex-col max-sm:items-stretch"
         >
             <Image
                 src={carolineSrc}
                 width={447.06}
                 height={243}
                 alt="Caroline High School"
-                class="h-full w-auto aspect-video rounded-6 object-cover max-md:w-full"
+                class="h-auto w-full max-w-4xs aspect-video rounded-6 object-cover max-sm:w-full"
             />
             <div class="flex min-w-0 w-full flex-col gap-8 p-6">
                 <p class="text-text-subtitle text-body">

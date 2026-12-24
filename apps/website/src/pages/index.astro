@@ -12,13 +12,9 @@ import FAQ from "@/components/home/faq/FAQ.astro";
 ---
 
 <Layout title="Home">
-    <script>
-        import { Observer } from "tailwindcss-intersect";
-
-        Observer.start();
-    </script>
-
-    <div class="flex w-full max-w-1200 flex-col items-center gap-96">
+    <div
+        class="flex w-full max-w-1200 flex-col items-center gap-96 max-[768px]:gap-64 max-[520px]:gap-48"
+    >
         <Landing />
         <Editor />
         <Mobile />

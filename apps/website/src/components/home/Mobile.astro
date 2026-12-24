@@ -16,7 +16,9 @@ import { LogoOnTheMove } from "@/components/Logos.tsx";
 ---
 
 <section class="flex w-full min-w-0 flex-col gap-8" id="mobile">
-    <div class="flex items-center justify-between">
+    <div
+        class="flex items-center justify-between gap-16 max-[640px]:flex-col max-[640px]:items-stretch"
+    >
         <div class="flex items-center gap-12">
             <LogoOnTheMove
                 className="text-accent shrink-0 max-[520px]:h-40 max-[520px]:w-auto"
@@ -24,14 +26,16 @@ import { LogoOnTheMove } from "@/components/Logos.tsx";
                 height="57"
             />
             <h1
-                class="text-text text-[3.5rem] leading-[115%] max-[768px]:text-h1 max-[520px]:text-h2"
+                class="text-text text-[3.5rem] leading-[115%] max-[970px]:text-h2 max-[600px]:text-h3"
             >
                 OpenMarch: On The Move
             </h1>
         </div>
 
         <a href="/mobile" class="max-[640px]:w-full">
-            <Button className="h-72 px-32 text-[1.25rem] max-[640px]:w-full">
+            <Button
+                className="min-[641px]:h-72 min-[641px]:px-32 min-[641px]:text-[1.25rem] max-[640px]:w-full"
+            >
                 Go On The Move
             </Button>
         </a>
