@@ -44,6 +44,10 @@ for (const music of [false, true])
                   ]
                 : seedShow,
         });
+        test.skip(
+            ({ target }) => target !== "browser",
+            "The messages are counted from before the app starts",
+        );
 
         test(`Play moves the marchers in a show with ${music ? "music the app can't decode" : "no music (control)"}`, async ({
             show,
