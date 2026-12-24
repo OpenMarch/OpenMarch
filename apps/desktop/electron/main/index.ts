@@ -76,6 +76,7 @@ import { THEME_SYNC_CHANNEL } from "../../src/global/themeSync";
 import { buildApplicationMenu } from "./application-menu";
 import { onMainLanguageChange, setMainLanguage, t } from "./i18n";
 import { checkAudioBytes } from "./audioBytes";
+import { audioInsertError, insertPickedAudio } from "./audioInsert";
 import { registerShortcutsFileHandlers } from "./shortcutsFile";
 import { connectDiscordIpc, discordIpcPaths } from "./discord/discordIpc";
 import {
@@ -115,7 +116,6 @@ import {
     clearMissingRecentFiles,
     onRecentFilesChange,
 } from "./services/recent-files-service";
-import type AudioFile from "../../src/global/classes/AudioFile";
 import {
     init,
     captureException,
@@ -2164,12 +2164,6 @@ const audioFileDialogFilters = (): Electron.FileFilter[] => [
     { name: t("fileDialog.filters.allFiles"), extensions: ["*"] },
 ];
 
-function audioInsertError(
-    message: string,
-): DatabaseServices.LegacyDatabaseResponse<AudioFile[]> {
-    return { success: false, error: { message } };
-}
-
 async function pickAudioFilePath(): Promise<string | null> {
     if (!win) return null;
     const result = await dialog.showOpenDialog(win, {
@@ -2192,68 +2186,13 @@ async function readAudioFileBuffer(filePath: string): Promise<Buffer> {
     });
 }
 
-function bufferToArrayBuffer(data: Buffer): ArrayBuffer {
-    return data.buffer.slice(
-        data.byteOffset,
-        data.byteOffset + data.byteLength,
-    ) as ArrayBuffer;
-}
-
-/**
- * Opens a dialog to import an audio file to the database.
- *
- * @returns 200 for success, -1 for failure (TODO, this function's return value is always error)
- */
+/** Opens a dialog to pick an audio file and stores it in the open show. */
 export async function insertAudioFile(): Promise<DatabaseServices.AudioInsertResponse> {
-    console.log("insertAudioFile");
-
     if (!win) return audioInsertError("insertAudioFile: window not loaded");
-
-    if (!DatabaseServices.databaseIsReady()) {
-        console.error("insertAudioFile: Database is not ready");
-        return audioInsertError(t("audio.insert.noFileOpen"));
-    }
-
-    try {
-        const filePath = await pickAudioFilePath();
-        if (!filePath) return { success: false, cancelled: true };
-
-        console.log("loading audio file into buffer:", filePath);
-        const data = await readAudioFileBuffer(filePath);
-
-        if (!DatabaseServices.databaseIsReady()) {
-            console.error(
-                "insertAudioFile: Database became unavailable during upload",
-            );
-            return audioInsertError(t("audio.insert.databaseUnavailable"));
-        }
-
-        const databaseResponse = await DatabaseServices.insertAudioFile({
-            data: bufferToArrayBuffer(data),
-            path: filePath,
-            nickname: basename(filePath),
-            selected: true,
-        });
-
-        if (!databaseResponse.success) {
-            console.error(
-                "insertAudioFile: Failed to insert audio file:",
-                databaseResponse.error,
-            );
-        } else {
-            console.log(
-                "insertAudioFile: Successfully inserted audio file with ID:",
-                databaseResponse.result?.[0]?.id,
-            );
-        }
-
-        return databaseResponse;
-    } catch (err) {
-        console.error("Error inserting audio file:", err);
-        return audioInsertError(
-            err instanceof Error ? err.message : String(err),
-        );
-    }
+    return insertPickedAudio({
+        pick: pickAudioFilePath,
+        read: readAudioFileBuffer,
+    });
 }
 
 /**

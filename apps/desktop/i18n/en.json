@@ -505,6 +505,8 @@
         "insert": {
             "noFileOpen": "No file is open. Create or open a show first.",
             "databaseUnavailable": "Database became unavailable. Please try again after ensuring the database file is ready.",
+            "editOpen": "OpenMarch was still saving another change, so the music was not added. Try again in a moment.",
+            "otherShow": "The show you were adding music to is no longer open, so the music was not added.",
             "invalidAudio": "The music could not be read, so it was not added.",
             "tooLarge": "The music is larger than {limit} MB, so it was not added."
         }

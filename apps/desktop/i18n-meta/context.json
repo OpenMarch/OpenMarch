@@ -607,6 +607,8 @@
     "audio.context.error": "Error toast shown when the app can't start its audio system (the browser's audio context), so music playback won't work.",
     "audio.decode.error": "Error toast shown when the chosen audio file can't be read as sound (damaged or an unsupported format).",
     "audio.insert.databaseUnavailable": "Error toast when the show file (a database) closed or became unreadable while a music file was being added to it.",
+    "audio.insert.editOpen": "Error toast after the person picked a music file, when another change to the show (such as a long import) took more than 30 seconds to save, so the music was not added. Picking it again once that change is saved works.",
+    "audio.insert.otherShow": "Error toast after the person picked a music file, when another show was opened while the file dialog was up. The music is not added to either show.",
     "audio.insert.noFileOpen": "Error toast when the person tries to add a music file while no show is open.",
     "audio.insert.invalidAudio": "Error when music handed over to be stored in the show (for example, the music inside a drill file being imported) is not a name and the file's bytes, so nothing is added.",
     "audio.insert.tooLarge": "Error when music handed over to be stored in the show (for example, the music inside a drill file being imported) is bigger than OpenMarch accepts, so nothing is added. {limit} is the largest size allowed, a whole number of megabytes (MB), such as 200.",
