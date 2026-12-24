@@ -1247,6 +1247,49 @@ const shots = [
         },
     },
     {
+        id: "3d-hair-settings",
+        kind: "still",
+        width: 720,
+        // The end of the Performers tab: the guard's hair down, the front ensemble in one
+        // style, and the button that starts new shows with these looks
+        async setup(ctx) {
+            await seekInPage(ctx.page, 3, 0.5);
+            const { view } = await open3d(ctx);
+            await view.getByTestId("view3d-settings-button").click();
+            await view.getByTestId("view3d-settings").waitFor();
+            await view.getByTestId("view3d-settings-tab-performers").click();
+            const guard = view.getByTestId("view3d-hair-guard");
+            await guard.locator('[data-value="down"]').click();
+            await ctx.wait(800);
+            const front = view.getByTestId("view3d-hair-frontEnsemble");
+            await front.locator('[data-value="one"]').click();
+            await ctx.wait(800);
+            const end = view.getByTestId("view3d-look-defaults");
+            // all the way down, past the button to the panel's own padding
+            await end.evaluate((el) => {
+                el.parentElement.scrollTop = el.parentElement.scrollHeight;
+            });
+            await view.mouse.move(4, ctx.window.height / 2);
+            await ctx.wait(800);
+            const panel = await ctx.around(
+                view.getByTestId("view3d-settings"),
+                0,
+            );
+            // from the guard's label, over its choices
+            const top = await ctx.around(guard, 34);
+            const bottom = await ctx.around(end, 12);
+            return {
+                box: {
+                    x: panel.x,
+                    y: top.y,
+                    width: panel.width,
+                    height: bottom.y + bottom.height - top.y,
+                },
+                target: view,
+            };
+        },
+    },
+    {
         id: "3d-marchers",
         kind: "still",
         // Close in on the band: brass with horns up, the drumline, a flag

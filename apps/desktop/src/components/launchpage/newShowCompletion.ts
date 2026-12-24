@@ -36,6 +36,10 @@ import {
     updateFieldPropertiesImage,
 } from "@/global/classes/FieldProperties";
 import { templateIdOf } from "@/field/edits";
+import { updateVenueSettings } from "@/db-functions/view3dVenue";
+import { updateGroupLooks } from "@/db-functions/view3dLooks";
+import { defaultVenueForField } from "@/view3d/core/venueSettings";
+import { loadLookDefaults } from "@/view3d/window/lookDefaults";
 import {
     updateWorkspaceSettingsParsed,
     getWorkspaceSettingsParsed,
@@ -371,6 +375,23 @@ async function applyPreviousDotsCoordinates(
     await queryClient.invalidateQueries({
         queryKey: allMarchersQueryOptions().queryKey,
     });
+}
+
+/**
+ * The looks the user starts new shows with, if they saved any. The uniforms, brass finish and
+ * tubas are stored with the venue (#1201), so any of those stores the field's default venue too;
+ * without them the show keeps no venue of its own until someone changes one.
+ */
+async function applyLookDefaults(field: FieldProperties): Promise<void> {
+    const looks = loadLookDefaults();
+    if (!looks) return;
+    const { hair, ...inVenue } = looks;
+    if (hair) await updateGroupLooks({ db, change: { hair } });
+    if (Object.values(inVenue).some((look) => look !== undefined))
+        await updateVenueSettings({
+            db,
+            settings: { ...defaultVenueForField(field), ...inVenue },
+        });
 }
 
 /** The field image picked in the Field step, or the one a previous show's file brought */
@@ -859,6 +880,7 @@ export async function completeNewShow(
     await applyProjectSettings(form);
     await applyMusicSettings(form.audio, form.tempo);
     await updateFieldProperties(withTemplateId(form.fieldTemplate));
+    await applyLookDefaults(form.fieldTemplate);
     await applyFieldImage(form, queryClient);
     const drillNotices = await applyTimingAndPerformers(form, queryClient);
     await applyPreviousDotsCoordinates(form, queryClient);

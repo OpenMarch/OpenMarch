@@ -16,6 +16,18 @@ export {
     type Hair,
     type HairStyle,
 } from "./styles";
+export {
+    DOWN_STYLES,
+    HAIR_GROUPS,
+    SHORT_STYLES,
+    UP_STYLES,
+    chosenHair,
+    hairChoiceOf,
+    hairGroupOf,
+    type HairChoice,
+    type HairChoices,
+    type HairGroup,
+} from "./choice";
 export { hairShape, type HairDetail, type HairShape } from "./shapes";
 
 /** Whether a look shows hair: no shako, and no sousaphone beret over it. */

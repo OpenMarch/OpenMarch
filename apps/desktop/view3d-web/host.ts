@@ -23,6 +23,10 @@ import {
     type View3dPlaybackAction,
     type View3dPublishChannel,
 } from "@/view3d/sync/protocol";
+import {
+    changeGroupLooksJson,
+    groupLooksChangeSchema,
+} from "@/view3d/core/marchers/groupLooks";
 import { parseVenueSettings } from "@/view3d/core/venueSettings";
 import { showCamerasSchema } from "@/view3d/core/cameraList";
 
@@ -131,6 +135,7 @@ class WebHost {
         },
         requestVenueChange: (settings) => this.writeVenue(settings),
         requestCamerasChange: (cameras) => this.writeCameras(cameras),
+        requestLooksChange: (looks) => this.writeLooks(looks),
         // The demo shows don't take imported Artwork
         requestSilkArtwork: () =>
             console.warn("3D View demo: silk Artwork can't be imported here"),
@@ -191,6 +196,32 @@ class WebHost {
             });
         } catch (error) {
             console.error("Rejected venue settings", error);
+        }
+    }
+
+    private writeLooks(looks: unknown) {
+        if (!this.db) return;
+        try {
+            const stored = this.read(
+                "SELECT json_data FROM view3d_looks WHERE id = 1",
+                [],
+                "get",
+            ).rows as [string] | undefined;
+            this.db.run(
+                `INSERT INTO view3d_looks (id, json_data) VALUES (1, ?)
+                 ON CONFLICT(id) DO UPDATE SET json_data = excluded.json_data`,
+                [
+                    changeGroupLooksJson(
+                        stored?.[0],
+                        groupLooksChangeSchema.parse(looks),
+                    ),
+                ],
+            );
+            this.emit(VIEW3D_INVALIDATE_CHANNEL, {
+                queryKeys: [["view3d_looks"]],
+            });
+        } catch (error) {
+            console.error("Rejected looks", error);
         }
     }
 
