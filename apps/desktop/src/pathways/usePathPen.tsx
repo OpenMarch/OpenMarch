@@ -295,10 +295,17 @@ export function usePathPenActions(): void {
             now2?.phase === "drawing" &&
             !!now2.target.group &&
             now2.target.routeId === null;
-        // Other marchers selected or playback started while it waits: nothing to draw any more
+        const drawingNow = () => {
+            const s = usePathPenStore.getState().session;
+            return s?.phase === "drawing" ? s.target : null;
+        };
+        const drawingThen = drawingNow();
+        // While it waits, other marchers were selected, playback started, or a drawing was started
+        // or given up: nothing to draw any more
         const wanted = () =>
             latest.current.selectionKey === selectionKey &&
-            !latest.current.isPlaying;
+            !latest.current.isPlaying &&
+            drawingNow() === drawingThen;
         void (async () => {
             // An edit still being written (an import) may move them: read the show it leaves
             await openEditsFinished();
@@ -314,9 +321,13 @@ export function usePathPenActions(): void {
                     beat,
                     wanted,
                 );
-                if (!wanted()) return;
-                if (refused) toast.error(refused, { id: "path-pen" });
-                else if (useShapeToolStore.getState().tool) closeShapeTool();
+                if (refused) {
+                    if (wanted()) toast.error(refused, { id: "path-pen" });
+                } else if (
+                    usePathPenStore.getState().session?.follow &&
+                    useShapeToolStore.getState().tool
+                )
+                    closeShapeTool();
                 return;
             }
             const target = await findTrailDrawTarget(
@@ -614,7 +625,10 @@ export function usePathPenActions(): void {
                           ? session.target.group.members.map((m) => m.marcherId)
                           : [session.target.marcherId]
                     ).join(",");
-            if (drawnFor !== selectionKey) clearPath();
+            if (drawnFor !== selectionKey) {
+                asked.current++;
+                clearPath();
+            }
             return;
         }
         if (selectedIds.length === 0 || !ready || !resolver) {

@@ -211,7 +211,7 @@ function followTarget(
 /**
  * Opens the Follow tool on the selected marchers `ids`: their ends pulse, ready to drag a trail
  * out of one. `beat` is the playhead, whose move Keep end spots follows into. Resolves to why not
- * (translated), or null when it opened.
+ * (translated), or null when it opened, or when `wanted` says it's no longer asked for.
  */
 export async function openFollowTool(
     resolver: Pick<Resolver, "positionAt">,

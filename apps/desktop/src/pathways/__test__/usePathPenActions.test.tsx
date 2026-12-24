@@ -38,6 +38,7 @@ import {
     activatePath,
     openPath,
     pathSlotsOf,
+    startDrawing,
     usePathPenStore,
 } from "../pathPenStore";
 import { findRouteTarget } from "../pathTarget";
@@ -255,6 +256,34 @@ describeDbTests(
             } finally {
                 success.mockRestore();
             }
+        });
+
+        it("a path still being read isn't shown after a drawing is let go of", async ({
+            db,
+            wrapper,
+            marchersAndPages: _,
+        }) => {
+            const { m1, m2, routeId, select } = await setUp(db, wrapper);
+            const target = (await findRouteTarget(
+                db,
+                resolver(),
+                routeId,
+                new Map(),
+            ))!;
+            // The marcher list is loaded, so nothing but the selection reads the path again
+            select([m1]);
+            await waitFor(() => expect(session()).not.toBeNull());
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            });
+            select([]);
+            select([m1]);
+            act(() => startDrawing({ ...target, marcherId: 999 }, "x"));
+            select([m2]);
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 150));
+            });
+            expect(session()).toBeNull();
         });
 
         it("is cleared on playback", async ({
@@ -510,7 +539,7 @@ describeDbTests("usePathPenActions: Follow waits for an open edit", (it) => {
     /** Follow pressed for `line` while an edit is open, `change` made, then the edit finished */
     const followDuring = async (
         db: DbConnection,
-        change: () => void,
+        change: () => void | Promise<void>,
         line: number[],
         select: (ids: number[]) => void,
     ) => {
@@ -530,7 +559,7 @@ describeDbTests("usePathPenActions: Follow waits for an open edit", (it) => {
         try {
             select(line);
             act(() => void runAction("followTrail"));
-            act(change);
+            await act(async () => change());
         } finally {
             finish();
             await edit;
@@ -568,6 +597,45 @@ describeDbTests("usePathPenActions: Follow waits for an open edit", (it) => {
             line,
             select,
         );
+        expect(session()?.phase).not.toBe("drawing");
+    });
+
+    it("leaves a drawing started meanwhile, with its points", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { timeline, A, select } = await setUp(db, wrapper);
+        const line = await storedTrail(db, timeline.id, A);
+        await followDuring(
+            db,
+            async () => {
+                await vi.waitFor(() => expect(session()).not.toBeNull());
+                void runAction("pathPen");
+                await vi.waitFor(() =>
+                    expect(session()?.phase).toBe("drawing"),
+                );
+                addPoint({ x: A[0] + 5, y: A[1] + 5 });
+            },
+            line,
+            select,
+        );
+        expect(session()?.points).toEqual([
+            { at: { x: A[0] + 5, y: A[1] + 5 } },
+        ]);
+    });
+
+    it("doesn't start again when the group drawing was given up meanwhile", async ({
+        db,
+        wrapper,
+        marchersAndPages: _,
+    }) => {
+        const { select } = await setUp(db, wrapper);
+        const line = resolver().marcherIds().slice(1, 4);
+        select(line);
+        act(() => void runAction("pathPen"));
+        await waitFor(() => expect(session()?.target.group).toBeTruthy());
+        await followDuring(db, () => clearPath(), line, select);
         expect(session()?.phase).not.toBe("drawing");
     });
 
