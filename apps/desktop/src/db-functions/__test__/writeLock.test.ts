@@ -365,11 +365,14 @@ describeDbTests("one write lock for the shared connection", (it) => {
                 );
                 void ran.then(settled);
                 await everythingElseRuns();
-                const early = settled.mock.calls.length;
-                // Before any check: an edit left open would hang every test after this one
-                edit.finish();
+                try {
+                    expect(settled).not.toHaveBeenCalled();
+                } finally {
+                    // A failure here leaves no edit open to hold up the tests after it
+                    edit.finish();
+                    await edit.done;
+                }
 
-                expect(early).toBe(0);
                 expect(await edit.done).toBe(
                     end === "commit" ? "committed" : "the edit rolls back",
                 );
@@ -429,8 +432,12 @@ describeDbTests("one write lock for the shared connection", (it) => {
             flattenUndoGroupsAbove(db, 0).then(settled),
         ]);
         await everythingElseRuns();
-        expect(settled).not.toHaveBeenCalled();
-        edit.finish();
+        try {
+            expect(settled).not.toHaveBeenCalled();
+        } finally {
+            edit.finish();
+            await edit.done;
+        }
         expect(await edit.done).toBe("committed");
         await changes;
     });
