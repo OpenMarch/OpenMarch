@@ -19,6 +19,7 @@ import {
     guardMoveOf,
     guardPositionOf,
     holdOf,
+    valuePrefixOf,
     type GuardFamilyId,
     type HoldRef,
 } from "../index";
@@ -178,7 +179,7 @@ describe("guard positions", () => {
         for (const id of Object.keys(GUARD_FAMILIES) as GuardFamilyId[]) {
             const { positions, defaultPosition } = GUARD_FAMILIES[id];
             for (const [name, h] of Object.entries(positions)) {
-                expect(name.startsWith(`${id}.`)).toBe(true);
+                expect(name.startsWith(`${valuePrefixOf(id)}.`)).toBe(true);
                 expect(h.family).toBe(id);
                 // the default position is the family's "up" itself
                 expect(h.state).toBe(name === defaultPosition ? "up" : name);
@@ -238,7 +239,9 @@ describe("guard moves", () => {
             for (const [id, move] of Object.entries(moves)) {
                 expect(move.id).toBe(id);
                 expect(move.family).toBe(family);
-                expect(id.startsWith(`${family}.`)).toBe(true);
+                expect(
+                    id.startsWith(`${valuePrefixOf(family as GuardFamilyId)}.`),
+                ).toBe(true);
             }
     });
 
@@ -304,7 +307,8 @@ describe("guard moves", () => {
         // `wholeLoopCounts` is what the editor and the planner take a
         // whole turn to need. If a pair stood for part of that (a way at
         // one end and nothing beside it), the number would be a lie.
-        // Measured 2026-12-15: 0.93 at worst, and no pair is exempt.
+        // Measured 2026-12-15: 0.93 at worst, and no pair is exempt. The
+        // swing flags' circles, 2026-12-19: 392 more pairs.
         let pairs = 0;
         for (const id of Object.keys(GUARD_FAMILIES) as GuardFamilyId[]) {
             const { positions, moves } = GUARD_FAMILIES[id];
@@ -329,7 +333,7 @@ describe("guard moves", () => {
                     }
             }
         }
-        expect(pairs).toBe(1408);
+        expect(pairs).toBe(1800);
     });
 
     it("a position, another kind of value and nothing give null", () => {

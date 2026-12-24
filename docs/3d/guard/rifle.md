@@ -184,8 +184,7 @@ nobody would be holding it.
 
 ### Over the other flat: in and out through a turn in the other hand (first take, 2026-12-14)
 
-The coordinator's call of 2026-12-14, a first take and not an owner
-ruling. Before it, a left spin or left double time cued over right flat
+A first take of 2026-12-14, not an owner ruling. Before it, a left spin or left double time cued over right flat
 (the default), or a drop spin or double time over left flat, held the
 rifle still for half of a two-count cue while the hands traded.
 
@@ -255,8 +254,7 @@ What to know about it:
 
 ## Overhead flat (first take, 2026-12-14)
 
-The coordinator's call of 2026-12-14, a first take and not an owner
-ruling: a position of its own, placeable like any other, and where the
+A first take of 2026-12-14, not an owner ruling: a position of its own, placeable like any other, and where the
 parallel toss is released and caught.
 
 - The rifle is flat and level over the head, top up, the tip to the
@@ -282,8 +280,8 @@ parallel toss is released and caught.
 
 **This move is invented.** The reference pack names a rifle flourish and
 describes none ("flourishes" is a chapter title, and one line has a catch
-"slurred into a flourish with a turn"). The form below is the
-coordinator's call of 2026-12-14: not taken from a source, and not an
+"slurred into a flourish with a turn"). The form below was
+made up on 2026-12-14: not taken from a source, and not an
 owner ruling. It should be the first thing replaced when someone who
 teaches rifle says what a flourish is.
 
@@ -330,8 +328,8 @@ teaches rifle says what a flourish is.
 ## Parallel toss (first take, 2026-12-14)
 
 `rifle.parallelToss`, "Parallel": the rifle thrown flat and turning level
-over the head, a helicopter, by its number. Every call in it is the
-coordinator's, 2026-12-14, a first take and not an owner ruling.
+over the head, a helicopter, by its number. Everything in it is a
+first take of 2026-12-14, not an owner ruling.
 
 - **Released and caught over the head.** It leaves the hands on overhead
   flat's line, both hands under the rifle, and is caught in overhead flat,
@@ -349,8 +347,8 @@ coordinator's, 2026-12-14, a first take and not an owner ruling.
   degrees against the spin, the muzzle away from the performer), then a
   count pushing it up over the head and round to square, gathering speed.
   The wind-back's form has no written source.
-- **It always has half a count of prep** (`GuardMove.minPrep`; the
-  coordinator's decision, 2026-12-14, a first take). Why: a toss is
+- **It always has half a count of prep** (`GuardMove.minPrep`; 2026-12-14,
+  a first take). Why: a toss is
   released on its click from wherever its prep got it (owner,
   2026-12-12), and a level rifle that starts turning at the waist is
   inside the torso after about 27 degrees. Half a count is the least in

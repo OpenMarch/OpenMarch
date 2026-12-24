@@ -327,8 +327,7 @@ const OVERHEAD_ELBOWS = {
     left: [1, -0.5, 0] as Vec3,
 };
 /**
- * Overhead flat, a first take (2026-12-14; the coordinator's call, not an
- * owner ruling): the rifle flat and level over the head, both hands under
+ * Overhead flat, a first take (2026-12-14; not an owner ruling): the rifle flat and level over the head, both hands under
  * it, the arms up and bent.
  */
 const OVERHEAD_FLAT_HOLD = flatHold(
@@ -456,7 +455,7 @@ const TOSS: GuardMove = {
     },
 };
 
-/** The least prep a parallel toss is thrown with, counts (coordinator, 2026-12-14, a first take). */
+/** The least prep a parallel toss is thrown with, counts (2026-12-14, a first take). */
 const PARALLEL_MIN_PREP = 0.5;
 /** How far a parallel toss is wound back on the count before its release, degrees: the muzzle away from the performer, the butt in. */
 const PARALLEL_WIND = 25;
@@ -525,14 +524,14 @@ function windAndPush(): MoveKey[] {
  * and the left draws the muzzle in), and is caught in overhead flat, where
  * the performer stays.
  *
- * It is never thrown with less than half a count of prep (`minPrep`; the
- * coordinator's decision, 2026-12-14, a first take, not an owner ruling).
+ * It is never thrown with less than half a count of prep (`minPrep`;
+ * 2026-12-14, a first take, not an owner ruling).
  * A level rifle that starts turning at the waist is inside the body after
  * a twelfth of a turn, so the hands have to get it over the head before
  * the click, and half a count is the least they do that in. The planner
  * makes that room or leaves the toss out (`planHorn`).
  *
- * Its heights are its own (the coordinator's call, not an owner ruling):
+ * Its heights are its own (a first take, not an owner ruling):
  * it leaves from 5.9 ft, over the head, where the rifle table's 1 and 2
  * peak at 5 ft and 6 ft. 7.25 ft for a 1, 8.75 ft for a 2, 10.5 ft for a
  * 3, and no higher number: a triple is as far as the technique takes it.
@@ -1444,7 +1443,7 @@ function flourishKeys(): MoveKey[] {
 /**
  * The flourish, a first take (2026-12-14) and an invented one: the
  * reference pack names a rifle flourish and describes none, so the form
- * here is the coordinator's call, not a move taken from a source or ruled
+ * here is made up, not a move taken from a source or ruled
  * by the owner. A figure eight in the right hand at the rifle's balance
  * point, two counts a loop pair (`flourishKeys`), the sabre's flourish
  * for a piece with two long ends. The performer takes half a count to
