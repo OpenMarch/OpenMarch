@@ -145,9 +145,11 @@ z −0.19.
 six-drum set. The two shots (6 and 8 in) sit in the middle nearest the
 player, just in front of the carrier bracket. Drums 1 (10 in) and 2 (12 in)
 sit in front of them, and drums 3 (13 in) and 4 (14 in) wrap round at the
-player's left and right. The shells nearly touch, every head is level, and
-the set stays under 1.1 m wide. The left hand covers drum 1 and the right
-drum 2.
+sides. As the player looks down, the smaller drum of each pair is on the
+right: 6, 10 and 13 in on the right, 8, 12 and 14 in on the left (#1090; the
+first version was mirrored). The shells nearly touch, every head is level,
+and the set stays under 1.1 m wide. The right hand covers drum 1 and the
+left drum 2.
 
 ### Guard, Other, Pit
 
@@ -273,7 +275,7 @@ the catalog's flat-bottomed swing Cut and the 6 ft flag stays a rectangle.
 
 **Parts and finish.** The uniform shader paints parts by id; it knows ids 0
 to 15 today. Instruments take new ids from 16 upward: 16 brass finish (gold
-lacquer by default, silver plate as the alternative), 17 reserved, 18 chrome, 19 drum shell (section color, paint under clear coat), 20 drum
+lacquer by default, silver plate as the alternative), 17 reserved, 18 chrome, 19 drum shell (OpenMarch purple, paint under clear coat), 20 drum
 head, 21 bar (rosewood), 22 black hardware, 23 wood (clarinet), 24 speaker
 grille or flag silk, 25 satin aluminum (drum hoops, lugs, carriers), 26
 cymbal bronze. The

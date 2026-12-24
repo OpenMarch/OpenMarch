@@ -2,6 +2,7 @@
 import { Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { ft } from "../../environment";
 import { type BoxBatch, QuadBuilder } from "./geometry";
+import { pressBoxWindow } from "./pressBoxWindow";
 import { PRESS_FRONT_BAND, PRESS_REAR_BAND, pressBoxFacade } from "./textures";
 
 /**
@@ -49,6 +50,7 @@ export function buildPressBox(p: PressBoxInput): PressBox {
     const y0 = p.top + p.lift;
     const zb = p.back;
     const storyH = H / stories;
+    const pane = pressBoxWindow(storyH);
     const group = new Group();
     group.name = "pressBox";
 
@@ -124,7 +126,7 @@ export function buildPressBox(p: PressBoxInput): PressBox {
         const bayW = W / bays;
         for (let st = 0; st < stories; st++) {
             const y = y0 + storyH * (st + 0.47);
-            const h = storyH * 0.62;
+            const h = pane.glassHeight;
             for (let i = 0; i <= bays; i++) {
                 const x = -W / 2 + i * bayW;
                 props.add(
@@ -145,12 +147,10 @@ export function buildPressBox(p: PressBoxInput): PressBox {
             for (let i = 0; i < bays; i += 3) {
                 const x = -W / 2 + (i + 0.5) * bayW;
                 if (Math.abs(x) < ft(14)) continue;
-                const open = 0.7;
-                const sh = h * 0.7;
                 props.add(
-                    [x, y + h * 0.42, zb - 0.18 - (Math.sin(open) * sh) / 2],
-                    [bayW * 0.84, sh, 0.05],
-                    [open, 0, 0],
+                    [x, y + h * 0.42, zb - pane.shutterOut],
+                    [bayW * 0.84, pane.shutterHeight, 0.05],
+                    [pane.angle, 0, 0],
                     0xb5ae9e,
                 );
             }
@@ -255,7 +255,7 @@ export function buildPressBox(p: PressBoxInput): PressBox {
 
     return {
         group,
-        eye: [0, y0 + storyH * (stories - 1 + 0.55), zb - ft(2)],
+        eye: [0, y0 + storyH * (stories - 1 + 0.55), zb - pane.eyeOut],
         setGlow(k) {
             mat.emissiveIntensity = k;
         },
