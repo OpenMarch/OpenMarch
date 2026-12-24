@@ -29,14 +29,16 @@ const deferFileReads = () => {
     const pending: { finish: (text: string) => void }[] = [];
     const Original = window.FileReader;
     class DeferredReader {
-        result: string | null = null;
+        result: ArrayBuffer | null = null;
         error: DOMException | null = null;
         onload: (() => void) | null = null;
         onerror: (() => void) | null = null;
-        readAsText() {
+        readAsArrayBuffer() {
             pending.push({
                 finish: (text: string) => {
-                    this.result = text;
+                    this.result = Uint8Array.from(
+                        new TextEncoder().encode(text),
+                    ).buffer;
                     this.onload?.();
                 },
             });
