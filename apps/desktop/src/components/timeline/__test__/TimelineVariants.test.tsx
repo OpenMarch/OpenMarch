@@ -2392,6 +2392,139 @@ describe("Fit (UI-12 review)", () => {
             },
         );
 
+        describe("when an input lands in the same frame as", () => {
+            beforeEach(() =>
+                vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }),
+            );
+            afterEach(() => vi.useRealTimers());
+            /** Two fingers, 100 px apart, moved to `apart` */
+            const pinch = (apart: number) => async () => {
+                const finger = (type: string, id: number, clientX: number) => {
+                    const event = new MouseEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX,
+                    });
+                    Object.defineProperties(event, {
+                        pointerId: { value: id },
+                        pointerType: { value: "touch" },
+                    });
+                    fireEvent(viewport(), event);
+                };
+                finger("pointerdown", 1, 100);
+                finger("pointerdown", 2, 200);
+                finger("pointermove", 2, 100 + apart);
+                finger("pointerup", 2, 100 + apart);
+                finger("pointerup", 1, 100);
+            };
+            const pressed: typeof inputs = {
+                ...inputs,
+                "a pinch in": [pinch(180)],
+                "a pinch out": [pinch(60)],
+                "in, then a pinch in": [() => wheel(-240), pinch(180)],
+                "in, then the action": [() => wheel(-240), zoomAction("In")],
+                "in, then Fit": [() => wheel(-240), async () => shiftZ()],
+            };
+            /** What happens at once, or one after the other */
+            type Moment = ("length" | "limit" | "input")[];
+            const endsWith = async (
+                [fitted, initial, wholeShow]: readonly [
+                    boolean,
+                    number,
+                    number,
+                ],
+                steps: (() => Promise<unknown>)[],
+                at: number,
+                moments: Moment[],
+            ) => {
+                const onZoom = vi.fn();
+                const onFittedChange = vi.fn();
+                const length = { know: () => {} };
+                const Opening = () => {
+                    const [known, setKnown] = useState(false);
+                    length.know = () => setKnown(true);
+                    return (
+                        <Zoomed
+                            {...{ initial, fitted, onZoom, onFittedChange }}
+                            fit={{
+                                fitBeatCount: known ? wholeShow : 16,
+                                fitPending: !known,
+                            }}
+                        />
+                    );
+                };
+                const { unmount } = render(<Opening />);
+                for (const step of steps.slice(0, at)) await step();
+                for (const moment of moments)
+                    // Drawn once: the input's own frame takes in what came just before it
+                    await act(async () => {
+                        for (const what of moment)
+                            if (what === "length") length.know();
+                            else if (what === "limit")
+                                vi.advanceTimersByTime(3000);
+                            else await steps[at]!();
+                    });
+                for (const step of steps.slice(at + 1)) await step();
+                // Nothing is left over for a later change of the window's size
+                const settled = onZoom.mock.lastCall?.[0] ?? initial;
+                width += 1;
+                act(() => observers.forEach((observe) => observe()));
+                width -= 1;
+                const end = {
+                    zoom: Number(settled.toFixed(6)),
+                    zoomResized: Number(
+                        (onZoom.mock.lastCall?.[0] ?? initial).toFixed(6),
+                    ),
+                    fitted: onFittedChange.mock.lastCall?.[0] ?? fitted,
+                    scrollLeft: Math.round(viewport().scrollLeft),
+                };
+                unmount();
+                return end;
+            };
+            const cases = Object.entries(lengths).flatMap(([length, whole]) =>
+                ([8, 12, 20, 25, 40, "Fit"] as const).flatMap((zoom) =>
+                    Object.keys(pressed)
+                        .filter((input) => pressed[input]!.length > 0)
+                        .map((input) => [length, zoom, input, whole] as const),
+                ),
+            );
+            it.each<[string, Moment[], Moment[]]>([
+                ["the length", [["length", "input"]], [["input"], ["length"]]],
+                [
+                    "the length, once drawn without it",
+                    [["limit"], ["length", "input"]],
+                    [["limit"], ["input"], ["length"]],
+                ],
+                [
+                    "the three seconds' end",
+                    [["limit", "input"], ["length"]],
+                    [["limit"], ["input"], ["length"]],
+                ],
+                [
+                    "both",
+                    [["limit", "length", "input"]],
+                    [["input"], ["length"]],
+                ],
+            ])("%s, ends as it would in the next", async (_, same, apart) => {
+                const wrong: unknown[] = [];
+                for (const [length, zoom, input, whole] of cases) {
+                    const show = [
+                        zoom === "Fit",
+                        zoom === "Fit" ? 16 : zoom,
+                        whole,
+                    ] as const;
+                    const steps = pressed[input]!;
+                    for (let at = 0; at < steps.length; at++) {
+                        const next = await endsWith(show, steps, at, apart);
+                        const one = await endsWith(show, steps, at, same);
+                        if (JSON.stringify(one) !== JSON.stringify(next))
+                            wrong.push([length, zoom, input, at, one, next]);
+                    }
+                }
+                expect(wrong).toEqual([]);
+            });
+        });
+
         it("doesn't remember a zoom as fitted before it knows", async () => {
             const { onFittedChange } = open(false, 40);
             await zoomAction("Out")();
