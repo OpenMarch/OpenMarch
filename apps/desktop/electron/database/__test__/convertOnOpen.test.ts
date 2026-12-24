@@ -117,6 +117,7 @@ const TABLES_AFTER_0018 = [
     "cinema_sequences",
     "cinema_shots",
     "view3d_looks",
+    "view3d_people",
 ] as const;
 /**
  * Tables they add outside the undo history, with no triggers: the show asset store (fork #997)

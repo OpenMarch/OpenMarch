@@ -29,6 +29,8 @@ export const tablesWithHistory = [
     schema.view3d_silk_artwork,
     // How the show's groups look, apart from the venue
     schema.view3d_looks,
+    // Looks picked for single performers
+    schema.view3d_people,
     // Timeline data tables (ADR 0012 §3, spec §6.1). `timeline_change_log` is bookkeeping and
     // gets no history triggers.
     schema.timelines,

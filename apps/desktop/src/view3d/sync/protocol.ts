@@ -221,6 +221,11 @@ export interface View3dVenueChangeRequest {
      * on `VIEW3D_UNIFORM_PACK_RESULT_CHANNEL` with the same `id`.
      */
     uniformPack?: unknown;
+    /**
+     * Looks picked for single performers (a `PeopleChange`, unchecked: the editor validates it
+     * against `peopleChangeSchema`). Stored with history, one undo step.
+     */
+    people?: unknown;
 }
 
 /**

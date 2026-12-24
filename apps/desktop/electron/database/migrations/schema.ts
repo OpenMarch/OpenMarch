@@ -358,6 +358,24 @@ export const view3d_looks = sqliteTable(
     ],
 );
 
+/**
+ * What the show picked by hand for a performer's own looks in the 3D View
+ * (ADR 0010 amendment 2026-12-22): hair, skin tone, body, height. `json_data`
+ * is read by `parsePersonJson` in `src/view3d/core/marchers/person.ts`. A
+ * performer with no row, and anything a row leaves out, is automatic. In the
+ * undo history.
+ */
+export const view3d_people = sqliteTable(
+    "view3d_people",
+    {
+        marcher_id: integer()
+            .primaryKey()
+            .references(() => marchers.id, { onDelete: "cascade" }),
+        json_data: text().notNull(),
+    },
+    () => [check("view3d_people_json_data_check", isJsonObject("json_data"))],
+);
+
 /* ======================== SHOW ASSETS ======================== */
 
 /** A sha256 as 64 lowercase hex digits. */

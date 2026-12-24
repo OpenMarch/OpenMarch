@@ -127,6 +127,7 @@ import {
 import { blendPoses, transitionPose } from "../cinema/transitionPose";
 import { setPictureTransition } from "../cinema/pictureTransition";
 import { useCinemaContext } from "../cinema/subjectPoints";
+import { useLooksStore } from "../looksStore";
 import { FOLLOW_KEY, framingOf, POV_KEY, useFollowStore } from "./followStore";
 import { FollowController } from "./followController";
 import { followTarget, type PerformerPose } from "./followMath";
@@ -1105,6 +1106,14 @@ export default function CameraRig({
                 const { o, d } = rayAt(e.clientX, e.clientY);
                 const id = pickPerformer(o, d);
                 if (id !== null) followStore.followMarcher(id);
+                return;
+            }
+            const looks = useLooksStore.getState();
+            if (looks.open && !store.pickMode && moved < CLICK_SLOP_PX) {
+                const { o, d } = rayAt(e.clientX, e.clientY);
+                const id = pickPerformer(o, d);
+                if (id !== null)
+                    looks.pick([id], e.shiftKey || e.metaKey || e.ctrlKey);
                 return;
             }
             const current = useView3dSceneStore.getState().kit;

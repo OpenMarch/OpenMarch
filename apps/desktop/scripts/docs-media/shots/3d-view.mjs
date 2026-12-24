@@ -1290,6 +1290,38 @@ const shots = [
         },
     },
     {
+        id: "3d-single-performers",
+        kind: "still",
+        width: 720,
+        // The looks panel with two of the guard picked: one part set, the rest automatic
+        async setup(ctx) {
+            await seekInPage(ctx.page, 3, 0.5);
+            const { view } = await open3d(ctx);
+            await view.getByTestId("view3d-settings-button").click();
+            await view.getByTestId("view3d-settings-tab-performers").click();
+            await view.getByTestId("view3d-looks-open").click();
+            const people = view.getByTestId("view3d-looks-people");
+            const guard = people
+                .locator("div")
+                .filter({ has: view.getByText("Color Guard", { exact: true }) })
+                .last();
+            await guard.scrollIntoViewIfNeeded();
+            const tiles = guard.locator("button[aria-pressed]");
+            await tiles.nth(0).click();
+            await tiles.nth(1).click({ modifiers: ["Shift"] });
+            await view
+                .getByTestId("view3d-looks-build")
+                .locator('[data-value="athletic"]')
+                .click();
+            await view.mouse.move(4, ctx.window.height / 2);
+            await ctx.wait(1200);
+            return {
+                box: await ctx.around(view.getByTestId("view3d-settings"), 0),
+                target: view,
+            };
+        },
+    },
+    {
         id: "3d-marchers",
         kind: "still",
         // Close in on the band: brass with horns up, the drumline, a flag

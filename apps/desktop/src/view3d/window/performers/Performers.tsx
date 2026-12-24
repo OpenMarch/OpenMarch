@@ -39,6 +39,7 @@ import { registerPicker } from "../scenePick";
 import { pickMarchers } from "../camera/inputMath";
 import { pickPerformerIndex } from "../camera/followMath";
 import { useFollowStore } from "../camera/followStore";
+import { useLooksStore } from "../looksStore";
 import { performersMoved, setPerformerSource } from "../camera/performerTrack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -62,6 +63,7 @@ import {
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { marcherAppearancesQueryOptions } from "@/hooks/queries/useMarcherAppearances";
 import { groupLooksQueryOptions } from "@/hooks/queries/useGroupLooks";
+import { peopleQueryOptions } from "@/hooks/queries/usePeople";
 import { useVenueSettings } from "@/hooks/queries/useVenueSettings";
 import { brassFinishOf, tubaModelOf } from "@/view3d/core/venueSettings";
 import {
@@ -125,7 +127,6 @@ import {
 import { PLAYING_CLIP, writePlayers } from "@/view3d/core/pit/pitPlayers";
 import { PODIUM_CLIP } from "@/view3d/core/props/platformLift";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
-import type { View3dSelection } from "@/view3d/sync/protocol";
 import { useView3dSceneStore } from "../sceneStore";
 import { requestDraw, requestLitDraw } from "../drawWake";
 import {
@@ -281,6 +282,8 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const hairKey = JSON.stringify(
         HAIR_GROUPS.map((g) => hairChoiceOf(groupLooks?.hair?.[g])),
     );
+    // the looks picked for single performers; the same object until one changes
+    const { data: people } = useQuery(peopleQueryOptions());
     // om-pose marchers (ADR 0010 D-7); the cylinders stand in until they load.
     // Keyed on what a look depends on (marcher IDs and sections), not on the
     // positions: a drill edit must not rebuild every mesh. A section's 2D fill
@@ -336,12 +339,13 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             body: defaultPerformerBody(id, {
                 varyHeight: quality === "high",
                 hair: hair[HAIR_GROUPS.indexOf(hairGroupOf(section))],
+                picks: people?.[id],
             }),
             uniform: uniformOf(i),
             // no Silk cues yet: the silks take the uniform's carry (a show
             // flag's design, else the preset's color and pattern)
         }));
-    }, [looksKey, quality, uniformOf, hairKey]);
+    }, [looksKey, quality, uniformOf, hairKey, people]);
     const heightClasses = useMemo(
         () => [...new Set((marcherLooks ?? []).map((l) => l.body.heightClass))],
         [marcherLooks],
@@ -1249,7 +1253,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         lastMs: Number.NaN,
         /** Whether the last frame drew the closed position. */
         closed: false,
-        selection: null as View3dSelection | null,
+        selection: null as readonly number[] | null,
         selected: new Set<number>(),
         /** The slot left out for the camera's point of view, or -1. */
         hidden: -1,
@@ -1272,10 +1276,13 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         const sync = useView3dSyncStore.getState();
         const ms = sync.showMs();
         const frame = frameRef.current;
-        const selectionChanged = sync.selection !== frame.selection;
+        // while the looks panel is open, its performers have the rings
+        const { open: looksOpen, picked } = useLooksStore.getState();
+        const wanted = looksOpen ? picked : sync.selection.selectedMarcherIds;
+        const selectionChanged = wanted !== frame.selection;
         if (selectionChanged) {
-            frame.selection = sync.selection;
-            frame.selected = new Set(sync.selection.selectedMarcherIds);
+            frame.selection = wanted;
+            frame.selected = new Set(wanted);
         }
         // the performer whose eyes the camera looks through isn't drawn
         const hidden =
