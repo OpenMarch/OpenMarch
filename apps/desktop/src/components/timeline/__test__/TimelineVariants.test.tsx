@@ -1067,7 +1067,11 @@ describe("page snapping in drags (UI-2)", () => {
                 onSelectionChange={vi.fn()}
                 loop={{ startBeatIndex: 8, endBeatIndex: 16 }}
                 onLoopChange={vi.fn()}
-                pageFlagMove={{ limits: async () => null, commit: vi.fn() }}
+                pageFlagMove={{
+                    limits: async () => null,
+                    commit: vi.fn(),
+                    step: vi.fn(),
+                }}
             />,
         );
         const px = (element: HTMLElement, key: "left" | "top" | "height") =>

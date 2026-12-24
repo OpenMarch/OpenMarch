@@ -74,6 +74,14 @@ export interface TimelinePageFlagMove {
         pageId: string | number,
         beat: BeatPosition,
     ) => Promise<void> | void;
+    /**
+     * Moves page `pageId`'s flag one beat left or right of where the moves sent before it leave
+     * it, over beats it can't land on; does nothing at its limit. Settles as `commit` does.
+     */
+    readonly step: (
+        pageId: string | number,
+        by: -1 | 1,
+    ) => Promise<void> | void;
 }
 
 export interface TimelineMeasureMarker extends TimelineMarker {

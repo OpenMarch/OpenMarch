@@ -934,9 +934,10 @@ export function Timeline(props: TimelineProps) {
     const flagMove = props.pageFlagMove;
     const flagLimits = useLatestCallback(flagMove?.limits);
     const flagCommit = useLatestCallback(flagMove?.commit);
+    const flagStep = useLatestCallback(flagMove?.step);
     const pageFlagMove = useMemo<TimelinePageFlagMove | undefined>(
         () =>
-            flagLimits && flagCommit
+            flagLimits && flagCommit && flagStep
                 ? {
                       limits: async (pageId) => {
                           const limits = await flagLimits(pageId);
@@ -955,9 +956,10 @@ export function Timeline(props: TimelineProps) {
                       },
                       commit: (pageId, beat) =>
                           flagCommit(pageId, axis.toSpec(beat)),
+                      step: flagStep,
                   }
                 : undefined,
-        [axis, flagCommit, flagLimits],
+        [axis, flagCommit, flagLimits, flagStep],
     );
     // UI-19 Basic: mid-page positions on the view axis, and back
     const { basicPoints, onRemoveBasicPoint } = props;

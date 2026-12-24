@@ -16,6 +16,7 @@ import {
     pageFlagCanLandOn,
     pageFlagMoveLimits,
     planPageFlagMoveLimits,
+    stepPageFlag,
 } from "../pageFlags";
 import { readPageGrid, readRippleRows } from "../timelineRipple";
 import { TimelineWriteError } from "../timelineErrors";
@@ -431,6 +432,77 @@ describeDbTests("moving a page flag (roll edit)", (it) => {
                 [17, 21],
             ]);
             expect((await grid(db))[2]).toEqual([2, 9, 21]);
+        });
+
+        it("steps start from where the moves before them left the flag", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            const moved = await Promise.all([
+                stepPageFlag({ db, pageId: 2, by: 1 }),
+                movePageFlag({ db, pageId: 2, beat: 24 }),
+                // Page 3's flag is next: at its limit
+                stepPageFlag({ db, pageId: 2, by: 1 }),
+                stepPageFlag({ db, pageId: 2, by: -1 }),
+                // Home has no flag to move
+                stepPageFlag({ db, pageId: 0, by: 1 }),
+            ]);
+            expect(moved.map((m) => m && [m.from, m.to])).toEqual([
+                [17, 18],
+                [18, 24],
+                [24, 24],
+                [24, 23],
+                null,
+            ]);
+            expect((await grid(db))[2]).toEqual([2, 9, 23]);
+        });
+
+        it("moves, steps and undo sent at once end as they do one at a time", async ({
+            db,
+            marchersAndPages: _,
+        }) => {
+            await setUp(db);
+            // The same numbers every run, so a failure repeats
+            let state = 20261223;
+            const int = (n: number) =>
+                (state = (state * 48271) % 2147483647) % n;
+            const undoSteps = async () =>
+                new Set(
+                    (await db.select().from(schema.history_undo).all()).map(
+                        (s) => s.history_group,
+                    ),
+                ).size;
+            const start = await undoSteps();
+            for (let round = 0; round < 6; round++) {
+                const moves = Array.from({ length: 14 }, (_, i) => {
+                    const pageId = 1 + int(6);
+                    const kind = int(10);
+                    // Refused when it reaches a neighbor
+                    const beat = 1 + 8 * pageId + int(17) - 8;
+                    const by = int(2) ? 1 : -1;
+                    return async () => {
+                        try {
+                            if (kind < 1 && i > 0)
+                                return (await performUndo(db)).success;
+                            return kind < 4
+                                ? await stepPageFlag({ db, pageId, by })
+                                : await movePageFlag({ db, pageId, beat });
+                        } catch (error) {
+                            return (error as Error).message;
+                        }
+                    };
+                });
+                const atOnce = await Promise.all(moves.map((move) => move()));
+                const ended = [await grid(db), await undoSteps()];
+                while ((await undoSteps()) > start) await performUndo(db);
+                const inTurn = [];
+                for (const move of moves) inTurn.push(await move());
+                expect(atOnce).toEqual(inTurn);
+                expect(ended).toEqual([await grid(db), await undoSteps()]);
+                expect(await violations(db)).toEqual([]);
+                while ((await undoSteps()) > start) await performUndo(db);
+            }
         });
 
         it("limits asked for during another edit wait for it", async ({

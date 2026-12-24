@@ -497,6 +497,12 @@ export default function TimelineModePanel() {
                               beat,
                           }).catch(() => {});
                       },
+                      step: async (pageId, by) => {
+                          await movePageFlag({
+                              pageId: Number(pageId),
+                              by,
+                          }).catch(() => {});
+                      },
                   },
         [isPlaying, isolated, movePageFlag],
     );

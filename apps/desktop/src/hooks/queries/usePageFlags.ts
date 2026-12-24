@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import {
     mutationOptions,
+    notifyManager,
     QueryClient,
     useMutation,
     useQuery,
@@ -13,6 +14,7 @@ import {
     addPageFlag,
     deletePageFlags,
     movePageFlag,
+    stepPageFlag,
     type MovedPageFlag,
     pageFlagGrid,
     newPageNames,
@@ -147,19 +149,27 @@ export const deletePageYankWithMovesMutationOptions = (
  * Moving page `pageId`'s flag to `beat` (docs/timeline/research/move-page-flag). Unlike **+** and
  * deleting a flag it ripples the timeline rows on the flag, which the resolver picks up from the
  * database's change events, so only the page queries are invalidated here. `onMoved` gets the
- * move, for the selection to follow it.
+ * move, for the selection to follow it. An arrow key gives `by` instead of a beat (`stepPageFlag`).
  */
 export const movePageFlagMutationOptions = (
     qc: QueryClient,
     onMoved?: (moved: MovedPageFlag) => void,
 ) =>
     mutationOptions({
-        mutationFn: ({ pageId, beat }: { pageId: number; beat: number }) =>
-            movePageFlag({ db, pageId, beat }),
+        mutationFn: async (
+            move:
+                | { pageId: number; beat: number }
+                | { pageId: number; by: -1 | 1 },
+        ): Promise<MovedPageFlag | null> =>
+            "by" in move
+                ? await stepPageFlag({ db, ...move })
+                : await movePageFlag({ db, ...move }),
         // Settles once the pages are read again, so a dragged flag isn't drawn back meanwhile
         onSuccess: async (moved) => {
-            if (moved.from !== moved.to) onMoved?.(moved);
+            if (moved && moved.from !== moved.to) onMoved?.(moved);
             await invalidatePageQueries(qc);
+            // Views hear of the pages a tick after they are stored
+            await new Promise<void>((shown) => notifyManager.schedule(shown));
         },
         onError: (e) => toastTimelineError(e),
     });

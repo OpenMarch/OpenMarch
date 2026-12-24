@@ -78,6 +78,7 @@ const show = ({
     withMove?: boolean;
 } = {}) => {
     const commit = vi.fn();
+    const step = vi.fn();
     const onSelectionChange = vi.fn();
     const limitsOf = vi.fn(async () => limits);
     render(
@@ -92,10 +93,12 @@ const show = ({
             playback={{ positionBeat: 3, isPlaying }}
             selection={null}
             onSelectionChange={onSelectionChange}
-            pageFlagMove={withMove ? { limits: limitsOf, commit } : undefined}
+            pageFlagMove={
+                withMove ? { limits: limitsOf, commit, step } : undefined
+            }
         />,
     );
-    return { commit, onSelectionChange, limitsOf };
+    return { commit, step, onSelectionChange, limitsOf };
 };
 
 const grips = () => screen.queryAllByTestId("timeline-page-flag-grip");
@@ -131,7 +134,8 @@ describe("page flags dropped again before the last drop is saved", () => {
         const commit = vi.fn(
             () => new Promise<void>((resolve) => saves.push(resolve)),
         );
-        const draw = (flag: number) => (
+        const step = vi.fn();
+        const draw = (flag: number, isPlaying = false) => (
             <Timeline
                 mode="expanded"
                 beats={BEATS}
@@ -140,16 +144,22 @@ describe("page flags dropped again before the last drop is saved", () => {
                 timelines={[]}
                 showTransport={false}
                 pixelsPerBeat={10}
-                playback={{ positionBeat: 3, isPlaying: false }}
+                playback={{ positionBeat: 3, isPlaying }}
                 selection={null}
                 onSelectionChange={vi.fn()}
                 // Asked behind the drops before it, so a quick drop never hears back
-                pageFlagMove={{ limits: () => new Promise(() => {}), commit }}
+                pageFlagMove={{
+                    limits: () => new Promise(() => {}),
+                    commit,
+                    step,
+                }}
             />
         );
         const { rerender } = render(draw(9));
         return {
             commit,
+            step,
+            play: (isPlaying = true) => rerender(draw(9, isPlaying)),
             /** Drop `n` finishes, with the flag at `flag` */
             finish: async (n: number, flag: number) => {
                 rerender(draw(flag));
@@ -222,16 +232,72 @@ describe("page flags dropped again before the last drop is saved", () => {
         ]);
     });
 
-    it("saves a drop after the arrow-key step before it", async () => {
-        const { commit } = show();
+    it("sends a step and a drop at once, so starting playback loses neither", () => {
+        const { commit, step, play } = showSaving();
         fireEvent.keyDown(grip(2), { key: "ArrowRight" });
         drag(2, 80, 120);
-        await settle();
-        await settle();
+        play();
+        expect(step.mock.calls).toEqual([[2, 1]]);
+        expect(commit.mock.calls).toEqual([[2, 13]]);
+        play(false);
+        expect(grip(2).style.left).toBe("120px");
+    });
+
+    it("draws every flag where it was let go, not only the last", async () => {
+        const { commit, finish } = showSaving();
+        drag(3, 160, 200);
+        drag(2, 80, 100);
+        expect(grip(3).style.left).toBe("200px");
+        expect(grip(2).style.left).toBe("100px");
+        // Back where it's stored: a drop like any other
+        drag(3, 200, 160);
+        expect(grip(3).style.left).toBe("160px");
         expect(commit.mock.calls).toEqual([
-            [2, 10],
-            [2, 13],
+            [3, 21],
+            [2, 11],
+            [3, 17],
         ]);
+        await finish(0, 9);
+        expect(grip(3).style.left).toBe("160px");
+        expect(grip(2).style.left).toBe("100px");
+    });
+
+    it("counts pages with the drops being saved while a flag is dragged into their room", () => {
+        showSaving();
+        drag(3, 160, 200);
+        pointer(grip(2), "pointerdown", 80);
+        pointer(grip(2), "pointermove", 180);
+        expect(readout()!.textContent).toContain("Page 1: 8 → 18 counts");
+        expect(readout()!.textContent).toContain("Page 2: 12 → 2 counts");
+        const box = screen.getByRole("button", { name: "Page 2" });
+        // 180px, after home's 40px box
+        expect([box.style.left, box.style.width]).toEqual(["220px", "20px"]);
+    });
+
+    it("lands where it's drawn when the drop that made room is refused", async () => {
+        const { commit, finish } = showSaving();
+        drag(3, 160, 200);
+        pointer(grip(2), "pointerdown", 80);
+        pointer(grip(2), "pointermove", 180);
+        await finish(0, 9);
+        expect(grip(2).style.left).toBe("150px");
+        pointer(grip(2), "pointerup", 180);
+        expect(commit).toHaveBeenLastCalledWith(2, 16);
+        expect(grip(2).style.left).toBe("150px");
+    });
+
+    it("a drop that finishes after playback leaves the next drag drawn", async () => {
+        const { play, finish } = showSaving();
+        drag(2, 80, 100);
+        play();
+        play(false);
+        pointer(grip(3), "pointerdown", 160);
+        pointer(grip(3), "pointermove", 190);
+        await finish(0, 11);
+        expect(grip(2).style.left).toBe("100px");
+        expect(grip(3).style.left).toBe("190px");
+        expect(readout()!.textContent).toContain("Page 2: 6 → 9 counts");
+        pointer(grip(3), "pointerup", 190);
     });
 
     it("Esc draws the flag where the last drop left it", async () => {
@@ -380,6 +446,7 @@ describe("page flag grips", () => {
         pointer(grip(2), "pointerup", 112);
 
         pointer(grip(2), "pointerdown", 80);
+        await settle();
         pointer(grip(2), "pointermove", 112);
         pointer(grip(2), "pointermove", 81);
         pointer(grip(2), "pointerup", 81);
@@ -409,15 +476,14 @@ describe("page flag grips", () => {
         expect(commit).not.toHaveBeenCalled();
     });
 
-    it("arrow keys move a focused flag one beat, within the limits", async () => {
-        const { commit } = show({ limits: { ...LIMITS, max: 9 } });
+    it("arrow keys step a focused flag one beat", () => {
+        const { step, commit } = show();
         fireEvent.keyDown(grip(2), { key: "ArrowLeft" });
-        await settle();
-        expect(commit).toHaveBeenCalledWith(2, 8);
-        commit.mockClear();
-        // At its limit, a step does nothing
         fireEvent.keyDown(grip(2), { key: "ArrowRight" });
-        await settle();
+        expect(step.mock.calls).toEqual([
+            [2, -1],
+            [2, 1],
+        ]);
         expect(commit).not.toHaveBeenCalled();
     });
 });
@@ -570,7 +636,11 @@ describe("page flag grips on a tablet (3.3)", () => {
                     range: { startBeatIndex: 9, endBeatIndex: 17 },
                 }}
                 onSelectionChange={() => {}}
-                pageFlagMove={{ limits: async () => LIMITS, commit: vi.fn() }}
+                pageFlagMove={{
+                    limits: async () => LIMITS,
+                    commit: vi.fn(),
+                    step: vi.fn(),
+                }}
             />,
         );
         const hits = grips().map((g) =>

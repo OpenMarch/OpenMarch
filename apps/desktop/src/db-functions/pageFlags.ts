@@ -758,12 +758,28 @@ export async function movePageFlagInTransaction({
     return { pageId, from, to: beat };
 }
 
-/** Ends a flag move whose flag is already there, so nothing is written and no step is made */
-class FlagAlreadyThere extends Error {
-    constructor(readonly moved: MovedPageFlag) {
-        super(`page ${moved.pageId}'s flag is already on beat ${moved.to}`);
+/** Ends a flag move that has nothing to write, so it makes no history step */
+class NoFlagMove extends Error {
+    constructor(readonly moved: MovedPageFlag | null) {
+        super("the page flag is already there");
     }
 }
+
+const runFlagMove = async <T extends MovedPageFlag | null>(
+    db: DbConnection,
+    move: (tx: DbTransaction) => Promise<T>,
+): Promise<T> => {
+    try {
+        return await transactionWithHistory(db, "movePageFlag", async (tx) => {
+            const moved = await move(tx);
+            if (!moved || moved.from === moved.to) throw new NoFlagMove(moved);
+            return moved;
+        });
+    } catch (error) {
+        if (error instanceof NoFlagMove) return error.moved as T;
+        throw error;
+    }
+};
 
 /**
  * Moves a page flag (`movePageFlagInTransaction`) as one undoable edit. A flag that is already on
@@ -779,14 +795,33 @@ export async function movePageFlag({
     pageId: number;
     beat: number;
 }): Promise<MovedPageFlag> {
-    try {
-        return await transactionWithHistory(db, "movePageFlag", async (tx) => {
-            const moved = await movePageFlagInTransaction({ tx, pageId, beat });
-            if (moved.from === moved.to) throw new FlagAlreadyThere(moved);
-            return moved;
-        });
-    } catch (error) {
-        if (error instanceof FlagAlreadyThere) return error.moved;
-        throw error;
-    }
+    return await runFlagMove(
+        db,
+        async (tx) => await movePageFlagInTransaction({ tx, pageId, beat }),
+    );
+}
+
+/**
+ * Moves a page flag one beat left or right (its arrow keys) as one undoable edit, from where the
+ * edits before it left the flag and over the beats it can't land on. At its limit it does nothing.
+ * Null for a flag that can't move at all.
+ */
+export async function stepPageFlag({
+    db,
+    pageId,
+    by,
+}: {
+    db: DbConnection;
+    pageId: number;
+    by: -1 | 1;
+}): Promise<MovedPageFlag | null> {
+    return await runFlagMove(db, async (tx) => {
+        const limits = await pageFlagMoveLimitsInTransaction({ tx, pageId });
+        if (!limits) return null;
+        const holes = new Set(limits.holes.map((h) => h.beat));
+        let beat = limits.flag + by;
+        while (holes.has(beat)) beat += by;
+        if (beat < limits.min || beat > limits.max) beat = limits.flag;
+        return await movePageFlagInTransaction({ tx, pageId, beat });
+    });
 }

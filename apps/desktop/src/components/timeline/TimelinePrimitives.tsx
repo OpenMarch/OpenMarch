@@ -88,6 +88,8 @@ import { useTouchPressOutside } from "@/components/ui/useTouchPressOutside";
 import { TimelineTouchTransport } from "./TimelineTouchTransport";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
+    fitFlagPreview,
+    pagesAfterDrops,
     previewPagesForFlag,
     TimelinePageFlagGrips,
     type TimelinePageFlagPreview,
@@ -932,11 +934,26 @@ export const TimelineRuler = memo(function TimelineRuler({
         () => measures.map((measure) => measure.atBeat),
         [measures],
     );
+    // The flag moves still being saved, in order. Each drop's flag is drawn where it was let go
+    // until the pages show it, playing or not
+    const [sentMoves, setSentMoves] = useState<
+        readonly { readonly drop?: TimelinePageFlagPreview }[]
+    >([]);
+    const onFlagSent = useCallback(
+        (saved: Promise<void> | void, drop?: TimelinePageFlagPreview) => {
+            const move = { drop };
+            setSentMoves((moves) => [...moves, move]);
+            void Promise.resolve(saved).finally(() =>
+                setSentMoves((moves) => moves.filter((m) => m !== move)),
+            );
+        },
+        [],
+    );
     // A dragged flag, drawn where it would land: its box and the next one resize with it
-    const [flagPreview, setFlagPreview] =
+    const [draggedFlag, setDraggedFlag] =
         useState<TimelinePageFlagPreview | null>(null);
     useEffect(() => {
-        if (!pageFlagMove) setFlagPreview(null);
+        if (!pageFlagMove) setDraggedFlag(null);
     }, [pageFlagMove]);
     // Rehearsal tabs are never thinned; a number gives way to a tab near it (UI-12). A tab's own
     // measure number goes just right of the tab when there's room before the next number or tab,
@@ -988,14 +1005,26 @@ export const TimelineRuler = memo(function TimelineRuler({
     const initialPage = pages.find((page) => page.isInitial);
     // UI-9: the initial box is home; a page box is its range, previous flag to its own flag.
     // Worked out once per change of the pages, not for each box on every render.
+    const flagPages = useMemo(
+        () =>
+            pagesAfterDrops(
+                pages,
+                sentMoves.flatMap(({ drop }) => drop ?? []),
+            ),
+        [pages, sentMoves],
+    );
     const flagBoxes = useMemo(
-        () => pageBoxesOf(pages, beatCount),
-        [beatCount, pages],
+        () => pageBoxesOf(flagPages, beatCount),
+        [beatCount, flagPages],
+    );
+    const flagPreview = useMemo(
+        () => fitFlagPreview(flagPages, draggedFlag),
+        [draggedFlag, flagPages],
     );
     const pageBoxes = useMemo(() => {
-        const shown = previewPagesForFlag(pages, flagPreview);
-        return shown === pages ? flagBoxes : pageBoxesOf(shown, beatCount);
-    }, [beatCount, flagBoxes, flagPreview, pages]);
+        const shown = previewPagesForFlag(flagPages, flagPreview);
+        return shown === flagPages ? flagBoxes : pageBoxesOf(shown, beatCount);
+    }, [beatCount, flagBoxes, flagPreview, flagPages]);
     const pageRanges = useMemo(
         () => new Map(pageBoxes.map(({ page, range }) => [page.id, range])),
         [pageBoxes],
@@ -1089,7 +1118,9 @@ export const TimelineRuler = memo(function TimelineRuler({
                     snapPlayhead={flagSnapPlayhead}
                     pageFlagMove={pageFlagMove}
                     preview={flagPreview}
-                    onPreviewChange={setFlagPreview}
+                    onPreviewChange={setDraggedFlag}
+                    saving={sentMoves.length > 0}
+                    onSent={onFlagSent}
                     onSelectPage={selectPage}
                     selectedBoxIds={selectedBoxIds}
                     lineBeats={lineBeats}
