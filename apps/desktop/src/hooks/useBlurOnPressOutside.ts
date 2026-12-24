@@ -9,7 +9,8 @@ import { useEffect, type RefObject } from "react";
  * the focus, or the field starting a drag from the shape as it was before the save.
  *
  * `waitsForClick`: pressed there, it saves on the click, still ahead of the button's own. Saving
- * can move the buttons, and the release would miss the one pressed.
+ * can move the buttons, and the release would miss the one pressed. A scrub number that refused what
+ * was typed has nothing to save, and keeps the focus so it can be put right.
  */
 export function useBlurOnPressOutside(
     content: RefObject<HTMLElement | null>,
@@ -27,7 +28,12 @@ export function useBlurOnPressOutside(
                 content.current.contains(pressed)
             )
                 return;
-            if (e.type === "click" || !waitsForClick?.(pressed)) field.blur();
+            if (e.type !== "click") {
+                if (!waitsForClick?.(pressed)) field.blur();
+            } else if (
+                !field.matches('[data-scrub-number] [aria-invalid="true"]')
+            )
+                field.blur();
         };
         window.addEventListener("pointerdown", onPress, true);
         window.addEventListener("click", onPress, true);
