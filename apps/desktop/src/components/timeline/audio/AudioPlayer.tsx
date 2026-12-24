@@ -199,6 +199,8 @@ export default function AudioPlayer() {
     // AudioContext state management
     const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
     const [engine, setEngine] = useState<PlaybackEngine | null>(null);
+    // The file whose music the engine has, or plays as silence
+    const loadedFileId = useRef<number | null>(null);
     // UI-9, UI-11: play starts at the playback cursor (or the playhead when there is none), not
     // the selected page. Every cursor or playhead write restarts playback from it, which is how a
     // preview loops back to its start.
@@ -279,6 +281,7 @@ export default function AudioPlayer() {
             created?.musicGain.disconnect();
             created?.metronomeGain.disconnect();
             setEngine(null);
+            loadedFileId.current = null;
             setAudioLoaded(false);
             setMetronomeLoaded(false);
         };
@@ -334,6 +337,9 @@ export default function AudioPlayer() {
     // The file already reported as one that can't play: it is decoded again after every offset or
     // length change, and one message is enough
     const reportedFileId = useRef<number | null>(null);
+    useEffect(() => {
+        reportedFileId.current = null;
+    }, [selectedAudioFile?.id]);
 
     // Populate audio data when selectedAudioFile changes
     useEffect(() => {
@@ -349,6 +355,7 @@ export default function AudioPlayer() {
             if (reportedFileId.current !== selectedAudioFile.id)
                 toast.error(t("audio.decode.error"));
             reportedFileId.current = selectedAudioFile.id;
+            loadedFileId.current = selectedAudioFile.id;
             engine.send({ type: "music", channels: [] });
             setAudioEnvelopeState(null);
             setAudioLoaded(true);
@@ -411,7 +418,7 @@ export default function AudioPlayer() {
                                 { type: "music", channels },
                                 channels.map((c) => c.buffer as ArrayBuffer),
                             );
-                            reportedFileId.current = null;
+                            loadedFileId.current = selectedAudioFile.id;
                             setAudioLoaded(true);
                             setIsAudioProcessing(false);
 
@@ -456,11 +463,11 @@ export default function AudioPlayer() {
                 }
             },
             (error) => {
-                // The file couldn't be read, which says nothing about its music: Play still
-                // works, with the music that was loaded, if any
-                if (isCancelled) return;
-                console.error("Audio read error", error);
-                setAudioLoaded(true);
+                // A failed read of the file already loaded (after an offset or length change)
+                // keeps its music. Another file's must not play on under this one's name
+                if (loadedFileId.current !== selectedAudioFile.id)
+                    playWithoutMusic(error);
+                else if (!isCancelled) console.error("Audio read error", error);
             },
         );
 
