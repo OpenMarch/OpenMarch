@@ -191,8 +191,9 @@ Which runs do what:
 
 - **Only `main` publishes**, from the Monday run or a manual run without chosen shots. Pushes to
   `prerelease/**` and manual runs on other branches only report, in the run summary and
-  artifacts: `prerelease/0.2` only ever holds commits from fork `main`
-  (`docs/releases/beta.md`), so no pull request can go there. It runs only on the fork.
+  artifacts: `prerelease/*` only ever holds commits from `main`
+  (`docs/releases/beta.md`), so no pull request can go there. It runs only on the fork
+  `AlexDumo/OpenMarch-timeline` until OpenMarch/OpenMarch#1101 moves it here.
 - **A manual run of chosen shots only reports**, and doesn't count as a refresh. An unknown id
   fails the run.
 - **The last refresh** is the last scheduled, push or full manual run, green or red. It leaves a
