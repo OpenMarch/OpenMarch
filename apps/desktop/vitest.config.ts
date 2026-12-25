@@ -5,6 +5,19 @@ import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { ndarrayAliases } from "./vite.modelImport.mjs";
 
+const bundledOnce = {
+    enabled: true,
+    include: [
+        "drizzle-orm",
+        "drizzle-orm/relations",
+        "drizzle-orm/sqlite-core",
+        "drizzle-orm/sqlite-proxy",
+        "@phosphor-icons/react",
+    ],
+    // One copy of React for the icons and everything else
+    exclude: ["react", "react-dom"],
+};
+
 /**
  * ENVIRONMENT VARIABLES
  *
@@ -45,6 +58,17 @@ export default defineConfig(() => {
                 reporter: ["text", "json", "json-summary", "html"],
                 reportOnFailure: true,
             },
+            // Each test file runs in its own process, which would otherwise open every small
+            // file of these packages again: 0.4 s for drizzle-orm and 2 s for the icons. Vite
+            // bundles each once and keeps it in node_modules/.vite.
+            deps: {
+                optimizer: {
+                    client: bundledOnce,
+                    ssr: bundledOnce,
+                },
+            },
+            // Its icons then come from the bundle too
+            server: { deps: { inline: ["@openmarch/ui"] } },
             slowTestThreshold: 1000 * 10, // 10 seconds
 
             pool: "forks",
