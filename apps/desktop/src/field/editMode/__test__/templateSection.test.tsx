@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render as renderBare, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { FieldProperties } from "@openmarch/core";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { TemplateSection } from "../panel/TemplateSection";
@@ -7,6 +9,13 @@ import { TemplateSection } from "../panel/TemplateSection";
 const college = FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES;
 const renamed = (templateId?: string) =>
     new FieldProperties({ ...college, name: "Lincoln High field", templateId });
+
+const render = (section: ReactElement) =>
+    renderBare(
+        <QueryClientProvider client={new QueryClient()}>
+            {section}
+        </QueryClientProvider>,
+    );
 
 afterEach(cleanup);
 

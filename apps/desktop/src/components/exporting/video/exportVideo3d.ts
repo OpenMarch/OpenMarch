@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import Page from "@/global/classes/Page";
 import { cameraCutsQueryOptions } from "@/hooks/queries/useCameraCuts";
+import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { timedCuts } from "@/cameraLane/cameraLaneModel";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { hiddenPropsOf } from "@/view3d/sync/protocol";
@@ -110,6 +111,9 @@ export async function exportVideo3d(
                         hiddenPropsOf(
                             useUiSettingsStore.getState().uiSettings
                                 .hiddenPropIds,
+                            await queryClient.fetchQuery(
+                                allItemsQueryOptions(),
+                            ),
                         ).hiddenItemIds,
                     ),
                 });

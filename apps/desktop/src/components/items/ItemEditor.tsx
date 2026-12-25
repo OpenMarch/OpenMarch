@@ -363,7 +363,7 @@ export function ItemEditor({
                     <span className="text-text/70">
                         <T keyName="props.color" />
                     </span>
-                    <PropColorControl items={[item]} />
+                    <PropColorControl key={item.id} items={[item]} />
                 </div>
             )}
             {item.kind === "prop" && (

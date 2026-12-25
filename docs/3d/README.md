@@ -1,5 +1,12 @@
 # 3D View Project: Start Here
 
+> **Paused.** This protocol coordinates through the fork's `main`
+> (`AlexDumo/OpenMarch-timeline`), which no longer takes new work: development
+> moved to `OpenMarch/OpenMarch` when 0.2.0 shipped. Don't start or resume a
+> work package with it. File the work as an issue on `OpenMarch/OpenMarch` and
+> follow [work-tracking.md](../agents/work-tracking.md); the phase files stay
+> as the spec and the record.
+
 This folder coordinates the work to add **3D View** to OpenMarch: a separate
 window that shows the show in a real venue (stadium, gym) and follows the 2D
 editor's playback. Many agents and people work on it at once, each owning
