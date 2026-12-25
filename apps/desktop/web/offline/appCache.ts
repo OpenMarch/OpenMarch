@@ -81,6 +81,11 @@ export async function installBuild(
         // A full device is the one that matters when downloads fail for several reasons
         if (errors.length) throw errors.find(isDeviceFull) ?? errors[0];
 
+        // Never call a version whole on the strength of what was there at the start
+        const stored = new Set((await files.keys()).map(({ url }) => url));
+        const gone = fileUrls(scope, build).find(({ url }) => !stored.has(url));
+        if (gone) throw new Error(`${gone.url} was removed meanwhile`);
+
         const page = await fetch(scope, { cache: "no-store" });
         // A deploy can land between the service worker and the page: a page of another version
         // names files this one doesn't have

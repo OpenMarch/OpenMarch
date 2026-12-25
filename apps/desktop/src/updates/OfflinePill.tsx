@@ -6,6 +6,7 @@ import { Button } from "@openmarch/ui";
 import { CheckIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { Tip } from "@/components/ui/Tip";
+import type { OfflineUse } from "@/global/updates";
 import { useWebWelcomeStore } from "@/stores/WebWelcomeStore";
 import { useWelcomeFlowStore } from "@/stores/WelcomeFlowStore";
 import { ProgressRing } from "./UpdatePill";
@@ -22,8 +23,25 @@ let saidReady = false;
  * retry works. Nothing on later visits, and nothing in the desktop app.
  */
 export default function OfflinePill() {
-    const { t } = useTranslate();
     const offline = useUpdateState()?.offline;
+    return (
+        <>
+            {/* Always there, so a screen reader announces what appears in it */}
+            <span role="status" className="sr-only">
+                {offline?.kind === "failed" && (
+                    <T keyName="offline.pill.failed" />
+                )}
+                {offline?.kind === "ready" && offline.justFinished && (
+                    <T keyName="offline.pill.ready" />
+                )}
+            </span>
+            <VisiblePill offline={offline} />
+        </>
+    );
+}
+
+function VisiblePill({ offline }: { offline: OfflineUse | undefined }) {
+    const { t } = useTranslate();
     // The dialog itself waits for the welcome flow, which leaves the title bar in view
     const flowShowing = useWelcomeFlowStore((state) => state.showing);
     const welcomeOpen =
@@ -47,8 +65,11 @@ export default function OfflinePill() {
         return (
             <Tip label={label} side="bottom">
                 <span
-                    role="img"
+                    role="progressbar"
                     aria-label={label}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={percent}
                     data-testid="offline-pill"
                     data-phase="downloading"
                     className="titlebar-button touch:size-44 touch:justify-center flex items-center px-4 py-2"
@@ -61,7 +82,7 @@ export default function OfflinePill() {
     if (justFinished && !readyOver)
         return (
             <span
-                role="status"
+                aria-hidden
                 data-testid="offline-pill"
                 data-phase="ready"
                 className="text-sub text-accent flex items-center gap-6 px-8 py-2 leading-none"

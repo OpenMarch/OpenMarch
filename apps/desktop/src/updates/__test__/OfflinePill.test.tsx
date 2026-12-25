@@ -50,4 +50,20 @@ describe("OfflinePill", () => {
             "Not available offline",
         );
     });
+
+    it("tells screen readers how it goes", async () => {
+        await show({ kind: "downloading", percent: 40 });
+        expect(screen.getByRole("progressbar")).toHaveAttribute(
+            "aria-valuenow",
+            "40",
+        );
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+
+    it("tells screen readers it failed", async () => {
+        await show({ kind: "failed" });
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Not available offline",
+        );
+    });
 });

@@ -10,11 +10,25 @@ vi.mock("../appCache", () => ({
 
 const listeners: Record<string, (event: unknown) => void> = {};
 let windows: { id: string }[] = [];
+const registration = {
+    scope: "https://editor.test/",
+    waiting: null as object | null,
+};
+/** Whether another version's service worker is storing its files */
+let locked = false;
+const request = vi.fn(
+    async (
+        _name: string,
+        options: { ifAvailable?: boolean },
+        use: (lock: object | null) => Promise<void>,
+    ) => use(options.ifAvailable && locked ? null : {}),
+);
 
 beforeAll(async () => {
     vi.stubGlobal("__APP_BUILD__", { id: "2", version: "0.2.2", files: [] });
     vi.stubGlobal("caches", {});
-    vi.stubGlobal("registration", { scope: "https://editor.test/" });
+    vi.stubGlobal("registration", registration);
+    vi.stubGlobal("navigator", { locks: { request } });
     vi.stubGlobal("clients", { matchAll: async () => windows });
     vi.stubGlobal(
         "addEventListener",
@@ -29,6 +43,8 @@ afterAll(() => {
 });
 beforeEach(() => {
     vi.mocked(pruneOtherBuilds).mockClear();
+    locked = false;
+    registration.waiting = null;
 });
 
 const started = async (build: string) => {
@@ -56,6 +72,16 @@ it("keeps them while the page that started runs an older version", async () => {
 
 it("keeps them while another window is open", async () => {
     windows = [{ id: "page" }, { id: "other" }];
+    await started("2");
+    expect(pruneOtherBuilds).not.toHaveBeenCalled();
+});
+
+it("keeps them while an update is being stored, or is ready", async () => {
+    windows = [{ id: "page" }];
+    locked = true;
+    await started("2");
+    locked = false;
+    registration.waiting = {};
     await started("2");
     expect(pruneOtherBuilds).not.toHaveBeenCalled();
 });

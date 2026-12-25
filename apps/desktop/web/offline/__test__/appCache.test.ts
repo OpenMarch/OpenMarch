@@ -127,6 +127,26 @@ describe("the stored app", () => {
         expect(fetched).toEqual([`${scope}assets/b.js`, scope]);
     });
 
+    it("doesn't call a version whole when a file it had was removed meanwhile", async () => {
+        await installBuild(deps(), build("one", "a.js"));
+        served = "two";
+        const removing = (async (url: string) => {
+            await (
+                await caches.open(cacheNames(scope).files)
+            ).delete(`${scope}assets/a.js`);
+            return fetch(url);
+        }) as unknown as typeof globalThis.fetch;
+        const two = build("two", "a.js", "b.js");
+        await expect(
+            installBuild({ ...deps(), fetch: removing }, two),
+        ).rejects.toThrow("a.js was removed meanwhile");
+        // The next check gets it again
+        await installBuild(deps(), two);
+        expect(files()).toEqual(
+            expect.arrayContaining([`${scope}assets/a.js`]),
+        );
+    });
+
     it("asks the site again for a file the browser remembers as missing", async () => {
         missed.add(`${scope}assets/a.js`);
         await installBuild(deps(), build("one", "a.js"));

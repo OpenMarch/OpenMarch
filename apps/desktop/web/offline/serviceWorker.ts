@@ -57,6 +57,13 @@ const deps = {
     scope: worker.registration.scope,
 };
 
+/**
+ * Storing a version and removing old ones each need the files to themselves: versions share them,
+ * so a removal could take one that a version being stored counts as there. The versions' service
+ * workers run side by side, so it's a lock of the browser's.
+ */
+const FILES_LOCK = `openmarch-app:${deps.scope}`;
+
 const windows = () =>
     worker.clients.matchAll({ type: "window", includeUncontrolled: true });
 
@@ -67,24 +74,32 @@ const windows = () =>
  */
 async function pruneIfAlone(except?: string) {
     if ((await windows()).some((client) => client.id !== except)) return;
-    const { waiting, installing } = worker.registration;
-    if (waiting || installing) return;
-    await pruneOtherBuilds(deps, build);
+    await navigator.locks.request(
+        FILES_LOCK,
+        { ifAvailable: true },
+        async (lock) => {
+            const { waiting, installing } = worker.registration;
+            if (!lock || waiting || installing) return;
+            await pruneOtherBuilds(deps, build);
+        },
+    );
 }
 
 worker.addEventListener("install", (event) => {
     event.waitUntil(
         (async () => {
             const pages = await windows();
-            await installBuild(deps, build, (transferred, total) => {
-                for (const page of pages)
-                    page.postMessage({
-                        type: "download-progress",
-                        build: { id, version },
-                        transferred,
-                        total,
-                    } satisfies FromServiceWorker);
-            });
+            await navigator.locks.request(FILES_LOCK, () =>
+                installBuild(deps, build, (transferred, total) => {
+                    for (const page of pages)
+                        page.postMessage({
+                            type: "download-progress",
+                            build: { id, version },
+                            transferred,
+                            total,
+                        } satisfies FromServiceWorker);
+                }),
+            );
         })(),
     );
 });

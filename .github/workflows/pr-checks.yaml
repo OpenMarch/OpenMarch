@@ -197,6 +197,15 @@ jobs:
       - name: Check the web editor has a service worker
         run: test -s apps/desktop/dist-web/sw.js
 
+      # Nightly's, the one that keeps the editor on the device, must list the editor's files
+      - name: Check the nightly web editor works offline
+        working-directory: apps/desktop
+        env:
+          WEB_CHANNEL: nightly
+        run: |
+          pnpm run web:build
+          grep -Eq 'assets/index-[^"]+\.js' dist-web/sw.js
+
       - name: Ensure Electron binary is installed
         run: node node_modules/electron/install.js
 
