@@ -443,11 +443,6 @@ initAuthBeforeReady();
 // The packaged renderer's own scheme (appProtocol.ts)
 registerAppScheme();
 
-if (!app.requestSingleInstanceLock()) {
-    app.quit();
-    process.exit(0);
-}
-
 // Remove electron security warnings
 // This warning only shows in development mode
 // Read more on https://www.electronjs.org/docs/latest/tutorial/security
@@ -1324,6 +1319,8 @@ app.on("open-file", (event, path) => {
     void openShowFromOutside(path);
 });
 
+// Another OpenMarch process was started and quit: `start.ts` takes the single-instance lock before
+// this module loads, so only the running app gets here
 app.on("second-instance", (_event, commandLine, workingDirectory) => {
     // First check if this is an auth callback (Windows/Linux)
     if (handleAuthSecondInstance(commandLine, () => win)) return;
