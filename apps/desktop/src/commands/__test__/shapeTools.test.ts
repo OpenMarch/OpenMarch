@@ -2996,4 +2996,59 @@ describeDbTests("edit_shape who goes where", (it) => {
             ],
         });
     });
+
+    it("keeps a shape from points for performers who already stand on them, as Group does", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = `pg_${await page2Of(db)}`;
+        const page3 = `pg_${await page3Of(db)}`;
+        const performers = ["m_1", "m_2", "m_3"];
+        const shape = {
+            kind: "points",
+            points: [
+                { x_steps: -4, y_steps: 20 },
+                { x_steps: 0, y_steps: 24 },
+                { x_steps: 4, y_steps: 20 },
+            ],
+        };
+        await callAgent("place_shape", {
+            performers,
+            when: { page: page2 },
+            shape,
+            keep_shape: false,
+        });
+        await callAgent("clear_positions", { performers, page: page3 });
+        await timelineResolverSettled();
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+
+        // On page 3, which they're only carried onto, then on page 2, whose move brings them there
+        for (const [i, page] of [page3, page2].entries()) {
+            const before = await getCurrentUndoGroup(db);
+            expect(
+                await callAgent("place_shape", {
+                    performers,
+                    when: { page },
+                    shape,
+                }),
+            ).toMatchObject({
+                ok: true,
+                summary: "Placed 3 marchers in a shape.",
+                changed: { shapes: [expect.stringMatching(/^sh_\d+$/)] },
+            });
+            await timelineResolverSettled();
+            expect(await getCurrentUndoGroup(db)).toBe(before + 1);
+            expect(await readAllShapeRecipes(db)).toHaveLength(i + 1);
+        }
+
+        // One performer is no group, whatever the points
+        expect(
+            await callAgent("place_shape", {
+                performers: ["m_1"],
+                when: { page: page2 },
+                shape,
+            }),
+        ).toMatchObject({ ok: false, param: "performers" });
+    });
 });

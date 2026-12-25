@@ -247,7 +247,7 @@ const points = z
     })
     .strict()
     .describe(
-        "A custom shape from any spots you work out: letters, a logo, a picture. You say where the spots are and the app works out who goes to which. It's kept as a group, so list_shapes and edit_shape call it one, and the person can move, turn, flip and scale it as they do a group.",
+        "A custom shape from any spots you work out: letters, a logo, a picture. You say where the spots are and the app works out who goes to which. It's kept as a group (at least 2 performers), so list_shapes and edit_shape call it one, and the person can move, turn, flip and scale it as they do a group.",
     );
 
 const arc = z
@@ -815,9 +815,11 @@ async function runPlaceShape(
                 order !== undefined ? "order" : "keep_shape",
                 "nothing with a group: its performers stay where they stand",
             );
-        if (ids.length < GROUP_MIN)
-            return invalid("performers", `at least ${GROUP_MIN} performers`);
     }
+    // Both are saved as a group
+    const grouped = shape.kind === "group" || shape.kind === "points";
+    if (grouped && ids.length < GROUP_MIN)
+        return invalid("performers", `at least ${GROUP_MIN} performers`);
 
     const field = await queryClient.fetchQuery(fieldPropertiesQueryOptions());
     const made =
@@ -913,7 +915,8 @@ async function runPlaceShape(
     const placement =
         keep_shape === false
             ? { ...planned.placement, plain: true }
-            : planned.placement;
+            : // A group is kept even when nobody moves, as Group keeps one (`groupPlacement`)
+              { ...planned.placement, ...(grouped ? { setAll: true } : {}) };
 
     // Basic leaves a marcher it can't edit on this page where it is (V-203)
     const basicLocked = withoutLockedMarchers(
@@ -1014,11 +1017,10 @@ async function runPlaceShape(
     return succeed(
         tolgee.t("commands.placeShape.summary", {
             kind: kindName,
-            // Grouped where they stand, nobody moves: the count is who's in the group
-            count:
-                kindName === "group"
-                    ? placing.length - written.leftOut.length
-                    : changed.length,
+            // A group's count is who's in it: some or all may stand on their spots already
+            count: grouped
+                ? placing.length - written.leftOut.length
+                : changed.length,
         }),
         {
             target,
