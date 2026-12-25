@@ -17,11 +17,11 @@ The 0.2 betas came from the fork `AlexDumo/OpenMarch-timeline`, where developmen
 
 ## Version numbers and tags
 
-- **Format:** `0.2.0-beta.N`, with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.2.0-beta.3` is tag `v0.2.0-beta.3`. The release build names the release from the version, and the preview site links its downloads to `v<version>`.
+- **Format:** `<major>.<minor>.0-beta.N` (`0.3.0-beta.N` next), with N counting up from 1 (`beta.1`, `beta.2`, … `beta.10`). The version in `apps/desktop/package.json` and the tag must match exactly: version `0.3.0-beta.3` is tag `v0.3.0-beta.3`. The release build names the release from the version, and the preview site links its downloads to `v<version>`.
 - **Only `beta`.** Don't switch to `rc`, `pre` or anything else partway through. The auto-updater moves a beta install to a newer `alpha` or `beta` version only, so a `-rc.1` would never reach testers.
 - **Never reuse or move a number.** Once a tag is pushed, that number is spent, even if the build failed or the release was never published. Fix it and ship the next number.
-- **The final release drops the suffix:** `0.2.0`. Beta installs update to it on their own.
-- **The next version starts over:** `0.3.0-beta.1` on a new `prerelease/0.3` branch. See [The next version's betas](#the-next-versions-betas).
+- **The final release drops the suffix:** `0.3.0`. Beta installs update to it on their own.
+- **Each version starts over:** `0.3.0-beta.1` on a new `prerelease/0.3` branch, then `0.4.0-beta.1` on `prerelease/0.4`. See [A version's first beta](#a-versions-first-beta).
 
 ## Shipping a beta
 
@@ -124,13 +124,15 @@ The desktop app checks GitHub releases with electron-updater:
 - **Nightlies** never auto-update.
 - **The web editor** at editor.openmarch.com only takes full releases (`web-editor.yaml` skips pre-releases). Testers use the editor on preview.openmarch.com instead.
 
-## The next version's betas
+## A version's first beta
 
-For 0.3:
+`prerelease/0.3` doesn't exist yet. Before `0.3.0-beta.1`:
 
-1. Create `prerelease/0.3` on the main repository from its `main`, after 0.2.0 has shipped there.
-2. Ship `0.3.0-beta.1` the same way.
-3. The preview site's Cloudflare build follows a single branch: change its production branch to `prerelease/0.3`.
+1. The preview site's Cloudflare build follows a single branch. Change its production branch to `prerelease/0.3` first, so the push in step 2 rebuilds preview.openmarch.com.
+2. Create `prerelease/0.3` on the main repository from a `main` commit that already has the `0.3.0-beta.1` bump.
+3. Skip the sync pull request (the branch already sits on the commit, and that commit passed `main`'s checks) and run `scripts/release-beta.sh 0.3.0-beta.1`. It sees the branch is already there and only tags. Then carry on from step 5 of [Shipping a beta](#shipping-a-beta).
+
+Do the same for later versions (`prerelease/0.4` for `0.4.0-beta.1`).
 
 ## Ending the beta
 
