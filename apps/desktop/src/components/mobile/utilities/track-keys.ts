@@ -132,7 +132,7 @@ function bentPieces(
 /**
  * The value as straight pieces between ticks, read from `at` (by beat position) on whole beats
  * 0 to `lastBeat`. Within a beat the value is taken to change at an even speed when its quarter
- * points sit on the line between its ends; otherwise the beat is read in as many pieces as keep
+ * points and its end sit on the line through its start and middle; otherwise the beat is read in as many pieces as keep
  * it within `BENT_TOLERANCE` (`bentPieces`).
  */
 function piecesOf(
@@ -150,7 +150,10 @@ function piecesOf(
         // The value just before b, on the line through the beat's start and middle
         const to = from.map((v, i) => 2 * mid[i]! - v);
         const straight =
-            same(q1, lerp(from, to, 0.25)) && same(q3, lerp(from, to, 0.75));
+            same(q1, lerp(from, to, 0.25)) &&
+            same(q3, lerp(from, to, 0.75)) &&
+            // a path can turn a corner in the beat's last quarter
+            same(at(b - 1e-4), lerp(from, to, 1 - 1e-4));
         if (straight)
             pieces.push({
                 t0: a * TICKS_PER_BEAT,
@@ -261,9 +264,27 @@ export function linearKeys(
  */
 export const TRAVEL_TOLERANCE = 0.5;
 
-/** Whether two keys differ by no more than rounding: a thousandth of a degree. */
-const sameValue = (a: NumericKey, b: NumericKey): boolean =>
-    a.value.every((v, k) => Math.abs(v - b.value[k]!) < 0.001);
+/**
+ * Whether `snap`, a key with no ease, is where the turn from `before` to `landed` was going
+ * anyway: on its tick or the next (`linearKeys` lands a turn a tick before a snap), and within a
+ * thousandth of a degree, which is rounding.
+ */
+const goesOn = (
+    before: NumericKey,
+    landed: NumericKey,
+    snap: NumericKey,
+): boolean => {
+    const ticks = snap.tick - landed.tick;
+    return (
+        landed.easeTicks > 0 &&
+        ticks <= 1 &&
+        snap.value.every((v, k) => {
+            const at = landed.value[k]!;
+            const slope = (at - before.value[k]!) / landed.easeTicks;
+            return Math.abs(v - (at + slope * ticks)) < 0.001;
+        })
+    );
+};
 
 /**
  * `keys` with each run of turns joined end to end written in as few as stay within `tolerance` of
@@ -294,7 +315,7 @@ export function joinedKeys(
             if (
                 j > i &&
                 (key.easeTicks === 0
-                    ? !sameValue(key, keys[j - 1]!)
+                    ? !goesOn(keys[j - 2]!, keys[j - 1]!, key)
                     : key.tick - key.easeTicks !== keys[j - 1]!.tick)
             )
                 break;

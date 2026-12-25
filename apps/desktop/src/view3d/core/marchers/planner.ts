@@ -1916,8 +1916,12 @@ export function headingAt(plan: MarcherPlan, c: number): number {
     // an instant turn out of it snaps at the end of the count, as from any facing
     const k = Math.floor(c);
     const span = plan.turnSpan?.[k + 1] ?? 1;
-    if (span <= 0 || span >= 1) return own;
-    return own + angleDelta(own, plan.headings[k + 1]) * snapped(c - k, span);
+    if (span <= 0 || span >= 1 || c - k <= 1 - span) return own;
+    // The way round is chosen as the snap starts: chosen again as the path bends, it could flip
+    const start = plan.travel?.at(k + 1 - span) ?? own;
+    const from = start + angleDelta(start, own);
+    const to = start + angleDelta(start, plan.headings[k + 1]);
+    return from + (to - from) * snapped(c - k, span);
 }
 
 /** Index of the event covering count clock `c`, starting the search at `hint`. */

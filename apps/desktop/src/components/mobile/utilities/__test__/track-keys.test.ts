@@ -250,20 +250,36 @@ describe("joinedKeys", () => {
             easeTicks,
             value: [v],
         });
+        // As `linearKeys` writes it: the landing goes a tick early to leave room for the snap
         const keys = [
             key(0, 0, 0),
-            key(480, 480, 10),
-            key(480, 0, 10.00000001),
-            key(960, 480, 20),
+            key(479, 479, 47.9),
+            key(480, 0, 48.0000001),
+            key(960, 480, 96),
         ] as ReturnType<typeof linearKeys>;
         expect(joinedKeys(keys, 0.5)).toEqual([
             key(0, 0, 0),
-            key(960, 960, 20),
+            key(960, 960, 96),
         ]);
-        // A real one stays
+        // A real one stays, and so does a hold that ends in one
         const snap = [...keys];
-        snap[2] = key(480, 0, 12) as (typeof keys)[number];
+        snap[2] = key(480, 0, 50) as (typeof keys)[number];
         expect(joinedKeys(snap, 0.5)).toHaveLength(4);
+        const hold = [
+            key(0, 0, 5),
+            key(480, 480, 15),
+            key(960, 0, 15.0001),
+            key(1440, 480, 25),
+        ] as ReturnType<typeof linearKeys>;
+        expect(joinedKeys(hold, 0.5)).toEqual(hold);
+    });
+
+    it("keeps a corner late in a beat where it is", () => {
+        for (const corner of [0.1, 0.8, 0.875, 0.95]) {
+            const keys = linearKeys((b) => [b < corner ? 90 : 0], 2, [0]);
+            const turned = keys.find((k) => k.value[0] === 0)!;
+            expect(Math.abs(turned.tick - corner * 480)).toBeLessThanOrEqual(2);
+        }
     });
 
     it("writes a wavering turn in far fewer keys, within the tolerance, and keeps snaps and holds", () => {

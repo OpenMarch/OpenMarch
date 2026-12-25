@@ -202,7 +202,7 @@ describe("a prop's turn is its Facing (ADR 0015, 2026-12-05)", () => {
                 count,
                 (c) => {
                     const a = (c * perCount * Math.PI) / 180;
-                    return { x: 100 * Math.cos(a), y: 100 * Math.sin(a) };
+                    return [100 * Math.cos(a), 100 * Math.sin(a)] as const;
                 },
                 0.1,
             );

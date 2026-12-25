@@ -296,12 +296,12 @@ const lap = (count: number): [number, number] => {
     return [Math.sin(a) * 5, -(1 - Math.cos(a)) * 5];
 };
 /** Performer 1's 3D plan of `lap` with `cues`, as `headingAt` reads it */
-const lapPlan = (cues: DatabaseCue[]) => {
+const lapPlan = (cues: DatabaseCue[], path = lap) => {
     const inputs = marcherCueInputs(
         compileShowCues(MARCHERS, BEATS, cues).compiled,
         1,
-        Float64Array.from(Array.from({ length: 17 }, (_, c) => lap(c)).flat()),
-        { pointAt: lap },
+        Float64Array.from(Array.from({ length: 17 }, (_, c) => path(c)).flat()),
+        { pointAt: path },
     );
     return {
         headings: inputs.heading,
@@ -335,4 +335,25 @@ it("an instant turn out of the direction of travel snaps at the end of the count
     expect(Math.abs(Math.cos(during) - Math.cos(before))).toBeGreaterThan(0.1);
     expect(Math.cos(after)).toBeCloseTo(1, 6);
     expect(Math.cos(headingAt(plan, 5 - 1e-4))).toBeCloseTo(1, 3);
+});
+
+it("an instant turn out of a curve goes one way round, wherever the curve points", () => {
+    // The same circle met a little further round each time, so some snaps cross the back
+    for (let offset = 0; offset < 16; offset += 0.1) {
+        const plan = lapPlan(
+            [
+                facing(0, "builtin:facing.travel", [1]),
+                facing(8, "builtin:facing.front", [1]),
+            ],
+            (count) => lap(count + offset),
+        );
+        let last = headingAt(plan, 8);
+        for (let c = 8; c <= 9; c += 0.005) {
+            const now = headingAt(plan, c);
+            // the difference a viewer sees, whole turns aside
+            const jump = Math.acos(Math.min(1, Math.cos(now - last)));
+            expect(degrees(jump)).toBeLessThan(8);
+            last = now;
+        }
+    }
 });

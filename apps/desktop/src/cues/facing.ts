@@ -222,10 +222,9 @@ const rounded = (degrees: number) => Math.round(degrees * 100);
 
 /** What performers in one row share. Following their own paths, they needn't share an angle. */
 const pieceKey = (p: FacingPiece) => {
-    const angles =
-        p.travel && p.kind === "hold"
-            ? "travel"
-            : `${rounded(p.fromDegrees)}:${rounded(p.degrees)}`;
+    const angles = p.travel
+        ? "travel"
+        : `${rounded(p.fromDegrees)}:${rounded(p.degrees)}`;
     return `${p.from}:${p.to}:${p.kind}:${angles}:${p.cueId ?? ""}`;
 };
 
