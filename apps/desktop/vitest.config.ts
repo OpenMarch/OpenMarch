@@ -5,6 +5,10 @@ import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { ndarrayAliases } from "./vite.modelImport.mjs";
 
+/**
+ * Packages the tests load as one file each. Packages that share state (the glTF ones) go in
+ * together, or the tests get two copies.
+ */
 const bundledOnce = {
     enabled: true,
     include: [
@@ -13,6 +17,9 @@ const bundledOnce = {
         "drizzle-orm/sqlite-core",
         "drizzle-orm/sqlite-proxy",
         "@phosphor-icons/react",
+        "@gltf-transform/core",
+        "@gltf-transform/extensions",
+        "@gltf-transform/functions",
     ],
     // One copy of React for the icons and everything else
     exclude: ["react", "react-dom"],
