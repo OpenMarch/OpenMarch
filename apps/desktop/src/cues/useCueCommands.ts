@@ -307,8 +307,9 @@ export function useCueCommands(): CueCommands {
 
         /**
          * Writes an edit to Facing cue `target` (`planFacingEdit`): only the selected performers
-         * change when they're some of its performers. The lane then picks the cue they land in
-         * (from the turn popover, `popover`, reopening it there) and keeps a split's rest drawn.
+         * change when they're some of its performers. The lane then picks the cue they land in and
+         * keeps a split's rest drawn. `popover`: the turn popover made the edit. If it's still
+         * open, it moves to that cue.
          */
         const facingEdit = (
             target: DatabaseCue,
@@ -336,7 +337,7 @@ export function useCueCommands(): CueCommands {
                     ? target.marcherIds.filter((id) => !part.includes(id))
                     : null,
                 selectedIds: facingIds,
-                popover,
+                popover: popover ? target.id : null,
             });
             edit(plan);
         };

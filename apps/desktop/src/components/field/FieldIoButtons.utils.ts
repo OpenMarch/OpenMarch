@@ -1,7 +1,5 @@
-import {
-    getFieldPropertiesJSON,
-    updateFieldsPropertiesJSON,
-} from "@/global/classes/FieldProperties";
+import { getFieldPropertiesJSON } from "@/global/classes/FieldProperties";
+import { FieldProperties } from "@openmarch/core";
 import { FieldPropertiesSchema } from "./fieldPropertiesSchema";
 import type { ZodError } from "zod";
 import tolgee from "@/global/singletons/Tolgee";
@@ -56,51 +54,21 @@ export function parseFieldFile(
             }),
         };
     }
+    try {
+        // The schema can't see everything a field needs (lines with the same id, say), and a show
+        // whose stored field doesn't load can't be edited
+        new FieldProperties(result.data);
+    } catch (error) {
+        console.error("Field properties can't be loaded:", error);
+        return {
+            ok: false,
+            message: tolgee.t("fieldProperties.errors.invalidFile", {
+                details: error instanceof Error ? error.message : String(error),
+            }),
+        };
+    }
     return { ok: true, json: JSON.stringify(result.data) };
 }
-
-/**
- * Triggers the file input to open for importing field properties
- * @param fileInputRef - Reference to the hidden file input element
- */
-export const handleImport = (
-    fileInputRef: React.RefObject<HTMLInputElement | null>,
-) => {
-    fileInputRef.current?.click();
-};
-
-/**
- * Handles the file input change event for importing field properties
- * @param event - The change event from the file input
- * @param fileInputRef - Reference to the hidden file input element
- */
-export const handleFileInputChange = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-    fileInputRef: React.RefObject<HTMLInputElement | null>,
-) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    try {
-        const result = parseFieldFile(await file.text());
-        if (!result.ok) {
-            alert(result.message);
-            throw new Error(result.message);
-        }
-        const validatedJson = result.json;
-
-        // Update field properties with validated data
-        await updateFieldsPropertiesJSON(validatedJson);
-
-        // Trigger a reload of the field properties to show the import
-        window.location.reload();
-    } finally {
-        // Reset the input so the same file can be selected again
-        if (fileInputRef.current) {
-            fileInputRef.current.value = "";
-        }
-    }
-};
 
 /**
  * Handles exporting field properties to a JSON file
