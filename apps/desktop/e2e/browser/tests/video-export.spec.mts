@@ -540,3 +540,31 @@ test.describe("without WebGL", () => {
         ).toBeDisabled();
     });
 });
+
+test.describe("with music the app can't decode", () => {
+    test.use({
+        seedSql: [
+            ...seed,
+            // Stands in for a file the picker allows but Chromium can't decode, such as an Apple
+            // Lossless .m4a
+            `INSERT INTO audio_files (path, nickname, data, selected) VALUES ('/music/show.m4a', 'show.m4a', x'00000000', 1)`,
+        ],
+        allowedPageErrors: [/Audio decode error/],
+    });
+
+    test("makes a silent video and says why", async ({ show }) => {
+        const { page } = show;
+        await openVideoExport(page);
+        await exportVideo(page);
+        await expect(
+            page.getByText("OpenMarch couldn't load the show's music"),
+        ).toBeVisible();
+        const file = show.videoExportPath;
+        expect(probe(file).duration).toBeGreaterThan(SHOW_SECONDS - 0.1);
+        const streams = execFileSync("ffprobe", [
+            ...["-v", "error", "-show_entries", "stream=codec_type"],
+            ...["-of", "csv=p=0", file],
+        ]);
+        expect(streams.toString().trim()).toBe("video");
+    });
+});

@@ -187,8 +187,11 @@ export type TimelineSelection =
            * flag sits on the playhead and the window falls back to the page box
            */
           readonly startFlagBeatIndex?: number;
-          /** How the user set this window (UI-17): `pages` for Shift+click on page boxes */
-          readonly via?: "pages";
+          /**
+           * How the user set this window (UI-17): `page` for a click on a page box or Go to a page,
+           * which jump there while playing; `pages` for Shift+click on page boxes
+           */
+          readonly via?: "page" | "pages";
           /** The range was drawn by dragging on empty timeline space (Ctrl+drag) */
           readonly drawn?: boolean;
           /**
