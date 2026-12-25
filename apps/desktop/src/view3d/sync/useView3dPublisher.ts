@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
     useMutation,
+    useQuery,
     useQueryClient,
     type QueryClient,
 } from "@tanstack/react-query";
@@ -40,6 +41,7 @@ import {
     getLivePlaybackRate,
     playbackStartInfoRef,
 } from "@/components/timeline/audio/AudioPlayer";
+import { allItemsQueryOptions } from "@/hooks/queries/useItems";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import {
     displayedBeat,
@@ -274,13 +276,17 @@ export function useView3dPublisher() {
     }, []);
 
     const sendHiddenProps = useCallback(() => {
+        const items = queryClient.getQueryData(allItemsQueryOptions().queryKey);
+        // Not read yet: sent once they are
+        if (!items) return;
         window.electron.publishToView3d(
             VIEW3D_HIDDEN_PROPS_CHANNEL,
             hiddenPropsOf(
                 useUiSettingsStore.getState().uiSettings.hiddenPropIds,
+                items,
             ),
         );
-    }, []);
+    }, [queryClient]);
 
     // The window sends its camera only while the field shows it (#1207)
     const sendCameraWanted = useCallback(() => {
@@ -481,9 +487,10 @@ export function useView3dPublisher() {
     }, [windowOpen, selectedPageId, selectedMarcherIdsKey, sendSelection]);
 
     const hiddenPropIds = useUiSettingsStore((s) => s.uiSettings.hiddenPropIds);
+    const { data: items } = useQuery(allItemsQueryOptions());
     useEffect(() => {
         if (windowOpen) sendHiddenProps();
-    }, [windowOpen, hiddenPropIds, sendHiddenProps]);
+    }, [windowOpen, hiddenPropIds, items, sendHiddenProps]);
 
     const directorOn = useDirectorMode();
     const directorLook = useDirectorModeStore((s) => s.look);
