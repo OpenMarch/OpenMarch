@@ -188,7 +188,9 @@ const MarcherForm: React.FC<MarcherFormProps> = ({
                     drill_prefix: drillPrefix,
                     drill_order: drillOrder,
                     notes,
-                    locked,
+                    // Only when the switch was used, so saving a name never undoes a lock made
+                    // on the field or by an agent since the form opened
+                    ...(locked !== existingMarcher.locked && { locked }),
                 };
 
                 updateMarchers([updatedMarcher]);

@@ -3,6 +3,7 @@ import { test, expect } from "../fixtures.mjs";
 import {
     dragFrom,
     drawnMarchers,
+    expectCanvasMatchesShow,
     readField,
     selectPage,
     waitForIdle,
@@ -174,6 +175,7 @@ test("a locked marcher is passed over by a click, a drag and Select all until it
     await dragFrom(show.page, at, { x: 30 * zoom, y: 0 });
     await waitForIdle(show.page);
     expect(await savedPosition(show, 1, 1)).toEqual(before);
+    await expectCanvasMatchesShow(show);
     await show.page.keyboard.press("ControlOrMeta+a");
     await expect.poll(selection).toEqual([2]);
 
@@ -190,4 +192,5 @@ test("a locked marcher is passed over by a click, a drag and Select all until it
     await expect
         .poll(() => savedPosition(show, 1, 1).then((p) => p.x))
         .toBeGreaterThan(before.x + 15);
+    await expectCanvasMatchesShow(show);
 });
