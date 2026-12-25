@@ -83,6 +83,7 @@ import {
     OverlayTimeline,
 } from "./video/videoOverlay";
 import OverlayPreview from "./video/OverlayPreview";
+import Picture3dPreview from "./video/Picture3dPreview";
 import ViewFromChoice, { EXPORT_TOGGLE_ITEM_CLASS } from "./ViewFromChoice";
 import DrillChartPreview from "./DrillChartPreview";
 import { useOffFieldAt } from "@/cues/useFieldPresence";
@@ -1248,7 +1249,7 @@ function VideoExport() {
     });
     const { theme } = useTheme();
     const queryClient = useQueryClient();
-    // The 2D field, or the 3D View filmed (fork #1522; dev and lab builds for now)
+    // The 2D field, or the 3D View filmed (fork #1522)
     const [picture, setPicture] = useState<VideoPicture>(FIELD_PICTURE);
     const is3d = picture.kind !== "field";
     const [quality3d, setQuality3d] = useState<Quality3d>("full");
@@ -1838,6 +1839,17 @@ function VideoExport() {
                     />
                 )}
             </Form.Root>
+
+            {is3d && canExport3d && (
+                <Picture3dPreview
+                    picture={picture}
+                    quality={quality3d}
+                    beats={beats}
+                    videoTheme={videoTheme}
+                    showVersion={resolverVersion}
+                    paused={isLoading}
+                />
+            )}
 
             {/* Overlay options; the 3D View's picture has none (fork #1522) */}
             {!is3d && (

@@ -219,7 +219,7 @@ const shots = [
     {
         id: "files-video-3d",
         kind: "still",
-        // The Video tab with a 3D View camera as the picture
+        // The Video tab with a 3D View camera as the picture, and the preview of what it films
         async setup({ page, around, wait }) {
             const dialog = await exportDialog(page, "Video");
             await page.getByTestId("video-picture").click();
@@ -231,6 +231,14 @@ const shots = [
             await dialog
                 .getByText(/^Audio track: /)
                 .evaluate((el) => (el.textContent = "Audio track: Opener.mp3"));
+            await page
+                .locator('[data-testid="video-3d-preview"][data-drawn="true"]')
+                .waitFor({ timeout: 120_000 });
+            // The dialog scrolls: from Picture down, with most of the preview
+            await page
+                .getByTestId("video-picture")
+                .evaluate((el) => el.scrollIntoView({ block: "start" }));
+            await dialog.evaluate((el) => el.scrollBy(0, -16));
             await page.mouse.move(4, 996);
             await wait(800);
             return { box: await settledBox(page, around, dialog, 4) };

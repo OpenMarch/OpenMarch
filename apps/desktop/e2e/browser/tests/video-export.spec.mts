@@ -496,6 +496,55 @@ test.describe("filming the 3D View with one camera", () => {
         await expect(page.getByTestId("video-quality")).toBeVisible();
         await expect(background).toHaveCount(0);
     });
+
+    test("previews what the chosen camera films", async ({ show }) => {
+        test.setTimeout(240_000);
+        const { page } = show;
+        await waitForField(page);
+        await openVideoExport(page);
+        const preview = page.getByTestId("video-3d-preview");
+        await expect(preview).toHaveCount(0);
+        const pixels = () =>
+            preview.locator("canvas").evaluate((canvas) => {
+                const small = document.createElement("canvas");
+                [small.width, small.height] = [32, 18];
+                const ctx = small.getContext("2d")!;
+                ctx.drawImage(canvas as HTMLCanvasElement, 0, 0, 32, 18);
+                return [...ctx.getImageData(0, 0, 32, 18).data];
+            });
+        const choose = async (camera: string) => {
+            await page.getByTestId("video-picture").click();
+            await page
+                .getByRole("option", { name: camera, exact: true })
+                .click({ timeout: 60_000 });
+        };
+
+        await choose("Press box");
+        await expect(preview).toHaveText("Loading preview…");
+        await expect(preview).toHaveAttribute("data-drawn", "true", {
+            timeout: 90_000,
+        });
+        await expect(preview).toHaveText("");
+        const pressBox = await pixels();
+        // A picture, not a blank frame
+        expect(
+            Math.max(...pressBox.filter((_, i) => i % 4 === 0)),
+        ).toBeGreaterThan(
+            Math.min(...pressBox.filter((_, i) => i % 4 === 0)) + 60,
+        );
+
+        // Another camera films something else
+        await choose("End zone");
+        await expect(preview).toHaveAttribute("data-drawn", "false");
+        await expect(preview).toHaveAttribute("data-drawn", "true", {
+            timeout: 90_000,
+        });
+        const endZone = await pixels();
+        const apart =
+            endZone.reduce((sum, v, i) => sum + Math.abs(v - pressBox[i]), 0) /
+            endZone.length;
+        expect(apart).toBeGreaterThan(8);
+    });
 });
 
 test.describe("a short show filmed by one camera", () => {
