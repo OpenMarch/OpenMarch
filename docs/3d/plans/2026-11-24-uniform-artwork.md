@@ -73,10 +73,15 @@ holds what doesn't change much.
 
 Anyone can pick up a step, with or without agents.
 
-1. Check #1274 and the issue. If someone is assigned and the issue is In progress, talk to them
-   first.
-2. Claim the issue: `scripts/om-claim <n> --branch uniforms/step-<n>-<name>`. See
-   [docs/agents/work-tracking.md](../../agents/work-tracking.md).
+The issue and pull request numbers in this file are the fork's
+(`AlexDumo/OpenMarch-timeline#n`). They are history now, and new work is claimed on
+`OpenMarch/OpenMarch`.
+
+1. Look for an open issue or pull request on `OpenMarch/OpenMarch` that already covers the step. If
+   someone is assigned, talk to them first. If there is none, open an issue there that links to the
+   fork's step issue.
+2. Claim the issue by assigning yourself, as
+   [docs/agents/work-tracking.md](../../agents/work-tracking.md) says.
 3. Branch from `uniforms/host`, after `main` has been merged into it, and open the pull request
    **into `uniforms/host`**, never into `main`.
 4. Read [../uniform-artwork.md](../uniform-artwork.md) and the issue. The study's prototype and

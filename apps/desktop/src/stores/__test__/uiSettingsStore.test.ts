@@ -379,3 +379,22 @@ describe("Show on field's drill numbers (fork #1332)", () => {
         });
     });
 });
+
+describe("props hidden or named one by one", () => {
+    it("keeps each prop's choice and drops the bare row ids older versions saved", () => {
+        const saved = { "3": true, "4@2026-01-02 03:04:05": true };
+        const kept = { "4@2026-01-02 03:04:05": true };
+        const parsed = parseSettings(
+            JSON.stringify({ hiddenPropIds: saved, propNameOverrides: saved }),
+        );
+        expect(parsed.hiddenPropIds).toEqual(kept);
+        expect(parsed.propNameOverrides).toEqual(kept);
+    });
+
+    it("reads a damaged setting as none", () => {
+        expect(
+            parseSettings(JSON.stringify({ hiddenPropIds: "all" }))
+                .hiddenPropIds,
+        ).toEqual({});
+    });
+});

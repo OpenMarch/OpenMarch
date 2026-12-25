@@ -557,7 +557,7 @@ function audienceMarkStart(fp: FieldProperties): number {
 
 /**
  * How far past the front sideline the audience mark reaches, so a drill chart's margin can hold it
- * (`drillChartSvg`).
+ * (`drillChartEdges`).
  */
 export function audienceMarkReach(fp: FieldProperties): number {
     return audienceMarkStart(fp) + TEXT_BOX * AUDIENCE_MARK_FONT_SIZE;
