@@ -1385,6 +1385,7 @@
         "customFieldName": "Custom",
         "errors": {
             "notDefined": "FieldProperties is not defined. This should never happen, please reach out to support.",
+            "importFailed": "The field couldn't be imported.",
             "invalidJson": "Invalid JSON file.\n\nPlease ensure the file contains valid JSON syntax.",
             "invalidFile": "Invalid field properties file.\n\n{details}\n\nPlease ensure the file contains all required fields with correct values.",
             "fieldsHaveErrors": "The following fields have errors:\n{issues}",
@@ -1873,7 +1874,6 @@
         },
         "cancelDeleteButton": "Cancel",
         "createButtonWithSection": "{quantity, plural, =1 {Create {section} Marcher} other {Create {quantity} {section} Marchers}}",
-        "createInfo": "New marchers may not show up until a refresh",
         "csv": {
             "chooseFile": "Choose CSV file",
             "copySections": "Copy",

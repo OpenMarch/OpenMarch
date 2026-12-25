@@ -1846,7 +1846,6 @@
         },
         "cancelDeleteButton": "Cancelar",
         "createButtonWithSection": "{quantity, plural, =1 {Criar integrante de {section}} other {Criar {quantity} integrantes de {section}}}",
-        "createInfo": "Novos integrantes podem não aparecer até que o app seja recarregado",
         "csv": {
             "chooseFile": "Escolher arquivo CSV",
             "copySections": "Copiar",
