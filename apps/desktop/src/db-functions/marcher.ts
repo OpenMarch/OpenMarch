@@ -1,7 +1,7 @@
 import { eq, ne } from "drizzle-orm";
 import { DbConnection, DbTransaction } from "./types";
 import { schema } from "@/global/database/db";
-import { transactionWithHistory, createAllUndoTriggers } from "./history";
+import { transactionWithHistory, setUpUndoTriggers } from "./history";
 import {
     giveNewMarchersHomesInTransaction,
     removeDeletedMarchersFromTimelinesInTransaction,
@@ -49,7 +49,7 @@ const undoTriggersReadyMap = new WeakMap<DbConnection, Promise<void>>();
 const ensureUndoTriggers = async (db: DbConnection) => {
     let undoTriggersReady = undoTriggersReadyMap.get(db);
     if (!undoTriggersReady) {
-        undoTriggersReady = createAllUndoTriggers(db).catch((error) => {
+        undoTriggersReady = setUpUndoTriggers(db).catch((error) => {
             undoTriggersReadyMap.delete(db);
             throw error;
         });

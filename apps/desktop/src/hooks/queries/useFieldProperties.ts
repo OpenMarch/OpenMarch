@@ -3,6 +3,7 @@ import { ReadableCoords } from "@/global/classes/ReadableCoords";
 import {
     getFieldProperties,
     updateFieldProperties,
+    updateFieldsPropertiesJSON,
 } from "@/global/classes/FieldProperties";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { marcherAppearancesKeys } from ".";
@@ -66,6 +67,12 @@ export const updateFieldPropertiesMutationOptions = (queryClient: any) => ({
             queryKey: marcherAppearancesKeys.all(),
         });
     },
+});
+
+/** Mutation options for putting a field file's properties (`parseFieldFile`) in the show */
+export const importFieldMutationOptions = (queryClient: any) => ({
+    ...updateFieldPropertiesMutationOptions(queryClient),
+    mutationFn: updateFieldsPropertiesJSON,
 });
 
 /**
