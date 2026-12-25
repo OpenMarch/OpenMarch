@@ -147,6 +147,15 @@ describe("the stored app", () => {
         ).toBeDefined();
     });
 
+    it("drops the new files when another download failed before the device filled up", async () => {
+        storage.room = 1;
+        broken.add(`${scope}assets/a.js`);
+        await expect(
+            installBuild(deps(), build("one", "a.js", "b.js", "c.js")),
+        ).rejects.toThrow("full");
+        expect(files()).toEqual([]);
+    });
+
     it("refuses a page of another version, from a deploy in between", async () => {
         served = "two";
         await expect(

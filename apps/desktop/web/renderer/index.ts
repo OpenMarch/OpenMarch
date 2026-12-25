@@ -14,7 +14,7 @@ import {
     isReloadingOnPurpose,
     markChanged,
     prepareReload,
-    reloadForUpdate,
+    reloadPage,
     setStoredInBrowser,
     storageLost,
 } from "./handlers";
@@ -292,7 +292,7 @@ function createUpdates(): AppUpdates | null {
         channel: WEB_CHANNEL === "nightly" ? "nightly" : "stable",
         onState: (state) => emit(UPDATE_IPC_CHANNELS.state, state),
         prepareReload,
-        reload: reloadForUpdate,
+        reload: reloadPage,
     });
 }
 

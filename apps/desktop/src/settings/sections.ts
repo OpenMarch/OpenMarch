@@ -88,6 +88,9 @@ export const ALL_SETTINGS_SECTIONS: readonly SettingsSection[] = [
                       "settings.general.checkForUpdates",
                   ]
                 : []),
+            ...(isWebBuild && hasUpdater
+                ? ["settings.general.offlineUse"]
+                : []),
             // Desktop only
             ...(isWebBuild
                 ? []

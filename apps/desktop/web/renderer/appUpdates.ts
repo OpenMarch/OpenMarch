@@ -36,9 +36,12 @@ export interface AppUpdatesDeps {
     channel: UpdateState["channel"];
     /** Tells the app about a new state */
     onState: (state: UpdateState) => void;
-    /** Gets the show ready for a reload; false if the person would rather stay */
-    prepareReload: () => Promise<boolean>;
-    reload: () => void | Promise<void>;
+    /**
+     * Gets the show ready for a reload. `go` is false if the person would rather stay; `force` is
+     * true if they chose to go on without their latest changes.
+     */
+    prepareReload: () => Promise<{ go: boolean; force: boolean }>;
+    reload: () => void;
 }
 
 export interface AppUpdates {
@@ -97,6 +100,18 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
     };
     const setPhase = (phase: UpdatePhase) => set({ phase });
 
+    /** Whether a whole version is on this device. Not for the first download, until it's done. */
+    const isStored = () => !!(registration?.active || registration?.waiting);
+    const offlineReady = () => {
+        if (state.offline?.kind !== "ready")
+            set({
+                offline: {
+                    kind: "ready",
+                    justFinished: state.offline !== undefined,
+                },
+            });
+    };
+
     /** Offers the version stored on this device if it's another one, or else says `otherwise` */
     const offerStored = async (otherwise: () => UpdatePhase) => {
         const worker = registration?.waiting ?? registration?.active;
@@ -135,9 +150,11 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         worker.addEventListener("statechange", () => {
             if (worker.state === "installed" || worker.state === "activated") {
                 stored = true;
+                offlineReady();
                 void readStored();
             } else if (worker.state === "redundant" && !stored) {
                 failures++;
+                if (!isStored()) set({ offline: { kind: "failed" } });
                 void downloadFailed();
             }
         });
@@ -157,6 +174,9 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             });
         }
         if (found.installing) follow(found.installing);
+        if (isStored()) offlineReady();
+        else if (found.installing)
+            set({ offline: { kind: "downloading", percent: 0 } });
     };
 
     /** The browser drops a registration whose first download failed: it has to start over */
@@ -169,7 +189,12 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
 
     const onProgress = (message: FromServiceWorker) => {
         const { build, transferred, total } = message;
-        // The first visit stores the version already running: nothing to say
+        const percent = total ? (transferred / total) * 100 : 100;
+        // The first download is about offline use, not an update
+        if (registration && !isStored()) {
+            set({ offline: { kind: "downloading", percent } });
+            return;
+        }
         if (build.id === runningId) return;
         if (state.phase.kind !== "downloading") downloadStarted = Date.now();
         const seconds = Math.max((Date.now() - downloadStarted) / 1000, 0.1);
@@ -177,7 +202,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             kind: "downloading",
             version: build.version,
             requested,
-            percent: total ? (transferred / total) * 100 : 100,
+            percent,
             bytesPerSecond: transferred / seconds,
             transferred,
             total,
@@ -196,6 +221,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             lastCheck = Date.now();
         } catch (error) {
             // Offline, or the site is down
+            if (!isRegistered()) set({ offline: { kind: "failed" } });
             if (asked)
                 setPhase(
                     before.kind === "downloaded" ||
@@ -218,6 +244,7 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
         } else if (
             build &&
             build.id !== runningId &&
+            isStored() &&
             registration?.installing === found
         ) {
             // Its progress may have come first
@@ -243,7 +270,12 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                 if (message?.type === "download-progress") onProgress(message);
             });
             setInterval(() => void check(false), CHECK_EVERY_MS);
-            await register();
+            try {
+                await register();
+            } catch (error) {
+                set({ offline: { kind: "failed" } });
+                throw error;
+            }
             lastCheck = navigator.onLine ? Date.now() : 0;
             if (registration?.active) {
                 send(registration.active, { type: "started" });
@@ -258,7 +290,8 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
             if (installing || state.phase.kind !== "downloaded") return;
             installing = true;
             try {
-                if (!(await deps.prepareReload())) return;
+                const { go, force } = await deps.prepareReload();
+                if (!go) return;
                 const waiting = registration?.waiting;
                 // No one waiting: another window already updated, and this page is behind
                 if (waiting)
@@ -271,7 +304,12 @@ export function createAppUpdates(deps: AppUpdatesDeps): AppUpdates {
                         setTimeout(resolve, TAKE_OVER_TIMEOUT_MS);
                         send(waiting, { type: "activate" });
                     });
-                await deps.reload();
+                // An edit made while the new version took over
+                if (waiting && !force && !(await deps.prepareReload()).go) {
+                    await readStored();
+                    return;
+                }
+                deps.reload();
             } finally {
                 installing = false;
             }

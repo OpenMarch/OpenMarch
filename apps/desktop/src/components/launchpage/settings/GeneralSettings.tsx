@@ -14,6 +14,7 @@ import SettingsPanel from "@/settings/SettingsPanel";
 import { APP_LANGUAGES } from "@/utilities/languages";
 import TranslationHelpNote from "@/components/i18n/TranslationHelpNote";
 import UpdateSettingsRow from "@/updates/UpdateSettingsRow";
+import OfflineSettingsRow from "@/updates/OfflineSettingsRow";
 import { useUpdateState } from "@/updates/useUpdateState";
 import WindowDisplaySettings from "./WindowDisplaySettings";
 
@@ -124,6 +125,7 @@ export default function GeneralSettings() {
 
                 {/* Nothing where there's no updater (a web build that isn't kept offline) */}
                 <UpdateSettingsRow />
+                <OfflineSettingsRow />
                 {!isWebBuild && (
                     <SettingRow
                         label={

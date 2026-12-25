@@ -16,6 +16,9 @@ export interface AppCacheDeps {
 
 const PARALLEL_DOWNLOADS = 6;
 
+const isDeviceFull = (error: unknown) =>
+    error instanceof Error && error.name === "QuotaExceededError";
+
 const pageKey = (scope: string, id: string) => `${scope}?build=${id}`;
 
 const fileUrls = (scope: string, build: AppBuild) =>
@@ -72,8 +75,11 @@ export async function installBuild(
         const results = await Promise.allSettled(
             Array.from({ length: PARALLEL_DOWNLOADS }, download),
         );
-        for (const result of results)
-            if (result.status === "rejected") throw result.reason;
+        const errors = results.flatMap((result) =>
+            result.status === "rejected" ? [result.reason] : [],
+        );
+        // A full device is the one that matters when downloads fail for several reasons
+        if (errors.length) throw errors.find(isDeviceFull) ?? errors[0];
 
         const page = await fetch(scope, { cache: "no-store" });
         // A deploy can land between the service worker and the page: a page of another version
@@ -83,7 +89,7 @@ export async function installBuild(
         const pages = await caches.open(names.pages);
         await pages.put(pageKey(scope, build.id), page);
     } catch (error) {
-        if (error instanceof Error && error.name === "QuotaExceededError")
+        if (isDeviceFull(error))
             await Promise.all(attempted.map((url) => files.delete(url)));
         throw error;
     }

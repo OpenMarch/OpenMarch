@@ -120,19 +120,15 @@ window.addEventListener("pageshow", (event) => {
  * Before Update now reloads the page: a stored show's latest changes are stored (asking if they
  * can't be), and a memory-only tab's show is handed to the next page.
  */
-export async function prepareReload(): Promise<boolean> {
-    if (storedInBrowser) return (await confirmLeave(flushOnceSettled)).go;
-    if (!(await invokeWorker<boolean>("database:isReady"))) return true;
-    return keepAcrossReload(changedInPage, !changedInPage);
-}
-
-/** Reloads for an update, with any edit made since `prepareReload` stored too */
-export async function reloadForUpdate(): Promise<void> {
-    if (storedInBrowser)
-        await flushOnceSettled(flushShow).catch((error) =>
-            console.error("Couldn't store the show's latest changes:", error),
-        );
-    reloadPage();
+export async function prepareReload(): Promise<{
+    go: boolean;
+    force: boolean;
+}> {
+    if (storedInBrowser) return confirmLeave(flushOnceSettled);
+    const go =
+        !(await invokeWorker<boolean>("database:isReady")) ||
+        (await keepAcrossReload(changedInPage, !changedInPage));
+    return { go, force: false };
 }
 
 const flushShow = () => invokeWorker<FlushResult>(WEB_CHANNELS.flush);

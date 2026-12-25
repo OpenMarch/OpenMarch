@@ -66,9 +66,9 @@ const windows = () =>
  * whose files would look unneeded.
  */
 async function pruneIfAlone(except?: string) {
+    if ((await windows()).some((client) => client.id !== except)) return;
     const { waiting, installing } = worker.registration;
     if (waiting || installing) return;
-    if ((await windows()).some((client) => client.id !== except)) return;
     await pruneOtherBuilds(deps, build);
 }
 

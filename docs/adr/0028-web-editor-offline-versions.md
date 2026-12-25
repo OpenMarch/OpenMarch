@@ -26,13 +26,16 @@ their only copy of OpenMarch, often as an installed or Home Screen app, need it 
 - **The same updater UI as the desktop app** ([ADR 0014](0014-desktop-updates.md)).
   `web/renderer/appUpdates.ts` answers the `updates:*` channels in the page. It checks at launch,
   every hour, and when the page comes back into view or online after an hour.
+- **The first download is about offline use, not an update.** The title bar shows its progress, says
+  once that it finished, and keeps saying it failed until a retry works. Settings › General says the
+  same.
 - **An update takes over** when the person chooses Update now, or once every window has closed.
   Update now stores the show first, letting an edit that's being saved finish (or hands a memory-only
   one to the next page), then reloads. The
   3D View window reloads when its editor comes back as another version. Other editor tabs aren't
   reloaded: their files stay until they close, and they are offered the update.
 - **Edits don't wait for a connection.** The query client runs mutations with `networkMode:
-  "always"`, as it does queries: by default they pause while the browser says it's offline.
+"always"`, as it does queries: by default they pause while the browser says it's offline.
 - **Written by hand, not with Workbox.** Versions share files, a cut-off download resumes, and the
   update pill needs its progress in bytes.
 - **What's left out:** the 3D View's models and the welcome videos. They load from the site.

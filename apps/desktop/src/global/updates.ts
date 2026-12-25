@@ -71,6 +71,14 @@ export interface UpdateReleaseNotes {
     readonly html: string;
 }
 
+/** Whether the web editor opens without a connection: its first download, then the version it kept */
+export type OfflineUse =
+    | { readonly kind: "downloading"; /** 0–100 */ readonly percent: number }
+    /** `justFinished`: downloaded since the page opened, so the title bar says so once */
+    | { readonly kind: "ready"; readonly justFinished?: boolean }
+    /** It still works online, and the next check tries again */
+    | { readonly kind: "failed" };
+
 export interface UpdateState {
     /** The running app's version */
     readonly currentVersion: string;
@@ -100,6 +108,8 @@ export interface UpdateState {
      * one again. Kept for the session, so the pill can offer the installer instead.
      */
     readonly failedInstallVersion?: string;
+    /** The web editor only */
+    readonly offline?: OfflineUse;
     /**
      * The found update's release notes, newest first, with those of any versions it skips.
      * Untrusted HTML: read it with `releaseNoteSections`, never render it. Empty or missing

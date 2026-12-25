@@ -42,16 +42,17 @@ function setup({
         registration.waiting.onActivate = () =>
             container.dispatchEvent(new Event("controllerchange"));
     const reload = vi.fn();
+    const prepareReload = vi.fn(async () => ({ go: !stay, force: false }));
     const updates = createAppUpdates({
         serviceWorkers: container as unknown as ServiceWorkerContainer,
         scope: "https://editor.test/",
         running,
         channel: "stable",
         onState: () => {},
-        prepareReload: async () => !stay,
+        prepareReload,
         reload,
     });
-    return { updates, registration, container, reload };
+    return { updates, registration, container, reload, prepareReload };
 }
 
 /** What the browser does with a new version it found: a worker that starts downloading */
@@ -188,5 +189,53 @@ describe("the web editor's updater", () => {
         await updates.check();
         expect(container.register).toHaveBeenCalledTimes(2);
         expect(registration.update).not.toHaveBeenCalled();
+    });
+
+    it("doesn't reload over an edit made during the update that couldn't be saved", async () => {
+        const { updates, reload, prepareReload } = setup({ waiting: two });
+        await updates.start();
+        prepareReload
+            .mockResolvedValueOnce({ go: true, force: false })
+            .mockResolvedValueOnce({ go: false, force: false });
+        await updates.install();
+        expect(reload).not.toHaveBeenCalled();
+        expect(updates.getState().phase.kind).toBe("downloaded");
+    });
+
+    it("says how the first download goes, and that it finished", async () => {
+        const { updates, registration, container } = setup();
+        registration.active = null as unknown as FakeWorker;
+        const first = found(registration, one);
+        await updates.start();
+        container.dispatchEvent(progressOf(one, first.worker));
+        expect(updates.getState().offline).toEqual({
+            kind: "downloading",
+            percent: 50,
+        });
+        registration.installing = null;
+        registration.active = first.worker;
+        first.worker.become("activated");
+        expect(updates.getState().offline).toEqual({
+            kind: "ready",
+            justFinished: true,
+        });
+    });
+
+    it("says when the first download failed", async () => {
+        const { updates, registration } = setup();
+        registration.active = null as unknown as FakeWorker;
+        const first = found(registration, one);
+        await updates.start();
+        first.fail();
+        expect(updates.getState().offline).toEqual({ kind: "failed" });
+    });
+
+    it("has nothing new to say about offline use on a later visit", async () => {
+        const { updates } = setup();
+        await updates.start();
+        expect(updates.getState().offline).toEqual({
+            kind: "ready",
+            justFinished: false,
+        });
     });
 });
