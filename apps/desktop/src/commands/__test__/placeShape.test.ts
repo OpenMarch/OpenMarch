@@ -1827,4 +1827,171 @@ describeDbTests("place_shape", (it) => {
         ).toMatchObject({ ok: false, param: "keep_shape" });
         expect(await readAllShapeRecipes(db)).toHaveLength(0);
     });
+
+    it("places performers on any spots as one group the person can edit, the app picking who goes where", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const field = await registerField(db);
+        const before = spotsAt17(IDS);
+        // A "V", listed out of order
+        const points = [
+            { x_steps: 0, y_steps: 20 },
+            { x_steps: -6, y_steps: 32 },
+            { x_steps: 6, y_steps: 32 },
+            { x_steps: -2, y_steps: 24 },
+            { x_steps: 4, y_steps: 28 },
+            { x_steps: -4, y_steps: 28 },
+        ];
+        const args = {
+            performers: IDS.map((id) => `m_${id}`),
+            when: { page: `pg_${page2}` },
+            shape: { kind: "points", points },
+        };
+        const sorted = (spots: { x_steps: number; y_steps: number }[]) =>
+            spots
+                .map((p) => [
+                    Math.round(p.x_steps * 1e6) / 1e6 + 0,
+                    Math.round(p.y_steps * 1e6) / 1e6 + 0,
+                ])
+                .sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!);
+        const standing = () =>
+            sorted(spotsAt17(IDS).map(([x, y]) => stepsOf(field, { x, y })));
+
+        const group = await getCurrentUndoGroup(db);
+        expect(
+            (
+                await agent(
+                    db,
+                    { ...args, performers: IDS, when: { page: page2 } },
+                    true,
+                )
+            ).result,
+        ).toMatchObject({ ok: true, dryRun: true, changed: { marchers: IDS } });
+        expect(await getCurrentUndoGroup(db)).toBe(group);
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+
+        expect(await agentPlaces(args)).toMatchObject({
+            ok: true,
+            summary: "Placed 6 marchers in a shape.",
+            changed: { shapes: [expect.stringMatching(/^sh_\d+$/)] },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        // Kept as a group, with the option that worked out who goes where
+        const placed = await readAllShapeRecipes(db);
+        expect(placed).toHaveLength(1);
+        expect(placed[0]).toMatchObject({ kind: "group", orderMode: "fit" });
+        expect(placed[0]!.members).toHaveLength(6);
+
+        // Again: they stand in it already
+        expect(await agentPlaces(args)).toMatchObject({
+            ok: true,
+            changed: { marchers: [] },
+        });
+        expect(await getCurrentUndoGroup(db)).toBe(group + 1);
+
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt17(IDS)).toEqual(before);
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+        await performRedo(db);
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        await performUndo(db);
+        await timelineResolverSettled();
+        expect(spotsAt17(IDS)).toEqual(before);
+
+        // Least travel is picked as on any shape; without the shape, only the spots are left
+        expect(
+            await agentPlaces({
+                ...args,
+                order: "least_travel",
+                keep_shape: false,
+            }),
+        ).toMatchObject({ ok: true });
+        await timelineResolverSettled();
+        expect(standing()).toEqual(sorted(points));
+        expect(await readAllShapeRecipes(db)).toHaveLength(0);
+        await performUndo(db);
+        await timelineResolverSettled();
+
+        // One spot each, and no order along spots that have none
+        expect(
+            await agentPlaces({
+                ...args,
+                shape: { kind: "points", points: points.slice(1) },
+            }),
+        ).toMatchObject({ ok: false, param: "shape.points" });
+        expect(
+            await agentPlaces({ ...args, order: "keep_order" }),
+        ).toMatchObject({ ok: false, param: "order" });
+        expect(spotsAt17(IDS)).toEqual(before);
+    });
+
+    it("works out who goes to which point by the order asked for, and keeps it on the shape", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        await startTimelineResolver(db);
+        const page2 = await page2Of(db);
+        const field = await registerField(db);
+        const performers = IDS.map((id) => `m_${id}`);
+        // From a line across the field on page 1 to a line up it on page 2, its spots shuffled
+        await agentPlaces({
+            performers,
+            when: { page: `pg_${await pageAt(db, 1)}` },
+            shape: {
+                kind: "line",
+                start: { x_steps: 0, y_steps: 20 },
+                end: { x_steps: 20, y_steps: 20 },
+            },
+        });
+        await timelineResolverSettled();
+        const across = [...IDS].sort(
+            (a, b) => positionAt(a, 9)[0] - positionAt(b, 9)[0],
+        );
+        const points = [22, 10, 30, 14, 26, 18].map((y_steps) => ({
+            x_steps: 0,
+            y_steps,
+        }));
+        const upTheLine = async (order?: string) => {
+            expect(
+                await agentPlaces({
+                    performers,
+                    when: { page: `pg_${page2}` },
+                    shape: { kind: "points", points },
+                    ...(order ? { order } : {}),
+                }),
+            ).toMatchObject({ ok: true });
+            await timelineResolverSettled();
+            const ys = across.map((id) => {
+                const [x, y] = positionAt(id, 17);
+                return Math.round(stepsOf(field, { x, y }).y_steps);
+            });
+            const walked = across.reduce((sum, id) => {
+                const [ax, ay] = positionAt(id, 9);
+                const [bx, by] = positionAt(id, 17);
+                return sum + Math.hypot(bx - ax, by - ay);
+            }, 0);
+            const { orderMode } = (await readAllShapeRecipes(db)).find(
+                (r) => r.kind === "group",
+            )!;
+            await performUndo(db);
+            await timelineResolverSettled();
+            return { ys, walked, orderMode };
+        };
+        const fit = await upTheLine();
+        const least = await upTheLine("least_travel");
+        // Best fit turns the line and keeps its neighbors; Least travel mixes them to walk less
+        const up = [10, 14, 18, 22, 26, 30];
+        expect([up, [...up].reverse()]).toContainEqual(fit.ys);
+        expect(fit.orderMode).toBe("fit");
+        expect(least.orderMode).toBe("nearest");
+        expect(least.ys).not.toEqual(fit.ys);
+        expect(least.walked).toBeLessThan(fit.walked);
+    });
 });

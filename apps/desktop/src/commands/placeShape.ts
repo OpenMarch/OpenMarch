@@ -48,6 +48,7 @@ import {
     type AssignMarcher,
     type MenuChoice,
 } from "@/shapes/assign";
+import { groupAt } from "@/shapes/group/groupGeometry";
 import { groupTool } from "@/shapes/group/groupTool";
 import { SMOOTH } from "@/shapes/line/lineGeometry";
 import { GROUP_MIN, groupPlacement } from "@/shapes/placed/groupMarchers";
@@ -233,6 +234,22 @@ const group = z
         "Group the performers into a shape where they stand at `when`, as the person's Group (Ctrl/Cmd+G) does: nobody moves, and the group can be listed and edited like any placed shape. At least 2 performers; order and keep_shape don't apply.",
     );
 
+const points = z
+    .object({
+        kind: z.literal("points"),
+        points: z
+            .array(stepPointSchema)
+            .min(2)
+            .max(1000)
+            .describe(
+                "Every spot in the shape, in any order, as many as there are performers.",
+            ),
+    })
+    .strict()
+    .describe(
+        "A custom shape from any spots you work out: letters, a logo, a picture. You say where the spots are and the app works out who goes to which. It's kept as a group (at least 2 performers), so list_shapes and edit_shape call it one, and the person can move, turn, flip and scale it as they do a group.",
+    );
+
 const arc = z
     .object({
         kind: z.literal("arc"),
@@ -323,7 +340,7 @@ const params = z
             "Where: a page (by id), or the person's time selection as you read it with get_context (its `context` token). The marchers arrive on their spots at the end of that page.",
         ),
         shape: z
-            .discriminatedUnion("kind", [circle, box, line, arc, group])
+            .discriminatedUnion("kind", [circle, box, line, arc, group, points])
             .describe(
                 "The shape and where it goes. Positions and sizes are in steps (8 to 5), from the field's center front.",
             ),
@@ -331,7 +348,7 @@ const params = z
             .exclude(["by_hand"])
             .optional()
             .describe(
-                "Who goes where, as the shape's Who goes where menu picks it: best_fit (the performers' form turned to face the shape, then least travel), least_travel, keep_order or reverse_order (their order along the placed line they all stand in), inside_out (that order with the middle going to the ends), zipper (two placed lines taking turns), or within_sections (each section takes a run of spots together). A box or circle takes best_fit or least_travel. Left out: keep_order for a line or arc on performers who all stand in one placed line, best_fit otherwise. Refused, saying why, when the performers don't fit it.",
+                "Who goes where, as the shape's Who goes where menu picks it: best_fit (the performers' form turned to face the shape, then least travel), least_travel, keep_order or reverse_order (their order along the placed line they all stand in), inside_out (that order with the middle going to the ends), zipper (two placed lines taking turns), or within_sections (each section takes a run of spots together). A box, circle or points takes best_fit or least_travel. Left out: keep_order for a line or arc on performers who all stand in one placed line, best_fit otherwise. Refused, saying why, when the performers don't fit it.",
             ),
         keep_shape: z
             .boolean()
@@ -612,6 +629,19 @@ function shapeOf(
 ): { kind: AnyToolKind; params: unknown } | { refusal: CommandRefusal } {
     if (spec.kind === "line") return lineShapeOf(spec, n, field);
     if (spec.kind === "arc") return arcShapeOf(spec, field);
+    if (spec.kind === "points") {
+        if (spec.points.length !== n)
+            return {
+                refusal: invalid(
+                    shapeParam("points"),
+                    `${n} points, one for each performer (${spec.points.length} given)`,
+                ),
+            };
+        return {
+            kind: groupTool,
+            params: groupAt(spec.points.map((p) => toFieldPoint(field, p))),
+        };
+    }
     const step = field.pixelsPerStep;
     const center = toFieldPoint(field, spec.center);
     const turn = ((spec.rotation_degrees ?? 0) * Math.PI) / 180;
@@ -785,9 +815,11 @@ async function runPlaceShape(
                 order !== undefined ? "order" : "keep_shape",
                 "nothing with a group: its performers stay where they stand",
             );
-        if (ids.length < GROUP_MIN)
-            return invalid("performers", `at least ${GROUP_MIN} performers`);
     }
+    // Both are saved as a group
+    const grouped = shape.kind === "group" || shape.kind === "points";
+    if (grouped && ids.length < GROUP_MIN)
+        return invalid("performers", `at least ${GROUP_MIN} performers`);
 
     const field = await queryClient.fetchQuery(fieldPropertiesQueryOptions());
     const made =
@@ -883,7 +915,8 @@ async function runPlaceShape(
     const placement =
         keep_shape === false
             ? { ...planned.placement, plain: true }
-            : planned.placement;
+            : // A group is kept even when nobody moves, as Group keeps one (`groupPlacement`)
+              { ...planned.placement, ...(grouped ? { setAll: true } : {}) };
 
     // Basic leaves a marcher it can't edit on this page where it is (V-203)
     const basicLocked = withoutLockedMarchers(
@@ -984,9 +1017,9 @@ async function runPlaceShape(
     return succeed(
         tolgee.t("commands.placeShape.summary", {
             kind: kindName,
-            // Grouped where they stand, nobody moves: the count is who's in the group
+            // A group's count is who's in it: some or all may stand on their spots already
             count:
-                kindName === "group"
+                grouped && keep_shape !== false
                     ? placing.length - written.leftOut.length
                     : changed.length,
         }),
